@@ -7,6 +7,7 @@ import "./bookkeeping.css";
 import type { ViewProps } from "../../app/types";
 import { menuOf, SCREEN_TITLES, type BooksTab, type Focus, type GoTo, type ScreenProps } from "./navigation";
 import { BankAccountsScreen } from "./screens/BankAccountsScreen";
+import { BankRulesScreen } from "./screens/BankRulesScreen";
 import { ChartOfAccountsScreen } from "./screens/ChartOfAccountsScreen";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { JournalsScreen } from "./screens/JournalsScreen";
@@ -14,6 +15,7 @@ import { MonthEndScreen } from "./screens/MonthEndScreen";
 import { PayoutsScreen } from "./screens/PayoutsScreen";
 import { ReconcileScreen } from "./screens/ReconcileScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
+import { SalesScreen } from "./screens/SalesScreen";
 import { SalesTaxScreen } from "./screens/SalesTaxScreen";
 import { ImportsExportsScreen } from "./screens/ImportsExportsScreen";
 import { YearEndScreen } from "./screens/YearEndScreen";
@@ -24,10 +26,12 @@ const ORGANISATION_NAME = "JLJCARDLOT LLC";
 
 const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   home: DashboardScreen,
+  sales: SalesScreen,
   payouts: PayoutsScreen,
   reports: ReportsScreen,
   "bank-accounts": BankAccountsScreen,
   reconcile: ReconcileScreen,
+  "bank-rules": BankRulesScreen,
   coa: ChartOfAccountsScreen,
   journals: JournalsScreen,
   month: MonthEndScreen,

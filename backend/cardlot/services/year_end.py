@@ -1,11 +1,15 @@
 """The year-end package for the accountant (flowchart B8 C): one zip with every report and the files behind it.
 
 Contents:
+* READ-ME-FIRST.txt: a one-page cover sheet with the key totals and what each file is for;
 * profit-and-loss.csv, balance-sheet.csv (Dec 31, with partner capital), trial-balance.csv;
 * general-ledger.csv: every booked line of the year, so any number can be traced;
 * cost-of-goods-by-card.csv: each card sold in the year with its price, cost and profit;
 * unsold-inventory.csv: cards in stock on Dec 31, at cost;
 * sales-tax-by-quarter.csv: the Michigan return figures for Q1 to Q4;
+* partner-shares.csv: the year's net profit and each partner's third, for the 1065 and the K-1s;
+* platform-sales.csv: eBay and Whatnot income in the books, to check against their 1099-Ks;
+* receipts/: every receipt kept with an entry dated in the year;
 * uploads/: the original files behind the year: eBay payouts and statements by the dates inside them (December's
   files usually arrive in January), other files by the day they were uploaded.
 """
@@ -14,19 +18,73 @@ from __future__ import annotations
 
 import io
 import zipfile
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Account, Card, FeedLine, JournalEntry, JournalLine, Payout, Sale, SaleItem, SaleItemOutcome
-from ..money import fmt
-from . import periods, reports
+from ..models import (
+    Account,
+    Card,
+    FeedLine,
+    JournalEntry,
+    JournalLine,
+    Payout,
+    Receipt,
+    Sale,
+    SaleItem,
+    SaleItemOutcome,
+)
+from ..money import fmt, split_even
+from . import dashboard, periods, reports
+from .receipts import RECEIPTS_FOLDER
 from .report_csv import Table, csv_text, report_table
 from .uploads import UPLOADS_FOLDER
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
+COVER_SHEET = "READ-ME-FIRST.txt"
+# What each file in the package is for, in the order the cover sheet lists them.
+FILE_GUIDE = {
+    "profit-and-loss.csv": "Income and expenses for the year.",
+    "balance-sheet.csv": "Assets, liabilities and each partner's capital on Dec 31.",
+    "trial-balance.csv": "Every account's balance on Dec 31.",
+    "general-ledger.csv": "Every booked line of the year, to trace any number.",
+    "cost-of-goods-by-card.csv": "Each card sold: price, cost and profit.",
+    "unsold-inventory.csv": "Cards in stock on Dec 31, at cost.",
+    "sales-tax-by-quarter.csv": "Michigan sales tax figures, Q1 to Q4.",
+    "partner-shares.csv": "Net profit and each partner's third (1065 and K-1s).",
+    "platform-sales.csv": "eBay and Whatnot income, to check against their 1099-Ks.",
+    "receipts/": "Receipts kept with the year's entries, named <entry>-<receipt>-<name>.",
+    "uploads/": "The original statements, payout files and imports behind the year.",
+}
+# The platforms that send a 1099-K.
+PLATFORMS = {"ebay": "eBay", "whatnot": "Whatnot"}
+
+
+@dataclass(frozen=True)
+class TaxSummary:
+    """What the accountant needs at tax time beyond the reports: the partners' shares and the 1099-K check."""
+
+    year: int
+    net_profit_cents: int
+    partner_shares: dict[str, int]
+    platform_sales: dict[str, int]
+
+
+def tax_summary(session: Session, year: int) -> TaxSummary:
+    """Each partner's share is the one the profit split books (periods.split_year_profit), cent for cent."""
+    first, last = date(year, 1, 1), date(year, 12, 31)
+    profit = reports.net_profit_cents(session, first, last)
+    shares = split_even(profit, len(periods.PARTNERS_IN_SPLIT))
+    sales = dashboard.sales_by_channel(session, first, last)
+    return TaxSummary(
+        year=year,
+        net_profit_cents=profit,
+        partner_shares={partner.value: share for partner, share in zip(periods.PARTNERS_IN_SPLIT, shares, strict=True)},
+        platform_sales={channel: sales[channel] for channel in PLATFORMS},
+    )
 
 
 def package_name(year: int) -> str:
@@ -35,6 +93,7 @@ def package_name(year: int) -> str:
 
 def year_end_package(session: Session, year: int, files_dir: Path | None) -> bytes:
     first, last = date(year, 1, 1), date(year, 12, 31)
+    summary = tax_summary(session, year)
     tables = {
         "profit-and-loss.csv": report_table(reports.profit_and_loss(session, first, last)),
         "balance-sheet.csv": report_table(reports.balance_sheet(session, last)),
@@ -43,13 +102,17 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last),
         "unsold-inventory.csv": _unsold_inventory(session, last),
         "sales-tax-by-quarter.csv": _sales_tax_by_quarter(session, year),
+        **_tax_summary_tables(summary),
     }
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
+        package.writestr(COVER_SHEET, _cover_sheet(summary))
         for name, table in tables.items():
             package.writestr(name, csv_text(table))
         for upload in _uploads_of_year(session, files_dir, year):
             package.write(upload, f"{UPLOADS_FOLDER}/{upload.name}")
+        for stored_path, name in _receipts_of_year(session, files_dir, first, last):
+            package.write(stored_path, f"{RECEIPTS_FOLDER}/{name}")
     return buffer.getvalue()
 
 
@@ -166,3 +229,50 @@ def _uploads_of_year(session: Session, files_dir: Path | None, year: int) -> lis
         for path in (files_dir / UPLOADS_FOLDER).iterdir()
         if path.name in in_year or (path.name not in dated_files and path.name.startswith(str(year)))
     )
+
+
+def _tax_summary_tables(summary: TaxSummary) -> dict[str, Table]:
+    shares = [["Partner", "Share", "Net profit share"]]
+    shares += [[partner.title(), "1/3", fmt(cents)] for partner, cents in summary.partner_shares.items()]
+    shares.append(["Total", "", fmt(summary.net_profit_cents)])
+    platforms = [["Platform", f"Income in the books, {summary.year}"]]
+    platforms += [[PLATFORMS[channel], fmt(cents)] for channel, cents in summary.platform_sales.items()]
+    platforms.append(["A 1099-K shows gross sales before fees and refunds, so it is usually higher.", ""])
+    return {"partner-shares.csv": shares, "platform-sales.csv": platforms}
+
+
+def _receipts_of_year(session: Session, files_dir: Path | None, first: date, last: date) -> list[tuple[Path, str]]:
+    """Each receipt as <entry id>-<receipt id>-<its original name>, so names never clash and each finds its entry."""
+    if files_dir is None:
+        return []
+    rows = session.execute(
+        select(Receipt.id, Receipt.entry_id, Receipt.file_name, Receipt.stored_name)
+        .join(JournalEntry, JournalEntry.id == Receipt.entry_id)
+        .where(JournalEntry.entry_date.between(first, last))
+        .order_by(Receipt.id)
+    )
+    found = []
+    for receipt_id, entry_id, file_name, stored_name in rows:
+        path = files_dir / RECEIPTS_FOLDER / stored_name
+        if path.is_file():
+            found.append((path, f"{entry_id}-{receipt_id}-{Path(file_name).name}"))
+    return found
+
+
+def _cover_sheet(summary: TaxSummary) -> str:
+    """Key totals first, then one line per file, so the accountant knows where to look before opening anything."""
+    lines = [
+        f"CARDLOT tax-time package, {summary.year}",
+        "A three-partner LLC taxed as a partnership; each partner holds one third.",
+        "",
+        "Key totals",
+        f"  Net profit: {fmt(summary.net_profit_cents)}",
+    ]
+    lines += [f"  {partner.title()}'s third: {fmt(cents)}" for partner, cents in summary.partner_shares.items()]
+    lines += [
+        f"  {PLATFORMS[channel]} income (1099-K check): {fmt(cents)}"
+        for channel, cents in summary.platform_sales.items()
+    ]
+    lines += ["", "Files (CSV files open in Excel)"]
+    lines += [f"  {name:<28} {purpose}" for name, purpose in FILE_GUIDE.items()]
+    return "\r\n".join(lines) + "\r\n"

@@ -505,8 +505,7 @@
   font-size: 13px;
   cursor: pointer;
 }
-.bkTasksCard > .acctWarn,
-.bkTasksEmpty {
+.bkTasksCard > .acctWarn {
   margin: 10px 18px;
 }
 .bkTaskGroup {
@@ -538,6 +537,24 @@
 .bkTaskLabel {
   color: var(--link);
   font-weight: 600;
+}
+.bkTaskPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.bkTaskPreviewLine {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+}
+.bkTaskPreviewText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bkTotalRow td {
   font-weight: 700;

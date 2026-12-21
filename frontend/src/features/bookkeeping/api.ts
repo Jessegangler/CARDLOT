@@ -301,7 +301,42 @@ export interface DashboardFigures {
   sales_by_channel: Record<string, number>;
   watchlist: { account_id: number; code: string | null; name: string; month_cents: number; ytd_cents: number }[];
   /** Money accounts with statement lines still to reconcile, most first. */
-  reconcile_tasks: { account_id: number; name: string; bank_account_number: string; lines_to_reconcile: number }[];
+  reconcile_tasks: {
+    account_id: number;
+    name: string;
+    bank_account_number: string;
+    lines_to_reconcile: number;
+    /** The oldest three lines still to reconcile. */
+    first_lines: { line_date: string; description: string; amount_cents: number }[];
+  }[];
+}
+
+/** Tax time: each partner's share and the 1099-K check (backend services/year_end.py). */
+export interface YearEndSummary {
+  year: number;
+  net_profit_cents: number;
+  partner_shares: Record<string, number>;
+  platform_sales: Record<string, number>;
+}
+
+/** Accounting › Bank rules: "text USPS → 5300 Postage", offered on matching statement lines in Reconcile. */
+export interface BankRuleInput {
+  pattern: string;
+  account_id: number;
+  description: string;
+}
+
+export interface BankRule extends BankRuleInput {
+  id: number;
+  account_code: string | null;
+  account_name: string;
+}
+
+/** Sales › Sales overview: income per channel between two dates (backend routes/dashboard.py). */
+export interface SalesOverview {
+  date_from: string;
+  date_to: string;
+  by_channel: Record<string, number>;
 }
 
 /** A to-do typed on the dashboard's Tasks card (backend routes/tasks.py). */
@@ -332,6 +367,8 @@ function query(params: Record<string, string | number | undefined>): string {
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
+  sales: (dateFrom: string, dateTo: string) =>
+    getJson<SalesOverview>(`${BOOKS}/sales${query({ date_from: dateFrom, date_to: dateTo })}`),
   tasks: () => getJson<BookTask[]>(`${BOOKS}/tasks`),
   addTask: (name: string) => postJson<BookTask>(`${BOOKS}/tasks`, { name }),
   completeTask: (id: number) => postJson<BookTask>(`${BOOKS}/tasks/${id}/done`, {}),
@@ -362,6 +399,10 @@ export const booksApi = {
   entries: (status?: EntryStatus) => getJson<EntrySummary[]>(`${BOOKS}/entries${query({ status })}`),
   entry: (id: number) => getJson<Entry>(`${BOOKS}/entries/${id}`),
   postEntry: (id: number) => postJson<Entry>(`${BOOKS}/entries/${id}/post`, {}),
+  rules: () => getJson<BankRule[]>(`${BOOKS}/rules`),
+  addRule: (input: BankRuleInput) => postJson<BankRule>(`${BOOKS}/rules`, input),
+  updateRule: (id: number, input: BankRuleInput) => putJson<BankRule>(`${BOOKS}/rules/${id}`, input),
+  deleteRule: (id: number) => deleteJson<unknown>(`${BOOKS}/rules/${id}`),
   deleteDraft: (id: number) => deleteJson<unknown>(`${BOOKS}/entries/${id}`),
   reverseEntry: (id: number, reversalDate: string) =>
     postJson<Entry>(`${BOOKS}/entries/${id}/reverse`, { reversal_date: reversalDate }),
@@ -445,5 +486,6 @@ export const booksApi = {
     ),
 
   profitSplit: (year: number) => postJson<Entry>(`${BOOKS}/year-end/${year}/profit-split`, {}),
+  yearEndSummary: (year: number) => getJson<YearEndSummary>(`${BOOKS}/year-end/${year}/summary`),
   downloadYearEnd: (year: number) => downloadFile(`${BOOKS}/year-end/${year}/package`, `cardlot-year-end-${year}.zip`),
 };

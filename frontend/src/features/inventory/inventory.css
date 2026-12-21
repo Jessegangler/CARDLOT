@@ -379,6 +379,13 @@
     background: #f7d77455;
   }
 }
+.card-table td {
+  white-space: nowrap;
+}
+.card-table td:nth-child(4) {
+  white-space: normal;
+  min-width: 260px;
+}
 /* The card picture that follows the mouse (cards/CardPeek.tsx). */
 .card-peek {
   position: fixed;
@@ -411,7 +418,9 @@
 .card-peek-top {
   display: flex;
   justify-content: space-between;
-  font: 800 10px Inter, sans-serif;
+  font:
+    800 10px Inter,
+    sans-serif;
   letter-spacing: 0.06em;
 }
 .card-peek-rc {
@@ -429,7 +438,10 @@
   background: rgba(0, 0, 0, 0.45);
   border-radius: 4px;
   padding: 4px 5px;
-  font: 400 15px "Bebas Neue", Impact, sans-serif;
+  font:
+    400 15px "Bebas Neue",
+    Impact,
+    sans-serif;
   letter-spacing: 0.04em;
   line-height: 1.05;
   display: -webkit-box;
