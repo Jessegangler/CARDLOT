@@ -2,6 +2,8 @@
 // Ported from the clickable mockup; every "BACKEND" note says which API call replaces the mock data.
 // Methods run with `this` = the AppLogic instance (state, setState, log, say).
 
+import { playerAfterTitleChange } from "./playerInTitle";
+
 export const inventoryMethods = {
   peekMove(e, show) {
     const wrap = e.currentTarget.closest(".peekWrap");
@@ -455,9 +457,8 @@ export const inventoryMethods = {
               pBorder: r.player.trim() ? "#cfd4de" : "#d7263d",
               prBorder: money(r.price) ? "#cfd4de" : "#d7263d",
               setTitle: (e) => {
-                const v = e.target.value,
-                  m = v.match(/-\s*([A-Za-z.' ]+?)\s*#/);
-                setRow(r.id, Object.assign({ title: v }, !r.player && m ? { player: m[1].trim() } : {}));
+                const title = e.target.value;
+                setRow(r.id, { title, player: playerAfterTitleChange(r, title) });
               },
               setPlayer: (e) => setRow(r.id, { player: e.target.value }),
               setPrice: (e) => setRow(r.id, { price: e.target.value }),

@@ -131,7 +131,7 @@ export function BulkAddModal({ v }: ViewProps) {
               >
                 <div className="lbl">2. Cards in this batch ({v.bulkCount})</div>
                 <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                  Only player and price are required. Paste a title and the year, set and card # fill in from it.
+                  Only player and price are required. Type or paste a title and the player fills in from it.
                 </div>
               </div>
               <div
