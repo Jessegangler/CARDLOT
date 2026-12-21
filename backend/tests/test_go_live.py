@@ -79,6 +79,14 @@ def test_xero_history_imports_locked_and_balanced(session, approver):
         go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
 
 
+def test_xero_history_outside_the_dates_given_is_refused(session, approver):
+    report = journal_report(PAYOUT_JOURNAL, CASH_JOURNAL)
+    with pytest.raises(ImportRefused, match="Apr 11, 2026 to Dec 15, 2026, outside the dates you gave"):
+        go_live.import_xero_journals(session, approver, report, (date(2026, 6, 1), date(2026, 12, 31)))
+    result = go_live.import_xero_journals(session, approver, report, (date(2026, 1, 1), date(2026, 12, 31)))
+    assert (result.first_date, result.last_date) == (date(2026, 4, 11), date(2026, 12, 15))
+
+
 def test_xero_history_waits_for_a_chart_of_accounts(session, approver):
     for account in session.query(Account).all():
         session.delete(account)

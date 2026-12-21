@@ -1,5 +1,5 @@
-"""GET /api/bookkeeping/setup: how much of each kind of data is in the app, for the "Bring your data over from
-Xero" screen, which shows each step as done or still to do (docs/GO_LIVE.md, step 4)."""
+"""GET /api/bookkeeping/setup: how much of each kind of data is in the app, for the Imports and exports screen,
+which shows each go-live step as done or still to do (docs/GO_LIVE.md, step 4)."""
 
 from __future__ import annotations
 

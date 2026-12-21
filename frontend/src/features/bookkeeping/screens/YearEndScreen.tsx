@@ -7,7 +7,7 @@ import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote } from "../ui";
 import { useAction } from "../useLoad";
 
-export function YearEndScreen({ isApprover }: ScreenProps) {
+export function YearEndScreen({ isApprover, go }: ScreenProps) {
   const [year, setYear] = useState(new Date().getFullYear());
   const yearAction = useAction();
   const [splitDone, setSplitDone] = useState("");
@@ -31,14 +31,11 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         <Card title="Year-end package" flow="B8 C">
           <p className="bkMuted">
             One zip for the accountant: P&amp;L, balance sheet, trial balance, general ledger, cost of goods by card,
-            unsold inventory on Dec 31, sales tax by quarter, and the files behind them.
+            unsold inventory on Dec 31, sales tax by quarter, and the files behind them. It is downloaded with the other
+            exports.
           </p>
-          <button
-            className="btn"
-            disabled={yearAction.busy}
-            onClick={() => yearAction.run(() => booksApi.downloadYearEnd(year))}
-          >
-            Download the {year} package
+          <button className="btn2" onClick={() => go("imports")}>
+            Open Imports and exports
           </button>
         </Card>
         <Card title="Profit split" flow="B10 F case 8">

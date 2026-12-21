@@ -42,10 +42,18 @@ def test_payout_needing_review_waits_in_payouts(session, approver):
     assert line.status == FeedLineStatus.UNMATCHED
 
 
-def test_wrong_amount_imports_nothing(session, approver):
+def test_wrong_amount_imports_nothing_and_keeps_no_copy(session, approver, tmp_path):
     line = bank_line(session, approver, "EBAY COM PAYMENTS", "$99.00")
     with pytest.raises(BookkeepingError, match="No payout"):
-        reconcile_with_payout_file(session, approver, line, CASE_1.encode(), "payout.csv", None)
+        reconcile_with_payout_file(session, approver, line, CASE_1.encode(), "payout.csv", tmp_path)
+    assert not (tmp_path / "uploads").exists()
+
+
+def test_the_payout_file_is_kept_once_it_fits(session, approver, tmp_path):
+    stock_card(session, approver)
+    line = bank_line(session, approver, "EBAY COM PAYMENTS", "$41.03")
+    reconcile_with_payout_file(session, approver, line, CASE_1.encode(), "payout.csv", tmp_path)
+    assert len(list((tmp_path / "uploads").iterdir())) == 1
 
 
 def test_other_files_are_refused(session, approver):
