@@ -59,27 +59,20 @@ Jaren first accepts the GitHub invitation in his email. Then do these in PowerSh
    npm.cmd install
    ```
 
-4. **Make two logins.** A new install has none, and nobody can send Jaren one: each computer makes its own. Run this;
-   it opens two windows where Jaren types a new password for each login:
+4. **Skip the sign-in screen.** While we are testing, the app signs Jaren in by itself, so he needs no username or
+   password. It still needs one user to sign in as, because every entry records who made it. Create it:
 
    ```
    cd ~\CARDLOT\backend
    $env:CARDLOT_DATA_DIR = "$HOME\CARDLOT-test-data"
-   Start-Process cmd -ArgumentList '/k .venv\Scripts\python -m cardlot.manage add-user jaren partner'
-   Start-Process cmd -ArgumentList '/k .venv\Scripts\python -m cardlot.manage add-user testboss approver'
+   .venv\Scripts\python -c "import secrets; from cardlot import manage; manage.getpass.getpass = lambda prompt: secrets.token_urlsafe(); manage.main()" add-user tester approver --name Jaren
    ```
 
-   Tell him first: the password needs at least 10 characters, and nothing shows on screen while he types it. He
-   types it, presses Enter, and waits for "Created jaren." or "Created testboss." If a window shows an error
-   instead, run that line again.
+   It says "Created tester." The long middle part fills in a random password that nobody needs. `approver` lets him
+   try everything, including what only Jesse can do in the real books. `start-cardlot.bat` signs in as `tester`
+   whenever it uses the test folder. If the sign-in screen still shows, check that the `$env:` line was run first.
 
-   `jaren` is what he will really have. `testboss` is for trying the things only Jesse can do, such as posting and
-   reconciling. Usernames are all lowercase.
-
-   If the app later says the username or password is wrong, check that the `$env:` line was run first. Without it, the
-   login goes into a different folder from the one `start-cardlot.bat` uses.
-
-5. Start the app (below), sign in as `testboss`, open **Bookkeeping**, then the **Chart of accounts**, and click
+5. Start the app (below), open **Bookkeeping**, then the **Chart of accounts**, and click
    **Use the recommended chart**. Purchases and sales can't be booked until that is done.
 
 ## Start the app
