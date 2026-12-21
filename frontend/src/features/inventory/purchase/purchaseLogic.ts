@@ -8,21 +8,38 @@
  * Money is whole cents everywhere in this file.
  */
 
-export type PaymentMethod = "business_debit" | "show_cash" | "paypal" | "partner_personal";
+/** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
+export type PaymentMethod = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
+export type PartnerName = "jesse" | "lucas" | "jaren";
+/** When a partner paid personally, Jesse picks each time. `null` means he has not decided yet (B1 A). */
+export type PersonalPaymentChoice = "pay_back" | "add_to_capital" | null;
 
 /** The account each payment method is paid from, as the flowchart names them (B1 A, "App posts the purchase"). */
 export const PAYMENT_ACCOUNTS: Record<PaymentMethod, string> = {
-  business_debit: "Business bank account",
+  bank: "Business bank account",
   show_cash: "1280 Cash-on-Hand",
   paypal: "PayPal",
+  venmo: "Venmo",
+  zelle: "Business bank account",
   partner_personal: "2220 Due to Member",
 };
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
-  business_debit: "Business debit",
+  bank: "Business debit",
   show_cash: "Show cash",
   paypal: "PayPal",
+  venmo: "Venmo business",
+  zelle: "Zelle",
   partner_personal: "Partner paid personally",
+};
+
+export const PARTNER_LABELS: Record<PartnerName, string> = { jesse: "Jesse", lucas: "Lucas", jaren: "Jaren" };
+
+/** The capital account for each partner, used when a personal payment is added to capital. */
+const CAPITAL_ACCOUNTS: Record<PartnerName, string> = {
+  jesse: "3100 Capital Account - Jesse Gangler",
+  lucas: "3110 Capital Account - Lucas Shook",
+  jaren: "3120 Capital Account - Jaren Sposato",
 };
 
 export const ACCOUNT_CARD_INVENTORY = "1290 Card Inventory";
@@ -43,6 +60,10 @@ export interface PurchaseInput {
   shippingPaid: string;
   salesTaxPaid: string;
   payment: PaymentMethod;
+  /** Which partner paid. Only used when `payment` is "partner_personal". */
+  partner: PartnerName;
+  /** Only used when `payment` is "partner_personal". */
+  personalChoice: PersonalPaymentChoice;
   /** Does this vendor accept our Michigan resale certificate (Form 3372)? Recorded on the vendor contact. */
   vendorAcceptsResaleCertificate: boolean;
 }
@@ -82,6 +103,14 @@ export function formatCents(cents: number): string {
   const dollars = Math.floor(cents / 100);
   const remainder = String(cents % 100).padStart(2, "0");
   return `$${dollars.toLocaleString("en-US")}.${remainder}`;
+}
+
+/** The account that is credited for the money paid out. A partner's own payment is either owed back or capital. */
+function creditAccount(input: PurchaseInput): string {
+  if (input.payment === "partner_personal" && input.personalChoice === "add_to_capital") {
+    return CAPITAL_ACCOUNTS[input.partner];
+  }
+  return PAYMENT_ACCOUNTS[input.payment];
 }
 
 /** Works out the journal entry the app will post and every reason Save should be blocked. */
@@ -139,7 +168,7 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
 
   const totalPaidCents = cardsTotalCents + (shippingCents ?? 0) + (salesTaxCents ?? 0);
   lines.push({
-    account: PAYMENT_ACCOUNTS[input.payment],
+    account: creditAccount(input),
     memo: "Paid",
     debitCents: 0,
     creditCents: totalPaidCents,

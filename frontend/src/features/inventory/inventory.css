@@ -1,0 +1,87 @@
+/* inventory.css: styles for the inventory feature's new screens (New purchase). */
+.purchase-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+  z-index: 10;
+}
+.purchase-card {
+  width: 100%;
+  max-width: 860px;
+  padding: 24px;
+}
+.purchase-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.purchase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.purchase-grid.narrow {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  margin: 18px 0;
+}
+.purchase-card-row {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.purchase-card-name {
+  flex: 3 1 280px;
+}
+.purchase-card-price {
+  flex: 1 1 110px;
+}
+.purchase-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.purchase-lines {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 14px;
+}
+.purchase-lines tr {
+  border-bottom: 1px solid var(--line);
+}
+.purchase-lines td {
+  padding: 6px 4px;
+}
+.purchase-lines td.memo {
+  color: var(--muted);
+}
+.purchase-lines td.amount {
+  text-align: right;
+}
+.purchase-error {
+  color: var(--danger);
+  margin: 4px 0;
+}
+.purchase-warning {
+  color: var(--warning);
+  margin: 4px 0;
+}
+.purchase-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.purchase-actions .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.purchase-hint {
+  text-align: right;
+}

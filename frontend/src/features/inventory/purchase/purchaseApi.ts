@@ -1,0 +1,69 @@
+/**
+ * Sends a purchase to the backend: POST /api/bookkeeping/events/purchase (flowchart B1 A).
+ * The URL and every field name live here so a backend change touches one file.
+ * Field names follow `PurchaseIn` in backend/cardlot/routes/events.py.
+ */
+
+import { postJson } from "../../../lib/apiClient";
+import type { PartnerName, PaymentMethod, PersonalPaymentChoice, PurchaseInput } from "./purchaseLogic";
+import { parseDollarsToCents } from "./purchaseLogic";
+
+const PURCHASE_PATH = "/api/bookkeeping/events/purchase";
+
+export interface PurchaseRequest {
+  entry_date: string;
+  reference: string;
+  /** False: the entry waits as a Draft until Jesse posts it (only Jesse can post). */
+  post_now: boolean;
+  cards: { description: string; price_cents: number; group_count: number }[];
+  cards_total_cents: number;
+  shipping_cents: number;
+  sales_tax_cents: number;
+  payment: {
+    method: PaymentMethod;
+    partner: PartnerName | null;
+    personal_choice: PersonalPaymentChoice | null;
+  };
+  /** BACKEND: the vendor is typed as text on the screen. A contacts lookup is needed before this can be set. */
+  vendor_id: number | null;
+}
+
+export interface PurchaseResponse {
+  entry: { id: number; status: string };
+  cards: { id: number; serial: string; description: string }[];
+  warnings: string[];
+}
+
+export interface PurchaseForm extends PurchaseInput {
+  entryDate: string;
+  /** Free-text label for the entry, e.g. the vendor name. */
+  reference: string;
+}
+
+/** Turns the screen's form into the request body. Call it only after the preview says the form can be saved. */
+export function buildPurchaseRequest(form: PurchaseForm): PurchaseRequest {
+  const isPartnerPaid = form.payment === "partner_personal";
+  return {
+    entry_date: form.entryDate,
+    reference: form.reference.trim(),
+    post_now: false,
+    cards: form.cards.map((card) => ({
+      description: card.description.trim(),
+      price_cents: parseDollarsToCents(card.price) ?? 0,
+      group_count: 1,
+    })),
+    cards_total_cents: parseDollarsToCents(form.receiptCardTotal) ?? 0,
+    shipping_cents: parseDollarsToCents(form.shippingPaid) ?? 0,
+    sales_tax_cents: parseDollarsToCents(form.salesTaxPaid) ?? 0,
+    payment: {
+      method: form.payment,
+      partner: isPartnerPaid ? form.partner : null,
+      personal_choice: isPartnerPaid ? form.personalChoice : null,
+    },
+    vendor_id: null,
+  };
+}
+
+export function postPurchase(request: PurchaseRequest): Promise<PurchaseResponse> {
+  return postJson<PurchaseResponse>(PURCHASE_PATH, request);
+}

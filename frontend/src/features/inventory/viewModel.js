@@ -394,10 +394,11 @@ export const inventoryMethods = {
           showPurchase: s.purchaseOpen,
           openPurchase: () => this.setState({ purchaseOpen: true }),
           closePurchase: () => this.setState({ purchaseOpen: false }),
-          savePurchase: (cardCount, total) => {
+          savePurchase: (cardCount, total, warnings = []) => {
             this.setState({ purchaseOpen: false });
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
-            this.say(`Purchase checked: ${cards}, ${total}. Saving needs the backend, which is not built yet.`);
+            const note = warnings.length ? " " + warnings.join(" ") : "";
+            this.say(`Purchase saved as a draft: ${cards}, ${total}. Jesse posts it.${note}`);
           },
           bDate: b.date,
           bFrom: b.from,

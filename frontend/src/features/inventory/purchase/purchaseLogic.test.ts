@@ -16,7 +16,9 @@ const validPurchase: PurchaseInput = {
   receiptCardTotal: "$28.00",
   shippingPaid: "$3.50",
   salesTaxPaid: "$1.68",
-  payment: "business_debit",
+  payment: "bank",
+  partner: "lucas",
+  personalChoice: null,
   vendorAcceptsResaleCertificate: false,
 };
 
@@ -71,5 +73,15 @@ describe("buildPurchasePreview", () => {
     const preview = buildPurchasePreview({ ...validPurchase, payment: "partner_personal" });
     expect(preview.warnings.some((warning) => warning.includes("Jesse"))).toBe(true);
     expect(preview.lines[preview.lines.length - 1].account).toBe("2220 Due to Member");
+  });
+
+  it("credits the partner's capital account when Jesse adds a personal payment to capital", () => {
+    const preview = buildPurchasePreview({
+      ...validPurchase,
+      payment: "partner_personal",
+      partner: "lucas",
+      personalChoice: "add_to_capital",
+    });
+    expect(preview.lines[preview.lines.length - 1].account).toBe("3110 Capital Account - Lucas Shook");
   });
 });
