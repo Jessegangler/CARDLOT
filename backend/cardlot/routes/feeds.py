@@ -48,6 +48,16 @@ class CreateFromLineIn(BaseModel):
     save_rule_pattern: str = ""
 
 
+class SplitIn(BaseModel):
+    account_id: int
+    amount_cents: int
+    description: str
+
+
+class SplitLineIn(BaseModel):
+    splits: list[SplitIn]
+
+
 class RuleIn(BaseModel):
     pattern: str
     account_id: int
@@ -100,6 +110,16 @@ def create_from_line(line_id: int, body: CreateFromLineIn, session: DbSession, u
     entry = feeds.create_from_line(
         session, user, _load(session, line_id), body.account_id, body.description, body.save_rule_pattern
     )
+    session.commit()
+    return entry_detail(entry)
+
+
+@router.post("/feed-lines/{line_id}/create-split")
+def create_split_from_line(line_id: int, body: SplitLineIn, session: DbSession, user: CurrentUser) -> EntryOut:
+    """One line across several accounts (B7 D 'EBAY C' charges). Parts must add up to the line; a negative part
+    goes the other way. Posted and reconciled at once. Jesse only."""
+    splits = [feeds.LineSplit(split.account_id, split.amount_cents, split.description) for split in body.splits]
+    entry = feeds.create_split_from_line(session, user, _load(session, line_id), splits)
     session.commit()
     return entry_detail(entry)
 

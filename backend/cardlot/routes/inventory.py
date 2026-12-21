@@ -18,6 +18,7 @@ from .events import CardOut
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
+LIKE_ESCAPE = "\\"
 
 
 @router.get("/cards")
@@ -35,8 +36,10 @@ def list_cards(
     if status:
         query = query.where(Card.status.in_(status))
     if search.strip():
-        pattern = f"%{search.strip()}%"
-        query = query.where(Card.serial.ilike(pattern) | Card.description.ilike(pattern))
+        pattern = f"%{_escape_like(search.strip())}%"
+        query = query.where(
+            Card.serial.ilike(pattern, escape=LIKE_ESCAPE) | Card.description.ilike(pattern, escape=LIKE_ESCAPE)
+        )
     return [CardOut.of(card) for card in session.scalars(query)]
 
 
@@ -47,3 +50,8 @@ def card_by_serial(serial: str, session: DbSession, _user: CurrentUser) -> CardO
     if card is None:
         raise NotFound(f"No card with serial {serial}.")
     return CardOut.of(card)
+
+
+def _escape_like(text: str) -> str:
+    """Search text is matched literally: % and _ in it are not wildcards."""
+    return text.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2).replace("%", LIKE_ESCAPE + "%").replace("_", LIKE_ESCAPE + "_")

@@ -112,3 +112,28 @@ def test_reconcile_summary_difference(session, approver):
     feeds.create_from_line(session, approver, line, account_id(session, "7000"), "TEST interest")
     summary = feeds.reconcile_summary(session, account_id(session, BANK))
     assert summary.difference_cents == 0 and summary.unmatched_count == 0
+
+
+def test_case_3_refund_charged_to_the_bank(session, approver):
+    """B10 F case 3: bank -$26.10. 4000 -25.00, 4110 -5.50, 6041 +4.40 returned; card back: 1290 +15, 5000 -15."""
+    feeds.import_bank_file(session, approver, bank_file('"11/01/2026","EBAY C TEST","","","-$26.10",""'))
+    (line,) = feeds.unmatched_lines(session)
+    splits = [
+        feeds.LineSplit(account_id(session, "4000"), 2500, "TEST refund item"),
+        feeds.LineSplit(account_id(session, "4110"), 550, "TEST refund shipping"),
+        feeds.LineSplit(account_id(session, "6041"), -440, "TEST fee returned"),
+        feeds.LineSplit(account_id(session, "1290"), 1500, "TEST card back"),
+        feeds.LineSplit(account_id(session, "5000"), -1500, "TEST card back"),
+    ]
+    with pytest.raises(BookkeepingError, match="add up"):
+        feeds.create_split_from_line(session, approver, line, splits[:2])
+    entry = feeds.create_split_from_line(session, approver, line, splits)
+    assert lines_by_account(entry) == {
+        BANK: -2610,
+        "4000": 2500,
+        "4110": 550,
+        "6041": -440,
+        "1290": 1500,
+        "5000": -1500,
+    }
+    assert line.status == FeedLineStatus.RECONCILED

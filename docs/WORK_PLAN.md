@@ -96,7 +96,7 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/payouts?status`, `GET .../payouts/:id` (lines with card, profit, review_reason, failed_checks) | Dashboard, payout review | 3 | **live** |
 | `GET .../payouts/:id/lines/:line_id/suggestions`, `POST .../lines/:line_id/match` `{card_id}`, `POST .../payouts/:id/approve` | Payout review (approve: Jesse only) | 3 | **live** |
 | `GET /api/bookkeeping/feed-lines?account_id&status` (each with `suggestion`) | Reconcile | 4 | **live** |
-| `POST .../feed-lines/:id/match` `{entry_ids}`, `POST .../feed-lines/:id/create` `{account_id, description, save_rule_pattern}`, `POST .../feed-lines/approve-matched?account_id` | Reconcile (Jesse only) | 4 | **live** |
+| `POST .../feed-lines/:id/match` `{entry_ids}`, `POST .../feed-lines/:id/create` `{account_id, description, save_rule_pattern}`, `POST .../feed-lines/:id/create-split` `{splits: [{account_id, amount_cents, description}]}` (one bank line across several accounts; parts add up to the line), `POST .../feed-lines/approve-matched?account_id` | Reconcile (Jesse only) | 4 | **live** |
 | `GET /api/bookkeeping/rules`, `POST .../rules` `{pattern, account_id, description}` | Reconcile | 4 | **live** |
 | `GET /api/bookkeeping/accounts/:id/reconcile` -> statement and book balance, difference, unmatched lines | Reconcile, dashboard | 4 | **live** |
 | `GET /api/bookkeeping/summary` -> `{payouts_waiting, feed_lines_unmatched}` | Tab badges | 3, 4 | **live** |
