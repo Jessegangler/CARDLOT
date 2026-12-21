@@ -1,93 +1,84 @@
 /**
- * Dashboard (B11), like Xero's business overview: what is waiting on Jesse, file import, the bank accounts,
- * profit and loss, cash in and out, sales by channel, the account watchlist and the payouts to review.
+ * Dashboard (B11), laid out like Xero's business overview in three columns: net profit or loss and the bank
+ * accounts; file import, the watchlist and sales by channel; then Tasks (what is waiting on Jesse) above cash
+ * in and out. Xero's invoice and bill cards are left out: CARDLOT does not send invoices or pay bills here.
  */
 
 import { useState } from "react";
 import { booksApi, type UploadResult } from "../api";
-import { money, shortDate } from "../format";
+import { todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 import { MoneyAccountsTable } from "./BankAccountsScreen";
-import { AccountWatchlist, CashInOutChart, ProfitAndLossTable, SalesByChannel } from "./dashboard/DashboardWidgets";
+import { AccountWatchlist, CashInOutChart, NetProfitYearToDate, SalesByChannel } from "./dashboard/DashboardWidgets";
+import { TasksCard } from "./dashboard/TasksCard";
 import { describeUpload } from "./describeUpload";
 import { useMoneyAccounts } from "./moneyAccounts";
 
 export function DashboardScreen({ go }: ScreenProps) {
   const summary = useLoad(() => booksApi.summary());
   const drafts = useLoad(() => booksApi.entries("draft"));
-  const payouts = useLoad(() => booksApi.payouts("draft"));
   const banks = useMoneyAccounts();
   const figures = useLoad(() => booksApi.dashboard());
-  const reloadAll = () => [summary, drafts, payouts, banks, figures].forEach((loaded) => loaded.reload());
+  const reloadAll = () => [summary, drafts, banks, figures].forEach((loaded) => loaded.reload());
   const f = figures.data;
+  const figuresState = { loading: figures.loading, error: figures.error, empty: !f };
 
   return (
     <div className="bkDashGrid">
-      <Card title="Waiting on you" flow="B11">
-        <LoadState loading={summary.loading} error={summary.error} empty={!summary.data}>
-          <ul style={{ margin: "8px 0", paddingLeft: "18px" }}>
-            <li>
-              <button className="acctLink" onClick={() => go("payouts")}>
-                {summary.data?.payouts_waiting ?? 0} payouts to review
-              </button>
-            </li>
-            <li>
-              <button className="acctLink" onClick={() => go("reconcile")}>
-                {summary.data?.feed_lines_unmatched ?? 0} statement lines to reconcile
-              </button>
-            </li>
-            <li>
-              <button className="acctLink" onClick={() => go("journals")}>
-                {drafts.data?.length ?? 0} draft entries to post
-              </button>
-            </li>
-          </ul>
-        </LoadState>
-      </Card>
-      <UploadCard onImported={reloadAll} />
-      <Card title="Bank accounts" flow="B7">
-        <MoneyAccountsTable banks={banks} go={go} />
-      </Card>
-      <Card title="Profit and loss" flow="B9 C">
-        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
-          {f ? <ProfitAndLossTable month={f.profit_this_month} yearToDate={f.profit_year_to_date} go={go} /> : null}
-        </LoadState>
-      </Card>
-      <Card title="Cash in and out" flow="B7">
-        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
-          {f ? <CashInOutChart months={f.cash_flow} /> : null}
-        </LoadState>
-      </Card>
-      <Card title="Sales by channel, this year" flow="B9 C">
-        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
-          {f ? <SalesByChannel sales={f.sales_by_channel} /> : null}
-        </LoadState>
-      </Card>
-      <Card title="Account watchlist" flow="B9 B">
-        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
-          {f ? <AccountWatchlist accounts={f.watchlist} /> : null}
-        </LoadState>
-      </Card>
-      <Card title="Payouts to review" flow="B2">
+      <div className="bkDashColumn">
+        <Card title="Net profit or loss · Year to date" flow="B9 C">
+          <LoadState {...figuresState}>
+            {f ? (
+              <NetProfitYearToDate
+                yearToDate={f.profit_year_to_date}
+                month={f.profit_this_month}
+                today={todayIso()}
+                go={go}
+              />
+            ) : null}
+          </LoadState>
+        </Card>
+        <Card title="Bank accounts" flow="B7">
+          <MoneyAccountsTable banks={banks} go={go} />
+        </Card>
+      </div>
+      <div className="bkDashColumn">
+        <UploadCard onImported={reloadAll} />
+        <Card title="Account watchlist" flow="B9 B">
+          <LoadState {...figuresState}>{f ? <AccountWatchlist accounts={f.watchlist} /> : null}</LoadState>
+        </Card>
+        <Card title="Sales by channel, this year" flow="B9 C">
+          <LoadState {...figuresState}>{f ? <SalesByChannel sales={f.sales_by_channel} /> : null}</LoadState>
+        </Card>
+      </div>
+      <div className="bkDashColumn">
         <LoadState
-          loading={payouts.loading}
-          error={payouts.error}
-          empty={payouts.data?.length === 0}
-          emptyText="No payouts waiting."
+          loading={figures.loading || summary.loading}
+          error={figures.error || summary.error}
+          empty={!f || !summary.data}
         >
-          {(payouts.data ?? []).map((payout) => (
-            <div key={payout.id} className="bkRow" style={{ justifyContent: "space-between", padding: "4px 0" }}>
-              <button className="acctLink" onClick={() => go("payouts", payout.id)}>
-                {payout.channel} payout {payout.payout_ref}
-              </button>
-              <span className="bkMuted">{shortDate(payout.deposit_date)}</span>
-              <b className="num">{money(payout.net_cents)}</b>
-            </div>
-          ))}
+          <TasksCard
+            reconcileTasks={f?.reconcile_tasks ?? []}
+            payoutsWaiting={summary.data?.payouts_waiting ?? 0}
+            draftsToPost={drafts.data?.length ?? 0}
+            go={go}
+          />
         </LoadState>
-      </Card>
+        <Card title="Cash in and out · Last 6 months" flow="B7">
+          <LoadState {...figuresState}>
+            {f ? (
+              <>
+                <CashInOutChart months={f.cash_flow} />
+                <button className="btn bkCardLink" onClick={() => go("bank-accounts")}>
+                  Go to Bank accounts
+                </button>
+              </>
+            ) : null}
+          </LoadState>
+        </Card>
+      </div>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 /**
  * The figure widgets on the bookkeeping dashboard (B11), modelled on Xero's business overview: cash in and out,
- * profit and loss, sales by channel and the account watchlist. Figures come from GET /api/bookkeeping/dashboard.
+ * net profit or loss, sales by channel and the account watchlist. Figures come from GET /api/bookkeeping/dashboard.
  */
 
 import { useState } from "react";
 import type { DashboardFigures, ProfitFigures } from "../../api";
-import { accountLabel, money } from "../../format";
+import { accountLabel, money, shortDate } from "../../format";
 import type { GoTo } from "../../navigation";
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -27,23 +27,33 @@ function monthName(month: string, style: "short" | "long" = "short"): string {
 const CHART_HEIGHT = 150;
 const BAR_WIDTH = 14;
 const BAR_GAP = 2; // surface gap between the two bars of a month
-const GROUP_WIDTH = 90; // with the height, keeps the chart about 3 times wider than tall
+const GROUP_WIDTH = 55; // fits a third-of-the-page card with bars tall enough to compare
 
-/** Grouped bars per month: money in (blue) beside money out (orange), with a legend, hover read-out and a table. */
+/**
+ * Xero's "Cash in and out": the six months' totals and their difference, then grouped bars per month, cash in
+ * (blue) beside cash out (orange), with a legend, hover read-out and a table.
+ */
 export function CashInOutChart({ months }: { months: DashboardFigures["cash_flow"] }) {
   const [hovered, setHovered] = useState<number | null>(null);
+  const cashIn = months.reduce((sum, m) => sum + m.money_in_cents, 0);
+  const cashOut = months.reduce((sum, m) => sum + m.money_out_cents, 0);
   const largest = Math.max(1, ...months.flatMap((m) => [m.money_in_cents, m.money_out_cents]));
   const barHeight = (cents: number) => (cents / largest) * CHART_HEIGHT;
   const shown = months[hovered ?? months.length - 1];
 
   return (
     <div className="bkViz">
+      <div className="bkFigures">
+        <Figure label="Cash in" cents={cashIn} />
+        <Figure label="Cash out" cents={-cashOut} />
+        <Figure label="Difference" cents={cashIn - cashOut} />
+      </div>
       <div className="bkLegend">
         <span>
-          <i className="bkSwatch bkSeriesIn" /> Money in
+          <i className="bkSwatch bkSeriesIn" /> Cash in
         </span>
         <span>
-          <i className="bkSwatch bkSeriesOut" /> Money out
+          <i className="bkSwatch bkSeriesOut" /> Cash out
         </span>
       </div>
       <div className="bkVizReadout" aria-live="polite">
@@ -118,52 +128,113 @@ export function CashInOutChart({ months }: { months: DashboardFigures["cash_flow
   );
 }
 
-/** Income, cost of sales, expenses and net profit, for this month beside the year to date. */
-export function ProfitAndLossTable({
-  month,
+/** A headline amount with its label underneath, as at the top of Xero's dashboard cards. */
+function Figure({ label, cents }: { label: string; cents: number }) {
+  return (
+    <div className="bkFigure">
+      <span className="bkFigureValue">{money(cents)}</span>
+      <span className="bkMuted">{label}</span>
+    </div>
+  );
+}
+
+const PROFIT_CHART_HEIGHT = 140;
+const PROFIT_CHART_WIDTH = 300;
+const PROFIT_BAR_WIDTH = 110;
+
+/**
+ * Xero's "Net profit or loss, year to date": the net figure, the dates it covers, and income beside expenses
+ * (cost of goods sold plus operating expenses) as two bars of one colour, with this month in the table view.
+ */
+export function NetProfitYearToDate({
   yearToDate,
+  month,
+  today,
   go,
 }: {
-  month: ProfitFigures;
   yearToDate: ProfitFigures;
+  month: ProfitFigures;
+  today: string;
   go: GoTo;
 }) {
-  const rows: { label: string; key: keyof ProfitFigures }[] = [
-    { label: "Income", key: "income_cents" },
-    { label: "Cost of goods sold", key: "cost_of_sales_cents" },
-    { label: "Expenses", key: "expenses_cents" },
+  const totalExpenses = (figures: ProfitFigures) => figures.cost_of_sales_cents + figures.expenses_cents;
+  const bars = [
+    { label: "Income", cents: yearToDate.income_cents },
+    { label: "Expenses", cents: totalExpenses(yearToDate) },
   ];
+  const largest = Math.max(1, ...bars.map((bar) => bar.cents));
+  const rows: { label: string; pick: (figures: ProfitFigures) => number }[] = [
+    { label: "Income", pick: (figures) => figures.income_cents },
+    { label: "Cost of goods sold", pick: (figures) => figures.cost_of_sales_cents },
+    { label: "Expenses", pick: (figures) => figures.expenses_cents },
+    { label: "Net profit", pick: (figures) => figures.net_profit_cents },
+  ];
+
   return (
-    <>
-      <table className="bkTable">
-        <thead>
-          <tr>
-            <th></th>
-            <th className="num">This month</th>
-            <th className="num">Year to date</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              <td>{row.label}</td>
-              <td className="num">{money(month[row.key])}</td>
-              <td className="num">{money(yearToDate[row.key])}</td>
+    <div className="bkViz">
+      <div className="bkFigure">
+        <span className={yearToDate.net_profit_cents < 0 ? "bkFigureValue bkBad" : "bkFigureValue"}>
+          {money(yearToDate.net_profit_cents)}
+        </span>
+        <span className="bkMuted">
+          {shortDate(`${today.slice(0, 4)}-01-01`)} to {shortDate(today)}
+        </span>
+      </div>
+      <svg
+        role="img"
+        aria-label={`Income ${money(bars[0].cents)} and expenses ${money(bars[1].cents)}, year to date`}
+        viewBox={`0 0 ${PROFIT_CHART_WIDTH} ${PROFIT_CHART_HEIGHT + 20}`}
+        className="bkBars"
+      >
+        <line x1="0" x2={PROFIT_CHART_WIDTH} y1={PROFIT_CHART_HEIGHT} y2={PROFIT_CHART_HEIGHT} className="bkAxis" />
+        {bars.map((bar, index) => {
+          const height = (Math.max(0, bar.cents) / largest) * PROFIT_CHART_HEIGHT;
+          const center = (PROFIT_CHART_WIDTH / bars.length) * (index + 0.5);
+          return (
+            <g key={bar.label}>
+              <title>{`${bar.label} ${money(bar.cents)}`}</title>
+              <rect
+                x={center - PROFIT_BAR_WIDTH / 2}
+                y={PROFIT_CHART_HEIGHT - height}
+                width={PROFIT_BAR_WIDTH}
+                height={height}
+                rx="3"
+                className="bkSeriesIn"
+              />
+              <text x={center} y={PROFIT_CHART_HEIGHT + 15} textAnchor="middle" className="bkAxisLabel">
+                {bar.label} {money(bar.cents)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <details>
+        <summary className="bkMuted">Show as a table</summary>
+        <table className="bkTable">
+          <thead>
+            <tr>
+              <th></th>
+              <th className="num">This month</th>
+              <th className="num">Year to date</th>
             </tr>
-          ))}
-          <tr className="bkTotalRow">
-            <td>Net profit</td>
-            <td className={month.net_profit_cents < 0 ? "num bkBad" : "num"}>{money(month.net_profit_cents)}</td>
-            <td className={yearToDate.net_profit_cents < 0 ? "num bkBad" : "num"}>
-              {money(yearToDate.net_profit_cents)}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <button className="acctLink bkCardLink" onClick={() => go("reports", "profit-and-loss")}>
-        Go to the Profit and Loss report
-      </button>
-    </>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label} className={row.label === "Net profit" ? "bkTotalRow" : undefined}>
+                <td>{row.label}</td>
+                <td className="num">{money(row.pick(month))}</td>
+                <td className="num">{money(row.pick(yearToDate))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+      <div>
+        <button className="btn" onClick={() => go("reports", "profit-and-loss")}>
+          Go to the Profit and Loss report
+        </button>
+      </div>
+    </div>
   );
 }
 
