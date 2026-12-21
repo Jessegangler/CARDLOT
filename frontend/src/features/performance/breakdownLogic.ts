@@ -1,0 +1,114 @@
+/** Tables of sales: by period, by price and by channel, and the way from sales down to profit. Whole cents. */
+
+import type { Bucket } from "./dateRange";
+import type { ExpenseRow, Sale } from "./performanceApi";
+import { groupOf, metricOf, salesBetween, total, type Split } from "./salesLogic";
+
+export interface BreakdownRow {
+  label: string;
+  cards: number;
+  salesCents: number;
+  costCents: number;
+  feesCents: number;
+  profitCents: number;
+  /** Percent, or null without sales. */
+  margin: number | null;
+  days: number | null;
+}
+
+export function breakdownRow(label: string, sales: Sale[]): BreakdownRow {
+  const salesCents = total(sales, "sales");
+  return {
+    label,
+    cards: sales.length,
+    salesCents,
+    costCents: salesCents - total(sales, "gross"),
+    feesCents: total(sales, "fees"),
+    profitCents: total(sales, "profit"),
+    margin: metricOf(sales, "margin", 1),
+    days: metricOf(sales, "days", 1),
+  };
+}
+
+/** One row per period that had sales, newest first. */
+export function byPeriod(sales: Sale[], bars: Bucket[]): BreakdownRow[] {
+  return bars
+    .map((bar) => breakdownRow(bar.label, salesBetween(sales, bar)))
+    .filter((row) => row.cards > 0)
+    .reverse();
+}
+
+const PRICE_BANDS = [
+  { label: "Under $5", below: 500 },
+  { label: "$5 to $20", below: 2000 },
+  { label: "$20 to $70", below: 7000 },
+  { label: "$70 and up", below: Infinity },
+];
+
+export function byPrice(sales: Sale[]): BreakdownRow[] {
+  return PRICE_BANDS.map(({ label, below }, index) => {
+    const from = index === 0 ? -Infinity : PRICE_BANDS[index - 1].below;
+    return breakdownRow(
+      label,
+      sales.filter((sale) => sale.price_cents >= from && sale.price_cents < below),
+    );
+  }).filter((row) => row.cards > 0);
+}
+
+/** One row per group, most profit first. */
+export function byGroup(sales: Sale[], split: Split): BreakdownRow[] {
+  const groups = new Map<string, Sale[]>();
+  for (const sale of sales) {
+    const group = groupOf(sale, split);
+    groups.set(group, [...(groups.get(group) ?? []), sale]);
+  }
+  return [...groups].map(([label, group]) => breakdownRow(label, group)).sort((a, b) => b.profitCents - a.profitCents);
+}
+
+/** The accounts that hold the fees and labels each sale's profit already has taken out (backend services/accounts.py):
+ * shipping, eBay fees and Whatnot fees. */
+const SALE_FEE_ACCOUNTS = new Set(["5300", "6041", "6042"]);
+
+export interface ProfitStep {
+  label: string;
+  cents: number;
+  kind: "start" | "less" | "result";
+}
+
+/** From sales down to what is left after everything booked. */
+export function profitSteps(sales: Sale[], expenses: ExpenseRow[]): ProfitStep[] {
+  const row = breakdownRow("", sales);
+  const other = expenses
+    .filter((expense) => !SALE_FEE_ACCOUNTS.has(expense.code))
+    .reduce((sum, expense) => sum + expense.amount_cents, 0);
+  return [
+    { label: "Sales", cents: row.salesCents, kind: "start" },
+    { label: "What the cards cost", cents: -row.costCents, kind: "less" },
+    { label: "Selling fees and shipping", cents: -row.feesCents, kind: "less" },
+    { label: "Profit on the cards", cents: row.profitCents, kind: "result" },
+    { label: "Other booked expenses", cents: -other, kind: "less" },
+    { label: "Left after everything", cents: row.profitCents - other, kind: "result" },
+  ];
+}
+
+export interface AccountChange {
+  id: number;
+  name: string;
+  cents: number;
+  beforeCents: number;
+}
+
+/** Each expense account now and in the period before, biggest first. */
+export function compareAccounts(now: ExpenseRow[], before: ExpenseRow[]): AccountChange[] {
+  const accounts = new Map<number, AccountChange>();
+  const add = (rows: ExpenseRow[], field: "cents" | "beforeCents") => {
+    for (const row of rows) {
+      const account = accounts.get(row.account_id) ?? { id: row.account_id, name: row.name, cents: 0, beforeCents: 0 };
+      account[field] += row.amount_cents;
+      accounts.set(row.account_id, account);
+    }
+  };
+  add(now, "cents");
+  add(before, "beforeCents");
+  return [...accounts.values()].sort((a, b) => b.cents - a.cents || b.beforeCents - a.beforeCents);
+}

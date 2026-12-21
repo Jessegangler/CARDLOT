@@ -15,14 +15,14 @@ export interface Missing {
 const IMPORTS = { tab: "imports", label: "Open Imports and exports" } as const;
 const cardsText = (count: number) => (count === 1 ? "1 sold card" : `${count} sold cards`);
 
-const NO_INVENTORY: Missing = {
+export const NO_INVENTORY: Missing = {
   short: "Requires the inventory sheet",
   how:
     "The inventory is empty. Download the Google Sheet as Excel (.xlsx) and import it as “Inventory sheet” in " +
     "Imports and exports.",
   screen: IMPORTS,
 };
-const SHEET_AGAIN: Missing = {
+export const SHEET_AGAIN: Missing = {
   short: "Requires the sheet again",
   how:
     "Your cards are in, but not what the sold ones sold for. Import the same inventory sheet once more: it adds no " +
@@ -85,7 +85,7 @@ export function missingSplit(split: Split, sales: Sale[]): Missing | null {
   if (split === "channel") {
     return {
       short: `Channel not known for ${cardsText(unnamed)}`,
-      how: "The inventory sheet does not say where a card sold. Sales made or imported in the app have their channel.",
+      how: "The inventory sheet does not say where a card sold. Tick those cards on the Channels page and set it there.",
     };
   }
   return {
@@ -108,5 +108,3 @@ export const NO_PURCHASES: Missing = {
     "This lists buys saved with “+ Buy cards” in the inventory database, once Jesse posts them. Cards that came in " +
     "with the inventory sheet have no vendor or channel, so they are not in this list.",
 };
-
-export const NO_CARDS_TO_CHECK = NO_INVENTORY;

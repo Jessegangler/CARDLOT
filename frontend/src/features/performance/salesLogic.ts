@@ -105,7 +105,7 @@ export function show(metric: Metric, value: number | null): string {
   if (value === null) return "—";
   if (metric === "cards") return String(value);
   if (metric === "pace") return value.toFixed(1);
-  if (IS_PERCENT.has(metric)) return `${Math.round(value)}%`;
+  if (IS_PERCENT.has(metric)) return `${Math.round(value)}%`.replace("-", "−");
   if (metric === "days") return `${Math.round(value)} d`;
   return money(value, metric === "average");
 }
@@ -216,7 +216,7 @@ export interface AttentionItem {
   title: string;
   detail: string;
   button: string;
-  tab: "db" | "dash";
+  tab: "db" | "lots";
 }
 
 const cardsText = (count: number) => (count === 1 ? "1 card" : `${count} cards`);
@@ -238,8 +238,8 @@ export function attentionItems(summary: InventorySummary): AttentionItem[] {
     items.push({
       title: `${worst.lot} is only ${100 + worst.return_percent}% paid back.`,
       detail: "Money back from its sold cards, against the cost of the whole lot.",
-      button: "Open lot returns",
-      tab: "dash",
+      button: "Open lot tracker",
+      tab: "lots",
     });
   }
   if (summary.listed_without_price) {

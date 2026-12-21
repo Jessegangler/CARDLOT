@@ -8,7 +8,6 @@ export function inventoryInitialState(_logic) {
     sel: null,
     add: false,
     step: 1,
-    lot: 0,
     editing: false,
     sportPick: false,
     sportOv: {},

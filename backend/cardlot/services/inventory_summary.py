@@ -13,12 +13,10 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Card, CardStatus, Channel, SaleItem, SaleItemOutcome
-from .completed_sales import CompletedSale, completed_sales, net_cents, sheet_net_cents
+from ..models import Card, CardStatus, Channel, SaleItem
+from .completed_sales import CompletedSale, completed_sales
+from .lots import GONE_OUTCOMES, IN_STOCK_STATUSES, LotFigures, lot_figures
 
-IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
-# The cost of these cards went out with the sale; cancelled and returned ones are back in stock.
-GONE_OUTCOMES = (SaleItemOutcome.SOLD, SaleItemOutcome.LOST_OR_REFUNDED)
 RECENT_SALES_DAYS = 90
 SLOW_LISTING_DAYS = 30
 RECENTLY_ADDED = 4
@@ -89,7 +87,7 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
     cards = list(session.scalars(select(Card).order_by(Card.id)))
     stock = [card for card in cards if card.status in IN_STOCK_STATUSES]
     listed = [card for card in stock if card.status == CardStatus.LISTED]
-    gone_items = list(session.scalars(select(SaleItem).where(SaleItem.outcome.in_(GONE_OUTCOMES))))
+    ids_with_sale = set(session.scalars(select(SaleItem.card_id).where(SaleItem.outcome.in_(GONE_OUTCOMES))))
     recent_sales = completed_sales(session, today - timedelta(days=RECENT_SALES_DAYS), today)
     in_stock = _count(stock)
     return InventorySummary(
@@ -101,13 +99,13 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
         sold_this_month=_sold_figures(completed_sales(session, today.replace(day=1), today)),
         sell_through_percent=_percent(len(recent_sales), len(recent_sales) + in_stock),
         average_days_to_sell=_average_days_to_sell(recent_sales),
-        attention=_attention(cards, {item.card_id for item in gone_items}, today),
+        attention=_attention(cards, ids_with_sale, today),
         stock_by_age=_stock_by_age(stock, today),
         stock_by_sport=_stock_by_sport(stock),
         recently_added=[
             AddedCard(card.id, card.serial, card.description) for card in cards[: -RECENTLY_ADDED - 1 : -1]
         ],
-        lot_returns=_lot_returns(cards, gone_items),
+        lot_returns=_lot_returns(lot_figures(session)),
     )
 
 
@@ -141,7 +139,9 @@ def _attention(cards: list[Card], ids_with_sale: set[int], today: date) -> Atten
             [
                 card
                 for card in with_status(CardStatus.SOLD)
-                if card.sold_channel == Channel.WHATNOT and card.id not in ids_with_sale
+                if card.sold_channel == Channel.WHATNOT
+                and card.id not in ids_with_sale
+                and card.sheet_sold_date is None
             ]
         ),
     )
@@ -169,45 +169,19 @@ def _stock_by_sport(stock: list[Card]) -> list[SportStock]:
     return [SportStock(sport, cost) for sport, cost in sorted(costs.items(), key=lambda row: (-row[1], row[0]))]
 
 
-def _lot_returns(cards: list[Card], gone_items: list[SaleItem]) -> list[LotReturn]:
+def _lot_returns(lots: list[LotFigures]) -> list[LotReturn]:
     """Each lot's money back so far against its whole cost, best first: -100% is nothing back yet, 0% is paid back.
 
-    Lots with no recorded sale are left out, and so are lots with a sold card whose sale is not recorded here (its
+    Lots with no card sold or lost are left out, and so are lots with a sold card whose sale is not recorded here (its
     sale was never filled in from the sheet, or it waits for a Whatnot payout): their return would look worse than
     it is.
     """
-    items_by_card: dict[int, list[SaleItem]] = defaultdict(list)
-    for item in gone_items:
-        items_by_card[item.card_id].append(item)
-    cards_by_lot: dict[str, list[Card]] = defaultdict(list)
-    for card in cards:
-        if card.lot:
-            cards_by_lot[card.lot].append(card)
-
-    returns = []
-    for lot, lot_cards in cards_by_lot.items():
-        items = [item for card in lot_cards for item in items_by_card[card.id]]
-        sheet_sold = [card for card in lot_cards if _sold_before_the_app(card)]
-        sale_missing = any(
-            card.status == CardStatus.SOLD and not items_by_card[card.id] and not _sold_before_the_app(card)
-            for card in lot_cards
-        )
-        if sale_missing or not (items or sheet_sold):
-            continue
-        # A sold or lost card keeps its cost on the card, so count it once: from its sale when it has one.
-        kept_cost = sum(
-            card.cost_cents for card in lot_cards if card.status in IN_STOCK_STATUSES or not items_by_card[card.id]
-        )
-        cost = kept_cost + sum(item.cost_cents for item in items)
-        received = sum(net_cents(item) for item in items) + sum(sheet_net_cents(card) for card in sheet_sold)
-        return_percent = _percent(received - cost, cost)
-        if return_percent is not None:
-            returns.append(LotReturn(lot, return_percent))
+    returns = [
+        LotReturn(lot.lot, round(100 * (lot.received_cents - lot.cost_cents) / lot.cost_cents))
+        for lot in lots
+        if (lot.cards_sold or lot.cards_lost) and lot.cost_cents and not lot.sales_missing
+    ]
     return sorted(returns, key=lambda row: (-row.return_percent, row.lot))
-
-
-def _sold_before_the_app(card: Card) -> bool:
-    return card.status == CardStatus.SOLD and card.sheet_sold_date is not None
 
 
 def _count(cards: list[Card]) -> int:

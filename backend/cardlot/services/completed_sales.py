@@ -12,7 +12,10 @@ from datetime import date
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome
+from .. import audit
+from ..errors import BookkeepingError
+from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome, User
+from .ledger import require_writer
 
 # The sheet does not say where a card sold (blueprint: 'Imported, unknown').
 UNKNOWN_CHANNEL = "unknown"
@@ -41,6 +44,21 @@ def completed_sales(session: Session, date_from: date, date_to: date) -> list[Co
     sales = [_app_sale(item) for item in _app_sale_items(session, date_from, date_to)]
     sales += [_sheet_sale(card) for card in _cards_sold_before_the_app(session, date_from, date_to)]
     return sorted(sales, key=lambda sale: (sale.sold_date, sale.serial))
+
+
+def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel: Channel) -> int:
+    """Say where cards from the inventory sheet sold, which the sheet does not. Returns how many changed."""
+    require_writer(user, "edit cards")
+    cards = list(session.scalars(select(Card).where(Card.id.in_(card_ids), Card.sheet_sold_date.is_not(None))))
+    if len(cards) != len(set(card_ids)):
+        raise BookkeepingError("Only sales that came in with the inventory sheet can be given a channel here.")
+    changed = [card for card in cards if card.sold_channel != channel]
+    for card in changed:
+        card.sold_channel = channel
+    if changed:
+        serials = ", ".join(card.serial for card in changed)
+        audit.log(session, user, "card.sold_channel", "card", "", f"{channel.value}: {serials}")
+    return len(changed)
 
 
 def net_cents(item: SaleItem) -> int:

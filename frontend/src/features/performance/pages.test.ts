@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { byGroup, byPeriod, byPrice, compareAccounts, profitSteps } from "./breakdownLogic";
+import { buckets } from "./dateRange";
+import { historyStart, monthHistory, progress, readTarget } from "./goalLogic";
+import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover } from "./lotLogic";
+import type { ExpenseRow, Lot, Sale } from "./performanceApi";
+
+const sale = (sold_date: string, price_cents: number, channel = "ebay"): Sale => ({
+  card_id: 1,
+  serial: "CL-000001",
+  description: "TEST card",
+  sport: "",
+  lot: "",
+  channel,
+  sold_date,
+  price_cents,
+  net_cents: price_cents - 100,
+  fees_known: true,
+  cost_cents: 300,
+  profit_cents: price_cents - 400,
+  days_to_sell: null,
+});
+const expense = (account_id: number, code: string, amount_cents: number): ExpenseRow => ({
+  month: "2026-12",
+  account_id,
+  code,
+  name: `TEST ${account_id}`,
+  amount_cents,
+});
+
+describe("breakdowns", () => {
+  const sales = [sale("2026-10-05", 499), sale("2026-12-01", 500, "whatnot"), sale("2026-12-02", 9000, "whatnot")];
+
+  it("puts each sale in its period, price and channel", () => {
+    const { bars } = buckets({ from: "2026-07-01", to: "2026-12-21" });
+    expect(byPeriod(sales, bars).map((row) => [row.label, row.cards, row.profitCents])).toEqual([
+      ["Dec", 2, 8700],
+      ["Oct", 1, 99],
+    ]);
+    expect(byPrice(sales).map((row) => [row.label, row.cards])).toEqual([
+      ["Under $5", 1],
+      ["$5 to $20", 1],
+      ["$70 and up", 1],
+    ]);
+    expect(byGroup(sales, "channel").map((row) => [row.label, row.salesCents, row.costCents, row.feesCents])).toEqual([
+      ["Whatnot", 9500, 600, 200],
+      ["eBay", 499, 300, 100],
+    ]);
+  });
+
+  it("goes from sales to profit without counting the selling fees twice", () => {
+    const steps = profitSteps(sales, [expense(1, "6041", 5000), expense(2, "5300", 900), expense(3, "6110", 1000)]);
+    expect(steps.map((step) => step.cents)).toEqual([9999, -900, -300, 8799, -1000, 7799]);
+  });
+
+  it("compares accounts that are in either period", () => {
+    const rows = compareAccounts([expense(1, "", 500)], [expense(1, "", 200), expense(2, "", 900)]);
+    expect(rows.map((row) => [row.name, row.cents, row.beforeCents])).toEqual([
+      ["TEST 1", 500, 200],
+      ["TEST 2", 0, 900],
+    ]);
+  });
+});
+
+describe("lots", () => {
+  const lot = (changes: Partial<Lot>): Lot => ({
+    lot: "TEST lot",
+    bought_on: "2026-03-17",
+    cards_sold: 1,
+    cards_lost: 0,
+    cards_in_stock: 2,
+    cost_cents: 1000,
+    received_cents: 640,
+    in_stock_cost_cents: 500,
+    listed_value_cents: 400,
+    paid_back_on: null,
+    sales_missing: 0,
+    ...changes,
+  });
+
+  it("says how far a lot is from paid back, and whether its listings would cover it", () => {
+    expect([paybackPercent(lot({})), stillToRecover(lot({})), listingsCoverIt(lot({}))]).toEqual([64, 360, true]);
+    expect(listingsCoverIt(lot({ listed_value_cents: 100 }))).toBe(false);
+    const done = lot({ received_cents: 1200, paid_back_on: "2026-04-16" });
+    expect([lotStatus(done), stillToRecover(done), listingsCoverIt(done)]).toEqual(["Paid back in 30 days", 0, null]);
+    expect(lotStatus(lot({ sales_missing: 3 }))).toBe("3 sold without a price");
+    expect(lotStatus(lot({ cards_in_stock: 0 }))).toBe("All gone, not paid back");
+    expect(paybackPercent(lot({ cost_cents: 0 }))).toBeNull();
+  });
+
+  it("sorts by what is left to recover, payback or age", () => {
+    const lots = [lot({ lot: "A", received_cents: 900 }), lot({ lot: "B", bought_on: "2026-08-08" })];
+    const names = (order: Parameters<typeof sortLots>[1]) => sortLots(lots, order).map((one) => one.lot);
+    expect([names("to_recover"), names("payback"), names("newest")]).toEqual([
+      ["B", "A"],
+      ["A", "B"],
+      ["B", "A"],
+    ]);
+  });
+});
+
+describe("goals", () => {
+  const sales = [sale("2026-11-30", 7000), sale("2026-12-01", 3000), sale("2026-12-10", 1000)];
+
+  it("counts this month only and projects the pace", () => {
+    const now = progress("sales", 10000, sales, "2026-12-10");
+    expect([now.value, now.percent, now.daysLeft, now.heading]).toEqual([4000, 40, 21, 12400]);
+    expect(now.text).toBe("$60 to go with 21 days left. At this pace the month ends at $124.");
+    expect(progress("cards", 2, sales, "2026-12-31")).toMatchObject({ percent: 100, text: "Goal reached." });
+    expect(progress("cards", 3, sales, "2026-12-31").text).toBe("1 to go, last day.");
+  });
+
+  it("lists six months, newest first, with a mark only where there is a goal", () => {
+    expect(historyStart("2026-03-15")).toBe("2025-10-01");
+    const months = monthHistory(sales, { sales: 5000, profit: null, cards: null }, "2026-12-21");
+    expect([months.length, months[0].label, months[5].label]).toEqual([6, "Dec", "Jul"]);
+    expect(months.slice(0, 2).map((month) => month.values.sales.reached)).toEqual([null, true]);
+    expect(months[5].values.sales.reached).toBe(false);
+    expect(months[0].values.profit).toEqual({ value: 3200, reached: null });
+  });
+
+  it("reads what was typed as cents, or as whole cards", () => {
+    expect(["$1,500", "12.5", "", "0", "abc", "1.234"].map((typed) => readTarget("sales", typed))).toEqual([
+      150000,
+      1250,
+      null,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(["20", "2.5"].map((typed) => readTarget("cards", typed))).toEqual([20, undefined]);
+  });
+});

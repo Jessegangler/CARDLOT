@@ -158,6 +158,21 @@ class Card(Base):
     sheet_sold_net_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class GoalMetric(enum.StrEnum):
+    SALES = "sales"  # cents
+    PROFIT = "profit"  # cents
+    CARDS = "cards"  # cards sold
+
+
+class MonthlyGoal(Base):
+    """What the partners want to reach every month (Performance, Goals). No row means no goal set."""
+
+    __tablename__ = "monthly_goals"
+
+    metric: Mapped[GoalMetric] = mapped_column(Enum(GoalMetric), primary_key=True)
+    target: Mapped[int] = mapped_column(Integer)
+
+
 class ShowStatus(enum.StrEnum):
     OPEN = "open"  # cards picked, results not in yet
     DONE = "done"
