@@ -96,7 +96,10 @@ export function summariseShow(show: WhatnotShow): ShowSummary {
     if (members.some((card) => card.result !== "sold")) problems.push("Both cards in a 2-for-1 must be Sold.");
     const price = members[0]?.soldCents ?? 0;
     if (price <= 0) problems.push(`${members[0]?.serial}: enter the 2-for-1 price.`);
-    const split = splitByListed(price, members.map((card) => card.listedCents));
+    const split = splitByListed(
+      price,
+      members.map((card) => card.listedCents),
+    );
     members.forEach((card, index) => shares.set(card.cardId, split[index]));
   }
   const outcomes = show.cards.map((card) => ({
