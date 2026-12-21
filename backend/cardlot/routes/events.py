@@ -10,7 +10,7 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import Card, Channel, JournalEntry
@@ -34,9 +34,11 @@ class NewCardIn(BaseModel):
     description: str
     price_cents: int
     group_count: int = 1
+    sport: str = Field(default="", max_length=40)
+    assigned_to: str = Field(default="", max_length=40)
 
     def to_service(self) -> purchases.NewCard:
-        return purchases.NewCard(self.description, self.price_cents, self.group_count)
+        return purchases.NewCard(self.description, self.price_cents, self.group_count, self.sport, self.assigned_to)
 
 
 class CardOut(BaseModel):
@@ -95,6 +97,7 @@ class PurchaseIn(EventIn):
     sales_tax_cents: int = 0
     vendor_id: int | None = None
     channel: Channel = Channel.NONE
+    lot: str = Field(default="", max_length=120)
 
 
 class TradedCardIn(BaseModel):
@@ -131,6 +134,7 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
         sales_tax_cents=body.sales_tax_cents,
         vendor_id=body.vendor_id,
         channel=body.channel,
+        lot=body.lot.strip(),
         post_now=body.post_now,
     )
     session.commit()

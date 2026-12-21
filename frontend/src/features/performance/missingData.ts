@@ -105,6 +105,6 @@ export const NO_EXPENSES: Missing = {
 export const NO_PURCHASES: Missing = {
   short: "Requires purchases booked in the app",
   how:
-    "This lists buys saved with “+ Buy cards” in the inventory database, once Jesse posts them. Cards that came in " +
+    "This lists buys saved with “+ Add new inventory” or “+ Add bulk inventory” in the inventory database, once Jesse posts them. Cards that came in " +
     "with the inventory sheet have no vendor or channel, so they are not in this list.",
 };

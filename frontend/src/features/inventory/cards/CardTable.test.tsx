@@ -31,7 +31,7 @@ describe("card table", () => {
       requested.push(new URL(path, "http://test").searchParams);
       return new Response(JSON.stringify([CARD]), { headers: { "X-Total-Count": "1" } });
     });
-    render(<CardTable />);
+    render(<CardTable openBooks={vi.fn()} />);
     await screen.findByText("TEST Rookie");
   });
   afterEach(() => {

@@ -26,6 +26,8 @@ class NewCard:
     description: str
     price_cents: int
     group_count: int = 1
+    sport: str = ""
+    assigned_to: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,10 +57,12 @@ def record_purchase(
     sales_tax_cents: int = 0,
     vendor_id: int | None = None,
     channel: Channel = Channel.NONE,
+    lot: str = "",
     post_now: bool = False,
 ) -> PurchaseResult:
     """B1 A and B: Debit 1290 per card or group, 5300 shipping, 6391 tax; credit the payment account.
-    ``channel`` is where the cards were bought (eBay, Whatnot, direct, in person), for the purchases summary."""
+    ``channel`` is where the cards were bought (eBay, Whatnot, direct, in person), for the purchases summary. ``lot``
+    groups the cards in the lot tracker."""
     require_writer(user, "record purchases")
     if not cards:
         raise BookkeepingError("A purchase needs at least one card.")
@@ -67,7 +71,11 @@ def record_purchase(
         raise BookkeepingError(
             f"Card prices add up to {entered_total} cents but the receipt says {cards_total_cents}. Fix before saving."
         )
-    created = [create_card(session, card.description, card.price_cents, card.group_count, entry_date) for card in cards]
+    created = []
+    for card in cards:
+        new_card = create_card(session, card.description, card.price_cents, card.group_count, entry_date)
+        new_card.lot, new_card.sport, new_card.assigned_to = lot, card.sport, card.assigned_to
+        created.append(new_card)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = [
         LineInput(inventory_id, debit_cents=card.cost_cents, description=card.description, card_id=card.id)

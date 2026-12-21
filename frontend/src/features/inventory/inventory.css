@@ -472,3 +472,24 @@
   align-items: flex-end;
   gap: 12px;
 }
+
+/* Inventory analytics: a label, a bar and its amount per row. */
+.stock-bar {
+  display: grid;
+  grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.stock-bar b {
+  text-align: right;
+}
+.stock-bar .perf-note {
+  display: block;
+}
+.stock-held {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
