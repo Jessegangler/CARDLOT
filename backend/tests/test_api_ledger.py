@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from cardlot.db import session_scope
 from cardlot.models import Role
 from cardlot.services.auth import create_user
+from cardlot.services.chart import add_recommended_accounts
 
 TEST_PASSWORD = "test-password-123"
 
@@ -17,6 +18,7 @@ def client(tmp_path, monkeypatch):
 
     app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files")
     with session_scope(app.state.session_factory) as session:
+        add_recommended_accounts(session)
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
         create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
     return TestClient(app)
