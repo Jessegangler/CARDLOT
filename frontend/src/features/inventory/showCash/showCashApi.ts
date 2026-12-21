@@ -1,0 +1,70 @@
+/**
+ * Show cash requests to the backend. Both moves are transfers between our own money accounts:
+ * POST /api/bookkeeping/events/transfer (body `TransferIn` in backend/cardlot/routes/events.py).
+ * The transfer takes account ids, so the ids for the bank and 1280 Cash-on-Hand are looked up once from
+ * GET /api/bookkeeping/accounts.
+ */
+
+import { ApiError, getJson, postJson } from "../../../lib/apiClient";
+import { parseDollarsToCents } from "../purchase/purchaseLogic";
+
+const ACCOUNTS_PATH = "/api/bookkeeping/accounts";
+const TRANSFER_PATH = "/api/bookkeeping/events/transfer";
+/** Names the backend uses (backend/cardlot/services/accounts.py: BUSINESS_BANK, CASH_ON_HAND). */
+const BUSINESS_BANK_NAME = "JLJCARDLOT LLC";
+const CASH_ON_HAND_CODE = "1280";
+
+export interface AccountRow {
+  id: number;
+  code: string | null;
+  name: string;
+  is_bank: boolean;
+  active: boolean;
+}
+
+export interface CashAccounts {
+  bankId: number;
+  cashOnHandId: number;
+}
+
+export interface TransferRequest {
+  entry_date: string;
+  from_account_id: number;
+  to_account_id: number;
+  amount_cents: number;
+  /** False: saved as a Draft for Jesse to post. */
+  post_now: boolean;
+}
+
+/** Picks the bank and cash-on-hand ids out of the chart of accounts. */
+export function findCashAccounts(accounts: AccountRow[]): CashAccounts {
+  const bank = accounts.find((account) => account.is_bank && account.name === BUSINESS_BANK_NAME);
+  const cash = accounts.find((account) => account.code === CASH_ON_HAND_CODE);
+  if (!bank || !cash) throw new ApiError("The bank or cash-on-hand account is missing from the books. Tell Jesse.", 0);
+  return { bankId: bank.id, cashOnHandId: cash.id };
+}
+
+export async function loadCashAccounts(): Promise<CashAccounts> {
+  return findCashAccounts(await getJson<AccountRow[]>(ACCOUNTS_PATH));
+}
+
+/** Take cash out moves bank to cash on hand; a deposit moves cash on hand back to the bank. */
+export function buildTransferRequest(
+  step: "take_out" | "deposit",
+  accounts: CashAccounts,
+  entryDate: string,
+  amount: string,
+): TransferRequest {
+  const takingOut = step === "take_out";
+  return {
+    entry_date: entryDate,
+    from_account_id: takingOut ? accounts.bankId : accounts.cashOnHandId,
+    to_account_id: takingOut ? accounts.cashOnHandId : accounts.bankId,
+    amount_cents: parseDollarsToCents(amount) ?? 0,
+    post_now: false,
+  };
+}
+
+export function postTransfer(request: TransferRequest): Promise<unknown> {
+  return postJson(TRANSFER_PATH, request);
+}

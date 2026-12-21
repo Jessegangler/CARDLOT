@@ -49,17 +49,25 @@ async function errorMessage(response: Response): Promise<string> {
   return `The server answered ${response.status}. Try again, or tell Jesse.`;
 }
 
-export async function postJson<Response_>(path: string, body: unknown): Promise<Response_> {
+async function send<Response_>(path: string, init: RequestInit): Promise<Response_> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const token = getAuthToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
-    response = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+    response = await fetch(path, { ...init, headers });
   } catch {
     throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
   }
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return (await response.json()) as Response_;
+}
+
+export function getJson<Response_>(path: string): Promise<Response_> {
+  return send<Response_>(path, { method: "GET" });
+}
+
+export function postJson<Response_>(path: string, body: unknown): Promise<Response_> {
+  return send<Response_>(path, { method: "POST", body: JSON.stringify(body) });
 }

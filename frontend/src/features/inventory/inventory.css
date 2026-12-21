@@ -88,3 +88,18 @@
 .purchase-hint {
   text-align: right;
 }
+.show-cash-steps {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.show-cash-step.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.show-cash-explain {
+  align-self: end;
+  text-transform: none;
+}

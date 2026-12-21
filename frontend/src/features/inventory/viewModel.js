@@ -400,6 +400,13 @@ export const inventoryMethods = {
             const note = warnings.length ? " " + warnings.join(" ") : "";
             this.say(`Purchase saved as a draft: ${cards}, ${total}. Jesse posts it.${note}`);
           },
+          showShowCash: s.showCashOpen,
+          openShowCash: () => this.setState({ showCashOpen: true }),
+          closeShowCash: () => this.setState({ showCashOpen: false }),
+          saveShowCash: (what, amount) => {
+            this.setState({ showCashOpen: false });
+            this.say(`${what} saved as a draft: ${amount}. Jesse posts it.`);
+          },
           bDate: b.date,
           bFrom: b.from,
           bPaid: b.paid,
