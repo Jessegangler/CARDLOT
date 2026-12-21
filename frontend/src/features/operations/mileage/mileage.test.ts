@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  fillFromRepeat,
+  findRepeatLeg,
   groupByMonth,
   legFromDraft,
   legProblems,
@@ -9,6 +11,7 @@ import {
   parseMiles,
   rateFor,
   returnLeg,
+  untypedFields,
   type LegDraft,
 } from "./mileageLogic";
 
@@ -53,6 +56,31 @@ describe("mileage", () => {
   it("fills the way back with from and to swapped", () => {
     const back = returnLeg(draft);
     expect([back.from, back.to, back.miles, back.parking]).toEqual([draft.to, draft.from, "32.4", ""]);
+  });
+
+  it("finds the newest leg on the same route, whatever order the legs were logged in", () => {
+    const newest = legFromDraft({ ...draft, date: "2026-12-13", miles: "33.1" }, "newest");
+    const older = legFromDraft({ ...draft, date: "2026-11-02" }, "older");
+    expect(findRepeatLeg([newest, older], draft.from, draft.to)?.id).toBe("newest");
+    expect(findRepeatLeg([newest, older], " meeting place  (LUCAS'S)", "saginaw civic center ")?.id).toBe("newest");
+  });
+
+  it("uses the same direction first, then the way back, and nothing for a new or unfinished route", () => {
+    const out = legFromDraft({ ...draft, date: "2026-11-02" }, "out");
+    const back = legFromDraft({ ...returnLeg(draft), miles: "34" }, "back");
+    expect(findRepeatLeg([out, back], draft.from, draft.to)?.id).toBe("out");
+    expect(findRepeatLeg([back], draft.from, draft.to)?.id).toBe("back");
+    expect(findRepeatLeg([out], draft.from, "Saginaw")).toBeNull();
+    expect(findRepeatLeg([out], draft.from, " ")).toBeNull();
+  });
+
+  it("fills only what wasn't typed, and never parking or tolls", () => {
+    const blank: LegDraft = { ...draft, event: "", miles: "", parking: "", purpose: "" };
+    const started = { ...blank, purpose: "Selling at a table" };
+    const fields = untypedFields(started, new Set(["purpose", "event"] as const));
+    const filled = fillFromRepeat(started, fields, legFromDraft(draft, "a"), blank);
+    expect(filled).toMatchObject({ miles: "32.4", event: draft.event, purpose: "Selling at a table", parking: "" });
+    expect(fillFromRepeat(filled, fields, null, blank)).toMatchObject({ miles: "", event: "" });
   });
 
   it("groups by month and driver and builds the monthly post", () => {
