@@ -9,6 +9,7 @@ export function operationsInitialState(_logic) {
       folder: "All",
       q: "",
       added: [],
+      partnerMoneyOpen: false,
       trips: [],
       form: {
         date: "2026-12-21",

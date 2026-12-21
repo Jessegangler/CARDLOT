@@ -17,6 +17,7 @@ import { InventoryView } from "../features/inventory/InventoryView";
 import { LoginView } from "./LoginView";
 import { NotificationsView } from "../features/notifications/NotificationsView";
 import { OperationsView } from "../features/operations/OperationsView";
+import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMoneyModal";
 import { PerformanceView } from "../features/performance/PerformanceView";
 import { PlaceholderView } from "./PlaceholderView";
 import { SaboView } from "../features/sabo/SaboView";
@@ -70,6 +71,7 @@ export function AppView({ v }: ViewProps) {
         {v.showAdd ? <AddCardModal v={v} /> : null}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
+        {v.showPartnerMoney ? <PartnerMoneyModal v={v} /> : null}
         {v.showShowCash ? <ShowCashModal v={v} /> : null}
       </div>
     </>

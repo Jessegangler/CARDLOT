@@ -282,6 +282,13 @@ export const operationsMethods = {
         open: () => this.say("Opens a private download link (mock)."),
       })),
       opsNone: !shown.length,
+      showPartnerMoney: o.partnerMoneyOpen,
+      openPartnerMoney: () => setO({ partnerMoneyOpen: true }),
+      closePartnerMoney: () => setO({ partnerMoneyOpen: false }),
+      savePartnerMoney: (what, partner, amount, posted) => {
+        setO({ partnerMoneyOpen: false });
+        this.say(`${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."}`);
+      },
       opsUpload: () => {
         const fd = o.folder === "All" ? "Receipts" : o.folder;
         setO({
