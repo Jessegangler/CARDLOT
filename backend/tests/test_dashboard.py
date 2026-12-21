@@ -67,17 +67,14 @@ def add_line(db, account, day, amount_cents, status=FeedLineStatus.UNMATCHED):
     db.flush()
 
 
-def test_reconcile_tasks_count_open_lines_per_account(session):
+def test_reconcile_tasks_list_every_money_account(session):
     add_line(session, "JLJCARDLOT LLC", date(2026, 12, 1), 100)
     add_line(session, "JLJCARDLOT LLC", date(2026, 12, 2), 200)
     add_line(session, "JLJCARDLOT LLC", date(2026, 12, 3), 300, FeedLineStatus.RECONCILED)
 
     tasks = dashboard(session, TODAY).reconcile_tasks
 
-    assert [(task.name, task.lines_to_reconcile) for task in tasks] == [("JLJCARDLOT LLC", 2)]
+    assert tasks[0].name == "JLJCARDLOT LLC" and tasks[0].lines_to_reconcile == 2
     assert tasks[0].account_id == account_id(session, "JLJCARDLOT LLC")
-
-
-def test_no_reconcile_tasks_when_everything_is_reconciled(session):
-    add_line(session, "JLJCARDLOT LLC", date(2026, 12, 3), 300, FeedLineStatus.RECONCILED)
-    assert dashboard(session, TODAY).reconcile_tasks == []
+    others = {task.name: task.lines_to_reconcile for task in tasks[1:]}
+    assert others and set(others.values()) == {0}  # PayPal, Venmo, cash: listed with nothing to do

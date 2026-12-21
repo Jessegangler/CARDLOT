@@ -505,8 +505,7 @@
   font-size: 13px;
   cursor: pointer;
 }
-.bkTasksCard > .acctWarn,
-.bkTasksEmpty {
+.bkTasksCard > .acctWarn {
   margin: 10px 18px;
 }
 .bkTaskGroup {

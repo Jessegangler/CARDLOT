@@ -1,8 +1,8 @@
 /**
  * The dashboard's Tasks card, like Xero's: a "New task" button and a box to write a task name, the open tasks
- * with a tick box each, then what the books are waiting on, in groups that fold away. Banking lists each money
- * account with statement lines still to reconcile ("Reconcile 13 items, JLJCARDLOT LLC · xxxx1681"); clicking
- * one opens Reconcile on that account.
+ * with a tick box each, then what the books are waiting on, in groups that fold away. Banking always lists every
+ * money account, even at "Reconcile 0 items" ("Reconcile 13 items, JLJCARDLOT LLC · xxxx1681"); clicking one
+ * opens Reconcile on that account, so the card is also the quick way in.
  */
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -32,8 +32,6 @@ export function TasksCard({ reconcileTasks, payoutsWaiting, draftsToPost, go }: 
   const nameBox = useRef<HTMLInputElement>(null);
   const save = useAction();
   const openTasks = tasks.data ?? [];
-  const nothingWaiting =
-    openTasks.length === 0 && reconcileTasks.length === 0 && payoutsWaiting === 0 && draftsToPost === 0;
 
   function addTask(event: FormEvent) {
     event.preventDefault();
@@ -80,18 +78,19 @@ export function TasksCard({ reconcileTasks, payoutsWaiting, draftsToPost, go }: 
         </label>
       ))}
 
-      {reconcileTasks.length > 0 ? (
-        <TaskGroup title="Banking">
-          {reconcileTasks.map((task) => (
-            <TaskLine
-              key={task.account_id}
-              label={`Reconcile ${countOf(task.lines_to_reconcile, "item", "items")}`}
-              detail={bankAccountLabel(task)}
-              onOpen={() => go("reconcile", task.account_id)}
-            />
-          ))}
-        </TaskGroup>
-      ) : null}
+      <TaskGroup title="Banking">
+        {reconcileTasks.map((task) => (
+          <TaskLine
+            key={task.account_id}
+            label={`Reconcile ${countOf(task.lines_to_reconcile, "item", "items")}`}
+            detail={bankAccountLabel(task)}
+            onOpen={() => go("reconcile", task.account_id)}
+          />
+        ))}
+        {reconcileTasks.length === 0 ? (
+          <TaskLine label="Reconcile 0 items" detail="No bank accounts yet" onOpen={() => go("reconcile")} />
+        ) : null}
+      </TaskGroup>
       {payoutsWaiting > 0 ? (
         <TaskGroup title="Payouts">
           <TaskLine
@@ -110,7 +109,6 @@ export function TasksCard({ reconcileTasks, payoutsWaiting, draftsToPost, go }: 
           />
         </TaskGroup>
       ) : null}
-      {nothingWaiting && !tasks.loading ? <p className="bkMuted bkTasksEmpty">Nothing waiting on you.</p> : null}
     </section>
   );
 }

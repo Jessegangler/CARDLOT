@@ -54,9 +54,25 @@ describe("Tasks card", () => {
     expect(done).toHaveBeenCalledWith(1);
   });
 
-  it("says so when nothing is waiting", async () => {
-    render(<TasksCard reconcileTasks={[]} payoutsWaiting={0} draftsToPost={0} go={vi.fn()} />);
-    expect(await screen.findByText("Nothing waiting on you.")).toBeTruthy();
+  it("keeps a way into Reconcile at 0 items", async () => {
+    const go = vi.fn();
+    render(
+      <TasksCard
+        reconcileTasks={[{ ...BANK_TASK, lines_to_reconcile: 0 }]}
+        payoutsWaiting={0}
+        draftsToPost={0}
+        go={go}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /reconcile 0 items, test bank/i }));
+    expect(go).toHaveBeenCalledWith("reconcile", 7);
+  });
+
+  it("still opens Reconcile before any bank account exists", async () => {
+    const go = vi.fn();
+    render(<TasksCard reconcileTasks={[]} payoutsWaiting={0} draftsToPost={0} go={go} />);
+    fireEvent.click(await screen.findByRole("button", { name: /reconcile 0 items/i }));
+    expect(go).toHaveBeenCalledWith("reconcile");
   });
 
   it("shows the account name alone when it has no number", () => {

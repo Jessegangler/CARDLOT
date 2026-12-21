@@ -4,7 +4,7 @@
 - Profit and loss: income, costs and net profit for this month and the year to date.
 - Sales by channel: this year's income split by where it was sold (eBay, Whatnot, direct, in person).
 - Account watchlist: the accounts Jesse checks most, with this month and the year to date.
-- Reconcile tasks: per money account, how many statement lines still need reconciling (Xero's Tasks card).
+- Reconcile tasks: every money account and how many statement lines it still needs reconciled (Xero's Tasks card).
 
 Only booked entries (posted, reconciled, locked) count, as in the reports.
 """
@@ -98,12 +98,12 @@ def dashboard(session: Session, today: date) -> Dashboard:
 
 
 def reconcile_tasks(session: Session) -> list[ReconcileTask]:
-    """The money accounts with statement lines still to reconcile, most lines first; accounts with none are left
-    out, as in Xero's Tasks card."""
+    """Every active money account with how many statement lines it has still to reconcile, most lines first.
+    Accounts with none are listed too ("Reconcile 0 items"): the Tasks card is also the way into Reconcile."""
     rows = session.execute(
         select(Account.id, Account.name, Account.bank_account_number, func.count(FeedLine.id))
-        .join(FeedLine, FeedLine.account_id == Account.id)
-        .where(FeedLine.status == FeedLineStatus.UNMATCHED)
+        .outerjoin(FeedLine, (FeedLine.account_id == Account.id) & (FeedLine.status == FeedLineStatus.UNMATCHED))
+        .where(Account.xero_type == XERO_BANK_TYPE, Account.active.is_(True))
         .group_by(Account.id, Account.name, Account.bank_account_number)
         .order_by(func.count(FeedLine.id).desc(), Account.name)
     )
