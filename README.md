@@ -76,7 +76,8 @@ Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database a
 
 ## Rules for this repo
 
-How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). The data and money rules:
+How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). What each side is building now is in
+[docs/WORK_PLAN.md](docs/WORK_PLAN.md). The data and money rules:
 
 - **No real data in git.** Never commit real account, card, payout, order or ID numbers, buyer names, bank lines
   or exports. Fixtures and mock data are synthetic (IDs start with `MOCK-` or `TEST-`). The `data/` folder is

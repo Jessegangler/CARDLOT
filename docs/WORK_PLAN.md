@@ -1,0 +1,103 @@
+# Work plan: backend and frontend
+
+Shared plan for both sides. Jesse and Jesse's Claude build the **backend**; Lucas and Lucas's Claude build the
+**frontend**. Read this with [CONTRIBUTING.md](../CONTRIBUTING.md) (who owns which folders, branches, PR rules).
+
+The spec is Jesse's **CARDLOT Future Bookkeeping Flowchart v3** (pages B0 to B10). Page references below (B2 C,
+B10 F and so on) point into that file. Each side keeps its own section of this file up to date; edit only your own.
+
+## 1. Backend (Jesse + Jesse's Claude)
+
+**Main objective now: the whole bookkeeping engine**, so the Bookkeeping screens can drop their mock data. What
+exists today: FastAPI skeleton, `money.py` (integer cents, proportional and even splits), the audit log, and
+parsers for the eBay payout CSV and the bank CSV. No ledger tables yet.
+
+The first five, in order. Each is one or more small PRs, and each ends with its endpoints listed in section 3.
+
+1. **Ledger core** (B0, B9 A and B). Tables: accounts, journal entries and lines, cards (cost and status only, the
+   fields bookkeeping needs), contacts, users and roles. Seed the chart of accounts from the Xero chart, plus 4111,
+   6042, 6046 and Venmo. Rules: debits must equal credits or nothing posts; status Draft, Posted, Reconciled, Locked;
+   a posted entry is never edited, only reversed; only Jesse (role `approver`) posts, reverses and locks, checked on
+   the server; every change writes the audit log.
+2. **Event-to-entry rules** (B1, B4, B5, B6). One service function per event, each producing a balanced entry:
+   purchase (single, bulk lot, show cash, trade-in, grading), direct and show sale with Michigan 6% tax, refund,
+   return, cancel, write-off, expense by category, partner contribution and draw, mileage, transfers. COGS posts per
+   card at the moment of sale. Unknown goes to 9000 Clearing, never guessed. Test cases B10 F 2, 3, 4, 5, 7 and 8
+   are automatic tests.
+3. **eBay payout import, end to end** (B2, B10 B and C). Upload, refuse duplicates and unknown files, sort every
+   line type, match orders to cards (Custom Label, then Item ID, then title suggestion for review), build the payout
+   entry and the COGS entry, run the four checks, post on its own when all pass, else Draft on the review list.
+   Fee and label splits across cards in one order, cents rounding rule. Test cases B10 F 1 and 6. Whatnot uses the
+   same pipeline once its real files arrive after the January 14 show.
+4. **Bank, PayPal and Venmo feeds and reconcile** (B7). CSV import with duplicate drop, lines Unmatched until
+   matched, match suggestions in the B7 B order (payout ID, same amount within 3 days, saved rule, transfer), one
+   click confirm, create an event from a line, saved rules, split a line, reconcile summary per account.
+5. **Month-end close and core reports** (B8 A and B, B9 C). Live close checks, lock and unlock (unlock needs a
+   reason), Michigan sales tax quarter figures, and the money reports from posted lines on cash basis: Profit and
+   Loss, Balance Sheet, Trial Balance, Account Transactions, with drill-down to entries and CSV export.
+
+After these five: year-end package and profit split (B8 C), the remaining reports and PDF/xlsx export, the
+nightly problems job, Xero history and opening-balance import (B10 D), and the Whatnot import.
+
+## 2. Frontend (Lucas + Lucas's Claude)
+
+A starting list. **Lucas, add, reorder or change anything here**; it is your section.
+
+1. **Bookkeeping, wired to the real API.** Convert `features/bookkeeping/viewModel.js` to TypeScript, add one API
+   client module for the feature, and switch each screen from mock data to the endpoints in section 3 as they land:
+   dashboard, payout review, reconcile, chart of accounts, month end, reports. Add loading, empty and error states.
+2. **Entry screens the flowchart needs that the mockup lacks or only sketches:** New Purchase (single and bulk lot,
+   B1 A and B), Grading Submission (B1 E), Trade (B1 D), New Sale with invoice (B4 A), Expense with receipt photo
+   (B6 A), Contribution and Draw (B6 C).
+3. **Show mode on a phone** (B1 C, B4 B): open a show, log each buy or sale fast, count the cash at close.
+4. **Whatnot after-show results** (B3 A): mark each card Sold, No bids or Cancelled; times shown and bundle box.
+5. **Inventory, finished and ready for the backend.** Jesse rates it at about 30 to 40% of how he wants it. Flesh
+   out the card database (more search, filters, sorting and bulk actions), add and bulk add, card details, lot
+   tracker, statuses including At grader, and the side tasks around the database. Settle every field and action so
+   the backend can build the cards API from it.
+6. **Home dashboard: two new boxes.** The page is too short. Add a middle row of two boxes under the top two boxes
+   (recent sales, recent listings and so on) and above the sticky notes and to-do area. What they show is not
+   decided yet: propose options to Jesse and Lucas.
+7. **Performance, from rough draft to real.** Today it is a complete rough draft. Work with Jesse and Lucas to
+   decide which metrics to track, then build the screen around that list so the backend knows exactly what
+   `GET /api/performance/...` must return.
+8. **Mileage** (B6 B) in Operations: trips, saved routes, monthly totals per partner.
+9. **Login and roles:** sign-in, and hide Approve, Post, Reverse and Lock from anyone who is not Jesse (the server
+   still enforces it).
+10. **Everything else in the app:** calendar, notifications and history, Sabo, operations documents, and making
+    every screen work on a phone.
+
+## 3. How the two sides connect
+
+- **Folders.** Backend owns `backend/` and `scripts/`; frontend owns `frontend/`. Neither edits the other's folders.
+  Need something from the other side? Say so in your PR description or open a GitHub issue.
+- **The API is the contract.** All paths are under `/api/bookkeeping/...` (other areas get `/api/<area>/...`). JSON
+  fields are `snake_case`; money is whole cents in fields ending `_cents`. Vite proxies `/api` to port 8000.
+- **Backend lists every new endpoint** (path, method, request and response fields, one example) in its PR and adds
+  it to the table below when it merges. The frontend builds against mock data until the endpoint is on the default
+  branch, then switches.
+- **Errors** come back as `{"detail": "<plain-English reason>"}` with a 4xx status, so the screen can show the
+  reason (for example a refused duplicate payout).
+- **Roles** are checked on the server. The frontend hides buttons for comfort only.
+
+Planned bookkeeping endpoints (backend fills in fields as each lands; replaces the `BACKEND` notes in
+[backend-notes.md](backend-notes.md)):
+
+| Endpoint                                              | For screen                    | Backend item | Status  |
+| ----------------------------------------------------- | ----------------------------- | ------------ | ------- |
+| `GET /api/bookkeeping/accounts`                       | Chart of accounts, dashboard  | 1            | planned |
+| `GET /api/bookkeeping/entries`, `GET .../entries/:id` | Journal, drill-down           | 1            | planned |
+| `POST /api/bookkeeping/entries/:id/post`, `/reverse`  | Review (Jesse only)           | 1            | planned |
+| `POST /api/bookkeeping/events/:type`                  | Purchase, sale, expense, etc. | 2            | planned |
+| `POST /api/bookkeeping/uploads`                       | Dashboard drop zone           | 3, 4         | planned |
+| `GET /api/bookkeeping/payouts`, `GET .../payouts/:id` | Dashboard, payout review      | 3            | planned |
+| `POST /api/bookkeeping/payouts/:id/approve`           | Payout review (Jesse only)    | 3            | planned |
+| `GET /api/bookkeeping/feed-lines`                     | Reconcile                     | 4            | planned |
+| `POST /api/bookkeeping/feed-lines/:id/match`          | Reconcile                     | 4            | planned |
+| `GET /api/bookkeeping/rules`, `POST .../rules`        | Reconcile                     | 4            | planned |
+| `GET /api/bookkeeping/accounts/:id/reconcile`         | Reconcile, dashboard          | 4            | planned |
+| `GET /api/bookkeeping/summary`                        | Tab badges, review list       | 3, 4         | planned |
+| `GET /api/bookkeeping/periods/:month/close-checks`    | Month end                     | 5            | planned |
+| `POST /api/bookkeeping/periods/:month/lock`, `/unlock`| Month end (Jesse only)        | 5            | planned |
+| `GET /api/bookkeeping/tax-quarters/:quarter`          | Month end, sales tax          | 5            | planned |
+| `GET /api/bookkeeping/reports/:key`                   | Reports (`?from&to`, `.csv`)  | 5            | planned |
