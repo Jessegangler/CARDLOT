@@ -13,7 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -30,7 +30,8 @@ from .events import CardOut
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
-MAX_TITLE_SUGGESTIONS = 8
+SUGGESTIONS_SHOWN = 8
+MAX_TITLE_SUGGESTIONS = 100
 # Anything shorter would match far too many titles.
 SHORTEST_PLAYER_NAME = 3
 TOTAL_COUNT_HEADER = "X-Total-Count"
@@ -107,6 +108,7 @@ def suggest_titles(
     _user: CurrentUser,
     search: str = "",
     status: Annotated[list[CardStatus] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_TITLE_SUGGESTIONS)] = SUGGESTIONS_SHOWN,
 ) -> list[TitleSuggestion]:
     """The card titles that best match what has been typed so far. A match at the start of the title or of a word
     comes before one inside a word; then the title with the most cards comes first."""
@@ -118,7 +120,7 @@ def suggest_titles(
     if status:
         titles = titles.where(Card.status.in_(status))
     best_first = titles.order_by(match_rank(text, Card.description), cards.desc(), Card.description)
-    rows = session.execute(best_first.limit(MAX_TITLE_SUGGESTIONS))
+    rows = session.execute(best_first.limit(limit))
     return [TitleSuggestion(title=title, cards=count) for title, count in rows]
 
 
@@ -126,6 +128,35 @@ def suggest_titles(
 def get_filter_choices(session: DbSession, _user: CurrentUser) -> dict:
     """What the filter drop-downs offer: ``{sports, lots, assigned_to, locations}``."""
     return asdict(filter_choices(session))
+
+
+class CardSuggestion(BaseModel):
+    """One card for the dropdown under a serial box."""
+
+    serial: str
+    description: str
+
+
+# Also declared before /cards/{card_id}.
+@router.get("/cards/suggestions")
+def suggest_cards(
+    session: DbSession,
+    _user: CurrentUser,
+    search: str = "",
+    status: Annotated[list[CardStatus] | None, Query()] = None,
+) -> list[CardSuggestion]:
+    """The cards that best match a serial, the last digits of one, or part of the title. A serial that starts or ends
+    with the text comes first ("412" finds CL-000412), then titles in the order of ``suggest_titles``."""
+    text = search.strip()
+    if not text:
+        return []
+    cards = select(Card).where(contains_text(text, Card.serial, Card.description))
+    if status:
+        cards = cards.where(Card.status.in_(status))
+    serial_fits = or_(Card.serial.istartswith(text, autoescape=True), Card.serial.iendswith(text, autoescape=True))
+    best_first = cards.order_by(serial_fits.desc(), match_rank(text, Card.description), Card.serial)
+    found = session.scalars(best_first.limit(SUGGESTIONS_SHOWN))
+    return [CardSuggestion(serial=card.serial, description=card.description) for card in found]
 
 
 class CardChanges(BaseModel):

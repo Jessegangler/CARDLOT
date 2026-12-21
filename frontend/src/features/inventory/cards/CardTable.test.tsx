@@ -28,6 +28,7 @@ describe("card table", () => {
     requested = [];
     vi.stubGlobal("fetch", async (path: string) => {
       if (path.endsWith("/filter-choices")) return new Response(JSON.stringify(CHOICES));
+      if (path.includes("/title-suggestions")) return new Response("[]");
       requested.push(new URL(path, "http://test").searchParams);
       return new Response(JSON.stringify([CARD]), { headers: { "X-Total-Count": "1" } });
     });

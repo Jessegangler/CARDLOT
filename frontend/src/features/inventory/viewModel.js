@@ -90,7 +90,7 @@ export const inventoryMethods = {
           bFrom: b.from,
           bPaid: b.paid,
           bSetDate: (e) => setB({ date: e.target.value }),
-          bSetFrom: (e) => setB({ from: e.target.value }),
+          bSetFrom: (from) => setB({ from }),
           bSetPaid: (e) => setB({ paid: e.target.value }),
           bMethod: b.method,
           bSetMethod: (e) => setB({ method: e.target.value }),
@@ -107,11 +107,8 @@ export const inventoryMethods = {
               player: r.player,
               price: r.price,
               bg: bad ? "#fff1f2" : "transparent",
-              setTitle: (e) => {
-                const title = e.target.value;
-                setRow(r.id, { title, player: playerAfterTitleChange(r, title) });
-              },
-              setPlayer: (e) => setRow(r.id, { player: e.target.value }),
+              setTitle: (title) => setRow(r.id, { title, player: playerAfterTitleChange(r, title) }),
+              setPlayer: (player) => setRow(r.id, { player }),
               setPrice: (e) => setRow(r.id, { price: e.target.value }),
               sport: r.sport,
               setSport: (e) => setRow(r.id, { sport: e.target.value }),

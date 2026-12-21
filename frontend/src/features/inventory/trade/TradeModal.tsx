@@ -11,8 +11,10 @@ import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { countCards, formatCents, lotName, type PurchaseCardInput } from "../purchase/purchaseLogic";
 import { putInLot } from "../cards/cardsApi";
+import { CardSerialBox } from "../suggest/CardSerialBox";
+import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { buildTradeRequest, lookUpCardIds, postTrade } from "./tradeApi";
-import { buildTradePreview, type TradedCardInput } from "./tradeLogic";
+import { buildTradePreview, normaliseSerial, type TradedCardInput } from "./tradeLogic";
 
 const BLANK_OUT: TradedCardInput = { serial: "", credit: "" };
 const BLANK_IN: PurchaseCardInput = { description: "", price: "" };
@@ -80,15 +82,7 @@ export function TradeModal({ v }: ViewProps) {
         </div>
 
         <div className="purchase-grid">
-          <label>
-            <span className="lbl">Vendor *</span>
-            <input
-              className="in"
-              value={store}
-              onChange={(e) => setStore(e.target.value)}
-              placeholder="Who we traded with"
-            />
-          </label>
+          <NameBox kind="vendor" label="Vendor *" value={store} onChange={setStore} placeholder="Who we traded with" />
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -98,12 +92,12 @@ export function TradeModal({ v }: ViewProps) {
         <div className="lbl">Our cards going out</div>
         {cardsOut.map((card, index) => (
           <div key={index} className="purchase-card-row">
-            <input
-              className="in purchase-card-name"
+            <CardSerialBox
+              className="purchase-card-name"
               value={card.serial}
-              onChange={(e) => changeOut(index, { serial: e.target.value })}
-              placeholder="Serial number, e.g. CL-000412"
-              aria-label={`Our card ${index + 1} serial`}
+              onChange={(serial) => changeOut(index, { serial })}
+              taken={cardsOut.filter((_, i) => i !== index).map((other) => normaliseSerial(other.serial))}
+              ariaLabel={`Our card ${index + 1} serial`}
             />
             <input
               className="in purchase-card-price"
@@ -129,12 +123,12 @@ export function TradeModal({ v }: ViewProps) {
         <div className="lbl trade-section">New cards coming in</div>
         {cardsIn.map((card, index) => (
           <div key={index} className="purchase-card-row">
-            <input
-              className="in purchase-card-name"
+            <TitleBox
+              className="purchase-card-name"
               value={card.description}
-              onChange={(e) => changeIn(index, { description: e.target.value })}
+              onChange={(description) => changeIn(index, { description })}
               placeholder="Year, set, player, number, variation"
-              aria-label={`New card ${index + 1} name`}
+              ariaLabel={`New card ${index + 1} name`}
             />
             <input
               className="in purchase-card-price"

@@ -117,15 +117,20 @@ export interface TitleSuggestion {
   cards: number;
 }
 
-export function titleSuggestionsPath(search: string, statuses: CardStatus[]): string {
+export function titleSuggestionsPath(search: string, statuses: CardStatus[], limit?: number): string {
   const params = new URLSearchParams({ search: search.trim() });
   for (const status of statuses) params.append("status", status);
+  if (limit) params.set("limit", String(limit));
   return `/api/inventory/cards/title-suggestions?${params.toString()}`;
 }
 
-/** The best matching titles, best first. */
-export function loadTitleSuggestions(search: string, statuses: CardStatus[]): Promise<TitleSuggestion[]> {
-  return getJson<TitleSuggestion[]>(titleSuggestionsPath(search, statuses));
+/** The best matching titles, best first: the server's usual few, or up to `limit`. */
+export function loadTitleSuggestions(
+  search: string,
+  statuses: CardStatus[],
+  limit?: number,
+): Promise<TitleSuggestion[]> {
+  return getJson<TitleSuggestion[]>(titleSuggestionsPath(search, statuses, limit));
 }
 
 export function loadCard(cardId: number): Promise<CardRecord> {
