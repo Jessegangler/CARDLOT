@@ -54,9 +54,11 @@ def record_purchase(
     shipping_cents: int = 0,
     sales_tax_cents: int = 0,
     vendor_id: int | None = None,
+    channel: Channel = Channel.NONE,
     post_now: bool = False,
 ) -> PurchaseResult:
-    """B1 A and B: Debit 1290 per card or group, 5300 shipping, 6391 tax; credit the payment account."""
+    """B1 A and B: Debit 1290 per card or group, 5300 shipping, 6391 tax; credit the payment account.
+    ``channel`` is where the cards were bought (eBay, Whatnot, direct, in person), for the purchases summary."""
     require_writer(user, "record purchases")
     if not cards:
         raise BookkeepingError("A purchase needs at least one card.")
@@ -86,6 +88,7 @@ def record_purchase(
         reference=reference,
         source=EntrySource.PURCHASE,
         lines=lines,
+        channel=channel,
         contact_id=vendor_id,
         post_now=post_now,
     )
