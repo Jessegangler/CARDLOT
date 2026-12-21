@@ -263,9 +263,7 @@
   padding: 18px 4px 8px;
 }
 .home-sport-ball {
-  font-size: 56px;
-  line-height: 1;
-  filter: drop-shadow(0 6px 8px rgba(10, 31, 68, 0.25));
+  line-height: 0;
 }
 .home-sport-ball.ball-1 {
   transform: rotate(-12deg);
@@ -279,7 +277,7 @@
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* Card pictures at the bottom of the side columns (SideDecor.tsx). Still pictures, no motion. */
+/* Card pictures at the bottom of the side columns (SideDecor.tsx, art/CardArt.tsx). Still pictures. */
 .side-decor {
   display: flex;
   justify-content: center;
@@ -289,154 +287,23 @@
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
-/* Left column (tall and empty): pack and cards stacked down the column. */
 .side-decor-left {
   flex-direction: column;
   align-items: center;
-  gap: 26px;
+  gap: 22px;
 }
-.side-decor-left .showcase-card {
-  width: 128px;
-}
-.side-decor-left .showcase-pack {
-  width: 104px;
-  height: 160px;
-}
-/* Right column (short gap): a small pile, overlapping a little. */
-.side-decor-right > * {
-  flex: 0 0 auto;
-  margin-left: -12px;
-}
-.side-decor-right > :first-child {
-  margin-left: 0;
-}
-.side-decor-right .showcase-card {
-  width: 84px;
-}
-.side-decor-right .showcase-ball {
-  font-size: 30px;
-}
-.side-decor-right .showcase-name {
-  font-size: 12px;
-}
-.side-decor-right .showcase-pack {
-  width: 70px;
-  height: 110px;
-}
-.side-decor-right .showcase-pack-brand {
-  font-size: 15px;
-}
-.showcase-card {
-  width: 92px;
-}
-.side-decor .showcase-ball {
-  font-size: 34px;
-}
-.side-decor .showcase-name {
-  font-size: 13px;
-}
-.side-decor .showcase-pack {
-  width: 78px;
-  height: 122px;
-}
-.showcase-card {
-  --i: 0;
-  position: relative;
-  box-sizing: border-box;
-  width: 112px;
-  aspect-ratio: 5 / 7;
-  border-radius: 10px;
-  border: 4px solid #f4f6fa;
-  box-shadow: 0 10px 22px rgba(10, 31, 68, 0.3);
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 8px;
-  overflow: hidden;
-  transform: rotate(calc(var(--i) * 6deg));
-}
-.showcase-card.foil {
-  background-blend-mode: screen;
-  box-shadow:
-    0 10px 22px rgba(10, 31, 68, 0.3),
-    inset 0 0 24px rgba(255, 255, 255, 0.35);
-}
-.showcase-card.slab {
-  overflow: visible;
-  border: 6px solid #dfe4ec;
-  border-top-width: 26px;
-  border-radius: 6px;
-  box-shadow:
-    0 0 0 2px #b9c2d3,
-    0 12px 26px rgba(10, 31, 68, 0.35);
-}
-.showcase-label {
-  position: absolute;
-  top: -22px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font: 800 10px Inter, sans-serif;
-  color: #0a1f44;
-  letter-spacing: 0.08em;
-}
-.showcase-top {
-  display: flex;
-  justify-content: space-between;
-  font: 800 10px Inter, sans-serif;
-  letter-spacing: 0.06em;
-}
-.showcase-tag {
-  background: rgba(255, 255, 255, 0.9);
-  color: #0a1f44;
-  border-radius: 4px;
-  padding: 0 4px;
-}
-.showcase-ball {
-  font-size: 44px;
-  text-align: center;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
-}
-.showcase-name {
-  display: flex;
-  flex-direction: column;
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 4px;
-  padding: 3px 5px;
-  font: 400 16px "Bebas Neue", Impact, sans-serif;
-  letter-spacing: 0.05em;
-  line-height: 1;
-}
-.showcase-name small {
-  font: 600 8px Inter, sans-serif;
-  opacity: 0.85;
-  letter-spacing: 0.02em;
-}
-.showcase-pack {
-  box-sizing: border-box;
-  width: 96px;
-  height: 150px;
-  border-radius: 6px 6px 10px 10px;
-  background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 6px, transparent 6px 12px),
-    linear-gradient(160deg, #d7263d, #0a1f44);
-  box-shadow: 0 10px 22px rgba(10, 31, 68, 0.3);
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+.side-decor-right {
   gap: 4px;
-  clip-path: polygon(0 4%, 12% 0, 25% 4%, 37% 0, 50% 4%, 62% 0, 75% 4%, 87% 0, 100% 4%, 100% 100%, 0 100%);
 }
-.showcase-pack-brand {
-  font: 400 19px "Yellowtail", cursive;
+.side-art {
+  line-height: 0;
+  filter: drop-shadow(0 10px 14px rgba(10, 31, 68, 0.28));
 }
-.showcase-pack-sub,
-.showcase-pack-count {
-  font: 800 9px Inter, sans-serif;
-  letter-spacing: 0.12em;
+.side-art.tilt-left {
+  transform: rotate(-6deg);
+}
+.side-art.tilt-right {
+  transform: rotate(5deg);
 }
 /* The metal trash can, bottom right: drop a done sticky note on it. */
 .trash-can {
