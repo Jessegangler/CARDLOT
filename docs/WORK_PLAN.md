@@ -95,6 +95,7 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST /api/bookkeeping/uploads` (multipart `files`) -> `[{file_name, kind, payouts}]`. eBay payout CSV, bank CSV, Xero Journal Report (.xlsx, go-live history, Jesse only) and inventory sheet (.xlsx, once) -> each result has `kind` and `summary` | Dashboard drop zone, Xero import | 3, 4 | **live** |
 | `GET /api/bookkeeping/payouts?status`, `GET .../payouts/:id` (lines with card, profit, review_reason, failed_checks) | Dashboard, payout review | 3 | **live** |
 | `GET .../payouts/:id/lines/:line_id/suggestions`, `POST .../lines/:line_id/match` `{card_id}`, `POST .../payouts/:id/approve` | Payout review (approve: Jesse only) | 3 | **live** |
+| `GET /api/bookkeeping/contacts?kind&search`, `POST .../contacts` `{name, kind, state, accepts_resale_certificate}`, `PUT .../contacts/:id` | Purchase, sale and expense forms (vendor / buyer picker) | 1 | **live** |
 | `GET /api/bookkeeping/feed-lines?account_id&status` (each with `suggestion`) | Reconcile | 4 | **live** |
 | `POST .../feed-lines/:id/match` `{entry_ids}`, `POST .../feed-lines/:id/create` `{account_id, description, save_rule_pattern}`, `POST .../feed-lines/:id/create-split` `{splits: [{account_id, amount_cents, description}]}` (one bank line across several accounts; parts add up to the line), `POST .../feed-lines/approve-matched?account_id` | Reconcile (Jesse only) | 4 | **live** |
 | `GET /api/bookkeeping/rules`, `POST .../rules` `{pattern, account_id, description}` | Reconcile | 4 | **live** |

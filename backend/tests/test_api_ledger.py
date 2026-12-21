@@ -267,3 +267,32 @@ def test_card_lookup_and_buying_show_cash_count(client):
     assert {line["account_code"] for line in short["entry"]["lines"]} == {"9000", "1280"}
     count["counted_cash_cents"] = 66000
     assert client.post("/api/bookkeeping/events/show-cash-count", json=count, headers=headers).json() is None
+
+
+def test_contacts_add_find_and_edit(client):
+    headers = sign_in(client, "test-approver")
+    created = client.post(
+        "/api/bookkeeping/contacts", headers=headers, json={"name": " TEST Card Shop ", "kind": "vendor", "state": "mi"}
+    )
+    assert created.status_code == 201
+    contact = created.json()
+    assert contact["name"] == "TEST Card Shop" and contact["state"] == "MI"
+    client.post("/api/bookkeeping/contacts", headers=headers, json={"name": "TEST Buyer 100%", "kind": "buyer"})
+
+    vendors = client.get("/api/bookkeeping/contacts?kind=vendor", headers=headers).json()
+    assert [c["name"] for c in vendors] == ["TEST Card Shop"]
+    assert [c["name"] for c in client.get("/api/bookkeeping/contacts?search=0%", headers=headers).json()] == [
+        "TEST Buyer 100%"
+    ]
+
+    edited = client.put(
+        f"/api/bookkeeping/contacts/{contact['id']}",
+        headers=headers,
+        json={"name": "TEST Card Shop", "kind": "vendor", "state": "OH", "accepts_resale_certificate": True},
+    )
+    assert edited.json()["state"] == "OH" and edited.json()["accepts_resale_certificate"]
+    assert client.put("/api/bookkeeping/contacts/999", headers=headers, json={"name": "x"}).status_code == 404
+
+    accountant = sign_in(client, "test-accountant")
+    assert client.get("/api/bookkeeping/contacts", headers=accountant).status_code == 200
+    assert client.post("/api/bookkeeping/contacts", headers=accountant, json={"name": "x"}).status_code == 403
