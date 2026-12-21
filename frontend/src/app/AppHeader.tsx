@@ -28,7 +28,7 @@ export function AppHeader({ v }: ViewProps) {
           style={{ padding: "2px 22px 2px 4px", background: "none" }}
         >
           <span
-            className="cllogo"
+            className="cllogo neonLogo"
             role="img"
             aria-label="CardLot"
             style={{ display: "block", width: "124px", height: "64px" }}
