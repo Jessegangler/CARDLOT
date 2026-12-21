@@ -70,6 +70,18 @@ function blankDraft(driver: PartnerName): LegDraft {
   };
 }
 
+function monthName(month: string): string {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(year, number - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+/** "32.4 mi × 76¢ = $24.62, + $5.00 parking = $29.62" */
+function legMath(leg: Leg): string {
+  const math = `${milesLabel(leg.tenths)} mi × ${rateLabel(leg.date)} = ${formatCents(mileageCents(leg))}`;
+  const extras = leg.parkingCents + leg.tollsCents;
+  return extras === 0 ? math : `${math}, + ${formatCents(extras)} parking and tolls = ${formatCents(legCents(leg))}`;
+}
+
 /** The year's legs as a CSV in the tracker sheet's columns, for Schultz Tax. */
 function downloadYear(legs: Leg[], year: string) {
   const rows = legs.filter((leg) => leg.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date));
@@ -283,10 +295,7 @@ export function MileageLog({ v }: ViewProps) {
           </label>
         </div>
         {draft.miles && problems.length === 0 ? (
-          <div className="lbl">
-            {draft.miles} mi at {rateLabel(draft.date)} ={" "}
-            {formatCents(legCents(legFromDraft(draft, "preview")))} with parking and tolls
-          </div>
+          <div className="mileage-math">{legMath(legFromDraft(draft, "preview"))}</div>
         ) : null}
         {note ? <div className="purchase-warning">{note}</div> : null}
         <div className="purchase-actions">
@@ -308,7 +317,7 @@ export function MileageLog({ v }: ViewProps) {
         <div key={`${group.month}|${group.driver}`} className="card mileage-month">
           <div className="mileage-month-head">
             <b>
-              {group.month} · {PARTNER_LABELS[group.driver]}
+              {monthName(group.month)} · {PARTNER_LABELS[group.driver]}
             </b>
             <span>
               {milesLabel(group.tenths)} mi · {formatCents(group.cents)}
