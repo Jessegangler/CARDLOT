@@ -43,6 +43,7 @@ from .routes import (
     tasks,
     whatnot,
 )
+from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
@@ -75,6 +76,7 @@ def create_app(
     session_factory = make_session_factory(engine)
     with session_scope(session_factory) as session:
         fill_missing_tax_rates(session)
+        use_one_spelling(session)  # cards saved before names ignored capitals
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:

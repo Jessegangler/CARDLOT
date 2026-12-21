@@ -292,3 +292,12 @@ def ledger_entries(session):
     from cardlot.models import JournalEntry
 
     return session.query(JournalEntry).all()
+
+
+def test_the_sheets_lots_ignore_capitals(session, approver):
+    from cardlot.models import Card
+
+    sheet = full_sheet()
+    sheet[2][1] = "TEST LOT"
+    go_live.import_inventory_sheet(session, approver, xlsx_rows(workbook_bytes(sheet)))
+    assert {card.lot for card in session.query(Card)} == {"TEST lot"}

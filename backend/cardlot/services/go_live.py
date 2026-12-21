@@ -34,6 +34,7 @@ from ..models import (
 )
 from . import accounts as acct
 from . import ledger, reports
+from .card_names import use_one_spelling
 
 XERO_REFERENCE = "Xero journal {id}: {title}"
 XERO_REFERENCE_PREFIX = "Xero journal "
@@ -158,7 +159,7 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
                 **_sale_history(sheet_card),
             )
         )
-    session.flush()
+    use_one_spelling(session, user)
     audit.log(session, user, "cards.import", "card", "", f"{len(sheet_cards)} cards from the inventory sheet")
     return _import_result(session, len(sheet_cards))
 

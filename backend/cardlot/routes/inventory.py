@@ -20,6 +20,7 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Card, CardStatus, User
+from ..services.card_names import use_one_spelling
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
@@ -166,6 +167,7 @@ def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentU
         same_player = select(Card).where(contains_text(body.sport_for_player, Card.description), Card.id != card.id)
         for other in session.scalars(same_player):
             _apply(session, user, other, {"sport": new_values["sport"]})
+    use_one_spelling(session, user)
     session.commit()
     return CardOut.of(card)
 
