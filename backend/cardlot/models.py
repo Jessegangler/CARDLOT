@@ -153,6 +153,51 @@ class Card(Base):
     times_shown: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class ShowStatus(enum.StrEnum):
+    OPEN = "open"  # cards picked, results not in yet
+    DONE = "done"
+
+
+class ShowResult(enum.StrEnum):
+    SOLD = "sold"
+    NO_BIDS = "no_bids"
+    CANCELLED = "cancelled"
+
+
+class WhatnotShow(Base):
+    """One Whatnot live show (B3 A): cards picked before it, each card's result after it."""
+
+    __tablename__ = "whatnot_shows"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    show_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[ShowStatus] = mapped_column(Enum(ShowStatus), default=ShowStatus.OPEN)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    cards: Mapped[list[WhatnotShowCard]] = relationship(back_populates="show", order_by="WhatnotShowCard.id")
+
+
+class WhatnotShowCard(Base):
+    """A card in a show. A sold card waits here for the Whatnot payout (B3 B matches orders by show and card)."""
+
+    __tablename__ = "whatnot_show_cards"
+    __table_args__ = (UniqueConstraint("show_id", "card_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("whatnot_shows.id"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"))
+    listed_cents: Mapped[int] = mapped_column(Integer)
+    result: Mapped[ShowResult | None] = mapped_column(Enum(ShowResult), nullable=True)
+    # This card's share of the winning price; a 2-for-1 is split by listed price on the screen.
+    sold_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Cards sold together as one 2-for-1 listing share a bundle number.
+    bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    show: Mapped[WhatnotShow] = relationship(back_populates="cards")
+    card: Mapped[Card] = relationship()
+
+
 class ContactKind(enum.StrEnum):
     VENDOR = "vendor"
     BUYER = "buyer"
