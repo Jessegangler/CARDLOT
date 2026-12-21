@@ -114,3 +114,12 @@
   border-radius: 8px;
   margin: 4px 0 10px;
 }
+.whatnot-card {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.whatnot-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
