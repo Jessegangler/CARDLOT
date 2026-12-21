@@ -125,6 +125,16 @@ def match_line(session: Session, user: User | None, line: FeedLine, entry_ids: l
     return line
 
 
+@dataclass(frozen=True)
+class LineSplit:
+    """One part of a bank line coded by hand. ``amount_cents`` is this part's share of the line, positive in the
+    line's direction; a negative part goes the other way (for example a fee eBay gave back inside a refund)."""
+
+    account_id: int
+    amount_cents: int
+    description: str
+
+
 def create_from_line(
     session: Session,
     user: User | None,
@@ -133,44 +143,58 @@ def create_from_line(
     description: str,
     save_rule_pattern: str = "",
 ) -> JournalEntry:
-    """B7 B, no match: Jesse codes the line to an account (expense, income, transfer, partner money, or 9000 with a
+    """B7 B, no match: Jesse codes the line to one account (expense, income, transfer, partner money, or 9000 with a
     note). The entry is posted and reconciled at once. ``save_rule_pattern`` remembers it as a suggestion."""
+    entry = create_split_from_line(session, user, line, [LineSplit(account_id, abs(line.amount_cents), description)])
+    if save_rule_pattern.strip():
+        save_rule(session, user, save_rule_pattern, account_id, description)
+    return entry
+
+
+def create_split_from_line(
+    session: Session, user: User | None, line: FeedLine, splits: list[LineSplit]
+) -> JournalEntry:
+    """B7 D 'EBAY C': one bank line booked across several accounts, e.g. a refund eBay charged to the bank:
+    4000 and 4110 for the refund, a negative part for the fee eBay returned to 6041."""
     ledger.require_approver(user, "code bank lines")
     _require_unmatched(line)
-    target = session.get(Account, account_id)
-    if target is None or target.id == line.account_id:
-        raise BookkeepingError("Pick the account this line belongs to (not the bank account itself).")
-    if not description.strip():
-        raise BookkeepingError("Every line needs a description.")
+    if not splits:
+        raise BookkeepingError("Give at least one account for the line.")
+    for split in splits:
+        target = session.get(Account, split.account_id)
+        if target is None or target.id == line.account_id:
+            raise BookkeepingError("Pick the accounts this line belongs to (not the bank account itself).")
+        if not split.description.strip() or split.amount_cents == 0:
+            raise BookkeepingError("Every part needs a description and an amount.")
+    if sum(split.amount_cents for split in splits) != abs(line.amount_cents):
+        raise BookkeepingError(
+            f"The parts add up to {sum(s.amount_cents for s in splits)} cents; the line is {abs(line.amount_cents)}."
+        )
     money_in = line.amount_cents > 0
-    amount = abs(line.amount_cents)
-    lines = [
-        LineInput(
-            line.account_id,
-            debit_cents=amount if money_in else 0,
-            credit_cents=0 if money_in else amount,
-            description=description,
-        ),
-        LineInput(
-            target.id,
-            debit_cents=0 if money_in else amount,
-            credit_cents=amount if money_in else 0,
-            description=description,
-        ),
+    lines = [_signed_line(line.account_id, line.amount_cents, splits[0].description)]
+    lines += [
+        _signed_line(split.account_id, -split.amount_cents if money_in else split.amount_cents, split.description)
+        for split in splits
     ]
+    only_transfers = all(session.get(Account, split.account_id).is_bank for split in splits)
     entry = book(
         session,
         user,
         entry_date=line.line_date,
         reference=line.description,
-        source=EntrySource.TRANSFER if target.is_bank else EntrySource.MANUAL,
+        source=EntrySource.TRANSFER if only_transfers else EntrySource.MANUAL,
         lines=lines,
         post_now=True,
     )
-    if save_rule_pattern.strip():
-        save_rule(session, user, save_rule_pattern, account_id, description)
     _reconcile(session, user, line, [entry])
     return entry
+
+
+def _signed_line(account_id: int, debit_positive_cents: int, description: str) -> LineInput:
+    """Positive = debit, negative = credit."""
+    if debit_positive_cents >= 0:
+        return LineInput(account_id, debit_cents=debit_positive_cents, description=description)
+    return LineInput(account_id, credit_cents=-debit_positive_cents, description=description)
 
 
 def approve_suggested_matches(session: Session, user: User | None, account_id: int) -> int:

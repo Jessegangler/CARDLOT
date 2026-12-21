@@ -154,7 +154,8 @@ def _payouts_in_xero_history(session: Session, refs: list[str]) -> list[str]:
     references = session.scalars(
         select(JournalEntry.reference).where(JournalEntry.source == EntrySource.XERO_HISTORY)
     ).all()
-    return [ref for ref in refs if any(ref in reference for reference in references)]
+    tokens = {token for reference in references for token in re.findall(r"[A-Za-z0-9-]+", reference or "")}
+    return [ref for ref in refs if ref in tokens]
 
 
 def _group_rows_by_payout(parsed: ebay_payout.EbayFile) -> dict[str, list[ebay_payout.EbayRow]]:

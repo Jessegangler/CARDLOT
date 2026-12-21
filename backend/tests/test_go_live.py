@@ -100,6 +100,12 @@ def test_payout_already_in_xero_is_refused(session, approver):
         ebay_payouts.import_ebay_file(session, approver, CASE_1)
 
 
+def test_longer_payout_id_in_xero_does_not_block_a_shorter_one(session, approver):
+    _, _, day, lines = PAYOUT_JOURNAL
+    go_live.import_xero_journals(session, approver, journal_report((232, "eBay Payout TEST-PAYOUT-10", day, lines)))
+    assert ebay_payouts.import_ebay_file(session, approver, CASE_1)
+
+
 def test_bank_line_matches_xero_history(session, approver):
     go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
     feeds.import_bank_file(
