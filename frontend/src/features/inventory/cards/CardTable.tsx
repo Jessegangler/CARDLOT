@@ -5,11 +5,12 @@
 // columns need: purchase_date, listed_price_cents, location, assigned_to, days_in_stock (or listed_date),
 // times_shown, sport. Those columns come back when the server sends them.
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { CardDetails } from "./CardDetails";
+import { landOn } from "./cardMotion";
 import { loadCards } from "./cardsApi";
 import { STATUS_LABELS, VIEWS, costLabel, nextSort, sortCards, type Sort, type SortKey } from "./cardTableLogic";
 
@@ -28,6 +29,15 @@ export function CardTable() {
   const [limit, setLimit] = useState(PAGE);
   const [sort, setSort] = useState<Sort>({ key: "serial", ascending: true });
   const [openId, setOpenId] = useState<number | null>(null);
+  const rowRefs = useRef(new Map<number, HTMLTableRowElement>());
+  const spotOf = useCallback(
+    () => (openId === null ? null : (rowRefs.current.get(openId)?.getBoundingClientRect() ?? null)),
+    [openId],
+  );
+  const closeDetails = () => {
+    landOn(openId === null ? null : (rowRefs.current.get(openId) ?? null));
+    setOpenId(null);
+  };
 
   const statuses = VIEWS.find((view) => view.key === viewKey)?.statuses ?? [];
   const query = { statuses, search, limit };
@@ -97,7 +107,15 @@ export function CardTable() {
           </thead>
           <tbody>
             {rows.map((card) => (
-              <tr key={card.id} className="tr" onClick={() => setOpenId(card.id)}>
+              <tr
+                key={card.id}
+                ref={(row) => {
+                  if (row) rowRefs.current.set(card.id, row);
+                  else rowRefs.current.delete(card.id);
+                }}
+                className="tr"
+                onClick={() => setOpenId(card.id)}
+              >
                 <td>
                   <span className={`chip card-status card-status-${card.status}`}>{STATUS_LABELS[card.status]}</span>
                 </td>
@@ -117,7 +135,9 @@ export function CardTable() {
           </button>
         ) : null}
       </div>
-      {openId !== null ? <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={cards.reload} /> : null}
+      {openId !== null ? (
+        <CardDetails cardId={openId} onClose={closeDetails} onSaved={cards.reload} spotOf={spotOf} />
+      ) : null}
     </>
   );
 }
