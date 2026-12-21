@@ -120,7 +120,7 @@ export function formatCents(cents: number): string {
 }
 
 /** The account that is credited for the money paid out. A partner's own payment is either owed back or capital. */
-function creditAccount(input: PurchaseInput): string {
+export function creditAccount(input: Pick<PurchaseInput, "payment" | "partner" | "personalChoice">): string {
   if (input.payment === "partner_personal" && input.personalChoice === "add_to_capital") {
     return CAPITAL_ACCOUNTS[input.partner];
   }

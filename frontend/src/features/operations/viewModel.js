@@ -282,6 +282,13 @@ export const operationsMethods = {
         open: () => this.say("Opens a private download link (mock)."),
       })),
       opsNone: !shown.length,
+      showExpense: o.expenseOpen,
+      openExpense: () => setO({ expenseOpen: true }),
+      closeExpense: () => setO({ expenseOpen: false }),
+      saveExpense: (total) => {
+        setO({ expenseOpen: false });
+        this.say(`Expense saved as a draft: ${total}. Jesse posts it.`);
+      },
       opsUpload: () => {
         const fd = o.folder === "All" ? "Receipts" : o.folder;
         setO({
