@@ -7,7 +7,7 @@ import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 
-export function MonthEndScreen({ isApprover }: ScreenProps) {
+export function MonthEndScreen({ isApprover, go }: ScreenProps) {
   const [month, setMonth] = useState(lastMonthKey());
   const checks = useLoad(() => booksApi.closeChecks(month), month);
   const action = useAction();
@@ -98,6 +98,15 @@ export function MonthEndScreen({ isApprover }: ScreenProps) {
         )}
         {result ? <div className="bkOk">{result}</div> : null}
         <ErrorNote text={action.error} />
+        {month.endsWith("-12") ? (
+          <p className="bkMuted">
+            December is the last close of the year. Once it is locked, finish with{" "}
+            <button className="acctLink" onClick={() => go("year")}>
+              Tax time
+            </button>
+            .
+          </p>
+        ) : null}
       </Card>
     </div>
   );

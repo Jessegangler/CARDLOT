@@ -238,13 +238,13 @@ export function NetProfitYearToDate({
   );
 }
 
-/** This year's income per channel, as bars of one colour (a comparison of sizes, not of kinds). */
+/** Income per channel, as bars of one colour (a comparison of sizes, not of kinds). */
 export function SalesByChannel({ sales }: { sales: Record<string, number> }) {
   const largest = Math.max(1, ...Object.values(sales));
   if (Object.values(sales).every((cents) => cents === 0)) {
     return (
       <p className="bkMuted">
-        No sales with a channel yet this year. Sales brought over from Xero have no channel, so they show only in the
+        No sales with a channel in these dates. Sales brought over from Xero have no channel, so they show only in the
         totals.
       </p>
     );
