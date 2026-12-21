@@ -25,6 +25,7 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 
 - `src/features/inventory/InventoryView.tsx`: BACKEND (inventory analytics, 7d): GET /analytics/inventory -> value by sport/lot/status, aging buckets, sell-through.
 - `src/features/inventory/InventoryView.tsx`: BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A).
+- `src/features/inventory/LotTracker.tsx`: BACKEND (lot tracker, 7e): what merge, split and rename should do is not decided yet.
 
 ## sabo
 

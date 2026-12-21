@@ -1,14 +1,14 @@
 // Every lot's money back against its cost (Performance › Lots and collections, and Inventory › Lot tracker).
 
 import { useState } from "react";
-import { useLoad } from "../bookkeeping/useLoad";
+import type { Loaded } from "../bookkeeping/useLoad";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import { dayLabel } from "./dateRange";
 import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover, type LotOrder } from "./lotLogic";
 import { NO_INVENTORY, SHEET_AGAIN } from "./missingData";
 import { Figure, Problem } from "./page";
 import "./performance.css";
-import { loadLots, type Lot } from "./performanceApi";
+import type { Lot } from "./performanceApi";
 import { money } from "./salesLogic";
 
 const ORDERS: { key: LotOrder; label: string }[] = [
@@ -17,8 +17,14 @@ const ORDERS: { key: LotOrder; label: string }[] = [
   { key: "newest", label: "Newest" },
 ];
 
-export function LotTable({ openBooks }: { openBooks: OpenBooks }) {
-  const loaded = useLoad(loadLots);
+interface Props {
+  loaded: Loaded<Lot[]>;
+  openBooks: OpenBooks;
+  /** Set where lots can be picked (the Lot tracker): the picked lots are highlighted, and clicking a row toggles it. */
+  picking?: { picked: string[]; toggle: (lot: string) => void };
+}
+
+export function LotTable({ loaded, openBooks, picking }: Props) {
   const [order, setOrder] = useState<LotOrder>("to_recover");
   if (!loaded.data) return loaded.error ? <Problem error={loaded.error} /> : <div className="lbl">Loading…</div>;
   const lots = loaded.data;
@@ -75,7 +81,12 @@ export function LotTable({ openBooks }: { openBooks: OpenBooks }) {
             </thead>
             <tbody>
               {sortLots(lots, order).map((lot) => (
-                <LotRow key={lot.lot} lot={lot} />
+                <LotRow
+                  key={lot.lot}
+                  lot={lot}
+                  picked={picking?.picked.includes(lot.lot)}
+                  toggle={picking ? () => picking.toggle(lot.lot) : undefined}
+                />
               ))}
             </tbody>
           </table>
@@ -89,13 +100,20 @@ export function LotTable({ openBooks }: { openBooks: OpenBooks }) {
   );
 }
 
-function LotRow({ lot }: { lot: Lot }) {
+function LotRow({ lot, picked, toggle }: { lot: Lot; picked?: boolean; toggle?: () => void }) {
   const payback = paybackPercent(lot);
   const covers = listingsCoverIt(lot);
   return (
-    <tr>
+    <tr className={toggle ? (picked ? "tr perf-lot-picked" : "tr") : undefined} onClick={toggle}>
       <td>
-        <b>{lot.lot}</b>
+        {/* A button for the keyboard and screen readers; its click reaches the row, which does the toggling. */}
+        {toggle ? (
+          <button className="perf-lot-name" aria-pressed={picked}>
+            {lot.lot}
+          </button>
+        ) : (
+          <b>{lot.lot}</b>
+        )}
         <div className="perf-note">{lotStatus(lot)}</div>
       </td>
       <td>{lot.bought_on ? dayLabel(lot.bought_on, true) : "—"}</td>
