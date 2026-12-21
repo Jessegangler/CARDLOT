@@ -62,6 +62,12 @@ class CardImportResult:
 
 def import_xero_journals(session: Session, user: User | None, rows: list[list[object]]) -> XeroImportResult:
     ledger.require_approver(user, "import Xero history")
+    if not session.scalar(select(func.count()).select_from(Account)):
+        # Every account would otherwise come in as "deleted in Xero", and uncoded bank lines would not match.
+        raise ImportRefused(
+            "The chart of accounts is empty. Import your chart from Xero or use the recommended chart first "
+            "(Bring your data over from Xero, step 1), then import the Journal Report."
+        )
     journals = xero_journals.parse(rows)
     _refuse_already_imported(session, [journal.journal_id for journal in journals])
     unbalanced = [

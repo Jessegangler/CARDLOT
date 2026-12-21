@@ -14,6 +14,7 @@ import { describeUpload } from "./describeUpload";
 export function SetupScreen({ isApprover, go }: ScreenProps) {
   const status = useLoad(() => booksApi.setupStatus());
   const [importingChart, setImportingChart] = useState(false);
+  const recommended = useAction();
   const s = status.data;
 
   return (
@@ -25,17 +26,27 @@ export function SetupScreen({ isApprover, go }: ScreenProps) {
             title="Chart of accounts"
             found={s.accounts}
             noun="accounts"
-            how="In Xero: Accounting › Chart of accounts › Export. New codes are added, changed ones updated."
+            how="In Xero: Accounting › Chart of accounts › Export. New codes are added, changed ones updated. A new install starts with an empty chart."
           >
             {isApprover ? (
               <button className="btn" onClick={() => setImportingChart(true)}>
                 Import the chart from Xero
               </button>
             ) : null}
+            {isApprover && s.accounts === 0 ? (
+              <button
+                className="btn2"
+                disabled={recommended.busy}
+                onClick={() => recommended.run(() => booksApi.addRecommendedAccounts(false), status.reload)}
+              >
+                Use the recommended chart
+              </button>
+            ) : null}
             <button className="btn2" onClick={() => go("coa")}>
               Open the chart
             </button>
           </SetupStep>
+          <ErrorNote text={recommended.error} />
           <SetupStep
             number={2}
             title="History: the Xero Journal Report"

@@ -517,3 +517,13 @@
   line-height: 1.2;
   cursor: pointer;
 }
+.bkEmptyChart {
+  text-align: center;
+  padding: 30px 16px;
+}
+.bkEmptyChart h2 {
+  margin: 0 0 6px;
+  font:
+    600 18px Inter,
+    sans-serif;
+}
