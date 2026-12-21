@@ -1,4 +1,4 @@
-/* Lot tracker: the buttons for the highlighted lots, and the window with their cards. */
+/* Lot tracker: the buttons for the highlighted lots, and the floating panel with their cards. */
 .lot-actions {
   position: sticky;
   top: 0;
@@ -27,67 +27,94 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.lot-window {
-  width: 100%;
-  max-width: 1500px;
-  padding: 24px;
+/* Small and see-through, like the card picture in the inventory database; clearer while the mouse is on it. */
+.lot-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 8;
+  width: min(480px, calc(100vw - 32px));
+  max-height: 75vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
   box-sizing: border-box;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  backdrop-filter: blur(3px);
+  box-shadow: 0 12px 34px rgba(10, 31, 68, 0.35);
+  transition: background 0.15s;
+}
+.lot-panel.compare {
+  width: min(920px, calc(100vw - 32px));
+}
+.lot-panel:hover,
+.lot-panel:focus-within {
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+}
+.lot-panel-room {
+  flex: none;
+  height: 50vh;
+}
+.lot-panel-close {
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
 }
 .lot-lists {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 18px;
-  margin-top: 16px;
+  gap: 10px;
+  margin-top: 8px;
 }
-.lot-lists.side-by-side {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
-}
-/* Tighter, so two lists fit next to each other on a laptop. */
-.side-by-side .lot-cards {
-  font-size: 13px;
-}
-.side-by-side .lot-cards table {
-  font-size: inherit;
-}
-.side-by-side .lot-cards th,
-.side-by-side .lot-cards td {
-  padding: 8px 5px;
-}
-.side-by-side .lot-cards th {
-  white-space: normal;
-}
-.side-by-side .lot-card-name {
-  min-width: 120px;
+.lot-panel.compare .lot-lists {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
 }
 .lot-list {
   min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
+  padding: 8px 10px;
+  border: 1px solid var(--line2);
   border-radius: 10px;
 }
 .lot-list summary {
   cursor: pointer;
 }
+/* Each list scrolls under the mouse, and the page behind stays where it is. */
+.lot-list-scroll {
+  max-height: 38vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .lot-figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(max(110px, 30%), 1fr));
-  gap: 8px;
-  margin: 12px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin: 8px 0;
 }
 .lot-figures dd {
   margin: 0;
   font-weight: 700;
 }
 .lot-cards {
-  overflow-x: auto;
+  font-size: inherit;
+}
+.lot-cards th,
+.lot-cards td {
+  padding: 6px 4px;
 }
 .lot-cards .amount {
   text-align: right;
+}
+.lot-cards th {
+  white-space: normal;
+}
+.lot-cards td.amount {
   white-space: nowrap;
 }
 .lot-card-name {
-  min-width: 180px;
+  min-width: 120px;
 }
 .lot-card-open {
   padding: 0;

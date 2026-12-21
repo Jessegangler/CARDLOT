@@ -106,6 +106,17 @@ describe("lot tracker", () => {
     expect(within(lists[1]).getByText(/TEST card 3/)).toBeInTheDocument();
   });
 
+  it("keeps the lots in use while the lists are open, and closes the lists with the last highlight", async () => {
+    fireEvent.click(lotButton("TEST Schultz"));
+    fireEvent.click(action("Open these cards"));
+    fireEvent.click(lotButton("TEST Curveball"));
+    expect(await screen.findByText(/TEST card 3/)).toBeInTheDocument();
+    fireEvent.click(action("Clear"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(lotButton("TEST Schultz"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("Clear takes every highlight off", () => {
     fireEvent.click(lotButton("TEST Schultz"));
     fireEvent.click(lotButton("TEST Curveball"));
