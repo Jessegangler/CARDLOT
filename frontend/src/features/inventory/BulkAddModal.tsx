@@ -1,9 +1,12 @@
 // Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// Bulk add: draft batch with a price-sum check (7c).
+// Bulk add: draft batch with a price-sum check (7c), published as one purchase (POST /api/bookkeeping/events/purchase).
 // The view only renders; every value and handler comes from the view model (v).
 
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
+import "./inventory.css";
+import { ASSIGNED_TO, SPORTS } from "./cards/cardEditLogic";
+import { PARTNER_LABELS, PAYMENT_LABELS } from "./purchase/purchaseLogic";
 
 export function BulkAddModal({ v }: ViewProps) {
   return (
@@ -53,7 +56,7 @@ export function BulkAddModal({ v }: ViewProps) {
                 {v.bulkName}
               </div>
               <div style={{ fontSize: "13px", color: "#c9d3ea", marginTop: "4px" }}>
-                Nothing here is in the inventory yet. The batch saves as you go, so you can close it and come back.
+                Nothing here is in the inventory yet. You can close it and come back, but reloading the page clears it.
               </div>
             </div>
             <button
@@ -103,20 +106,36 @@ export function BulkAddModal({ v }: ViewProps) {
                 </label>{" "}
                 <label>
                   <span className="lbl">Paid with</span>
-                  <select className="in">
-                    <option>Business debit</option>
-                    <option>Cash</option>
-                    <option>Partner paid (Basis)</option>
-                  </select>
-                </label>{" "}
-                <label>
-                  <span className="lbl">Bought by</span>
-                  <select className="in">
-                    <option>Lucas</option>
-                    <option>Jesse</option>
-                    <option>Jaren</option>
+                  <select className="in" value={v.bMethod} onChange={v.bSetMethod}>
+                    {Object.entries(PAYMENT_LABELS).map(([method, label]) => (
+                      <option key={method} value={method}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </label>
+                {v.bPartnerPaid ? (
+                  <>
+                    <label>
+                      <span className="lbl">Which partner paid *</span>
+                      <select className="in" value={v.bPartner} onChange={v.bSetPartner}>
+                        {Object.entries(PARTNER_LABELS).map(([partner, label]) => (
+                          <option key={partner} value={partner}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span className="lbl">Pay back, or add to capital? *</span>
+                      <select className="in" value={v.bChoice} onChange={v.bSetChoice}>
+                        <option value="">Pick one</option>
+                        <option value="pay_back">Pay them back</option>
+                        <option value="add_to_capital">Add to their capital</option>
+                      </select>
+                    </label>
+                  </>
+                ) : null}
               </div>
             </div>
             <div>
@@ -131,7 +150,7 @@ export function BulkAddModal({ v }: ViewProps) {
               >
                 <div className="lbl">2. Cards in this batch ({v.bulkCount})</div>
                 <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                  Only player and price are required. Type or paste a title and the player fills in from it.
+                  Each row needs a price, and a title or a player. Paste a title and the player fills in from it.
                 </div>
               </div>
               <div
@@ -172,12 +191,18 @@ export function BulkAddModal({ v }: ViewProps) {
                             />
                           </td>
                           <td>
-                            <select className="in" style={{ minWidth: "110px" }}>
-                              <option>—</option>
-                              <option>Baseball</option>
-                              <option>Basketball</option>
-                              <option>Football</option>
-                              <option>Hockey</option>
+                            <select
+                              className="in"
+                              style={{ minWidth: "110px" }}
+                              aria-label={`Card ${r.n} sport`}
+                              value={r.sport}
+                              onChange={r.setSport}
+                            >
+                              {SPORTS.map(({ name }) => (
+                                <option key={name} value={name}>
+                                  {name || "—"}
+                                </option>
+                              ))}
                             </select>
                           </td>
                           <td style={{ minWidth: "90px" }}>
@@ -190,11 +215,18 @@ export function BulkAddModal({ v }: ViewProps) {
                             />
                           </td>
                           <td>
-                            <select className="in" style={{ minWidth: "120px" }}>
-                              <option>Not assigned</option>
-                              <option>eBay</option>
-                              <option>Whatnot</option>
-                              <option>Bundle box</option>
+                            <select
+                              className="in"
+                              style={{ minWidth: "120px" }}
+                              aria-label={`Card ${r.n} assigned to`}
+                              value={r.assignedTo}
+                              onChange={r.setAssignedTo}
+                            >
+                              {ASSIGNED_TO.map((name) => (
+                                <option key={name} value={name}>
+                                  {name || "Not assigned"}
+                                </option>
+                              ))}
                             </select>
                           </td>
                           <td>
@@ -220,8 +252,6 @@ export function BulkAddModal({ v }: ViewProps) {
                 <button className="btn2" onClick={v.bAdd5}>
                   + Add 5 rows
                 </button>
-                <button className="btn2">Scan cards into this batch</button>
-                <button className="btn2">Paste rows from a spreadsheet</button>
               </div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
@@ -242,21 +272,26 @@ export function BulkAddModal({ v }: ViewProps) {
               <div style={{ background: "var(--soft)", borderRadius: "10px", padding: "12px" }}>
                 <div className="lbl">When you publish</div>
                 <div style={{ fontSize: "13px", lineHeight: "1.5", marginTop: "4px" }}>
-                  {"Cards get serials "}
-                  {v.bSerials}
-                  {", status Hold, and one lot. Bookkeeping gets one purchase of "}
+                  {"Cards get the next serials, status Hold, and the lot "}
+                  {v.bLot || "named after where it was bought"}
+                  {". Bookkeeping gets one purchase of "}
                   {v.bPaidText}.
                 </div>
               </div>
             </div>
+            {v.bError ? (
+              <div role="alert" className="purchase-error">
+                {v.bError}
+              </div>
+            ) : null}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", flexWrap: "wrap" }}>
               <button className="btn2" onClick={v.bDiscard}>
                 Discard batch
               </button>
               <button className="btn2" onClick={v.closeBulk}>
-                Save draft and close
+                Keep draft and close
               </button>
-              <button className="btn" onClick={v.bPublish}>
+              <button className="btn" disabled={v.bSaving} onClick={v.bPublish}>
                 {"Publish "}
                 {v.bulkCount}
                 {" cards to inventory"}

@@ -128,3 +128,13 @@ def test_grading_adds_fee_and_even_shipping_share(session):
     assert cards[0].status == CardStatus.AT_GRADER
     purchases.receive_from_grader(session, get_user(session, "test-partner"), cards[0].id)
     assert cards[0].status == CardStatus.HOLD
+
+
+def test_a_purchase_puts_its_cards_in_a_lot(session):
+    cards = [
+        purchases.NewCard("TEST star", 3000, sport="Hockey", assigned_to="eBay"),
+        purchases.NewCard("TEST two", 500),
+    ]
+    star, other = buy(session, cards, 3500, lot="TEST show, May 6").cards
+    assert (star.lot, star.sport, star.assigned_to) == ("TEST show, May 6", "Hockey", "eBay")
+    assert (other.lot, other.sport, other.assigned_to) == ("TEST show, May 6", "", "")

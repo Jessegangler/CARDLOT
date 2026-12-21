@@ -1,0 +1,163 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PerformanceView } from "./PerformanceView";
+import { addDays, todayLocal } from "./dateRange";
+
+const today = todayLocal();
+const sale = (card_id: number, days_ago: number, lot: string) => ({
+  card_id,
+  serial: `CL-00000${card_id}`,
+  description: `TEST card ${card_id}`,
+  sport: "",
+  lot,
+  channel: "ebay",
+  sold_date: addDays(today, -days_ago),
+  price_cents: 1000,
+  net_cents: 800,
+  fees_known: true,
+  cost_cents: 300,
+  profit_cents: 500,
+  days_to_sell: 10,
+});
+const SALES = [sale(3, 100, "TEST A"), sale(2, 40, "TEST B"), sale(1, 0, "TEST A")];
+const SUMMARY = {
+  listed_without_price: 0,
+  attention: { listed_too_long: 2, hold_unassigned: 0, at_grader: 0, whatnot_awaiting_payout: 0 },
+  lot_returns: [],
+};
+
+const EXPENSES = [
+  { month: "2026-12", account_id: 1, code: "6041", name: "TEST selling fees", amount_cents: 400 },
+  { month: "2026-12", account_id: 2, code: "6110", name: "TEST dues", amount_cents: 300 },
+];
+const CHECK = { cards: 5, sold_without_sale: 0, booked_expenses: 1, booked_purchases: 1 };
+
+let sales = SALES;
+let check = CHECK;
+let sent: unknown[] = [];
+const openBooks = vi.fn();
+const openInventory = vi.fn();
+const tile = (label: string) => screen.getByText(label, { selector: ".perf-tile-label" }).closest("button")!;
+
+const openPage = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+describe("performance", () => {
+  const open = async () => {
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response("{}");
+      }
+      const url = new URL(path, "http://test");
+      const { date_from: from, date_to: to } = Object.fromEntries(url.searchParams);
+      if (url.pathname.endsWith("/summary")) return new Response(JSON.stringify(SUMMARY));
+      if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
+      if (url.pathname.endsWith("/goals")) return new Response('{"sales":null,"profit":null,"cards":null}');
+      if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
+      if (!url.pathname.endsWith("/performance/sales")) return new Response("[]");
+      return new Response(JSON.stringify(sales.filter((one) => one.sold_date >= from && one.sold_date <= to)));
+    });
+    render(<PerformanceView v={{ openInventory, openBooks }} />);
+    await screen.findByText("Transactions", { selector: ".perf-tile-label" });
+  };
+  beforeEach(() => {
+    sales = SALES;
+    check = CHECK;
+    sent = [];
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the last 90 days against the 90 before, with related boxes stacked", async () => {
+    await open();
+    expect(tile("Sales")).toHaveTextContent("$20");
+    expect(tile("Sales")).toHaveTextContent("▲ 100%");
+    expect(tile("Transactions").parentElement).toBe(tile("Sales").parentElement);
+    expect(tile("Gross profit").parentElement).toBe(tile("Net profit").parentElement);
+  });
+
+  it("changes the dates from the presets and from exact dates", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /Last 90 days/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
+    await waitFor(() => expect(tile("Sales")).toHaveTextContent("$10"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Last 7 days/ }));
+    const panel = within(screen.getByRole("dialog"));
+    fireEvent.change(panel.getByLabelText("From"), { target: { value: addDays(today, 1) } });
+    expect(panel.getByRole("button", { name: "Show these dates" })).toBeDisabled();
+    fireEvent.change(panel.getByLabelText("From"), { target: { value: addDays(today, -120) } });
+    fireEvent.click(panel.getByRole("button", { name: "Show these dates" }));
+    await waitFor(() => expect(tile("Transactions")).toHaveTextContent("3"));
+  });
+
+  it("filters the page from the donut and shows everything again", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /^TEST A/ }));
+    expect(tile("Transactions")).toHaveTextContent("1");
+    fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
+    expect(tile("Transactions")).toHaveTextContent("2");
+  });
+
+  it("lists the sales inside a bar, and opens the inventory from Needs attention", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: /\$10$/ }).at(-1)!);
+    expect(screen.getByText("TEST card 1")).toBeInTheDocument();
+    expect(screen.queryByText("TEST card 2")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open inventory" }));
+    expect(openInventory).toHaveBeenCalledWith("db");
+  });
+
+  it("has no made-up figures: an empty app says what to import or connect everywhere", async () => {
+    sales = [];
+    check = { cards: 0, sold_without_sale: 0, booked_expenses: 0, booked_purchases: 0 };
+    await open();
+    // Ten boxes, the chart, the split and Needs attention.
+    await waitFor(() => expect(screen.getAllByText("Requires the inventory sheet")).toHaveLength(13));
+    expect(await screen.findByText("Requires booked expenses")).toBeInTheDocument();
+    openPage("Lots and collections");
+    expect(await screen.findByText("Requires the inventory sheet")).toBeInTheDocument();
+    expect(screen.getByText("Requires purchases booked in the app")).toBeInTheDocument();
+    openPage("Marketing");
+    expect(screen.getAllByText("Requires eBay hookup")).toHaveLength(2);
+    openPage("Goals");
+    expect(await screen.findByText("Requires the inventory sheet")).toBeInTheDocument();
+    openPage("Sales and profit");
+    fireEvent.click(screen.getAllByRole("button", { name: "Open Imports and exports", hidden: true })[0]);
+    expect(openBooks).toHaveBeenCalledWith("imports");
+  });
+
+  it("shows where the money went on Sales and profit", async () => {
+    await open();
+    openPage("Sales and profit");
+    const left = (await screen.findByText("Left after everything")).parentElement;
+    // $20 sold, less $6 of cards, $4 of fees and $3 of other expenses.
+    expect(left).toHaveTextContent("$7");
+    expect(screen.getByText("Which prices earn")).toBeInTheDocument();
+  });
+
+  it("sets the channel of sheet sales on Channels", async () => {
+    sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
+    await open();
+    openPage("Channels");
+    fireEvent.click(screen.getByLabelText("Pick TEST card 1"));
+    fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "whatnot" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set 1 to Whatnot" }));
+    await waitFor(() => expect(sent).toEqual([{ card_ids: [1], channel: "whatnot" }]));
+    expect(await screen.findByRole("button", { name: "Tick some cards" })).toBeDisabled();
+  });
+
+  it("saves a goal in cents on Goals", async () => {
+    await open();
+    openPage("Goals");
+    const box = await screen.findByLabelText("Monthly goal for sales");
+    fireEvent.change(box, { target: { value: "lots" } });
+    expect(within(box.closest("form")!).getByRole("button")).toBeDisabled();
+    fireEvent.change(box, { target: { value: "1,500" } });
+    fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Save goal" }));
+    await waitFor(() => expect(sent).toEqual([{ sales: 150000 }]));
+  });
+});

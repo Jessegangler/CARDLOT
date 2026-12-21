@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { cardsPath, type CardRow } from "./cardsApi";
-import { costLabel, daysInStock, nextSort, sortCards } from "./cardTableLogic";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cardsPath, loadCards, type CardQuery, type CardRow } from "./cardsApi";
+import { NO_FILTERS, centsLimit, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
 
 const blank = {
   lot: "",
@@ -28,18 +28,53 @@ const rows: CardRow[] = [
   },
 ];
 
+const everything: CardQuery = {
+  statuses: [],
+  search: "",
+  filters: NO_FILTERS,
+  sort: { key: "serial", ascending: true },
+  limit: 200,
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe("card database", () => {
-  it("builds the query with a repeated status and the search", () => {
-    expect(cardsPath({ statuses: ["hold", "listed"], search: " judge ", limit: 100 })).toBe(
-      "/api/inventory/cards?status=hold&status=listed&search=judge&limit=100",
+  it("builds the query with a repeated status, the search, the filters and the sort", () => {
+    const query = { ...everything, statuses: ["hold", "listed"], search: " judge ", limit: 100 } as CardQuery;
+    expect(cardsPath(query)).toBe("/api/inventory/cards?status=hold&status=listed&search=judge&sort=serial&limit=100");
+    const filters = { ...NO_FILTERS, sport: "", lot: "TEST lot", cost_max_cents: 500 };
+    expect(cardsPath({ ...everything, filters, sort: { key: "cost_cents", ascending: false }, limit: 200 })).toBe(
+      "/api/inventory/cards?sport=&lot=TEST+lot&cost_max_cents=500&sort=cost_cents&descending=true&limit=200",
     );
-    expect(cardsPath({ statuses: [], search: "", limit: 200 })).toBe("/api/inventory/cards?limit=200");
   });
 
-  it("sorts by any column, ties by serial", () => {
-    expect(sortCards(rows, { key: "cost_cents", ascending: false }).map((row) => row.id)).toEqual([2, 3, 1]);
-    expect(sortCards(rows, { key: "status", ascending: true }).map((row) => row.id)).toEqual([2, 3, 1]);
-    expect(sortCards(rows, { key: "serial", ascending: true }).map((row) => row.id)).toEqual([2, 3, 1]);
+  it("asks for more than the server's page size in steps", async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (path: string) => {
+      fetched.push(path);
+      const count = path.includes("offset=500") ? 62 : 500;
+      return new Response(JSON.stringify(Array(count).fill(rows[0])), { headers: { "X-Total-Count": "562" } });
+    });
+    const page = await loadCards({ ...everything, limit: 600 });
+    expect([page.items.length, page.total]).toEqual([562, 562]);
+    expect(fetched).toEqual([
+      "/api/inventory/cards?sort=serial&limit=500",
+      "/api/inventory/cards?sort=serial&limit=100&offset=500",
+    ]);
+  });
+
+  it("counts the filters in use and reads the amounts typed", () => {
+    expect(countFilters(NO_FILTERS)).toBe(0);
+    expect(countFilters({ ...NO_FILTERS, sport: "", cost_min_cents: 0 })).toBe(2);
+    expect(["$1,250.5", "5", ".99", "5.", "", ".", "abc"].map(centsLimit)).toEqual([
+      125050,
+      500,
+      99,
+      500,
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("flips the sort on the same column; cost starts highest first", () => {
@@ -57,12 +92,5 @@ describe("card database", () => {
     expect(daysInStock(rows[2], today)).toBe(20);
     expect(daysInStock({ ...rows[2], status: "sold" }, today)).toBeNull();
     expect(daysInStock(rows[0], today)).toBeNull();
-  });
-
-  it("puts blanks last whichever way a column is sorted", () => {
-    const up = sortCards(rows, { key: "listed_price_cents", ascending: true }).map((row) => row.id);
-    const down = sortCards(rows, { key: "listed_price_cents", ascending: false }).map((row) => row.id);
-    expect(up).toEqual([3, 2, 1]);
-    expect(down).toEqual([3, 2, 1]);
   });
 });

@@ -11,7 +11,7 @@ from dataclasses import asdict
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -20,10 +20,10 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Card, CardStatus, User
+from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from .events import CardOut
-from .search import contains_text
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
@@ -39,27 +39,61 @@ def get_summary(session: DbSession, _user: CurrentUser) -> dict:
     return asdict(inventory_summary(session, date.today()))
 
 
+def _card_filters(
+    status: Annotated[list[CardStatus] | None, Query()] = None,
+    search: str = "",
+    sport: Annotated[list[str] | None, Query()] = None,
+    lot: Annotated[list[str] | None, Query()] = None,
+    assigned_to: Annotated[list[str] | None, Query()] = None,
+    location: Annotated[list[str] | None, Query()] = None,
+    cost_min_cents: int | None = None,
+    cost_max_cents: int | None = None,
+    listed_price_min_cents: int | None = None,
+    listed_price_max_cents: int | None = None,
+    purchased_from: date | None = None,
+    purchased_to: date | None = None,
+) -> CardFilters:
+    return CardFilters(
+        search=search,
+        statuses=status or [],
+        sports=sport or [],
+        lots=lot or [],
+        assigned_to=assigned_to or [],
+        locations=location or [],
+        cost_min_cents=cost_min_cents,
+        cost_max_cents=cost_max_cents,
+        listed_price_min_cents=listed_price_min_cents,
+        listed_price_max_cents=listed_price_max_cents,
+        purchased_from=purchased_from,
+        purchased_to=purchased_to,
+    )
+
+
 @router.get("/cards")
 def list_cards(
     response: Response,
     session: DbSession,
     _user: CurrentUser,
-    status: Annotated[list[CardStatus] | None, Query()] = None,
-    search: str = "",
+    filters: Annotated[CardFilters, Depends(_card_filters)],
+    sort: CardSort = CardSort.SERIAL,
+    descending: bool = False,
     limit: Annotated[int, Query(ge=1, le=MAX_CARDS_PER_PAGE)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[CardOut]:
-    """Cards by serial order. ``status`` can repeat (``?status=hold&status=listed`` = cards in stock);
-    ``search`` matches the serial or the description, ignoring case. The ``X-Total-Count`` header holds how many
-    cards match in all, for "showing 100 of 562"."""
-    matching = select(Card)
-    if status:
-        matching = matching.where(Card.status.in_(status))
-    if search.strip():
-        matching = matching.where(contains_text(search.strip(), Card.serial, Card.description))
+    """The cards that match every filter. ``status``, ``sport``, ``lot``, ``assigned_to`` and ``location`` can repeat
+    (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
+    must be in the serial, description or lot, ignoring case. The ``X-Total-Count`` header holds how many cards
+    match in all, for "showing 100 of 562"."""
+    matching = matching_cards(filters)
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
-    page = matching.order_by(Card.serial).limit(limit).offset(offset)
+    page = in_order(matching, sort, descending).limit(limit).offset(offset)
     return [CardOut.of(card) for card in session.scalars(page)]
+
+
+@router.get("/cards/filter-choices")
+def get_filter_choices(session: DbSession, _user: CurrentUser) -> dict:
+    """What the filter drop-downs offer: ``{sports, lots, assigned_to, locations}``."""
+    return asdict(filter_choices(session))
 
 
 class CardChanges(BaseModel):

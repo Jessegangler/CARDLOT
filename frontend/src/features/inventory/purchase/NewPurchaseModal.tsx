@@ -44,6 +44,7 @@ function todayLocal(): string {
 export function NewPurchaseModal({ v }: ViewProps) {
   const [purchaseType, setPurchaseType] = useState<PurchaseType>("cards");
   const [vendor, setVendor] = useState("");
+  const [lot, setLot] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [payment, setPayment] = useState<PaymentMethod>("bank");
   const [partner, setPartner] = useState<PartnerName>("lucas");
@@ -87,7 +88,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     try {
       const response = await postPurchase(
         buildPurchaseRequest(
-          { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}` },
+          { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot },
           v.role === "approver",
         ),
       );
@@ -139,6 +140,15 @@ export function NewPurchaseModal({ v }: ViewProps) {
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+          <label>
+            <span className="lbl">Lot name</span>
+            <input
+              className="in"
+              value={lot}
+              onChange={(e) => setLot(e.target.value)}
+              placeholder="Optional: follows it in the lot tracker"
+            />
           </label>
           <label>
             <span className="lbl">Payment method *</span>

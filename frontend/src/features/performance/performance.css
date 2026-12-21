@@ -1,0 +1,655 @@
+/* Performance overview (PerformanceView.tsx and the cards beside it). */
+.perf {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.perf-side {
+  flex: 1 1 220px;
+  max-width: 260px;
+  box-sizing: border-box;
+  padding: 18px 12px;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+}
+.perf-side .lbl {
+  padding: 0 14px 10px;
+}
+.perf-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+}
+.perf-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+.perf-head .h2 {
+  font-size: 40px;
+  font-style: italic;
+}
+.perf-kicker {
+  color: var(--accent);
+  font: 700 12px Inter;
+  letter-spacing: 0.14em;
+}
+.perf-page,
+.perf-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.perf-page {
+  transition: opacity 0.15s;
+}
+.perf-page.loading {
+  opacity: 0.55;
+}
+.perf-filter {
+  font-size: 14px;
+  color: var(--accent);
+}
+.perf-filter button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: 700 14px Inter;
+  cursor: pointer;
+}
+.perf-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 14px;
+}
+/* Two related boxes, one on top of the other, with a short line joining them. */
+.perf-pair {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 12px;
+}
+.perf-pair .perf-tile + .perf-tile::before {
+  content: "";
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  width: 2px;
+  height: 12px;
+  background: var(--line2);
+}
+.perf-tile {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: Inter, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.35s ease-out;
+}
+/* Resting the mouse on a box makes it rise slowly, like dough; moving off settles it quickly. */
+.perf-tile:hover {
+  z-index: 1;
+  transform: scale(1.07);
+  transition: transform 2.4s cubic-bezier(0.3, 0, 0.3, 1) 0.25s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .perf-tile:hover {
+    transform: none;
+  }
+}
+.perf-tile:disabled {
+  cursor: default;
+}
+.perf-tile.on {
+  border-color: var(--accent);
+  background: var(--sel);
+}
+.perf-tile-label {
+  font: 700 11px Inter;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.perf-tile-value {
+  font:
+    400 36px/1.05 "Bebas Neue",
+    Impact,
+    sans-serif;
+}
+.perf-tile-change {
+  font: 700 12px Inter;
+  color: var(--muted);
+}
+.perf-tile-change.good {
+  color: #1a9a50;
+}
+.perf-tile-change.bad {
+  color: var(--danger);
+}
+.perf-tile-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+.perf-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.perf-empty {
+  padding: 14px 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.perf-insight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-left: 6px solid #ff5a6a;
+  border-radius: 12px;
+  background: #0a1f44;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.perf-insight b {
+  color: #ff5a6a;
+  font:
+    400 22px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.06em;
+}
+.perf-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  align-items: start;
+  gap: 18px;
+}
+.perf-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.perf-big {
+  font:
+    400 28px "Bebas Neue",
+    Impact,
+    sans-serif;
+  color: var(--ink);
+}
+
+/* Bars over time */
+.perf-bars {
+  display: flex;
+  gap: 12px;
+  height: 260px;
+  margin-top: 16px;
+}
+.perf-bars.tight {
+  gap: 4px;
+}
+.perf-bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.perf-bar-space {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  border-bottom: 2px solid var(--ink);
+}
+.perf-bar-value {
+  color: var(--ink);
+  font: 700 12px Inter;
+  text-align: center;
+  white-space: nowrap;
+}
+.tight .perf-bar-value {
+  font-size: 10px;
+}
+.perf-bar-fill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px 6px 0 0;
+  background: #1f4fd1;
+  transition: height 0.35s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.perf-bar-fill.loss {
+  background: #8a94ad;
+}
+.perf-bar:hover .perf-bar-fill {
+  filter: brightness(1.15);
+}
+.perf-bar.on .perf-bar-fill {
+  background: #d7263d;
+}
+.perf-bar-fill span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #ffd23f;
+  transition: height 0.15s ease-out;
+}
+.perf-bar-label {
+  padding-top: 6px;
+  overflow: hidden;
+  color: var(--ink);
+  font:
+    400 16px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+}
+.tight .perf-bar-label {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.perf-bar.on .perf-bar-label {
+  color: var(--danger);
+}
+.perf-drawer {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 3px solid #d7263d;
+}
+.perf-drawer-title {
+  color: var(--ink);
+  font:
+    400 22px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+.perf-drawer-rows {
+  max-height: 320px;
+  margin-top: 6px;
+  overflow-y: auto;
+}
+.perf-picked {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--sel);
+  color: var(--selText);
+  font-size: 13px;
+}
+.perf-sale {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.perf-sale:hover,
+.perf-sale.picked {
+  background: var(--hover);
+}
+.perf-sale input {
+  width: 18px;
+  height: 18px;
+}
+.perf-sale-card,
+.perf-sale-money {
+  display: grid;
+  min-width: 0;
+}
+.perf-sale-card b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.perf-sale-card span,
+.perf-sale-money span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.perf-sale-money {
+  text-align: right;
+}
+
+/* Donut */
+.perf-splits {
+  display: flex;
+  gap: 4px;
+}
+.perf-split {
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.perf-split.on {
+  border-color: var(--accent);
+  background: var(--sel);
+  color: var(--selText);
+}
+.perf-donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin-top: 12px;
+}
+.perf-donut path {
+  stroke: var(--card);
+  stroke-width: 2;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.perf-donut-value {
+  fill: var(--ink);
+  font:
+    400 32px "Bebas Neue",
+    Impact,
+    sans-serif;
+}
+.perf-donut-note {
+  fill: var(--muted);
+  font: 700 12px Inter;
+}
+.perf-legend {
+  flex: 1;
+  min-width: 180px;
+  display: grid;
+  gap: 4px;
+}
+.perf-legend button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: 13px Inter;
+  text-align: left;
+  cursor: pointer;
+}
+.perf-legend button.on {
+  background: var(--hover);
+}
+.perf-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+
+/* Needs attention, and fees and expenses */
+.perf-attention {
+  border-top: 5px solid #d7263d;
+}
+.perf-attention .lbl {
+  color: var(--danger);
+}
+.perf-attention .chip {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.perf-attention-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.perf-attention-row .btn2 {
+  flex: none;
+}
+.perf-attention-row + .perf-attention-row,
+.perf-expense {
+  border-top: 1px solid var(--track);
+}
+.perf-expense > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 84px 16px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 13px Inter;
+  text-align: left;
+  cursor: pointer;
+}
+.perf-expense b {
+  text-align: right;
+}
+.perf-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--track);
+}
+.perf-track.tall,
+.perf-track.tall span {
+  height: 14px;
+  border-radius: 7px;
+}
+.perf-track .minus {
+  background: #d7263d;
+}
+.perf-track .done {
+  background: #1f9d55;
+}
+.perf-track span {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: #1f4fd1;
+}
+.perf-expense-months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+.perf-expense-months .chip {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* What a figure requires before it can be shown (MissingNote.tsx). */
+.perf-missing {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.perf-missing summary {
+  color: var(--warning);
+  font-weight: 700;
+  cursor: pointer;
+}
+.perf-missing > div {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-top: 6px;
+}
+.perf-tile.empty {
+  gap: 8px;
+  border-style: dashed;
+  cursor: default;
+}
+.card > .perf-missing {
+  margin-top: 12px;
+}
+
+/* Outside analytics */
+.perf-outside {
+  background: var(--soft);
+}
+.perf-outside-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.perf-outside-tiles > div {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+/* The other pages */
+.perf-tile.still {
+  cursor: default;
+}
+.perf-tile.still:hover {
+  transform: none;
+}
+.perf-figure-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.perf-card-head + .perf-figure-row {
+  margin-top: 12px;
+}
+.perf-loss {
+  color: var(--danger);
+}
+.perf-table {
+  margin-top: 8px;
+  overflow-x: auto;
+}
+.perf-table th,
+.perf-table td {
+  text-align: right;
+  white-space: nowrap;
+}
+.perf-table th:first-child,
+.perf-table td:first-child {
+  text-align: left;
+}
+.perf-steps {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+.perf-step {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) 90px;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+}
+.perf-step b {
+  text-align: right;
+}
+.perf-step .perf-track,
+.perf-step .perf-track span {
+  height: 16px;
+}
+.perf-step.result {
+  padding: 8px 0;
+  border-top: 2px solid var(--line2);
+  font-weight: 700;
+}
+.perf-step.result b {
+  font:
+    400 26px "Bebas Neue",
+    Impact,
+    sans-serif;
+}
+.perf-listed {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--track);
+  font-size: 13px;
+}
+.perf-channel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  font-size: 14px;
+}
+.perf-channel-bar .in {
+  width: auto;
+}
+.perf-channel-bar .btn:disabled,
+.perf-goal-form .btn2:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.perf-payback {
+  display: grid;
+  grid-template-columns: 90px 48px;
+  align-items: center;
+  justify-content: end;
+  gap: 8px;
+}
+.perf-goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+.perf-goal-value {
+  margin: 8px 0;
+  color: var(--ink);
+  font:
+    400 40px/1 "Bebas Neue",
+    Impact,
+    sans-serif;
+}
+.perf-goal-value span {
+  font-size: 20px;
+  color: var(--muted);
+}
+.perf-goals .perf-note {
+  min-height: 34px;
+  margin-top: 8px;
+}
+.perf-goal-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.perf-goal-form .in {
+  min-width: 0;
+}
+.perf-goal-form .btn2,
+.perf-listed > b {
+  flex: none;
+  white-space: nowrap;
+}

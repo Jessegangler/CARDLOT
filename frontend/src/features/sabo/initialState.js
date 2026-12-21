@@ -4,6 +4,14 @@
 /** @param {import('../../app/appLogic.js').AppLogic} _logic */
 export function saboInitialState(_logic) {
   return {
+    // The made-up card details screen (mockCards.js).
+    sel: null,
+    editing: false,
+    sportPick: false,
+    sportOv: {},
+    ebay: null,
+    ebayF: {},
+    listedOv: {},
     sabo: {
       tab: "home",
       dl: {},

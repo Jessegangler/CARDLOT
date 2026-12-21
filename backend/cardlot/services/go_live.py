@@ -5,7 +5,8 @@
 * Cards: every row of the inventory sheet becomes a card with a CL- serial and its cost. No entries are made:
   the cost is already in 1290 through the Xero history. The result shows 1290 against the unsold card cost.
 
-Both are all or nothing, and both refuse to run twice.
+Both are all or nothing. The Xero history refuses to run twice. The inventory sheet again only fills in what is blank
+on its cards: their sale history, listed date and listed price.
 """
 
 from __future__ import annotations
@@ -19,7 +20,18 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import ImportRefused
 from ..imports import inventory_sheet, xero_journals
-from ..models import Account, AccountKind, Card, CardStatus, EntrySource, EntryStatus, JournalEntry, JournalLine, User
+from ..models import (
+    Account,
+    AccountKind,
+    Card,
+    CardStatus,
+    Channel,
+    EntrySource,
+    EntryStatus,
+    JournalEntry,
+    JournalLine,
+    User,
+)
 from . import accounts as acct
 from . import ledger, reports
 
@@ -57,6 +69,8 @@ class CardImportResult:
     cards: int
     unsold_cost_cents: int
     inventory_account_cents: int
+    updated: int | None = None  # set when the cards were already there and only their details were filled in
+    not_matched: int = 0
 
     @property
     def difference_cents(self) -> int:
@@ -127,22 +141,86 @@ def import_xero_journals(
 
 def import_inventory_sheet(session: Session, user: User | None, rows: list[list[object]]) -> CardImportResult:
     ledger.require_approver(user, "import the inventory sheet")
-    if session.scalar(select(func.count(Card.id))):
-        raise ImportRefused("Cards already exist. The sheet is only imported once, into an empty inventory.")
     sheet_cards = inventory_sheet.parse(rows)
+    if session.scalar(select(func.count(Card.id))):
+        return _fill_in_from_sheet(session, user, sheet_cards)
     for number, sheet_card in enumerate(sheet_cards, start=1):
         session.add(
             Card(
-                serial=f"CL-{number:06d}",
+                serial=_sheet_serial(number),
                 description=sheet_card.description,
                 lot=sheet_card.lot,
                 purchase_date=sheet_card.purchase_date,
                 listed_date=sheet_card.listed_date,
                 cost_cents=sheet_card.cost_cents,
                 status=_status(sheet_card),
+                listed_price_cents=sheet_card.listed_price_cents,
+                **_sale_history(sheet_card),
             )
         )
     session.flush()
+    audit.log(session, user, "cards.import", "card", "", f"{len(sheet_cards)} cards from the inventory sheet")
+    return _import_result(session, len(sheet_cards))
+
+
+def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventory_sheet.SheetCard]) -> CardImportResult:
+    """The sheet again, once its cards are in: fill in the sales, listed dates and listed prices that are still blank.
+
+    No card is added and no cost changes. A card is the same one when its row still gives its serial and title.
+    """
+    cards = {card.serial: card for card in session.scalars(select(Card))}
+    matched = updated = 0
+    for number, sheet_card in enumerate(sheet_cards, start=1):
+        card = cards.get(_sheet_serial(number))
+        if card is None or card.description != sheet_card.description:
+            continue
+        matched += 1
+        updated += _fill_in_card(card, sheet_card)
+    if not updated:
+        raise ImportRefused(
+            f"Cards already exist, and this sheet has nothing to fill in on them ({matched} of its "
+            f"{len(sheet_cards)} rows match a card). Nothing was imported."
+        )
+    session.flush()
+    audit.log(session, user, "cards.fill_in", "card", "", f"{updated} cards filled in from the inventory sheet")
+    return _import_result(session, matched, updated=updated, not_matched=len(sheet_cards) - matched)
+
+
+def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
+    """Only blanks are filled. The sale is only for a card that came in as sold from this sheet: one sold in the
+    app has a channel, and its sale is already recorded."""
+    changed = False
+    for field in ("listed_date", "listed_price_cents"):
+        if getattr(card, field) is None and getattr(sheet_card, field) is not None:
+            setattr(card, field, getattr(sheet_card, field))
+            changed = True
+    came_in_sold = card.status == CardStatus.SOLD and card.sold_channel is None and card.sheet_sold_date is None
+    if came_in_sold and sheet_card.sold:
+        card.status = _status(sheet_card)
+        for field, value in _sale_history(sheet_card).items():
+            setattr(card, field, value)
+        changed = True
+    return changed
+
+
+def _sheet_serial(number: int) -> str:
+    return f"CL-{number:06d}"
+
+
+def _sale_history(card: inventory_sheet.SheetCard) -> dict[str, object]:
+    """The sheet does not say where a card sold, so only a trade gets a channel."""
+    if _status(card) != CardStatus.SOLD:
+        return {}
+    return {
+        "sheet_sold_date": card.sold_date,
+        "sheet_sold_price_cents": card.sold_price_cents,
+        "sheet_sold_net_cents": card.sold_net_cents,
+        "sold_channel": Channel.TRADE if card.traded else None,
+    }
+
+
+def _import_result(session: Session, cards: int, **filled_in: int) -> CardImportResult:
+    """Compares the cost of the unsold cards with 1290 in the books."""
     unsold = session.scalar(select(func.coalesce(func.sum(Card.cost_cents), 0)).where(Card.status.in_(UNSOLD_STATUSES)))
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     in_books = session.scalar(
@@ -150,16 +228,16 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
         .join(JournalEntry)
         .where(JournalLine.account_id == inventory_id, JournalEntry.status.in_(reports.BOOKED_STATUSES))
     )
-    audit.log(session, user, "cards.import", "card", "", f"{len(sheet_cards)} cards from the inventory sheet")
     return CardImportResult(
-        cards=len(sheet_cards), unsold_cost_cents=int(unsold), inventory_account_cents=int(in_books)
+        cards=cards, unsold_cost_cents=int(unsold), inventory_account_cents=int(in_books), **filled_in
     )
 
 
 def _status(card: inventory_sheet.SheetCard) -> CardStatus:
-    """The sheet's rules (main file, page 2): sold at $0 means lost; a listed date means Listed; else Hold."""
+    """The sheet's rules (main file, page 2): sold at $0 or noted lost means lost; a listed date means Listed; else
+    Hold."""
     if card.sold:
-        return CardStatus.LOST if card.sold_price_cents == 0 else CardStatus.SOLD
+        return CardStatus.LOST if card.lost else CardStatus.SOLD
     return CardStatus.LISTED if card.listed else CardStatus.HOLD
 
 
