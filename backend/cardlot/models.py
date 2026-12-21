@@ -151,6 +151,11 @@ class Card(Base):
     # Where the card physically is, e.g. 'Bundle box' after its third Whatnot showing with no bids (B3 A).
     location: Mapped[str] = mapped_column(String(60), default="", server_default="")
     times_shown: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # A sale from before the app, as the inventory sheet recorded it (blueprint: "stored as history"). Sales made
+    # in the app are Sale rows instead; services/completed_sales.py reads both.
+    sheet_sold_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sheet_sold_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sheet_sold_net_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class ShowStatus(enum.StrEnum):

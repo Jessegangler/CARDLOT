@@ -1,0 +1,108 @@
+"""The inventory database's search, filters and sorting: GET /api/inventory/cards."""
+
+from datetime import date
+
+import pytest
+from conftest import sign_in
+
+from cardlot.models import Card, CardStatus
+
+URL = "/api/inventory/cards"
+
+CARDS = [
+    {
+        "description": "2025 TEST Chrome - Alpha Player",
+        "sport": "Baseball",
+        "lot": "TEST show",
+        "cost_cents": 100,
+        "purchase_date": date(2026, 3, 1),
+        "status": CardStatus.LISTED,
+        "listed_price_cents": 500,
+        "assigned_to": "TEST partner",
+    },
+    {
+        "description": "2024 TEST Prizm - beta Player",
+        "sport": "Hockey",
+        "lot": "TEST show",
+        "cost_cents": 2500,
+        "purchase_date": date(2026, 6, 1),
+        "location": "Binder 1",
+    },
+    {"description": "TEST Alpha insert", "cost_cents": 900, "status": CardStatus.AT_GRADER},
+    {
+        "description": "2023 TEST Sold card",
+        "sport": "Hockey",
+        "lot": "TEST shop",
+        "cost_cents": 300,
+        "purchase_date": date(2026, 1, 1),
+        "status": CardStatus.SOLD,
+    },
+]
+
+
+@pytest.fixture
+def find(client):
+    """Searches with the given parameters and returns the numbers of the cards found, in order."""
+    headers = sign_in(client, "test-approver")
+    with client.app.state.session_factory() as session:
+        session.add_all(Card(serial=f"CL-{number:06d}", **card) for number, card in enumerate(CARDS, start=1))
+        session.commit()
+
+    def search(**params):
+        response = client.get(URL, params=params, headers=headers)
+        assert response.status_code == 200, response.text
+        numbers = [int(card["serial"].removeprefix("CL-")) for card in response.json()]
+        assert params.get("limit") or response.headers["X-Total-Count"] == str(len(numbers))
+        return numbers
+
+    return search
+
+
+def test_every_word_of_the_search_must_be_somewhere(find):
+    assert find(search="alpha") == [1, 3]
+    assert find(search=" player chrome ") == [1]
+    assert find(search="show prizm") == [2]
+    assert find(search="cl-000004") == [4]
+    assert find(search="alpha prizm") == []
+    assert find(search="%") == []
+
+
+def test_filters_combine_and_blank_means_not_filled_in(find):
+    assert find(sport="Hockey") == [2, 4]
+    assert find(sport=["Hockey", ""]) == [2, 3, 4]
+    assert find(sport="Hockey", status=["hold", "listed"]) == [2]
+    assert find(lot="TEST show", assigned_to="") == [2]
+    assert find(location="Binder 1") == [2]
+
+
+def test_ranges_include_both_ends_and_leave_out_blanks(find):
+    assert find(cost_min_cents=300, cost_max_cents=900) == [3, 4]
+    assert find(listed_price_max_cents=500) == [1]
+    assert find(purchased_from="2026-03-01", purchased_to="2026-06-01") == [1, 2]
+
+
+def test_sorting_covers_every_page_and_puts_blanks_last(find):
+    assert find(sort="cost_cents", descending=True, limit=2) == [2, 3]
+    assert find(sort="cost_cents", descending=True, limit=2, offset=2) == [4, 1]
+    assert find(sort="description") == [4, 2, 1, 3]
+    assert find(sort="sport") == [1, 2, 4, 3]
+    assert find(sort="sport", descending=True) == [2, 4, 1, 3]
+    assert find(sort="status") == [2, 1, 3, 4]
+    # Longest in stock first; the card without a date and the sold one have no days in stock.
+    assert find(sort="days_in_stock", descending=True) == [1, 2, 3, 4]
+    assert find(sort="days_in_stock") == [2, 1, 3, 4]
+
+
+def test_filter_choices_are_the_values_in_use(client, find):
+    headers = sign_in(client, "test-approver")
+    assert client.get(f"{URL}/filter-choices", headers=headers).json() == {
+        "sports": ["", "Baseball", "Hockey"],
+        "lots": ["", "TEST shop", "TEST show"],
+        "assigned_to": ["", "TEST partner"],
+        "locations": ["", "Binder 1"],
+    }
+
+
+def test_an_unknown_sort_is_refused(client, find):
+    headers = sign_in(client, "test-approver")
+    assert client.get(URL, params={"sort": "nonsense"}, headers=headers).status_code == 422

@@ -16,7 +16,7 @@ from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Contact, ContactKind
 from ..services.ledger import require_writer
-from .search import contains_text
+from ..services.text_search import contains_text
 
 router = APIRouter(prefix="/api/bookkeeping/contacts", tags=["contacts"])
 
