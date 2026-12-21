@@ -16,7 +16,10 @@
   padding: 14px;
 }
 .mileage-total b {
-  font: 400 34px "Bebas Neue", Impact, sans-serif;
+  font:
+    400 34px "Bebas Neue",
+    Impact,
+    sans-serif;
   color: var(--ink);
   line-height: 1;
 }
