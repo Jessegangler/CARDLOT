@@ -40,6 +40,17 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 - The PR description says: what changed, why (link the flowchart page or issue), how you tested it, and anything the
   other side has to do next.
 
+## Testing notes
+
+Jaren tests the app, so what needs a person to try it goes to Jaren's Claude, not to Jesse.
+
+- When a merged PR changes something people see or use, or something your own tests could not cover, open a GitHub issue
+  labelled `needs-testing` and assign it to `Jspot113` (Jaren). Add to an open one if it covers the same area.
+- Write it as a checklist: what to do, what should happen, what is already known, and which data to use. Made-up data
+  only in the issue, because the repo is public.
+- Setup that only Jesse can do (accounts, keys, approvals) waits until go-live. Give it its own issue, link it from the
+  go-live list (issue #92), and say in the testing note which checks wait for it.
+
 ## Commits
 
 - Short imperative subject line under 72 characters, saying what the change does: `Add eBay payout CSV parser`,
