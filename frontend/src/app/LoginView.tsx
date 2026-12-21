@@ -93,27 +93,37 @@ export function LoginView({ v }: ViewProps) {
           <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
             Sign in with your own account
           </div>
-          <label>
-            <span className="lbl">Username</span>
-            <input
-              className="in"
-              placeholder="jesse"
-              autoComplete="username"
-              value={v.loginName ?? ""}
-              onChange={v.setLoginName}
-            />
-          </label>{" "}
-          <label>
-            <span className="lbl">Password</span>
-            <input className="in" type="password" placeholder="••••••••" autoComplete="current-password" />
-          </label>{" "}
-          <label style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "14px" }}>
-            <input type="checkbox" />
-            {" Keep me signed in on this device"}
-          </label>{" "}
-          <button className="btn" onClick={v.goHome}>
-            Sign in
-          </button>
+          <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <label>
+              <span className="lbl">Username</span>
+              <input
+                className="in"
+                placeholder="jesse"
+                autoComplete="username"
+                value={v.loginName ?? ""}
+                onChange={v.setLoginName}
+              />
+            </label>
+            <label>
+              <span className="lbl">Password</span>
+              <input
+                className="in"
+                type="password"
+                placeholder="••••••••"
+                autoComplete="current-password"
+                value={v.loginPassword ?? ""}
+                onChange={v.setLoginPassword}
+              />
+            </label>
+            {v.loginError ? (
+              <div role="alert" style={{ color: "#d7263d", fontSize: "14px" }}>
+                {v.loginError}
+              </div>
+            ) : null}
+            <button className="btn" type="submit" disabled={v.loginBusy}>
+              {v.loginBusy ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
           <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
             Forgot your password? Jesse resets it in Users and roles.
           </div>

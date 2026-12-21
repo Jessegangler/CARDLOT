@@ -5,9 +5,14 @@
 export function appInitialState(logic) {
   return {
     screen: "login",
-    me: "Jesse",
+    me: "",
+    /** Server role (B0): "approver" posts, reverses and locks; "partner" drafts; "accountant" reads. */
+    role: "",
     toast: "",
     loginName: "",
+    loginPassword: "",
+    loginError: "",
+    loginBusy: false,
     themePick: false,
     themes: logic.loadThemes(),
     menu: false,

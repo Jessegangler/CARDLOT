@@ -152,7 +152,7 @@ export const bookkeepingMethods = {
     const m2 = (v) =>
       (v < 0 ? "−$" : "$") +
       Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const isJ = s.me === "Jesse",
+    const isJ = s.role === "approver",
       onlyJ = () => this.say("Only Jesse can post, reverse and lock. " + s.me + " can look, upload and start drafts.");
     const D = this.bkData(),
       P = D.P;

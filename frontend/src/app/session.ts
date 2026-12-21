@@ -1,0 +1,55 @@
+/**
+ * Sign in and out against /api/auth (backend/cardlot/routes/auth.py).
+ * The token is kept by apiClient for the browser tab; the server ends sessions after 12 hours.
+ */
+
+import { getAuthToken, getJson, postJson, setAuthToken } from "../lib/apiClient";
+
+export type Role = "approver" | "partner" | "accountant";
+
+export interface SignedInUser {
+  id: number;
+  username: string;
+  display_name: string;
+  role: Role;
+}
+
+interface SignInResponse {
+  token: string;
+  user: SignedInUser;
+}
+
+/** The name shown in the app: the display name, or the username with a capital first letter. */
+export function displayName(user: SignedInUser): string {
+  const name = user.display_name.trim() || user.username;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+export async function signIn(username: string, password: string): Promise<SignedInUser> {
+  const { token, user } = await postJson<SignInResponse>("/api/auth/sign-in", {
+    username: username.trim().toLowerCase(),
+    password,
+  });
+  setAuthToken(token);
+  return user;
+}
+
+/** Ends the session on the server. The local token is dropped even if the server cannot be reached. */
+export async function signOut(): Promise<void> {
+  try {
+    if (getAuthToken()) await postJson("/api/auth/sign-out", {});
+  } finally {
+    setAuthToken(null);
+  }
+}
+
+/** The user for a token kept from earlier in this tab, or null when there is none or it has expired. */
+export async function restoreSession(): Promise<SignedInUser | null> {
+  if (!getAuthToken()) return null;
+  try {
+    return await getJson<SignedInUser>("/api/auth/me");
+  } catch {
+    setAuthToken(null);
+    return null;
+  }
+}

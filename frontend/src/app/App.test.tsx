@@ -1,22 +1,62 @@
-import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "./App";
+import { setAuthToken } from "../lib/apiClient";
 
-// Smoke test: the app boots to the login screen and signing in shows the home screen.
+const TEST_USER = { id: 1, username: "test-approver", display_name: "", role: "approver" };
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+/** A stand-in server: the test password signs in, anything else gets the server's plain reason. */
+function fakeServer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const path = String(input);
+  if (path === "/api/auth/sign-in") {
+    const { password } = JSON.parse(String(init?.body));
+    return Promise.resolve(
+      password === "test-password"
+        ? jsonResponse({ token: "TEST-TOKEN", user: TEST_USER })
+        : jsonResponse({ detail: "Wrong username or password." }, 401),
+    );
+  }
+  if (path === "/api/auth/sign-out") return Promise.resolve(jsonResponse({ signed_out: true }));
+  return Promise.resolve(jsonResponse({ detail: "Not in this test." }, 404));
+}
+
+async function signIn(password = "test-password") {
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "test-approver" } });
+  fireEvent.change(screen.getByLabelText(/password/i), { target: { value: password } });
+  fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+}
+
 describe("App", () => {
-  it("signs in and shows the main navigation", () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+  beforeEach(() => {
+    setAuthToken(null);
+    vi.stubGlobal("fetch", vi.fn(fakeServer));
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("signs in and shows the main navigation", async () => {
+    await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {
-      expect(screen.getAllByRole("button", { name: area }).length).toBeGreaterThan(0);
+      expect((await screen.findAllByRole("button", { name: area })).length).toBeGreaterThan(0);
     }
   });
 
-  it("opens every main area without crashing", () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+  it("shows the server's reason when the password is wrong", async () => {
+    await signIn("wrong");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong username or password.");
+  });
+
+  it("opens every main area without crashing", async () => {
+    await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {
-      fireEvent.click(screen.getAllByRole("button", { name: area })[0]);
+      fireEvent.click((await screen.findAllByRole("button", { name: area }))[0]);
     }
   });
 });
