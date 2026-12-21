@@ -11,6 +11,9 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+# The business name shown at the top of the bookkeeping screens and on printed reports.
+ORGANISATION_NAME = "JLJCARDLOT LLC"
+
 
 @dataclass(frozen=True)
 class Settings:

@@ -1,4 +1,4 @@
-"""Chart of accounts upkeep (B9 B): add, edit, archive, delete, tax rates and YTD."""
+"""Chart of accounts upkeep (B9 B): add, edit, archive, delete, tax rates, YTD, import, export and PDF."""
 
 from datetime import date
 
@@ -10,10 +10,11 @@ from sqlalchemy import create_engine, inspect, text
 from cardlot.db import init_db, session_scope
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Account, EntrySource, Role
-from cardlot.services import chart_admin, ledger
+from cardlot.services import chart_admin, chart_files, ledger
 from cardlot.services.auth import create_user
 
 TEST_PASSWORD = "test-password-123"
+CHART_HEADER = "*Code,*Name,*Type,*Tax Code,Description\n"
 
 
 def new_expense(code="6999", name="Test Supplies"):
@@ -112,15 +113,57 @@ def test_ytd_is_positive_in_each_accounts_normal_direction(session):
     assert ytd[account_id(session, "JLJCARDLOT LLC")] == 10_000
 
 
+def test_import_previews_then_applies(session):
+    approver = get_user(session, "test-approver")
+    csv_file = (
+        CHART_HEADER + "6999,Test Supplies,Expense,,New one\n6000,Advertising and Promotion,Expense,Tax Exempt (0%),\n"
+    ).encode()
+
+    preview = chart_files.import_chart(session, approver, csv_file, apply=False)
+    assert (preview.added, preview.updated, preview.applied) == (
+        ["6999 Test Supplies"],
+        ["6000 Advertising and Promotion"],
+        False,
+    )
+    assert session.query(Account).filter_by(code="6999").count() == 0
+
+    applied = chart_files.import_chart(session, approver, csv_file, apply=True)
+    assert applied.applied
+    assert session.query(Account).filter_by(code="6999").one().description == "New one"
+
+
+def test_import_with_a_bad_row_imports_nothing(session):
+    approver = get_user(session, "test-approver")
+    csv_file = (CHART_HEADER + "6999,Test Supplies,Expense,,\n6998,Bad,Nonsense,,\n").encode()
+    result = chart_files.import_chart(session, approver, csv_file, apply=True)
+    assert result.problems == ["Row 3: Unknown account type 'Nonsense'."]
+    assert not result.applied
+    assert session.query(Account).filter_by(code="6999").count() == 0
+
+
+def test_import_refuses_a_file_that_is_not_a_chart(session):
+    with pytest.raises(BookkeepingError, match="missing the columns"):
+        chart_files.import_chart(session, get_user(session, "test-approver"), b"Date,Amount\n", apply=False)
+
+
+def test_export_imports_back_unchanged(session):
+    approver = get_user(session, "test-approver")
+    exported = chart_files.export_csv(session, date(2026, 6, 30)).encode()
+    result = chart_files.import_chart(session, approver, exported, apply=False)
+    assert (result.added, result.updated, result.problems) == ([], [], [])
+    assert result.unchanged == session.query(Account).count()
+
+
 def test_new_columns_are_added_to_an_older_database(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     init_db(engine)
     with engine.begin() as connection:  # as a database made before these columns existed
         connection.execute(text("ALTER TABLE accounts DROP COLUMN tax_rate"))
         connection.execute(text("ALTER TABLE accounts DROP COLUMN bank_account_number"))
+        connection.execute(text("ALTER TABLE cards DROP COLUMN purchase_date"))  # nullable: added empty
     init_db(engine)
-    columns = {column["name"] for column in inspect(engine).get_columns("accounts")}
-    assert {"tax_rate", "bank_account_number"} <= columns
+    assert {"tax_rate", "bank_account_number"} <= {column["name"] for column in inspect(engine).get_columns("accounts")}
+    assert "purchase_date" in {column["name"] for column in inspect(engine).get_columns("cards")}
 
 
 @pytest.fixture
@@ -147,3 +190,8 @@ def test_accounts_endpoints_end_to_end(client):
     assert client.post(f"{base}/tax-rate", json={"account_ids": [added["id"]], "tax_rate": "VAT"}).status_code == 400
     assert client.post(f"{base}/archive", json={"account_ids": [added["id"]]}).json() == {"archived": 1}
     assert client.post(f"{base}/delete", json={"account_ids": [added["id"]]}).json() == {"deleted": 1}
+
+    assert client.get(f"{base}/export").text.startswith("*Code,*Name,*Type,*Tax Code,Description,YTD")
+    assert client.get(f"{base}/pdf").content.startswith(b"%PDF")
+    preview = client.post(f"{base}/import", files={"file": ("chart.csv", CHART_HEADER + "6999,New,Expense,,\n")})
+    assert preview.json()["added"] == ["6999 New"]

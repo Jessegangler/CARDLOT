@@ -8,6 +8,10 @@ POST /api/bookkeeping/accounts/archive         {account_ids}       ticked rows, 
 POST /api/bookkeeping/accounts/restore         {account_ids}       Archived tab, Restore button
 POST /api/bookkeeping/accounts/delete          {account_ids}       Delete button (only accounts nothing points to)
 POST /api/bookkeeping/accounts/tax-rate        {account_ids, tax_rate}   Change tax rate button
+GET  /api/bookkeeping/accounts/export          CSV in Xero's columns, plus YTD
+GET  /api/bookkeeping/accounts/import-template blank CSV with Xero's columns
+POST /api/bookkeeping/accounts/import?apply=   multipart `file`; without apply it only says what would change
+GET  /api/bookkeeping/accounts/pdf             the chart as a PDF to print
 
 Changes are the approver's only (checked in services/chart_admin.py).
 """
@@ -16,15 +20,20 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 
+from ..config import ORGANISATION_NAME
 from ..deps import CurrentUser, DbSession
 from ..models import Account
-from ..services import chart_admin
+from ..services import chart_admin, chart_files
 from ..services.chart import TAX_EXEMPT, TAX_RATES
 
 router = APIRouter(prefix="/api/bookkeeping/accounts", tags=["chart of accounts"])
+
+CSV_MEDIA_TYPE = "text/csv"
+PDF_MEDIA_TYPE = "application/pdf"
 
 
 class AccountOut(BaseModel):
@@ -65,6 +74,14 @@ class TaxRateIn(AccountIdsIn):
 class OptionsOut(BaseModel):
     account_types: list[str]
     tax_rates: list[str]
+
+
+class ImportOut(BaseModel):
+    added: list[str]
+    updated: list[str]
+    unchanged: int
+    problems: list[str]
+    applied: bool
 
 
 @router.get("")
@@ -121,6 +138,31 @@ def change_tax_rate(body: TaxRateIn, session: DbSession, user: CurrentUser) -> d
     return {"changed": len(changed)}
 
 
+@router.get("/export", response_class=Response)
+def export(session: DbSession, _user: CurrentUser) -> Response:
+    return _download(chart_files.export_csv(session, date.today()), CSV_MEDIA_TYPE, "chart-of-accounts.csv")
+
+
+@router.get("/import-template", response_class=Response)
+def import_template(_user: CurrentUser) -> Response:
+    return _download(chart_files.import_template(), CSV_MEDIA_TYPE, "chart-of-accounts-template.csv")
+
+
+@router.post("/import")
+async def import_chart(file: UploadFile, session: DbSession, user: CurrentUser, apply: bool = False) -> ImportOut:
+    """Without ``apply``: what the file would add and update, and any problem rows. With it: do the import."""
+    result = chart_files.import_chart(session, user, await file.read(), apply)
+    if result.applied:
+        session.commit()
+    return ImportOut(**result.__dict__)
+
+
+@router.get("/pdf", response_class=Response)
+def chart_pdf(session: DbSession, _user: CurrentUser) -> Response:
+    content = chart_files.chart_pdf(session, ORGANISATION_NAME, date.today())
+    return _download(content, PDF_MEDIA_TYPE, "chart-of-accounts.pdf")
+
+
 def _out_one(session: DbSession, account: Account) -> AccountOut:
     ytd = chart_admin.ytd_by_account(session, date.today())
     return _out(account, ytd, chart_admin.accounts_with_activity(session))
@@ -142,4 +184,12 @@ def _out(account: Account, ytd: dict[int, int], in_use: set[int]) -> AccountOut:
         ytd_cents=ytd.get(account.id, 0),
         can_delete=not used_by_rules and account.id not in in_use,
         used_by_posting_rules=used_by_rules,
+    )
+
+
+def _download(content: str | bytes, media_type: str, file_name: str) -> Response:
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
     )
