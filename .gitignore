@@ -10,6 +10,8 @@ __pycache__/
 
 # Runtime data: the live database, uploads and backups hold real business data. Never commit.
 data/
+# ...except the app's own seed files (the Xero chart of accounts: codes and names only).
+!backend/cardlot/data/
 *.db
 *.sqlite
 *.sqlite3
