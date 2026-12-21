@@ -69,8 +69,8 @@ export function buildPartnerMoneyPreview(input: PartnerMoneyInput): PartnerMoney
 
   const amountCents = amount ?? 0;
   const name = PARTNER_LABELS[input.partner];
-  let debit = "";
-  let credit = "";
+  let debit: string;
+  let credit: string;
   if (input.kind === "contribution") {
     debit = CONTRIBUTION_TYPES.find((each) => each.value === input.contributionType)?.account ?? "";
     credit = `${CAPITAL[input.partner]} Capital Account - ${name}`;
