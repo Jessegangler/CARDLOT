@@ -11,6 +11,7 @@ import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 import { MoneyAccountsTable } from "./BankAccountsScreen";
 import { AccountWatchlist, CashInOutChart, ProfitAndLossTable, SalesByChannel } from "./dashboard/DashboardWidgets";
+import { describeUpload } from "./describeUpload";
 import { useMoneyAccounts } from "./moneyAccounts";
 
 export function DashboardScreen({ go }: ScreenProps) {
@@ -132,13 +133,4 @@ function UploadCard({ onImported }: { onImported: () => void }) {
       ))}
     </Card>
   );
-}
-
-function describeUpload(result: UploadResult): string {
-  if (result.summary) return result.summary;
-  if (result.payouts.length) {
-    const waiting = result.payouts.filter((payout) => payout.status === "draft").length;
-    return `${result.payouts.length} payout(s) imported${waiting ? `, ${waiting} waiting for review` : ", posted"}.`;
-  }
-  return `${result.feed_lines_added} statement lines added, ${result.feed_lines_skipped} already imported.`;
 }

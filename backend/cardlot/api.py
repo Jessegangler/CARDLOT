@@ -16,7 +16,7 @@ from . import __version__
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
-from .routes import accounts, auth, bookkeeping, contacts, dashboard, events, feeds, inventory, payouts, periods
+from .routes import accounts, auth, bookkeeping, contacts, dashboard, events, feeds, inventory, payouts, periods, setup
 from .services.chart import seed_chart_of_accounts
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
@@ -43,6 +43,7 @@ def create_app(db_url: str, files_dir: Path | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
+    app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(contacts.router)
     app.include_router(events.router)

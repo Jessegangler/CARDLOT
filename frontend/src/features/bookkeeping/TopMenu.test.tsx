@@ -8,7 +8,7 @@ describe("TopMenu", () => {
 
   it("drops down a menu and opens the picked screen", () => {
     const go = vi.fn();
-    render(<TopMenu current="home" go={go} />);
+    render(<TopMenu organisation="TEST LLC" current="home" go={go} onSignOut={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /accounting/i }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Chart of accounts" }));
@@ -19,7 +19,7 @@ describe("TopMenu", () => {
 
   it("passes the report a Reporting item asks for", () => {
     const go = vi.fn();
-    render(<TopMenu current="home" go={go} />);
+    render(<TopMenu organisation="TEST LLC" current="home" go={go} onSignOut={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /reporting/i }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Balance Sheet" }));
@@ -28,12 +28,26 @@ describe("TopMenu", () => {
   });
 
   it("closes on Escape", () => {
-    render(<TopMenu current="home" go={vi.fn()} />);
+    render(<TopMenu organisation="TEST LLC" current="home" go={vi.fn()} onSignOut={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /reporting/i }));
     fireEvent.keyDown(document, { key: "Escape" });
 
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens set-up and signs out from the business-name menu", () => {
+    const go = vi.fn();
+    const onSignOut = vi.fn();
+    render(<TopMenu organisation="TEST LLC" current="home" go={go} onSignOut={onSignOut} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /test llc/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Bring your data over from Xero" }));
+    expect(go).toHaveBeenCalledWith("setup", undefined);
+
+    fireEvent.click(screen.getByRole("button", { name: /test llc/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(onSignOut).toHaveBeenCalled();
   });
 
   it("puts every screen under exactly one menu", () => {

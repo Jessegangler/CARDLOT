@@ -117,6 +117,7 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/accounts/:id/reconcile` -> statement and book balance, difference, unmatched lines | Reconcile, dashboard | 4 | **live** |
 | `GET /api/bookkeeping/summary` -> `{payouts_waiting, feed_lines_unmatched}` | Tab badges | 3, 4 | **live** |
 | `GET /api/bookkeeping/dashboard` -> `{cash_flow: [{month, money_in_cents, money_out_cents}], profit_this_month, profit_year_to_date, sales_by_channel, watchlist: [{account_id, code, name, month_cents, ytd_cents}]}` | Dashboard widgets | Xero rework | **live** |
+| `GET /api/bookkeeping/setup` -> `{accounts, xero_history_entries, cards, statement_lines}` | Bring your data over from Xero (business-name menu) | Xero rework | **live** |
 | `GET /api/bookkeeping/periods/:month/close-checks` -> `[{key, label, ok, detail, blocking}]` | Month end | 5 | **live** |
 | `POST .../periods/:month/lock`, `POST .../periods/:month/unlock` `{reason}` | Month end (Jesse only) | 5 | **live** |
 | `GET /api/bookkeeping/tax-quarters/:quarter` (e.g. `2026-Q4`), `POST .../tax-quarters/:quarter/payment` | Month end, sales tax | 5 | **live** |

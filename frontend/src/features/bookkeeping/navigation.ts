@@ -7,7 +7,17 @@
  */
 
 export type BooksTab =
-  "home" | "payouts" | "reports" | "bank-accounts" | "reconcile" | "coa" | "journals" | "month" | "year" | "sales-tax";
+  | "home"
+  | "payouts"
+  | "reports"
+  | "bank-accounts"
+  | "reconcile"
+  | "coa"
+  | "journals"
+  | "month"
+  | "year"
+  | "sales-tax"
+  | "setup";
 
 /** The heading shown above each screen. */
 export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; flow: string }> = {
@@ -48,6 +58,11 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
     title: "Sales tax",
     subtitle: "Michigan sales tax by quarter, and the payment to the state.",
     flow: "B8 B",
+  },
+  setup: {
+    title: "Bring your data over from Xero",
+    subtitle: "Each step, in order. Done steps show what came in.",
+    flow: "B10 D",
   },
 };
 
@@ -109,6 +124,19 @@ export const MENUS: Menu[] = [
     label: "Tax",
     sections: [[{ label: "Sales tax", tab: "sales-tax" }]],
   },
+];
+
+/**
+ * The menu under the business name, like Xero's organisation menu: setting up and the settings-like screens.
+ * These are shortcuts; each screen also sits under its own top menu, except setup, which lives only here.
+ */
+export const ORGANISATION_MENU: MenuItem[][] = [
+  [{ label: "Bring your data over from Xero", tab: "setup" }],
+  [
+    { label: "Chart of accounts", tab: "coa" },
+    { label: "Month-end close and lock dates", tab: "month" },
+    { label: "Sales tax", tab: "sales-tax" },
+  ],
 ];
 
 /** The menu a screen belongs to, so the top bar can underline it. Home's own screen belongs to Home. */

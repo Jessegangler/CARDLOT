@@ -245,6 +245,14 @@ export interface DashboardFigures {
   watchlist: { account_id: number; code: string | null; name: string; month_cents: number; ytd_cents: number }[];
 }
 
+/** How much of each kind of data is in the app, for the Xero set-up steps. */
+export interface SetupStatus {
+  accounts: number;
+  xero_history_entries: number;
+  cards: number;
+  statement_lines: number;
+}
+
 export type ReportKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
 
 /** Query parameters for a report: P&L takes a range, the others a single date. */
@@ -258,6 +266,7 @@ function query(params: Record<string, string | number | undefined>): string {
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
+  setupStatus: () => getJson<SetupStatus>(`${BOOKS}/setup`),
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
   accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),
   createAccount: (input: AccountInput) => postJson<Account>(`${BOOKS}/accounts`, input),
