@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
+import { playerInTitle } from "../playerInTitle";
 import { formatCents } from "../purchase/purchaseLogic";
 import {
   ASSIGNED_TO,
@@ -26,7 +27,7 @@ import {
 import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { STATUS_LABELS } from "./cardTableLogic";
-import { playerInTitle, playerToUpdate } from "./playerSport";
+import { playerToUpdate } from "./playerSport";
 
 const TEXT_FIELDS: EditableField[] = ["description", "lot", "location"];
 const DATE_FIELDS: EditableField[] = ["purchase_date", "listed_date"];

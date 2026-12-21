@@ -1,5 +1,6 @@
 /**
- * Finds the player's name in a card title, so bulk add can fill in the Player box while the title is typed.
+ * Finds the player's name in a card title. Bulk add fills in its Player box with it while the title is typed, and Card
+ * details uses it to put a new sport on all of the player's cards.
  *
  * There is no list of players to look names up in, so this works the other way round: it crosses out everything a
  * card title is known to hold besides the player (years, card numbers, brands, sets, colours, teams, grades) and the
