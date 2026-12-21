@@ -70,7 +70,8 @@ describe("buildPurchasePreview", () => {
   });
 
   it("flags a purchase a partner paid for personally and credits 2220", () => {
-    const preview = buildPurchasePreview({ ...validPurchase, payment: "partner_personal" });
+    const preview = buildPurchasePreview({ ...validPurchase, payment: "partner_personal", personalChoice: "pay_back" });
+    expect(preview.canSave).toBe(true);
     expect(preview.warnings.some((warning) => warning.includes("Jesse"))).toBe(true);
     expect(preview.lines[preview.lines.length - 1].account).toBe("2220 Due to Member");
   });
@@ -105,6 +106,11 @@ describe("buildPurchasePreview", () => {
       cards: [{ description: "Base commons", price: "$20.00", count: "2.5" }],
       receiptCardTotal: "$20.00",
     });
+    expect(preview.canSave).toBe(false);
+  });
+
+  it("blocks Save when a partner paid personally and pay back or capital is not picked", () => {
+    const preview = buildPurchasePreview({ ...validPurchase, payment: "partner_personal", personalChoice: null });
     expect(preview.canSave).toBe(false);
   });
 });
