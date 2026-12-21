@@ -17,16 +17,16 @@ export function RecentSales({ sales }: { sales: Item[] }) {
       {sales.length === 0 ? <div className="recent-sales-empty">No sales yet.</div> : null}
       {sales.map((sale, index) => (
         <div key={index} className={index === 0 ? "recent-sale latest" : "recent-sale"}>
-          <span className="recent-sale-card">
-            <span className="recent-sale-title">{sale.title}</span>
+          <span className="recent-sale-title">{sale.title}</span>
+          <span className="recent-sale-row">
             <span className="recent-sale-when">
               {sale.when} ·{" "}
               <span className={`recent-sale-channel channel-${String(sale.channelKey)}`}>{sale.channel}</span>
             </span>
-          </span>
-          <span className="recent-sale-money">
-            <span className="recent-sale-price">{sale.price}</span>
-            <span className={sale.loss ? "recent-sale-profit loss" : "recent-sale-profit"}>{sale.profit}</span>
+            <span className="recent-sale-money">
+              <span className="recent-sale-price">{sale.price}</span>
+              <span className={sale.loss ? "recent-sale-profit loss" : "recent-sale-profit"}>{sale.profit}</span>
+            </span>
           </span>
         </div>
       ))}
