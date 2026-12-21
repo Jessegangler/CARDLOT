@@ -151,7 +151,6 @@ class Card(Base):
     # Where the card physically is, e.g. 'Bundle box' after its third Whatnot showing with no bids (B3 A).
     location: Mapped[str] = mapped_column(String(60), default="", server_default="")
     times_shown: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-<<<<<<< HEAD
 
 
 class ShowStatus(enum.StrEnum):
@@ -197,8 +196,6 @@ class WhatnotShowCard(Base):
 
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()
-=======
->>>>>>> origin/claude/restructure-app
 
 
 class ContactKind(enum.StrEnum):
