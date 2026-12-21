@@ -132,6 +132,8 @@ def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reve
         raise BookkeepingError(f"Entry {entry.id} is already reversed.")
     if entry.reverses_entry_id is not None:
         raise BookkeepingError(f"Entry {entry.id} is itself a reversal: make a new entry instead.")
+    if entry.source == EntrySource.XERO_HISTORY:
+        raise BookkeepingError(f"Entry {entry.id} is Xero history (read-only): fix it with a new entry instead.")
     reversal = create_draft(
         session,
         user,

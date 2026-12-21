@@ -1,0 +1,177 @@
+"""Moving off Xero and the Google Sheet (B10 D). Every workbook here is built in the test: synthetic only."""
+
+import io
+from datetime import date, datetime
+
+import pytest
+from conftest import account_id, get_user
+from openpyxl import Workbook
+from test_ebay_payouts import CASE_1
+
+from cardlot.config import Settings
+from cardlot.errors import BookkeepingError, ImportRefused
+from cardlot.imports.spreadsheet import xlsx_rows
+from cardlot.manage import backup_database
+from cardlot.models import Account, CardStatus, EntryStatus
+from cardlot.services import ebay_payouts, feeds, go_live, ledger, reports
+
+POSTED = datetime(2026, 12, 19, 12, 0)
+
+
+def workbook_bytes(rows):
+    book = Workbook()
+    for row in rows:
+        book.active.append(row)
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+def journal_report(*journals):
+    rows = [
+        ["Journal Report"],
+        ["TEST LLC"],
+        ["For the period"],
+        [],
+        ["Date", "Journal ID", "Account Code", "Account", "Debit", "Credit", "Posted Date", "Posted By"],
+        [],
+    ]
+    for journal_id, title, day, lines in journals:
+        rows.append([f"ID {journal_id} {title}"])
+        rows += [[day, journal_id, code, name, debit, credit, POSTED, "TEST"] for code, name, debit, credit in lines]
+        rows += [["Total", None, None, None, 0, 0], []]
+    return xlsx_rows(workbook_bytes(rows))
+
+
+PAYOUT_JOURNAL = (
+    231,
+    "eBay Payout TEST-PAYOUT-1",
+    datetime(2026, 12, 15),
+    [
+        (None, "JLJCARDLOT LLC", 41.03, 0),
+        ("4000", "Sale of Goods", 0, 50.0),
+        ("4110", "eBay Shipping Income", 0, 5.63),
+        ("6041", "eBay Selling Fees", 8.19, 0),
+        ("5300", "Shipping & Postage Expense", 6.41, 0),
+    ],
+)
+CASH_JOURNAL = (
+    11,
+    "Cash out",
+    datetime(2026, 4, 11),
+    [("1281", "Cash on Hand", 500.0, 0), (None, "JLJCARDLOT LLC", 0, 500.0)],
+)
+
+
+@pytest.fixture
+def approver(session):
+    return get_user(session, "test-approver")
+
+
+def test_xero_history_imports_locked_and_balanced(session, approver):
+    result = go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL, CASH_JOURNAL))
+    assert (result.journals, result.lines, result.added_accounts) == (2, 7, ["1281 Cash on Hand"])
+    assert not session.get(Account, account_id(session, "1281")).active
+    assert reports.trial_balance(session, date(2026, 12, 31)).totals["difference_cents"] == 0
+    pnl = reports.profit_and_loss(session, date(2026, 1, 1), date(2026, 12, 31))
+    assert pnl.totals["net_profit_cents"] == 5000 + 563 - 819 - 641
+    with pytest.raises(ImportRefused, match="already imported"):
+        go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
+
+
+def test_xero_history_is_read_only(session, approver):
+    go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
+    entry = ledger_entries(session)[0]
+    assert entry.status == EntryStatus.LOCKED
+    with pytest.raises(BookkeepingError, match="read-only"):
+        ledger.reverse_entry(session, approver, entry, date(2026, 12, 20))
+
+
+def test_unbalanced_journal_refuses_everything(session, approver):
+    bad = (5, "TEST", datetime(2026, 5, 1), [("6030", "Bank Fees", 1.0, 0), (None, "JLJCARDLOT LLC", 0, 0.99)])
+    with pytest.raises(ImportRefused, match="do not balance"):
+        go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL, bad))
+    assert ledger_entries(session) == []
+
+
+def test_payout_already_in_xero_is_refused(session, approver):
+    go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
+    with pytest.raises(ImportRefused, match="Xero history"):
+        ebay_payouts.import_ebay_file(session, approver, CASE_1)
+
+
+def test_bank_line_matches_xero_history(session, approver):
+    go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
+    feeds.import_bank_file(
+        session,
+        approver,
+        '"Date","Description","Comments","Check Number","Amount","Balance"\n"12/16/2026","EBAY TEST","","","$41.03",""\n',
+    )
+    assert feeds.approve_suggested_matches(session, approver, account_id(session, "JLJCARDLOT LLC")) == 1
+
+
+def test_inventory_sheet_cards_and_statuses(session, approver):
+    go_live.import_xero_journals(
+        session,
+        approver,
+        journal_report(
+            (
+                1,
+                "TEST cards",
+                datetime(2026, 3, 17),
+                [("1290", "Card Inventory", 15.0, 0), (None, "JLJCARDLOT LLC", 0, 15.0)],
+            )
+        ),
+    )
+    header = [
+        "Card Details ",
+        " Details ",
+        "Purchase Date ",
+        "Purchase Price",
+        "Price after fees ",
+        "Listed Date ",
+        "Listed Price",
+        "Sold Date",
+        "Sold Price",
+    ]
+    rows = xlsx_rows(
+        workbook_bytes(
+            [
+                header,
+                ["TEST Hold", "TEST lot", datetime(2026, 3, 17), 5.0, 5.0, None, None, None, None],
+                ["TEST Listed", "TEST lot", datetime(2026, 3, 17), 10.0, 10.0, datetime(2026, 4, 1), 20.0, None, None],
+                ["TEST Sold", "TEST lot", datetime(2026, 3, 17), 2.0, 2.0, "NA", "NA", datetime(2026, 5, 1), 9.0],
+                ["TEST Lost", "TEST lot", datetime(2026, 3, 17), 3.0, 3.0, None, None, datetime(2026, 5, 1), 0],
+                [None] * 9,
+            ]
+        )
+    )
+    result = go_live.import_inventory_sheet(session, approver, rows)
+    assert (result.cards, result.unsold_cost_cents, result.difference_cents) == (4, 1500, 0)
+    from cardlot.models import Card
+
+    statuses = {card.description: card.status for card in session.query(Card)}
+    assert statuses == {
+        "TEST Hold": CardStatus.HOLD,
+        "TEST Listed": CardStatus.LISTED,
+        "TEST Sold": CardStatus.SOLD,
+        "TEST Lost": CardStatus.LOST,
+    }
+    with pytest.raises(ImportRefused, match="only imported once"):
+        go_live.import_inventory_sheet(session, approver, rows)
+
+
+def test_backup_copies_the_database(tmp_path):
+    from cardlot.db import init_db, make_engine
+
+    db_path = tmp_path / "cardlot.db"
+    init_db(make_engine(f"sqlite:///{db_path}"))
+    settings = Settings(data_dir=tmp_path, db_url=f"sqlite:///{db_path}", secret_key="TEST", company_name="TEST")
+    copy = backup_database(settings)
+    assert copy.exists() and copy.parent == tmp_path / "backups"
+
+
+def ledger_entries(session):
+    from cardlot.models import JournalEntry
+
+    return session.query(JournalEntry).all()

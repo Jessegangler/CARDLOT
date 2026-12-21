@@ -114,7 +114,7 @@ def match_line(session: Session, user: User | None, line: FeedLine, entry_ids: l
     if any(entry is None for entry in entries):
         raise BookkeepingError("One of the entries does not exist.")
     for entry in entries:
-        if entry.status != EntryStatus.POSTED:
+        if not _is_matchable(session, entry):
             raise BookkeepingError(
                 f"Entry {entry.id} is {entry.status.value}: only posted, unreconciled entries match."
             )
@@ -273,7 +273,8 @@ def book_balance_cents(session: Session, account_id: int) -> int:
 def _reconcile(session: Session, user: User | None, line: FeedLine, entries: list[JournalEntry]) -> None:
     for entry in entries:
         session.add(FeedMatch(feed_line_id=line.id, entry_id=entry.id))
-        entry.status = EntryStatus.RECONCILED
+        if entry.status == EntryStatus.POSTED:
+            entry.status = EntryStatus.RECONCILED
         payout = session.scalars(select(Payout).where(Payout.entry_id == entry.id)).first()
         if payout is not None:
             payout.status = PayoutStatus.RECONCILED
@@ -295,12 +296,16 @@ def _same_amount_entry(session: Session, line: FeedLine) -> JournalEntry | None:
         .join(JournalLine)
         .where(
             JournalLine.account_id == line.account_id,
-            JournalEntry.status == EntryStatus.POSTED,
+            JournalEntry.status.in_((EntryStatus.POSTED, EntryStatus.LOCKED)),
             JournalEntry.entry_date.between(line.line_date - SAME_AMOUNT_WINDOW, line.line_date + SAME_AMOUNT_WINDOW),
         )
         .distinct()
     ).all()
-    matching = [entry for entry in candidates if _amount_on_account(entry, line.account_id) == line.amount_cents]
+    matching = [
+        entry
+        for entry in candidates
+        if _is_matchable(session, entry) and _amount_on_account(entry, line.account_id) == line.amount_cents
+    ]
     matching.sort(key=lambda entry: abs((entry.entry_date - line.line_date).days))
     return matching[0] if matching else None
 
@@ -309,6 +314,16 @@ def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:
     text = line.description.upper()
     rules = session.scalars(select(MatchRule).order_by(func.length(MatchRule.pattern).desc())).all()
     return next((rule for rule in rules if rule.pattern in text), None)
+
+
+def _is_matchable(session: Session, entry: JournalEntry) -> bool:
+    """Posted entries, and Xero history entries no feed line has matched yet: bank lines from before go-live
+    confirm journals that came over from Xero (B10 D)."""
+    if entry.status == EntryStatus.POSTED:
+        return True
+    if entry.source != EntrySource.XERO_HISTORY:
+        return False
+    return session.scalar(select(func.count(FeedMatch.id)).where(FeedMatch.entry_id == entry.id)) == 0
 
 
 def _amount_on_account(entry: JournalEntry, account_id: int) -> int:

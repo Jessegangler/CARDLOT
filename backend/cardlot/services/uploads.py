@@ -13,10 +13,11 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..errors import ImportRefused
-from ..imports import bank_csv, ebay_payout
+from ..imports import bank_csv, ebay_payout, inventory_sheet, xero_journals
 from ..imports.common import decode
+from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
-from . import ebay_payouts, feeds
+from . import ebay_payouts, feeds, go_live
 
 UPLOADS_FOLDER = "uploads"
 SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
@@ -28,11 +29,14 @@ class UploadResult:
     payouts: list[Payout] = field(default_factory=list)
     feed_lines_added: int = 0
     feed_lines_skipped: int = 0
+    summary: str = ""
 
 
 def import_upload(
     session: Session, user: User | None, data: bytes, file_name: str, files_dir: Path | None
 ) -> UploadResult:
+    if is_xlsx(data):
+        return _import_spreadsheet(session, user, data, file_name, files_dir)
     text = decode(data)
     if ebay_payout.looks_like(text):
         stored_name = _stored_name(file_name)
@@ -47,7 +51,34 @@ def import_upload(
         return UploadResult(
             kind="bank_statement", feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates
         )
-    raise ImportRefused(f"{file_name}: not a file the app knows (eBay payout or bank CSV). Nothing was imported.")
+    raise ImportRefused(
+        f"{file_name}: not a file the app knows (eBay payout CSV, bank CSV, Xero Journal Report or inventory sheet). "
+        "Nothing was imported."
+    )
+
+
+def _import_spreadsheet(
+    session: Session, user: User | None, data: bytes, file_name: str, files_dir: Path | None
+) -> UploadResult:
+    """Go-live files (B10 D): Xero's Journal Report and the inventory sheet, both exported to Excel."""
+    rows = xlsx_rows(data)
+    if xero_journals.looks_like(rows):
+        result = go_live.import_xero_journals(session, user, rows)
+        summary = f"{result.journals} Xero journals, {result.lines} lines"
+        if result.added_accounts:
+            summary += f"; added inactive accounts deleted in Xero: {', '.join(result.added_accounts)}"
+        kind = "xero_journal_report"
+    elif inventory_sheet.looks_like(rows):
+        cards = go_live.import_inventory_sheet(session, user, rows)
+        summary = (
+            f"{cards.cards} cards; unsold cost {cards.unsold_cost_cents} cents vs 1290 {cards.inventory_account_cents} "
+            f"cents (difference {cards.difference_cents})"
+        )
+        kind = "inventory_sheet"
+    else:
+        raise ImportRefused(f"{file_name}: an Excel file the app does not know. Nothing was imported.")
+    _keep_copy(data, _stored_name(file_name), files_dir)
+    return UploadResult(kind=kind, summary=summary)
 
 
 def _stored_name(file_name: str) -> str:
