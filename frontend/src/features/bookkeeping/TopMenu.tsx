@@ -1,12 +1,29 @@
 /**
- * The bookkeeping top bar: Home, Sales, Reporting, Accounting, Tax. Clicking a menu drops down its screens,
- * laid out like Xero's menus. The dropdown closes on a pick, on Escape, or on a click anywhere else.
+ * The bookkeeping top bar, laid out like Xero's: the business name (with its own menu), then Home, Sales,
+ * Reporting, Accounting and Tax. Clicking a menu drops down its items. A dropdown closes on a pick, on Escape,
+ * or on a click anywhere else.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { MENUS, menuOf, type BooksTab, type GoTo, type Menu } from "./navigation";
+import { MENUS, menuOf, ORGANISATION_MENU, type BooksTab, type GoTo, type MenuItem } from "./navigation";
 
-export function TopMenu({ current, go }: { current: BooksTab; go: GoTo }) {
+/** One clickable line in a dropdown. */
+interface DropdownItem {
+  label: string;
+  onSelect: () => void;
+}
+
+export function TopMenu({
+  organisation,
+  current,
+  go,
+  onSignOut,
+}: {
+  organisation: string;
+  current: BooksTab;
+  go: GoTo;
+  onSignOut: () => void;
+}) {
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const currentMenu = menuOf(current);
@@ -27,65 +44,77 @@ export function TopMenu({ current, go }: { current: BooksTab; go: GoTo }) {
     };
   }, [openLabel]);
 
-  function pick(...destination: Parameters<GoTo>) {
-    setOpenLabel(null);
-    go(...destination);
-  }
+  /** Menu items open a screen, and close the dropdown first. */
+  const toItems = (items: MenuItem[]): DropdownItem[] =>
+    items.map((item) => ({
+      label: item.label,
+      onSelect: () => {
+        setOpenLabel(null);
+        go(item.tab, item.focus);
+      },
+    }));
+  const toggle = (label: string) => () => setOpenLabel(label === openLabel ? null : label);
+
+  const organisationSections = [...ORGANISATION_MENU.map(toItems), [{ label: "Sign out", onSelect: onSignOut }]];
 
   return (
     <div className="xMenus" ref={barRef}>
-      {MENUS.map((menu) => (
-        <TopMenuEntry
-          key={menu.label}
-          menu={menu}
-          isCurrent={menu === currentMenu}
-          isOpen={menu.label === openLabel}
-          onToggle={() => setOpenLabel(menu.label === openLabel ? null : menu.label)}
-          onPick={pick}
-        />
-      ))}
+      <Dropdown
+        label={organisation}
+        className="xOrg"
+        isOpen={openLabel === organisation}
+        onToggle={toggle(organisation)}
+        sections={organisationSections}
+      />
+      {MENUS.map((menu) => {
+        const className = menu === currentMenu || menu.label === openLabel ? "xMenu xMenuOn" : "xMenu";
+        const home = menu.home;
+        if (home) {
+          return (
+            <button key={menu.label} className={className} onClick={() => go(home)}>
+              {menu.label}
+            </button>
+          );
+        }
+        return (
+          <Dropdown
+            key={menu.label}
+            label={menu.label}
+            className={className}
+            isOpen={menu.label === openLabel}
+            onToggle={toggle(menu.label)}
+            sections={(menu.sections ?? []).map(toItems)}
+          />
+        );
+      })}
     </div>
   );
 }
 
-function TopMenuEntry({
-  menu,
-  isCurrent,
+function Dropdown({
+  label,
+  className,
   isOpen,
   onToggle,
-  onPick,
+  sections,
 }: {
-  menu: Menu;
-  isCurrent: boolean;
+  label: string;
+  className: string;
   isOpen: boolean;
   onToggle: () => void;
-  onPick: GoTo;
+  sections: DropdownItem[][];
 }) {
-  const className = isCurrent || isOpen ? "xMenu xMenuOn" : "xMenu";
-  if (menu.home) {
-    const home = menu.home;
-    return (
-      <button className={className} onClick={() => onPick(home)}>
-        {menu.label}
-      </button>
-    );
-  }
   return (
     <div className="xMenuWrap">
       <button className={className} aria-haspopup="menu" aria-expanded={isOpen} onClick={onToggle}>
-        {menu.label} <span className="xCaret">▾</span>
+        {label} <span className="xCaret">▾</span>
       </button>
       {isOpen ? (
-        <div className="xDrop" role="menu" aria-label={menu.label}>
-          {(menu.sections ?? []).map((items, index) => (
+        <div className="xDrop" role="menu" aria-label={label}>
+          {sections.map((items, index) => (
             <div key={index} className="xDropSection">
               {items.map((item) => (
-                <button
-                  key={item.label}
-                  role="menuitem"
-                  className="xDropItem"
-                  onClick={() => onPick(item.tab, item.focus)}
-                >
+                <button key={item.label} role="menuitem" className="xDropItem" onClick={item.onSelect}>
                   {item.label}
                 </button>
               ))}

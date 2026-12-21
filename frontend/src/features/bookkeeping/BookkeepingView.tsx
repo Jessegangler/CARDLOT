@@ -15,8 +15,12 @@ import { PayoutsScreen } from "./screens/PayoutsScreen";
 import { ReconcileScreen } from "./screens/ReconcileScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
 import { SalesTaxScreen } from "./screens/SalesTaxScreen";
+import { SetupScreen } from "./screens/SetupScreen";
 import { YearEndScreen } from "./screens/YearEndScreen";
 import { TopMenu } from "./TopMenu";
+
+/** The business name at the left of the top bar, as Xero shows the organisation. */
+const ORGANISATION_NAME = "JLJCARDLOT LLC";
 
 const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   home: DashboardScreen,
@@ -29,6 +33,7 @@ const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   month: MonthEndScreen,
   year: YearEndScreen,
   "sales-tax": SalesTaxScreen,
+  setup: SetupScreen,
 };
 
 export function BookkeepingView({ v }: ViewProps) {
@@ -45,8 +50,7 @@ export function BookkeepingView({ v }: ViewProps) {
         <button className="xBack" onClick={v.goHome}>
           ‹ CARDLOT
         </button>
-        <span className="xOrg">JLJCARDLOT LLC</span>
-        <TopMenu current={tab} go={go} />
+        <TopMenu organisation={ORGANISATION_NAME} current={tab} go={go} onSignOut={v.goLogin} />
         <span style={{ flex: "1" }}></span>
         <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
           {v.me}
@@ -69,7 +73,8 @@ export function BookkeepingView({ v }: ViewProps) {
       >
         <div>
           <div className="acctCrumb">
-            {menuOf(tab)?.label ?? "Home"} › {heading.title} <span className="fc">{heading.flow}</span>
+            {tab === "setup" ? ORGANISATION_NAME : (menuOf(tab)?.label ?? "Home")} › {heading.title}{" "}
+            <span className="fc">{heading.flow}</span>
           </div>
           <h1 className="acctH1">{heading.title}</h1>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>{heading.subtitle}</div>
