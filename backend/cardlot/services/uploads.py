@@ -103,8 +103,13 @@ def import_upload(
             summary += f"; added inactive accounts deleted in Xero: {', '.join(journals.added_accounts)}"
     else:
         cards = go_live.import_inventory_sheet(session, user, rows)
+        what = f"{cards.cards} cards"
+        if cards.updated is not None:
+            what = f"{cards.updated} existing cards filled in with their sale and listing"
+            if cards.not_matched:
+                what += f"; {cards.not_matched} rows of the sheet match no card and were left out"
         summary = (
-            f"{cards.cards} cards; unsold cost {dollars(cards.unsold_cost_cents)} vs 1290 Card Inventory "
+            f"{what}; unsold cost {dollars(cards.unsold_cost_cents)} vs 1290 Card Inventory "
             f"{dollars(cards.inventory_account_cents)} (difference {dollars(cards.difference_cents)})"
         )
     keep_copy(data, stored_name, files_dir)

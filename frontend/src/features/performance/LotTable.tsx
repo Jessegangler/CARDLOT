@@ -1,0 +1,122 @@
+// Every lot's money back against its cost (Performance › Lots and collections, and Inventory › Lot tracker).
+
+import { useState } from "react";
+import { useLoad } from "../bookkeeping/useLoad";
+import { MissingNote, type OpenBooks } from "./MissingNote";
+import { dayLabel } from "./dateRange";
+import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover, type LotOrder } from "./lotLogic";
+import { NO_INVENTORY, SHEET_AGAIN } from "./missingData";
+import { Figure, Problem } from "./page";
+import "./performance.css";
+import { loadLots, type Lot } from "./performanceApi";
+import { money } from "./salesLogic";
+
+const ORDERS: { key: LotOrder; label: string }[] = [
+  { key: "to_recover", label: "Most to recover" },
+  { key: "payback", label: "Best payback" },
+  { key: "newest", label: "Newest" },
+];
+
+export function LotTable({ openBooks }: { openBooks: OpenBooks }) {
+  const loaded = useLoad(loadLots);
+  const [order, setOrder] = useState<LotOrder>("to_recover");
+  if (!loaded.data) return loaded.error ? <Problem error={loaded.error} /> : <div className="lbl">Loading…</div>;
+  const lots = loaded.data;
+  if (lots.length === 0) return <MissingNote missing={NO_INVENTORY} openBooks={openBooks} />;
+
+  const sum = (value: (lot: Lot) => number) => lots.reduce((total, lot) => total + value(lot), 0);
+  const paidBack = lots.filter((lot) => lot.paid_back_on).length;
+  return (
+    <>
+      {sum((lot) => lot.sales_missing) ? <MissingNote missing={SHEET_AGAIN} openBooks={openBooks} /> : null}
+      <div className="perf-figure-row">
+        <Figure
+          label="Lots paid back"
+          value={`${paidBack} of ${lots.length}`}
+          hint="money back covers the whole cost"
+        />
+        <Figure label="Still to recover" value={money(sum(stillToRecover))} hint="on the lots not paid back" />
+        <Figure label="Cost still in stock" value={money(sum((lot) => lot.in_stock_cost_cents))} hint="unsold cards" />
+        <Figure
+          label="Asking prices"
+          value={money(sum((lot) => lot.listed_value_cents))}
+          hint="listed cards, before fees"
+        />
+      </div>
+      <section className="card">
+        <div className="perf-card-head">
+          <div className="lbl">Did each lot pay off?</div>
+          <div className="perf-splits">
+            {ORDERS.map(({ key, label }) => (
+              <button
+                key={key}
+                className={key === order ? "chip perf-split on" : "chip perf-split"}
+                aria-pressed={key === order}
+                onClick={() => setOrder(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="perf-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Lot</th>
+                <th>Bought</th>
+                <th>Sold / here</th>
+                <th>Cost</th>
+                <th>Money back</th>
+                <th>Payback</th>
+                <th>To recover</th>
+                <th>Asking prices</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortLots(lots, order).map((lot) => (
+                <LotRow key={lot.lot} lot={lot} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="perf-note">
+          Money back is after fees. Under Asking prices, ✓ means the cards listed now would cover what is left to
+          recover if they all sold at that price, before fees.
+        </div>
+      </section>
+    </>
+  );
+}
+
+function LotRow({ lot }: { lot: Lot }) {
+  const payback = paybackPercent(lot);
+  const covers = listingsCoverIt(lot);
+  return (
+    <tr>
+      <td>
+        <b>{lot.lot}</b>
+        <div className="perf-note">{lotStatus(lot)}</div>
+      </td>
+      <td>{lot.bought_on ? dayLabel(lot.bought_on, true) : "—"}</td>
+      <td>
+        {lot.cards_sold} / {lot.cards_in_stock}
+        {lot.cards_lost ? <div className="perf-note">{lot.cards_lost} lost</div> : null}
+      </td>
+      <td>{money(lot.cost_cents)}</td>
+      <td>{money(lot.received_cents)}</td>
+      <td>
+        <div className="perf-payback">
+          <span className="perf-track">
+            <span className={lot.paid_back_on ? "done" : ""} style={{ width: `${Math.min(100, payback ?? 0)}%` }} />
+          </span>
+          {payback === null ? "—" : `${payback}%`}
+        </div>
+      </td>
+      <td>{stillToRecover(lot) ? money(stillToRecover(lot)) : "—"}</td>
+      <td>
+        {money(lot.listed_value_cents)} {covers ? "✓" : ""}
+      </td>
+    </tr>
+  );
+}

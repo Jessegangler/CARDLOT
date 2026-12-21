@@ -7,10 +7,21 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import Card, Contact, EntrySource, JournalEntry
+from ..models import (
+    Account,
+    AccountKind,
+    Card,
+    CardStatus,
+    Channel,
+    Contact,
+    EntrySource,
+    JournalEntry,
+    JournalLine,
+    SaleItem,
+)
 from . import accounts as acct
 from .reports import BOOKED_STATUSES
 
@@ -94,3 +105,80 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
         row.sales_tax_cents += debits[sales_tax]
         row.total_cents += entry.credit_total_cents
     return sorted(rows.values(), key=lambda row: (row.period, row.vendor.lower(), row.channel))
+
+
+@dataclass(frozen=True)
+class ExpenseRow:
+    """One expense account's total in one month."""
+
+    month: str  # 2026-12
+    account_id: int
+    code: str
+    name: str
+    amount_cents: int
+
+
+def expenses_by_month(session: Session, date_from: date, date_to: date) -> list[ExpenseRow]:
+    """Booked costs and expenses, biggest account first within a month. 5000 is left out: the cost of the cards sold
+    is already in each sale's profit."""
+    lines = session.execute(
+        select(Account, JournalEntry.entry_date, func.sum(JournalLine.debit_cents - JournalLine.credit_cents))
+        .join(JournalLine, JournalLine.account_id == Account.id)
+        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
+        .where(
+            Account.kind.in_((AccountKind.COST, AccountKind.EXPENSE)),
+            Account.id != acct.account_id(session, acct.COST_OF_GOODS_SOLD),
+            JournalEntry.status.in_(BOOKED_STATUSES),
+            JournalEntry.entry_date.between(date_from, date_to),
+        )
+        .group_by(Account.id, JournalEntry.entry_date)
+    )
+    totals: dict[tuple[str, int], int] = defaultdict(int)
+    accounts: dict[int, Account] = {}
+    for account, day, amount in lines:
+        accounts[account.id] = account
+        totals[period_label(day, PeriodLength.MONTH), account.id] += int(amount)
+    rows = [
+        ExpenseRow(month, account_id, accounts[account_id].code or "", accounts[account_id].name, amount)
+        for (month, account_id), amount in totals.items()
+        if amount
+    ]
+    return sorted(rows, key=lambda row: (row.month, -row.amount_cents, row.name))
+
+
+@dataclass(frozen=True)
+class DataCheck:
+    """What the Performance tab has to work with, so it can say what to import instead of showing an empty figure."""
+
+    cards: int
+    sold_without_sale: int  # sold before the app, with no price or date: the inventory sheet can fill them in
+    booked_expenses: int
+    booked_purchases: int
+
+
+def data_check(session: Session) -> DataCheck:
+    has_sale = select(SaleItem.id).where(SaleItem.card_id == Card.id).exists()
+    # Whatnot cards wait for their payout and traded ones never had a price, so the sheet cannot help those.
+    came_in_sold = or_(Card.sold_channel.is_(None), Card.sold_channel.not_in((Channel.WHATNOT, Channel.TRADE)))
+    booked = JournalEntry.status.in_(BOOKED_STATUSES)
+
+    def count(query: Select) -> int:
+        return session.scalar(query) or 0
+
+    return DataCheck(
+        cards=count(select(func.count(Card.id))),
+        sold_without_sale=count(
+            select(func.count(Card.id)).where(
+                Card.status == CardStatus.SOLD, Card.sheet_sold_date.is_(None), came_in_sold, ~has_sale
+            )
+        ),
+        booked_expenses=count(
+            select(func.count(JournalLine.id))
+            .join(JournalEntry)
+            .join(Account, Account.id == JournalLine.account_id)
+            .where(booked, Account.kind == AccountKind.EXPENSE)
+        ),
+        booked_purchases=count(
+            select(func.count(JournalEntry.id)).where(booked, JournalEntry.source == EntrySource.PURCHASE)
+        ),
+    )

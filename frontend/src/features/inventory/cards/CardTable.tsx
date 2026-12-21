@@ -1,38 +1,38 @@
-// The card database on the real server: search, status views, sorting, and Load more, with the count of matching
-// cards from the server. Clicking a row opens Card details.
-// BACKEND (inventory, issue #49): sorting is on the loaded page only; with more than one page, a server-side
-// `sort` would order the whole list. Days in stock is for cards on hand (the server has no sold date yet).
+// The card database on the real server: search as you type, status views, filters, sorting, and Load more, with the
+// count of matching cards. The server does the searching, filtering and sorting, over every card. Clicking a row opens
+// Card details. Days in stock is for cards on hand.
 
-import { useCallback, useRef, useState } from "react";
-import { useLoad } from "../../bookkeeping/useLoad";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { saveFile } from "../../../lib/apiClient";
+import { MissingNote, type OpenBooks } from "../../performance/MissingNote";
+import { NO_INVENTORY } from "../../performance/missingData";
+import "../../performance/performance.css";
+import { todayLocal } from "../../performance/dateRange";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { CardDetails } from "./CardDetails";
+import { CardFilterPanel } from "./CardFilterPanel";
 import { useCardPeek } from "./CardPeek";
 import { sportIcon } from "./cardEditLogic";
+import { cardsCsv } from "./cardsCsv";
 import { landOn } from "./cardMotion";
 import { CardSearchBox } from "./CardSearchBox";
-import { loadCards, type CardRow } from "./cardsApi";
-import {
-  STATUS_LABELS,
-  VIEWS,
-  costLabel,
-  daysInStock,
-  nextSort,
-  sortCards,
-  type Sort,
-  type SortKey,
-} from "./cardTableLogic";
+import { loadCards, loadFilterChoices, type CardFilters, type CardRow, type Sort, type SortKey } from "./cardsApi";
+import { NO_FILTERS, STATUS_LABELS, VIEWS, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
 
 const PAGE = 100;
+/** How long to wait after the last key before searching. */
+const TYPING_PAUSE_MS = 250;
 const dash = (text: string | null | undefined) => text || "—";
 
 /** The columns of the card table, in order: what each shows and what it sorts by. */
 const COLUMNS: { key: SortKey; label: string; cell: (card: CardRow) => string; className?: string }[] = [
   { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status] },
   { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial" },
-  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "") },
+  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "—") },
   { key: "description", label: "Card title", cell: (card) => card.description },
+  { key: "lot", label: "Lot", cell: (card) => dash(card.lot) },
   { key: "assigned_to", label: "Assigned to", cell: (card) => dash(card.assigned_to) },
   { key: "purchase_date", label: "Purchase date", cell: (card) => dash(card.purchase_date) },
   { key: "cost_cents", label: "Total cost", cell: (card) => costLabel(card, formatCents) },
@@ -55,10 +55,13 @@ function daysLabel(days: number | null): string {
   return days === null ? "" : `${days} d`;
 }
 
-export function CardTable() {
+/** `cardsAdded` goes up with each saved purchase, so the table loads again. */
+export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; openBooks: OpenBooks }) {
   const [viewKey, setViewKey] = useState("in_stock");
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<CardFilters>(NO_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [sort, setSort] = useState<Sort>({ key: "serial", ascending: true });
   const [openId, setOpenId] = useState<number | null>(null);
@@ -74,29 +77,74 @@ export function CardTable() {
   };
 
   const statuses = VIEWS.find((view) => view.key === viewKey)?.statuses ?? [];
-  const query = { statuses, search, limit };
-  const cards = useLoad(() => loadCards(query), JSON.stringify(query));
-  const loadedRows = cards.data?.items ?? [];
+  const query = { statuses, search, filters, sort, limit };
+  const cards = useLoad(() => loadCards(query), `${cardsAdded} ${JSON.stringify(query)}`);
+  const exported = useAction();
+  const choices = useLoad(loadFilterChoices, String(cardsAdded));
+  const rows = cards.data?.items ?? [];
   const total = cards.data?.total ?? null;
-  const rows = sortCards(loadedRows, sort);
-  const mightHaveMore = total === null ? loadedRows.length >= limit : loadedRows.length < total;
+  const mightHaveMore = total === null ? rows.length >= limit : rows.length < total;
+  const noCardsAtAll = choices.data?.lots.length === 0;
+  const filterCount = countFilters(filters);
 
   const changeView = (key: string) => {
     setViewKey(key);
     setLimit(PAGE);
   };
-  const runSearch = (text: string) => {
+  const changeFilters = (changed: CardFilters) => {
+    setFilters(changed);
+    setLimit(PAGE);
+  };
+  const runSearch = useCallback(() => {
+    setSearch(typed);
+    setLimit(PAGE);
+  }, [typed]);
+  /** A title picked from the suggestions: search for it now, without waiting for the typing pause. */
+  const searchFor = (text: string) => {
     setTyped(text);
     setSearch(text);
     setLimit(PAGE);
+  };
+  useEffect(() => {
+    if (typed === search) return;
+    const timer = setTimeout(runSearch, TYPING_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [typed, search, runSearch]);
+  const exportCsv = () =>
+    void exported.run(async () => {
+      const { items } = await loadCards({ ...query, limit: Infinity });
+      saveFile(new Blob([cardsCsv(items)], { type: "text/csv" }), `cardlot-inventory-${todayLocal()}.csv`);
+    });
+  const saved = () => {
+    cards.reload();
+    choices.reload();
   };
 
   return (
     <>
       <div className="card card-table-filters">
-        <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={runSearch} />
-        <button className="btn2" onClick={() => runSearch(typed)}>
-          Search
+        <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={searchFor} />
+        <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+          Filters{filterCount ? ` (${filterCount})` : ""} {showFilters ? "▴" : "▾"}
+        </button>
+        {filterCount || typed ? (
+          <button
+            className="btn2"
+            onClick={() => {
+              changeFilters(NO_FILTERS);
+              setTyped("");
+            }}
+          >
+            Clear all
+          </button>
+        ) : null}
+        <button
+          className="btn2"
+          disabled={exported.busy}
+          title="Every card that matches the search and filters, for Excel or Google Sheets"
+          onClick={exportCsv}
+        >
+          {exported.busy ? "Exporting…" : "Export CSV"}
         </button>
         <div className="card-table-views">
           {VIEWS.map((view) => (
@@ -109,10 +157,16 @@ export function CardTable() {
             </button>
           ))}
         </div>
+        {showFilters ? <CardFilterPanel filters={filters} choices={choices.data} change={changeFilters} /> : null}
       </div>
 
       <div className="card card-table">
         <div className="card-table-count">{cards.loading ? "Loading…" : countLabel(rows.length, total)}</div>
+        {exported.error ? (
+          <div role="alert" className="purchase-error card-table-count">
+            {exported.error}
+          </div>
+        ) : null}
         {cards.error ? (
           <div role="alert" className="purchase-error card-table-count">
             {cards.error}
@@ -148,6 +202,12 @@ export function CardTable() {
                     <td key={column.key}>
                       <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
                     </td>
+                  ) : column.key === "sport" && card.sport ? (
+                    <td key={column.key}>
+                      <span className="card-table-ball" role="img" aria-label={card.sport} title={card.sport}>
+                        {column.cell(card)}
+                      </span>
+                    </td>
                   ) : (
                     <td key={column.key} className={column.className}>
                       {column.cell(card)}
@@ -159,7 +219,9 @@ export function CardTable() {
           </tbody>
         </table>
         {!cards.loading && rows.length === 0 && !cards.error ? (
-          <div className="card-table-count">No cards match.</div>
+          <div className="card-table-count">
+            {noCardsAtAll ? <MissingNote missing={NO_INVENTORY} openBooks={openBooks} /> : "No cards match."}
+          </div>
         ) : null}
         {mightHaveMore ? (
           <button className="btn2 card-table-more" onClick={() => setLimit(limit + PAGE)}>
@@ -168,9 +230,7 @@ export function CardTable() {
         ) : null}
       </div>
       {openId === null ? peek.picture : null}
-      {openId !== null ? (
-        <CardDetails cardId={openId} onClose={closeDetails} onSaved={cards.reload} spotOf={spotOf} />
-      ) : null}
+      {openId !== null ? <CardDetails cardId={openId} onClose={closeDetails} onSaved={saved} spotOf={spotOf} /> : null}
     </>
   );
 }

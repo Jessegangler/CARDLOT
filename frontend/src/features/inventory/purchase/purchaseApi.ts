@@ -15,7 +15,9 @@ export interface PurchaseRequest {
   reference: string;
   /** False: the entry waits as a Draft until Jesse posts it (only Jesse can post). */
   post_now: boolean;
-  cards: { description: string; price_cents: number; group_count: number }[];
+  cards: { description: string; price_cents: number; group_count: number; sport: string; assigned_to: string }[];
+  /** The lot the cards go in, for the lot tracker. "" is none. */
+  lot: string;
   cards_total_cents: number;
   shipping_cents: number;
   sales_tax_cents: number;
@@ -38,6 +40,7 @@ export interface PurchaseForm extends PurchaseInput {
   entryDate: string;
   /** Free-text label for the entry, e.g. the vendor name. */
   reference: string;
+  lot?: string;
 }
 
 /** Turns the screen's form into the request body. Call it only after the preview says the form can be saved. */
@@ -51,7 +54,10 @@ export function buildPurchaseRequest(form: PurchaseForm, postNow = false): Purch
       description: card.description.trim(),
       price_cents: parseDollarsToCents(card.price) ?? 0,
       group_count: parseCount(card.count) ?? 1,
+      sport: card.sport ?? "",
+      assigned_to: card.assignedTo ?? "",
     })),
+    lot: form.lot?.trim() ?? "",
     cards_total_cents: parseDollarsToCents(form.receiptCardTotal) ?? 0,
     shipping_cents: parseDollarsToCents(form.shippingPaid) ?? 0,
     sales_tax_cents: parseDollarsToCents(form.salesTaxPaid) ?? 0,

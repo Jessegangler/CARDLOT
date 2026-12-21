@@ -11,7 +11,7 @@ from dataclasses import asdict
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -19,16 +19,19 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Card, CardStatus
+from ..models import Card, CardStatus, User
+from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
+from ..services.text_search import contains_text, match_rank
 from .events import CardOut
-from .search import contains_text, match_rank
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
 MAX_TITLE_SUGGESTIONS = 8
+# Anything shorter would match far too many titles.
+SHORTEST_PLAYER_NAME = 3
 TOTAL_COUNT_HEADER = "X-Total-Count"
 
 
@@ -38,26 +41,54 @@ def get_summary(session: DbSession, _user: CurrentUser) -> dict:
     return asdict(inventory_summary(session, date.today()))
 
 
+def _card_filters(
+    status: Annotated[list[CardStatus] | None, Query()] = None,
+    search: str = "",
+    sport: Annotated[list[str] | None, Query()] = None,
+    lot: Annotated[list[str] | None, Query()] = None,
+    assigned_to: Annotated[list[str] | None, Query()] = None,
+    location: Annotated[list[str] | None, Query()] = None,
+    cost_min_cents: int | None = None,
+    cost_max_cents: int | None = None,
+    listed_price_min_cents: int | None = None,
+    listed_price_max_cents: int | None = None,
+    purchased_from: date | None = None,
+    purchased_to: date | None = None,
+) -> CardFilters:
+    return CardFilters(
+        search=search,
+        statuses=status or [],
+        sports=sport or [],
+        lots=lot or [],
+        assigned_to=assigned_to or [],
+        locations=location or [],
+        cost_min_cents=cost_min_cents,
+        cost_max_cents=cost_max_cents,
+        listed_price_min_cents=listed_price_min_cents,
+        listed_price_max_cents=listed_price_max_cents,
+        purchased_from=purchased_from,
+        purchased_to=purchased_to,
+    )
+
+
 @router.get("/cards")
 def list_cards(
     response: Response,
     session: DbSession,
     _user: CurrentUser,
-    status: Annotated[list[CardStatus] | None, Query()] = None,
-    search: str = "",
+    filters: Annotated[CardFilters, Depends(_card_filters)],
+    sort: CardSort = CardSort.SERIAL,
+    descending: bool = False,
     limit: Annotated[int, Query(ge=1, le=MAX_CARDS_PER_PAGE)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[CardOut]:
-    """Cards by serial order. ``status`` can repeat (``?status=hold&status=listed`` = cards in stock);
-    ``search`` matches the serial or the description, ignoring case. The ``X-Total-Count`` header holds how many
-    cards match in all, for "showing 100 of 562"."""
-    matching = select(Card)
-    if status:
-        matching = matching.where(Card.status.in_(status))
-    if search.strip():
-        matching = matching.where(contains_text(search.strip(), Card.serial, Card.description))
+    """The cards that match every filter. ``status``, ``sport``, ``lot``, ``assigned_to`` and ``location`` can repeat
+    (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
+    must be in the serial, description or lot, ignoring case. The ``X-Total-Count`` header holds how many cards
+    match in all, for "showing 100 of 562"."""
+    matching = matching_cards(filters)
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
-    page = matching.order_by(Card.serial).limit(limit).offset(offset)
+    page = in_order(matching, sort, descending).limit(limit).offset(offset)
     return [CardOut.of(card) for card in session.scalars(page)]
 
 
@@ -90,6 +121,12 @@ def suggest_titles(
     return [TitleSuggestion(title=title, cards=count) for title, count in rows]
 
 
+@router.get("/cards/filter-choices")
+def get_filter_choices(session: DbSession, _user: CurrentUser) -> dict:
+    """What the filter drop-downs offer: ``{sports, lots, assigned_to, locations}``."""
+    return asdict(filter_choices(session))
+
+
 class CardChanges(BaseModel):
     """Only the fields being changed are sent. Text fields cannot be null; a cleared date or price is null."""
 
@@ -105,6 +142,12 @@ class CardChanges(BaseModel):
     location: str = Field(default="", max_length=60)
 
 
+class CardEdit(CardChanges):
+    """``sport_for_player``: a player's name. Every other card with that name in its title gets the new sport too."""
+
+    sport_for_player: str | None = Field(default=None, min_length=SHORTEST_PLAYER_NAME, max_length=120)
+
+
 @router.get("/cards/{card_id}")
 def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardOut:
     """One card, for the card details screen."""
@@ -112,20 +155,31 @@ def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardOut:
 
 
 @router.put("/cards/{card_id}")
-def update_card(card_id: int, body: CardChanges, session: DbSession, user: CurrentUser) -> CardOut:
-    """Save the card details screen. Each change is written to the audit log with its old and new value."""
+def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentUser) -> CardOut:
+    """Save the card details screen, and a new sport on the player's other cards when ``sport_for_player`` is sent.
+    Each change is written to the audit log with its old and new value."""
     require_writer(user, "edit cards")
     card = _card(session, card_id)
+    new_values = body.model_dump(exclude_unset=True, exclude={"sport_for_player"})
+    _apply(session, user, card, new_values)
+    if body.sport_for_player and new_values.get("sport"):
+        same_player = select(Card).where(contains_text(body.sport_for_player, Card.description), Card.id != card.id)
+        for other in session.scalars(same_player):
+            _apply(session, user, other, {"sport": new_values["sport"]})
+    session.commit()
+    return CardOut.of(card)
+
+
+def _apply(session: Session, user: User, card: Card, new_values: dict[str, object]) -> None:
+    """Set the fields that really change, with one audit log entry for the card."""
     changes = []
-    for field, value in body.model_dump(exclude_unset=True).items():
+    for field, value in new_values.items():
         old = getattr(card, field)
         if value != old:
             setattr(card, field, value)
             changes.append(f"{field}: {_shown(old)} -> {_shown(value)}")
     if changes:
         audit.log(session, user, "card.edit", "card", card.id, f"{card.serial}; " + "; ".join(changes))
-        session.commit()
-    return CardOut.of(card)
 
 
 def _card(session: Session, card_id: int) -> Card:

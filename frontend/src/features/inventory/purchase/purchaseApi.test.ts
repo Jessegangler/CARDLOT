@@ -21,8 +21,8 @@ describe("buildPurchaseRequest", () => {
   it("sends whole cents and the field names the backend expects", () => {
     const request = buildPurchaseRequest(form);
     expect(request.cards).toEqual([
-      { description: "2023 Prizm Wembanyama", price_cents: 1250, group_count: 1 },
-      { description: "2022 Topps Judge", price_cents: 750, group_count: 1 },
+      { description: "2023 Prizm Wembanyama", price_cents: 1250, group_count: 1, sport: "", assigned_to: "" },
+      { description: "2022 Topps Judge", price_cents: 750, group_count: 1, sport: "", assigned_to: "" },
     ]);
     expect(request.cards_total_cents).toBe(2000);
     expect(request.shipping_cents).toBe(300);
@@ -44,6 +44,12 @@ describe("buildPurchaseRequest", () => {
       ...form,
       cards: [{ description: "Base commons", price: "$20.00", count: "40" }],
     });
-    expect(request.cards[0]).toEqual({ description: "Base commons", price_cents: 2000, group_count: 40 });
+    expect(request.cards[0]).toEqual({
+      description: "Base commons",
+      price_cents: 2000,
+      group_count: 40,
+      sport: "",
+      assigned_to: "",
+    });
   });
 });
