@@ -8,7 +8,7 @@ import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { RecentSales } from "./RecentSales";
-import { SideDecor } from "./SideDecor";
+import { GameDayBanner, SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
 
@@ -420,6 +420,7 @@ export function HomeView({ v }: ViewProps) {
               ))}
             </div>
           </div>
+          <GameDayBanner />
         </main>
         <TrashCan bump={Number(v.trashBump ?? 0)} />
         <aside

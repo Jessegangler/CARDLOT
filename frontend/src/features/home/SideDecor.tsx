@@ -1,9 +1,11 @@
-// Pictures for the empty bottom of the home page's side columns: drawn sports gear (art/Gear.tsx, art/Balls.tsx),
-// arranged in small still-life groups. Just for the look; hidden from screen readers.
+// Pictures for the empty spots on the home page: drawn sports gear and scenes (art/Gear.tsx, art/Scenes.tsx).
+// Side columns get still-life groups and scenes; the main column gets the night-game banner. Just for the look;
+// hidden from screen readers.
 
 import "./home.css";
-import { Baseball, Basketball } from "./art/Balls";
-import { BaseballBat, HockeyPuck, HockeyStick, SoccerBall, TennisBall, TennisRacket } from "./art/Gear";
+import { Baseball } from "./art/Balls";
+import { BaseballBat, TennisBall, TennisRacket } from "./art/Gear";
+import { FieldGoalBanner, GolfGreen, HockeyGoal, HoopShot, SoccerGoal, Trophy } from "./art/Scenes";
 
 export function SideDecor({ side }: { side: "left" | "right" }) {
   if (side === "left") {
@@ -17,10 +19,8 @@ export function SideDecor({ side }: { side: "left" | "right" }) {
             <Baseball id="deco-bat-ball" size={58} />
           </span>
         </div>
-        <div className="gear-scene short">
-          <span className="gear soccer">
-            <SoccerBall id="deco-soccer" size={104} />
-          </span>
+        <div className="scene">
+          <SoccerGoal id="deco-soccer-goal" width={196} />
         </div>
         <div className="gear-scene">
           <span className="gear racket">
@@ -30,22 +30,32 @@ export function SideDecor({ side }: { side: "left" | "right" }) {
             <TennisBall id="deco-tennis-ball" size={46} />
           </span>
         </div>
+        <div className="scene">
+          <GolfGreen id="deco-golf" width={196} />
+        </div>
       </div>
     );
   }
   return (
     <div className="side-decor side-decor-right" aria-hidden="true">
-      <div className="gear-scene">
-        <span className="gear stick">
-          <HockeyStick id="deco-stick" size={190} />
-        </span>
-        <span className="gear puck">
-          <HockeyPuck id="deco-puck" size={62} />
-        </span>
-        <span className="gear hoop-ball">
-          <Basketball id="deco-basketball" size={72} />
-        </span>
+      <div className="scene">
+        <HoopShot id="deco-hoop" width={196} />
       </div>
+      <div className="scene">
+        <HockeyGoal id="deco-hockey-goal" width={196} />
+      </div>
+      <div className="scene">
+        <Trophy id="deco-trophy" width={120} />
+      </div>
+    </div>
+  );
+}
+
+/** The wide night-game picture at the bottom of the main column. */
+export function GameDayBanner() {
+  return (
+    <div className="game-day-banner" aria-hidden="true">
+      <FieldGoalBanner id="deco-field-goal" />
     </div>
   );
 }

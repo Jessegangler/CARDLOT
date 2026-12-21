@@ -288,6 +288,16 @@
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
+.scene {
+  line-height: 0;
+  filter: drop-shadow(0 8px 12px rgba(10, 31, 68, 0.2));
+}
+.game-day-banner {
+  line-height: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(10, 31, 68, 0.25);
+}
 .gear-scene {
   position: relative;
   width: 190px;
