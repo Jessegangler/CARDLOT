@@ -5,7 +5,7 @@
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
 import { InventoryAnalytics } from "./InventoryAnalytics";
-import { InventoryDashboard } from "./InventoryDashboard";
+import { InventoryDashboard } from "./dashboard/InventoryDashboard";
 import { InventoryDatabase } from "./InventoryDatabase";
 import { LotTracker } from "./LotTracker";
 import { SalesTab } from "./SalesTab";
@@ -46,7 +46,6 @@ export function InventoryView({ v }: ViewProps) {
             gap: "18px",
           }}
         >
-          {/* BACKEND (inventory dashboard): GET /inventory/summary -> counts by status, value at cost (must equal 1290), aging, needs-review count from the importer (7b). */}
           {v.tDash ? <InventoryDashboard v={v} /> : null}
           {/* BACKEND (database table): GET /cards?q&status&sort&page. Hover preview = cards.photo_front (landscape flag rotates). Row click = GET /cards/:serial. */}
           {v.tDb ? <InventoryDatabase v={v} /> : null}

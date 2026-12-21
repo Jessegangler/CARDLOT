@@ -50,7 +50,6 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 
 ## inventory
 
-- `src/features/inventory/InventoryView.tsx`: BACKEND (inventory dashboard): GET /inventory/summary -> counts by status, value at cost (must equal 1290), aging, needs-review count from the importer (7b).
 - `src/features/inventory/InventoryView.tsx`: BACKEND (database table): GET /cards?q&status&sort&page. Hover preview = cards.photo_front (landscape flag rotates). Row click = GET /cards/:serial.
 - `src/features/inventory/InventoryView.tsx`: BACKEND (inventory analytics, 7d): GET /analytics/inventory -> value by sport/lot/status, aging buckets, sell-through.
 - `src/features/inventory/InventoryView.tsx`: BACKEND (lot tracker, 7e): table lots {name, date, cost, cards}. Payback % = sum(profit of sold cards in lot) / lot cost; curve = cumulative by week.

@@ -1,4 +1,4 @@
-"""Cards for the inventory screens: /api/inventory/cards (issues 16 and 49).
+"""Cards for the inventory screens: /api/inventory/cards (issues 16 and 49), and the dashboard's /summary.
 
 Cards are created by bookkeeping events (purchase, trade, contribution), and their cost, status and Whatnot
 showings move only through events (sale, grading, Whatnot results). The details a person keeps by hand
@@ -7,6 +7,7 @@ showings move only through events (sale, grading, Whatnot results). The details 
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date
 from typing import Annotated
 
@@ -19,6 +20,7 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Card, CardStatus
+from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from .events import CardOut
 from .search import contains_text
@@ -27,6 +29,12 @@ router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
 TOTAL_COUNT_HEADER = "X-Total-Count"
+
+
+@router.get("/summary")
+def get_summary(session: DbSession, _user: CurrentUser) -> dict:
+    """The inventory dashboard's figures, as of today. See services/inventory_summary.py for the fields."""
+    return asdict(inventory_summary(session, date.today()))
 
 
 @router.get("/cards")
