@@ -1,4 +1,5 @@
-// In the right column, under the highlights and headlines: the last few cards sold, with price and profit, newest first.
+// In the right column, under the highlights and headlines: the last few cards sold, with price and profit,
+// newest first.
 // BACKEND (issue to follow): GET /api/sales/recent?limit=6 ->
 //   [{sale_id, sold_date, channel, serial, description, price_cents, net_cents, cost_cents, profit_cents}]
 // where net is after fees and profit = net - cost. Until it exists the rows come from the mockup data.
@@ -19,7 +20,8 @@ export function RecentSales({ sales }: { sales: Item[] }) {
           <span className="recent-sale-card">
             <span className="recent-sale-title">{sale.title}</span>
             <span className="recent-sale-when">
-              {sale.when} · <span className={`recent-sale-channel channel-${String(sale.channelKey)}`}>{sale.channel}</span>
+              {sale.when} ·{" "}
+              <span className={`recent-sale-channel channel-${String(sale.channelKey)}`}>{sale.channel}</span>
             </span>
           </span>
           <span className="recent-sale-money">
