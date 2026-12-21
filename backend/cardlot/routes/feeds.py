@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..deps import CurrentUser, DbSession
@@ -36,6 +37,7 @@ class FeedLineOut(BaseModel):
     status: str
     matched_entry_ids: list[int]
     suggestion: SuggestionOut | None
+    note: str
 
 
 class MatchIn(BaseModel):
@@ -46,6 +48,18 @@ class CreateFromLineIn(BaseModel):
     account_id: int
     description: str
     save_rule_pattern: str = ""
+    contact_id: int | None = None
+
+
+class NoteIn(BaseModel):
+    note: str = Field(max_length=2000)
+
+
+class CandidateOut(BaseModel):
+    entry_id: int
+    entry_date: date
+    reference: str
+    amount_cents: int
 
 
 class SplitIn(BaseModel):
@@ -108,10 +122,30 @@ def match_line(line_id: int, body: MatchIn, session: DbSession, user: CurrentUse
 def create_from_line(line_id: int, body: CreateFromLineIn, session: DbSession, user: CurrentUser) -> EntryOut:
     """No match: code the line to an account (9000 with a note if unsure). Posted and reconciled at once."""
     entry = feeds.create_from_line(
-        session, user, _load(session, line_id), body.account_id, body.description, body.save_rule_pattern
+        session,
+        user,
+        _load(session, line_id),
+        body.account_id,
+        body.description,
+        body.save_rule_pattern,
+        body.contact_id,
     )
     session.commit()
     return entry_detail(entry)
+
+
+@router.get("/feed-lines/{line_id}/candidates")
+def match_candidates(line_id: int, session: DbSession, _user: CurrentUser) -> list[CandidateOut]:
+    """Find & Match: booked entries this line could confirm, closest amount first."""
+    return [CandidateOut(**asdict(c)) for c in feeds.match_candidates(session, _load(session, line_id))]
+
+
+@router.put("/feed-lines/{line_id}/note")
+def set_note(line_id: int, body: NoteIn, session: DbSession, user: CurrentUser) -> FeedLineOut:
+    """Discuss: keep a note on a line. Anyone who can write; the accountant only reads."""
+    line = feeds.set_note(session, user, _load(session, line_id), body.note)
+    session.commit()
+    return _line_out(session, line)
 
 
 @router.post("/feed-lines/{line_id}/create-split")
@@ -184,6 +218,7 @@ def _line_out(session: DbSession, line: FeedLine) -> FeedLineOut:
         balance_cents=line.balance_cents,
         status=line.status.value,
         matched_entry_ids=[match.entry_id for match in line.matches],
+        note=line.note,
         suggestion=SuggestionOut(
             kind=suggestion.kind,
             label=suggestion.label,

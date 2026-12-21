@@ -234,12 +234,6 @@
   background: #eef4fc;
   color: #13263f;
 }
-.recRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr);
-  gap: 0 10px;
-  align-items: stretch;
-}
 .acct .bkDrop {
   padding: 18px;
   border: 2px dashed var(--line2);
@@ -584,4 +578,209 @@
   font:
     600 18px Inter,
     sans-serif;
+}
+
+/* Reconcile (screens/ReconcileScreen.tsx and screens/reconcile/), laid out like Xero's bank account screen. */
+.recScreen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.recHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 32px;
+}
+.recAccountPicker {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+.recAccountPicker select {
+  border: 0;
+  background: none;
+  font: 600 18px Inter;
+  color: var(--text);
+  padding: 2px 0;
+  cursor: pointer;
+}
+.recBalances {
+  display: flex;
+  gap: 28px;
+  flex: 1;
+}
+.recCard {
+  padding: 0 0 12px;
+}
+.recTabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.recSearch {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 28px);
+  margin: 12px 14px;
+}
+.recCard > .bkTable,
+.recCard > p,
+.recCard > .acctWarn {
+  margin: 12px 14px;
+  width: calc(100% - 28px);
+}
+.recColumns,
+.recLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1.1fr);
+  gap: 0 12px;
+  padding: 0 14px;
+}
+.recColumns {
+  font-size: 12px;
+  padding-bottom: 4px;
+}
+.recLine {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  border-top: 1px solid var(--line);
+}
+.recStatement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 84px;
+  border: 1px solid var(--line2, #c9d1db);
+  border-radius: 6px;
+  font-size: 13px;
+  align-self: start;
+}
+.recStatementText {
+  padding: 10px 12px;
+  min-width: 0;
+}
+.recDescription {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.recNoteFlag {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #8a5a00;
+}
+.recMoney {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 10px 12px;
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+}
+.recOk {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 24px;
+}
+.recPanel {
+  border: 1px solid var(--line2, #c9d1db);
+  border-radius: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+.recPanelTabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.recPanelTab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 14px;
+  font: inherit;
+  color: var(--muted2);
+  cursor: pointer;
+}
+.recPanelTabOn {
+  color: var(--link);
+  border-bottom-color: var(--link);
+}
+.recPanelBody {
+  padding: 10px 12px;
+}
+.recPanel > .acctWarn {
+  margin: 0 12px 10px;
+}
+.recPanelHint {
+  margin-bottom: 6px;
+  color: var(--muted2);
+}
+.recCandidates {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.recCandidate {
+  display: grid;
+  grid-template-columns: auto 90px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.recCandidateRef {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recCreate {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  align-items: start;
+}
+.recField {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted2);
+}
+.recField .in {
+  width: 100%;
+  box-sizing: border-box;
+}
+.recFieldWide {
+  grid-column: 1 / -1;
+}
+.recBankChoice {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 0;
+}
+.recBankChoice label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 0;
+  color: var(--text);
+}
+@media (max-width: 900px) {
+  .recColumns {
+    display: none;
+  }
+  .recLine {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .recOk {
+    padding-top: 0;
+    justify-content: flex-start;
+  }
+}
+.recOk .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

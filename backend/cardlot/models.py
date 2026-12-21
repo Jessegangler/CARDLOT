@@ -451,6 +451,8 @@ class FeedLine(Base):
     status: Mapped[FeedLineStatus] = mapped_column(Enum(FeedLineStatus), default=FeedLineStatus.UNMATCHED)
     file_name: Mapped[str] = mapped_column(String(255), default="")
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Reconcile's Discuss tab: a note about a line not yet reconciled (a question for the accountant, a reminder).
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
