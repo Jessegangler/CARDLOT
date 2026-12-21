@@ -51,6 +51,11 @@ export const FIELD_LABELS: Record<EditableField, string> = {
 export const SPORTS = ["Baseball", "Basketball", "Football", "Hockey", "Soccer", "Other"];
 export const PARTNERS = ["", "Jesse", "Lucas", "Jaren", "eBay", "Whatnot"];
 
+/** A blank listed price means "no price" (null), not $0.00. */
+function listedCents(text: string): number | null {
+  return text.trim() === "" ? null : parseDollarsToCents(text);
+}
+
 function money(cents: number | null): string {
   return cents === null ? "" : (cents / 100).toFixed(2);
 }
@@ -73,7 +78,7 @@ export function changedFields(card: CardRecord, draft: CardDraft): EditableField
   const before = draftOf(card);
   return (Object.keys(before) as EditableField[]).filter((field) => {
     if (field === "listed_price") {
-      return (parseDollarsToCents(draft.listed_price) ?? null) !== card.listed_price_cents;
+      return listedCents(draft.listed_price) !== card.listed_price_cents;
     }
     return draft[field].trim() !== before[field].trim();
   });
@@ -97,7 +102,7 @@ export function draftProblems(draft: CardDraft): string[] {
 export function updateBody(card: CardRecord, draft: CardDraft): Record<string, string | number | null> {
   const body: Record<string, string | number | null> = {};
   for (const field of changedFields(card, draft)) {
-    if (field === "listed_price") body.listed_price_cents = parseDollarsToCents(draft.listed_price);
+    if (field === "listed_price") body.listed_price_cents = listedCents(draft.listed_price);
     else if (field === "purchase_date" || field === "listed_date") body[field] = draft[field] || null;
     else body[field] = draft[field].trim();
   }

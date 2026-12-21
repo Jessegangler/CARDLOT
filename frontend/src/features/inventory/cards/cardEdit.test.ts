@@ -39,4 +39,10 @@ describe("card details editing", () => {
     expect(draftProblems({ ...draftOf(card), purchase_date: "5/2/26" })).toHaveLength(1);
     expect(draftProblems(draftOf(card))).toEqual([]);
   });
+
+  it("treats a blank listed price as no price, not $0.00", () => {
+    const unpriced = { ...card, listed_price_cents: null };
+    expect(changedFields(unpriced, draftOf(unpriced))).toEqual([]);
+    expect(updateBody(card, { ...draftOf(card), listed_price: "" })).toEqual({ listed_price_cents: null });
+  });
 });
