@@ -101,3 +101,20 @@ def test_accountant_reads_but_cannot_write(client):
 def test_unknown_entry_is_404(client):
     headers = sign_in(client, "test-approver")
     assert client.get("/api/bookkeeping/entries/999", headers=headers).status_code == 404
+
+
+def test_purchase_event_over_http(client):
+    headers = sign_in(client, "test-approver")
+    body = {
+        "entry_date": "2026-05-06",
+        "reference": "TEST purchase",
+        "cards": [{"description": "TEST card", "price_cents": 4699}],
+        "cards_total_cents": 4699,
+        "shipping_cents": 600,
+        "sales_tax_cents": 282,
+        "payment": {"method": "bank"},
+        "post_now": True,
+    }
+    result = client.post("/api/bookkeeping/events/purchase", json=body, headers=headers).json()
+    assert result["entry"]["status"] == "posted" and result["entry"]["total_cents"] == 5581
+    assert result["cards"][0]["serial"] == "CL-000001"

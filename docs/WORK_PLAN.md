@@ -89,6 +89,7 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, is_bank, active}]` | Chart of accounts, dashboard | 1 | **live** |
 | `GET /api/bookkeeping/entries?status&date_from&date_to`, `GET .../entries/:id` (with `lines`) | Journal, drill-down | 1 | **live** |
 | `POST /api/bookkeeping/entries` (manual draft), `POST .../entries/:id/post`, `POST .../entries/:id/reverse` `{reversal_date}`, `DELETE .../entries/:id` (draft only) | Review (post, reverse and manual: Jesse only) | 1 | **live** |
+| `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
 | `POST /api/bookkeeping/events/:type`                  | Purchase, sale, expense, etc. | 2            | planned |
 | `POST /api/bookkeeping/uploads`                       | Dashboard drop zone           | 3, 4         | planned |
 | `GET /api/bookkeeping/payouts`, `GET .../payouts/:id` | Dashboard, payout review      | 3            | planned |

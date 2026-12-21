@@ -1,0 +1,105 @@
+"""Account codes the posting rules use, and how a payment method or a partner maps to an account.
+
+Codes are Xero's (flowchart B9 B). Bank-type accounts without a Xero code are found by name.
+"""
+
+from __future__ import annotations
+
+import enum
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..errors import BookkeepingError
+from ..models import Account
+
+BUSINESS_BANK = "JLJCARDLOT LLC"
+PAYPAL = "PayPal"
+VENMO = "Venmo"
+CASH_ON_HAND = "1280"
+CARD_INVENTORY = "1290"
+OTHER_RECEIVABLES = "1310"
+DUE_TO_MEMBER = "2220"
+SALES_TAX = "2230"
+SALE_OF_GOODS = "4000"
+EBAY_SHIPPING_INCOME = "4110"
+WHATNOT_SHIPPING_INCOME = "4111"
+OTHER_REVENUES = "4200"
+COST_OF_GOODS_SOLD = "5000"
+SHIPPING_AND_POSTAGE = "5300"
+MERCHANT_FEES = "6040"
+EBAY_FEES = "6041"
+WHATNOT_FEES = "6042"
+EBAY_HOLDS = "6045"
+WHATNOT_HOLDS = "6046"
+SWEAT_EQUITY = "6101"
+EQUIPMENT_AND_TOOLS = "6140"
+VEHICLE_EXPENSE = "6440"
+SALES_TAX_PAID = "6391"
+INTEREST_INCOME = "7000"
+CHARITABLE_CONTRIBUTIONS = "8000"
+PAYPAL_FEES = "8201"
+CLEARING = "9000"
+
+
+class PaymentMethod(enum.StrEnum):
+    """How money left or came in (B1 A, B4 A). Zelle lands straight in the bank."""
+
+    BANK = "bank"
+    SHOW_CASH = "show_cash"
+    PAYPAL = "paypal"
+    VENMO = "venmo"
+    ZELLE = "zelle"
+    PARTNER_PERSONAL = "partner_personal"
+
+
+ACCOUNT_BY_PAYMENT_METHOD: dict[PaymentMethod, str] = {
+    PaymentMethod.BANK: BUSINESS_BANK,
+    PaymentMethod.SHOW_CASH: CASH_ON_HAND,
+    PaymentMethod.PAYPAL: PAYPAL,
+    PaymentMethod.VENMO: VENMO,
+    PaymentMethod.ZELLE: BUSINESS_BANK,
+}
+
+
+class Partner(enum.StrEnum):
+    JESSE = "jesse"
+    LUCAS = "lucas"
+    JAREN = "jaren"
+
+
+CAPITAL_ACCOUNT_BY_PARTNER = {Partner.JESSE: "3100", Partner.LUCAS: "3110", Partner.JAREN: "3120"}
+DRAWS_ACCOUNT_BY_PARTNER = {Partner.JESSE: "3200", Partner.LUCAS: "3210", Partner.JAREN: "3220"}
+
+
+class PersonalPaymentChoice(enum.StrEnum):
+    """B1 A / B6 C: when a partner paid personally, Jesse picks each time."""
+
+    PAY_BACK = "pay_back"
+    ADD_TO_CAPITAL = "add_to_capital"
+
+
+def account_id(session: Session, code_or_name: str) -> int:
+    """The id of the account with this Xero code, or this name for the uncoded bank accounts."""
+    found = session.scalars(
+        select(Account.id).where((Account.code == code_or_name) | (Account.name == code_or_name))
+    ).first()
+    if found is None:
+        raise BookkeepingError(f"Account {code_or_name} is missing from the chart of accounts.")
+    return found
+
+
+def payment_account_id(
+    session: Session,
+    method: PaymentMethod,
+    partner: Partner | None = None,
+    personal_choice: PersonalPaymentChoice | None = None,
+) -> int:
+    """The account money comes out of (or goes into) for a payment method."""
+    if method != PaymentMethod.PARTNER_PERSONAL:
+        return account_id(session, ACCOUNT_BY_PAYMENT_METHOD[method])
+    if partner is None or personal_choice is None:
+        raise BookkeepingError("A partner paid personally: say which partner, and pay back or add to capital.")
+    if personal_choice == PersonalPaymentChoice.PAY_BACK:
+        return account_id(session, DUE_TO_MEMBER)
+    return account_id(session, CAPITAL_ACCOUNT_BY_PARTNER[partner])
