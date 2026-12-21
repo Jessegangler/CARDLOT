@@ -1,16 +1,16 @@
 /**
  * Sends a trade to the backend: POST /api/bookkeeping/events/trade.
  * Field names follow `TradeIn` in backend/cardlot/routes/events.py.
- * BACKEND: the server wants each outgoing card's `card_id`, but the screen only knows the serial number. There is no
- * endpoint yet to look a card up by serial (or to list our cards), so `cardIdsBySerial` cannot be filled from the
- * server and Save stays off. See the issue linked in the PR.
+ * The server wants each outgoing card's `card_id`; the screen knows the serial number, so each serial is looked up
+ * first with GET /api/inventory/cards/by-serial/{serial}.
  */
 
-import { postJson } from "../../../lib/apiClient";
+import { getJson, postJson } from "../../../lib/apiClient";
 import { parseCount, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { normaliseSerial, type TradeInput } from "./tradeLogic";
 
 const TRADE_PATH = "/api/bookkeeping/events/trade";
+const CARD_BY_SERIAL_PATH = "/api/inventory/cards/by-serial/";
 
 export interface TradeRequest {
   entry_date: string;
@@ -48,6 +48,16 @@ export function buildTradeRequest(form: TradeForm, cardIdsBySerial: Map<string, 
     cash_paid_cents: parseDollarsToCents(form.cashPaid) ?? 0,
     store_id: null,
   };
+}
+
+/** Looks up every outgoing serial. A serial the server does not know throws its "No card with serial ..." message. */
+export async function lookUpCardIds(serials: string[]): Promise<Map<string, number>> {
+  const ids = new Map<string, number>();
+  for (const serial of serials.map(normaliseSerial)) {
+    const card = await getJson<{ id: number }>(CARD_BY_SERIAL_PATH + encodeURIComponent(serial));
+    ids.set(serial, card.id);
+  }
+  return ids;
 }
 
 export function postTrade(request: TradeRequest): Promise<unknown> {

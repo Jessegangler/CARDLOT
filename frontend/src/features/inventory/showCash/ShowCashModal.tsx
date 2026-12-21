@@ -1,16 +1,15 @@
 // Show cash screen (flowchart page B1, section C: buying with cash at a card show).
 // Three steps: take cash out before the show, close the show (count what is left), put it back in the bank.
 // Take out and deposit post to POST /api/bookkeeping/events/transfer as Drafts for Jesse to post.
-// BACKEND (B1 C): closing a show where we only bought has no endpoint. /show-sales books over or short cash, but it
-// needs at least one sale. Until there is one, the close step only works out over or short on screen; it saves
-// nothing. "Cash spent" is typed: the app cannot yet total the show-cash purchases for a show.
+// Close the show posts the count to POST /api/bookkeeping/events/show-cash-count; over or short goes to 9000.
+// BACKEND (B1 C): "Cash spent" is typed: the app cannot yet total the show-cash purchases for a show.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
-import { buildTransferRequest, loadCashAccounts, postTransfer } from "./showCashApi";
+import { buildTransferRequest, loadCashAccounts, postShowCashCount, postTransfer } from "./showCashApi";
 import { closeShow, describeDifference, transferAmountProblem, type ShowCashStep } from "./showCashLogic";
 
 const STEP_LABELS: Record<ShowCashStep, string> = {
@@ -36,6 +35,7 @@ export function ShowCashModal({ v }: ViewProps) {
   const [spent, setSpent] = useState("");
   const [counted, setCounted] = useState("");
   const [saving, setSaving] = useState(false);
+  const [countSaved, setCountSaved] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const isTransfer = step !== "close";
@@ -45,6 +45,31 @@ export function ShowCashModal({ v }: ViewProps) {
   const changeStep = (next: ShowCashStep) => {
     setStep(next);
     setServerError(null);
+  };
+
+  /** Any change to the numbers means the saved count is out of date. */
+  const changeCount = (setter: (value: string) => void, value: string) => {
+    setter(value);
+    setCountSaved(false);
+  };
+
+  const saveCount = async () => {
+    setSaving(true);
+    setServerError(null);
+    try {
+      await postShowCashCount({
+        entry_date: date,
+        reference: "Show cash count",
+        expected_cash_cents: close.expectedLeftCents,
+        counted_cash_cents: close.countedCents,
+        post_now: false,
+      });
+      setCountSaved(true);
+      v.sayShowCash(close.differenceCents === 0 ? "Count saved. Cash matches." : "Count saved as a draft for Jesse.");
+    } catch (error) {
+      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+    }
+    setSaving(false);
   };
 
   const depositCounted = () => {
@@ -121,20 +146,25 @@ export function ShowCashModal({ v }: ViewProps) {
                 <input
                   className="in"
                   value={takenOut}
-                  onChange={(e) => setTakenOut(e.target.value)}
+                  onChange={(e) => changeCount(setTakenOut, e.target.value)}
                   placeholder="$0.00"
                 />
               </label>
               <label>
                 <span className="lbl">Cash spent at the show</span>
-                <input className="in" value={spent} onChange={(e) => setSpent(e.target.value)} placeholder="$0.00" />
+                <input
+                  className="in"
+                  value={spent}
+                  onChange={(e) => changeCount(setSpent, e.target.value)}
+                  placeholder="$0.00"
+                />
               </label>
               <label>
                 <span className="lbl">Cash counted now *</span>
                 <input
                   className="in"
                   value={counted}
-                  onChange={(e) => setCounted(e.target.value)}
+                  onChange={(e) => changeCount(setCounted, e.target.value)}
                   placeholder="$0.00"
                 />
               </label>
@@ -186,13 +216,18 @@ export function ShowCashModal({ v }: ViewProps) {
               {saving ? "Saving…" : step === "take_out" ? "Save cash taken out" : "Save deposit"}
             </button>
           ) : (
-            <button
-              className="btn"
-              disabled={close.problems.length > 0 || counted.trim() === "" || close.countedCents <= 0}
-              onClick={depositCounted}
-            >
-              Deposit the counted cash
-            </button>
+            <>
+              <button
+                className="btn2"
+                disabled={close.problems.length > 0 || counted.trim() === "" || saving || countSaved}
+                onClick={saveCount}
+              >
+                {countSaved ? "Count saved" : saving ? "Saving…" : "Save the count"}
+              </button>
+              <button className="btn" disabled={!countSaved || close.countedCents <= 0} onClick={depositCounted}>
+                Deposit the counted cash
+              </button>
+            </>
           )}
         </div>
       </div>
