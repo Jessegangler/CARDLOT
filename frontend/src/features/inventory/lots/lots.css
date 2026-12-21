@@ -1,0 +1,83 @@
+/* Lot tracker: the buttons for the highlighted lots, and the window with their cards. */
+.lot-actions {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+}
+.lot-actions-picked {
+  flex: 1 1 260px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.lot-picked-chip {
+  border: 1px solid var(--link);
+  background: var(--sel);
+  color: var(--selText);
+  cursor: pointer;
+}
+.lot-actions .btn2:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.lot-window {
+  width: 100%;
+  max-width: 1500px;
+  padding: 24px;
+  box-sizing: border-box;
+}
+.lot-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  margin-top: 16px;
+}
+.lot-lists.side-by-side {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+}
+.lot-list {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.lot-list summary {
+  cursor: pointer;
+}
+.lot-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(110px, 30%), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.lot-figures dd {
+  margin: 0;
+  font-weight: 700;
+}
+.lot-cards {
+  overflow-x: auto;
+}
+.lot-cards .amount {
+  text-align: right;
+  white-space: nowrap;
+}
+.lot-card-name {
+  min-width: 180px;
+}
+.lot-card-open {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
