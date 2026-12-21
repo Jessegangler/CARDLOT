@@ -9,6 +9,7 @@ dependencies = [
   "sqlalchemy>=2.0",
   "python-multipart>=0.0.9",
   "openpyxl>=3.1",
+  "cryptography>=42",  # encrypts the bank access tokens of the live bank feed
   "fpdf2>=2.7",  # Print PDF of the chart of accounts (and later reports)
 ]
 

@@ -17,6 +17,7 @@ from ..errors import BookkeepingError
 from ..imports import bank_csv
 from ..models import (
     Account,
+    BankConnection,
     Contact,
     EntrySource,
     EntryStatus,
@@ -39,6 +40,8 @@ SAME_AMOUNT_WINDOW = timedelta(days=3)
 # Reconcile's "Find & Match": entries this close to the line's date are offered, nearest amount first.
 FIND_AND_MATCH_WINDOW = timedelta(days=60)
 FIND_AND_MATCH_LIMIT = 50
+# dedup_key of a line only the live bank feed has brought in; a statement file's keys start with the account id.
+LIVE_FEED_KEY_PREFIX = "plaid|"
 BOOKED_STATUSES = (EntryStatus.POSTED, EntryStatus.RECONCILED, EntryStatus.LOCKED)
 
 
@@ -73,6 +76,10 @@ def import_bank_file(
         if key in known:
             continue
         known.add(key)
+        from_bank = unclaimed_twin(session, account_id, row.date, row.amount, from_live_feed=True)
+        if from_bank is not None:
+            from_bank.dedup_key = key  # so the same file, imported again, knows this line
+            continue
         line = FeedLine(
             account_id=account_id,
             line_date=row.date,
@@ -88,6 +95,28 @@ def import_bank_file(
     audit.log(session, user, "feed.import", "account", account_id, f"{len(added)} lines from {file_name}")
     auto_reconcile_payouts(session, user)
     return FeedImportResult(added=added, skipped_duplicates=len(rows) - len(added))
+
+
+def unclaimed_twin(
+    session: Session, account_id: int, line_date: date, amount_cents: int, *, from_live_feed: bool
+) -> FeedLine | None:
+    """The same transaction brought in the other way: by the live feed, or by a statement file.
+
+    The two word and date a transaction differently, so the same amount within 3 days counts, nearest date first.
+    Each line stands in for one transaction only, so two equal purchases stay two lines."""
+    if from_live_feed:
+        only_seen_one_way = FeedLine.dedup_key.startswith(LIVE_FEED_KEY_PREFIX)
+    else:
+        only_seen_one_way = FeedLine.external_id.is_(None)
+    twins = session.scalars(
+        select(FeedLine).where(
+            FeedLine.account_id == account_id,
+            FeedLine.amount_cents == amount_cents,
+            FeedLine.line_date.between(line_date - SAME_AMOUNT_WINDOW, line_date + SAME_AMOUNT_WINDOW),
+            only_seen_one_way,
+        )
+    ).all()
+    return min(twins, key=lambda twin: (abs((twin.line_date - line_date).days), twin.id), default=None)
 
 
 def suggest(session: Session, line: FeedLine) -> Suggestion | None:
@@ -329,10 +358,15 @@ def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
         .where(FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None))
         .order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
     ).first()
+    balance_cents = latest.balance_cents if latest else None
+    balance_date = latest.line_date if latest else None
+    live = session.scalars(select(BankConnection).where(BankConnection.account_id == account_id)).first()
+    if live is not None and live.balance_date and (balance_date is None or live.balance_date >= balance_date):
+        balance_cents, balance_date = live.balance_cents, live.balance_date
     return ReconcileSummary(
         account_id=account_id,
-        statement_balance_cents=latest.balance_cents if latest else None,
-        statement_date=latest.line_date.isoformat() if latest else None,
+        statement_balance_cents=balance_cents,
+        statement_date=balance_date.isoformat() if balance_date else None,
         book_balance_cents=book_balance_cents(session, account_id),
         unmatched_count=len(unmatched_lines(session, account_id)),
     )

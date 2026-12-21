@@ -85,6 +85,23 @@ eBay payout files that Xero already booked are refused with "already in the Xero
    - or "Split", for one line that covers several accounts, such as eBay charging a refund to the bank.
 4. **Journals**: post the drafts that Lucas and Jaren started.
 
+### Live bank feed (optional)
+
+With a Plaid account the bank's lines arrive by themselves, so bank statement CSVs are only a backup.
+
+1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com/signup) and apply for the free Trial plan (real
+   banks, up to 10 connections ever: removing one does not free its place).
+2. Start the API with `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=production` set, using the keys from the
+   Plaid dashboard. Keep them out of the repo and out of chats. Bank tokens are stored encrypted with
+   `PLAID_SECRET`: if it changes, connect the bank again.
+3. In **Bank accounts**, connect the account and sign in on the bank's page.
+
+CARDLOT checks every 5 minutes, but Plaid itself looks at the bank only about one to four times a day. Only settled
+transactions come in. A line that is also in a statement CSV is kept once.
+
+`PLAID_ENV=sandbox` uses Plaid's pretend banks. Try it only with a separate test `CARDLOT_DATA_DIR`, because the
+pretend transactions land in the books like real ones.
+
 ## 6. Every month
 
 **Month end**: pick the month and run the checks. Fix anything marked ✗; each check says what it found.
