@@ -12,10 +12,9 @@ import "../inventory.css";
 import { newLotFor } from "../purchase/purchaseApi";
 import { countCards, formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
 import { putInLot } from "../cards/cardsApi";
-import { CardSerialBox } from "../suggest/CardSerialBox";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { buildTradeRequest, lookUpCardIds, postTrade } from "./tradeApi";
-import { buildTradePreview, normaliseSerial, type TradedCardInput } from "./tradeLogic";
+import { buildTradePreview, type TradedCardInput } from "./tradeLogic";
 
 const BLANK_OUT: TradedCardInput = { serial: "", credit: "" };
 const BLANK_IN: PurchaseCardInput = { description: "", price: "" };
@@ -93,12 +92,12 @@ export function TradeModal({ v }: ViewProps) {
         <div className="lbl">Our cards going out</div>
         {cardsOut.map((card, index) => (
           <div key={index} className="purchase-card-row">
-            <CardSerialBox
-              className="purchase-card-name"
+            <input
+              className="in purchase-card-name"
               value={card.serial}
-              onChange={(serial) => changeOut(index, { serial })}
-              taken={cardsOut.filter((_, i) => i !== index).map((other) => normaliseSerial(other.serial))}
-              ariaLabel={`Our card ${index + 1} serial`}
+              onChange={(e) => changeOut(index, { serial: e.target.value })}
+              placeholder="Serial number, e.g. CL-000412"
+              aria-label={`Our card ${index + 1} serial`}
             />
             <input
               className="in purchase-card-price"

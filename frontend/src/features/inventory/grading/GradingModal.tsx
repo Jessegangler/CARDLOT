@@ -14,7 +14,6 @@ import {
   type PaymentMethod,
   type PersonalPaymentChoice,
 } from "../purchase/purchaseLogic";
-import { CardSerialBox } from "../suggest/CardSerialBox";
 import { buildGradingRequest, findCard, markReceived, postGrading } from "./gradingApi";
 import { GRADERS, buildGradingPreview, type Grader, type GradingCard } from "./gradingLogic";
 
@@ -112,12 +111,12 @@ export function GradingModal({ v }: ViewProps) {
         </div>
 
         <div className="purchase-card-row trade-section">
-          <CardSerialBox
-            className="purchase-card-name"
+          <input
+            className="in purchase-card-name"
             value={serial}
-            onChange={setSerial}
-            statuses={step === "send" ? undefined : ["at_grader"]}
-            taken={step === "send" ? cards.map((card) => card.serial) : undefined}
+            onChange={(e) => setSerial(e.target.value)}
+            placeholder="Serial, e.g. CL-000412"
+            aria-label="Serial"
           />
           <button
             className="btn2"

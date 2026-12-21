@@ -11,7 +11,6 @@ import { putInLot } from "../cards/cardsApi";
 import { newLotFor } from "../purchase/purchaseApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
-import { CardSerialBox } from "../suggest/CardSerialBox";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { bookBuy, closeShowOnServer, findCard, type FoundCard } from "./showModeApi";
 import {
@@ -204,11 +203,12 @@ export function ShowModeView({ v }: ViewProps) {
       {panel === "sell" ? (
         <>
           <div className="show-mode-row">
-            <CardSerialBox
-              className="show-mode-serial"
+            <input
+              className="in"
               value={serial}
-              onChange={setSerial}
-              taken={show.sales.map((sale) => sale.serial)}
+              onChange={(e) => setSerial(e.target.value)}
+              placeholder="Serial, e.g. CL-000412"
+              aria-label="Serial"
             />
             <button className="btn2" disabled={serial.trim() === "" || busy} onClick={find}>
               Find

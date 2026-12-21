@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CardSerialBox } from "./CardSerialBox";
 import { NameBox, PlayerBox, TitleBox } from "./FormBoxes";
 import { playersInTitles } from "./suggestions";
 
@@ -16,13 +15,12 @@ const options = async () => (await screen.findAllByRole("option")).map((option) 
 const waitOutThePause = () => new Promise((resolve) => setTimeout(resolve, 250));
 
 /** The boxes with their text kept by a parent, as the forms do. */
-function Form({ kind }: { kind: "vendor" | "title" | "player" | "serial" }) {
+function Form({ kind }: { kind: "vendor" | "title" | "player" }) {
   const [text, setText] = useState("");
   const shared = { value: text, onChange: setText };
   if (kind === "vendor") return <NameBox kind="vendor" label="Vendor" {...shared} />;
   if (kind === "title") return <TitleBox label="Title" {...shared} />;
-  if (kind === "player") return <PlayerBox label="Player" {...shared} />;
-  return <CardSerialBox {...shared} taken={["CL-000002"]} />;
+  return <PlayerBox label="Player" {...shared} />;
 }
 
 beforeEach(() => vi.stubGlobal("fetch", fetchMock));
@@ -92,26 +90,5 @@ describe("PlayerBox", () => {
       ["Alex Cooper", "9 cards"],
     ]);
     expect(playersInTitles(titles, "chrome")).toEqual([]);
-  });
-});
-
-describe("CardSerialBox", () => {
-  it("finds a card by its title or serial, and shows which card was picked", async () => {
-    answer([
-      { serial: "CL-000001", description: "2025 TEST Cooper Flagg" },
-      { serial: "CL-000002", description: "2017 TEST Cooper Kupp" },
-    ]);
-    render(<Form kind="serial" />);
-    type("coop");
-    // The second one is already on the form.
-    expect(await options()).toEqual(["2025 TEST Cooper FlaggCL-000001"]);
-    expect(askedFor()).toEqual(["/api/inventory/cards/suggestions?search=coop&status=hold&status=listed"]);
-    type("0001");
-    expect(await options()).toEqual(["2025 TEST Cooper FlaggCL-000001"]);
-    fireEvent.click(screen.getByRole("option"));
-    expect(box().value).toBe("CL-000001");
-    expect(screen.getByText("2025 TEST Cooper Flagg")).toBeTruthy();
-    type("CL-9");
-    expect(screen.queryByText("2025 TEST Cooper Flagg")).toBeNull();
   });
 });

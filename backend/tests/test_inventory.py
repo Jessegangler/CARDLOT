@@ -99,30 +99,6 @@ def test_title_suggestions_are_capped_and_take_odd_input_literally(client):
         assert suggested(client, headers, search) == []
 
 
-def test_card_suggestions_find_a_card_by_serial_digits_or_title(client):
-    headers = sign_in(client, "test-approver")
-    first = bought_card(client, headers, "2025 TEST Cooper Flagg")
-    second = bought_card(client, headers, "TEST Scoop #000001")
-
-    def found(search, **params):
-        query = {"search": search, **params}
-        answer = client.get("/api/inventory/cards/suggestions", params=query, headers=headers)
-        assert answer.status_code == 200
-        return answer.json()
-
-    def shown(card):
-        return {"serial": card["serial"], "description": card["description"]}
-
-    assert first["serial"].endswith("000001")
-    # The serial wins over the same digits in a title, and the start of a word over the middle of one.
-    assert found("000001") == [shown(first), shown(second)]
-    assert found(second["serial"].lower()) == [shown(second)]
-    assert found("coop") == [shown(first), shown(second)]
-    assert found("coop", status="at_grader") == []
-    for search in ("", "  ", "%", "_", "zzz"):
-        assert found(search) == []
-
-
 def test_a_sport_can_go_on_every_card_of_the_player(client):
     headers = sign_in(client, "test-approver")
     card = bought_card(client, headers, "2025 TEST Chrome Sam Testman #1")

@@ -10,7 +10,6 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
-import { CardSerialBox } from "../suggest/CardSerialBox";
 import { NameBox } from "../suggest/FormBoxes";
 import { buildDirectSaleRequest, findCard, postDirectSale } from "./saleApi";
 import { SALE_PAYMENT_LABELS, buildSalePreview, type SaleCard, type SalePayment } from "./saleLogic";
@@ -106,11 +105,12 @@ export function NewSaleModal({ v }: ViewProps) {
         </div>
 
         <div className="purchase-card-row">
-          <CardSerialBox
-            className="purchase-card-name"
+          <input
+            className="in purchase-card-name"
             value={serial}
-            onChange={setSerial}
-            taken={cards.map((card) => card.serial)}
+            onChange={(e) => setSerial(e.target.value)}
+            placeholder="Serial, e.g. CL-000412"
+            aria-label="Serial"
           />
           <button className="btn2" disabled={serial.trim() === "" || busy} onClick={addCard}>
             Add card

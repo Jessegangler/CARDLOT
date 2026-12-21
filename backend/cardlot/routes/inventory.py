@@ -13,7 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -129,35 +129,6 @@ def suggest_titles(
 def get_filter_choices(session: DbSession, _user: CurrentUser) -> dict:
     """What the filter drop-downs offer: ``{sports, lots, assigned_to, locations}``."""
     return asdict(filter_choices(session))
-
-
-class CardSuggestion(BaseModel):
-    """One card for the dropdown under a serial box."""
-
-    serial: str
-    description: str
-
-
-# Also declared before /cards/{card_id}.
-@router.get("/cards/suggestions")
-def suggest_cards(
-    session: DbSession,
-    _user: CurrentUser,
-    search: str = "",
-    status: Annotated[list[CardStatus] | None, Query()] = None,
-) -> list[CardSuggestion]:
-    """The cards that best match a serial, the last digits of one, or part of the title. A serial that starts or ends
-    with the text comes first ("412" finds CL-000412), then titles in the order of ``suggest_titles``."""
-    text = search.strip()
-    if not text:
-        return []
-    cards = select(Card).where(contains_text(text, Card.serial, Card.description))
-    if status:
-        cards = cards.where(Card.status.in_(status))
-    serial_fits = or_(Card.serial.istartswith(text, autoescape=True), Card.serial.iendswith(text, autoescape=True))
-    best_first = cards.order_by(serial_fits.desc(), match_rank(text, Card.description), Card.serial)
-    found = session.scalars(best_first.limit(SUGGESTIONS_SHOWN))
-    return [CardSuggestion(serial=card.serial, description=card.description) for card in found]
 
 
 @router.get("/contents")

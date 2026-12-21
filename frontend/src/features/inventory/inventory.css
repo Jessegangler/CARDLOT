@@ -249,12 +249,6 @@
 .card-suggestion.on {
   background: var(--sel);
 }
-.card-serial-picked {
-  margin-top: 4px;
-}
-.show-mode-serial {
-  flex: 1;
-}
 .card-suggestion-count {
   flex: none;
   font-size: 13px;

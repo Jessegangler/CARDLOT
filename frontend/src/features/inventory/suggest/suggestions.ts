@@ -4,7 +4,7 @@
  */
 
 import { getJson } from "../../../lib/apiClient";
-import { loadTitleSuggestions, type CardStatus, type TitleSuggestion } from "../cards/cardsApi";
+import { loadTitleSuggestions, type TitleSuggestion } from "../cards/cardsApi";
 import { playerInTitle } from "../playerInTitle";
 import type { Suggestion } from "./SuggestBox";
 
@@ -53,17 +53,4 @@ export async function suggestNames(kind: NameKind, text: string): Promise<Sugges
     title: name,
     note: times === 0 ? "" : times === 1 ? "used once" : `used ${times} times`,
   }));
-}
-
-/** A card found by its serial or its title: the title is shown with the serial beside it. */
-export interface SerialSuggestion extends Suggestion {
-  serial: string;
-}
-
-export async function suggestCards(text: string, statuses: CardStatus[]): Promise<SerialSuggestion[]> {
-  const params = new URLSearchParams({ search: text });
-  for (const status of statuses) params.append("status", status);
-  const path = `/api/inventory/cards/suggestions?${params.toString()}`;
-  const cards = await getJson<{ serial: string; description: string }[]>(path);
-  return cards.map(({ serial, description }) => ({ title: description, note: serial, alsoMatches: serial, serial }));
 }

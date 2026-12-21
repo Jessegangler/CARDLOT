@@ -1,6 +1,6 @@
 // A text box that drops down the best matches while someone types. Clicking one, or the arrow keys and Enter, picks it.
-// What is suggested, and what picking does, is up to the box built on it: CardSearchBox, CardSerialBox, NameBox,
-// TitleBox and PlayerBox.
+// What is suggested, and what picking does, is up to the box built on it: CardSearchBox, NameBox, TitleBox
+// and PlayerBox.
 
 import {
   useEffect,
@@ -29,8 +29,6 @@ export interface Suggestion {
   title: string;
   /** Smaller text on the right, e.g. "2 cards". */
   note: string;
-  /** Text that also counts as a match, when the note or something hidden can be typed too. */
-  alsoMatches?: string;
 }
 
 export interface SuggestBoxProps<T extends Suggestion> {
@@ -62,10 +60,6 @@ function useAfterPause(text: string): string {
   return settled;
 }
 
-function fits(suggestion: Suggestion, typedLower: string): boolean {
-  return [suggestion.title, suggestion.alsoMatches ?? ""].some((text) => text.toLowerCase().includes(typedLower));
-}
-
 export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
   const { value, onType, onPick, load, loadKey = "", onEnter, listLabel, label, ariaLabel, placeholder } = props;
   const [open, setOpen] = useState(false);
@@ -79,7 +73,9 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
   const loaded = useLoad(() => (text ? load(text) : Promise.resolve([])), JSON.stringify([text, loadKey]));
   // The last answer stays up while the next one loads, but not once it no longer fits what is typed.
   const typedLower = value.trim().toLowerCase();
-  const suggestions = typedLower ? (loaded.data ?? []).filter((each) => fits(each, typedLower)) : [];
+  const suggestions = typedLower
+    ? (loaded.data ?? []).filter(({ title }) => title.toLowerCase().includes(typedLower))
+    : [];
   const showing = open && suggestions.length > 0;
 
   const close = () => {
