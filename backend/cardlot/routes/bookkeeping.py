@@ -1,4 +1,4 @@
-"""Ledger endpoints: /api/bookkeeping/accounts and /api/bookkeeping/entries (flowchart B0, B9).
+"""Ledger endpoints: /api/bookkeeping/entries (flowchart B0). Accounts are in routes/accounts.py.
 
 Money fields are whole cents and end in ``_cents``.
 """
@@ -13,20 +13,10 @@ from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Account, EntrySource, EntryStatus, JournalEntry
+from ..models import EntrySource, EntryStatus, JournalEntry
 from ..services import ledger
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping"])
-
-
-class AccountOut(BaseModel):
-    id: int
-    code: str | None
-    name: str
-    kind: str
-    xero_type: str
-    is_bank: bool
-    active: bool
 
 
 class LineIn(BaseModel):
@@ -68,23 +58,6 @@ class EntryOut(EntrySummaryOut):
 
 class ReverseIn(BaseModel):
     reversal_date: date
-
-
-@router.get("/accounts")
-def list_accounts(session: DbSession, _user: CurrentUser) -> list[AccountOut]:
-    accounts = session.scalars(select(Account).order_by(Account.code.is_(None).desc(), Account.code, Account.name))
-    return [
-        AccountOut(
-            id=account.id,
-            code=account.code,
-            name=account.name,
-            kind=account.kind.value,
-            xero_type=account.xero_type,
-            is_bank=account.is_bank,
-            active=account.active,
-        )
-        for account in accounts
-    ]
 
 
 @router.get("/entries")

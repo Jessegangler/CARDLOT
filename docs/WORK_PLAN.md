@@ -99,7 +99,8 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | Endpoint                                              | For screen                    | Backend item | Status  |
 | ----------------------------------------------------- | ----------------------------- | ------------ | ------- |
 | `POST /api/auth/sign-in` `{username, password}` -> `{token, user}`; `POST /api/auth/sign-out`; `GET /api/auth/me` | Login (send `Authorization: Bearer <token>` on every other call) | 1 | **live** |
-| `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, is_bank, active}]` | Chart of accounts, dashboard | 1 | **live** |
+| `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, description, tax_rate, bank_account_number, is_bank, active, ytd_cents, can_delete, used_by_posting_rules}]`; `GET .../accounts/options` -> `{account_types, tax_rates}` | Chart of accounts, dashboard | 1, Xero rework | **live** |
+| `POST /api/bookkeeping/accounts` `{name, xero_type, code, description, tax_rate, bank_account_number}` (Add account; Add bank account with type `Bank`, code optional), `PUT .../accounts/:id` (same body), `POST .../accounts/archive`, `/restore`, `/delete` `{account_ids}`, `POST .../accounts/tax-rate` `{account_ids, tax_rate}` | Chart of accounts (Jesse only) | Xero rework | **live** |
 | `GET /api/bookkeeping/entries?status&date_from&date_to`, `GET .../entries/:id` (with `lines`) | Journal, drill-down | 1 | **live** |
 | `POST /api/bookkeeping/entries` (manual draft), `POST .../entries/:id/post`, `POST .../entries/:id/reverse` `{reversal_date}`, `DELETE .../entries/:id` (draft only) | Review (post, reverse and manual: Jesse only) | 1 | **live** |
 | `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |

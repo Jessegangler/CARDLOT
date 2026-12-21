@@ -1,0 +1,261 @@
+"""Chart of accounts upkeep, the way Xero's Chart of accounts screen offers it (flowchart B9 B).
+
+Add an account or a bank account, edit one, archive and restore, delete, change the tax rate of many at once, and
+the year-to-date amount per account. Only the approver changes the chart.
+
+Two guards keep the books whole:
+- Accounts the posting rules use (1290 Card Inventory, the partners' capital accounts and so on) can't be archived
+  or deleted, and their code and name can't change, because the rules find them by code or name.
+- An account with anything booked to it can't be deleted (archive it instead), and its kind can't change, so old
+  entries never move between the P&L and the balance sheet.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..errors import BookkeepingError, NotFound
+from ..models import Account, FeedLine, JournalLine, MatchRule, User
+from . import accounts as acct
+from . import expenses, partners, reports
+from .chart import KIND_BY_XERO_TYPE, TAX_EXEMPT, TAX_RATES, XERO_BANK_TYPE
+from .ledger import require_approver
+
+ACCOUNT_TYPES = tuple(KIND_BY_XERO_TYPE)
+
+
+@dataclass(frozen=True)
+class AccountInput:
+    """What the Add account and Add bank account forms send. Bank accounts may leave the code empty, as in Xero."""
+
+    name: str
+    xero_type: str
+    code: str | None = None
+    description: str = ""
+    tax_rate: str = TAX_EXEMPT
+    bank_account_number: str = ""
+
+
+def posting_rule_accounts() -> frozenset[str]:
+    """Codes (or names, for uncoded bank accounts) that the posting rules book to automatically."""
+    return frozenset(
+        {
+            acct.BUSINESS_BANK,
+            acct.PAYPAL,
+            acct.VENMO,
+            acct.CASH_ON_HAND,
+            acct.CARD_INVENTORY,
+            acct.DUE_TO_MEMBER,
+            acct.SALES_TAX,
+            acct.SALE_OF_GOODS,
+            acct.EBAY_SHIPPING_INCOME,
+            acct.OTHER_REVENUES,
+            acct.COST_OF_GOODS_SOLD,
+            acct.SHIPPING_AND_POSTAGE,
+            acct.MERCHANT_FEES,
+            acct.EBAY_FEES,
+            acct.EBAY_HOLDS,
+            acct.WHATNOT_HOLDS,
+            acct.SWEAT_EQUITY,
+            acct.EQUIPMENT_AND_TOOLS,
+            acct.VEHICLE_EXPENSE,
+            acct.SALES_TAX_PAID,
+            acct.INTEREST_INCOME,
+            acct.CHARITABLE_CONTRIBUTIONS,
+            acct.PAYPAL_FEES,
+            acct.CLEARING,
+            reports.RETAINED_EARNINGS,
+            *acct.CAPITAL_ACCOUNT_BY_PARTNER.values(),
+            *acct.DRAWS_ACCOUNT_BY_PARTNER.values(),
+            *expenses.ACCOUNT_BY_CATEGORY.values(),
+            *expenses.ACCOUNT_BY_OTHER_INCOME.values(),
+            *partners.DEBIT_ACCOUNT_BY_CONTRIBUTION.values(),
+        }
+    )
+
+
+def is_used_by_posting_rules(account: Account) -> bool:
+    return (account.code or account.name) in posting_rule_accounts()
+
+
+def ytd_by_account(session: Session, today: date) -> dict[int, int]:
+    """Booked amount per account from January 1 to today, positive in the account's normal direction.
+
+    Income, liability and equity accounts count credits as positive; the rest count debits, as Xero's YTD does.
+    """
+    kind_by_id = {account_id: kind for account_id, kind in session.execute(select(Account.id, Account.kind))}
+    net = reports.net_by_account(session, date(today.year, 1, 1), today)
+    return {
+        account_id: -amount if kind_by_id[account_id] in reports.CREDIT_NATURE_KINDS else amount
+        for account_id, amount in net.items()
+    }
+
+
+def ordered_accounts(session: Session) -> list[Account]:
+    """Every account, bank accounts (no code) first, then by code, as Xero lists them."""
+    return list(session.scalars(select(Account).order_by(Account.code.is_(None).desc(), Account.code, Account.name)))
+
+
+def accounts_with_activity(session: Session) -> set[int]:
+    """Ids of accounts that any journal line, bank statement line or bank rule points to."""
+    used: set[int] = set()
+    for model in (JournalLine, FeedLine, MatchRule):
+        used.update(session.scalars(select(model.account_id).distinct()))
+    return used
+
+
+def create_account(session: Session, user: User, data: AccountInput) -> Account:
+    require_approver(user, "change the chart of accounts")
+    data = _cleaned(data)
+    _check_input(session, data, existing=None)
+    account = Account(
+        code=data.code,
+        name=data.name,
+        kind=KIND_BY_XERO_TYPE[data.xero_type],
+        xero_type=data.xero_type,
+        description=data.description,
+        tax_rate=data.tax_rate,
+        bank_account_number=data.bank_account_number,
+        active=True,
+    )
+    session.add(account)
+    session.flush()
+    audit.log(session, user, "account.create", "account", account.id, account_label(account))
+    return account
+
+
+def update_account(session: Session, user: User, account_id: int, data: AccountInput) -> Account:
+    require_approver(user, "change the chart of accounts")
+    account = _load(session, account_id)
+    data = _cleaned(data)
+    _check_input(session, data, existing=account)
+    if is_used_by_posting_rules(account) and (data.code, data.name) != (account.code, account.name):
+        raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
+    new_kind = KIND_BY_XERO_TYPE[data.xero_type]
+    if new_kind != account.kind and account.id in accounts_with_activity(session):
+        raise BookkeepingError(
+            f"{account_label(account)} has entries, so it can't move from {account.kind.value} to {new_kind.value}."
+        )
+    account.code = data.code
+    account.name = data.name
+    account.kind = new_kind
+    account.xero_type = data.xero_type
+    account.description = data.description
+    account.tax_rate = data.tax_rate
+    account.bank_account_number = data.bank_account_number
+    session.flush()
+    audit.log(session, user, "account.update", "account", account.id, account_label(account))
+    return account
+
+
+def archive_accounts(session: Session, user: User, account_ids: list[int]) -> list[Account]:
+    """Archived accounts stay in old entries and reports but take no new entries (ledger refuses them)."""
+    require_approver(user, "archive accounts")
+    chosen = _load_many(session, account_ids)
+    _refuse_posting_rule_accounts(chosen, "archived")
+    for account in chosen:
+        account.active = False
+        audit.log(session, user, "account.archive", "account", account.id, account_label(account))
+    session.flush()
+    return chosen
+
+
+def restore_accounts(session: Session, user: User, account_ids: list[int]) -> list[Account]:
+    require_approver(user, "restore accounts")
+    chosen = _load_many(session, account_ids)
+    for account in chosen:
+        account.active = True
+        audit.log(session, user, "account.restore", "account", account.id, account_label(account))
+    session.flush()
+    return chosen
+
+
+def delete_accounts(session: Session, user: User, account_ids: list[int]) -> int:
+    """Delete accounts nothing points to. All or nothing: one refusal keeps every account."""
+    require_approver(user, "delete accounts")
+    chosen = _load_many(session, account_ids)
+    _refuse_posting_rule_accounts(chosen, "deleted")
+    in_use = accounts_with_activity(session)
+    blocked = [account_label(account) for account in chosen if account.id in in_use]
+    if blocked:
+        raise BookkeepingError(
+            f"These have entries, statement lines or bank rules; archive them instead: {', '.join(blocked)}."
+        )
+    for account in chosen:
+        audit.log(session, user, "account.delete", "account", account.id, account_label(account))
+        session.delete(account)
+    session.flush()
+    return len(chosen)
+
+
+def set_tax_rate(session: Session, user: User, account_ids: list[int], tax_rate: str) -> list[Account]:
+    require_approver(user, "change tax rates")
+    _check_tax_rate(tax_rate)
+    chosen = _load_many(session, account_ids)
+    for account in chosen:
+        account.tax_rate = tax_rate
+        audit.log(session, user, "account.tax_rate", "account", account.id, f"{account_label(account)}: {tax_rate}")
+    session.flush()
+    return chosen
+
+
+def _cleaned(data: AccountInput) -> AccountInput:
+    return AccountInput(
+        name=data.name.strip(),
+        xero_type=data.xero_type.strip(),
+        code=(data.code or "").strip() or None,
+        description=data.description.strip(),
+        tax_rate=data.tax_rate.strip() or TAX_EXEMPT,
+        bank_account_number=data.bank_account_number.strip(),
+    )
+
+
+def _check_input(session: Session, data: AccountInput, existing: Account | None) -> None:
+    if not data.name:
+        raise BookkeepingError("Give the account a name.")
+    if data.xero_type not in KIND_BY_XERO_TYPE:
+        raise BookkeepingError(f"Unknown account type '{data.xero_type}'.")
+    if data.code is None and data.xero_type != XERO_BANK_TYPE:
+        raise BookkeepingError("Give the account a code. Only bank accounts can go without one.")
+    _check_tax_rate(data.tax_rate)
+    others = select(func.count()).select_from(Account)
+    if existing is not None:
+        others = others.where(Account.id != existing.id)
+    if session.scalar(others.where(func.lower(Account.name) == data.name.lower())):
+        raise BookkeepingError(f"There is already an account named '{data.name}'.")
+    if data.code is not None and session.scalar(others.where(Account.code == data.code)):
+        raise BookkeepingError(f"Code {data.code} is already used by another account.")
+
+
+def _check_tax_rate(tax_rate: str) -> None:
+    if tax_rate not in TAX_RATES:
+        raise BookkeepingError(f"Unknown tax rate '{tax_rate}'. Pick one of: {', '.join(TAX_RATES)}.")
+
+
+def _refuse_posting_rule_accounts(chosen: list[Account], what: str) -> None:
+    protected = [account_label(account) for account in chosen if is_used_by_posting_rules(account)]
+    if protected:
+        raise BookkeepingError(f"The posting rules use these, so they can't be {what}: {', '.join(protected)}.")
+
+
+def _load(session: Session, account_id: int) -> Account:
+    account = session.get(Account, account_id)
+    if account is None:
+        raise NotFound(f"Account {account_id} does not exist.")
+    return account
+
+
+def _load_many(session: Session, account_ids: list[int]) -> list[Account]:
+    if not account_ids:
+        raise BookkeepingError("Tick at least one account.")
+    return [_load(session, account_id) for account_id in dict.fromkeys(account_ids)]
+
+
+def account_label(account: Account) -> str:
+    """ "1290 Card Inventory", or just the name for a bank account without a code."""
+    return f"{account.code} {account.name}" if account.code else account.name
