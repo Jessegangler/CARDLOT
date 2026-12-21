@@ -27,6 +27,7 @@ import { operationsMethods } from "../features/operations/viewModel.js";
 import { saboMethods } from "../features/sabo/viewModel.js";
 import { calendarMethods } from "../features/calendar/viewModel.js";
 import { notificationsMethods } from "../features/notifications/viewModel.js";
+import { displayName, restoreSession, signIn, signOut } from "./session";
 
 /**
  * The app's state and behaviour, ported from the mockup's single component.
@@ -49,6 +50,32 @@ export class AppLogic {
       ...performanceInitialState(this),
       ...homeInitialState(this),
     };
+    this.resumeSession();
+  }
+
+  /** A token from earlier in this tab signs the user straight back in. */
+  async resumeSession() {
+    const user = await restoreSession();
+    if (user) this.setState({ screen: "home", me: displayName(user), role: user.role });
+  }
+
+  async signIn() {
+    const s = this.state;
+    if (s.loginBusy) return;
+    this.setState({ loginBusy: true, loginError: "" });
+    try {
+      const user = await signIn(s.loginName || "", s.loginPassword || "");
+      this.setState({ screen: "home", menu: false, me: displayName(user), role: user.role, loginPassword: "" });
+    } catch (error) {
+      this.setState({ loginError: error instanceof Error ? error.message : "Sign-in failed." });
+    } finally {
+      this.setState({ loginBusy: false });
+    }
+  }
+
+  async signOut() {
+    await signOut();
+    this.setState({ screen: "login", menu: false, me: "", role: "", loginPassword: "" });
   }
 
   /** Merge a partial state, like React's class setState. */
@@ -133,7 +160,7 @@ export class AppLogic {
     return {
       nav,
       me: s.me,
-      meInitial: s.me[0],
+      meInitial: s.me ? s.me[0] : "",
       toast: s.toast,
       isLogin: s.screen === "login",
       showChrome: s.screen !== "login",
@@ -175,16 +202,21 @@ export class AppLogic {
             (on ? "0 0 0 3px rgba(215,38,61,.18)" : "none"),
         };
       }),
-      goLogin: set({ screen: "login" }),
+      goLogin: () => this.signOut(),
       isOther: !!others[s.screen],
       otherTitle: o[0],
       otherText: o[1],
-      goHome: () => {
-        const n = (s.loginName || "").trim().toLowerCase(),
-          who = { jesse: "Jesse", lucas: "Lucas", jaren: "Jaren" }[n];
-        this.setState(Object.assign({ screen: "home", menu: false }, s.screen === "login" && who ? { me: who } : {}));
-      },
+      goHome: set({ screen: "home", menu: false }),
       setLoginName: (e) => this.setState({ loginName: e.target.value }),
+      setLoginPassword: (e) => this.setState({ loginPassword: e.target.value }),
+      submitSignIn: (e) => {
+        e.preventDefault();
+        this.signIn();
+      },
+      loginName: s.loginName,
+      loginPassword: s.loginPassword,
+      loginError: s.loginError,
+      loginBusy: s.loginBusy,
     };
   }
 }

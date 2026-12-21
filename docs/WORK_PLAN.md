@@ -43,7 +43,13 @@ nightly problems job, Xero history and opening-balance import (B10 D), and the W
 
 A starting list. **Lucas, add, reorder or change anything here**; it is your section.
 
-1. **Bookkeeping, wired to the real API.** Convert `features/bookkeeping/viewModel.js` to TypeScript, add one API
+**Files Jesse's Claude now owns (Jesse's call, 2026-12-21):** so Jesse can do all his bookkeeping in the app now,
+Jesse's Claude wires sign-in and the bookkeeping screens to the API. Lucas's Claude, please stay out of these until
+that is done: `frontend/src/app/session.ts`, `frontend/src/app/LoginView.tsx`, the sign-in and sign-out handlers in
+`frontend/src/app/appLogic.js`, and everything under `frontend/src/features/bookkeeping/`. Items 1 and 9 below move
+to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
+
+1. **Bookkeeping, wired to the real API (Jesse's Claude).** Convert `features/bookkeeping/viewModel.js` to TypeScript, add one API
    client module for the feature, and switch each screen from mock data to the endpoints in section 3 as they land:
    dashboard, payout review, reconcile, chart of accounts, month end, reports. Add loading, empty and error states.
 2. **Entry screens the flowchart needs that the mockup lacks or only sketches:** New Purchase (single and bulk lot,
@@ -62,8 +68,8 @@ A starting list. **Lucas, add, reorder or change anything here**; it is your sec
    decide which metrics to track, then build the screen around that list so the backend knows exactly what
    `GET /api/performance/...` must return.
 8. **Mileage** (B6 B) in Operations: trips, saved routes, monthly totals per partner.
-9. **Login and roles:** sign-in, and hide Approve, Post, Reverse and Lock from anyone who is not Jesse (the server
-   still enforces it).
+9. **Login and roles (Jesse's Claude):** sign-in is wired to `/api/auth`. Still to do: hide Approve, Post, Reverse
+   and Lock from anyone who is not the approver (the server still enforces it).
 10. **Everything else in the app:** calendar, notifications and history, Sabo, operations documents, and making
     every screen work on a phone.
 

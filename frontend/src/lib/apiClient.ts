@@ -5,8 +5,7 @@
  * Errors come back from the server as `{"detail": "<plain-English reason>"}` and are thrown as `ApiError`, so a
  * screen can show the reason as it is.
  *
- * The token is held here until the sign-in screen is wired to /api/auth/sign-in (work plan item 9).
- * Until then there is no token and the server answers "Please sign in.".
+ * The sign-in screen stores the token here (src/app/session.ts); it lasts for the browser tab.
  */
 
 const TOKEN_STORAGE_KEY = "cardlot_auth_token";
