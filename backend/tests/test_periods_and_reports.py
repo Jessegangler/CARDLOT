@@ -167,6 +167,7 @@ def test_case_8_year_end_split(session, approver):
 
 def test_year_end_package_holds_every_report_and_the_years_uploads(session, approver, tmp_path):
     sell_a_card(session, approver)
+    sell_a_card(session, approver, day=date(2027, 1, 5))  # in stock on Dec 31
     purchases.record_purchase(
         session,
         approver,
@@ -181,8 +182,14 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     uploads.mkdir()
     (uploads / "20261215-120000-TEST-bank.csv").write_text("synthetic")
     (uploads / "20251215-120000-TEST-old.csv").write_text("last year")
+    january_upload = "20270105-090000-TEST-december-statement.csv"
+    (uploads / january_upload).write_text("synthetic")
+    december_line = (
+        '"Date","Description","Comments","Check Number","Amount","Balance"\n"12/30/2026","TEST","","","-$1.00",""'
+    )
+    feeds.import_bank_file(session, approver, december_line, january_upload)
 
-    data = year_end.year_end_package(session, 2026, tmp_path, date(2026, 12, 31))
+    data = year_end.year_end_package(session, 2026, tmp_path)
 
     package = zipfile.ZipFile(io.BytesIO(data))
     assert set(package.namelist()) == {
@@ -194,11 +201,12 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
         "unsold-inventory.csv",
         "sales-tax-by-quarter.csv",
         "uploads/20261215-120000-TEST-bank.csv",
+        f"uploads/{january_upload}",
     }
     sold = list(csv.reader(io.StringIO(package.read("cost-of-goods-by-card.csv").decode())))
     assert sold[1][4:] == ["TEST card", "sold", "40.00", "", "15.00", ""]
     unsold = list(csv.reader(io.StringIO(package.read("unsold-inventory.csv").decode())))
-    assert unsold[-1] == ["", "Total", "", "", "7.00"]
+    assert unsold[0] == ["Unsold inventory on 2026-12-31"] and unsold[-1] == ["", "Total", "", "", "22.00"]
     ledger = list(csv.reader(io.StringIO(package.read("general-ledger.csv").decode())))
     assert sum(1 for row in ledger[1:] if row[2] == "TEST sale") >= 2
     quarters = list(csv.reader(io.StringIO(package.read("sales-tax-by-quarter.csv").decode())))

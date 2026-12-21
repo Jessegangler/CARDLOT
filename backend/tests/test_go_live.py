@@ -172,7 +172,10 @@ def test_backup_copies_the_database(tmp_path):
 
     db_path = tmp_path / "cardlot.db"
     init_db(make_engine(f"sqlite:///{db_path}"))
-    settings = Settings(data_dir=tmp_path, db_url=f"sqlite:///{db_path}", secret_key="TEST", company_name="TEST")
+    settings = Settings(
+        data_dir=tmp_path,
+        db_url=f"sqlite:///{db_path}",
+    )
     copy = backup_database(settings)
     assert copy.exists() and copy.parent == tmp_path / "backups"
 

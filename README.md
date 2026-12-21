@@ -72,8 +72,9 @@ pytest
 ruff check . && ruff format .
 ```
 
-Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database and uploads, default `./data`),
-`CARDLOT_DB_URL`, `CARDLOT_SECRET_KEY` (must be set in production) and `CARDLOT_COMPANY`.
+Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database, uploads and backups, default
+`./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder). Sign-in sessions are random tokens stored
+hashed, so there is no secret key to set.
 
 ## Rules for this repo
 
