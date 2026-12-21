@@ -1,0 +1,181 @@
+"""Upload and payout endpoints: /api/bookkeeping/uploads and /api/bookkeeping/payouts (flowchart B2, B11 A)."""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, Request, UploadFile
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from ..deps import CurrentUser, DbSession
+from ..errors import NotFound
+from ..models import Payout, PayoutLine, PayoutStatus, SaleItem
+from ..services import ebay_payouts, uploads
+from .events import CardOut
+
+router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping payouts"])
+
+
+class PayoutLineOut(BaseModel):
+    id: int
+    row_number: int
+    kind: str
+    raw_type: str
+    order_number: str
+    item_id: str
+    title: str
+    custom_label: str
+    description: str
+    item_cents: int
+    shipping_cents: int
+    fees_cents: dict[str, int]
+    net_cents: int
+    ebay_tax_cents: int
+    card: CardOut | None
+    match_method: str | None
+    net_after_fees_cents: int | None
+    profit_cents: int | None
+    review_reason: str
+
+
+class PayoutSummaryOut(BaseModel):
+    id: int
+    channel: str
+    payout_ref: str
+    payout_date: str | None
+    deposit_date: str
+    net_cents: int
+    status: str
+    needs_review: bool
+
+
+class PayoutOut(PayoutSummaryOut):
+    file_name: str
+    file_amount_cents: int | None
+    entry_id: int | None
+    cogs_entry_id: int | None
+    failed_checks: list[str]
+    lines: list[PayoutLineOut]
+
+
+class UploadOut(BaseModel):
+    file_name: str
+    kind: str
+    payouts: list[PayoutSummaryOut]
+
+
+class MatchIn(BaseModel):
+    card_id: int
+
+
+@router.post("/uploads")
+async def upload_files(
+    files: list[UploadFile], request: Request, session: DbSession, user: CurrentUser
+) -> list[UploadOut]:
+    """Drop one or many files. Every file must import cleanly or nothing from this upload is saved."""
+    results = []
+    for upload in files:
+        data = await upload.read()
+        result = uploads.import_upload(session, user, data, upload.filename or "", request.app.state.files_dir)
+        results.append(
+            UploadOut(file_name=upload.filename or "", kind=result.kind, payouts=[_summary(p) for p in result.payouts])
+        )
+    session.commit()
+    return results
+
+
+@router.get("/payouts")
+def list_payouts(session: DbSession, _user: CurrentUser, status: PayoutStatus | None = None) -> list[PayoutSummaryOut]:
+    query = select(Payout).order_by(Payout.deposit_date.desc(), Payout.id.desc())
+    if status is not None:
+        query = query.where(Payout.status == status)
+    return [_summary(payout) for payout in session.scalars(query)]
+
+
+@router.get("/payouts/{payout_id}")
+def get_payout(payout_id: int, session: DbSession, _user: CurrentUser) -> PayoutOut:
+    return _detail(session, _load(session, payout_id))
+
+
+@router.get("/payouts/{payout_id}/lines/{line_id}/suggestions")
+def line_suggestions(payout_id: int, line_id: int, session: DbSession, _user: CurrentUser) -> list[CardOut]:
+    """Title suggestions for an unmatched order line. Jesse confirms; the app never guesses."""
+    line = session.get(PayoutLine, line_id)
+    if line is None or line.payout_id != payout_id:
+        raise NotFound(f"Line {line_id} is not on payout {payout_id}.")
+    return [CardOut.of(card) for card in ebay_payouts.title_suggestions(session, line)]
+
+
+@router.post("/payouts/{payout_id}/lines/{line_id}/match")
+def match_line(payout_id: int, line_id: int, body: MatchIn, session: DbSession, user: CurrentUser) -> PayoutOut:
+    payout = ebay_payouts.match_line(session, user, _load(session, payout_id), line_id, body.card_id)
+    session.commit()
+    return _detail(session, payout)
+
+
+@router.post("/payouts/{payout_id}/approve")
+def approve(payout_id: int, session: DbSession, user: CurrentUser) -> PayoutOut:
+    """Posts the payout entry and the COGS entry together. Jesse only."""
+    payout = ebay_payouts.approve_payout(session, user, _load(session, payout_id))
+    session.commit()
+    return _detail(session, payout)
+
+
+def _load(session: DbSession, payout_id: int) -> Payout:
+    payout = session.get(Payout, payout_id)
+    if payout is None:
+        raise NotFound(f"Payout {payout_id} does not exist.")
+    return payout
+
+
+def _summary(payout: Payout) -> PayoutSummaryOut:
+    return PayoutSummaryOut(
+        id=payout.id,
+        channel=payout.channel.value,
+        payout_ref=payout.payout_ref,
+        payout_date=payout.payout_date.isoformat() if payout.payout_date else None,
+        deposit_date=payout.deposit_date.isoformat(),
+        net_cents=payout.net_cents,
+        status=payout.status.value,
+        needs_review=bool(payout.failed_checks) or any(line.review_reason for line in payout.lines),
+    )
+
+
+def _detail(session: DbSession, payout: Payout) -> PayoutOut:
+    lines = []
+    for line in payout.lines:
+        item = session.get(SaleItem, line.sale_item_id) if line.sale_item_id else None
+        net_after_fees = item.net_after_fees_cents if item else None
+        lines.append(
+            PayoutLineOut(
+                id=line.id,
+                row_number=line.row_number,
+                kind=line.kind,
+                raw_type=line.raw_type,
+                order_number=line.order_number,
+                item_id=line.item_id,
+                title=line.title,
+                custom_label=line.custom_label,
+                description=line.description,
+                item_cents=line.item_cents,
+                shipping_cents=line.shipping_cents,
+                fees_cents=json.loads(line.fees_json),
+                net_cents=line.net_cents,
+                ebay_tax_cents=line.ebay_tax_cents,
+                card=CardOut.of(line.card) if line.card else None,
+                match_method=line.match_method.value if line.match_method else None,
+                net_after_fees_cents=net_after_fees,
+                profit_cents=net_after_fees - item.cost_cents if item and net_after_fees is not None else None,
+                review_reason=line.review_reason,
+            )
+        )
+    return PayoutOut(
+        **_summary(payout).model_dump(),
+        file_name=payout.file_name,
+        file_amount_cents=payout.file_amount_cents,
+        entry_id=payout.entry_id,
+        cogs_entry_id=payout.cogs_entry_id,
+        failed_checks=[check for check in payout.failed_checks.split("\n") if check],
+        lines=lines,
+    )
