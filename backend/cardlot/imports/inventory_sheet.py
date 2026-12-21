@@ -32,9 +32,13 @@ class SheetCard:
     lot: str
     purchase_date: date | None
     cost_cents: int
-    listed: bool
+    listed_date: date | None
     sold: bool
     sold_price_cents: int
+
+    @property
+    def listed(self) -> bool:
+        return self.listed_date is not None
 
 
 def looks_like(rows: list[list[object]]) -> bool:
@@ -66,7 +70,7 @@ def parse(rows: list[list[object]]) -> list[SheetCard]:
                 lot=_text(row, index["lot"]),
                 purchase_date=_date(row[index["purchase_date"]]),
                 cost_cents=cost,
-                listed=_date(row[index["listed_date"]]) is not None,
+                listed_date=_date(row[index["listed_date"]]),
                 sold=_date(row[index["sold_date"]]) is not None,
                 sold_price_cents=sold_price,
             )

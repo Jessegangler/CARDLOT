@@ -46,6 +46,14 @@ class CardOut(BaseModel):
     status: str
     cost_cents: int
     group_count: int
+    lot: str
+    purchase_date: date | None
+    listed_price_cents: int | None
+    listed_date: date | None
+    sport: str
+    assigned_to: str
+    location: str
+    times_shown: int
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -56,6 +64,14 @@ class CardOut(BaseModel):
             status=card.status.value,
             cost_cents=card.cost_cents,
             group_count=card.group_count,
+            lot=card.lot,
+            purchase_date=card.purchase_date,
+            listed_price_cents=card.listed_price_cents,
+            listed_date=card.listed_date,
+            sport=card.sport,
+            assigned_to=card.assigned_to,
+            location=card.location,
+            times_shown=card.times_shown,
         )
 
 

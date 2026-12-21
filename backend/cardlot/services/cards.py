@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -20,7 +22,10 @@ def next_serial(session: Session) -> str:
     return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
 
 
-def create_card(session: Session, description: str, cost_cents: int, group_count: int = 1) -> Card:
+def create_card(
+    session: Session, description: str, cost_cents: int, group_count: int = 1, purchase_date: date | None = None
+) -> Card:
+    """A new card on Hold with the next serial. ``purchase_date`` is the day it came into stock."""
     if group_count < 1:
         raise BookkeepingError(f"{description}: a group needs at least one card.")
     card = Card(
@@ -28,6 +33,7 @@ def create_card(session: Session, description: str, cost_cents: int, group_count
         description=description,
         cost_cents=cost_cents,
         group_count=group_count,
+        purchase_date=purchase_date,
         status=CardStatus.HOLD,
     )
     session.add(card)

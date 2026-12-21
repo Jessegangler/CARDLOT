@@ -74,7 +74,7 @@ def contribute_cards(
     total = sum(card.price_cents for card in cards)
     _check_value_and_reason(total, how_valued)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
-    created = [create_card(session, card.description, card.price_cents, card.group_count) for card in cards]
+    created = [create_card(session, card.description, card.price_cents, card.group_count, entry_date) for card in cards]
     lines = [
         LineInput(inventory_id, debit_cents=c.cost_cents, description=c.description, card_id=c.id) for c in created
     ]

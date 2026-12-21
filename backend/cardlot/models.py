@@ -143,6 +143,14 @@ class Card(Base):
     lot: Mapped[str] = mapped_column(String(120), default="")
     # B2 A: saved when the card is listed; the main way to match listings made before serial numbers.
     ebay_item_id: Mapped[str] = mapped_column(String(30), default="", index=True)
+    listed_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    listed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sport: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Who is working the card (listing, shipping): a partner's name, or empty.
+    assigned_to: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Where the card physically is, e.g. 'Bundle box' after its third Whatnot showing with no bids (B3 A).
+    location: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    times_shown: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class ContactKind(enum.StrEnum):

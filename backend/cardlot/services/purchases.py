@@ -65,7 +65,7 @@ def record_purchase(
         raise BookkeepingError(
             f"Card prices add up to {entered_total} cents but the receipt says {cards_total_cents}. Fix before saving."
         )
-    created = [create_card(session, card.description, card.price_cents, card.group_count) for card in cards]
+    created = [create_card(session, card.description, card.price_cents, card.group_count, entry_date) for card in cards]
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = [
         LineInput(inventory_id, debit_cents=card.cost_cents, description=card.description, card_id=card.id)
@@ -144,7 +144,9 @@ def record_trade(
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
         ]
         card.status, card.sold_channel = CardStatus.SOLD, Channel.TRADE
-    created = [create_card(session, card.description, card.price_cents, card.group_count) for card in cards_in]
+    created = [
+        create_card(session, card.description, card.price_cents, card.group_count, entry_date) for card in cards_in
+    ]
     lines += [
         LineInput(inventory_id, debit_cents=c.cost_cents, description=c.description, card_id=c.id) for c in created
     ]
