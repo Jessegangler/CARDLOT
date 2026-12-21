@@ -117,6 +117,7 @@ export const homeMethods = {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     return {
+      goInventory: () => this.setState({ screen: "inventory", tab: "db" }),
       // BACKEND (Recent sales): GET /api/sales/recent?limit=6 replaces s.recentSales (see RecentSales.tsx).
       recentSales: (s.recentSales ?? []).map((sale) => {
         const profit = sale.net - sale.cost;
