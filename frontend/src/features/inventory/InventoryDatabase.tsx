@@ -54,6 +54,9 @@ export function InventoryDatabase({ v }: ViewProps) {
           <button className="btn2" onClick={v.openPurchase}>
             + New purchase
           </button>
+          <button className="btn2" onClick={v.openTrade}>
+            Trade
+          </button>
           <button className="btn2" onClick={v.openShowCash}>
             Show cash
           </button>

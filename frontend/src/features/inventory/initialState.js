@@ -17,6 +17,7 @@ export function inventoryInitialState(_logic) {
     listedOv: {},
     bulkOpen: false,
     purchaseOpen: false,
+    tradeOpen: false,
     showCashOpen: false,
     added: [],
     bulk: {

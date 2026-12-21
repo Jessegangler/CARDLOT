@@ -88,6 +88,9 @@
 .purchase-hint {
   text-align: right;
 }
+.trade-section {
+  margin-top: 18px;
+}
 .show-cash-steps {
   display: flex;
   gap: 8px;
