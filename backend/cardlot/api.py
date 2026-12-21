@@ -7,6 +7,8 @@ Errors come back as {"detail": "<plain-English reason>"} with a 4xx status (docs
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -14,7 +16,7 @@ from . import __version__
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
-from .routes import auth, bookkeeping, events
+from .routes import auth, bookkeeping, events, payouts
 from .services.chart import seed_chart_of_accounts
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
@@ -25,8 +27,10 @@ HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
 ]
 
 
-def create_app(db_url: str) -> FastAPI:
-    """Build the app on a database, creating tables and the chart of accounts if they are missing."""
+def create_app(db_url: str, files_dir: Path | None = None) -> FastAPI:
+    """Build the app on a database, creating tables and the chart of accounts if they are missing.
+
+    Uploaded files are kept under ``files_dir`` (not kept when it is None, as in some tests)."""
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -35,9 +39,11 @@ def create_app(db_url: str) -> FastAPI:
 
     app = FastAPI(title="CARDLOT", version=__version__)
     app.state.session_factory = session_factory
+    app.state.files_dir = files_dir
     app.include_router(auth.router)
     app.include_router(bookkeeping.router)
     app.include_router(events.router)
+    app.include_router(payouts.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")
@@ -54,4 +60,4 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 
 settings = load_settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
-app = create_app(settings.db_url)
+app = create_app(settings.db_url, settings.files_dir)

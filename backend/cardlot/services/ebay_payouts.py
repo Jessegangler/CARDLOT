@@ -1,0 +1,379 @@
+"""eBay payouts, from the dropped CSV to posted sales, fees, labels and cost of goods (flowchart B2).
+
+Steps: parse the file -> refuse duplicates -> store every row as a payout line -> match order lines to cards
+(Custom Label = serial, then eBay Item ID) -> build the payout entry and the COGS entry as Drafts -> run the
+checks -> post both on their own when everything passes and the importer is the approver. Anything else waits
+on Jesse's review list. Never guessed: a line the app cannot place goes to 9000 Clearing, flagged.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import defaultdict
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..errors import BookkeepingError, ImportRefused
+from ..imports import ebay_payout
+from ..models import (
+    Card,
+    Channel,
+    EntrySource,
+    EntryStatus,
+    JournalEntry,
+    MatchMethod,
+    Payout,
+    PayoutLine,
+    PayoutStatus,
+    Role,
+    Sale,
+    SaleItem,
+    User,
+)
+from ..money import split_proportional
+from . import accounts as acct
+from . import ledger
+from .cards import SELLABLE_STATUSES, take_one_sold
+from .ledger import LineInput
+
+# B7 D: the deposit lands one day after eBay's payout date; entries are dated then (B10 A, cash basis).
+DEPOSIT_LAG = timedelta(days=1)
+PAYOUT_REFERENCE = "eBay Payout {ref}"
+COGS_REFERENCE = "COGS - eBay payout {ref}"
+MAX_TITLE_SUGGESTIONS = 5
+
+ORDER, LABEL, REFUND, HOLD, FEE, PURCHASE, TRANSFER = "order", "label", "refund", "hold", "fee", "purchase", "transfer"
+
+# B2 D: where each money part of a line goes. Positive money in is a credit, money out a debit.
+ACCOUNT_BY_KIND = {LABEL: acct.SHIPPING_AND_POSTAGE, HOLD: acct.EBAY_HOLDS, FEE: acct.EBAY_FEES}
+
+CHECK_FILE_TOTAL = "Lines do not add up to the file's payout amount ({lines} vs {file} cents)."
+CHECK_UNMATCHED = "{count} order line(s) have no card yet."
+REVIEW_NO_CARD = "No card with this Custom Label or Item ID: pick the card."
+REVIEW_PURCHASE = "eBay purchase paid from eBay funds: record it as a purchase (B1). Held in 9000."
+REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for Jesse."
+REVIEW_RESIDUAL = "Line parts do not add up to its net amount: {cents} cents held in 9000."
+
+
+def import_ebay_file(session: Session, user: User | None, data: bytes | str, file_name: str = "") -> list[Payout]:
+    """Import every payout in the file, all or nothing. Raises ImportRefused with the reason."""
+    ledger.require_writer(user, "import payouts")
+    parsed = ebay_payout.parse(data)
+    rows_by_payout = _group_rows_by_payout(parsed)
+    already = session.scalars(
+        select(Payout.payout_ref).where(Payout.channel == Channel.EBAY, Payout.payout_ref.in_(rows_by_payout))
+    ).all()
+    if already:
+        raise ImportRefused(f"Payout {', '.join(already)} is already booked. Nothing was imported.")
+    single_payout = len(rows_by_payout) == 1
+    payouts = []
+    for ref, rows in rows_by_payout.items():
+        payout = _create_payout(session, ref, rows, parsed.file_amount if single_payout else None, file_name)
+        for line in payout.lines:
+            _auto_match(session, payout, line)
+        rebuild_entries(session, user, payout)
+        payouts.append(payout)
+    return payouts
+
+
+def match_line(session: Session, user: User | None, payout: Payout, line_id: int, card_id: int) -> Payout:
+    """Jesse picks the card for an unmatched order line (review list), then the entries are rebuilt."""
+    ledger.require_writer(user, "match payout lines")
+    _require_draft(payout)
+    line = next((line for line in payout.lines if line.id == line_id), None)
+    if line is None or line.kind != ORDER or line.card_id is not None:
+        raise BookkeepingError(f"Line {line_id} is not an unmatched order line of this payout.")
+    card = session.get(Card, card_id)
+    if card is None:
+        raise BookkeepingError(f"Card {card_id} does not exist.")
+    _attach_card(session, payout, line, card, MatchMethod.MANUAL)
+    if line.card_id is None:
+        raise BookkeepingError(line.review_reason)
+    return rebuild_entries(session, user, payout)
+
+
+def approve_payout(session: Session, user: User | None, payout: Payout) -> Payout:
+    """Jesse posts both entries together (never apart, B11 A). Lines held in 9000 stay flagged for month end."""
+    ledger.require_approver(user, "approve payouts")
+    _require_draft(payout)
+    if payout.failed_checks:
+        raise BookkeepingError(f"Fix the failed checks first: {payout.failed_checks}")
+    _post_both(session, user, payout)
+    return payout
+
+
+def title_suggestions(session: Session, line: PayoutLine) -> list[Card]:
+    """B2 A, third way: cards for sale whose description shares the most words with the eBay title."""
+    title_words = _words(line.title)
+    if not title_words:
+        return []
+    candidates = session.scalars(select(Card).where(Card.status.in_(SELLABLE_STATUSES))).all()
+    scored = [(len(title_words & _words(card.description)), card) for card in candidates]
+    scored = [(score, card) for score, card in scored if score > 0]
+    scored.sort(key=lambda pair: (-pair[0], pair[1].serial))
+    return [card for _score, card in scored[:MAX_TITLE_SUGGESTIONS]]
+
+
+def rebuild_entries(session: Session, user: User | None, payout: Payout) -> Payout:
+    """(Re)build the two Draft entries from the stored lines, run the checks, and post when all is clean."""
+    _require_draft(payout)
+    _delete_draft_entries(session, user, payout)
+    entry_lines: list[LineInput] = []
+    for line in payout.lines:
+        line_inputs, residual = _money_lines(session, line)
+        entry_lines += line_inputs
+        if residual:
+            entry_lines.append(
+                _signed(acct.account_id(session, acct.CLEARING), residual, line.description or line.raw_type)
+            )
+            line.review_reason = line.review_reason or REVIEW_RESIDUAL.format(cents=residual)
+    entry_lines.append(
+        _signed(acct.account_id(session, acct.BUSINESS_BANK), -payout.net_cents, f"Deposit {payout.payout_ref}")
+    )
+    payout.entry_id = _draft(session, user, payout, PAYOUT_REFERENCE, EntrySource.PAYOUT, entry_lines).id
+    cogs_lines = _cogs_lines(session, payout)
+    payout.cogs_entry_id = (
+        _draft(session, user, payout, COGS_REFERENCE, EntrySource.COGS, cogs_lines).id if cogs_lines else None
+    )
+    _store_net_after_fees(session, payout)
+    payout.failed_checks = "\n".join(_failed_checks(payout))
+    needs_review = any(line.review_reason for line in payout.lines)
+    if not payout.failed_checks and not needs_review and user is not None and user.role == Role.APPROVER:
+        _post_both(session, user, payout)
+    return payout
+
+
+def _group_rows_by_payout(parsed: ebay_payout.EbayFile) -> dict[str, list[ebay_payout.EbayRow]]:
+    refs = parsed.payout_ids
+    if not refs:
+        raise ImportRefused("The file has no Payout ID. Nothing was imported.")
+    grouped: dict[str, list[ebay_payout.EbayRow]] = defaultdict(list)
+    for row in parsed.rows:
+        if row.payout_id:
+            grouped[row.payout_id].append(row)
+        elif len(refs) == 1:
+            grouped[refs[0]].append(row)
+        else:
+            raise ImportRefused(
+                f"Row {row.row_number} has no Payout ID in a file with several payouts. "
+                "Charges outside a payout come in with the monthly report. Nothing was imported."
+            )
+    return dict(grouped)
+
+
+def _create_payout(
+    session: Session, ref: str, rows: list[ebay_payout.EbayRow], file_amount: int | None, file_name: str
+) -> Payout:
+    payout_date = next((row.payout_date for row in rows if row.payout_date), None) or next(
+        (row.txn_date for row in rows if row.txn_date), None
+    )
+    if payout_date is None:
+        raise ImportRefused(f"Payout {ref} has no date. Nothing was imported.")
+    payout = Payout(
+        channel=Channel.EBAY,
+        payout_ref=ref,
+        payout_date=payout_date,
+        deposit_date=payout_date + DEPOSIT_LAG,
+        net_cents=sum(row.net for row in rows if row.kind != TRANSFER),
+        file_amount_cents=file_amount,
+        file_name=file_name,
+        lines=[_payout_line(row) for row in rows],
+    )
+    session.add(payout)
+    session.flush()
+    return payout
+
+
+def _payout_line(row: ebay_payout.EbayRow) -> PayoutLine:
+    return PayoutLine(
+        row_number=row.row_number,
+        kind=row.kind,
+        raw_type=row.raw_type,
+        order_number=row.order_number,
+        item_id=row.item_id,
+        title=row.title,
+        custom_label=row.custom_label,
+        description=row.description,
+        hold_reason=row.hold_reason,
+        buyer_state=row.buyer_state,
+        item_cents=row.item,
+        shipping_cents=row.shipping,
+        fees_json=json.dumps(row.fees),
+        charity_cents=row.charity,
+        ebay_tax_cents=row.ebay_tax,
+        net_cents=row.net,
+        review_reason=_review_for_kind(row.kind, row.raw_type),
+    )
+
+
+def _review_for_kind(kind: str, raw_type: str) -> str:
+    if kind == PURCHASE:
+        return REVIEW_PURCHASE
+    if kind not in (ORDER, LABEL, REFUND, HOLD, FEE, TRANSFER):
+        return REVIEW_UNKNOWN.format(raw=raw_type)
+    return ""
+
+
+def _auto_match(session: Session, payout: Payout, line: PayoutLine) -> None:
+    if line.kind != ORDER:
+        return
+    card, method = None, None
+    if line.custom_label:
+        card, method = (
+            session.scalars(select(Card).where(Card.serial == line.custom_label)).first(),
+            MatchMethod.CUSTOM_LABEL,
+        )
+    if card is None and line.item_id:
+        card, method = (
+            session.scalars(select(Card).where(Card.ebay_item_id == line.item_id)).first(),
+            MatchMethod.ITEM_ID,
+        )
+    if card is None:
+        line.review_reason = REVIEW_NO_CARD
+        return
+    _attach_card(session, payout, line, card, method)
+
+
+def _attach_card(session: Session, payout: Payout, line: PayoutLine, card: Card, method: MatchMethod) -> None:
+    """Mark the card sold on eBay and record the sale. B2 B check 4: a card already sold is refused."""
+    if card.status not in SELLABLE_STATUSES:
+        line.review_reason = f"Card {card.serial} is already {card.status.value}: it cannot be sold twice."
+        return
+    cost = take_one_sold(card, Channel.EBAY)
+    sale = session.scalars(
+        select(Sale).where(Sale.channel == Channel.EBAY, Sale.order_number == line.order_number)
+    ).first()
+    if sale is None or not line.order_number:
+        sale = Sale(
+            channel=Channel.EBAY,
+            sale_date=payout.payout_date,
+            order_number=line.order_number,
+            buyer_state=line.buyer_state[:2].upper(),
+            payment_method="ebay",
+            shipping_cents=line.shipping_cents,
+            notes=f"eBay collected tax {line.ebay_tax_cents} cents (stored, not booked)",
+        )
+        session.add(sale)
+        session.flush()
+    item = SaleItem(sale_id=sale.id, card_id=card.id, price_cents=line.item_cents, cost_cents=cost)
+    session.add(item)
+    session.flush()
+    line.card_id, line.sale_item_id, line.match_method, line.review_reason = card.id, item.id, method, ""
+
+
+def _money_lines(session: Session, line: PayoutLine) -> tuple[list[LineInput], int]:
+    """The entry lines for one payout line, and what is left of its net that no part explains."""
+    parts: list[tuple[str, int, str]] = []
+    label = line.title or line.description or line.raw_type
+    if line.kind in (ORDER, REFUND):
+        parts += [(acct.SALE_OF_GOODS, line.item_cents, label), (acct.EBAY_SHIPPING_INCOME, line.shipping_cents, label)]
+        parts += [(acct.EBAY_FEES, amount, name) for name, amount in json.loads(line.fees_json).items()]
+        parts.append((acct.CHARITABLE_CONTRIBUTIONS, line.charity_cents, "Charity donation"))
+    elif line.kind in ACCOUNT_BY_KIND:
+        detail = line.hold_reason or line.description or line.raw_type
+        parts.append((ACCOUNT_BY_KIND[line.kind], line.net_cents, f"{detail} {line.order_number}".strip()))
+    elif line.kind == TRANSFER:
+        return [], 0
+    card_id = line.card_id if line.kind in (ORDER, REFUND) else None
+    inputs = [_signed(acct.account_id(session, code), amount, text, card_id) for code, amount, text in parts if amount]
+    return inputs, line.net_cents - sum(amount for _code, amount, _text in parts)
+
+
+def _signed(account_id: int, money_in_cents: int, description: str, card_id: int | None = None) -> LineInput:
+    """Money in is a credit to the income or cost account; money out is a debit."""
+    if money_in_cents >= 0:
+        return LineInput(account_id, credit_cents=money_in_cents, description=description, card_id=card_id)
+    return LineInput(account_id, debit_cents=-money_in_cents, description=description, card_id=card_id)
+
+
+def _cogs_lines(session: Session, payout: Payout) -> list[LineInput]:
+    """B2 B: debit 5000 per card (card named), credit 1290, at the same moment as the sale."""
+    cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
+    inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
+    lines = []
+    for line in payout.lines:
+        if line.sale_item_id is None:
+            continue
+        item = session.get(SaleItem, line.sale_item_id)
+        if item.cost_cents:
+            lines += [
+                LineInput(
+                    cogs_id, debit_cents=item.cost_cents, description=item.card.description, card_id=item.card_id
+                ),
+                LineInput(
+                    inventory_id, credit_cents=item.cost_cents, description=item.card.description, card_id=item.card_id
+                ),
+            ]
+    return lines
+
+
+def _store_net_after_fees(session: Session, payout: Payout) -> None:
+    """B2 C and B10 B: each order's labels are split across its cards in proportion to item price."""
+    labels_by_order: dict[str, int] = defaultdict(int)
+    for line in payout.lines:
+        if line.kind == LABEL and line.order_number:
+            labels_by_order[line.order_number] += line.net_cents
+    order_lines: dict[str, list[PayoutLine]] = defaultdict(list)
+    for line in payout.lines:
+        if line.sale_item_id is not None:
+            order_lines[line.order_number].append(line)
+    for order_number, lines in order_lines.items():
+        label_shares = split_proportional(labels_by_order.get(order_number, 0), [line.item_cents for line in lines])
+        for line, label_share in zip(lines, label_shares, strict=True):
+            fees = sum(json.loads(line.fees_json).values())
+            session.get(SaleItem, line.sale_item_id).net_after_fees_cents = (
+                line.item_cents + line.shipping_cents + fees + label_share
+            )
+
+
+def _failed_checks(payout: Payout) -> list[str]:
+    failures = []
+    if payout.file_amount_cents is not None and payout.file_amount_cents != payout.net_cents:
+        failures.append(CHECK_FILE_TOTAL.format(lines=payout.net_cents, file=payout.file_amount_cents))
+    unmatched = [line for line in payout.lines if line.kind == ORDER and line.card_id is None]
+    if unmatched:
+        failures.append(CHECK_UNMATCHED.format(count=len(unmatched)))
+    return failures
+
+
+def _draft(
+    session: Session, user: User | None, payout: Payout, reference: str, source: EntrySource, lines: list[LineInput]
+) -> JournalEntry:
+    return ledger.create_draft(
+        session,
+        user,
+        entry_date=payout.deposit_date,
+        reference=reference.format(ref=payout.payout_ref),
+        source=source,
+        channel=Channel.EBAY,
+        lines=lines,
+    )
+
+
+def _post_both(session: Session, user: User | None, payout: Payout) -> None:
+    for entry_id in (payout.entry_id, payout.cogs_entry_id):
+        if entry_id is not None:
+            ledger.post_entry(session, user, session.get(JournalEntry, entry_id))
+    payout.status = PayoutStatus.POSTED
+
+
+def _delete_draft_entries(session: Session, user: User | None, payout: Payout) -> None:
+    entry_ids = [entry_id for entry_id in (payout.entry_id, payout.cogs_entry_id) if entry_id]
+    payout.entry_id = payout.cogs_entry_id = None
+    session.flush()
+    for entry_id in entry_ids:
+        entry = session.get(JournalEntry, entry_id)
+        if entry.status == EntryStatus.DRAFT:
+            ledger.delete_draft(session, user, entry)
+
+
+def _require_draft(payout: Payout) -> None:
+    if payout.status != PayoutStatus.DRAFT:
+        raise BookkeepingError(f"Payout {payout.payout_ref} is already {payout.status.value}.")
+
+
+def _words(text: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z0-9]+", text.lower()) if len(word) > 1}

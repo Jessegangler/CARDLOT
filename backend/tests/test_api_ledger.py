@@ -15,7 +15,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CARDLOT_DATA_DIR", str(tmp_path))
     from cardlot.api import create_app
 
-    app = create_app(f"sqlite:///{tmp_path / 'test.db'}")
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files")
     with session_scope(app.state.session_factory) as session:
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
         create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
@@ -170,3 +170,32 @@ def test_expense_and_mileage_over_http(client):
         client.post("/api/bookkeeping/events/mileage", json=mileage, headers=headers).json()["entry"]["total_cents"]
         == 725
     )
+
+
+def test_upload_ebay_payout_over_http(client, tmp_path):
+    from test_ebay_payouts import CASE_1
+
+    headers = sign_in(client, "test-approver")
+    purchase = {
+        "entry_date": "2026-11-01",
+        "reference": "TEST stock",
+        "cards": [{"description": "2023 TEST Rookie", "price_cents": 5000}],
+        "cards_total_cents": 5000,
+        "payment": {"method": "bank"},
+        "post_now": True,
+    }
+    client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers)
+    files = [("files", ("TEST payout.csv", CASE_1.encode(), "text/csv"))]
+    (uploaded,) = client.post("/api/bookkeeping/uploads", files=files, headers=headers).json()
+    (summary,) = uploaded["payouts"]
+    assert uploaded["kind"] == "ebay_payout" and summary["status"] == "posted"
+    assert any((tmp_path / "files" / "uploads").iterdir())
+    payout = client.get(f"/api/bookkeeping/payouts/{summary['id']}", headers=headers).json()
+    assert payout["lines"][0]["card"]["serial"] == "CL-000001"
+    assert payout["lines"][0]["profit_cents"] == 5000 + 563 - 819 - 563 - 5000
+    again = client.post("/api/bookkeeping/uploads", files=files, headers=headers)
+    assert again.status_code == 400 and "already booked" in again.json()["detail"]
+    other = client.post(
+        "/api/bookkeeping/uploads", files=[("files", ("x.csv", b"a,b\n1,2\n", "text/csv"))], headers=headers
+    )
+    assert other.status_code == 400

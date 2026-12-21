@@ -10,7 +10,7 @@ from __future__ import annotations
 import enum
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -133,6 +133,8 @@ class Card(Base):
     # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
     group_count: Mapped[int] = mapped_column(Integer, default=1)
     sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
+    # B2 A: saved when the card is listed; the main way to match listings made before serial numbers.
+    ebay_item_id: Mapped[str] = mapped_column(String(30), default="", index=True)
 
 
 class ContactKind(enum.StrEnum):
@@ -271,7 +273,80 @@ class SaleItem(Base):
     price_cents: Mapped[int] = mapped_column(Integer)
     cost_cents: Mapped[int] = mapped_column(Integer)
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # B2 C: item price + shipping charged - that order's fees - its labels. Profit = this - cost_cents.
+    net_after_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     outcome: Mapped[SaleItemOutcome] = mapped_column(Enum(SaleItemOutcome), default=SaleItemOutcome.SOLD)
 
     sale: Mapped[Sale] = relationship(back_populates="items")
     card: Mapped[Card] = relationship()
+
+
+class PayoutStatus(enum.StrEnum):
+    """B2 B: Draft until every check passes and it is posted; Reconciled once matched to the bank deposit."""
+
+    DRAFT = "draft"
+    POSTED = "posted"
+    RECONCILED = "reconciled"
+
+
+class Payout(Base):
+    """One eBay or Whatnot payout, imported from its file (B2, B3, B9 A)."""
+
+    __tablename__ = "payouts"
+    __table_args__ = (UniqueConstraint("channel", "payout_ref"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel: Mapped[Channel] = mapped_column(Enum(Channel))
+    payout_ref: Mapped[str] = mapped_column(String(60))
+    payout_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    deposit_date: Mapped[date] = mapped_column(Date)
+    net_cents: Mapped[int] = mapped_column(Integer)
+    file_amount_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    file_name: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[PayoutStatus] = mapped_column(Enum(PayoutStatus), default=PayoutStatus.DRAFT)
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
+    cogs_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
+    failed_checks: Mapped[str] = mapped_column(Text, default="")
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    lines: Mapped[list[PayoutLine]] = relationship(back_populates="payout", order_by="PayoutLine.row_number")
+
+
+class MatchMethod(enum.StrEnum):
+    """How an order line found its card (backend notes, PayoutReview: shown so Jesse can check it)."""
+
+    CUSTOM_LABEL = "custom_label"
+    ITEM_ID = "item_id"
+    MANUAL = "manual"
+
+
+class PayoutLine(Base):
+    """One row of the payout file, sorted into a kind (B2 D) and, for orders, matched to a card."""
+
+    __tablename__ = "payout_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"))
+    row_number: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(20))
+    raw_type: Mapped[str] = mapped_column(String(60), default="")
+    order_number: Mapped[str] = mapped_column(String(60), default="")
+    item_id: Mapped[str] = mapped_column(String(30), default="")
+    title: Mapped[str] = mapped_column(String(255), default="")
+    custom_label: Mapped[str] = mapped_column(String(60), default="")
+    description: Mapped[str] = mapped_column(String(255), default="")
+    hold_reason: Mapped[str] = mapped_column(String(255), default="")
+    buyer_state: Mapped[str] = mapped_column(String(10), default="")
+    item_cents: Mapped[int] = mapped_column(Integer, default=0)
+    shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
+    fees_json: Mapped[str] = mapped_column(Text, default="{}")
+    charity_cents: Mapped[int] = mapped_column(Integer, default=0)
+    ebay_tax_cents: Mapped[int] = mapped_column(Integer, default=0)
+    net_cents: Mapped[int] = mapped_column(Integer)
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True)
+    sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True)
+    match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
+    review_reason: Mapped[str] = mapped_column(String(255), default="")
+
+    payout: Mapped[Payout] = relationship(back_populates="lines")
+    card: Mapped[Card | None] = relationship()

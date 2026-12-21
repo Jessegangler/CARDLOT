@@ -92,9 +92,9 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
 | `POST /api/bookkeeping/events/direct-sale` -> `{sale_id, tax_cents, entry, sale_item_ids}`, `/show-sales`, `/sales/:id/cancel`, `/sales/:id/refund`, `/sale-items/:id/return-received`, `/write-off` | New Sale, show mode, sale Problem button, write-off | 2 | **live** |
 | `POST /api/bookkeeping/events/expense`, `/mileage`, `/other-income`, `/contribution`, `/contribution-cards`, `/draw`, `/pay-back`, `/transfer` | Expense, Mileage, Partner money, Cash withdrawal and deposit | 2 | **live** |
-| `POST /api/bookkeeping/uploads`                       | Dashboard drop zone           | 3, 4         | planned |
-| `GET /api/bookkeeping/payouts`, `GET .../payouts/:id` | Dashboard, payout review      | 3            | planned |
-| `POST /api/bookkeeping/payouts/:id/approve`           | Payout review (Jesse only)    | 3            | planned |
+| `POST /api/bookkeeping/uploads` (multipart `files`) -> `[{file_name, kind, payouts}]`. eBay payout CSV now; bank files in item 4 | Dashboard drop zone | 3, 4 | **live** (eBay) |
+| `GET /api/bookkeeping/payouts?status`, `GET .../payouts/:id` (lines with card, profit, review_reason, failed_checks) | Dashboard, payout review | 3 | **live** |
+| `GET .../payouts/:id/lines/:line_id/suggestions`, `POST .../lines/:line_id/match` `{card_id}`, `POST .../payouts/:id/approve` | Payout review (approve: Jesse only) | 3 | **live** |
 | `GET /api/bookkeeping/feed-lines`                     | Reconcile                     | 4            | planned |
 | `POST /api/bookkeeping/feed-lines/:id/match`          | Reconcile                     | 4            | planned |
 | `GET /api/bookkeeping/rules`, `POST .../rules`        | Reconcile                     | 4            | planned |
