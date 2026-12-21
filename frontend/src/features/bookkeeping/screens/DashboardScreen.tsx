@@ -2,19 +2,18 @@
 
 import { useState } from "react";
 import { booksApi, type UploadResult } from "../api";
-import { accountLabel, money, shortDate } from "../format";
+import { money, shortDate } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { MoneyAccountsTable } from "./BankAccountsScreen";
+import { useMoneyAccounts } from "./moneyAccounts";
 
 export function DashboardScreen({ go }: ScreenProps) {
   const summary = useLoad(() => booksApi.summary());
   const drafts = useLoad(() => booksApi.entries("draft"));
   const payouts = useLoad(() => booksApi.payouts("draft"));
-  const banks = useLoad(async () => {
-    const accounts = (await booksApi.accounts()).filter((account) => account.is_bank && account.active);
-    return Promise.all(accounts.map(async (account) => ({ account, books: await booksApi.reconcile(account.id) })));
-  });
+  const banks = useMoneyAccounts();
   const reloadAll = () => [summary, drafts, payouts, banks].forEach((loaded) => loaded.reload());
 
   return (
@@ -42,36 +41,7 @@ export function DashboardScreen({ go }: ScreenProps) {
         </LoadState>
       </Card>
       <Card title="Money accounts" flow="B7">
-        <LoadState loading={banks.loading} error={banks.error} empty={banks.data?.length === 0}>
-          <table className="bkTable">
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th className="num">Statement</th>
-                <th className="num">In CARDLOT</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {(banks.data ?? []).map(({ account, books }) => (
-                <tr key={account.id}>
-                  <td>{accountLabel(account)}</td>
-                  <td className="num" title={books.statement_date ? `On ${shortDate(books.statement_date)}` : ""}>
-                    {books.statement_balance_cents === null ? "no statement yet" : money(books.statement_balance_cents)}
-                  </td>
-                  <td className="num">{money(books.book_balance_cents)}</td>
-                  <td>
-                    {books.unmatched_lines.length ? (
-                      <button className="acctLink" onClick={() => go("reconcile", account.id)}>
-                        Reconcile {books.unmatched_lines.length}
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </LoadState>
+        <MoneyAccountsTable banks={banks} go={go} />
       </Card>
       <Card title="Payouts to review" flow="B2">
         <LoadState

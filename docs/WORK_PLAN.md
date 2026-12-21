@@ -53,6 +53,12 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
    waiting), Payouts, Reconcile (match, code, split), Journals (post, reverse, delete drafts), Month end, Reports
    with drill-down and CSV, Year end (sales tax, profit split, package) and Chart of accounts all load from the API.
    The mock view model and demo data are gone. Code: `features/bookkeeping/api.ts` (every call) and `screens/`.
+   **Now (Jesse's Claude, 2026-12-21): reworking the bookkeeping screens to match Xero's layout.** Jesse wants to
+   find everything where Xero puts it. In order, one PR each: (a) Xero's top menus with dropdowns (Home, Sales,
+   Reporting, Accounting, Tax, later Purchases and Contacts) replace the row of sub-links; (b) the Chart of
+   accounts like Xero's: YTD column, row checkboxes, archive, delete, change tax rate, add account, add bank
+   account, print PDF, import and export, type tabs and search, with the backend endpoints for each; (c) a fuller
+   dashboard. Same ownership as above: Lucas's Claude, please stay out of `features/bookkeeping/` until this lands.
 2. **Entry screens the flowchart needs that the mockup lacks or only sketches:** New Purchase (single and bulk lot,
    B1 A and B), Grading Submission (B1 E), Trade (B1 D), New Sale with invoice (B4 A), Expense with receipt photo
    (B6 A), Contribution and Draw (B6 C).

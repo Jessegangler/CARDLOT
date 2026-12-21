@@ -1,10 +1,12 @@
 // Bookkeeping hub (flowchart pages B0 to B11), on the real API.
-// Each screen loads its own data from /api/bookkeeping (see api.ts); the app shell only passes who is signed in
-// and which screen to open (other areas can open a screen, e.g. Sabo opens Payouts).
+// The top menu (TopMenu.tsx) follows Xero's. Each screen loads its own data from /api/bookkeeping (see api.ts);
+// the app shell only passes who is signed in and which screen to open (other areas can open a screen, e.g. Sabo
+// opens Payouts).
 
 import "./bookkeeping.css";
 import type { ViewProps } from "../../app/types";
-import { BOOKS_TABS, type BooksTab, type GoTo, type ScreenProps } from "./navigation";
+import { menuOf, SCREEN_TITLES, type BooksTab, type Focus, type GoTo, type ScreenProps } from "./navigation";
+import { BankAccountsScreen } from "./screens/BankAccountsScreen";
 import { ChartOfAccountsScreen } from "./screens/ChartOfAccountsScreen";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { JournalsScreen } from "./screens/JournalsScreen";
@@ -12,26 +14,30 @@ import { MonthEndScreen } from "./screens/MonthEndScreen";
 import { PayoutsScreen } from "./screens/PayoutsScreen";
 import { ReconcileScreen } from "./screens/ReconcileScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
+import { SalesTaxScreen } from "./screens/SalesTaxScreen";
 import { YearEndScreen } from "./screens/YearEndScreen";
+import { TopMenu } from "./TopMenu";
 
 const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   home: DashboardScreen,
   payouts: PayoutsScreen,
+  reports: ReportsScreen,
+  "bank-accounts": BankAccountsScreen,
   reconcile: ReconcileScreen,
+  coa: ChartOfAccountsScreen,
   journals: JournalsScreen,
   month: MonthEndScreen,
-  reports: ReportsScreen,
   year: YearEndScreen,
-  coa: ChartOfAccountsScreen,
+  "sales-tax": SalesTaxScreen,
 };
 
 export function BookkeepingView({ v }: ViewProps) {
-  const tab: BooksTab = v.bkTab;
-  const focus: number | undefined = v.bkFocus;
+  const tab: BooksTab = v.bkTab in SCREENS ? v.bkTab : "home";
+  const focus: Focus | undefined = v.bkFocus;
   const go: GoTo = v.bkGo;
   const isApprover = v.role === "approver";
-  const current = BOOKS_TABS.find((item) => item.tab === tab) ?? BOOKS_TABS[0];
-  const Screen = SCREENS[current.tab];
+  const heading = SCREEN_TITLES[tab];
+  const Screen = SCREENS[tab];
 
   return (
     <div className="acct" style={{ flex: "1", display: "flex", flexDirection: "column", minWidth: "0" }}>
@@ -40,15 +46,7 @@ export function BookkeepingView({ v }: ViewProps) {
           ‹ CARDLOT
         </button>
         <span className="xOrg">JLJCARDLOT LLC</span>
-        {BOOKS_TABS.map((item) => (
-          <button
-            key={item.tab}
-            className={item.tab === current.tab ? "xMenu xMenuOn" : "xMenu"}
-            onClick={() => go(item.tab)}
-          >
-            {item.label}
-          </button>
-        ))}
+        <TopMenu current={tab} go={go} />
         <span style={{ flex: "1" }}></span>
         <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
           {v.me}
@@ -71,13 +69,12 @@ export function BookkeepingView({ v }: ViewProps) {
       >
         <div>
           <div className="acctCrumb">
-            {"Accounting › "}
-            {current.title} <span className="fc">{current.flow}</span>
+            {menuOf(tab)?.label ?? "Home"} › {heading.title} <span className="fc">{heading.flow}</span>
           </div>
-          <h1 className="acctH1">{current.title}</h1>
-          <div style={{ fontSize: "12px", color: "var(--muted)" }}>{current.subtitle}</div>
+          <h1 className="acctH1">{heading.title}</h1>
+          <div style={{ fontSize: "12px", color: "var(--muted)" }}>{heading.subtitle}</div>
         </div>
-        <Screen key={`${current.tab}:${focus ?? ""}`} isApprover={isApprover} go={go} focus={focus} />
+        <Screen key={`${tab}:${focus ?? ""}`} isApprover={isApprover} go={go} focus={focus} />
       </main>
     </div>
   );

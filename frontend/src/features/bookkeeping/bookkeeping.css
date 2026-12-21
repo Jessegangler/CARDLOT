@@ -176,6 +176,56 @@
   font-weight: 700;
   border-bottom-color: #4da3ff;
 }
+.xCaret {
+  font-size: 10px;
+  opacity: 0.8;
+}
+/* The top menus and their dropdowns (TopMenu.tsx), laid out like Xero's. */
+.xMenus {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.xMenuWrap {
+  position: relative;
+}
+.xDrop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 240px;
+  margin-top: 4px;
+  padding: 6px 0;
+  background: #fff;
+  border: 1px solid var(--line, #dde3ea);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(19, 38, 63, 0.18);
+  z-index: 30;
+}
+.xDropSection + .xDropSection {
+  border-top: 1px solid var(--line, #dde3ea);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.xDropItem {
+  display: block;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 8px 18px;
+  text-align: left;
+  color: #1e2a39;
+  font:
+    400 14px Inter,
+    sans-serif;
+  cursor: pointer;
+}
+.xDropItem:hover,
+.xDropItem:focus-visible {
+  background: #eef4fc;
+  color: #13263f;
+}
 .recRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr);
