@@ -1,0 +1,238 @@
+// Whatnot show screen (flowchart B3 A). Before the show: pick the cards (by serial) with a listed price.
+// After the show: mark each card Sold (winning price), No bids or Cancelled, and pair two cards as a 2-for-1.
+// The rules live in whatnotLogic.ts. The show is kept on this device until it can be saved.
+// BACKEND (B3 A): no endpoint saves a Whatnot show or its results yet (issue #43), so Save stays off.
+
+import { useState } from "react";
+import type { ViewProps } from "../../../app/types";
+import { ApiError } from "../../../lib/apiClient";
+import "../inventory.css";
+import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { findCard } from "./whatnotApi";
+import {
+  NEXT_STEP_LABELS,
+  loadWhatnotShow,
+  storeWhatnotShow,
+  summariseShow,
+  type PlannedCard,
+  type ShowResult,
+  type WhatnotShow,
+} from "./whatnotLogic";
+
+const RESULTS: { value: ShowResult; label: string }[] = [
+  { value: "sold", label: "Sold" },
+  { value: "no_bids", label: "No bids" },
+  { value: "cancelled", label: "Cancelled" },
+];
+/** Off until the server can save a show (see the BACKEND note above). */
+const SAVE_READY = false;
+
+function todayLocal(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+export function WhatnotShowModal({ v }: ViewProps) {
+  const [show, setShow] = useState<WhatnotShow>(() => loadWhatnotShow() ?? { name: "", date: todayLocal(), cards: [] });
+  const [serial, setSerial] = useState("");
+  const [listed, setListed] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const update = (next: WhatnotShow) => {
+    setShow(next);
+    storeWhatnotShow(next);
+  };
+  const changeCard = (cardId: number, change: Partial<PlannedCard>) =>
+    update({ ...show, cards: show.cards.map((card) => (card.cardId === cardId ? { ...card, ...change } : card)) });
+
+  const listedCents = parseDollarsToCents(listed);
+  const addCard = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const found = await findCard(serial);
+      if (show.cards.some((card) => card.cardId === found.id)) {
+        throw new ApiError(`${found.serial} is already on this show.`, 0);
+      }
+      const planned: PlannedCard = {
+        cardId: found.id,
+        serial: found.serial,
+        description: found.description,
+        listedCents: listedCents ?? 0,
+        timesShownBefore: 0,
+        result: "pending",
+        soldCents: 0,
+        bundle: null,
+      };
+      update({ ...show, cards: [...show.cards, planned] });
+      setSerial("");
+      setListed("");
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
+    }
+    setBusy(false);
+  };
+
+  /** Pairs this card with the next unpaired sold card below it (or, failing that, above it), or unpairs it. */
+  const toggleBundle = (card: PlannedCard) => {
+    if (card.bundle !== null) {
+      const bundle = card.bundle;
+      update({ ...show, cards: show.cards.map((each) => (each.bundle === bundle ? { ...each, bundle: null } : each)) });
+      return;
+    }
+    const index = show.cards.indexOf(card);
+    const free = (each: PlannedCard) => each.cardId !== card.cardId && each.bundle === null && each.result === "sold";
+    const partner = show.cards.slice(index + 1).find(free) ?? show.cards.slice(0, index).find(free);
+    if (!partner) {
+      setError("Mark the other card Sold first, then pair them.");
+      return;
+    }
+    const bundle = Math.max(0, ...show.cards.map((each) => each.bundle ?? 0)) + 1;
+    update({
+      ...show,
+      cards: show.cards.map((each) =>
+        each.cardId === card.cardId || each.cardId === partner.cardId ? { ...each, bundle } : each,
+      ),
+    });
+  };
+
+  const summary = summariseShow(show);
+  const outcomeOf = (cardId: number) => summary.outcomes.find((outcome) => outcome.cardId === cardId);
+
+  return (
+    <div className="purchase-overlay">
+      <div className="card purchase-card">
+        <div className="purchase-head">
+          <h2 className="h2">Whatnot show</h2>
+          <button className="btn2" onClick={v.closeWhatnot} aria-label="Close">
+            ✕
+          </button>
+        </div>
+
+        <div className="purchase-grid">
+          <label>
+            <span className="lbl">Show *</span>
+            <input
+              className="in"
+              value={show.name}
+              onChange={(e) => update({ ...show, name: e.target.value })}
+              placeholder="Wednesday night break"
+            />
+          </label>
+          <label>
+            <span className="lbl">Date *</span>
+            <input
+              className="in"
+              type="date"
+              value={show.date}
+              onChange={(e) => update({ ...show, date: e.target.value })}
+            />
+          </label>
+        </div>
+
+        <div className="lbl">Add a card picked for the show</div>
+        <div className="purchase-card-row">
+          <input
+            className="in purchase-card-name"
+            value={serial}
+            onChange={(e) => setSerial(e.target.value)}
+            placeholder="Serial, e.g. CL-000412"
+            aria-label="Serial"
+          />
+          <input
+            className="in purchase-card-price"
+            value={listed}
+            onChange={(e) => setListed(e.target.value)}
+            placeholder="Listed price"
+            aria-label="Listed price"
+          />
+          <button className="btn2" disabled={serial.trim() === "" || !listedCents || busy} onClick={addCard}>
+            Add
+          </button>
+        </div>
+
+        <div className="lbl trade-section">After the show</div>
+        {show.cards.map((card) => {
+          const outcome = outcomeOf(card.cardId);
+          // In a 2-for-1 the price is typed once, on the first card of the pair.
+          const firstInBundle = show.cards.find((each) => each.bundle === card.bundle);
+          const bundleFollower = card.bundle !== null && firstInBundle !== card;
+          return (
+            <div key={card.cardId} className="whatnot-card">
+              <div className="whatnot-card-head">
+                <b>
+                  {card.serial} {card.description}
+                </b>
+                <span className="lbl">Listed {formatCents(card.listedCents)}</span>
+              </div>
+              <div className="purchase-card-row">
+                {RESULTS.map((each) => (
+                  <button
+                    key={each.value}
+                    className={card.result === each.value ? "btn" : "btn2"}
+                    onClick={() => changeCard(card.cardId, { result: each.value, bundle: null })}
+                  >
+                    {each.label}
+                  </button>
+                ))}
+                {card.result === "sold" && !bundleFollower ? (
+                  <input
+                    className="in purchase-card-price"
+                    defaultValue={card.soldCents ? formatCents(card.soldCents) : ""}
+                    onChange={(e) => changeCard(card.cardId, { soldCents: parseDollarsToCents(e.target.value) ?? 0 })}
+                    placeholder={card.bundle !== null ? "2-for-1 price" : "Winning price"}
+                    aria-label={`${card.serial} winning price`}
+                  />
+                ) : null}
+                {card.result === "sold" ? (
+                  <button className="btn2" onClick={() => toggleBundle(card)}>
+                    {card.bundle !== null ? "Unpair 2-for-1" : "2-for-1"}
+                  </button>
+                ) : null}
+              </div>
+              {outcome && card.result === "sold" ? (
+                <div className="lbl">
+                  {card.bundle !== null ? `Share of the 2-for-1: ${formatCents(outcome.soldCents)}. ` : ""}
+                  {NEXT_STEP_LABELS[outcome.nextStep]}
+                </div>
+              ) : outcome && outcome.nextStep !== "unchanged" ? (
+                <div className="lbl">{NEXT_STEP_LABELS[outcome.nextStep]}</div>
+              ) : null}
+            </div>
+          );
+        })}
+
+        <div className="lbl trade-section">
+          Sold {summary.soldCount} for {formatCents(summary.soldTotalCents)}
+        </div>
+        {summary.problems.map((problem) => (
+          <div key={problem} role="alert" className="purchase-error">
+            {problem}
+          </div>
+        ))}
+        {error ? (
+          <div role="alert" className="purchase-error">
+            {error}
+          </div>
+        ) : null}
+        {!SAVE_READY && summary.canSave ? (
+          <div className="purchase-warning">
+            Results check out and are kept on this device. Saving them needs the server, which is not built yet.
+          </div>
+        ) : null}
+
+        <div className="purchase-actions">
+          <button className="btn2" onClick={v.closeWhatnot}>
+            Close
+          </button>
+          <button className="btn" disabled={!SAVE_READY || !summary.canSave}>
+            Save results
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
