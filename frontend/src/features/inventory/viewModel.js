@@ -2,10 +2,10 @@
 // Methods run with `this` = the AppLogic instance (state, setState, log, say).
 
 import { ApiError } from "../../lib/apiClient";
-import { BLANK_ROW, batchRequest, checkBatch, emptyBatch, lotName, rowMissing } from "./bulkAddLogic";
+import { BLANK_ROW, batchRequest, checkBatch, emptyBatch, rowMissing } from "./bulkAddLogic";
 import { playerAfterTitleChange } from "./playerInTitle";
 import { postPurchase } from "./purchase/purchaseApi";
-import { formatCents } from "./purchase/purchaseLogic";
+import { formatCents, lotName } from "./purchase/purchaseLogic";
 
 export const inventoryMethods = {
   /** Inventory: the side menu, which entry screens are open, and the bulk-add form. */
@@ -32,7 +32,7 @@ export const inventoryMethods = {
           showBulk: s.bulkOpen,
           hasDraft: b.rows.length > 0,
           bulkCount: b.rows.length,
-          bulkName: lotName(b) || "New batch",
+          bulkName: b.from.trim() || "New batch",
           openBulk: () => this.setState({ bulkOpen: true }),
           closeBulk: () => this.setState({ bulkOpen: false }),
           showPurchase: s.purchaseOpen,
@@ -64,9 +64,13 @@ export const inventoryMethods = {
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),
           closeTrade: () => this.setState({ tradeOpen: false }),
-          saveTrade: (outCount, inCount) => {
+          saveTrade: (outCount, inCount, warning) => {
             this.setState({ tradeOpen: false });
-            this.say(`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`);
+            this.say(
+              [`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`, warning]
+                .filter(Boolean)
+                .join(" "),
+            );
           },
           savePurchase: (cardCount, total, warnings = []) => {
             this.setState({ purchaseOpen: false, cardsAdded: this.state.cardsAdded + 1 });
@@ -124,7 +128,7 @@ export const inventoryMethods = {
           bSumNote: check.sumNote,
           bReqText: check.missing ? `${check.missing} card${check.missing > 1 ? "s" : ""} missing` : "All filled",
           bReqBg: check.missing ? "#fee2e2" : "#dcfce7",
-          bLot: lotName(b),
+          bLot: lotName(b.from, b.rows.length),
           bError: b.error,
           bSaving: b.saving,
           bDiscard: () => this.setState({ bulk: emptyBatch(), bulkOpen: false }),

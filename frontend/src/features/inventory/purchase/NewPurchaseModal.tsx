@@ -7,6 +7,7 @@
 // the Venmo or PayPal line); saved by anyone else, it waits as a Draft for Jesse.
 // BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
+// Several cards bought together are a lot named after the vendor (lotName in purchaseLogic.ts), for the lot tracker.
 // The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
 // kept (saving again would book it twice) and the message says so.
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
@@ -21,7 +22,9 @@ import {
   PARTNER_LABELS,
   PAYMENT_LABELS,
   buildPurchasePreview,
+  countCards,
   formatCents,
+  lotName,
   type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
@@ -44,7 +47,6 @@ function todayLocal(): string {
 export function NewPurchaseModal({ v }: ViewProps) {
   const [purchaseType, setPurchaseType] = useState<PurchaseType>("cards");
   const [vendor, setVendor] = useState("");
-  const [lot, setLot] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [payment, setPayment] = useState<PaymentMethod>("bank");
   const [partner, setPartner] = useState<PartnerName>("lucas");
@@ -88,7 +90,12 @@ export function NewPurchaseModal({ v }: ViewProps) {
     try {
       const response = await postPurchase(
         buildPurchaseRequest(
-          { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot },
+          {
+            ...form,
+            entryDate: date,
+            reference: `Purchase from ${vendor.trim()}`,
+            lot: lotName(vendor, countCards(cards)),
+          },
           v.role === "approver",
         ),
       );
@@ -134,21 +141,12 @@ export function NewPurchaseModal({ v }: ViewProps) {
               className="in"
               value={vendor}
               onChange={(e) => setVendor(e.target.value)}
-              placeholder="Pick or add a contact"
+              placeholder="Who we bought from"
             />
           </label>
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <label>
-            <span className="lbl">Lot name</span>
-            <input
-              className="in"
-              value={lot}
-              onChange={(e) => setLot(e.target.value)}
-              placeholder="Optional: follows it in the lot tracker"
-            />
           </label>
           <label>
             <span className="lbl">Payment method *</span>

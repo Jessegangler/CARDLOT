@@ -7,12 +7,14 @@ import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
-import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { putInLot } from "../cards/cardsApi";
+import { formatCents, lotName, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
 import { bookBuy, closeShowOnServer, findCard, type FoundCard } from "./showModeApi";
 import {
   SHOW_PAYMENT_LABELS,
   alreadySold,
+  buysFrom,
   loadShow,
   michiganTaxCents,
   showTotals,
@@ -46,6 +48,7 @@ export function ShowModeView({ v }: ViewProps) {
   const [price, setPrice] = useState("");
   const [payment, setPayment] = useState<ShowPayment>("show_cash");
   const [buyName, setBuyName] = useState("");
+  const [vendor, setVendor] = useState("");
   const [counted, setCounted] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,10 +134,29 @@ export function ShowModeView({ v }: ViewProps) {
   const addBuy = () =>
     run(async () => {
       if (!priceCents) return;
-      const entryId = await bookBuy(show, buyName.trim(), priceCents);
-      update({ ...show, buys: [...show.buys, { description: buyName.trim(), priceCents, entryId }] });
+      // Cards are bought one at a time here, so the second one from a vendor makes it a lot, with the first one in it.
+      const earlier = buysFrom(show, vendor);
+      const vendorName = earlier[0]?.vendor ?? vendor.trim();
+      const lot = lotName(vendorName, earlier.length + 1);
+      const buy = { description: buyName.trim(), priceCents, vendor: vendorName };
+      const booked = await bookBuy(show, { ...buy, lot });
+      const next = { ...show, buys: [...show.buys, { ...buy, ...booked, inLot: lot !== "" }] };
+      update(next);
+      // The vendor stays, ready for the next card from the same table.
       setBuyName("");
       setPrice("");
+      const loose = earlier.filter((one) => !one.inLot);
+      if (loose.length === 0) return;
+      try {
+        await putInLot(
+          loose.flatMap((one) => one.cardId ?? []),
+          lot,
+        );
+      } catch {
+        // Tried again with the next card from this vendor.
+        throw new ApiError(`The card is booked, but an earlier card is not in the ${lot} lot yet.`, 0);
+      }
+      update({ ...next, buys: next.buys.map((one) => (loose.includes(one) ? { ...one, inLot: true } : one)) });
     });
 
   const close = () =>
@@ -224,6 +246,13 @@ export function ShowModeView({ v }: ViewProps) {
         <>
           <input
             className="in"
+            value={vendor}
+            onChange={(e) => setVendor(e.target.value)}
+            placeholder="Vendor: who we're buying from"
+            aria-label="Vendor"
+          />
+          <input
+            className="in"
             value={buyName}
             onChange={(e) => setBuyName(e.target.value)}
             placeholder="Year, set, player, number"
@@ -239,7 +268,7 @@ export function ShowModeView({ v }: ViewProps) {
           />
           <button
             className="btn show-mode-big"
-            disabled={!priceCents || buyName.trim() === "" || busy}
+            disabled={!priceCents || vendor.trim() === "" || buyName.trim() === "" || busy}
             onClick={addBuy}
           >
             {busy ? "Booking…" : "Book buy (show cash)"}
@@ -298,7 +327,10 @@ export function ShowModeView({ v }: ViewProps) {
       <div className="lbl show-mode-list-head">Bought ({show.buys.length}, booked as drafts)</div>
       {show.buys.map((buy) => (
         <div key={buy.entryId} className="show-mode-line">
-          <span>{buy.description}</span>
+          <span>
+            {buy.description}
+            {buy.vendor ? ` · ${buy.vendor}` : ""}
+          </span>
           <span>{formatCents(buy.priceCents)}</span>
         </div>
       ))}

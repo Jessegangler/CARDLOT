@@ -2,13 +2,15 @@
 // Pick our cards going out and the credit given for each, add the new cards coming in, enter any cash paid on top.
 // The rules live in tradeLogic.ts; the request lives in tradeApi.ts.
 // Save looks up each outgoing card by serial, then posts to POST /api/bookkeeping/events/trade as a Draft.
+// Several cards coming in are a lot named after the vendor, set on the cards once the trade is saved.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
-import { formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { countCards, formatCents, lotName, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { putInLot } from "../cards/cardsApi";
 import { buildTradeRequest, lookUpCardIds, postTrade } from "./tradeApi";
 import { buildTradePreview, type TradedCardInput } from "./tradeLogic";
 
@@ -41,8 +43,20 @@ export function TradeModal({ v }: ViewProps) {
     try {
       const ids = await lookUpCardIds(cardsOut.map((card) => card.serial));
       const form = { cardsOut, cardsIn, cashPaid, entryDate: date, reference: `Trade at ${store.trim()}` };
-      await postTrade(buildTradeRequest(form, ids));
-      v.saveTrade(cardsOut.length, cardsIn.length);
+      const saved = await postTrade(buildTradeRequest(form, ids));
+      const lot = lotName(store, countCards(cardsIn));
+      let warning = "";
+      try {
+        if (lot)
+          await putInLot(
+            saved.cards.map((card) => card.id),
+            lot,
+          );
+      } catch {
+        // The trade itself is saved, so saving again would book it twice.
+        warning = `The new cards did not go in the ${lot} lot: set it in Card details.`;
+      }
+      v.saveTrade(cardsOut.length, cardsIn.length, warning);
     } catch (error) {
       // Keep the screen open; the server's words say which card or amount to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -67,8 +81,13 @@ export function TradeModal({ v }: ViewProps) {
 
         <div className="purchase-grid">
           <label>
-            <span className="lbl">Store *</span>
-            <input className="in" value={store} onChange={(e) => setStore(e.target.value)} placeholder="Shop name" />
+            <span className="lbl">Vendor *</span>
+            <input
+              className="in"
+              value={store}
+              onChange={(e) => setStore(e.target.value)}
+              placeholder="Who we traded with"
+            />
           </label>
           <label>
             <span className="lbl">Date *</span>
@@ -182,7 +201,7 @@ export function TradeModal({ v }: ViewProps) {
             {saving ? "Saving…" : "Save trade"}
           </button>
         </div>
-        {storeMissing ? <div className="lbl purchase-hint">Type the store to save.</div> : null}
+        {storeMissing ? <div className="lbl purchase-hint">Type the vendor to save.</div> : null}
       </div>
     </div>
   );

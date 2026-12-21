@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLANK_ROW, batchRequest, checkBatch, emptyBatch, lotName, type Batch } from "./bulkAddLogic";
+import { BLANK_ROW, batchRequest, checkBatch, emptyBatch, type Batch } from "./bulkAddLogic";
 
 const batch: Batch = {
   ...emptyBatch(),
@@ -17,13 +17,12 @@ describe("bulk add", () => {
     expect(emptyBatch().rows).toEqual([]);
   });
 
-  it("sends one purchase, with every card in one lot named like the sheet's", () => {
-    expect(lotName(batch)).toBe("TEST show, Dec 14");
+  it("sends one purchase, with every card in one lot named after the vendor", () => {
     expect(checkBatch(batch).problem).toBeNull();
     expect(batchRequest(batch, false)).toMatchObject({
       entry_date: "2026-12-14",
       reference: "Purchase from TEST show",
-      lot: "TEST show, Dec 14",
+      lot: "TEST show",
       post_now: false,
       cards_total_cents: 2800,
       cards: [
@@ -33,11 +32,16 @@ describe("bulk add", () => {
     });
   });
 
+  it("puts a single card in no lot, but still says who it came from", () => {
+    const single = batchRequest({ ...batch, rows: [batch.rows[0]], paid: "6" }, false);
+    expect([single.lot, single.reference]).toEqual(["", "Purchase from TEST show"]);
+  });
+
   it("says what is in the way of saving", () => {
     const problem = (changes: Partial<Batch>) => checkBatch({ ...batch, ...changes }).problem;
     expect(problem({ rows: [] })).toMatch(/at least one card/);
     expect(problem({ rows: [...batch.rows, { ...BLANK_ROW, id: "3" }] })).toMatch(/red rows/);
-    expect(problem({ from: "" })).toMatch(/where it was bought/);
+    expect(problem({ from: "" })).toMatch(/Add the vendor/);
     expect(problem({ paid: "$30.00" })).toMatch(/\$28\.00\) must add up to the total paid \(\$30\.00/);
     expect(problem({ method: "partner_personal" })).toMatch(/pay back or add to capital/);
   });

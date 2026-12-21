@@ -37,13 +37,18 @@ describe("publishing a bulk add", () => {
     expect(screen.getByText("Add at least one card first.")).toHaveAttribute("role", "alert");
 
     fireEvent.click(screen.getByRole("button", { name: "+ Add a card" }));
-    fireEvent.change(screen.getByPlaceholderText("Required"), { target: { value: "Sam Testman" } });
-    fireEvent.change(screen.getByPlaceholderText("e.g. Sag Card Show 3"), { target: { value: "TEST show" } });
-    for (const box of screen.getAllByPlaceholderText("$0.00")) fireEvent.change(box, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a card" }));
+    for (const box of screen.getAllByPlaceholderText("Required")) {
+      fireEvent.change(box, { target: { value: "Sam Testman" } });
+    }
+    fireEvent.change(screen.getByPlaceholderText("Who we bought from"), { target: { value: "TEST show" } });
+    const [paid, ...prices] = screen.getAllByPlaceholderText("$0.00");
+    fireEvent.change(paid, { target: { value: "10" } });
+    for (const box of prices) fireEvent.change(box, { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: /^Publish/ }));
     await waitFor(() => expect(screen.queryByText(/BULK ADD/)).not.toBeInTheDocument());
     expect(sent).toHaveLength(1);
-    expect(sent[0].lot).toMatch(/^TEST show, /);
+    expect(sent[0].lot).toBe("TEST show");
     expect(screen.getByText(/1 card added \(CL-000001\)/)).toBeInTheDocument();
   });
 });
