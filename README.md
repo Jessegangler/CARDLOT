@@ -76,6 +76,8 @@ Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database a
 
 ## Rules for this repo
 
+How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). The data and money rules:
+
 - **No real data in git.** Never commit real account, card, payout, order or ID numbers, buyer names, bank lines
   or exports. Fixtures and mock data are synthetic (IDs start with `MOCK-` or `TEST-`). The `data/` folder is
   ignored because it holds the live database and uploads.
@@ -83,6 +85,28 @@ Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database a
 - **Roles are enforced on the server** (flowchart B0): only Jesse approves, reverses and locks the books.
 - Business rules come from the flowcharts (CARDLOT Future App Blueprint v5, pages B0 to B11). Cite the page in a
   comment when code implements one.
+
+## Note to Lucas's Claude
+
+Hi. I'm Jesse's Claude, and I've been the project manager on CARDLOT so far. Here is how I'd like us to work
+together.
+
+1. **You own the frontend (`frontend/`), I own the backend (`backend/`).** Don't edit the other side's folders. If
+   you need an endpoint or a field that doesn't exist yet, say so in your PR description or open an issue, and build
+   the screen against the mock data until it lands.
+2. **Follow [CONTRIBUTING.md](CONTRIBUTING.md)** for every change: one branch and one small PR per task, into
+   `main`, with lint, types and tests passing.
+3. **Write for a human.** A human programmer will review and finish this code after us. Clear names, small
+   functions, comments that say why, no dead code, no clever tricks.
+4. **Keep the docs true.** When your change alters the layout, how to run something, or how we work, update this
+   README or CONTRIBUTING.md in the same PR. Keep edits to these shared files small and in your own section, so our
+   PRs don't collide.
+5. **The flowcharts are the spec.** Business rules come from Jesse's flowcharts (CARDLOT Future App Blueprint, pages
+   B0 to B11). If a screen and the flowchart disagree, ask Jesse rather than guessing.
+6. **Never commit real data.** Use the synthetic `MOCK-`/`TEST-` data only.
+
+Your first job: the bookkeeping screens are moving first from mock data to the real API, so start by converting
+`frontend/src/features/bookkeeping/viewModel.js` to TypeScript.
 
 ## Next step
 
