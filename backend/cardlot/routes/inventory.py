@@ -1,18 +1,25 @@
-"""Card lookup for the screens: /api/inventory/cards (issue 16, PR 47).
+"""Cards for the inventory screens: /api/inventory/cards (issues 16 and 49).
 
-Read-only: cards are created and changed by bookkeeping events (purchase, sale, grading, Whatnot results).
+Cards are created by bookkeeping events (purchase, trade, contribution), and their cost, status and Whatnot
+showings move only through events (sale, grading, Whatnot results). The details a person keeps by hand
+(description, sport, lot, dates, listed price, who has it and where it is) are edited here.
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
+from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Card, CardStatus
+from ..services.ledger import require_writer
 from .events import CardOut
 from .search import contains_text
 
@@ -45,13 +52,53 @@ def list_cards(
     return [CardOut.of(card) for card in session.scalars(page)]
 
 
+class CardChanges(BaseModel):
+    """Only the fields being changed are sent. Text fields cannot be null; a cleared date or price is null."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    description: str = Field(default="", min_length=1, max_length=255)
+    sport: str = Field(default="", max_length=40)
+    lot: str = Field(default="", max_length=120)
+    purchase_date: date | None = None
+    listed_price_cents: int | None = Field(default=None, ge=0)
+    listed_date: date | None = None
+    assigned_to: str = Field(default="", max_length=40)
+    location: str = Field(default="", max_length=60)
+
+
 @router.get("/cards/{card_id}")
 def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardOut:
     """One card, for the card details screen."""
+    return CardOut.of(_card(session, card_id))
+
+
+@router.put("/cards/{card_id}")
+def update_card(card_id: int, body: CardChanges, session: DbSession, user: CurrentUser) -> CardOut:
+    """Save the card details screen. Each change is written to the audit log with its old and new value."""
+    require_writer(user, "edit cards")
+    card = _card(session, card_id)
+    changes = []
+    for field, value in body.model_dump(exclude_unset=True).items():
+        old = getattr(card, field)
+        if value != old:
+            setattr(card, field, value)
+            changes.append(f"{field}: {_shown(old)} -> {_shown(value)}")
+    if changes:
+        audit.log(session, user, "card.edit", "card", card.id, f"{card.serial}; " + "; ".join(changes))
+        session.commit()
+    return CardOut.of(card)
+
+
+def _card(session: Session, card_id: int) -> Card:
     card = session.get(Card, card_id)
     if card is None:
         raise NotFound(f"No card {card_id}.")
-    return CardOut.of(card)
+    return card
+
+
+def _shown(value: object) -> str:
+    return "(blank)" if value in (None, "") else str(value)
 
 
 @router.get("/cards/by-serial/{serial}")
