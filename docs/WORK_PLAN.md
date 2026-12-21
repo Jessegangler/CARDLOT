@@ -81,6 +81,10 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
 7. **Performance, from rough draft to real.** Today it is a complete rough draft. Work with Jesse and Lucas to
    decide which metrics to track, then build the screen around that list so the backend knows exactly what
    `GET /api/performance/...` must return.
+   - **Purchases summary** (decided: this replaces Xero's Purchases menu, which the app will not copy): money
+     spent on cards and collections by period (month, quarter or year), by source (vendor) and by channel.
+     Backend: `GET /api/performance/purchases` (table below). The New Purchase form should send the vendor and
+     the channel where the cards were bought, or the purchase lands under "no vendor" and channel `none`.
 8. **Mileage** (B6 B) in Operations: trips, saved routes, monthly totals per partner.
 9. **Login and roles (Jesse's Claude):** sign-in is wired to `/api/auth`. Still to do: hide Approve, Post, Reverse
    and Lock from anyone who is not the approver (the server still enforces it).
@@ -112,7 +116,7 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/accounts/posting-rule-check` -> `{missing: [labels]}`; `POST .../accounts/recommended` `{posting_rule_accounts_only}` -> `{added: [labels]}` (a new install's chart is empty) | Chart of accounts empty state and missing-accounts warning, Xero set-up | Xero rework | **live** |
 | `GET /api/bookkeeping/entries?status&date_from&date_to`, `GET .../entries/:id` (with `lines`) | Journal, drill-down | 1 | **live** |
 | `POST /api/bookkeeping/entries` (manual draft), `POST .../entries/:id/post`, `POST .../entries/:id/reverse` `{reversal_date}`, `DELETE .../entries/:id` (draft only) | Review (post, reverse and manual: Jesse only) | 1 | **live** |
-| `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
+| `POST /api/bookkeeping/events/purchase` (takes `vendor_id` and `channel`: `ebay`, `whatnot`, `direct`, `in_person` or `none`), `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
 | `POST /api/bookkeeping/events/direct-sale` -> `{sale_id, tax_cents, entry, sale_item_ids}`, `/show-sales`, `/sales/:id/cancel`, `/sales/:id/refund`, `/sale-items/:id/return-received`, `/write-off` | New Sale, show mode, sale Problem button, write-off | 2 | **live** |
 | `POST /api/bookkeeping/events/expense`, `/mileage`, `/other-income`, `/contribution`, `/contribution-cards`, `/draw`, `/pay-back`, `/transfer` | Expense, Mileage, Partner money, Cash withdrawal and deposit | 2 | **live** |
 | `POST /api/bookkeeping/uploads` (multipart `files`) -> `[{file_name, kind, payouts}]`. eBay payout CSV, bank CSV, Xero Journal Report (.xlsx, go-live history, Jesse only) and inventory sheet (.xlsx, once) -> each result has `kind` and `summary` | Dashboard drop zone, Xero import | 3, 4 | **live** |
@@ -126,7 +130,11 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/accounts/:id/reconcile` -> statement and book balance, difference, unmatched lines | Reconcile, dashboard | 4 | **live** |
 | `GET /api/bookkeeping/summary` -> `{payouts_waiting, feed_lines_unmatched}` | Tab badges | 3, 4 | **live** |
 | `GET /api/bookkeeping/dashboard` -> `{cash_flow: [{month, money_in_cents, money_out_cents}], profit_this_month, profit_year_to_date, sales_by_channel, watchlist: [{account_id, code, name, month_cents, ytd_cents}]}` | Dashboard widgets | Xero rework | **live** |
-| `GET /api/bookkeeping/setup` -> `{accounts, xero_history_entries, cards, statement_lines}` | Bring your data over from Xero (business-name menu) | Xero rework | **live** |
+| `GET /api/bookkeeping/setup` -> `{accounts, xero_history_entries, cards, statement_lines}` | Imports and exports (Accounting menu and business-name menu) | Xero rework | **live** |
+| `GET /api/bookkeeping/bank-connections` -> `{environment, connections: [{id, account_id, institution_name, bank_account_mask, environment, start_date, last_synced_at, needs_account_choice, needs_sign_in, error}]}` (`environment` is empty until the Plaid keys are set) | Bank accounts | Live bank feed | **live** |
+| `POST .../bank-connections/link` `{account_id, start_date?}` -> `{link_token, url}` (open `url`: the bank's sign-in page, also for signing in again), then `POST .../finish` `{account_id, link_token, start_date?}` every few seconds -> `{connection}` (null while the page is still open) | Bank accounts (Jesse only) | Live bank feed | **live** |
+| `POST .../bank-connections/:id/sync`, `DELETE .../bank-connections/:id`; when `needs_account_choice`: `GET .../:id/bank-accounts` -> `[{plaid_account_id, name, mask}]`, `POST .../:id/bank-account` `{plaid_account_id}` | Bank accounts | Live bank feed | **live** |
+| `GET /api/notifications` -> the latest 50 `[{id, created_at, title, body, screen, account_id, read}]` (`screen` is the bookkeeping screen to open: `reconcile` or `bank-accounts`), `POST /api/notifications/read` `{notification_ids, read}` | Bell, notifications page | Live bank feed | **live** |
 | `GET /api/bookkeeping/periods/:month/close-checks` -> `[{key, label, ok, detail, blocking}]` | Month end | 5 | **live** |
 | `POST .../periods/:month/lock`, `POST .../periods/:month/unlock` `{reason}` | Month end (Jesse only) | 5 | **live** |
 | `GET /api/bookkeeping/tax-quarters/:quarter` (e.g. `2026-Q4`), `POST .../tax-quarters/:quarter/payment` | Month end, sales tax | 5 | **live** |
@@ -136,3 +144,4 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST /api/whatnot/shows` `{name, show_date, cards: [{card_id, listed_cents}]}`, `GET /api/whatnot/shows?status=open`, `GET /api/whatnot/shows/:id`, `POST /api/whatnot/shows/:id/results` `{results: [{card_id, result: sold\|no_bids\|cancelled, sold_cents, bundle}]}` | Whatnot after-show (B3 A) | issue 43 | **live** |
 | `GET /api/inventory/cards?status&search&limit&offset` (header `X-Total-Count`), `GET /api/inventory/cards/:id`, `GET /api/inventory/cards/by-serial/:serial` -> `CardOut` `{id, serial, description, status, cost_cents, group_count, lot, purchase_date, listed_price_cents, listed_date, sport, assigned_to, location, times_shown}` | Inventory database, card details, trade, grading, show mode, pick lists | issue 16, PR 47 | **live** |
 | `POST /api/bookkeeping/events/show-cash-count` `{entry_date, reference, expected_cash_cents, counted_cash_cents}` -> entry or `null` | Show cash: close a buying show | PR 15 ask | **live** |
+| `GET /api/performance/purchases?date_from&date_to&period=month\|quarter\|year` -> `[{period, vendor_id, vendor, channel, purchases, cards, cards_cents, shipping_cents, sales_tax_cents, total_cents}]`, one row per period, vendor and channel (posted purchases only, reversed ones left out; `period` is `2026-12`, `2026-Q4` or `2026`) | Performance: purchases summary | item 7 | **live** |

@@ -2,11 +2,11 @@
 
 from datetime import date
 
-from conftest import account_id, get_user
+from conftest import account_id, get_user, sign_in
 
 from cardlot.models import Channel, EntrySource, FeedLine, FeedLineStatus
 from cardlot.services import ledger
-from cardlot.services.dashboard import dashboard
+from cardlot.services.dashboard import dashboard, sales_by_channel
 
 TODAY = date(2026, 12, 21)
 
@@ -67,17 +67,42 @@ def add_line(db, account, day, amount_cents, status=FeedLineStatus.UNMATCHED):
     db.flush()
 
 
-def test_reconcile_tasks_count_open_lines_per_account(session):
+def test_reconcile_tasks_list_every_money_account(session):
     add_line(session, "JLJCARDLOT LLC", date(2026, 12, 1), 100)
     add_line(session, "JLJCARDLOT LLC", date(2026, 12, 2), 200)
     add_line(session, "JLJCARDLOT LLC", date(2026, 12, 3), 300, FeedLineStatus.RECONCILED)
 
     tasks = dashboard(session, TODAY).reconcile_tasks
 
-    assert [(task.name, task.lines_to_reconcile) for task in tasks] == [("JLJCARDLOT LLC", 2)]
+    assert tasks[0].name == "JLJCARDLOT LLC" and tasks[0].lines_to_reconcile == 2
     assert tasks[0].account_id == account_id(session, "JLJCARDLOT LLC")
+    others = {task.name: task.lines_to_reconcile for task in tasks[1:]}
+    assert others and set(others.values()) == {0}  # PayPal, Venmo, cash: listed with nothing to do
 
 
-def test_no_reconcile_tasks_when_everything_is_reconciled(session):
-    add_line(session, "JLJCARDLOT LLC", date(2026, 12, 3), 300, FeedLineStatus.RECONCILED)
-    assert dashboard(session, TODAY).reconcile_tasks == []
+def test_reconcile_tasks_preview_the_oldest_three_lines(session):
+    for day in (5, 1, 4, 2, 3):
+        add_line(session, "JLJCARDLOT LLC", date(2026, 12, day), day * 100)
+
+    (task, *others) = dashboard(session, TODAY).reconcile_tasks
+
+    assert task.lines_to_reconcile == 5
+    assert [(line.line_date.day, line.amount_cents) for line in task.first_lines] == [(1, 100), (2, 200), (3, 300)]
+    assert all(other.first_lines == [] for other in others)
+
+
+def test_sales_overview_by_channel_for_any_dates(client):
+    headers = sign_in(client, "test-approver")
+    url = "/api/bookkeeping/sales"
+    sales = client.get(url, params={"date_from": "2026-01-01", "date_to": "2026-12-31"}, headers=headers)
+    assert sales.json()["by_channel"] == {"ebay": 0, "whatnot": 0, "direct": 0, "in_person": 0}
+
+    backwards = client.get(url, params={"date_from": "2026-12-31", "date_to": "2026-01-01"}, headers=headers)
+    assert backwards.status_code == 422
+
+
+def test_sales_by_channel_keeps_to_the_dates(session):
+    post(session, date(2026, 12, 5), "JLJCARDLOT LLC", "4000", 10_000, Channel.EBAY)
+    post(session, date(2026, 11, 2), "JLJCARDLOT LLC", "4000", 4_000, Channel.EBAY)
+
+    assert sales_by_channel(session, date(2026, 12, 1), date(2026, 12, 31))["ebay"] == 10_000

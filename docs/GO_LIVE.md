@@ -55,15 +55,16 @@ recorded in the audit log. **Remove this setting before going live.**
 
 ## 4. Bring the history in (once)
 
-Open the business name at the top left of **Bookkeeping**, then **Bring your data over from Xero**. It shows
-these steps in order, each with its own import button and what is already in.
+Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
+"Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
+file of another kind. Beside it, the go-live steps below show what is already in. Do them in this order.
 
 0. **Chart of accounts.** A new install starts with an empty chart. Import the chart exported from Xero
-   (Accounting > Chart of accounts > Export), or use the recommended chart. After an import, the Chart of
+   (Accounting > Chart of accounts > Export), or use the recommended chart on the Chart of accounts screen. After an import, the Chart of
    accounts screen lists any accounts the app books to that your chart lacks (Venmo, the Whatnot accounts);
    add them with one click.
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
-   today, and export it to Excel. Every journal comes in locked, as read-only history. The app refuses
+   today, and export it to Excel. Give the same dates in the form; a journal outside them refuses the file. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
 2. **Inventory sheet** (`.xlsx`, the Google Sheet downloaded as Excel). This works only into an empty inventory.
    The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they
@@ -84,6 +85,23 @@ eBay payout files that Xero already booked are refused with "already in the Xero
    - or "Code to an account", optionally saving a rule so the next line like it is suggested;
    - or "Split", for one line that covers several accounts, such as eBay charging a refund to the bank.
 4. **Journals**: post the drafts that Lucas and Jaren started.
+
+### Live bank feed (optional)
+
+With a Plaid account the bank's lines arrive by themselves, so bank statement CSVs are only a backup.
+
+1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com/signup) and apply for the free Trial plan (real
+   banks, up to 10 connections ever: removing one does not free its place).
+2. Start the API with `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=production` set, using the keys from the
+   Plaid dashboard. Keep them out of the repo and out of chats. Bank tokens are stored encrypted with
+   `PLAID_SECRET`: if it changes, connect the bank again.
+3. In **Bank accounts**, connect the account and sign in on the bank's page.
+
+CARDLOT checks every 5 minutes, but Plaid itself looks at the bank only about one to four times a day. Only settled
+transactions come in. A line that is also in a statement CSV is kept once.
+
+`PLAID_ENV=sandbox` uses Plaid's pretend banks. Try it only with a separate test `CARDLOT_DATA_DIR`, because the
+pretend transactions land in the books like real ones.
 
 ## 6. Every month
 

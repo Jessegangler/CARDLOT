@@ -1,0 +1,243 @@
+/**
+ * Imports and exports: the one place for bringing past data in and taking the books out (B10 D, B8 C).
+ *
+ * - Import a file: a form that asks what the file is (and, for the Journal Report, the dates it covers), so the
+ *   server puts it where it belongs and refuses a file of another kind. Payout CSVs are dropped in Reconcile,
+ *   on the deposit they paid.
+ * - Bringing the books over from Xero: the go-live steps in order, each showing what is already in the app.
+ * - Exports: the chart, this year's reports as CSV, and the year-end package for the accountant.
+ */
+
+import { useState, type ReactNode } from "react";
+import { booksApi, type ReportKey, type UploadKind, type UploadResult } from "../api";
+import { todayIso } from "../format";
+import type { ScreenProps } from "../navigation";
+import { Card, ErrorNote, LoadState } from "../ui";
+import { useAction, useLoad } from "../useLoad";
+import { ImportChartModal } from "./chart/ImportChartModal";
+import { describeUpload } from "./describeUpload";
+
+type ImportChoice = UploadKind | "chart";
+
+const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: string }[] = [
+  {
+    kind: "chart",
+    label: "Chart of accounts from Xero",
+    accept: ".csv",
+    how: "In Xero: Accounting › Chart of accounts › Export. Opens the chart import, which shows what will change first.",
+  },
+  {
+    kind: "xero_journal_report",
+    label: "Past transactions: Xero Journal Report",
+    accept: ".xlsx",
+    how: "In Xero: Reporting › Journal Report for the dates below, exported to Excel. Comes in locked, as history.",
+  },
+  {
+    kind: "inventory_sheet",
+    label: "Inventory sheet",
+    accept: ".xlsx",
+    how: "The Google Sheet, downloaded as Excel. Goes only into an empty inventory.",
+  },
+  {
+    kind: "bank_statement",
+    label: "Bank statement",
+    accept: ".csv",
+    how: "CSV statements for the bank, PayPal or Venmo. The lines then wait in Reconcile.",
+  },
+];
+
+const REPORT_EXPORTS: { key: ReportKey; label: string }[] = [
+  { key: "profit-and-loss", label: "Profit and loss" },
+  { key: "balance-sheet", label: "Balance sheet" },
+  { key: "trial-balance", label: "Trial balance" },
+];
+
+export function ImportsExportsScreen({ isApprover, go }: ScreenProps) {
+  const status = useLoad(() => booksApi.setupStatus());
+  const s = status.data;
+  return (
+    <div className="bkGrid">
+      <ImportForm isApprover={isApprover} onImported={status.reload} />
+      <Card title="Bringing the books over from Xero" flow="B10 D">
+        <LoadState loading={status.loading} error={status.error} empty={!s}>
+          {s ? (
+            <ol className="bkSteps">
+              <Step found={s.accounts} noun="accounts" title="Chart of accounts">
+                <button className="acctLink" onClick={() => go("coa")}>
+                  Open the chart
+                </button>
+              </Step>
+              <Step found={s.xero_history_entries} noun="journals from Xero" title="Past transactions" />
+              <Step found={s.cards} noun="cards" title="Inventory sheet" />
+              <Step found={s.statement_lines} noun="statement lines" title="Bank statements">
+                <button className="acctLink" onClick={() => go("reconcile")}>
+                  Open Reconcile
+                </button>
+              </Step>
+            </ol>
+          ) : null}
+        </LoadState>
+      </Card>
+      <Exports />
+    </div>
+  );
+}
+
+function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImported: () => void }) {
+  const year = todayIso().slice(0, 4);
+  const [kind, setKind] = useState<ImportChoice>("xero_journal_report");
+  const [dateFrom, setDateFrom] = useState(`${year}-01-01`);
+  const [dateTo, setDateTo] = useState(todayIso());
+  const [files, setFiles] = useState<File[]>([]);
+  const [results, setResults] = useState<UploadResult[]>([]);
+  const [chartOpen, setChartOpen] = useState(false);
+  const upload = useAction();
+  const choice = IMPORT_CHOICES.find((item) => item.kind === kind) ?? IMPORT_CHOICES[0];
+  const isJournalReport = kind === "xero_journal_report";
+
+  function send() {
+    if (kind === "chart") return setChartOpen(true);
+    const dates = isJournalReport ? { dateFrom, dateTo } : {};
+    upload.run(async () => {
+      setResults(await booksApi.upload(files, { kind, ...dates }));
+      setFiles([]);
+    }, onImported);
+  }
+
+  if (!isApprover) {
+    return (
+      <Card title="Import a file" flow="B10 D">
+        <p className="bkMuted">Jesse imports past data.</p>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Import a file" flow="B10 D">
+      <div className="recCreate">
+        <label className="recField recFieldWide">
+          <span>What are you importing?</span>
+          <select className="in" value={kind} onChange={(e) => setKind(e.target.value as ImportChoice)}>
+            {IMPORT_CHOICES.map((item) => (
+              <option key={item.kind} value={item.kind}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="bkMuted recFieldWide">{choice.how}</p>
+        {isJournalReport ? (
+          <>
+            <label className="recField">
+              <span>From</span>
+              <input className="in" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            </label>
+            <label className="recField">
+              <span>To</span>
+              <input className="in" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            </label>
+          </>
+        ) : null}
+        {kind !== "chart" ? (
+          <label className="recField recFieldWide">
+            <span>File</span>
+            <input
+              type="file"
+              accept={choice.accept}
+              multiple={kind === "bank_statement"}
+              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+            />
+          </label>
+        ) : null}
+      </div>
+      <div className="bkRow" style={{ marginTop: "10px" }}>
+        <button className="btn" disabled={upload.busy || (kind !== "chart" && files.length === 0)} onClick={send}>
+          {upload.busy ? "Importing…" : kind === "chart" ? "Open the chart import" : "Import"}
+        </button>
+      </div>
+      <ErrorNote text={upload.error} />
+      {results.map((result) => (
+        <div key={result.file_name} className="bkOk">
+          <b>{result.file_name}</b>: {describeUpload(result)}
+        </div>
+      ))}
+      {chartOpen ? (
+        <ImportChartModal
+          onClose={() => setChartOpen(false)}
+          onImported={() => {
+            setChartOpen(false);
+            onImported();
+          }}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+function Step({ title, found, noun, children }: { title: string; found: number; noun: string; children?: ReactNode }) {
+  return (
+    <li>
+      <b>{title}</b>:{" "}
+      <span className={found > 0 ? "bkOk" : "bkMuted"}>
+        {found > 0 ? `✓ ${found.toLocaleString("en-US")} ${noun} in the app` : `not done yet, no ${noun}`}
+      </span>{" "}
+      {children}
+    </li>
+  );
+}
+
+function Exports() {
+  const today = todayIso();
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const download = useAction();
+  const thisYear = { date_from: `${today.slice(0, 4)}-01-01`, date_to: today };
+  return (
+    <Card title="Exports" flow="B8 C">
+      <div className="bkSteps">
+        <div className="bkRow">
+          <b>Chart of accounts</b>
+          <button className="btn2" onClick={() => download.run(() => booksApi.exportChart())}>
+            CSV
+          </button>
+          <button className="btn2" onClick={() => download.run(() => booksApi.printChart())}>
+            PDF
+          </button>
+        </div>
+        <div className="bkRow">
+          <b>This year&apos;s reports (CSV)</b>
+          {REPORT_EXPORTS.map((report) => (
+            <button
+              key={report.key}
+              className="btn2"
+              onClick={() =>
+                download.run(() =>
+                  booksApi.downloadReport(report.key, report.key === "profit-and-loss" ? thisYear : { as_of: today }),
+                )
+              }
+            >
+              {report.label}
+            </button>
+          ))}
+        </div>
+        <div className="bkRow">
+          <b>Year-end package for the accountant</b>
+          <input
+            className="in"
+            type="number"
+            aria-label="Year"
+            value={year}
+            onChange={(e) => setYear(Number(e.target.value))}
+            style={{ width: "90px" }}
+          />
+          <button
+            className="btn"
+            disabled={download.busy}
+            onClick={() => download.run(() => booksApi.downloadYearEnd(year))}
+          >
+            Download the {year} package
+          </button>
+        </div>
+      </div>
+      <ErrorNote text={download.error} />
+    </Card>
+  );
+}
