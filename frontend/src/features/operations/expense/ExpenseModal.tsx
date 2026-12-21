@@ -1,0 +1,231 @@
+// Expense screen (flowchart page B6, section A: a business expense, with its receipt).
+// Pick what it was for, the amount, any sales tax and what paid; take or pick a photo of the receipt.
+// Save posts to POST /api/bookkeeping/events/expense as a Draft for Jesse.
+// The receipt goes after the expense, to the new entry's id. If only the receipt fails, the expense is kept (saving
+// again would book it twice) and the message says so.
+// BACKEND (B6 A): the vendor is typed text; `vendor_id` is null until the contacts lookup is wired.
+
+import { useEffect, useMemo, useState } from "react";
+import type { ViewProps } from "../../../app/types";
+import { ApiError } from "../../../lib/apiClient";
+import { attachReceipt } from "../../../lib/receiptsApi";
+import "../../inventory/inventory.css";
+import {
+  PARTNER_LABELS,
+  PAYMENT_LABELS,
+  formatCents,
+  type PartnerName,
+  type PaymentMethod,
+  type PersonalPaymentChoice,
+} from "../../inventory/purchase/purchaseLogic";
+import { buildExpenseRequest, postExpense } from "./expenseApi";
+import { CATEGORIES, buildExpensePreview, type ExpenseCategory } from "./expenseLogic";
+
+const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
+const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
+
+/** Today's date on this device, as YYYY-MM-DD. */
+function todayLocal(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+export function ExpenseModal({ v }: ViewProps) {
+  const [category, setCategory] = useState<ExpenseCategory | "">("");
+  const [vendor, setVendor] = useState("");
+  const [date, setDate] = useState(todayLocal);
+  const [amount, setAmount] = useState("");
+  const [salesTax, setSalesTax] = useState("");
+  const [payment, setPayment] = useState<PaymentMethod>("bank");
+  const [partner, setPartner] = useState<PartnerName>("lucas");
+  const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
+  const [note, setNote] = useState("");
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  // Show the photo, and free it again when it changes or the screen closes.
+  const receiptUrl = useMemo(
+    () => (receipt && receipt.type.startsWith("image/") ? URL.createObjectURL(receipt) : null),
+    [receipt],
+  );
+  useEffect(() => {
+    if (!receiptUrl) return;
+    return () => URL.revokeObjectURL(receiptUrl);
+  }, [receiptUrl]);
+
+  const input = { category, amount, salesTax, payment, partner, personalChoice, hasReceipt: receipt !== null };
+  const preview = buildExpensePreview(input);
+
+  const save = async () => {
+    setSaving(true);
+    setServerError(null);
+    try {
+      const response = await postExpense(buildExpenseRequest({ ...input, entryDate: date, vendor, note }));
+      let receiptProblem: string | null = null;
+      if (receipt) {
+        try {
+          await attachReceipt(response.entry.id, receipt);
+        } catch (error) {
+          receiptProblem = error instanceof ApiError ? error.message : "The receipt did not upload.";
+        }
+      }
+      v.saveExpense(formatCents(preview.amountCents + preview.salesTaxCents), receiptProblem);
+    } catch (error) {
+      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="purchase-overlay">
+      <div className="card purchase-card">
+        <div className="purchase-head">
+          <h2 className="h2">New expense</h2>
+          <button className="btn2" onClick={v.closeExpense} aria-label="Close">
+            ✕
+          </button>
+        </div>
+
+        <div className="purchase-grid">
+          <label>
+            <span className="lbl">What was it for? *</span>
+            <select
+              className="in"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as ExpenseCategory | "")}
+            >
+              <option value="">Pick one</option>
+              {CATEGORIES.map((each) => (
+                <option key={each.value} value={each.value}>
+                  {each.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="lbl">Vendor</span>
+            <input className="in" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Amazon" />
+          </label>
+          <label>
+            <span className="lbl">Date *</span>
+            <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+          <label>
+            <span className="lbl">Amount, before tax *</span>
+            <input
+              className="in"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="$0.00"
+              inputMode="decimal"
+            />
+          </label>
+          <label>
+            <span className="lbl">Sales tax paid</span>
+            <input
+              className="in"
+              value={salesTax}
+              onChange={(e) => setSalesTax(e.target.value)}
+              placeholder="$0.00"
+              inputMode="decimal"
+            />
+          </label>
+          <label>
+            <span className="lbl">Paid with *</span>
+            <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as PaymentMethod)}>
+              {PAYMENT_ORDER.map((method) => (
+                <option key={method} value={method}>
+                  {PAYMENT_LABELS[method]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {payment === "partner_personal" ? (
+            <>
+              <label>
+                <span className="lbl">Which partner paid *</span>
+                <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
+                  {PARTNER_ORDER.map((name) => (
+                    <option key={name} value={name}>
+                      {PARTNER_LABELS[name]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="lbl">Pay back, or add to capital? *</span>
+                <select
+                  className="in"
+                  value={personalChoice ?? ""}
+                  onChange={(e) => setPersonalChoice((e.target.value || null) as PersonalPaymentChoice)}
+                >
+                  <option value="">Pick one</option>
+                  <option value="pay_back">Pay them back</option>
+                  <option value="add_to_capital">Add to their capital</option>
+                </select>
+              </label>
+            </>
+          ) : null}
+          <label>
+            <span className="lbl">Note</span>
+            <input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" />
+          </label>
+          <label>
+            <span className="lbl">Receipt photo</span>
+            <input
+              className="in"
+              type="file"
+              accept="image/*,application/pdf"
+              capture="environment"
+              onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
+            />
+          </label>
+        </div>
+        {receiptUrl ? <img className="expense-receipt" src={receiptUrl} alt="Receipt" /> : null}
+
+        <div className="lbl">What the app will post</div>
+        <table className="purchase-lines">
+          <tbody>
+            {preview.lines.map((line, index) => (
+              <tr key={index}>
+                <td>
+                  {line.creditCents > 0 ? "Credit" : "Debit"} {line.account}
+                </td>
+                <td className="memo">{line.memo}</td>
+                <td className="amount">{formatCents(line.creditCents > 0 ? line.creditCents : line.debitCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {preview.problems.map((problem) => (
+          <div key={problem} role="alert" className="purchase-error">
+            {problem}
+          </div>
+        ))}
+        {preview.warnings.map((warning) => (
+          <div key={warning} className="purchase-warning">
+            {warning}
+          </div>
+        ))}
+        {serverError ? (
+          <div role="alert" className="purchase-error">
+            {serverError}
+          </div>
+        ) : null}
+
+        <div className="purchase-actions">
+          <button className="btn2" onClick={v.closeExpense}>
+            Cancel
+          </button>
+          <button className="btn" disabled={!preview.canSave || saving} onClick={save}>
+            {saving ? "Saving…" : "Save expense"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

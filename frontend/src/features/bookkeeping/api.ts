@@ -243,6 +243,8 @@ export interface DashboardFigures {
   /** Income this year by channel: ebay, whatnot, direct, in_person. */
   sales_by_channel: Record<string, number>;
   watchlist: { account_id: number; code: string | null; name: string; month_cents: number; ytd_cents: number }[];
+  /** Money accounts with statement lines still to reconcile, most first. */
+  reconcile_tasks: { account_id: number; name: string; bank_account_number: string; lines_to_reconcile: number }[];
 }
 
 /** How much of each kind of data is in the app, for the Xero set-up steps. */

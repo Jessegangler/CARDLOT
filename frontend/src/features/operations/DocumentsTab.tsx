@@ -40,6 +40,12 @@ export function DocumentsTab({ v }: ViewProps) {
               onChange={v.opsSetQ}
               placeholder="Search files"
             />
+            <button className="btn2" onClick={v.openExpense}>
+              + New expense
+            </button>
+            <button className="btn2" onClick={v.openPartnerMoney}>
+              Partner money
+            </button>
             <button className="btn" onClick={v.opsUpload}>
               Upload
             </button>

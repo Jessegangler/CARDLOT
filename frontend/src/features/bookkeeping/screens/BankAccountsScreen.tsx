@@ -24,26 +24,27 @@ export function MoneyAccountsTable({ banks, go }: { banks: Loaded<MoneyAccount[]
             <th>Account</th>
             <th className="num">Statement</th>
             <th className="num">In CARDLOT</th>
-            <th></th>
           </tr>
         </thead>
         <tbody>
           {(banks.data ?? []).map(({ account, books }) => (
             <tr key={account.id}>
-              <td>{accountLabel(account)}</td>
+              <td>
+                {accountLabel(account)}
+                <div style={{ fontSize: "12px" }}>
+                  {books.unmatched_lines.length ? (
+                    <button className="acctLink" onClick={() => go("reconcile", account.id)}>
+                      Reconcile {books.unmatched_lines.length} items
+                    </button>
+                  ) : books.statement_balance_cents === null ? null : (
+                    <span className="bkMuted">Reconciled</span>
+                  )}
+                </div>
+              </td>
               <td className="num" title={books.statement_date ? `On ${shortDate(books.statement_date)}` : ""}>
-                {books.statement_balance_cents === null ? "no statement yet" : money(books.statement_balance_cents)}
+                {books.statement_balance_cents === null ? "none yet" : money(books.statement_balance_cents)}
               </td>
               <td className="num">{money(books.book_balance_cents)}</td>
-              <td>
-                {books.unmatched_lines.length ? (
-                  <button className="acctLink" onClick={() => go("reconcile", account.id)}>
-                    Reconcile {books.unmatched_lines.length} items
-                  </button>
-                ) : books.statement_balance_cents === null ? null : (
-                  <span className="bkMuted">Reconciled</span>
-                )}
-              </td>
             </tr>
           ))}
         </tbody>
