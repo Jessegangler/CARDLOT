@@ -13,7 +13,7 @@ import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { CardDetails } from "./CardDetails";
 import { CardFilterPanel } from "./CardFilterPanel";
-import { useCardPeek } from "./CardPeek";
+import { CardPeek, peekRow } from "./CardPeek";
 import { sportIcon } from "./cardEditLogic";
 import { cardsCsv } from "./cardsCsv";
 import { landOn } from "./cardMotion";
@@ -65,7 +65,6 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
   const [limit, setLimit] = useState(PAGE);
   const [sort, setSort] = useState<Sort>({ key: "serial", ascending: true });
   const [openId, setOpenId] = useState<number | null>(null);
-  const peek = useCardPeek();
   const rowRefs = useRef(new Map<number, HTMLTableRowElement>());
   const spotOf = useCallback(
     () => (openId === null ? null : (rowRefs.current.get(openId)?.getBoundingClientRect() ?? null)),
@@ -195,7 +194,7 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
                 }}
                 className="tr"
                 onClick={() => setOpenId(card.id)}
-                {...peek.on({ title: card.description, sport: card.sport })}
+                {...peekRow({ title: card.description, sport: card.sport })}
               >
                 {COLUMNS.map((column) =>
                   column.key === "status" ? (
@@ -229,7 +228,7 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
           </button>
         ) : null}
       </div>
-      {openId === null ? peek.picture : null}
+      {openId === null ? <CardPeek /> : null}
       {openId !== null ? <CardDetails cardId={openId} onClose={closeDetails} onSaved={saved} spotOf={spotOf} /> : null}
     </>
   );
