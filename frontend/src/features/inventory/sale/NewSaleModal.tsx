@@ -1,6 +1,8 @@
-// Sell cards (flowchart B4 A): a buyer agrees in a DM and pays by PayPal, Venmo or Zelle, or pays cash in person. Buyer, cards by serial with a price each, shipping.
+// Sell cards (flowchart B4 A): a buyer agrees in a DM and pays by PayPal, Venmo or Zelle, or pays cash in person.
+// Buyer, cards by serial with a price each, shipping.
 // Shows the invoice (price, shipping and Michigan tax on separate lines) to print or save as a PDF and send with the
-// business payment link. Once the buyer has paid, "Paid: save the sale" books it as a Draft for Jesse.
+// business payment link. Once the buyer has paid, "Paid: save the sale" books it: posted at once when Jesse saves it,
+// a Draft for Jesse otherwise.
 // The rules live in saleLogic.ts; the requests in saleApi.ts (BACKEND notes there).
 
 import { useState } from "react";
