@@ -26,6 +26,7 @@ import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMo
 import { PerformanceView } from "../features/performance/PerformanceView";
 import { PlaceholderView } from "./PlaceholderView";
 import { SaboView } from "../features/sabo/SaboView";
+import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 
 export function AppView({ v }: ViewProps) {
@@ -38,6 +39,7 @@ export function AppView({ v }: ViewProps) {
         {/* BACKEND (Calendar): table events {id, title, type, start, end, repeat rule, weekdays, ends, notes, reminders[]}. GET /events?month=; POST/PATCH /events. Repeats expanded server-side. Reminders create notifications. */}
         {v.isCal ? <CalendarView v={v} /> : null}
         {/* BACKEND (Login): username per partner + second step code (B11 B). Session sets 'me' and role (Jesse = bookkeeping approver). */}
+        {v.isStarting ? <StartingView /> : null}
         {v.isLogin ? <LoginView v={v} /> : null}
         {/* BACKEND (Notifications page): Inbox = GET /notifications?type&unread. History = GET /audit-log?q&from&to&type (append-only, never edited or deleted; every create/approve/move/cross-off/read writes one row). */}
         {v.isNotifs ? <NotificationsView v={v} /> : null}

@@ -59,26 +59,15 @@ Jaren first accepts the GitHub invitation in his email. Then do these in PowerSh
    npm.cmd install
    ```
 
-4. **Skip the sign-in screen.** While we are testing, the app signs Jaren in by itself, so he needs no username or
-   password. It still needs one user to sign in as, because every entry records who made it. Create it:
-
-   ```
-   cd ~\CARDLOT\backend
-   $env:CARDLOT_DATA_DIR = "$HOME\CARDLOT-test-data"
-   .venv\Scripts\python -c "import secrets; from cardlot import manage; manage.getpass.getpass = lambda prompt: secrets.token_urlsafe(); manage.main()" add-user tester approver --name Jaren
-   ```
-
-   It says "Created tester." The long middle part fills in a random password that nobody needs. `approver` lets him
-   try everything, including what only Jesse can do in the real books. `start-cardlot.bat` signs in as `tester`
-   whenever it uses the test folder. If the sign-in screen still shows, check that the `$env:` line was run first.
-
-5. Start the app (below), open **Bookkeeping**, then the **Chart of accounts**, and click
+4. Start the app (below), open **Bookkeeping**, then the **Chart of accounts**, and click
    **Use the recommended chart**. Purchases and sales can't be booked until that is done.
 
 ## Start the app
 
 Double-click `scripts\start-cardlot.bat`. Two black windows open (leave them open), then the browser opens
 <http://localhost:5173>. If the page is blank, wait a few seconds and refresh. To stop the app, close both windows.
+
+There is no username or password: the sign-in screen is switched off for everyone while we are testing.
 
 Everything Jaren enters stays on his computer, in `CARDLOT-test-data` in his user folder. It never reaches Jesse's
 books, so he can try anything. Use made-up entries, not real records.

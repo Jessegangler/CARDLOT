@@ -57,14 +57,14 @@ logger = logging.getLogger(__name__)
 def create_app(
     db_url: str,
     files_dir: Path | None = None,
-    auto_sign_in_user: str | None = None,
+    sign_in_required: bool = True,
     plaid: PlaidClient | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
 
     Uploaded files are kept under ``files_dir`` (not kept when it is None, as in some tests).
-    ``auto_sign_in_user`` is the testing-only setting CARDLOT_AUTO_SIGN_IN_USER (see config.py).
+    ``sign_in_required`` is the setting CARDLOT_SIGN_IN (see config.py).
     ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs."""
     engine = make_engine(db_url)
     init_db(engine)
@@ -83,10 +83,10 @@ def create_app(
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan)
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
-    app.state.auto_sign_in_user = auto_sign_in_user
+    app.state.sign_in_required = sign_in_required
     app.state.plaid = plaid
-    if auto_sign_in_user:
-        logger.warning("TESTING: browsers on this computer are signed in as %s automatically.", auto_sign_in_user)
+    if not sign_in_required:
+        logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
@@ -120,4 +120,4 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 
 settings = load_settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
-app = create_app(settings.db_url, settings.files_dir, settings.auto_sign_in_user, settings.plaid)
+app = create_app(settings.db_url, settings.files_dir, settings.sign_in_required, settings.plaid)
