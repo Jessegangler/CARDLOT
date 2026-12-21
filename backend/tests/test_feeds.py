@@ -7,7 +7,7 @@ from conftest import account_id, get_user, lines_by_account
 from test_ebay_payouts import CASE_1, stock_card
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import EntryStatus, FeedLineStatus, PayoutStatus
+from cardlot.models import Contact, EntryStatus, FeedLineStatus, PayoutStatus
 from cardlot.services import ebay_payouts, expenses, feeds
 from cardlot.services.accounts import PaymentMethod
 
@@ -137,3 +137,58 @@ def test_case_3_refund_charged_to_the_bank(session, approver):
         "5000": -1500,
     }
     assert line.status == FeedLineStatus.RECONCILED
+
+
+def record_supplies(session, approver, day, cents):
+    return expenses.record_expense(
+        session,
+        approver,
+        entry_date=day,
+        reference=f"TEST supplies {cents}",
+        category=expenses.ExpenseCategory.SHIPPING_SUPPLIES,
+        amount_cents=cents,
+        payment_method=PaymentMethod.BANK,
+        post_now=True,
+    )
+
+
+def test_find_and_match_offers_the_closest_amount_first(session, approver):
+    near = record_supplies(session, approver, date(2026, 12, 10), 2400)
+    exact = record_supplies(session, approver, date(2026, 12, 1), 2500)
+    record_supplies(session, approver, date(2026, 6, 1), 2500)  # too long before the line
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+
+    candidates = feeds.match_candidates(session, line)
+
+    assert [c.entry_id for c in candidates] == [exact.id, near.id]
+    assert candidates[0].amount_cents == -2500
+
+
+def test_coding_a_line_records_who(session, approver):
+    contact = Contact(name="TEST Supplier")
+    session.add(contact)
+    session.flush()
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+
+    entry = feeds.create_from_line(session, approver, line, account_id(session, "5300"), "Boxes", "", contact.id)
+
+    assert entry.contact_id == contact.id
+
+
+def test_coding_a_line_to_a_missing_contact_is_refused(session, approver):
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+    with pytest.raises(BookkeepingError, match="Contact"):
+        feeds.create_from_line(session, approver, line, account_id(session, "5300"), "Boxes", "", 999)
+
+
+def test_notes_on_lines_and_the_accountant_reads_only(session, approver):
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+
+    feeds.set_note(session, get_user(session, "test-partner"), line, "  Ask the accountant  ")
+    assert line.note == "Ask the accountant"
+    with pytest.raises(PermissionDenied):
+        feeds.set_note(session, get_user(session, "test-accountant"), line, "No")

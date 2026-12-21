@@ -161,6 +161,33 @@ export interface FeedLine {
   status: string;
   matched_entry_ids: number[];
   suggestion: Suggestion | null;
+  /** Reconcile's Discuss tab. */
+  note: string;
+}
+
+/** An entry a statement line could confirm (Reconcile's Find & Match), with its amount on the line's account. */
+export interface MatchCandidate {
+  entry_id: number;
+  entry_date: string;
+  reference: string;
+  amount_cents: number;
+}
+
+/** A vendor, buyer, partner or the accountant (backend routes/contacts.py). */
+export interface Contact {
+  id: number;
+  name: string;
+  kind: string;
+  state: string;
+  accepts_resale_certificate: boolean;
+}
+
+/** Coding a statement line to one account (Reconcile's Create and Transfer tabs). */
+export interface CodeLineInput {
+  account_id: number;
+  description: string;
+  save_rule_pattern?: string;
+  contact_id?: number | null;
 }
 
 export interface Reconcile {
@@ -326,12 +353,13 @@ export const booksApi = {
   reconcile: (accountId: number) => getJson<Reconcile>(`${BOOKS}/accounts/${accountId}/reconcile`),
   matchFeedLine: (lineId: number, entryIds: number[]) =>
     postJson<FeedLine>(`${BOOKS}/feed-lines/${lineId}/match`, { entry_ids: entryIds }),
-  createFromFeedLine: (lineId: number, accountId: number, description: string, saveRulePattern: string) =>
-    postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create`, {
-      account_id: accountId,
-      description,
-      save_rule_pattern: saveRulePattern,
-    }),
+  createFromFeedLine: (lineId: number, input: CodeLineInput) =>
+    postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create`, input),
+  feedLineCandidates: (lineId: number) => getJson<MatchCandidate[]>(`${BOOKS}/feed-lines/${lineId}/candidates`),
+  setFeedLineNote: (lineId: number, note: string) => putJson<FeedLine>(`${BOOKS}/feed-lines/${lineId}/note`, { note }),
+  feedLines: (accountId: number) => getJson<FeedLine[]>(`${BOOKS}/feed-lines${query({ account_id: accountId })}`),
+  contacts: () => getJson<Contact[]>(`${BOOKS}/contacts`),
+  createContact: (name: string) => postJson<Contact>(`${BOOKS}/contacts`, { name }),
   splitFeedLine: (lineId: number, splits: Split[]) =>
     postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create-split`, { splits }),
   approveMatched: (accountId: number) =>

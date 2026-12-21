@@ -7,7 +7,7 @@ new entry. Every match marks the entries Reconciled (B0 entry status).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from ..errors import BookkeepingError
 from ..imports import bank_csv
 from ..models import (
     Account,
+    Contact,
     EntrySource,
     EntryStatus,
     FeedLine,
@@ -35,6 +36,9 @@ from .booking import book
 from .ledger import LineInput
 
 SAME_AMOUNT_WINDOW = timedelta(days=3)
+# Reconcile's "Find & Match": entries this close to the line's date are offered, nearest amount first.
+FIND_AND_MATCH_WINDOW = timedelta(days=60)
+FIND_AND_MATCH_LIMIT = 50
 BOOKED_STATUSES = (EntryStatus.POSTED, EntryStatus.RECONCILED, EntryStatus.LOCKED)
 
 
@@ -142,22 +146,28 @@ def create_from_line(
     account_id: int,
     description: str,
     save_rule_pattern: str = "",
+    contact_id: int | None = None,
 ) -> JournalEntry:
     """B7 B, no match: Jesse codes the line to one account (expense, income, transfer, partner money, or 9000 with a
-    note). The entry is posted and reconciled at once. ``save_rule_pattern`` remembers it as a suggestion."""
-    entry = create_split_from_line(session, user, line, [LineSplit(account_id, abs(line.amount_cents), description)])
+    note). The entry is posted and reconciled at once. ``save_rule_pattern`` remembers it as a suggestion;
+    ``contact_id`` is who was paid or paid us (Reconcile's "Who")."""
+    entry = create_split_from_line(
+        session, user, line, [LineSplit(account_id, abs(line.amount_cents), description)], contact_id
+    )
     if save_rule_pattern.strip():
         save_rule(session, user, save_rule_pattern, account_id, description)
     return entry
 
 
 def create_split_from_line(
-    session: Session, user: User | None, line: FeedLine, splits: list[LineSplit]
+    session: Session, user: User | None, line: FeedLine, splits: list[LineSplit], contact_id: int | None = None
 ) -> JournalEntry:
     """B7 D 'EBAY C': one bank line booked across several accounts, e.g. a refund eBay charged to the bank:
     4000 and 4110 for the refund, a negative part for the fee eBay returned to 6041."""
     ledger.require_approver(user, "code bank lines")
     _require_unmatched(line)
+    if contact_id is not None and session.get(Contact, contact_id) is None:
+        raise BookkeepingError(f"Contact {contact_id} does not exist.")
     if not splits:
         raise BookkeepingError("Give at least one account for the line.")
     for split in splits:
@@ -184,6 +194,7 @@ def create_split_from_line(
         reference=line.description,
         source=EntrySource.TRANSFER if only_transfers else EntrySource.MANUAL,
         lines=lines,
+        contact_id=contact_id,
         post_now=True,
     )
     _reconcile(session, user, line, [entry])
@@ -195,6 +206,49 @@ def _signed_line(account_id: int, debit_positive_cents: int, description: str) -
     if debit_positive_cents >= 0:
         return LineInput(account_id, debit_cents=debit_positive_cents, description=description)
     return LineInput(account_id, credit_cents=-debit_positive_cents, description=description)
+
+
+@dataclass(frozen=True)
+class MatchCandidate:
+    """A booked entry a statement line could confirm, with its amount on the line's account."""
+
+    entry_id: int
+    entry_date: date
+    reference: str
+    amount_cents: int
+
+
+def match_candidates(session: Session, line: FeedLine) -> list[MatchCandidate]:
+    """Reconcile's "Find & Match": unreconciled entries on the line's account within 60 days of it, the closest
+    amount first, then the closest date. Several can be picked together when they add up to the line."""
+    entries = session.scalars(
+        select(JournalEntry)
+        .join(JournalLine)
+        .where(
+            JournalLine.account_id == line.account_id,
+            JournalEntry.entry_date.between(
+                line.line_date - FIND_AND_MATCH_WINDOW, line.line_date + FIND_AND_MATCH_WINDOW
+            ),
+        )
+        .distinct()
+    ).all()
+    candidates = [
+        MatchCandidate(entry.id, entry.entry_date, entry.reference, _amount_on_account(entry, line.account_id))
+        for entry in entries
+        if _is_matchable(session, entry)
+    ]
+    candidates.sort(
+        key=lambda c: (abs(c.amount_cents - line.amount_cents), abs((c.entry_date - line.line_date).days), c.entry_id)
+    )
+    return candidates[:FIND_AND_MATCH_LIMIT]
+
+
+def set_note(session: Session, user: User | None, line: FeedLine, note: str) -> FeedLine:
+    """Reconcile's Discuss tab: keep a note on a line, e.g. a question for the accountant."""
+    ledger.require_writer(user, "add notes to bank lines")
+    line.note = note.strip()
+    audit.log(session, user, "feed.note", "feed_line", line.id, line.note)
+    return line
 
 
 def approve_suggested_matches(session: Session, user: User | None, account_id: int) -> int:
