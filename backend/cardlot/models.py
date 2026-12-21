@@ -133,6 +133,9 @@ class Card(Base):
     # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
     group_count: Mapped[int] = mapped_column(Integer, default=1)
     sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
+    purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Which purchase or lot the card came from (the sheet's 'Details' column, e.g. 'JLJ Curveball').
+    lot: Mapped[str] = mapped_column(String(120), default="")
     # B2 A: saved when the card is listed; the main way to match listings made before serial numbers.
     ebay_item_id: Mapped[str] = mapped_column(String(30), default="", index=True)
 
@@ -179,6 +182,7 @@ class EntrySource(enum.StrEnum):
     REFUND = "refund"
     WRITE_OFF = "write_off"
     OPENING = "opening"
+    XERO_HISTORY = "xero_history"
     MANUAL = "manual"
     REVERSAL = "reversal"
 

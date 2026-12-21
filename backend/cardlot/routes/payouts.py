@@ -65,6 +65,7 @@ class UploadOut(BaseModel):
     payouts: list[PayoutSummaryOut]
     feed_lines_added: int
     feed_lines_skipped: int
+    summary: str
 
 
 class MatchIn(BaseModel):
@@ -87,6 +88,7 @@ async def upload_files(
                 payouts=[_summary(p) for p in result.payouts],
                 feed_lines_added=result.feed_lines_added,
                 feed_lines_skipped=result.feed_lines_skipped,
+                summary=result.summary,
             )
         )
     session.commit()

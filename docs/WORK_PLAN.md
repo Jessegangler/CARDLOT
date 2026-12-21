@@ -92,7 +92,7 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
 | `POST /api/bookkeeping/events/direct-sale` -> `{sale_id, tax_cents, entry, sale_item_ids}`, `/show-sales`, `/sales/:id/cancel`, `/sales/:id/refund`, `/sale-items/:id/return-received`, `/write-off` | New Sale, show mode, sale Problem button, write-off | 2 | **live** |
 | `POST /api/bookkeeping/events/expense`, `/mileage`, `/other-income`, `/contribution`, `/contribution-cards`, `/draw`, `/pay-back`, `/transfer` | Expense, Mileage, Partner money, Cash withdrawal and deposit | 2 | **live** |
-| `POST /api/bookkeeping/uploads` (multipart `files`) -> `[{file_name, kind, payouts}]`. eBay payout CSV and bank CSV | Dashboard drop zone | 3, 4 | **live** |
+| `POST /api/bookkeeping/uploads` (multipart `files`) -> `[{file_name, kind, payouts}]`. eBay payout CSV, bank CSV, Xero Journal Report (.xlsx, go-live history, Jesse only) and inventory sheet (.xlsx, once) -> each result has `kind` and `summary` | Dashboard drop zone, Xero import | 3, 4 | **live** |
 | `GET /api/bookkeeping/payouts?status`, `GET .../payouts/:id` (lines with card, profit, review_reason, failed_checks) | Dashboard, payout review | 3 | **live** |
 | `GET .../payouts/:id/lines/:line_id/suggestions`, `POST .../lines/:line_id/match` `{card_id}`, `POST .../payouts/:id/approve` | Payout review (approve: Jesse only) | 3 | **live** |
 | `GET /api/bookkeeping/feed-lines?account_id&status` (each with `suggestion`) | Reconcile | 4 | **live** |

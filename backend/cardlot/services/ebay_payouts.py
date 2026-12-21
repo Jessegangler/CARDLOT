@@ -68,6 +68,9 @@ def import_ebay_file(session: Session, user: User | None, data: bytes | str, fil
     ).all()
     if already:
         raise ImportRefused(f"Payout {', '.join(already)} is already booked. Nothing was imported.")
+    in_xero = _payouts_in_xero_history(session, list(rows_by_payout))
+    if in_xero:
+        raise ImportRefused(f"Payout {', '.join(in_xero)} is already in the Xero history. Nothing was imported.")
     single_payout = len(rows_by_payout) == 1
     payouts = []
     for ref, rows in rows_by_payout.items():
@@ -144,6 +147,14 @@ def rebuild_entries(session: Session, user: User | None, payout: Payout) -> Payo
     if not payout.failed_checks and not needs_review and user is not None and user.role == Role.APPROVER:
         _post_both(session, user, payout)
     return payout
+
+
+def _payouts_in_xero_history(session: Session, refs: list[str]) -> list[str]:
+    """B10 D: payouts booked in Xero before go-live come in with the history; never book them twice."""
+    references = session.scalars(
+        select(JournalEntry.reference).where(JournalEntry.source == EntrySource.XERO_HISTORY)
+    ).all()
+    return [ref for ref in refs if any(ref in reference for reference in references)]
 
 
 def _group_rows_by_payout(parsed: ebay_payout.EbayFile) -> dict[str, list[ebay_payout.EbayRow]]:
