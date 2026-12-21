@@ -6,11 +6,11 @@ from sqlalchemy import select
 from cardlot.models import AuditLog
 
 
-def bought_card(client, headers):
+def bought_card(client, headers, title="TEST Rookie"):
     purchase = {
         "entry_date": "2026-12-01",
         "reference": "TEST stock",
-        "cards": [{"description": "TEST Rookie", "price_cents": 1500}],
+        "cards": [{"description": title, "price_cents": 1500}],
         "cards_total_cents": 1500,
         "payment": {"method": "bank"},
     }
@@ -53,3 +53,33 @@ def test_bad_edits_are_refused(client):
 
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json={"location": "Box"}, headers=accountant).status_code == 403
+
+
+def test_a_sport_can_go_on_every_card_of_the_player(client):
+    headers = sign_in(client, "test-approver")
+    card = bought_card(client, headers, "2025 TEST Chrome Sam Testman #1")
+    same_player = bought_card(client, headers, "2024 TEST Prizm sam testman RC")
+    other_player = bought_card(client, headers, "2025 TEST Chrome Joe Testman #2")
+
+    def sport_of(each):
+        return client.get(f"/api/inventory/cards/{each['id']}", headers=headers).json()["sport"]
+
+    url = f"/api/inventory/cards/{card['id']}"
+    body = {"sport": "Basketball", "sport_for_player": "Sam Testman"}
+    assert client.put(url, json=body, headers=headers).json() == card | {"sport": "Basketball"}
+    assert [sport_of(each) for each in (card, same_player, other_player)] == ["Basketball", "Basketball", ""]
+    with client.app.state.session_factory() as session:
+        details = list(session.scalars(select(AuditLog.detail).where(AuditLog.action == "card.edit")))
+    assert details == [f"{each['serial']}; sport: (blank) -> Basketball" for each in (card, same_player)]
+
+    # Clearing a sport, or changing it without a name, stays on the one card.
+    client.put(url, json={"sport": "", "sport_for_player": "Sam Testman"}, headers=headers)
+    client.put(url, json={"sport": "Hockey"}, headers=headers)
+    assert [sport_of(card), sport_of(same_player)] == ["Hockey", "Basketball"]
+
+
+def test_a_player_name_too_short_to_be_one_is_refused(client):
+    headers = sign_in(client, "test-approver")
+    card = bought_card(client, headers)
+    body = {"sport": "Hockey", "sport_for_player": " a "}
+    assert client.put(f"/api/inventory/cards/{card['id']}", json=body, headers=headers).status_code == 422
