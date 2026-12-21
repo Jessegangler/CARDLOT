@@ -133,6 +133,16 @@ export function loadTitleSuggestions(
   return getJson<TitleSuggestion[]>(titleSuggestionsPath(search, statuses, limit));
 }
 
+/** How many cards there are, and how many of them were sold in the app. */
+export interface InventoryContents {
+  cards: number;
+  sold_in_app: number;
+}
+
+export function loadContents(): Promise<InventoryContents> {
+  return getJson<InventoryContents>("/api/inventory/contents");
+}
+
 export function loadCard(cardId: number): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/${cardId}`);
 }

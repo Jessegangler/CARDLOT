@@ -22,6 +22,7 @@ from ..errors import NotFound
 from ..models import Card, CardStatus, User
 from ..services.card_names import use_one_spelling
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
+from ..services.cards import sold_in_app
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from ..services.text_search import contains_text, match_rank
@@ -157,6 +158,14 @@ def suggest_cards(
     best_first = cards.order_by(serial_fits.desc(), match_rank(text, Card.description), Card.serial)
     found = session.scalars(best_first.limit(SUGGESTIONS_SHOWN))
     return [CardSuggestion(serial=card.serial, description=card.description) for card in found]
+
+
+@router.get("/contents")
+def get_contents(session: DbSession, _user: CurrentUser) -> dict:
+    """``{cards, sold_in_app}``. When they are equal the inventory sheet can be imported as new: every card there is
+    was sold in the app, or there is none."""
+    sold = select(func.count(Card.id)).where(Card.id.in_(sold_in_app()))
+    return {"cards": session.scalar(select(func.count(Card.id))), "sold_in_app": session.scalar(sold)}
 
 
 class CardChanges(BaseModel):

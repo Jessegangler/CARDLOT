@@ -5,9 +5,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { saveFile } from "../../../lib/apiClient";
-import { MissingNote, type OpenBooks } from "../../performance/MissingNote";
-import { NO_INVENTORY } from "../../performance/missingData";
-import "../../performance/performance.css";
 import { todayLocal } from "../../performance/dateRange";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -18,7 +15,16 @@ import { sportIcon } from "./cardEditLogic";
 import { cardsCsv } from "./cardsCsv";
 import { landOn } from "./cardMotion";
 import { CardSearchBox } from "./CardSearchBox";
-import { loadCards, loadFilterChoices, type CardFilters, type CardRow, type Sort, type SortKey } from "./cardsApi";
+import { SheetDrop } from "./SheetDrop";
+import {
+  loadCards,
+  loadContents,
+  loadFilterChoices,
+  type CardFilters,
+  type CardRow,
+  type Sort,
+  type SortKey,
+} from "./cardsApi";
 import { NO_FILTERS, STATUS_LABELS, VIEWS, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
 
 const PAGE = 100;
@@ -55,8 +61,14 @@ function daysLabel(days: number | null): string {
   return days === null ? "" : `${days} d`;
 }
 
-/** `cardsAdded` goes up with each saved purchase, so the table loads again. */
-export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; openBooks: OpenBooks }) {
+interface CardTableProps {
+  /** Goes up when cards are added or cleared elsewhere, so the table loads again. */
+  cardsAdded?: number;
+  /** The inventory sheet was dropped here; the message says what came in. */
+  onImported: (message: string) => void;
+}
+
+export function CardTable({ cardsAdded = 0, onImported }: CardTableProps) {
   const [viewKey, setViewKey] = useState("in_stock");
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
@@ -83,7 +95,9 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
   const rows = cards.data?.items ?? [];
   const total = cards.data?.total ?? null;
   const mightHaveMore = total === null ? rows.length >= limit : rows.length < total;
-  const noCardsAtAll = choices.data?.lots.length === 0;
+  const contents = useLoad(loadContents, String(cardsAdded));
+  // Cards sold in the app stay when the inventory is emptied, and the sheet can still come in as new.
+  const isEmpty = contents.data !== null && contents.data.cards === contents.data.sold_in_app;
   const filterCount = countFilters(filters);
 
   const changeView = (key: string) => {
@@ -171,7 +185,8 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
             {cards.error}
           </div>
         ) : null}
-        <table>
+        {isEmpty ? <SheetDrop onImported={onImported} /> : null}
+        <table hidden={isEmpty && rows.length === 0}>
           <thead>
             <tr>
               {COLUMNS.map((column) => (
@@ -217,10 +232,8 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
             ))}
           </tbody>
         </table>
-        {!cards.loading && rows.length === 0 && !cards.error ? (
-          <div className="card-table-count">
-            {noCardsAtAll ? <MissingNote missing={NO_INVENTORY} openBooks={openBooks} /> : "No cards match."}
-          </div>
+        {!cards.loading && rows.length === 0 && !cards.error && !isEmpty ? (
+          <div className="card-table-count">No cards match.</div>
         ) : null}
         {mightHaveMore ? (
           <button className="btn2 card-table-more" onClick={() => setLimit(limit + PAGE)}>

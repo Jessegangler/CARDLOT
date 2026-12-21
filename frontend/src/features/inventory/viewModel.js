@@ -155,6 +155,10 @@ export const inventoryMethods = {
         };
       })(),
       cardsAdded: s.cardsAdded,
+      inventoryChanged: (message) => {
+        this.setState({ cardsAdded: this.state.cardsAdded + 1 });
+        this.say(message);
+      },
       isInv: s.screen === "inventory",
       tDash: s.tab === "dash",
       tDb: s.tab === "db",
