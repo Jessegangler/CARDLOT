@@ -4,7 +4,7 @@
 // BACKEND (B6 A): the receipt photo has no endpoint yet (issue #37); it is shown here but not sent.
 // BACKEND (B6 A): the vendor is typed text; `vendor_id` is null until the contacts lookup is wired.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../../inventory/inventory.css";
@@ -41,20 +41,18 @@ export function ExpenseModal({ v }: ViewProps) {
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
-  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   // Show the photo, and free it again when it changes or the screen closes.
+  const receiptUrl = useMemo(
+    () => (receipt && receipt.type.startsWith("image/") ? URL.createObjectURL(receipt) : null),
+    [receipt],
+  );
   useEffect(() => {
-    if (!receipt || !receipt.type.startsWith("image/")) {
-      setReceiptUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(receipt);
-    setReceiptUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [receipt]);
+    if (!receiptUrl) return;
+    return () => URL.revokeObjectURL(receiptUrl);
+  }, [receiptUrl]);
 
   const input = { category, amount, salesTax, payment, partner, personalChoice, hasReceipt: receipt !== null };
   const preview = buildExpensePreview(input);
