@@ -30,7 +30,7 @@ const dash = (text: string | null | undefined) => text || "—";
 const COLUMNS: { key: SortKey; label: string; cell: (card: CardRow) => string; className?: string }[] = [
   { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status] },
   { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial" },
-  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "") },
+  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "—") },
   { key: "description", label: "Card title", cell: (card) => card.description },
   { key: "assigned_to", label: "Assigned to", cell: (card) => dash(card.assigned_to) },
   { key: "purchase_date", label: "Purchase date", cell: (card) => dash(card.purchase_date) },
@@ -154,6 +154,12 @@ export function CardTable() {
                   column.key === "status" ? (
                     <td key={column.key}>
                       <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
+                    </td>
+                  ) : column.key === "sport" && card.sport ? (
+                    <td key={column.key}>
+                      <span className="card-table-ball" role="img" aria-label={card.sport} title={card.sport}>
+                        {column.cell(card)}
+                      </span>
                     </td>
                   ) : (
                     <td key={column.key} className={column.className}>

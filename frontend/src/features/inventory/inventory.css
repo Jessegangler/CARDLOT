@@ -252,6 +252,10 @@
 .card-table-serial {
   font-family: monospace;
 }
+.card-table-ball {
+  font-size: 24px;
+  line-height: 1;
+}
 .card-table-more {
   margin: 10px 14px 14px;
 }
