@@ -115,7 +115,10 @@
   line-height: 1;
 }
 .upnext-tag {
-  font: 400 13px "Bebas Neue", Impact, sans-serif;
+  font:
+    400 13px "Bebas Neue",
+    Impact,
+    sans-serif;
   letter-spacing: 0.1em;
   margin-top: 2px;
 }
@@ -139,7 +142,10 @@
   opacity: 0.85;
 }
 .upnext-title {
-  font: 400 19px "Bebas Neue", Impact, sans-serif;
+  font:
+    400 19px "Bebas Neue",
+    Impact,
+    sans-serif;
   letter-spacing: 0.03em;
   line-height: 1.05;
 }
@@ -173,7 +179,9 @@
   font-weight: 700;
 }
 .recent-sale-channel {
-  font: 700 10px Inter, sans-serif;
+  font:
+    700 10px Inter,
+    sans-serif;
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--track);
@@ -197,7 +205,10 @@
   align-items: flex-end;
 }
 .recent-sale-price {
-  font: 400 20px "Bebas Neue", Impact, sans-serif;
+  font:
+    400 20px "Bebas Neue",
+    Impact,
+    sans-serif;
   line-height: 1;
 }
 .recent-sale-profit {
@@ -247,7 +258,10 @@
 }
 .home-shortcut-title {
   display: block;
-  font: 400 20px "Bebas Neue", Impact, sans-serif;
+  font:
+    400 20px "Bebas Neue",
+    Impact,
+    sans-serif;
   letter-spacing: 0.04em;
   line-height: 1.1;
 }
@@ -424,7 +438,9 @@
   filter: drop-shadow(0 0 10px #c9a227);
 }
 .trash-label {
-  font: 700 10px Inter, sans-serif;
+  font:
+    700 10px Inter,
+    sans-serif;
   color: var(--muted);
   letter-spacing: 0.04em;
   background: var(--card);

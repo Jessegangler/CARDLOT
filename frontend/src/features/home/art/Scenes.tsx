@@ -30,14 +30,7 @@ export function HoopShot({ id, width = 190 }: SceneProps) {
       <rect x="120" y="66" width="40" height="8" fill="#5b6478" />
       <rect x="40" y="10" width="120" height="78" rx="4" fill={`url(#${id}-glass)`} stroke="#9aa5ba" strokeWidth="2" />
       <rect x="78" y="40" width="44" height="34" fill="none" stroke="#e2641c" strokeWidth="3" />
-      <path
-        d="M10 40 Q40 -10 92 62"
-        fill="none"
-        stroke="#e2641c"
-        strokeWidth="2"
-        strokeDasharray="4 6"
-        opacity=".55"
-      />
+      <path d="M10 40 Q40 -10 92 62" fill="none" stroke="#e2641c" strokeWidth="2" strokeDasharray="4 6" opacity=".55" />
       <ellipse cx="99" cy="98" rx="30" ry="7" fill="none" stroke="#b33a0b" strokeWidth="3" />
       <g transform="translate(75 48)">
         <Basketball id={`${id}-ball`} size={48} />
@@ -172,11 +165,7 @@ export function Trophy({ id, width = 120 }: SceneProps) {
       <path d="M44 120 H96 L100 136 H40 Z" fill={`url(#${id}-gold)`} />
       <rect x="32" y="136" width="76" height="24" rx="3" fill="#1b1f2a" />
       <rect x="44" y="142" width="52" height="12" rx="2" fill={`url(#${id}-gold)`} />
-      <path
-        d="M70 30 L75 44 L90 44 L78 53 L83 67 L70 58 L57 67 L62 53 L50 44 L65 44 Z"
-        fill="#fff"
-        opacity=".85"
-      />
+      <path d="M70 30 L75 44 L90 44 L78 53 L83 67 L70 58 L57 67 L62 53 L50 44 L65 44 Z" fill="#fff" opacity=".85" />
       <path d="M36 16 Q40 60 60 82" fill="none" stroke="#fff" strokeOpacity=".45" strokeWidth="4" />
     </svg>
   );
