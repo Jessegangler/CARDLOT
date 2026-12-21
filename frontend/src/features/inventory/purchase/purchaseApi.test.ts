@@ -38,4 +38,12 @@ describe("buildPurchaseRequest", () => {
     const partnerPaid = buildPurchaseRequest({ ...form, payment: "partner_personal", personalChoice: "pay_back" });
     expect(partnerPaid.payment).toEqual({ method: "partner_personal", partner: "lucas", personal_choice: "pay_back" });
   });
+
+  it("sends a bulk-lot group's count as group_count", () => {
+    const request = buildPurchaseRequest({
+      ...form,
+      cards: [{ description: "Base commons", price: "$20.00", count: "40" }],
+    });
+    expect(request.cards[0]).toEqual({ description: "Base commons", price_cents: 2000, group_count: 40 });
+  });
 });

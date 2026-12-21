@@ -49,8 +49,13 @@ export const ACCOUNT_SALES_TAX_PAID = "6391 Sales Tax Paid on Purchase";
 export interface PurchaseCardInput {
   /** Card name as it will appear on the journal line and in inventory, e.g. "2025 Topps Chrome - Jackson Holliday". */
   description: string;
-  /** Price paid for this card, as typed ("$6.00" or "6"). */
+  /** Price paid for this card, as typed ("$6.00" or "6"). For a group row in a bulk lot, the total for the group. */
   price: string;
+  /**
+   * Bulk lots only (B1 B): how many cheap similar cards this row holds, as typed. Empty means one card.
+   * Cost per card is the group total divided by the count. The lot is never split equally across every card.
+   */
+  count?: string;
 }
 
 export interface PurchaseInput {
@@ -99,6 +104,15 @@ export function parseDollarsToCents(text: string): number | null {
   return Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
 }
 
+/** Reads a group count. Empty means one card. Anything that is not a whole number of 1 or more returns null. */
+export function parseCount(text: string | undefined): number | null {
+  const cleaned = (text ?? "").trim();
+  if (cleaned === "") return 1;
+  if (!/^\d+$/.test(cleaned)) return null;
+  const count = Number(cleaned);
+  return count >= 1 ? count : null;
+}
+
 export function formatCents(cents: number): string {
   const dollars = Math.floor(cents / 100);
   const remainder = String(cents % 100).padStart(2, "0");
@@ -111,6 +125,12 @@ function creditAccount(input: PurchaseInput): string {
     return CAPITAL_ACCOUNTS[input.partner];
   }
   return PAYMENT_ACCOUNTS[input.payment];
+}
+
+/** Cost per card in a group, shown to the cent. "about" when the total does not divide evenly. */
+function costPerCard(groupCents: number, count: number): string {
+  const each = formatCents(Math.round(groupCents / count));
+  return groupCents % count === 0 ? each : `about ${each}`;
 }
 
 /** Works out the journal entry the app will post and every reason Save should be blocked. */
@@ -131,15 +151,18 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
   input.cards.forEach((card, index) => {
     const position = `Card ${index + 1}`;
     const priceCents = parseDollarsToCents(card.price);
+    const count = parseCount(card.count);
     if (card.description.trim() === "") problems.push(`${position} needs a name.`);
+    if (count === null) problems.push(`${position} needs a count of 1 or more.`);
     if (priceCents === null || priceCents <= 0) {
       problems.push(`${position} needs a price paid.`);
       return;
     }
     cardsTotalCents += priceCents;
+    const name = card.description.trim() || position;
     lines.push({
       account: ACCOUNT_CARD_INVENTORY,
-      memo: card.description.trim() || position,
+      memo: count && count > 1 ? `${name} (group of ${count}, ${costPerCard(priceCents, count)} each)` : name,
       debitCents: priceCents,
       creditCents: 0,
     });

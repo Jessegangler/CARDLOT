@@ -42,6 +42,9 @@
 .purchase-card-price {
   flex: 1 1 110px;
 }
+.purchase-card-count {
+  flex: 0 1 100px;
+}
 .purchase-check {
   display: flex;
   gap: 8px;
