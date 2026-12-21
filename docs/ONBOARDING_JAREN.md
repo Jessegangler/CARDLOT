@@ -59,19 +59,20 @@ Jaren first accepts the GitHub invitation in his email. Then do these in PowerSh
    npm.cmd install
    ```
 
-4. Make two logins. Each command asks for a password, so Jaren runs these himself in a PowerShell window:
+4. **Skip the sign-in screen.** While we are testing, the app signs Jaren in by itself, so he needs no username or
+   password. It still needs one user to sign in as, because every entry records who made it. Create it:
 
    ```
    cd ~\CARDLOT\backend
    $env:CARDLOT_DATA_DIR = "$HOME\CARDLOT-test-data"
-   .venv\Scripts\python -m cardlot.manage add-user jaren partner
-   .venv\Scripts\python -m cardlot.manage add-user testboss approver
+   .venv\Scripts\python -c "import secrets; from cardlot import manage; manage.getpass.getpass = lambda prompt: secrets.token_urlsafe(); manage.main()" add-user tester approver --name Jaren
    ```
 
-   `jaren` is what he will really have. `testboss` is for trying the things only Jesse can do, such as posting and
-   reconciling.
+   It says "Created tester." The long middle part fills in a random password that nobody needs. `approver` lets him
+   try everything, including what only Jesse can do in the real books. `start-cardlot.bat` signs in as `tester`
+   whenever it uses the test folder. If the sign-in screen still shows, check that the `$env:` line was run first.
 
-5. Start the app (below), sign in as `testboss`, open **Bookkeeping**, then the **Chart of accounts**, and click
+5. Start the app (below), open **Bookkeeping**, then the **Chart of accounts**, and click
    **Use the recommended chart**. Purchases and sales can't be booked until that is done.
 
 ## Start the app
