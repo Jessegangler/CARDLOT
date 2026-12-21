@@ -1,0 +1,350 @@
+// Mileage (flowchart B6 B) in Operations: log each one-way leg, see the year's totals, and once a month post each
+// partner's legs to the books (POST /api/bookkeeping/events/mileage, a Draft for Jesse). After a leg is saved the
+// way back is filled in, ready to save. The rules live in mileageLogic.ts.
+// BACKEND (issue to follow): the server keeps posted trips only as journal lines, so legs are kept on this device
+// until a legs table exists (GET/POST/DELETE /api/mileage/legs) and all three partners can see each other's.
+
+import { useState } from "react";
+import type { ViewProps } from "../../../app/types";
+import { ApiError, postJson } from "../../../lib/apiClient";
+import "../../inventory/inventory.css";
+import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
+import "./mileage.css";
+import {
+  groupByMonth,
+  legCents,
+  legFromDraft,
+  legProblems,
+  mileageCents,
+  mileageRequest,
+  milesLabel,
+  rateLabel,
+  returnLeg,
+  type Leg,
+  type LegDraft,
+  type MonthGroup,
+} from "./mileageLogic";
+
+const STORAGE_KEY = "cardlot_mileage_legs";
+const PARTNERS: PartnerName[] = ["jesse", "lucas", "jaren"];
+const CATEGORIES = ["Card show", "Card shop", "Post office", "Supplies", "Other"];
+const MEETING_PLACE = "Meeting place (Lucas's)";
+
+function loadLegs(): Leg[] {
+  try {
+    const legs = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    return Array.isArray(legs) ? legs : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeLegs(legs: Leg[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(legs));
+  } catch {
+    // Storage blocked: the legs stay until the page is closed.
+  }
+}
+
+function todayLocal(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function blankDraft(driver: PartnerName): LegDraft {
+  return {
+    date: todayLocal(),
+    driver,
+    category: "Card show",
+    event: "",
+    from: MEETING_PLACE,
+    to: "",
+    miles: "",
+    milesSource: "Google Maps",
+    parking: "",
+    tolls: "",
+    purpose: "",
+  };
+}
+
+/** The year's legs as a CSV in the tracker sheet's columns, for Schultz Tax. */
+function downloadYear(legs: Leg[], year: string) {
+  const rows = legs.filter((leg) => leg.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date));
+  const header = ["Date", "Driver", "Category", "Event", "From", "To", "Miles", "Source", "Rate", "Mileage $"];
+  const lines = rows.map((leg) =>
+    [
+      leg.date,
+      PARTNER_LABELS[leg.driver],
+      leg.category,
+      leg.event,
+      leg.from,
+      leg.to,
+      milesLabel(leg.tenths),
+      leg.milesSource,
+      rateLabel(leg.date),
+      (mileageCents(leg) / 100).toFixed(2),
+    ].concat([(leg.parkingCents / 100).toFixed(2), (leg.tollsCents / 100).toFixed(2), leg.purpose]),
+  );
+  const csv = [header.concat(["Parking $", "Tolls $", "Purpose"]), ...lines]
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  link.download = `CARDLOT mileage ${year}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+export function MileageLog({ v }: ViewProps) {
+  const me = (String(v.me ?? "").toLowerCase() as PartnerName) || "lucas";
+  const [legs, setLegs] = useState<Leg[]>(loadLegs);
+  const [draft, setDraft] = useState<LegDraft>(() => blankDraft(PARTNERS.includes(me) ? me : "lucas"));
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const year = todayLocal().slice(0, 4);
+  const thisYear = legs.filter((leg) => leg.date.startsWith(year));
+  const problems = legProblems(draft);
+  const groups = groupByMonth(legs);
+  const unpostedCents = legs.filter((leg) => leg.postedEntryId === null).reduce((sum, leg) => sum + legCents(leg), 0);
+  const routes = [...new Map(legs.map((leg) => [`${leg.from}→${leg.to}`, leg])).values()].slice(-6).reverse();
+
+  const update = (next: Leg[]) => {
+    setLegs(next);
+    storeLegs(next);
+  };
+  const change = (field: keyof LegDraft, value: string) => setDraft({ ...draft, [field]: value });
+
+  const save = () => {
+    if (problems.length > 0) return;
+    update([...legs, legFromDraft(draft, `leg-${Date.now()}`)]);
+    setDraft(returnLeg(draft));
+    setNote("Saved. The way back is filled in below: save it too, or change it.");
+  };
+
+  const post = async (group: MonthGroup) => {
+    const key = `${group.month}|${group.driver}`;
+    setBusy(key);
+    setError(null);
+    try {
+      const response = await postJson<{ entry: { id: number } }>(
+        "/api/bookkeeping/events/mileage",
+        mileageRequest(group),
+      );
+      const ids = new Set(group.legs.map((leg) => leg.id));
+      update(legs.map((leg) => (ids.has(leg.id) ? { ...leg, postedEntryId: response.entry.id } : leg)));
+      v.sayMileage?.(`Mileage for ${PARTNER_LABELS[group.driver]} saved as a draft. Jesse posts it.`);
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
+    }
+    setBusy(null);
+  };
+
+  const remove = (id: string) => update(legs.filter((leg) => leg.id !== id));
+
+  return (
+    <div className="mileage">
+      <div className="mileage-totals">
+        <div className="card mileage-total">
+          <span className="lbl">Business miles, {year}</span>
+          <b>{milesLabel(thisYear.reduce((sum, leg) => sum + leg.tenths, 0))}</b>
+          <small>{thisYear.length} legs</small>
+        </div>
+        <div className="card mileage-total">
+          <span className="lbl">Mileage amount</span>
+          <b>{formatCents(thisYear.reduce((sum, leg) => sum + mileageCents(leg), 0))}</b>
+          <small>72.5¢ Jan–Jun, 76¢ Jul–Dec 2026</small>
+        </div>
+        <div className="card mileage-total">
+          <span className="lbl">Parking + tolls</span>
+          <b>{formatCents(thisYear.reduce((sum, leg) => sum + leg.parkingCents + leg.tollsCents, 0))}</b>
+          <small>kept separate</small>
+        </div>
+        <div className="card mileage-total">
+          <span className="lbl">Not posted yet</span>
+          <b>{formatCents(unpostedCents)}</b>
+          <button className="btn2" onClick={() => downloadYear(legs, year)} disabled={thisYear.length === 0}>
+            Download {year} for Schultz Tax
+          </button>
+        </div>
+      </div>
+
+      <div className="card mileage-form">
+        <b>Log a leg (one way)</b>
+        <div className="lbl">
+          From the meeting place to the show or shop, and back. Not from home to the meeting place.
+        </div>
+        {routes.length > 0 ? (
+          <div className="mileage-routes">
+            <span className="lbl">Saved routes</span>
+            {routes.map((leg) => (
+              <button
+                key={leg.id}
+                className="chip card-table-view"
+                onClick={() => setDraft({ ...draft, from: leg.from, to: leg.to, miles: milesLabel(leg.tenths) })}
+              >
+                {leg.from} → {leg.to} · {milesLabel(leg.tenths)} mi
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="purchase-grid">
+          <label>
+            <span className="lbl">Date *</span>
+            <input className="in" type="date" value={draft.date} onChange={(e) => change("date", e.target.value)} />
+          </label>
+          <label>
+            <span className="lbl">Driver *</span>
+            <select className="in" value={draft.driver} onChange={(e) => change("driver", e.target.value)}>
+              {PARTNERS.map((partner) => (
+                <option key={partner} value={partner}>
+                  {PARTNER_LABELS[partner]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="lbl">Trip for</span>
+            <select className="in" value={draft.category} onChange={(e) => change("category", e.target.value)}>
+              {CATEGORIES.map((category) => (
+                <option key={category}>{category}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="lbl">Event</span>
+            <input
+              className="in"
+              value={draft.event}
+              onChange={(e) => change("event", e.target.value)}
+              placeholder="Saginaw card show"
+            />
+          </label>
+          <label>
+            <span className="lbl">From *</span>
+            <input className="in" value={draft.from} onChange={(e) => change("from", e.target.value)} />
+          </label>
+          <label>
+            <span className="lbl">To *</span>
+            <input
+              className="in"
+              value={draft.to}
+              onChange={(e) => change("to", e.target.value)}
+              placeholder="Saginaw Civic Center"
+            />
+          </label>
+          <label>
+            <span className="lbl">Miles *</span>
+            <input
+              className="in"
+              value={draft.miles}
+              onChange={(e) => change("miles", e.target.value)}
+              placeholder="32.4"
+              inputMode="decimal"
+            />
+          </label>
+          <label>
+            <span className="lbl">Miles from</span>
+            <select className="in" value={draft.milesSource} onChange={(e) => change("milesSource", e.target.value)}>
+              <option>Google Maps</option>
+              <option>Odometer</option>
+            </select>
+          </label>
+          <label>
+            <span className="lbl">Parking</span>
+            <input
+              className="in"
+              value={draft.parking}
+              onChange={(e) => change("parking", e.target.value)}
+              placeholder="$0.00"
+            />
+          </label>
+          <label>
+            <span className="lbl">Tolls</span>
+            <input
+              className="in"
+              value={draft.tolls}
+              onChange={(e) => change("tolls", e.target.value)}
+              placeholder="$0.00"
+            />
+          </label>
+          <label className="mileage-purpose">
+            <span className="lbl">What it was for *</span>
+            <input
+              className="in"
+              value={draft.purpose}
+              onChange={(e) => change("purpose", e.target.value)}
+              placeholder="Buying cards at the show"
+            />
+          </label>
+        </div>
+        {draft.miles && problems.length === 0 ? (
+          <div className="lbl">
+            {draft.miles} mi at {rateLabel(draft.date)} ={" "}
+            {formatCents(legCents(legFromDraft(draft, "preview")))} with parking and tolls
+          </div>
+        ) : null}
+        {note ? <div className="purchase-warning">{note}</div> : null}
+        <div className="purchase-actions">
+          <button className="btn2" onClick={() => setDraft(blankDraft(draft.driver))}>
+            Clear
+          </button>
+          <button className="btn" disabled={problems.length > 0} onClick={save}>
+            Save leg
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <div role="alert" className="purchase-error">
+          {error}
+        </div>
+      ) : null}
+      {groups.map((group) => (
+        <div key={`${group.month}|${group.driver}`} className="card mileage-month">
+          <div className="mileage-month-head">
+            <b>
+              {group.month} · {PARTNER_LABELS[group.driver]}
+            </b>
+            <span>
+              {milesLabel(group.tenths)} mi · {formatCents(group.cents)}
+            </span>
+            {group.posted ? (
+              <span className="chip card-status card-status-listed">Posted</span>
+            ) : (
+              <button className="btn" disabled={busy !== null} onClick={() => post(group)}>
+                {busy === `${group.month}|${group.driver}` ? "Posting…" : "Post to the books"}
+              </button>
+            )}
+          </div>
+          <table className="purchase-lines">
+            <tbody>
+              {group.legs.map((leg) => (
+                <tr key={leg.id}>
+                  <td>{leg.date}</td>
+                  <td>
+                    {leg.from} → {leg.to}
+                    <div className="memo">{[leg.event, leg.purpose].filter(Boolean).join(" · ")}</div>
+                  </td>
+                  <td className="amount">{milesLabel(leg.tenths)} mi</td>
+                  <td className="amount">{formatCents(legCents(leg))}</td>
+                  <td className="amount">
+                    {leg.postedEntryId === null ? (
+                      <button className="btn2" onClick={() => remove(leg.id)} aria-label={`Remove leg ${leg.date}`}>
+                        ✕
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
