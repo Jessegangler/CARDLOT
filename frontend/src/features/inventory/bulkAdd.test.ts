@@ -17,12 +17,12 @@ describe("bulk add", () => {
     expect(emptyBatch().rows).toEqual([]);
   });
 
-  it("sends one purchase, with every card in one lot named after the vendor", () => {
+  it("sends one purchase, with every card in the lot", () => {
     expect(checkBatch(batch).problem).toBeNull();
-    expect(batchRequest(batch, false)).toMatchObject({
+    expect(batchRequest(batch, "TEST show Purchase 1", false)).toMatchObject({
       entry_date: "2026-12-14",
       reference: "Purchase from TEST show",
-      lot: "TEST show",
+      lot: "TEST show Purchase 1",
       post_now: false,
       cards_total_cents: 2800,
       cards: [
@@ -30,11 +30,6 @@ describe("bulk add", () => {
         { description: "Sam Testman", price_cents: 2200, group_count: 1, sport: "", assigned_to: "" },
       ],
     });
-  });
-
-  it("puts a single card in no lot, but still says who it came from", () => {
-    const single = batchRequest({ ...batch, rows: [batch.rows[0]], paid: "6" }, false);
-    expect([single.lot, single.reference]).toEqual(["", "Purchase from TEST show"]);
   });
 
   it("says what is in the way of saving", () => {

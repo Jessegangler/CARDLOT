@@ -9,6 +9,7 @@ let sent: { cards: unknown[]; lot: string }[] = [];
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path === "/api/auth/auto-sign-in") return new Response(JSON.stringify({ token: "TEST-TOKEN", user: USER }));
+  if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots: ["", "TEST show, Dec 14"] }));
   if (path === PURCHASE) {
     sent.push(JSON.parse(String(init?.body)));
     return new Response(JSON.stringify({ entry: { id: 1 }, cards: [{ serial: "CL-000001" }], warnings: [] }));
@@ -48,7 +49,7 @@ describe("publishing a bulk add", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Publish/ }));
     await waitFor(() => expect(screen.queryByText(/BULK ADD/)).not.toBeInTheDocument());
     expect(sent).toHaveLength(1);
-    expect(sent[0].lot).toBe("TEST show");
+    expect(sent[0].lot).toBe("TEST show Purchase 2");
     expect(screen.getByText(/1 card added \(CL-000001\)/)).toBeInTheDocument();
   });
 });

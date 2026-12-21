@@ -4,7 +4,6 @@ import { todayLocal } from "../performance/dateRange";
 import { buildPurchaseRequest, type PurchaseRequest } from "./purchase/purchaseApi";
 import {
   formatCents,
-  lotName,
   parseDollarsToCents,
   type PartnerName,
   type PaymentMethod,
@@ -93,12 +92,12 @@ function sumNote(sumCents: number, paidCents: number): string {
     : `${formatCents(sumCents - paidCents)} more than was paid.`;
 }
 
-export function batchRequest(batch: Batch, postNow: boolean): PurchaseRequest {
+export function batchRequest(batch: Batch, lot: string, postNow: boolean): PurchaseRequest {
   return buildPurchaseRequest(
     {
       entryDate: batch.date,
       reference: `Purchase from ${batch.from.trim()}`,
-      lot: lotName(batch.from, batch.rows.length),
+      lot,
       cards: batch.rows.map((row) => ({
         description: row.title.trim() || row.player,
         price: row.price,
