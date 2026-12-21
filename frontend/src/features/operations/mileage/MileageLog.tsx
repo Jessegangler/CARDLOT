@@ -99,7 +99,7 @@ function downloadYear(legs: Leg[], year: string) {
 }
 
 export function MileageLog({ v }: ViewProps) {
-  const me = (String(v.me ?? "").toLowerCase() as PartnerName) || "lucas";
+  const me = String(v.me ?? "").trim().split(" ")[0].toLowerCase() as PartnerName;
   const [legs, setLegs] = useState<Leg[]>(loadLegs);
   const [draft, setDraft] = useState<LegDraft>(() => blankDraft(PARTNERS.includes(me) ? me : "lucas"));
   const [note, setNote] = useState<string | null>(null);
