@@ -15,6 +15,7 @@ from ..models import Card, CardStatus, Channel, Contact, EntrySource, JournalEnt
 from ..money import split_even
 from . import accounts as acct
 from .booking import book
+from .card_names import use_one_spelling
 from .cards import cost_per_card_cents, create_card, load_card, load_sellable_card
 from .ledger import LineInput, require_writer
 
@@ -76,6 +77,7 @@ def record_purchase(
         new_card = create_card(session, card.description, card.price_cents, card.group_count, entry_date)
         new_card.lot, new_card.sport, new_card.assigned_to = lot, card.sport, card.assigned_to
         created.append(new_card)
+    use_one_spelling(session, user)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = [
         LineInput(inventory_id, debit_cents=card.cost_cents, description=card.description, card_id=card.id)
