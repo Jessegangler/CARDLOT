@@ -350,3 +350,56 @@ class PayoutLine(Base):
 
     payout: Mapped[Payout] = relationship(back_populates="lines")
     card: Mapped[Card | None] = relationship()
+
+
+class FeedLineStatus(enum.StrEnum):
+    """B7 A: every line is Unmatched until it is matched to events or turned into a new one."""
+
+    UNMATCHED = "unmatched"
+    RECONCILED = "reconciled"
+
+
+class FeedLine(Base):
+    """One line of a bank, PayPal or Venmo statement (B7, B9 A)."""
+
+    __tablename__ = "feed_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    line_date: Mapped[date] = mapped_column(Date)
+    description: Mapped[str] = mapped_column(String(255))
+    amount_cents: Mapped[int] = mapped_column(Integer)
+    balance_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dedup_key: Mapped[str] = mapped_column(String(400), unique=True)
+    status: Mapped[FeedLineStatus] = mapped_column(Enum(FeedLineStatus), default=FeedLineStatus.UNMATCHED)
+    file_name: Mapped[str] = mapped_column(String(255), default="")
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    account: Mapped[Account] = relationship()
+    matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
+
+
+class FeedMatch(Base):
+    """Links a feed line to an entry it confirms. One line can match several entries (B7 C: split a line)."""
+
+    __tablename__ = "feed_matches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    feed_line_id: Mapped[int] = mapped_column(ForeignKey("feed_lines.id"))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"))
+
+    feed_line: Mapped[FeedLine] = relationship(back_populates="matches")
+
+
+class MatchRule(Base):
+    """B7 B: 'text USPS -> 5300'. Used as a suggestion next time, never applied without a click."""
+
+    __tablename__ = "match_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    pattern: Mapped[str] = mapped_column(String(120))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    description: Mapped[str] = mapped_column(String(255), default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    account: Mapped[Account] = relationship()

@@ -1,0 +1,320 @@
+"""Bank feeds: import statement lines, suggest matches, confirm them, and reconcile (flowchart B7).
+
+A feed line is never booked twice: it is either matched to entries already recorded, or Jesse turns it into a
+new entry. Every match marks the entries Reconciled (B0 entry status).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..errors import BookkeepingError
+from ..imports import bank_csv
+from ..models import (
+    Account,
+    EntrySource,
+    EntryStatus,
+    FeedLine,
+    FeedLineStatus,
+    FeedMatch,
+    JournalEntry,
+    JournalLine,
+    MatchRule,
+    Payout,
+    PayoutStatus,
+    User,
+)
+from . import accounts as acct
+from . import ledger
+from .booking import book
+from .ledger import LineInput
+
+SAME_AMOUNT_WINDOW = timedelta(days=3)
+BOOKED_STATUSES = (EntryStatus.POSTED, EntryStatus.RECONCILED, EntryStatus.LOCKED)
+
+
+@dataclass
+class FeedImportResult:
+    added: list[FeedLine]
+    skipped_duplicates: int
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    """B7 B: what the app thinks a line is. ``kind`` is payout, entry or rule."""
+
+    kind: str
+    label: str
+    entry_ids: tuple[int, ...] = ()
+    rule_id: int | None = None
+    account_id: int | None = None
+
+
+def import_bank_file(
+    session: Session, user: User | None, data: bytes | str, file_name: str = "", account_name: str = acct.BUSINESS_BANK
+) -> FeedImportResult:
+    """B7 A: lines already imported (same account, date, description, amount, balance) are skipped."""
+    ledger.require_writer(user, "import bank files")
+    account_id = acct.account_id(session, account_name)
+    rows = bank_csv.parse(data)
+    known = set(session.scalars(select(FeedLine.dedup_key).where(FeedLine.account_id == account_id)))
+    added = []
+    for row in rows:
+        key = row.dedup_key(account_id)
+        if key in known:
+            continue
+        known.add(key)
+        line = FeedLine(
+            account_id=account_id,
+            line_date=row.date,
+            description=row.description,
+            amount_cents=row.amount,
+            balance_cents=row.balance,
+            dedup_key=key,
+            file_name=file_name,
+        )
+        session.add(line)
+        added.append(line)
+    session.flush()
+    audit.log(session, user, "feed.import", "account", account_id, f"{len(added)} lines from {file_name}")
+    auto_reconcile_payouts(session, user)
+    return FeedImportResult(added=added, skipped_duplicates=len(rows) - len(added))
+
+
+def suggest(session: Session, line: FeedLine) -> Suggestion | None:
+    """B7 B, in this order: 1. a payout ID in the text; 2. a booked entry with the same amount within 3 days;
+    3. a saved rule."""
+    payout = _payout_named_in(session, line)
+    if payout is not None and payout.entry_id is not None:
+        return Suggestion("payout", f"eBay Payout {payout.payout_ref}", entry_ids=(payout.entry_id,))
+    entry = _same_amount_entry(session, line)
+    if entry is not None:
+        return Suggestion("entry", entry.reference, entry_ids=(entry.id,))
+    rule = _matching_rule(session, line)
+    if rule is not None:
+        code = rule.account.code or rule.account.name
+        return Suggestion(
+            "rule", f"{code} {rule.account.name}: {rule.description}", rule_id=rule.id, account_id=rule.account_id
+        )
+    return None
+
+
+def match_line(session: Session, user: User | None, line: FeedLine, entry_ids: list[int]) -> FeedLine:
+    """Confirm a line against one or more booked entries. Their amounts on this account must add up to the line."""
+    ledger.require_approver(user, "reconcile")
+    _require_unmatched(line)
+    if not entry_ids:
+        raise BookkeepingError("Pick at least one entry.")
+    entries = [session.get(JournalEntry, entry_id) for entry_id in entry_ids]
+    if any(entry is None for entry in entries):
+        raise BookkeepingError("One of the entries does not exist.")
+    for entry in entries:
+        if entry.status != EntryStatus.POSTED:
+            raise BookkeepingError(
+                f"Entry {entry.id} is {entry.status.value}: only posted, unreconciled entries match."
+            )
+    total = sum(_amount_on_account(entry, line.account_id) for entry in entries)
+    if total != line.amount_cents:
+        raise BookkeepingError(f"The entries come to {total} cents on this account; the line is {line.amount_cents}.")
+    _reconcile(session, user, line, entries)
+    return line
+
+
+def create_from_line(
+    session: Session,
+    user: User | None,
+    line: FeedLine,
+    account_id: int,
+    description: str,
+    save_rule_pattern: str = "",
+) -> JournalEntry:
+    """B7 B, no match: Jesse codes the line to an account (expense, income, transfer, partner money, or 9000 with a
+    note). The entry is posted and reconciled at once. ``save_rule_pattern`` remembers it as a suggestion."""
+    ledger.require_approver(user, "code bank lines")
+    _require_unmatched(line)
+    target = session.get(Account, account_id)
+    if target is None or target.id == line.account_id:
+        raise BookkeepingError("Pick the account this line belongs to (not the bank account itself).")
+    if not description.strip():
+        raise BookkeepingError("Every line needs a description.")
+    money_in = line.amount_cents > 0
+    amount = abs(line.amount_cents)
+    lines = [
+        LineInput(
+            line.account_id,
+            debit_cents=amount if money_in else 0,
+            credit_cents=0 if money_in else amount,
+            description=description,
+        ),
+        LineInput(
+            target.id,
+            debit_cents=0 if money_in else amount,
+            credit_cents=amount if money_in else 0,
+            description=description,
+        ),
+    ]
+    entry = book(
+        session,
+        user,
+        entry_date=line.line_date,
+        reference=line.description,
+        source=EntrySource.TRANSFER if target.is_bank else EntrySource.MANUAL,
+        lines=lines,
+        post_now=True,
+    )
+    if save_rule_pattern.strip():
+        save_rule(session, user, save_rule_pattern, account_id, description)
+    _reconcile(session, user, line, [entry])
+    return entry
+
+
+def approve_suggested_matches(session: Session, user: User | None, account_id: int) -> int:
+    """One click: confirm every unmatched line whose suggestion is a booked entry or payout. Returns the count."""
+    ledger.require_approver(user, "reconcile")
+    confirmed = 0
+    for line in unmatched_lines(session, account_id):
+        suggestion = suggest(session, line)
+        if suggestion is None or not suggestion.entry_ids:
+            continue
+        try:
+            match_line(session, user, line, list(suggestion.entry_ids))
+        except BookkeepingError:
+            continue  # amounts differ or the entry is still a draft: it stays on the list for Jesse
+        confirmed += 1
+    return confirmed
+
+
+def auto_reconcile_payouts(session: Session, user: User | None) -> int:
+    """B2 B: a posted payout matches its deposit on its own (payout ID in the text, same amount)."""
+    matched = 0
+    lines = session.scalars(select(FeedLine).where(FeedLine.status == FeedLineStatus.UNMATCHED)).all()
+    for line in lines:
+        payout = _payout_named_in(session, line)
+        if payout is None or payout.status != PayoutStatus.POSTED or payout.net_cents != line.amount_cents:
+            continue
+        entry = session.get(JournalEntry, payout.entry_id)
+        if entry is not None and entry.status == EntryStatus.POSTED:
+            _reconcile(session, user, line, [entry])
+            matched += 1
+    return matched
+
+
+def save_rule(session: Session, user: User | None, pattern: str, account_id: int, description: str) -> MatchRule:
+    ledger.require_approver(user, "save rules")
+    if session.get(Account, account_id) is None:
+        raise BookkeepingError(f"Account {account_id} does not exist.")
+    rule = MatchRule(
+        pattern=pattern.strip().upper(),
+        account_id=account_id,
+        description=description,
+        created_by_id=user.id if user else None,
+    )
+    session.add(rule)
+    session.flush()
+    audit.log(session, user, "rule.create", "match_rule", rule.id, f"{rule.pattern} -> {account_id}")
+    return rule
+
+
+def unmatched_lines(session: Session, account_id: int | None = None) -> list[FeedLine]:
+    query = (
+        select(FeedLine).where(FeedLine.status == FeedLineStatus.UNMATCHED).order_by(FeedLine.line_date, FeedLine.id)
+    )
+    if account_id is not None:
+        query = query.where(FeedLine.account_id == account_id)
+    return list(session.scalars(query))
+
+
+@dataclass(frozen=True)
+class ReconcileSummary:
+    account_id: int
+    statement_balance_cents: int | None
+    statement_date: str | None
+    book_balance_cents: int
+    unmatched_count: int
+
+    @property
+    def difference_cents(self) -> int | None:
+        if self.statement_balance_cents is None:
+            return None
+        return self.statement_balance_cents - self.book_balance_cents
+
+
+def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
+    """B7 C: statement balance, balance in the books, lines not yet matched. The difference must be zero."""
+    latest = session.scalars(
+        select(FeedLine)
+        .where(FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None))
+        .order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
+    ).first()
+    return ReconcileSummary(
+        account_id=account_id,
+        statement_balance_cents=latest.balance_cents if latest else None,
+        statement_date=latest.line_date.isoformat() if latest else None,
+        book_balance_cents=book_balance_cents(session, account_id),
+        unmatched_count=len(unmatched_lines(session, account_id)),
+    )
+
+
+def book_balance_cents(session: Session, account_id: int) -> int:
+    """Debits minus credits of every booked (posted, reconciled or locked) line on the account."""
+    total = session.scalar(
+        select(func.coalesce(func.sum(JournalLine.debit_cents - JournalLine.credit_cents), 0))
+        .join(JournalEntry)
+        .where(JournalLine.account_id == account_id, JournalEntry.status.in_(BOOKED_STATUSES))
+    )
+    return int(total)
+
+
+def _reconcile(session: Session, user: User | None, line: FeedLine, entries: list[JournalEntry]) -> None:
+    for entry in entries:
+        session.add(FeedMatch(feed_line_id=line.id, entry_id=entry.id))
+        entry.status = EntryStatus.RECONCILED
+        payout = session.scalars(select(Payout).where(Payout.entry_id == entry.id)).first()
+        if payout is not None:
+            payout.status = PayoutStatus.RECONCILED
+    line.status = FeedLineStatus.RECONCILED
+    session.flush()
+    audit.log(session, user, "feed.reconcile", "feed_line", line.id, f"entries {[e.id for e in entries]}")
+
+
+def _payout_named_in(session: Session, line: FeedLine) -> Payout | None:
+    """B7 D: 'EBAY COM ... PAYMENTS ... P[payout ID]'. The payout ID appears in the text."""
+    text = line.description.upper()
+    payouts = session.scalars(select(Payout).where(Payout.status != PayoutStatus.RECONCILED)).all()
+    return next((payout for payout in payouts if payout.payout_ref.upper() in text), None)
+
+
+def _same_amount_entry(session: Session, line: FeedLine) -> JournalEntry | None:
+    candidates = session.scalars(
+        select(JournalEntry)
+        .join(JournalLine)
+        .where(
+            JournalLine.account_id == line.account_id,
+            JournalEntry.status == EntryStatus.POSTED,
+            JournalEntry.entry_date.between(line.line_date - SAME_AMOUNT_WINDOW, line.line_date + SAME_AMOUNT_WINDOW),
+        )
+        .distinct()
+    ).all()
+    matching = [entry for entry in candidates if _amount_on_account(entry, line.account_id) == line.amount_cents]
+    matching.sort(key=lambda entry: abs((entry.entry_date - line.line_date).days))
+    return matching[0] if matching else None
+
+
+def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:
+    text = line.description.upper()
+    rules = session.scalars(select(MatchRule).order_by(func.length(MatchRule.pattern).desc())).all()
+    return next((rule for rule in rules if rule.pattern in text), None)
+
+
+def _amount_on_account(entry: JournalEntry, account_id: int) -> int:
+    return sum(line.debit_cents - line.credit_cents for line in entry.lines if line.account_id == account_id)
+
+
+def _require_unmatched(line: FeedLine) -> None:
+    if line.status != FeedLineStatus.UNMATCHED:
+        raise BookkeepingError(f"Line {line.id} is already reconciled.")
