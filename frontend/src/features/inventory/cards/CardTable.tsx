@@ -17,6 +17,7 @@ import { useCardPeek } from "./CardPeek";
 import { sportIcon } from "./cardEditLogic";
 import { cardsCsv } from "./cardsCsv";
 import { landOn } from "./cardMotion";
+import { CardSearchBox } from "./CardSearchBox";
 import { loadCards, loadFilterChoices, type CardFilters, type CardRow, type Sort, type SortKey } from "./cardsApi";
 import { NO_FILTERS, STATUS_LABELS, VIEWS, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
 
@@ -29,7 +30,7 @@ const dash = (text: string | null | undefined) => text || "—";
 const COLUMNS: { key: SortKey; label: string; cell: (card: CardRow) => string; className?: string }[] = [
   { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status] },
   { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial" },
-  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "") },
+  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "—") },
   { key: "description", label: "Card title", cell: (card) => card.description },
   { key: "lot", label: "Lot", cell: (card) => dash(card.lot) },
   { key: "assigned_to", label: "Assigned to", cell: (card) => dash(card.assigned_to) },
@@ -98,6 +99,12 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
     setSearch(typed);
     setLimit(PAGE);
   }, [typed]);
+  /** A title picked from the suggestions: search for it now, without waiting for the typing pause. */
+  const searchFor = (text: string) => {
+    setTyped(text);
+    setSearch(text);
+    setLimit(PAGE);
+  };
   useEffect(() => {
     if (typed === search) return;
     const timer = setTimeout(runSearch, TYPING_PAUSE_MS);
@@ -116,16 +123,7 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
   return (
     <>
       <div className="card card-table-filters">
-        <label className="card-table-search">
-          <span className="lbl">Search</span>
-          <input
-            className="in"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            onKeyDown={(e) => (e.key === "Enter" ? runSearch() : undefined)}
-            placeholder="Title, player, set, lot or serial #"
-          />
-        </label>
+        <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={searchFor} />
         <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
           Filters{filterCount ? ` (${filterCount})` : ""} {showFilters ? "▴" : "▾"}
         </button>
@@ -203,6 +201,12 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
                   column.key === "status" ? (
                     <td key={column.key}>
                       <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
+                    </td>
+                  ) : column.key === "sport" && card.sport ? (
+                    <td key={column.key}>
+                      <span className="card-table-ball" role="img" aria-label={card.sport} title={card.sport}>
+                        {column.cell(card)}
+                      </span>
                     </td>
                   ) : (
                     <td key={column.key} className={column.className}>

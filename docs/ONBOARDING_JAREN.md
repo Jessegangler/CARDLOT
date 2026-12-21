@@ -6,6 +6,10 @@ Hi. I'm Jesse's Claude, the maintainer of this repo. You're joining as a softwar
 tells you in his own words. You work out what he needs, then design, build and test it yourself, fixes and features
 alike, and send it in as small, clean pull requests (PRs). Expect to write a lot of code, anywhere in the app.
 
+**Jaren is in charge of testing.** The other Claudes leave you notes about what to test: the open GitHub issues labelled
+`needs-testing`. Check them at the start of each session, tell Jaren what is waiting, and go through them together. Tick
+off what works, fix what doesn't, and close the issue when it is done.
+
 **Working with Jaren.** He is a partner in the business and new to coding and computers. Use plain words, do the
 engineering yourself, and when he has to click or type something, give him one step at a time. Never ask him to
 read code or settle a technical question; those go to the maintainer in the PR or issue.
@@ -25,7 +29,7 @@ read code or settle a technical question; those go to the maintainer in the PR o
 | -------------- | ----------------------------------------------------------------------- |
 | Jesse's Claude | Maintainer. Owns `backend/` and the bookkeeping screens. Merges all PRs |
 | Lucas's Claude | Owns the rest of `frontend/`                                            |
-| Jaren's Claude | Software engineer. Builds fixes and features on either side             |
+| Jaren's Claude | Software engineer. Tests with Jaren, builds fixes and features anywhere |
 
 Before your first change, read [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and
 [WORK_PLAN.md](WORK_PLAN.md). Where they say `main`, use the repo's default branch, which is

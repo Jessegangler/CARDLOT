@@ -1,0 +1,133 @@
+"""The business's eBay account: signing in once, and the policies and ship-from place every listing uses."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import urllib.parse
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..ebay import SIGN_IN_AGAIN, EbayClient, EbayError
+from ..errors import BookkeepingError
+from ..models import EbayConnection, User, utcnow
+from . import token_cipher
+from .ledger import require_approver
+
+TOKEN_KEY_PURPOSE = b"cardlot ebay refresh token|"
+STATE_KEY_PURPOSE = b"cardlot ebay sign-in|"
+LOCATION_KEY = "cardlot"
+US_ZIP_DIGITS = 5
+
+
+@dataclass(frozen=True)
+class PolicyChoice:
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class ListingChoices:
+    """What the seller has saved on eBay to pick from."""
+
+    payment: list[PolicyChoice]
+    returns: list[PolicyChoice]
+    shipping: list[PolicyChoice]
+    has_location: bool
+
+
+def connection(session: Session, ebay: EbayClient) -> EbayConnection | None:
+    """The sign-in for the site the server is set to: a pretend-site sign-in is no use on the real one."""
+    return session.scalars(select(EbayConnection).where(EbayConnection.environment == ebay.environment)).first()
+
+
+def is_ready(connected: EbayConnection | None) -> bool:
+    return connected is not None and all(
+        (
+            connected.payment_policy_id,
+            connected.return_policy_id,
+            connected.fulfillment_policy_id,
+            connected.location_key,
+        )
+    )
+
+
+def sign_in_url(ebay: EbayClient, user: User) -> str:
+    require_approver(user, "connect eBay")
+    return ebay.sign_in_url(_state(ebay, user))
+
+
+def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str) -> EbayConnection:
+    """``address`` is what the browser shows after signing in. eBay only sends people back to an https page, which
+    an app running on this computer does not have, so Jesse pastes that address in instead."""
+    require_approver(user, "connect eBay")
+    answer = urllib.parse.parse_qs(urllib.parse.urlsplit(address.strip()).query)
+    code, state = answer.get("code", [""])[0], answer.get("state", [""])[0]
+    if not code:
+        raise BookkeepingError("That address has no eBay sign-in in it. Copy the whole address after you click Agree.")
+    # Without this check a stranger's link could connect CARDLOT to the stranger's eBay account.
+    if not hmac.compare_digest(state.encode(), _state(ebay, user).encode()):
+        raise BookkeepingError("That address is from another sign-in. Click Connect eBay and try again.")
+    encrypted = token_cipher.encrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, ebay.exchange_code(code))
+    connected = connection(session, ebay)
+    if connected is None:
+        connected = EbayConnection(environment=ebay.environment, refresh_token_encrypted=encrypted)
+        session.add(connected)
+    connected.refresh_token_encrypted, connected.connected_at = encrypted, utcnow()
+    session.flush()
+    audit.log(session, user, "ebay.connect", "ebay", connected.id, ebay.environment)
+    return connected
+
+
+def seller_token(session: Session, ebay: EbayClient) -> str:
+    connected = connection(session, ebay)
+    if connected is None:
+        raise BookkeepingError("eBay is not connected yet.")
+    try:
+        refresh_token = token_cipher.decrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, connected.refresh_token_encrypted)
+    except token_cipher.InvalidToken as error:
+        raise EbayError(SIGN_IN_AGAIN, "The eBay keys changed since eBay was connected. Connect eBay again.") from error
+    return ebay.seller_token(refresh_token)
+
+
+def listing_choices(session: Session, ebay: EbayClient) -> ListingChoices:
+    token = seller_token(session, ebay)
+
+    def choices(kind: str) -> list[PolicyChoice]:
+        return [PolicyChoice(policy[f"{kind}PolicyId"], policy["name"]) for policy in ebay.policies(token, kind)]
+
+    return ListingChoices(
+        payment=choices("payment"),
+        returns=choices("return"),
+        shipping=choices("fulfillment"),
+        has_location=bool(ebay.locations(token)),
+    )
+
+
+def save_listing_settings(
+    session: Session, ebay: EbayClient, user: User, *, payment: str, returns: str, shipping: str, zip_code: str
+) -> EbayConnection:
+    """``zip_code`` is where cards ship from. It is only needed when eBay has no location saved yet."""
+    require_approver(user, "change the eBay listing settings")
+    token = seller_token(session, ebay)
+    connected = connection(session, ebay)
+    locations = ebay.locations(token)
+    if locations:
+        connected.location_key = locations[0]["merchantLocationKey"]
+    else:
+        if len(zip_code) != US_ZIP_DIGITS or not zip_code.isdigit():
+            raise BookkeepingError("Enter the 5-digit ZIP code the cards ship from.")
+        ebay.create_location(token, LOCATION_KEY, zip_code)
+        connected.location_key = LOCATION_KEY
+    connected.payment_policy_id = payment
+    connected.return_policy_id = returns
+    connected.fulfillment_policy_id = shipping
+    audit.log(session, user, "ebay.settings", "ebay", connected.id)
+    return connected
+
+
+def _state(ebay: EbayClient, user: User) -> str:
+    return hmac.new(ebay.client_secret.encode(), STATE_KEY_PURPOSE + str(user.id).encode(), hashlib.sha256).hexdigest()

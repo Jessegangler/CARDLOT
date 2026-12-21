@@ -7,6 +7,7 @@
 
 import { getJson, getPage, putJson } from "../../../lib/apiClient";
 import type { CardRecord } from "./cardEditLogic";
+import { NO_FILTERS } from "./cardTableLogic";
 
 export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
 
@@ -110,14 +111,41 @@ export function loadFilterChoices(): Promise<FilterChoices> {
   return getJson<FilterChoices>("/api/inventory/cards/filter-choices");
 }
 
+/** A card title that matches the search box so far, and how many cards have that title. */
+export interface TitleSuggestion {
+  title: string;
+  cards: number;
+}
+
+export function titleSuggestionsPath(search: string, statuses: CardStatus[]): string {
+  const params = new URLSearchParams({ search: search.trim() });
+  for (const status of statuses) params.append("status", status);
+  return `/api/inventory/cards/title-suggestions?${params.toString()}`;
+}
+
+/** The best matching titles, best first. */
+export function loadTitleSuggestions(search: string, statuses: CardStatus[]): Promise<TitleSuggestion[]> {
+  return getJson<TitleSuggestion[]>(titleSuggestionsPath(search, statuses));
+}
+
 export function loadCard(cardId: number): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/${cardId}`);
 }
 
-/**
- * Saves the changed fields. BACKEND (issue #49): PUT /api/inventory/cards/:id does not exist yet, so the screen
- * does not call it until `CARD_EDIT_READY` in CardDetails.tsx is turned on.
- */
+/** How many cards have this player's name in the title, whatever their status. */
+export async function countPlayerCards(player: string): Promise<number | null> {
+  return (
+    await loadCards({
+      statuses: [],
+      search: player,
+      filters: NO_FILTERS,
+      sort: { key: "serial", ascending: true },
+      limit: 1,
+    })
+  ).total;
+}
+
+/** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */
 export function saveCard(cardId: number, body: Record<string, string | number | null>): Promise<CardRecord> {
   return putJson<CardRecord>(`/api/inventory/cards/${cardId}`, body);
 }

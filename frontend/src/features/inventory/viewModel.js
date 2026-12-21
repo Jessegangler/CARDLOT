@@ -3,6 +3,7 @@
 
 import { ApiError } from "../../lib/apiClient";
 import { BLANK_ROW, batchRequest, checkBatch, emptyBatch, lotName, rowMissing } from "./bulkAddLogic";
+import { playerAfterTitleChange } from "./playerInTitle";
 import { postPurchase } from "./purchase/purchaseApi";
 import { formatCents } from "./purchase/purchaseLogic";
 
@@ -103,9 +104,8 @@ export const inventoryMethods = {
               price: r.price,
               bg: bad ? "#fff1f2" : "transparent",
               setTitle: (e) => {
-                const v = e.target.value,
-                  m = v.match(/-\s*([A-Za-z.' ]+?)\s*#/);
-                setRow(r.id, Object.assign({ title: v }, !r.player && m ? { player: m[1].trim() } : {}));
+                const title = e.target.value;
+                setRow(r.id, { title, player: playerAfterTitleChange(r, title) });
               },
               setPlayer: (e) => setRow(r.id, { player: e.target.value }),
               setPrice: (e) => setRow(r.id, { price: e.target.value }),
