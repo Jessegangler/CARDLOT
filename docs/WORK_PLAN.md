@@ -39,6 +39,13 @@ The first five, in order. Each is one or more small PRs, and each ends with its 
 After these five: year-end package and profit split (B8 C), the remaining reports and PDF/xlsx export, the
 nightly problems job, Xero history and opening-balance import (B10 D), and the Whatnot import.
 
+**Whatnot payout import (still to build, after the first real Whatnot files).** The after-show results (PR 51)
+mark a sold card Sold, channel Whatnot, before any money arrives; its cost stays in 1290 until the payout books
+the sale and its cost of goods. So the import must accept cards already Sold on Whatnot (match them by show and
+card, from `whatnot_show_cards`), not refuse them as "already sold". Until a show's payout is booked, the
+"unsold cost vs 1290" checks (month-end `inventory_matches`, the go-live inventory check, the year-end unsold
+inventory) show a gap equal to those cards' cost; that gap is expected, and the payout clears it.
+
 ## 2. Frontend (Lucas + Lucas's Claude)
 
 A starting list. **Lucas, add, reorder or change anything here**; it is your section.
