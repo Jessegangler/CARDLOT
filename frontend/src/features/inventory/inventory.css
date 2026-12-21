@@ -106,3 +106,11 @@
   align-self: end;
   text-transform: none;
 }
+.expense-receipt {
+  display: block;
+  max-width: 220px;
+  max-height: 260px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 4px 0 10px;
+}
