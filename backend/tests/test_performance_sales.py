@@ -9,6 +9,7 @@ from cardlot.services import problems, sales
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.completed_sales import completed_sales
 from cardlot.services.inventory_summary import LotReturn, SoldFigures, inventory_summary
+from cardlot.services.lots import LotFigures, lot_figures
 from cardlot.services.performance import DataCheck, data_check
 
 BANK = "JLJCARDLOT LLC"
@@ -137,3 +138,64 @@ def test_the_data_check_counts_what_is_there_and_what_is_missing(session):
     sell(session, app_card(5), 1500, TODAY)
     check = data_check(session)
     assert (check.cards, check.sold_without_sale) == (5, 1)
+
+
+def test_a_lot_is_paid_back_on_the_day_its_sales_pass_its_cost(session):
+    in_stock = {"status": CardStatus.LISTED, "sheet_sold_date": None, "listed_price_cents": 700, "group_count": 3}
+    session.add_all(
+        [
+            sheet_card(1, sheet_sold_date=date(2026, 12, 11)),
+            sheet_card(2, sheet_sold_date=date(2026, 12, 5)),
+            sheet_card(3, cost_cents=500, **in_stock),
+            sheet_card(4, lot="TEST waiting", cost_cents=5000, sheet_sold_date=None),
+            sheet_card(5, lot=""),
+        ]
+    )
+    session.flush()
+    paid_back, waiting = lot_figures(session)
+    assert paid_back == LotFigures(
+        lot="TEST lot",
+        bought_on=date(2026, 12, 1),
+        cards_sold=2,
+        cards_lost=0,
+        cards_in_stock=3,
+        cost_cents=900,
+        received_cents=1500,
+        in_stock_cost_cents=500,
+        listed_value_cents=700,
+        paid_back_on=date(2026, 12, 11),
+        sales_missing=0,
+    )
+    assert (waiting.sales_missing, waiting.received_cents, waiting.paid_back_on) == (1, 0, None)
+
+
+def test_sheet_sales_can_be_given_their_channel(client):
+    headers = sign_in(client, "test-approver")
+    with client.app.state.session_factory() as session:
+        session.add_all([sheet_card(1), sheet_card(2), sheet_card(3, sheet_sold_date=None)])
+        session.commit()
+    url = "/api/performance/sheet-channel"
+    saved = client.put(url, json={"card_ids": [1, 2], "channel": "whatnot"}, headers=headers)
+    assert saved.json() == {"changed": 2}
+    rows = client.get("/api/performance/sales", params=YEAR, headers=headers).json()
+    assert [row["channel"] for row in rows] == ["whatnot", "whatnot"]
+    # They are history, not waiting for a Whatnot payout.
+    summary = client.get("/api/inventory/summary", headers=headers).json()
+    assert summary["attention"]["whatnot_awaiting_payout"] == 0
+
+    assert client.put(url, json={"card_ids": [3], "channel": "ebay"}, headers=headers).status_code == 400
+    assert client.put(url, json={"card_ids": [1], "channel": "none"}, headers=headers).status_code == 422
+    accountant = sign_in(client, "test-accountant")
+    assert client.put(url, json={"card_ids": [1], "channel": "ebay"}, headers=accountant).status_code == 403
+
+
+def test_goals_are_kept_changed_one_at_a_time_and_taken_away(client):
+    headers = sign_in(client, "test-approver")
+    url = "/api/performance/goals"
+    assert client.get(url, headers=headers).json() == {"sales": None, "profit": None, "cards": None}
+    client.put(url, json={"sales": 150000, "cards": 20}, headers=headers)
+    assert client.put(url, json={"cards": None}, headers=headers).status_code == 200
+    assert client.get(url, headers=headers).json() == {"sales": 150000, "profit": None, "cards": None}
+    assert client.put(url, json={"sales": 0}, headers=headers).status_code == 422
+    accountant = sign_in(client, "test-accountant")
+    assert client.put(url, json={"sales": 1}, headers=accountant).status_code == 403

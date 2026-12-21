@@ -54,7 +54,6 @@ export function InventoryView({ v }: ViewProps) {
           {v.tDb ? <InventoryDatabase v={v} /> : null}
           {/* BACKEND (inventory analytics, 7d): GET /analytics/inventory -> value by sport/lot/status, aging buckets, sell-through. */}
           {v.tAn ? <InventoryAnalytics v={v} /> : null}
-          {/* BACKEND (lot tracker, 7e): table lots {name, date, cost, cards}. Payback % = sum(profit of sold cards in lot) / lot cost; curve = cumulative by week. */}
           {v.tLots ? <LotTracker v={v} /> : null}
           {v.tSales ? <SalesTab /> : null}
           {/* BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A). */}

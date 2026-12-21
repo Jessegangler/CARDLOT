@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter
+from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
-from ..services import performance
-from ..services.completed_sales import completed_sales
+from ..models import Channel, GoalMetric
+from ..services import goals, performance
+from ..services.completed_sales import completed_sales, set_sheet_channel
+from ..services.lots import lot_figures
 from ..services.performance import PeriodLength
 
 router = APIRouter(prefix="/api/performance", tags=["performance"])
@@ -52,6 +56,46 @@ def expenses_by_month(session: DbSession, _user: CurrentUser, date_from: date, d
 def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
     """What there is to work with: ``{cards, sold_without_sale, booked_expenses, booked_purchases}``."""
     return asdict(performance.data_check(session))
+
+
+@router.get("/lots")
+def get_lots(session: DbSession, _user: CurrentUser) -> list[dict]:
+    """Every lot's money back against its cost. See services/lots.py for the fields."""
+    return [asdict(lot) for lot in lot_figures(session)]
+
+
+class SheetChannel(BaseModel):
+    card_ids: list[int] = Field(min_length=1)
+    channel: Literal[Channel.EBAY, Channel.WHATNOT, Channel.DIRECT, Channel.IN_PERSON, Channel.TRADE]
+
+
+@router.put("/sheet-channel")
+def put_sheet_channel(body: SheetChannel, session: DbSession, user: CurrentUser) -> dict:
+    """Say where sales from the inventory sheet happened: ``{changed}``."""
+    changed = set_sheet_channel(session, user, body.card_ids, body.channel)
+    session.commit()
+    return {"changed": changed}
+
+
+class Goals(BaseModel):
+    """What to reach every month: sales and profit in cents, and cards sold. null means no goal."""
+
+    sales: int | None = Field(default=None, gt=0)
+    profit: int | None = Field(default=None, gt=0)
+    cards: int | None = Field(default=None, gt=0)
+
+
+@router.get("/goals")
+def get_goals(session: DbSession, _user: CurrentUser) -> Goals:
+    return Goals(**goals.monthly_goals(session))
+
+
+@router.put("/goals")
+def put_goals(body: Goals, session: DbSession, user: CurrentUser) -> Goals:
+    """Only the goals sent are changed."""
+    goals.set_monthly_goals(session, user, {GoalMetric(k): v for k, v in body.model_dump(exclude_unset=True).items()})
+    session.commit()
+    return Goals(**goals.monthly_goals(session))
 
 
 def _check_range(date_from: date, date_to: date) -> None:

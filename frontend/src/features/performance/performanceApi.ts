@@ -1,6 +1,6 @@
 /** What the Performance tab loads: sales and expenses (backend/cardlot/routes/performance.py). Whole cents. */
 
-import { getJson } from "../../lib/apiClient";
+import { getJson, putJson } from "../../lib/apiClient";
 
 /** One card sold and kept sold. */
 export interface Sale {
@@ -49,4 +49,41 @@ export function loadSales(from: string, to: string): Promise<Sale[]> {
 
 export function loadExpenses(from: string, to: string): Promise<ExpenseRow[]> {
   return getJson<ExpenseRow[]>(`/api/performance/expenses?date_from=${from}&date_to=${to}`);
+}
+
+/** One lot against its cost, over all time (backend/cardlot/services/lots.py). */
+export interface Lot {
+  lot: string;
+  bought_on: string | null;
+  cards_sold: number;
+  cards_lost: number;
+  cards_in_stock: number;
+  cost_cents: number;
+  received_cents: number;
+  in_stock_cost_cents: number;
+  listed_value_cents: number;
+  paid_back_on: string | null;
+  /** Sold cards whose sale is not recorded, so `received_cents` is too low. */
+  sales_missing: number;
+}
+
+export function loadLots(): Promise<Lot[]> {
+  return getJson<Lot[]>("/api/performance/lots");
+}
+
+/** Says where sales from the inventory sheet happened. */
+export function saveSheetChannel(cardIds: number[], channel: string): Promise<{ changed: number }> {
+  return putJson<{ changed: number }>("/api/performance/sheet-channel", { card_ids: cardIds, channel });
+}
+
+export type GoalMetric = "sales" | "profit" | "cards";
+/** What to reach every month: cents, or cards. null is no goal. */
+export type Goals = Record<GoalMetric, number | null>;
+
+export function loadGoals(): Promise<Goals> {
+  return getJson<Goals>("/api/performance/goals");
+}
+
+export function saveGoal(metric: GoalMetric, target: number | null): Promise<Goals> {
+  return putJson<Goals>("/api/performance/goals", { [metric]: target });
 }

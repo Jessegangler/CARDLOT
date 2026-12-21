@@ -24,7 +24,6 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 ## inventory
 
 - `src/features/inventory/InventoryView.tsx`: BACKEND (inventory analytics, 7d): GET /analytics/inventory -> value by sport/lot/status, aging buckets, sell-through.
-- `src/features/inventory/InventoryView.tsx`: BACKEND (lot tracker, 7e): table lots {name, date, cost, cards}. Payback % = sum(profit of sold cards in lot) / lot cost; curve = cumulative by week.
 - `src/features/inventory/InventoryView.tsx`: BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A).
 
 ## sabo
