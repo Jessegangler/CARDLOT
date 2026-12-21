@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, Request, UploadFile
+from fastapi import APIRouter, Form, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession
-from ..errors import NotFound
+from ..errors import BookkeepingError, NotFound
 from ..models import FeedLine, Payout, PayoutLine, PayoutStatus, SaleItem
 from ..services import ebay_payouts, payout_reconcile, uploads
 from .events import CardOut
@@ -79,13 +81,28 @@ class PayoutReconcileOut(BaseModel):
 
 @router.post("/uploads")
 async def upload_files(
-    files: list[UploadFile], request: Request, session: DbSession, user: CurrentUser
+    files: list[UploadFile],
+    request: Request,
+    session: DbSession,
+    user: CurrentUser,
+    expected_kind: Annotated[str | None, Form()] = None,
+    date_from: Annotated[date | None, Form()] = None,
+    date_to: Annotated[date | None, Form()] = None,
 ) -> list[UploadOut]:
-    """Drop one or many files. Every file must import cleanly or nothing from this upload is saved."""
+    """Drop one or many files. Every file must import cleanly or nothing from this upload is saved.
+
+    From the Imports and exports form: ``expected_kind`` (ebay_payout, bank_statement, xero_journal_report,
+    inventory_sheet) refuses any other kind of file; ``date_from`` and ``date_to`` are the dates a Journal Report
+    covers."""
+    if expected_kind is not None and expected_kind not in uploads.KIND_NAMES:
+        raise BookkeepingError(f"Unknown kind of file: {expected_kind}.")
+    covering = (date_from, date_to) if date_from and date_to else None
     results = []
     for upload in files:
         data = await upload.read()
-        result = uploads.import_upload(session, user, data, upload.filename or "", request.app.state.files_dir)
+        result = uploads.import_upload(
+            session, user, data, upload.filename or "", request.app.state.files_dir, expected_kind, covering
+        )
         results.append(
             UploadOut(
                 file_name=upload.filename or "",

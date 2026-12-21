@@ -41,7 +41,9 @@ def reconcile_with_payout_file(
             f"{file_name}: Sabo reads eBay payout CSVs here (Whatnot payout files come later). Nothing was imported."
         )
 
-    payouts = uploads.import_upload(session, user, data, file_name, files_dir).payouts
+    # The copy is kept only once the payout fits the line, so a refused file leaves nothing in files/uploads.
+    upload = uploads.import_upload(session, user, data, file_name, files_dir=None, expected_kind="ebay_payout")
+    payouts = upload.payouts
     payout = next((p for p in payouts if p.net_cents == line.amount_cents), None)
     if payout is None:
         found = ", ".join(f"{p.payout_ref} {dollars(p.net_cents)}" for p in payouts)
@@ -49,6 +51,7 @@ def reconcile_with_payout_file(
             f"No payout in {file_name} comes to this line's {dollars(line.amount_cents)} (found {found}). "
             "Nothing was imported."
         )
+    uploads.keep_copy(data, upload.stored_name, files_dir)
     if line.status == FeedLineStatus.RECONCILED:  # the import matched it already: the payout ID is in the text
         return PayoutReconcileResult(True, payout)
     if payout.status != PayoutStatus.POSTED:

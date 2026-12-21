@@ -1,4 +1,4 @@
-"""A new install starts empty, and the "Bring your data over from Xero" screen counts what came in."""
+"""A new install starts empty, and the Imports and exports screen counts what came in."""
 
 from fastapi.testclient import TestClient
 

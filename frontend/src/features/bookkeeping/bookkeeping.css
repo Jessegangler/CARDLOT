@@ -423,6 +423,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.bkDashFooter {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
 .bkDashColumn {
   display: flex;
   flex-direction: column;
@@ -605,7 +610,7 @@
   border-radius: 0 4px 4px 0;
   background: #257de0;
 }
-/* Bring your data over from Xero (screens/SetupScreen.tsx). */
+/* Imports and exports (screens/ImportsExportsScreen.tsx). */
 .bkSetupSteps {
   display: flex;
   flex-direction: column;

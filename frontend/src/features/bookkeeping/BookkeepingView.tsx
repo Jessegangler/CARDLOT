@@ -15,7 +15,7 @@ import { PayoutsScreen } from "./screens/PayoutsScreen";
 import { ReconcileScreen } from "./screens/ReconcileScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
 import { SalesTaxScreen } from "./screens/SalesTaxScreen";
-import { SetupScreen } from "./screens/SetupScreen";
+import { ImportsExportsScreen } from "./screens/ImportsExportsScreen";
 import { YearEndScreen } from "./screens/YearEndScreen";
 import { TopMenu } from "./TopMenu";
 
@@ -33,7 +33,7 @@ const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   month: MonthEndScreen,
   year: YearEndScreen,
   "sales-tax": SalesTaxScreen,
-  setup: SetupScreen,
+  imports: ImportsExportsScreen,
 };
 
 export function BookkeepingView({ v }: ViewProps) {
@@ -73,8 +73,7 @@ export function BookkeepingView({ v }: ViewProps) {
       >
         <div>
           <div className="acctCrumb">
-            {tab === "setup" ? ORGANISATION_NAME : (menuOf(tab)?.label ?? "Home")} › {heading.title}{" "}
-            <span className="fc">{heading.flow}</span>
+            {menuOf(tab)?.label ?? ORGANISATION_NAME} › {heading.title} <span className="fc">{heading.flow}</span>
           </div>
           <h1 className="acctH1">{heading.title}</h1>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>{heading.subtitle}</div>
