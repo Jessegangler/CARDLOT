@@ -22,6 +22,7 @@ import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
 import { inventoryMethods } from "../features/inventory/viewModel.js";
 import { operationsMethods } from "../features/operations/viewModel.js";
+import { saboCardMethods } from "../features/sabo/mockCards.js";
 import { saboMethods } from "../features/sabo/viewModel.js";
 import { calendarMethods } from "../features/calendar/viewModel.js";
 import { notificationsMethods } from "../features/notifications/viewModel.js";
@@ -130,15 +131,16 @@ export class AppLogic {
    */
   renderVals() {
     const s = this.state;
-    const inventory = this.inventoryVals();
+    const saboCards = this.saboCards();
     return {
       ...this.shellVals(),
       ...this.homeVals(),
       ...this.notificationsVals(),
       ...this.calendarVals(),
-      ...inventory,
+      ...this.inventoryVals(),
       ...this.booksVals(s),
-      ...this.saboVals(s, inventory.cards),
+      ...this.saboCardVals(saboCards),
+      ...this.saboVals(s, saboCards),
       ...this.opsVals(s),
     };
   }
@@ -235,6 +237,7 @@ Object.assign(
   notificationsMethods,
   inventoryMethods,
   bookkeepingMethods,
+  saboCardMethods,
   saboMethods,
   operationsMethods,
 );

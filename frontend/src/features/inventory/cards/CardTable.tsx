@@ -3,13 +3,19 @@
 // Card details. Days in stock is for cards on hand.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLoad } from "../../bookkeeping/useLoad";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { saveFile } from "../../../lib/apiClient";
+import { MissingNote, type OpenBooks } from "../../performance/MissingNote";
+import { NO_INVENTORY } from "../../performance/missingData";
+import "../../performance/performance.css";
+import { todayLocal } from "../../performance/dateRange";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { CardDetails } from "./CardDetails";
 import { CardFilterPanel } from "./CardFilterPanel";
 import { useCardPeek } from "./CardPeek";
 import { sportIcon } from "./cardEditLogic";
+import { cardsCsv } from "./cardsCsv";
 import { landOn } from "./cardMotion";
 import { loadCards, loadFilterChoices, type CardFilters, type CardRow, type Sort, type SortKey } from "./cardsApi";
 import { NO_FILTERS, STATUS_LABELS, VIEWS, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
@@ -23,7 +29,7 @@ const dash = (text: string | null | undefined) => text || "—";
 const COLUMNS: { key: SortKey; label: string; cell: (card: CardRow) => string; className?: string }[] = [
   { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status] },
   { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial" },
-  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "") },
+  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "—") },
   { key: "description", label: "Card title", cell: (card) => card.description },
   { key: "lot", label: "Lot", cell: (card) => dash(card.lot) },
   { key: "assigned_to", label: "Assigned to", cell: (card) => dash(card.assigned_to) },
@@ -48,7 +54,8 @@ function daysLabel(days: number | null): string {
   return days === null ? "" : `${days} d`;
 }
 
-export function CardTable() {
+/** `cardsAdded` goes up with each saved purchase, so the table loads again. */
+export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; openBooks: OpenBooks }) {
   const [viewKey, setViewKey] = useState("in_stock");
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
@@ -70,11 +77,13 @@ export function CardTable() {
 
   const statuses = VIEWS.find((view) => view.key === viewKey)?.statuses ?? [];
   const query = { statuses, search, filters, sort, limit };
-  const cards = useLoad(() => loadCards(query), JSON.stringify(query));
-  const choices = useLoad(loadFilterChoices);
+  const cards = useLoad(() => loadCards(query), `${cardsAdded} ${JSON.stringify(query)}`);
+  const exported = useAction();
+  const choices = useLoad(loadFilterChoices, String(cardsAdded));
   const rows = cards.data?.items ?? [];
   const total = cards.data?.total ?? null;
   const mightHaveMore = total === null ? rows.length >= limit : rows.length < total;
+  const noCardsAtAll = choices.data?.lots.length === 0;
   const filterCount = countFilters(filters);
 
   const changeView = (key: string) => {
@@ -94,6 +103,11 @@ export function CardTable() {
     const timer = setTimeout(runSearch, TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
   }, [typed, search, runSearch]);
+  const exportCsv = () =>
+    void exported.run(async () => {
+      const { items } = await loadCards({ ...query, limit: Infinity });
+      saveFile(new Blob([cardsCsv(items)], { type: "text/csv" }), `cardlot-inventory-${todayLocal()}.csv`);
+    });
   const saved = () => {
     cards.reload();
     choices.reload();
@@ -126,6 +140,14 @@ export function CardTable() {
             Clear all
           </button>
         ) : null}
+        <button
+          className="btn2"
+          disabled={exported.busy}
+          title="Every card that matches the search and filters, for Excel or Google Sheets"
+          onClick={exportCsv}
+        >
+          {exported.busy ? "Exporting…" : "Export CSV"}
+        </button>
         <div className="card-table-views">
           {VIEWS.map((view) => (
             <button
@@ -142,6 +164,11 @@ export function CardTable() {
 
       <div className="card card-table">
         <div className="card-table-count">{cards.loading ? "Loading…" : countLabel(rows.length, total)}</div>
+        {exported.error ? (
+          <div role="alert" className="purchase-error card-table-count">
+            {exported.error}
+          </div>
+        ) : null}
         {cards.error ? (
           <div role="alert" className="purchase-error card-table-count">
             {cards.error}
@@ -177,6 +204,12 @@ export function CardTable() {
                     <td key={column.key}>
                       <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
                     </td>
+                  ) : column.key === "sport" && card.sport ? (
+                    <td key={column.key}>
+                      <span className="card-table-ball" role="img" aria-label={card.sport} title={card.sport}>
+                        {column.cell(card)}
+                      </span>
+                    </td>
                   ) : (
                     <td key={column.key} className={column.className}>
                       {column.cell(card)}
@@ -188,7 +221,9 @@ export function CardTable() {
           </tbody>
         </table>
         {!cards.loading && rows.length === 0 && !cards.error ? (
-          <div className="card-table-count">No cards match.</div>
+          <div className="card-table-count">
+            {noCardsAtAll ? <MissingNote missing={NO_INVENTORY} openBooks={openBooks} /> : "No cards match."}
+          </div>
         ) : null}
         {mightHaveMore ? (
           <button className="btn2 card-table-more" onClick={() => setLimit(limit + PAGE)}>

@@ -2,17 +2,18 @@
 // Locked by default. "Edit" unlocks every field a person may change. The sport can be picked in its box or with
 // the ball badge at the top (tap it while editing). "Lock and save" saves and flashes each changed field gold.
 // Cost and status are shown but never edited here: they change only through bookkeeping events.
-// BACKEND (issue #49): saving needs PUT /api/inventory/cards/:id. Until then `CARD_EDIT_READY` is off: the lock
-// and the gold check work, and the screen says plainly that the change is not saved yet.
+// A new sport also goes on the player's other cards; the screen shows the name it will look for and how many match.
 
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
+import { playerInTitle } from "../playerInTitle";
 import { formatCents } from "../purchase/purchaseLogic";
 import {
   ASSIGNED_TO,
   FIELD_LABELS,
+  MULTI_SPORT,
   SPORTS,
   changedFields,
   sportIcon,
@@ -24,14 +25,19 @@ import {
   type EditableField,
 } from "./cardEditLogic";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
-import { loadCard, saveCard } from "./cardsApi";
+import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { STATUS_LABELS } from "./cardTableLogic";
-
-/** Off until the server can save card edits (issue #49). */
-const CARD_EDIT_READY = false;
+import { playerToUpdate } from "./playerSport";
 
 const TEXT_FIELDS: EditableField[] = ["description", "lot", "location"];
 const DATE_FIELDS: EditableField[] = ["purchase_date", "listed_date"];
+
+/** Says which cards the new sport will go on, before it is saved. */
+function spreadLabel(player: string | null, matching: number | null): string {
+  if (player === null) return "Only this card will change.";
+  if (matching === null) return "Counting their cards…";
+  return `${matching} card${matching === 1 ? " has" : "s have"} "${player}" in the title.`;
+}
 
 interface Props {
   cardId: number;
@@ -47,7 +53,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
   const [shown, setShown] = useState<CardRecord | null>(null);
   const [draft, setDraft] = useState<CardDraft | null>(null);
   const [flash, setFlash] = useState<{ fields: EditableField[]; run: number }>({ fields: [], run: 0 });
-  const [notSaved, setNotSaved] = useState(false);
+  const [player, setPlayer] = useState("");
   const [pickingSport, setPickingSport] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +61,10 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
   const cardRef = useRef<HTMLDivElement>(null);
   const grown = useRef(false);
   const ready = loaded.data !== null;
+  const card = shown ?? loaded.data;
+  const newSport = card && draft && draft.sport !== card.sport ? draft.sport : "";
+  const spreadTo = playerToUpdate(newSport, player);
+  const playerCards = useLoad(async () => (spreadTo ? countPlayerCards(spreadTo) : null), spreadTo ?? "");
 
   // Open out of the row once the card has loaded.
   useLayoutEffect(() => {
@@ -65,7 +75,6 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
 
   const close = () => flyBack(cardRef.current, overlayRef.current, spotOf(), onClose);
 
-  const card = shown ?? loaded.data;
   if (!card) {
     return (
       <div className="purchase-overlay">
@@ -80,6 +89,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
 
   const unlock = () => {
     setDraft(draftOf(card));
+    setPlayer(playerInTitle(card.description));
     setError(null);
   };
 
@@ -90,17 +100,14 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
     setError(null);
     try {
       let next: CardRecord = card;
-      if (fields.length > 0 && CARD_EDIT_READY) {
-        next = await saveCard(card.id, updateBody(card, draft));
+      if (fields.length > 0) {
+        const body = updateBody(card, draft);
+        next = await saveCard(card.id, spreadTo ? { ...body, sport_for_player: spreadTo } : body);
         onSaved();
-      } else if (fields.length > 0) {
-        // Shown on screen only, so the change can be checked; the server can't keep it yet.
-        next = { ...card, ...updateBody(card, draft) } as CardRecord;
       }
       setShown(next);
       setDraft(null);
       setPickingSport(false);
-      setNotSaved(fields.length > 0 && !CARD_EDIT_READY);
       setFlash({ fields, run: flash.run + 1 });
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
@@ -200,6 +207,13 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
             ),
             card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
           )}
+          {newSport && newSport !== MULTI_SPORT ? (
+            <label className="card-field">
+              <span className="lbl">Player (all their cards get this sport)</span>
+              <input className="in" value={player} onChange={(e) => setPlayer(e.target.value)} />
+              <span className="lbl">{spreadLabel(spreadTo, playerCards.loading ? null : playerCards.data)}</span>
+            </label>
+          ) : null}
           {TEXT_FIELDS.slice(1).map((name) => field(name, textInput(name), values[name]))}
           {DATE_FIELDS.map((name) => field(name, textInput(name, "date"), values[name]))}
           {field(
@@ -222,12 +236,10 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
         </div>
 
         {flash.run > 0 && !editing ? (
-          <div className={notSaved ? "purchase-warning" : "lbl"}>
+          <div className="lbl">
             {flash.fields.length === 0
               ? "Locked. Nothing changed."
-              : notSaved
-                ? `Changed ${flash.fields.length} field(s), shown in gold. Not saved yet: the server can't save edits.`
-                : `Saved ${flash.fields.length} field(s), shown in gold. Check they're right.`}
+              : `Saved ${flash.fields.length} field(s), shown in gold. Check they're right.`}
           </div>
         ) : null}
         {problems.map((problem) => (

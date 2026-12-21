@@ -1,0 +1,33 @@
+/** The card table as a CSV file, for Excel or Google Sheets. Pure functions. */
+
+import type { CardRow } from "./cardsApi";
+import { STATUS_LABELS } from "./cardTableLogic";
+
+const dollars = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
+
+const COLUMNS: { title: string; cell: (card: CardRow) => string }[] = [
+  { title: "Serial #", cell: (card) => card.serial },
+  { title: "Status", cell: (card) => STATUS_LABELS[card.status] },
+  { title: "Card title", cell: (card) => card.description },
+  { title: "Cards", cell: (card) => String(card.group_count) },
+  { title: "Sport", cell: (card) => card.sport },
+  { title: "Lot", cell: (card) => card.lot },
+  { title: "Assigned to", cell: (card) => card.assigned_to },
+  { title: "Location", cell: (card) => card.location },
+  { title: "Purchase date", cell: (card) => card.purchase_date ?? "" },
+  { title: "Total cost", cell: (card) => dollars(card.cost_cents) },
+  { title: "Listed date", cell: (card) => card.listed_date ?? "" },
+  { title: "Listed price", cell: (card) => dollars(card.listed_price_cents) },
+];
+
+/** Quotes what needs it. Text that a spreadsheet would run as a formula gets a leading apostrophe. */
+function quoted(text: string): string {
+  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+export function cardsCsv(cards: CardRow[]): string {
+  const rows = [COLUMNS.map(({ title }) => title), ...cards.map((card) => COLUMNS.map(({ cell }) => cell(card)))];
+  // The mark at the start tells Excel the file is UTF-8, so accents survive.
+  return "\uFEFF" + rows.map((row) => row.map(quoted).join(",")).join("\r\n");
+}

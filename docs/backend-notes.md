@@ -13,9 +13,7 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 - `src/app/AppView.tsx`: BACKEND (Login): username per partner + second step code (B11 B). Session sets 'me' and role (Jesse = bookkeeping approver).
 - `src/app/AppView.tsx`: BACKEND (Notifications page): Inbox = GET /notifications?type&unread. History = GET /audit-log?q&from&to&type (append-only, never edited or deleted; every create/approve/move/cross-off/read writes one row).
 - `src/app/AppView.tsx`: BACKEND (Inventory, flowchart page 7): table cards (serial CL-000000, details, sport, status Hold/Listed/Sold, location, cost = price paid + grading, lot, listed price/date, photos). Status changes write audit_log.
-- `src/app/AppView.tsx`: BACKEND (bulk add, 7c): draft batch saved as purchases {status: draft} + rows. Publish = POST /purchases/:id/publish: assigns next serials, status Hold, creates ONE purchase event for Bookkeeping (B1 A: cards to 1290, shipping 5300, tax 6391). Check: sum of row prices = total paid.
 - `src/app/AppView.tsx`: BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport.
-- `src/app/AppView.tsx`: BACKEND (add one card, 7c): same as bulk add with one row.
 
 ## home
 
@@ -23,7 +21,6 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 
 ## inventory
 
-- `src/features/inventory/InventoryView.tsx`: BACKEND (inventory analytics, 7d): GET /analytics/inventory -> value by sport/lot/status, aging buckets, sell-through.
 - `src/features/inventory/InventoryView.tsx`: BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A).
 
 ## sabo

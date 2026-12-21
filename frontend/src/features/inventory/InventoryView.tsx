@@ -4,7 +4,7 @@
 
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
-import { InventoryAnalytics } from "./InventoryAnalytics";
+import { InventoryAnalytics } from "./analytics/InventoryAnalytics";
 import { InventoryDashboard } from "./dashboard/InventoryDashboard";
 import { InventoryDatabase } from "./InventoryDatabase";
 import { LotTracker } from "./LotTracker";
@@ -52,10 +52,9 @@ export function InventoryView({ v }: ViewProps) {
         >
           {v.tDash ? <InventoryDashboard v={v} /> : null}
           {v.tDb ? <InventoryDatabase v={v} /> : null}
-          {/* BACKEND (inventory analytics, 7d): GET /analytics/inventory -> value by sport/lot/status, aging buckets, sell-through. */}
           {v.tAn ? <InventoryAnalytics v={v} /> : null}
           {v.tLots ? <LotTracker v={v} /> : null}
-          {v.tSales ? <SalesTab /> : null}
+          {v.tSales ? <SalesTab openBooks={v.openBooks} /> : null}
           {/* BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A). */}
         </main>
       </div>

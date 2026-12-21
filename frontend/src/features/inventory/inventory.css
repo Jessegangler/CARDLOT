@@ -267,6 +267,10 @@
 .card-table-serial {
   font-family: monospace;
 }
+.card-table-ball {
+  font-size: 24px;
+  line-height: 1;
+}
 .card-table-more {
   margin: 10px 14px 14px;
 }
@@ -470,5 +474,26 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-end;
+  gap: 12px;
+}
+
+/* Inventory analytics: a label, a bar and its amount per row. */
+.stock-bar {
+  display: grid;
+  grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.stock-bar b {
+  text-align: right;
+}
+.stock-bar .perf-note {
+  display: block;
+}
+.stock-held {
+  display: flex;
+  justify-content: space-between;
   gap: 12px;
 }
