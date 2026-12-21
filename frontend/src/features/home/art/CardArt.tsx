@@ -100,9 +100,10 @@ export function TradingCard({ id, sport, finish, stamp, serial, plate, width = 1
           fontFamily="Bebas Neue, Impact, sans-serif"
           fontSize="26"
           letterSpacing="2"
-          fill="#ffe08a"
-          stroke="#3d2c00"
-          strokeWidth="1"
+          fill="#fff"
+          stroke="#0a0f1c"
+          strokeWidth="1.2"
+          paintOrder="stroke"
         >
           {serial}
         </text>
