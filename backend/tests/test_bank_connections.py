@@ -12,7 +12,7 @@ from cardlot.api import create_app
 from cardlot.config import load_settings
 from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import AuditLog, BankConnection, FeedLine, Role
+from cardlot.models import AuditLog, BankConnection, FeedLine, Notification, Role
 from cardlot.plaid import CHANGED_WHILE_READING, SIGN_IN_REQUIRED, LinkPage, PlaidError
 from cardlot.services import bank_connections, feeds
 from cardlot.services.auth import create_user
@@ -192,6 +192,9 @@ def test_an_expired_sign_in_is_kept_for_the_screen_and_fixed_by_signing_in_again
     plaid.pages.append(PlaidError(SIGN_IN_REQUIRED, "The bank wants you to sign in again."))
     assert bank_connections.sync(session, plaid, connection) == []
     assert connection.error_code == SIGN_IN_REQUIRED
+    plaid.pages.append(PlaidError(SIGN_IN_REQUIRED, "The bank wants you to sign in again."))
+    bank_connections.sync(session, plaid, connection)
+    assert len(session.scalars(select(Notification)).all()) == 1  # told once, not at every check
 
     bank_connections.start_link(session, plaid, approver, connection.account_id)
     assert plaid.link_tokens_given == ["TEST-access-token"]  # repairs this connection instead of adding one
@@ -294,6 +297,15 @@ def test_the_whole_flow_over_http(make_client, plaid):
     assert connection["institution_name"] == "Test Bank" and not connection["needs_account_choice"]
     (task,) = client.get("/api/bookkeeping/dashboard").json()["reconcile_tasks"]
     assert task["lines_to_reconcile"] == 1
+
+    (alert,) = client.get("/api/notifications").json()
+    assert (alert["title"], alert["screen"], alert["account_id"]) == ("New bank transaction: -$6.00", "reconcile", bank)
+    assert "TEST SHOP" in alert["body"] and not alert["read"]
+    client.post("/api/notifications/read", json={"notification_ids": [alert["id"]], "read": True})
+    client.post("/api/notifications/read", json={"notification_ids": [alert["id"], 999], "read": True})
+    assert client.get("/api/notifications").json()[0]["read"]
+    client.post("/api/notifications/read", json={"notification_ids": [alert["id"]], "read": False})
+    assert not client.get("/api/notifications").json()[0]["read"]
 
     assert client.post(f"{URL}/{connection['id']}/sync").status_code == 200
     assert client.delete(f"{URL}/{connection['id']}").json() == {"disconnected": True}

@@ -869,3 +869,25 @@
   font-weight: 400;
   color: var(--text);
 }
+/* Bank accounts: one row per live bank feed. */
+.bkFeedRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+.bkFeedRow > .acctWarn,
+.bkFeedChoice {
+  flex-basis: 100%;
+}
+.bkFeedActions,
+.bkFeedChoice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

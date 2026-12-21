@@ -3,8 +3,53 @@
 // Methods run with `this` = the AppLogic instance (state, setState, log, say).
 
 import saboAvatarUrl from "../../assets/sabo-avatar.svg";
+import { loadServerNotifications, saveRead } from "./serverNotifications";
+
+const CHECK_SERVER_EVERY_MS = 60 * 1000;
 
 export const notificationsMethods = {
+  /** From sign-in to sign-out: fetch the server's notifications now and every minute. */
+  startServerNotifications() {
+    this.stopServerNotifications();
+    this._notificationTimer = setInterval(() => this.refreshServerNotifications(), CHECK_SERVER_EVERY_MS);
+    this.refreshServerNotifications();
+  },
+
+  stopServerNotifications() {
+    clearInterval(this._notificationTimer);
+    this._notificationTimer = null;
+    this._serverIdsSeen = null;
+    this.setState({ notifs: this.state.notifs.filter((n) => !n.serverId) });
+  },
+
+  /** Puts the server's notifications on top of the list. One that arrived since the last check also pops up. */
+  async refreshServerNotifications() {
+    const timer = this._notificationTimer;
+    let latest;
+    try {
+      latest = await loadServerNotifications();
+    } catch {
+      return; // Offline or the session ended: the bell keeps what it has, and the next check tries again.
+    }
+    if (timer !== this._notificationTimer) return; // signed out, or in as someone else, while this was loading
+    const seen = this._serverIdsSeen;
+    this._serverIdsSeen = new Set(latest.map((n) => n.serverId));
+    this.setState({ notifs: latest.concat(this.state.notifs.filter((n) => !n.serverId)) });
+    const arrived = seen ? latest.filter((n) => !n.read && !seen.has(n.serverId)) : [];
+    if (arrived.length) this.say(arrived[0].title);
+  },
+
+  /** Keeps read or unread on the server for its own notifications; the mock ones live only in this tab. */
+  async saveNotificationsRead(notifications, read) {
+    const serverIds = notifications.filter((n) => n.serverId && !!n.read !== read).map((n) => n.serverId);
+    if (!serverIds.length) return;
+    try {
+      await saveRead(serverIds, read);
+    } catch (error) {
+      this.say(error instanceof Error ? error.message : "Could not save that.");
+    }
+  },
+
   /** Notifications: bell, inbox by type, History (audit log). */
   notificationsVals() {
     const s = this.state;
@@ -26,6 +71,7 @@ export const notificationsMethods = {
         const markRead = (id, v) => {
           this.setState({ notifs: s.notifs.map((x) => (x.id === id ? Object.assign({}, x, { read: v }) : x)) });
           const t = s.notifs.find((x) => x.id === id);
+          if (t) this.saveNotificationsRead([t], v);
           this.log("Notifications", (v ? "Marked read: " : "Marked unread: ") + (t ? t.title : ""));
         };
         const go = (n) => () => {
@@ -36,9 +82,11 @@ export const notificationsMethods = {
           if (n.link) {
             o.screen = n.link.screen;
             if (n.link.tab) o.tab = n.link.tab;
+            if (n.link.books) o.bk = n.link.books;
             if (n.link.cal) o.cal = Object.assign({}, s.cal, n.link.cal, { view: "month" });
           }
           this.setState(o);
+          this.saveNotificationsRead([n], true);
           if (n.link && n.link.card && this._sbOpen) this._sbOpen(n.link.card);
           if (n.link && n.link.sabo) this.setState({ sabo: Object.assign({}, this.state.sabo, { tab: n.link.sabo }) });
           this.log("Notifications", "Opened: " + n.title);
@@ -59,11 +107,13 @@ export const notificationsMethods = {
           linkLabel: n.linkLabel || "",
           expanded: s.nOpen === n.id,
           arrow: s.nOpen === n.id ? "▾" : "▸",
-          toggle: () =>
+          toggle: () => {
             this.setState({
               nOpen: s.nOpen === n.id ? null : n.id,
               notifs: s.notifs.map((x) => (x.id === n.id ? Object.assign({}, x, { read: true }) : x)),
-            }),
+            });
+            this.saveNotificationsRead([n], true);
+          },
           flipLabel: n.read ? "Mark unread" : "Mark read",
           flip: () => markRead(n.id, !n.read),
         });
@@ -146,6 +196,7 @@ export const notificationsMethods = {
                 x.for === "all" || x.for === s.me ? Object.assign({}, x, { read: true }) : x,
               ),
             });
+            this.saveNotificationsRead(mine, true);
             this.log("Notifications", "Marked all " + unread + " unread notifications as read");
           },
           openHistory: () => this.setState({ screen: "notifs", nTab: "history", bell: false }),

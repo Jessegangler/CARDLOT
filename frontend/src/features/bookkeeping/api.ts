@@ -202,6 +202,33 @@ export interface Reconcile {
   unmatched_lines: FeedLine[];
 }
 
+/** A live feed from the bank through Plaid (backend routes/bank_connections.py). */
+export interface BankConnection {
+  id: number;
+  account_id: number;
+  institution_name: string;
+  bank_account_mask: string;
+  environment: string;
+  start_date: string;
+  last_synced_at: string | null;
+  /** The bank shared several accounts and the server could not tell which one this is. */
+  needs_account_choice: boolean;
+  needs_sign_in: boolean;
+  error: string;
+}
+
+export interface BankFeeds {
+  /** "production", "sandbox" (pretend banks), or empty until the Plaid keys are on the server. */
+  environment: string;
+  connections: BankConnection[];
+}
+
+/** The bank's sign-in page, and the token to ask the server how it went. */
+export interface BankLink {
+  link_token: string;
+  url: string;
+}
+
 export interface Split {
   account_id: number;
   amount_cents: number;
@@ -381,6 +408,24 @@ export const booksApi = {
     postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create-split`, { splits }),
   approveMatched: (accountId: number) =>
     postJson<{ confirmed: number }>(`${BOOKS}/feed-lines/approve-matched${query({ account_id: accountId })}`, {}),
+
+  bankConnections: () => getJson<BankFeeds>(`${BOOKS}/bank-connections`),
+  startBankLink: (accountId: number, startDate: string) =>
+    postJson<BankLink>(`${BOOKS}/bank-connections/link`, { account_id: accountId, start_date: startDate || null }),
+  finishBankLink: (accountId: number, linkToken: string, startDate: string) =>
+    postJson<{ connection: BankConnection | null }>(`${BOOKS}/bank-connections/finish`, {
+      account_id: accountId,
+      link_token: linkToken,
+      start_date: startDate || null,
+    }),
+  sharedBankAccounts: (id: number) =>
+    getJson<{ plaid_account_id: string; name: string; mask: string }[]>(
+      `${BOOKS}/bank-connections/${id}/bank-accounts`,
+    ),
+  chooseBankAccount: (id: number, plaidAccountId: string) =>
+    postJson<BankConnection>(`${BOOKS}/bank-connections/${id}/bank-account`, { plaid_account_id: plaidAccountId }),
+  checkBank: (id: number) => postJson<BankConnection>(`${BOOKS}/bank-connections/${id}/sync`, {}),
+  disconnectBank: (id: number) => deleteJson<unknown>(`${BOOKS}/bank-connections/${id}`),
 
   closeChecks: (month: string) => getJson<CloseCheck[]>(`${BOOKS}/periods/${month}/close-checks`),
   lockMonth: (month: string) => postJson<{ month: string; status: string }>(`${BOOKS}/periods/${month}/lock`, {}),

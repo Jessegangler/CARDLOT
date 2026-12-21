@@ -32,6 +32,7 @@ from .routes import (
     events,
     feeds,
     inventory,
+    notifications,
     payouts,
     periods,
     receipts,
@@ -99,6 +100,7 @@ def create_app(
     app.include_router(feeds.router)
     app.include_router(bank_connections.router)
     app.include_router(periods.router)
+    app.include_router(notifications.router)
     app.include_router(inventory.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 

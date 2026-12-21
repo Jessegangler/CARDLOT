@@ -4,14 +4,18 @@ import { accountLabel, money, shortDate } from "../format";
 import type { GoTo, ScreenProps } from "../navigation";
 import { Card, LoadState } from "../ui";
 import type { Loaded } from "../useLoad";
+import { BankFeedCard } from "./BankFeedCard";
 import { useMoneyAccounts, type MoneyAccount } from "./moneyAccounts";
 
-export function BankAccountsScreen({ go }: ScreenProps) {
+export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
   const banks = useMoneyAccounts();
   return (
-    <Card title="Money accounts" flow="B7">
-      <MoneyAccountsTable banks={banks} go={go} />
-    </Card>
+    <>
+      <BankFeedCard isApprover={isApprover} onNewLines={banks.reload} />
+      <Card title="Money accounts" flow="B7">
+        <MoneyAccountsTable banks={banks} go={go} />
+      </Card>
+    </>
   );
 }
 
