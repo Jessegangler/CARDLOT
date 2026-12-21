@@ -9,7 +9,7 @@ from sqlalchemy import select
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Account, AccountKind, AuditLog, EntrySource, EntryStatus
 from cardlot.services import ledger
-from cardlot.services.chart import seed_chart_of_accounts
+from cardlot.services.chart import add_recommended_accounts
 
 ENTRY_DATE = date(2026, 12, 15)
 BANK = "JLJCARDLOT LLC"
@@ -46,7 +46,7 @@ def test_chart_has_xero_accounts_and_new_ones(session):
 
 
 def test_seeding_twice_adds_nothing(session):
-    assert seed_chart_of_accounts(session) == 0
+    assert add_recommended_accounts(session) == []
 
 
 def test_partner_can_draft_and_approver_posts(session):

@@ -2,6 +2,8 @@
 
 GET  /api/bookkeeping/accounts                 every account with its YTD and whether it can be deleted
 GET  /api/bookkeeping/accounts/options         account types and tax rates for the forms
+GET  /api/bookkeeping/accounts/posting-rule-check   accounts the posting rules need that the chart lacks
+POST /api/bookkeeping/accounts/recommended     {posting_rule_accounts_only}  fill from the recommended chart
 POST /api/bookkeeping/accounts                 Add account (or Add bank account: type "Bank", code optional)
 PUT  /api/bookkeeping/accounts/:id             edit one account
 POST /api/bookkeeping/accounts/archive         {account_ids}       ticked rows, Archive button
@@ -76,6 +78,14 @@ class OptionsOut(BaseModel):
     tax_rates: list[str]
 
 
+class RecommendedIn(BaseModel):
+    posting_rule_accounts_only: bool = False
+
+
+class PostingRuleCheckOut(BaseModel):
+    missing: list[str]
+
+
 class ImportOut(BaseModel):
     added: list[str]
     updated: list[str]
@@ -94,6 +104,19 @@ def list_accounts(session: DbSession, _user: CurrentUser) -> list[AccountOut]:
 @router.get("/options")
 def options(_user: CurrentUser) -> OptionsOut:
     return OptionsOut(account_types=list(chart_admin.ACCOUNT_TYPES), tax_rates=list(TAX_RATES))
+
+
+@router.get("/posting-rule-check")
+def posting_rule_check(session: DbSession, _user: CurrentUser) -> PostingRuleCheckOut:
+    return PostingRuleCheckOut(missing=chart_admin.missing_posting_rule_accounts(session))
+
+
+@router.post("/recommended")
+def add_recommended(body: RecommendedIn, session: DbSession, user: CurrentUser) -> dict[str, list[str]]:
+    """A new install's chart is empty: this fills it, or adds only what the posting rules need."""
+    added = chart_admin.add_recommended(session, user, body.posting_rule_accounts_only)
+    session.commit()
+    return {"added": [chart_admin.account_label(account) for account in added]}
 
 
 @router.post("")

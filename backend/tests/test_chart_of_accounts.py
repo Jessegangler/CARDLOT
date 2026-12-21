@@ -12,6 +12,7 @@ from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Account, EntrySource, Role
 from cardlot.services import chart_admin, chart_files, ledger
 from cardlot.services.auth import create_user
+from cardlot.services.chart import add_recommended_accounts
 
 TEST_PASSWORD = "test-password-123"
 CHART_HEADER = "*Code,*Name,*Type,*Tax Code,Description\n"
@@ -59,6 +60,10 @@ def test_add_account_and_bank_account(session):
 def test_bad_new_accounts_are_refused(session, data, reason):
     with pytest.raises(BookkeepingError, match=reason):
         chart_admin.create_account(session, get_user(session, "test-approver"), data)
+
+
+def test_every_posting_rule_account_is_in_the_recommended_chart(session):
+    assert chart_admin.missing_posting_rule_accounts(session) == []
 
 
 def test_only_the_approver_changes_the_chart(session):
@@ -173,6 +178,7 @@ def client(tmp_path, monkeypatch):
 
     app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files")
     with session_scope(app.state.session_factory) as db:
+        add_recommended_accounts(db)
         create_user(db, "test-approver", TEST_PASSWORD, Role.APPROVER)
     test_client = TestClient(app)
     token = test_client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})

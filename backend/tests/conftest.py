@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine, make_session_factory
 from cardlot.models import Account, Role, User
-from cardlot.services.chart import seed_chart_of_accounts
+from cardlot.services.chart import add_recommended_accounts
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ def session() -> Iterator[Session]:
     engine = make_engine("sqlite://")
     init_db(engine)
     with make_session_factory(engine)() as db:
-        seed_chart_of_accounts(db)
+        add_recommended_accounts(db)
         db.add_all(
             [
                 User(username="test-approver", role=Role.APPROVER),
