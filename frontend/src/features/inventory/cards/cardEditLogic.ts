@@ -1,0 +1,105 @@
+/**
+ * Card details editing. The card is locked until "Edit" is pressed; "Lock" saves and the changed fields flash gold.
+ * Cost and status are never edited here: they move only through bookkeeping events (purchase, sale, grading...).
+ * Pure functions.
+ */
+
+import { parseDollarsToCents } from "../purchase/purchaseLogic";
+
+/** A card as GET /api/inventory/cards/:id sends it (`CardOut` in backend/cardlot/routes/events.py). */
+export interface CardRecord {
+  id: number;
+  serial: string;
+  description: string;
+  status: string;
+  cost_cents: number;
+  group_count: number;
+  lot: string;
+  purchase_date: string | null;
+  listed_price_cents: number | null;
+  listed_date: string | null;
+  sport: string;
+  assigned_to: string;
+  location: string;
+  times_shown: number;
+}
+
+export type EditableField =
+  | "description"
+  | "sport"
+  | "lot"
+  | "purchase_date"
+  | "listed_price"
+  | "listed_date"
+  | "assigned_to"
+  | "location";
+
+/** The form keeps every field as typed text. */
+export type CardDraft = Record<EditableField, string>;
+
+export const FIELD_LABELS: Record<EditableField, string> = {
+  description: "Card title",
+  sport: "Sport",
+  lot: "Lot / where it came from",
+  purchase_date: "Purchase date",
+  listed_price: "Listed price",
+  listed_date: "Listed date",
+  assigned_to: "Assigned to",
+  location: "Location",
+};
+
+export const SPORTS = ["Baseball", "Basketball", "Football", "Hockey", "Soccer", "Other"];
+export const PARTNERS = ["", "Jesse", "Lucas", "Jaren", "eBay", "Whatnot"];
+
+function money(cents: number | null): string {
+  return cents === null ? "" : (cents / 100).toFixed(2);
+}
+
+export function draftOf(card: CardRecord): CardDraft {
+  return {
+    description: card.description,
+    sport: card.sport,
+    lot: card.lot,
+    purchase_date: card.purchase_date ?? "",
+    listed_price: money(card.listed_price_cents),
+    listed_date: card.listed_date ?? "",
+    assigned_to: card.assigned_to,
+    location: card.location,
+  };
+}
+
+/** The fields whose value really changed (spaces and "$" ignored). */
+export function changedFields(card: CardRecord, draft: CardDraft): EditableField[] {
+  const before = draftOf(card);
+  return (Object.keys(before) as EditableField[]).filter((field) => {
+    if (field === "listed_price") {
+      return (parseDollarsToCents(draft.listed_price) ?? null) !== card.listed_price_cents;
+    }
+    return draft[field].trim() !== before[field].trim();
+  });
+}
+
+export function draftProblems(draft: CardDraft): string[] {
+  const problems: string[] = [];
+  if (draft.description.trim() === "") problems.push("The card needs a title.");
+  if (draft.listed_price.trim() !== "" && parseDollarsToCents(draft.listed_price) === null) {
+    problems.push("Listed price is not a dollar amount.");
+  }
+  for (const field of ["purchase_date", "listed_date"] as const) {
+    if (draft[field] !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(draft[field])) {
+      problems.push(`${FIELD_LABELS[field]} is not a date.`);
+    }
+  }
+  return problems;
+}
+
+/** Only the changed fields, in the server's names and units. */
+export function updateBody(card: CardRecord, draft: CardDraft): Record<string, string | number | null> {
+  const body: Record<string, string | number | null> = {};
+  for (const field of changedFields(card, draft)) {
+    if (field === "listed_price") body.listed_price_cents = parseDollarsToCents(draft.listed_price);
+    else if (field === "purchase_date" || field === "listed_date") body[field] = draft[field] || null;
+    else body[field] = draft[field].trim();
+  }
+  return body;
+}
