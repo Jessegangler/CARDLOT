@@ -6,7 +6,7 @@
   the cost is already in 1290 through the Xero history. The result shows 1290 against the unsold card cost.
 
 Both are all or nothing. The Xero history refuses to run twice. The inventory sheet again only fills in what is blank
-on its cards: their sale history and listed price.
+on its cards: their sale history, listed date and listed price.
 """
 
 from __future__ import annotations
@@ -164,7 +164,7 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
 
 
 def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventory_sheet.SheetCard]) -> CardImportResult:
-    """The sheet again, once its cards are in: fill in the sale history and listed prices that are still blank.
+    """The sheet again, once its cards are in: fill in the sales, listed dates and listed prices that are still blank.
 
     No card is added and no cost changes. A card is the same one when its row still gives its serial and title.
     """
@@ -190,9 +190,10 @@ def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
     """Only blanks are filled. The sale is only for a card that came in as sold from this sheet: one sold in the
     app has a channel, and its sale is already recorded."""
     changed = False
-    if card.listed_price_cents is None and sheet_card.listed_price_cents is not None:
-        card.listed_price_cents = sheet_card.listed_price_cents
-        changed = True
+    for field in ("listed_date", "listed_price_cents"):
+        if getattr(card, field) is None and getattr(sheet_card, field) is not None:
+            setattr(card, field, getattr(sheet_card, field))
+            changed = True
     came_in_sold = card.status == CardStatus.SOLD and card.sold_channel is None and card.sheet_sold_date is None
     if came_in_sold and sheet_card.sold:
         card.status = _status(sheet_card)

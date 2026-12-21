@@ -40,7 +40,7 @@ class SheetCard:
     listed_price_cents: int | None
     sold_date: date | None
     sold_price_cents: int
-    sold_net_cents: int  # after fees and shipping; the sold price when the sheet has no such column
+    sold_net_cents: int | None  # after fees and shipping; None when the sheet does not say
     note: str
 
     @property
@@ -85,7 +85,7 @@ def parse(rows: list[list[object]]) -> list[SheetCard]:
             cost = to_cents(_blank_if_na(row[index["purchase_price"]]))
             sold_price = to_cents(_blank_if_na(row[index["sold_price"]]))
             net_value = _blank_if_na(row[net_index]) if net_index is not None else None
-            sold_net = sold_price if net_value is None else to_cents(net_value)
+            sold_net = None if net_value is None else to_cents(net_value)
         except MoneyError as exc:
             raise ImportRefused(f"Row {number}: {exc}. Nothing was imported.") from exc
         cards.append(

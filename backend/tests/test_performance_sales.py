@@ -9,6 +9,7 @@ from cardlot.services import problems, sales
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.completed_sales import completed_sales
 from cardlot.services.inventory_summary import LotReturn, SoldFigures, inventory_summary
+from cardlot.services.performance import DataCheck, data_check
 
 BANK = "JLJCARDLOT LLC"
 TODAY = date(2026, 12, 21)
@@ -113,3 +114,26 @@ def test_a_backwards_range_is_refused(client):
     for path in ("sales", "expenses"):
         response = client.get(f"/api/performance/{path}", params=backwards, headers=headers)
         assert response.status_code == 400, response.text
+
+
+def test_a_sheet_sale_without_its_net_counts_the_price_and_says_so(session):
+    session.add_all([sheet_card(1), sheet_card(2, sheet_sold_net_cents=None)])
+    sell(session, app_card(3), 1500, TODAY)
+    found = completed_sales(session, date(2026, 12, 1), TODAY)
+    assert [(sale.net_cents, sale.fees_known) for sale in found] == [(750, True), (900, False), (1500, True)]
+
+
+def test_the_data_check_counts_what_is_there_and_what_is_missing(session):
+    assert data_check(session) == DataCheck(cards=0, sold_without_sale=0, booked_expenses=0, booked_purchases=0)
+    no_sale = {"sheet_sold_date": None, "sheet_sold_price_cents": None, "sheet_sold_net_cents": None}
+    session.add_all(
+        [
+            sheet_card(1),
+            sheet_card(2, **no_sale),
+            sheet_card(3, sold_channel=Channel.WHATNOT, **no_sale),
+            sheet_card(4, sold_channel=Channel.TRADE, **no_sale),
+        ]
+    )
+    sell(session, app_card(5), 1500, TODAY)
+    check = data_check(session)
+    assert (check.cards, check.sold_without_sale) == (5, 1)

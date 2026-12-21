@@ -12,10 +12,11 @@ from datetime import date
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import Card, CardStatus, Sale, SaleItem, SaleItemOutcome
+from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome
 
 # The sheet does not say where a card sold (blueprint: 'Imported, unknown').
 UNKNOWN_CHANNEL = "unknown"
+PLATFORMS = (Channel.EBAY, Channel.WHATNOT)
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,8 @@ class CompletedSale:
     channel: str
     sold_date: date
     price_cents: int  # after any partial refund
-    net_cents: int  # what the sale brought in: after fees and labels when they are known
+    net_cents: int  # what the sale brought in: after fees and labels when they are known, else the price
+    fees_known: bool
     cost_cents: int
     profit_cents: int
     days_to_sell: int | None  # from purchase to sale; None without a purchase date
@@ -45,6 +47,12 @@ def net_cents(item: SaleItem) -> int:
     """What the sale brought in: after fees and labels for eBay; the price for sales we take ourselves."""
     received = item.price_cents if item.net_after_fees_cents is None else item.net_after_fees_cents
     return received - item.refunded_cents
+
+
+def sheet_net_cents(card: Card) -> int:
+    """The same for a sale from the sheet: the sold price when the sheet does not say what was left after fees."""
+    net = card.sheet_sold_net_cents
+    return (card.sheet_sold_price_cents or 0) if net is None else net
 
 
 def _app_sale_items(session: Session, date_from: date, date_to: date) -> list[SaleItem]:
@@ -71,8 +79,17 @@ def _cards_sold_before_the_app(session: Session, date_from: date, date_to: date)
 
 
 def _app_sale(item: SaleItem) -> CompletedSale:
-    price = item.price_cents - item.refunded_cents
-    return _completed(item.card, item.sale.channel.value, item.sale.sale_date, price, net_cents(item), item.cost_cents)
+    channel = item.sale.channel
+    return _completed(
+        item.card,
+        channel.value,
+        item.sale.sale_date,
+        price=item.price_cents - item.refunded_cents,
+        net=net_cents(item),
+        cost=item.cost_cents,
+        # A direct or show sale has no selling fees; a platform sale has them once its payout is in.
+        fees_known=item.net_after_fees_cents is not None or channel not in PLATFORMS,
+    )
 
 
 def _sheet_sale(card: Card) -> CompletedSale:
@@ -81,13 +98,16 @@ def _sheet_sale(card: Card) -> CompletedSale:
         card,
         channel,
         card.sheet_sold_date,
-        card.sheet_sold_price_cents or 0,
-        card.sheet_sold_net_cents or 0,
-        card.cost_cents,
+        price=card.sheet_sold_price_cents or 0,
+        net=sheet_net_cents(card),
+        cost=card.cost_cents,
+        fees_known=card.sheet_sold_net_cents is not None,
     )
 
 
-def _completed(card: Card, channel: str, sold_date: date, price: int, net: int, cost: int) -> CompletedSale:
+def _completed(
+    card: Card, channel: str, sold_date: date, *, price: int, net: int, cost: int, fees_known: bool
+) -> CompletedSale:
     return CompletedSale(
         card_id=card.id,
         serial=card.serial,
@@ -98,6 +118,7 @@ def _completed(card: Card, channel: str, sold_date: date, price: int, net: int, 
         sold_date=sold_date,
         price_cents=price,
         net_cents=net,
+        fees_known=fees_known,
         cost_cents=cost,
         profit_cents=net - cost,
         days_to_sell=(sold_date - card.purchase_date).days if card.purchase_date else None,

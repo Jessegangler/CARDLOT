@@ -33,8 +33,9 @@ def purchases_summary(
 @router.get("/sales")
 def sales_list(session: DbSession, _user: CurrentUser, date_from: date, date_to: date) -> list[dict]:
     """Every card sold and kept sold, oldest first: ``[{card_id, serial, description, sport, lot, channel, sold_date,
-    price_cents, net_cents, cost_cents, profit_cents, days_to_sell}]``. ``channel`` is ``unknown`` for a sale that
-    came in with the inventory sheet."""
+    price_cents, net_cents, fees_known, cost_cents, profit_cents, days_to_sell}]``. ``channel`` is
+    ``unknown`` for a sale that came in with the inventory sheet, and ``net_cents`` is the price when the fees are not
+    known."""
     _check_range(date_from, date_to)
     return [asdict(sale) for sale in completed_sales(session, date_from, date_to)]
 
@@ -45,6 +46,12 @@ def expenses_by_month(session: DbSession, _user: CurrentUser, date_from: date, d
     account. The cost of the cards sold is not in it."""
     _check_range(date_from, date_to)
     return [asdict(row) for row in performance.expenses_by_month(session, date_from, date_to)]
+
+
+@router.get("/data-check")
+def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
+    """What there is to work with: ``{cards, sold_without_sale, booked_expenses, booked_purchases}``."""
+    return asdict(performance.data_check(session))
 
 
 def _check_range(date_from: date, date_to: date) -> None:

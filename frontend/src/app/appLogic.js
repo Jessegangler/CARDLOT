@@ -17,10 +17,8 @@ import { operationsInitialState } from "../features/operations/initialState.js";
 import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
-import { performanceInitialState } from "../features/performance/initialState.js";
 import { homeInitialState } from "../features/home/initialState.js";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
-import { performanceMethods } from "../features/performance/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
 import { inventoryMethods } from "../features/inventory/viewModel.js";
 import { operationsMethods } from "../features/operations/viewModel.js";
@@ -47,7 +45,6 @@ export class AppLogic {
       ...saboInitialState(this),
       ...notificationsInitialState(this),
       ...bookkeepingInitialState(this),
-      ...performanceInitialState(this),
       ...homeInitialState(this),
     };
     this.resumeSession();
@@ -140,7 +137,6 @@ export class AppLogic {
       ...this.notificationsVals(),
       ...this.calendarVals(),
       ...inventory,
-      ...this.perfVals(s),
       ...this.booksVals(s),
       ...this.saboVals(s, inventory.cards),
       ...this.opsVals(s),
@@ -173,6 +169,7 @@ export class AppLogic {
       toast: s.toast,
       isLogin: s.screen === "login",
       isStarting: s.screen === "starting",
+      isPerf: s.screen === "performance",
       showChrome: s.screen !== "login" && s.screen !== "starting",
       toggleMenu: () => this.setState({ menu: !s.menu, bell: false, themePick: false }),
       menuOpen: s.menu,
@@ -237,7 +234,6 @@ Object.assign(
   calendarMethods,
   notificationsMethods,
   inventoryMethods,
-  performanceMethods,
   bookkeepingMethods,
   saboMethods,
   operationsMethods,

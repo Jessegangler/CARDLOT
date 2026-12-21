@@ -2,7 +2,7 @@
 // cards and collections by month, quarter or year, split by vendor or by channel, from
 // GET /api/performance/purchases (posted purchases only). The totals live in purchasesLogic.ts.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { getJson } from "../../../lib/apiClient";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { formatCents } from "../../inventory/purchase/purchaseLogic";
@@ -66,7 +66,8 @@ function Money({ totals }: { totals: Totals }) {
   );
 }
 
-export function PurchasesSummary() {
+/** `emptyNote` is shown when there are no purchases, in place of "none in this range". */
+export function PurchasesSummary({ emptyNote = null }: { emptyNote?: ReactNode }) {
   const [range, setRange] = useState<(typeof RANGES)[number][0]>("this-year");
   const [period, setPeriod] = useState<PeriodLength>("month");
   const [by, setBy] = useState<GroupBy>("vendor");
@@ -140,9 +141,9 @@ export function PurchasesSummary() {
       </div>
 
       {loaded.loading && rows.length === 0 ? <div className="lbl">Loading…</div> : null}
-      {!loaded.loading && rows.length === 0 && !loaded.error ? (
-        <div className="lbl">No posted purchases in this range.</div>
-      ) : null}
+      {!loaded.loading && rows.length === 0 && !loaded.error
+        ? (emptyNote ?? <div className="lbl">No posted purchases in this range.</div>)
+        : null}
 
       {periods.length > 0 ? (
         <table className="purchase-lines purchases-table">

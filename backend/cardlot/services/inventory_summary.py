@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Card, CardStatus, Channel, SaleItem, SaleItemOutcome
-from .completed_sales import CompletedSale, completed_sales, net_cents
+from .completed_sales import CompletedSale, completed_sales, net_cents, sheet_net_cents
 
 IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
 # The cost of these cards went out with the sale; cancelled and returned ones are back in stock.
@@ -199,7 +199,7 @@ def _lot_returns(cards: list[Card], gone_items: list[SaleItem]) -> list[LotRetur
             card.cost_cents for card in lot_cards if card.status in IN_STOCK_STATUSES or not items_by_card[card.id]
         )
         cost = kept_cost + sum(item.cost_cents for item in items)
-        received = sum(net_cents(item) for item in items) + sum(card.sheet_sold_net_cents or 0 for card in sheet_sold)
+        received = sum(net_cents(item) for item in items) + sum(sheet_net_cents(card) for card in sheet_sold)
         return_percent = _percent(received - cost, cost)
         if return_percent is not None:
             returns.append(LotReturn(lot, return_percent))

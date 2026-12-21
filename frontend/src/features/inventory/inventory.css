@@ -464,3 +464,11 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* The Sales tab (SalesTab.tsx). */
+.sales-tab-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}

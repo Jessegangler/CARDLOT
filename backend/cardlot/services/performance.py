@@ -7,10 +7,21 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import Account, AccountKind, Card, Contact, EntrySource, JournalEntry, JournalLine
+from ..models import (
+    Account,
+    AccountKind,
+    Card,
+    CardStatus,
+    Channel,
+    Contact,
+    EntrySource,
+    JournalEntry,
+    JournalLine,
+    SaleItem,
+)
 from . import accounts as acct
 from .reports import BOOKED_STATUSES
 
@@ -133,3 +144,41 @@ def expenses_by_month(session: Session, date_from: date, date_to: date) -> list[
         if amount
     ]
     return sorted(rows, key=lambda row: (row.month, -row.amount_cents, row.name))
+
+
+@dataclass(frozen=True)
+class DataCheck:
+    """What the Performance tab has to work with, so it can say what to import instead of showing an empty figure."""
+
+    cards: int
+    sold_without_sale: int  # sold before the app, with no price or date: the inventory sheet can fill them in
+    booked_expenses: int
+    booked_purchases: int
+
+
+def data_check(session: Session) -> DataCheck:
+    has_sale = select(SaleItem.id).where(SaleItem.card_id == Card.id).exists()
+    # Whatnot cards wait for their payout and traded ones never had a price, so the sheet cannot help those.
+    came_in_sold = or_(Card.sold_channel.is_(None), Card.sold_channel.not_in((Channel.WHATNOT, Channel.TRADE)))
+    booked = JournalEntry.status.in_(BOOKED_STATUSES)
+
+    def count(query: Select) -> int:
+        return session.scalar(query) or 0
+
+    return DataCheck(
+        cards=count(select(func.count(Card.id))),
+        sold_without_sale=count(
+            select(func.count(Card.id)).where(
+                Card.status == CardStatus.SOLD, Card.sheet_sold_date.is_(None), came_in_sold, ~has_sale
+            )
+        ),
+        booked_expenses=count(
+            select(func.count(JournalLine.id))
+            .join(JournalEntry)
+            .join(Account, Account.id == JournalLine.account_id)
+            .where(booked, Account.kind == AccountKind.EXPENSE)
+        ),
+        booked_purchases=count(
+            select(func.count(JournalEntry.id)).where(booked, JournalEntry.source == EntrySource.PURCHASE)
+        ),
+    )

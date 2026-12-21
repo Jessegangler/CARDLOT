@@ -47,14 +47,12 @@ export function InventoryView({ v }: ViewProps) {
           }}
         >
           {v.tDash ? <InventoryDashboard v={v} /> : null}
-          {/* BACKEND (database table): GET /cards?q&status&sort&page. Hover preview = cards.photo_front (landscape flag rotates). Row click = GET /cards/:serial. */}
           {v.tDb ? <InventoryDatabase v={v} /> : null}
           {/* BACKEND (inventory analytics, 7d): GET /analytics/inventory -> value by sport/lot/status, aging buckets, sell-through. */}
           {v.tAn ? <InventoryAnalytics v={v} /> : null}
           {/* BACKEND (lot tracker, 7e): table lots {name, date, cost, cards}. Payback % = sum(profit of sold cards in lot) / lot cost; curve = cumulative by week. */}
           {v.tLots ? <LotTracker v={v} /> : null}
-          {/* BACKEND (sales tab): GET /sales?from&to&channel joined to cards and payouts (Bookkeeping B2/B3). */}
-          {v.tSales ? <SalesTab v={v} /> : null}
+          {v.tSales ? <SalesTab /> : null}
           {/* BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A). */}
         </main>
       </div>

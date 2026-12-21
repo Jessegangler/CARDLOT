@@ -66,7 +66,9 @@ file of another kind. Beside it, the go-live steps below show what is already in
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
    today, and export it to Excel. Give the same dates in the form; a journal outside them refuses the file. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
-2. **Inventory sheet** (`.xlsx`, the Google Sheet downloaded as Excel). This works only into an empty inventory.
+2. **Inventory sheet** (`.xlsx`, the Google Sheet downloaded as Excel). Sold cards keep their sold date, price
+   and price after fees, for Performance. Importing the sheet again adds no cards: it only fills in sales and listed
+   prices that are still blank.
    The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they
    differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
 3. **Bank statement CSVs** covering the months already in Xero. In **Reconcile**, lines that agree with a Xero

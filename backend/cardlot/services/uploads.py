@@ -105,7 +105,7 @@ def import_upload(
         cards = go_live.import_inventory_sheet(session, user, rows)
         what = f"{cards.cards} cards"
         if cards.updated is not None:
-            what = f"{cards.updated} existing cards filled in with their sale and listed price"
+            what = f"{cards.updated} existing cards filled in with their sale and listing"
             if cards.not_matched:
                 what += f"; {cards.not_matched} rows of the sheet match no card and were left out"
         summary = (

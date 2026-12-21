@@ -65,7 +65,6 @@ export function AppView({ v }: ViewProps) {
   Permission (B0): only the approver posts, reverses and locks; the server enforces it.
 ====================================================================== */}
         {v.isBooks ? <BookkeepingView v={v} /> : null}
-        {/* BACKEND (Performance): all numbers come from posted sales + journal_lines + cards (cost) for the period. Filters (lot, channel, sport) are query params on GET /analytics/summary?from&to&lot&channel&sport. Replace perfData() with that API. Calculations noted next to each block. */}
         {v.isPerf ? <PerformanceView v={v} /> : null}
         {/* BACKEND (Inventory, flowchart page 7): table cards (serial CL-000000, details, sport, status Hold/Listed/Sold, location, cost = price paid + grading, lot, listed price/date, photos). Status changes write audit_log. */}
         {v.isInv ? <InventoryView v={v} /> : null}
