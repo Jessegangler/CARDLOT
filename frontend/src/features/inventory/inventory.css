@@ -311,32 +311,65 @@
     box-shadow: 0 0 0 0 transparent;
   }
 }
-/* The lock drops in, settles and glows once when the card is locked. */
-.card-lock-anim {
-  display: inline-block;
-  font-size: 26px;
-  animation: card-lock 1.1s ease-out;
+/* The sport ball at the top of Card details; tap it while editing to pick the sport. */
+.card-sport {
+  position: relative;
 }
-@keyframes card-lock {
-  0% {
-    transform: translateY(-14px) scale(1.4) rotate(-12deg);
-    opacity: 0;
-  }
-  45% {
-    transform: translateY(0) scale(1.15) rotate(6deg);
-    opacity: 1;
-    filter: drop-shadow(0 0 8px #c9a227);
-  }
-  70% {
-    transform: scale(0.95) rotate(0);
-  }
-  100% {
-    transform: scale(1);
-    filter: none;
-  }
+.card-sport-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  font-size: 26px;
+  line-height: 1;
+  background: var(--card);
+  border: 2px solid var(--line);
+  cursor: default;
+}
+.card-sport-badge.none {
+  background: var(--track);
+}
+.card-sport-badge.editing {
+  cursor: pointer;
+  border: 2px dashed var(--link);
+  box-shadow: 0 0 0 4px var(--sel);
+}
+.card-sport-pick {
+  position: absolute;
+  top: 54px;
+  right: 0;
+  z-index: 5;
+  width: 300px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+  background: var(--card);
+  border: 2px solid var(--link);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px var(--overlay);
+}
+.card-sport-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font: 600 11px Inter, sans-serif;
+  cursor: pointer;
+}
+.card-sport-option.on {
+  border-color: var(--link);
+  background: var(--sel);
+}
+.card-sport-option-icon {
+  font-size: 24px;
+  line-height: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .card-lock-anim,
   .card-field-changed {
     animation-duration: 0.01s;
   }
