@@ -46,6 +46,23 @@ export function loadCards(query: CardQuery): Promise<{ items: CardRow[]; total: 
   return getPage<CardRow>(cardsPath(query));
 }
 
+/** A card title that matches the search box so far, and how many cards have that title. */
+export interface TitleSuggestion {
+  title: string;
+  cards: number;
+}
+
+export function titleSuggestionsPath(search: string, statuses: CardStatus[]): string {
+  const params = new URLSearchParams({ search: search.trim() });
+  for (const status of statuses) params.append("status", status);
+  return `/api/inventory/cards/title-suggestions?${params.toString()}`;
+}
+
+/** The best matching titles, best first. */
+export function loadTitleSuggestions(search: string, statuses: CardStatus[]): Promise<TitleSuggestion[]> {
+  return getJson<TitleSuggestion[]>(titleSuggestionsPath(search, statuses));
+}
+
 export function loadCard(cardId: number): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/${cardId}`);
 }

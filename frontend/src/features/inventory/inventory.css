@@ -216,6 +216,39 @@
 }
 .card-table-search {
   flex: 1 1 260px;
+  position: relative;
+}
+/* The matching titles under the search box (cards/CardSearchBox.tsx). */
+.card-suggestions {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 20;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--card);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.card-suggestion {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.card-suggestion:hover,
+.card-suggestion.on {
+  background: var(--sel);
+}
+.card-suggestion-count {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
 }
 .card-table-views {
   display: flex;

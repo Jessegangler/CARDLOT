@@ -53,3 +53,46 @@ def test_bad_edits_are_refused(client):
 
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json={"location": "Box"}, headers=accountant).status_code == 403
+
+
+def stock_titles(client, headers, titles):
+    purchase = {
+        "entry_date": "2026-12-01",
+        "reference": "TEST stock",
+        "cards": [{"description": title, "price_cents": 100} for title in titles],
+        "cards_total_cents": 100 * len(titles),
+        "payment": {"method": "bank"},
+    }
+    assert client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).status_code == 200
+
+
+def suggested(client, headers, search, **params):
+    query = {"search": search, **params}
+    found = client.get("/api/inventory/cards/title-suggestions", params=query, headers=headers)
+    assert found.status_code == 200
+    return [(row["title"], row["cards"]) for row in found.json()]
+
+
+def test_title_suggestions_put_the_best_match_first_and_narrow_with_each_letter(client):
+    headers = sign_in(client, "test-approver")
+    flagg, kupp, scoop, coach = "2025 TEST Cooper Flagg", "2017 TEST Cooper Kupp", "2020 TEST Scoop", "Coach TEST"
+    stock_titles(client, headers, [scoop, scoop, scoop, kupp, flagg, flagg, coach])
+
+    assert suggested(client, headers, "co") == [(coach, 1), (flagg, 2), (kupp, 1), (scoop, 3)]
+    assert suggested(client, headers, "COO") == [(flagg, 2), (kupp, 1), (scoop, 3)]
+    assert suggested(client, headers, " cooper f ") == [(flagg, 2)]
+
+
+def test_title_suggestions_follow_the_status_filter(client):
+    headers = sign_in(client, "test-approver")
+    stock_titles(client, headers, ["TEST Rookie"])
+    assert suggested(client, headers, "rook", status=["hold", "listed"]) == [("TEST Rookie", 1)]
+    assert suggested(client, headers, "rook", status="sold") == []
+
+
+def test_title_suggestions_are_capped_and_take_odd_input_literally(client):
+    headers = sign_in(client, "test-approver")
+    stock_titles(client, headers, [f"TEST Card {number}" for number in range(10)])
+    assert len(suggested(client, headers, "test")) == 8
+    for search in ("", "  ", "%", "_", "zzz"):
+        assert suggested(client, headers, search) == []

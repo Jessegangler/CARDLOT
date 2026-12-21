@@ -11,6 +11,7 @@ import { CardDetails } from "./CardDetails";
 import { useCardPeek } from "./CardPeek";
 import { sportIcon } from "./cardEditLogic";
 import { landOn } from "./cardMotion";
+import { CardSearchBox } from "./CardSearchBox";
 import { loadCards, type CardRow } from "./cardsApi";
 import {
   STATUS_LABELS,
@@ -84,25 +85,17 @@ export function CardTable() {
     setViewKey(key);
     setLimit(PAGE);
   };
-  const runSearch = () => {
-    setSearch(typed);
+  const runSearch = (text: string) => {
+    setTyped(text);
+    setSearch(text);
     setLimit(PAGE);
   };
 
   return (
     <>
       <div className="card card-table-filters">
-        <label className="card-table-search">
-          <span className="lbl">Search</span>
-          <input
-            className="in"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            onKeyDown={(e) => (e.key === "Enter" ? runSearch() : undefined)}
-            placeholder="Title, player, set or serial #"
-          />
-        </label>
-        <button className="btn2" onClick={runSearch}>
+        <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={runSearch} />
+        <button className="btn2" onClick={() => runSearch(typed)}>
           Search
         </button>
         <div className="card-table-views">

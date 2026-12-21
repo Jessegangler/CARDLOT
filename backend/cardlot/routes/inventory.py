@@ -23,11 +23,12 @@ from ..models import Card, CardStatus
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from .events import CardOut
-from .search import contains_text
+from .search import contains_text, match_rank
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
+MAX_TITLE_SUGGESTIONS = 8
 TOTAL_COUNT_HEADER = "X-Total-Count"
 
 
@@ -58,6 +59,35 @@ def list_cards(
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
     page = matching.order_by(Card.serial).limit(limit).offset(offset)
     return [CardOut.of(card) for card in session.scalars(page)]
+
+
+class TitleSuggestion(BaseModel):
+    """A card title for the search box's dropdown, and how many cards have that title."""
+
+    title: str
+    cards: int
+
+
+# Declared before /cards/{card_id}, which would otherwise take "title-suggestions" as a card id.
+@router.get("/cards/title-suggestions")
+def suggest_titles(
+    session: DbSession,
+    _user: CurrentUser,
+    search: str = "",
+    status: Annotated[list[CardStatus] | None, Query()] = None,
+) -> list[TitleSuggestion]:
+    """The card titles that best match what has been typed so far. A match at the start of the title or of a word
+    comes before one inside a word; then the title with the most cards comes first."""
+    text = search.strip()
+    if not text:
+        return []
+    cards = func.count()
+    titles = select(Card.description, cards).where(contains_text(text, Card.description)).group_by(Card.description)
+    if status:
+        titles = titles.where(Card.status.in_(status))
+    best_first = titles.order_by(match_rank(text, Card.description), cards.desc(), Card.description)
+    rows = session.execute(best_first.limit(MAX_TITLE_SUGGESTIONS))
+    return [TitleSuggestion(title=title, cards=count) for title, count in rows]
 
 
 class CardChanges(BaseModel):
