@@ -9,6 +9,7 @@ import { InventoryDashboard } from "./dashboard/InventoryDashboard";
 import { InventoryDatabase } from "./InventoryDatabase";
 import { LotTracker } from "./LotTracker";
 import { SalesTab } from "./SalesTab";
+import { SaboSellerButton } from "./saboSeller/SaboSeller";
 
 export function InventoryView({ v }: ViewProps) {
   return (
@@ -22,6 +23,8 @@ export function InventoryView({ v }: ViewProps) {
             borderRight: "1px solid var(--line)",
             padding: "18px 12px",
             boxSizing: "border-box",
+            display: "flex",
+            flexDirection: "column",
           }}
         >
           <div className="lbl" style={{ padding: "0 14px 10px" }}>
@@ -34,6 +37,7 @@ export function InventoryView({ v }: ViewProps) {
               </button>
             </Fragment>
           ))}
+          <SaboSellerButton />
         </aside>
         <main
           style={{

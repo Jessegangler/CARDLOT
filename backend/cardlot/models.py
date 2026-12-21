@@ -156,6 +156,43 @@ class Card(Base):
     sheet_sold_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sheet_sold_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sheet_sold_net_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # What a person saw this card last sell for on eBay, typed in for Sabo when eBay does not share sold prices.
+    seen_sold_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    seen_sold_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class PhotoSide(enum.StrEnum):
+    FRONT = "front"
+    BACK = "back"
+
+
+class CardPhoto(Base):
+    """The front or back picture of a card. The file lives under files/card-photos/."""
+
+    __tablename__ = "card_photos"
+    __table_args__ = (UniqueConstraint("card_id", "side"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"))
+    side: Mapped[PhotoSide] = mapped_column(Enum(PhotoSide))
+    stored_name: Mapped[str] = mapped_column(String(255), unique=True)
+    content_type: Mapped[str] = mapped_column(String(40))
+
+
+class EbayConnection(Base):
+    """CARDLOT's permission to list on the business's eBay account, and what every listing uses. One row at most."""
+
+    __tablename__ = "ebay_connections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    environment: Mapped[str] = mapped_column(String(20))
+    refresh_token_encrypted: Mapped[str] = mapped_column(Text)
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # eBay's ids for the seller's saved policies and the place cards ship from. Empty until chosen.
+    payment_policy_id: Mapped[str] = mapped_column(String(40), default="")
+    return_policy_id: Mapped[str] = mapped_column(String(40), default="")
+    fulfillment_policy_id: Mapped[str] = mapped_column(String(40), default="")
+    location_key: Mapped[str] = mapped_column(String(60), default="")
 
 
 class ShowStatus(enum.StrEnum):

@@ -1,0 +1,156 @@
+/* Sabo's eBay seller assistant (saboSeller/SaboSeller.tsx). */
+/* She sits at the bottom of the inventory menu, in view however long the page is. */
+.saboSeller-button {
+  position: sticky;
+  bottom: 18px;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  font:
+    13px Inter,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.saboSeller-button:hover {
+  background: var(--hover);
+}
+.saboSeller {
+  max-width: 1080px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.saboSeller-hello {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.saboSeller-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+.saboSeller-setup label {
+  width: 100%;
+}
+.saboSeller-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.saboSeller-pick .in {
+  flex: 1 1 240px;
+  width: auto;
+}
+.saboSeller-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.saboSeller-card {
+  padding: 14px;
+}
+.saboSeller-card.sell {
+  border-left: 4px solid var(--accent);
+}
+.saboSeller-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.saboSeller-title span:last-child {
+  margin-left: auto;
+}
+.saboSeller-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 10px;
+}
+.saboSeller-prices .lbl {
+  display: block;
+}
+.saboSeller a {
+  color: var(--link);
+}
+.saboSeller-typed {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.saboSeller-typed .in {
+  width: 110px;
+}
+.saboSeller-advice {
+  margin: 10px 0;
+  font-weight: 600;
+}
+.saboSeller-listing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.saboSeller-listing > label:not(.saboSeller-photo) {
+  flex: 0 1 180px;
+}
+.saboSeller-photo {
+  position: relative;
+  width: 64px;
+  min-height: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line2);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.saboSeller-photo:focus-within {
+  outline: 2px solid var(--accent);
+}
+.saboSeller-photo img {
+  width: 100%;
+  height: 88px;
+  object-fit: cover;
+}
+.saboSeller-photo input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.saboSeller-photo [role="alert"] {
+  color: var(--danger);
+}
+.saboSeller-block {
+  font-size: 12px;
+  color: var(--muted);
+}
+.saboSeller-done {
+  margin: 0;
+  font-weight: 600;
+}
+.saboSeller .btn:disabled,
+.saboSeller .btn2:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

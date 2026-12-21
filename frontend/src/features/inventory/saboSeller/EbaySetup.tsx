@@ -1,0 +1,137 @@
+// Connecting eBay, once: sign in on eBay's page, paste the address it ends on, then pick the policies to list with.
+
+import { useState } from "react";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import {
+  finishEbaySignIn,
+  loadListingChoices,
+  saveListingSettings,
+  startEbaySignIn,
+  type EbayStatus,
+  type ListingSettings,
+  type PolicyChoice,
+} from "./saboSellerApi";
+
+interface EbaySetupProps {
+  status: EbayStatus;
+  onChanged: () => void;
+}
+
+export function EbaySetup({ status, onChanged }: EbaySetupProps) {
+  if (status.environment === "") {
+    return (
+      <div className="saboSeller-setup">
+        I can't reach eBay yet: its keys aren't on the server. Until then, open the sold ones on eBay and type in the
+        price, and I'll do the math.
+      </div>
+    );
+  }
+  if (status.ready_to_list) {
+    return status.environment === "sandbox" ? (
+      <div className="saboSeller-setup">Test mode: listings go to eBay's pretend site, and prices are pretend too.</div>
+    ) : null;
+  }
+  return (
+    <div className="saboSeller-setup">
+      {status.connected ? <PickPolicies onSaved={onChanged} /> : <SignIn onDone={onChanged} />}
+    </div>
+  );
+}
+
+function SignIn({ onDone }: { onDone: () => void }) {
+  const [address, setAddress] = useState("");
+  const { busy, error, run } = useAction();
+  const open = () => run(async () => window.open((await startEbaySignIn()).url, "_blank", "noopener"));
+  return (
+    <>
+      <b>Connect eBay, once, so I can list cards.</b>
+      <button className="btn2" disabled={busy} onClick={open}>
+        1. Sign in on eBay ↗
+      </button>
+      <label>
+        2. After you click Agree, copy the whole address of the page you land on and paste it here:
+        <input className="in" value={address} onChange={(e) => setAddress(e.target.value)} />
+      </label>
+      <button
+        className="btn"
+        disabled={busy || address.trim() === ""}
+        onClick={() => run(() => finishEbaySignIn(address), onDone)}
+      >
+        Connect
+      </button>
+      {error ? <div role="alert">{error}</div> : null}
+    </>
+  );
+}
+
+const first = (choices: PolicyChoice[]) => choices[0]?.id ?? "";
+
+function PickPolicies({ onSaved }: { onSaved: () => void }) {
+  const choices = useLoad(loadListingChoices);
+  const [picked, setPicked] = useState<Partial<ListingSettings>>({});
+  const { busy, error, run } = useAction();
+  if (!choices.data) return <div>{choices.error || "Reading your eBay policies…"}</div>;
+
+  const { payment, returns, shipping, has_location } = choices.data;
+  const settings: ListingSettings = {
+    payment_policy_id: first(payment),
+    return_policy_id: first(returns),
+    shipping_policy_id: first(shipping),
+    zip_code: "",
+    ...picked,
+  };
+  const missing = [payment, returns, shipping].some((list) => list.length === 0);
+  const select = (label: string, field: keyof ListingSettings, list: PolicyChoice[]) => (
+    <label>
+      <span className="lbl">{label}</span>
+      <select
+        className="in"
+        value={settings[field]}
+        onChange={(e) => setPicked({ ...picked, [field]: e.target.value })}
+      >
+        {list.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  return (
+    <>
+      <b>eBay is connected. Which of your eBay policies should every listing use?</b>
+      {missing ? (
+        <div role="alert">
+          eBay needs a saved payment, return and shipping policy first. Make them in your eBay account under Business
+          policies, then{" "}
+          <button className="btn2" onClick={choices.reload}>
+            look again
+          </button>
+        </div>
+      ) : null}
+      {select("Shipping", "shipping_policy_id", shipping)}
+      {select("Returns", "return_policy_id", returns)}
+      {select("Payment", "payment_policy_id", payment)}
+      {has_location ? null : (
+        <label>
+          <span className="lbl">ZIP code cards ship from</span>
+          <input
+            className="in"
+            inputMode="numeric"
+            value={settings.zip_code}
+            onChange={(e) => setPicked({ ...picked, zip_code: e.target.value })}
+          />
+        </label>
+      )}
+      <button
+        className="btn"
+        disabled={busy || missing}
+        onClick={() => run(() => saveListingSettings(settings), onSaved)}
+      >
+        Save
+      </button>
+      {error ? <div role="alert">{error}</div> : null}
+    </>
+  );
+}
