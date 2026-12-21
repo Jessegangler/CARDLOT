@@ -3,11 +3,13 @@
 // The view only renders; every value and handler comes from the view model (v).
 
 import type { ViewProps } from "./types";
+import { GradingModal } from "../features/inventory/grading/GradingModal";
 import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
 import { NewSaleModal } from "../features/inventory/sale/NewSaleModal";
 import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
 import { ShowModeView } from "../features/inventory/showMode/ShowModeView";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
+import { WhatnotShowModal } from "../features/inventory/whatnot/WhatnotShowModal";
 import { ExpenseModal } from "../features/operations/expense/ExpenseModal";
 import { AddCardModal } from "../features/inventory/AddCardModal";
 import { AppHeader } from "./AppHeader";
@@ -74,8 +76,10 @@ export function AppView({ v }: ViewProps) {
         {v.showAdd ? <AddCardModal v={v} /> : null}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
+        {v.showGrading ? <GradingModal v={v} /> : null}
         {v.showSale ? <NewSaleModal v={v} /> : null}
         {v.showShowMode ? <ShowModeView v={v} /> : null}
+        {v.showWhatnot ? <WhatnotShowModal v={v} /> : null}
         {v.showExpense ? <ExpenseModal v={v} /> : null}
         {v.showPartnerMoney ? <PartnerMoneyModal v={v} /> : null}
         {v.showShowCash ? <ShowCashModal v={v} /> : null}

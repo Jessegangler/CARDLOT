@@ -398,6 +398,17 @@ export const inventoryMethods = {
           openShowMode: () => this.setState({ showModeOpen: true }),
           closeShowMode: () => this.setState({ showModeOpen: false }),
           sayShowMode: (message) => this.say(message),
+          showWhatnot: s.whatnotOpen,
+          openWhatnot: () => this.setState({ whatnotOpen: true }),
+          closeWhatnot: () => this.setState({ whatnotOpen: false }),
+          showGrading: s.gradingOpen,
+          openGrading: () => this.setState({ gradingOpen: true }),
+          closeGrading: () => this.setState({ gradingOpen: false }),
+          saveGrading: (count, grader, total) => {
+            this.setState({ gradingOpen: false });
+            const cards = `${count} card${count === 1 ? "" : "s"}`;
+            this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for Jesse.`);
+          },
           showSale: s.saleOpen,
           openSale: () => this.setState({ saleOpen: true }),
           closeSale: () => this.setState({ saleOpen: false }),

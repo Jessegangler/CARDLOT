@@ -166,6 +166,15 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
+.whatnot-card {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.whatnot-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
 .sale-invoice {
   border: 1px solid var(--line);
   border-radius: 10px;
