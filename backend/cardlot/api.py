@@ -34,6 +34,7 @@ from .routes import (
     inventory,
     notifications,
     payouts,
+    performance,
     periods,
     receipts,
     setup,
@@ -102,6 +103,7 @@ def create_app(
     app.include_router(periods.router)
     app.include_router(notifications.router)
     app.include_router(inventory.router)
+    app.include_router(performance.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")

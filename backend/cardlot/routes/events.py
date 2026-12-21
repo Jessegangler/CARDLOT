@@ -13,7 +13,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
-from ..models import Card, JournalEntry
+from ..models import Card, Channel, JournalEntry
 from ..services import accounts as acct
 from ..services import expenses, partners, problems, purchases, sales
 from .bookkeeping import EntryOut, entry_detail
@@ -94,6 +94,7 @@ class PurchaseIn(EventIn):
     shipping_cents: int = 0
     sales_tax_cents: int = 0
     vendor_id: int | None = None
+    channel: Channel = Channel.NONE
 
 
 class TradedCardIn(BaseModel):
@@ -129,6 +130,7 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
         shipping_cents=body.shipping_cents,
         sales_tax_cents=body.sales_tax_cents,
         vendor_id=body.vendor_id,
+        channel=body.channel,
         post_now=body.post_now,
     )
     session.commit()
