@@ -100,9 +100,9 @@ export function TradingCard({ id, sport, finish, stamp, serial, plate, width = 1
           fontFamily="Bebas Neue, Impact, sans-serif"
           fontSize="26"
           letterSpacing="2"
-          fill={`url(#${id}-foil)`}
+          fill="#ffe08a"
           stroke="#3d2c00"
-          strokeWidth=".6"
+          strokeWidth="1"
         >
           {serial}
         </text>
@@ -117,6 +117,8 @@ export function TradingCard({ id, sport, finish, stamp, serial, plate, width = 1
         fontSize="34"
         letterSpacing="3"
         fill="#fff"
+        textLength={plate.length > 7 ? 196 : undefined}
+        lengthAdjust="spacingAndGlyphs"
       >
         {plate}
       </text>
@@ -149,11 +151,6 @@ export function GradedSlab({ id, width = 120 }: { id: string; width?: number }) 
       <text x="234" y="66" textAnchor="end" fontFamily="Bebas Neue, Impact, sans-serif" fontSize="44" fill="#c8102e">
         10
       </text>
-      <g fill="#0a1f44">
-        {[0, 3, 5, 9, 11, 14, 18, 20, 23, 27, 29, 32].map((x) => (
-          <rect key={x} x={120 + x * 2} y="44" width={x % 3 === 0 ? 3 : 1.5} height="22" />
-        ))}
-      </g>
       <rect x="24" y="92" width="222" height="320" rx="8" fill="#1b2233" opacity=".08" />
       <g transform="translate(35 100)">
         <TradingCard id={`${id}-card`} sport="football" finish="green" stamp="RC" plate="ROOKIE" width={200} />
