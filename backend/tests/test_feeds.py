@@ -202,3 +202,19 @@ def test_notes_on_lines_and_the_accountant_reads_only(session, approver):
     assert line.note == "Ask the accountant"
     with pytest.raises(PermissionDenied):
         feeds.set_note(session, get_user(session, "test-accountant"), line, "No")
+
+
+def test_bank_rules_are_edited_and_deleted_by_the_approver_only(session, approver):
+    rule = feeds.save_rule(session, approver, " usps ", account_id(session, "5300"), "postage")
+    assert rule.pattern == "USPS"
+
+    feeds.update_rule(session, approver, rule.id, "stamps.com", account_id(session, "5300"), "postage online")
+    assert (rule.pattern, rule.description) == ("STAMPS.COM", "postage online")
+    with pytest.raises(BookkeepingError, match="text to look for"):
+        feeds.update_rule(session, approver, rule.id, "  ", account_id(session, "5300"), "")
+    with pytest.raises(PermissionDenied):
+        feeds.delete_rule(session, get_user(session, "test-accountant"), rule.id)
+
+    feeds.delete_rule(session, approver, rule.id)
+    with pytest.raises(BookkeepingError, match="does not exist"):
+        feeds.delete_rule(session, approver, rule.id)
