@@ -4,7 +4,7 @@ from datetime import date
 
 from conftest import account_id, get_user
 
-from cardlot.models import Channel, EntrySource
+from cardlot.models import Channel, EntrySource, FeedLine, FeedLineStatus
 from cardlot.services import ledger
 from cardlot.services.dashboard import dashboard
 
@@ -51,3 +51,33 @@ def test_dashboard_figures(session):
     watch = {account.code: (account.month_cents, account.ytd_cents) for account in figures.watchlist}
     assert watch["1290"] == (-3_000, -3_000)
     assert watch["4000"] == (10_000, 113_999)
+
+
+def add_line(db, account, day, amount_cents, status=FeedLineStatus.UNMATCHED):
+    db.add(
+        FeedLine(
+            account_id=account_id(db, account),
+            line_date=day,
+            description="test line",
+            amount_cents=amount_cents,
+            dedup_key=f"{account}|{day}|{amount_cents}|{status}",
+            status=status,
+        )
+    )
+    db.flush()
+
+
+def test_reconcile_tasks_count_open_lines_per_account(session):
+    add_line(session, "JLJCARDLOT LLC", date(2026, 12, 1), 100)
+    add_line(session, "JLJCARDLOT LLC", date(2026, 12, 2), 200)
+    add_line(session, "JLJCARDLOT LLC", date(2026, 12, 3), 300, FeedLineStatus.RECONCILED)
+
+    tasks = dashboard(session, TODAY).reconcile_tasks
+
+    assert [(task.name, task.lines_to_reconcile) for task in tasks] == [("JLJCARDLOT LLC", 2)]
+    assert tasks[0].account_id == account_id(session, "JLJCARDLOT LLC")
+
+
+def test_no_reconcile_tasks_when_everything_is_reconciled(session):
+    add_line(session, "JLJCARDLOT LLC", date(2026, 12, 3), 300, FeedLineStatus.RECONCILED)
+    assert dashboard(session, TODAY).reconcile_tasks == []
