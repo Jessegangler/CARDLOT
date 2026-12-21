@@ -329,12 +329,12 @@
   transform: rotate(-20deg);
 }
 .gear.puck {
-  left: 18px;
-  top: 168px;
+  left: 124px;
+  top: 176px;
 }
 .gear.hoop-ball {
-  left: 112px;
-  top: 128px;
+  left: 4px;
+  top: 112px;
 }
 /* The metal trash can, bottom right: drop a done sticky note on it. */
 .trash-can {

@@ -156,7 +156,8 @@ export function TennisRacket({ size = 200, id }: GearProps) {
           <ellipse cx="40" cy="48" rx="30" ry="40" />
         </clipPath>
       </defs>
-      <g clipPath={`url(#${id}-head)`} stroke="#e9ecf1" strokeWidth="1" opacity=".9">
+      <ellipse cx="40" cy="48" rx="30" ry="40" fill="#f6f7fb" />
+      <g clipPath={`url(#${id}-head)`} stroke="#9aa5ba" strokeWidth="1">
         {strings.map((x) => (
           <line key={`v${x}`} x1={x} y1="6" x2={x} y2="90" />
         ))}
