@@ -230,6 +230,11 @@ def test_card_lookup_and_buying_show_cash_count(client):
         "/api/inventory/cards", params={"status": ["hold", "listed"], "search": "rookie"}, headers=headers
     ).json()
     assert [c["serial"] for c in found] == ["CL-000001"]
+    page = client.get("/api/inventory/cards", params={"limit": 1}, headers=headers)
+    assert len(page.json()) == 1 and page.headers["X-Total-Count"] == "2"
+    detail = client.get(f"/api/inventory/cards/{card['id']}", headers=headers).json()
+    assert detail["purchase_date"] == "2026-12-01" and detail["times_shown"] == 0 and detail["location"] == ""
+    assert client.get("/api/inventory/cards/999", headers=headers).status_code == 404
     count = {
         "entry_date": "2026-12-05",
         "reference": "TEST show",

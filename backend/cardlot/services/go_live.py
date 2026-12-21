@@ -118,6 +118,7 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
                 description=sheet_card.description,
                 lot=sheet_card.lot,
                 purchase_date=sheet_card.purchase_date,
+                listed_date=sheet_card.listed_date,
                 cost_cents=sheet_card.cost_cents,
                 status=_status(sheet_card),
             )
