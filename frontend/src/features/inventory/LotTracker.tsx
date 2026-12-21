@@ -50,10 +50,6 @@ export function LotTracker({ v }: ViewProps) {
           >
             Compare lots
           </button>
-          {/* BACKEND (lot tracker, 7e): what merge, split and rename should do is not decided yet. */}
-          <button className="btn2" disabled title="Not built yet">
-            Merge / split / rename
-          </button>
           {lots.length > 0 ? (
             <button className="btn2" onClick={() => pick([])}>
               Clear
