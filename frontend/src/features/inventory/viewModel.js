@@ -398,6 +398,13 @@ export const inventoryMethods = {
           openShowMode: () => this.setState({ showModeOpen: true }),
           closeShowMode: () => this.setState({ showModeOpen: false }),
           sayShowMode: (message) => this.say(message),
+          showSale: s.saleOpen,
+          openSale: () => this.setState({ saleOpen: true }),
+          closeSale: () => this.setState({ saleOpen: false }),
+          saveSale: (buyer, total) => {
+            this.setState({ saleOpen: false });
+            this.say(`Sale to ${buyer} saved as a draft: ${total}. Jesse posts it.`);
+          },
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),
           closeTrade: () => this.setState({ tradeOpen: false }),

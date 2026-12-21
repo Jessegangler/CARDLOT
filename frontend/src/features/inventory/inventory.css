@@ -166,3 +166,34 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
+.sale-invoice {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 14px 0;
+  background: var(--card);
+}
+.sale-invoice-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.sale-invoice-note {
+  color: var(--muted);
+}
+/* Printing from New sale prints only the invoice. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .sale-invoice,
+  .sale-invoice * {
+    visibility: visible;
+  }
+  .sale-invoice {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: none;
+  }
+}
