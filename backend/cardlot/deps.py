@@ -1,0 +1,42 @@
+"""FastAPI dependencies shared by every route: the database session and the signed-in user."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends, Header, Request
+from sqlalchemy.orm import Session
+
+from .errors import NotSignedIn
+from .models import User
+from .services.auth import user_for_token
+
+BEARER_PREFIX = "Bearer "
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    """One session per request. Routes that change data call ``session.commit()`` themselves before returning,
+    so a failed commit is reported to the screen instead of after the response was sent."""
+    session = request.app.state.session_factory()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+
+
+DbSession = Annotated[Session, Depends(get_session)]
+
+
+def bearer_token(authorization: Annotated[str | None, Header()] = None) -> str:
+    if not authorization or not authorization.startswith(BEARER_PREFIX):
+        raise NotSignedIn("Please sign in.")
+    return authorization.removeprefix(BEARER_PREFIX)
+
+
+def current_user(session: DbSession, token: Annotated[str, Depends(bearer_token)]) -> User:
+    return user_for_token(session, token)
+
+
+CurrentUser = Annotated[User, Depends(current_user)]

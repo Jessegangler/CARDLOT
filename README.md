@@ -66,6 +66,7 @@ Backend:
 cd backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
+python -m cardlot.manage add-user <username> approver   # make a login (asks for the password)
 uvicorn cardlot.api:app --reload    # http://localhost:8000/api/health
 pytest
 ruff check . && ruff format .
