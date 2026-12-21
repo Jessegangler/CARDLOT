@@ -11,12 +11,11 @@ import { ShowModeView } from "../features/inventory/showMode/ShowModeView";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
 import { WhatnotShowModal } from "../features/inventory/whatnot/WhatnotShowModal";
 import { ExpenseModal } from "../features/operations/expense/ExpenseModal";
-import { AddCardModal } from "../features/inventory/AddCardModal";
 import { AppHeader } from "./AppHeader";
 import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
-import { CardDetailsModal } from "../features/inventory/CardDetailsModal";
+import { CardDetailsModal } from "../features/sabo/CardDetailsModal";
 import { HomeView } from "../features/home/HomeView";
 import { InventoryView } from "../features/inventory/InventoryView";
 import { LoginView } from "./LoginView";
@@ -69,12 +68,9 @@ export function AppView({ v }: ViewProps) {
         {/* BACKEND (Inventory, flowchart page 7): table cards (serial CL-000000, details, sport, status Hold/Listed/Sold, location, cost = price paid + grading, lot, listed price/date, photos). Status changes write audit_log. */}
         {v.isInv ? <InventoryView v={v} /> : null}
         {v.toast ? <Toast v={v} /> : null}
-        {/* BACKEND (bulk add, 7c): draft batch saved as purchases {status: draft} + rows. Publish = POST /purchases/:id/publish: assigns next serials, status Hold, creates ONE purchase event for Bookkeeping (B1 A: cards to 1290, shipping 5300, tax 6391). Check: sum of row prices = total paid. */}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {/* BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport. */}
         {v.showCard ? <CardDetailsModal v={v} /> : null}
-        {/* BACKEND (add one card, 7c): same as bulk add with one row. */}
-        {v.showAdd ? <AddCardModal v={v} /> : null}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}

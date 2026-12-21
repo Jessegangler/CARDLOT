@@ -40,20 +40,12 @@ export function InventoryDatabase({ v }: ViewProps) {
               </button>
             </>
           ) : null}
-          <button className="btn2">Export CSV</button>
           <button
             className="btn2"
             onClick={v.openBulk}
             style={{ border: "2px solid #d7263d", color: "#d7263d", fontWeight: "700" }}
           >
             + Add bulk inventory
-          </button>
-          <button
-            className="btn2"
-            onClick={v.openPurchase}
-            title="Cards or a whole collection, paid by cash, Venmo, PayPal, Zelle or bank"
-          >
-            + Buy cards
           </button>
           <button
             className="btn2"
@@ -77,12 +69,16 @@ export function InventoryDatabase({ v }: ViewProps) {
           <button className="btn2" onClick={v.openShowCash}>
             Show cash
           </button>
-          <button className="btn" onClick={v.openAdd}>
+          <button
+            className="btn"
+            onClick={v.openPurchase}
+            title="Cards or a whole collection, paid by cash, Venmo, PayPal, Zelle or bank"
+          >
             + Add new inventory
           </button>
         </div>
       </div>
-      <CardTable />
+      <CardTable cardsAdded={v.cardsAdded} openBooks={v.openBooks} />
     </>
   );
 }

@@ -4,18 +4,23 @@ import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { presets, todayLocal, type DateRange } from "../performance/dateRange";
-import { loadSales } from "../performance/performanceApi";
+import { MissingNote, type OpenBooks } from "../performance/MissingNote";
+import { missingSales } from "../performance/missingData";
+import "../performance/performance.css";
+import { loadDataCheck, loadSales } from "../performance/performanceApi";
 import { groupOf, money, total } from "../performance/salesLogic";
 import "./inventory.css";
 
 const FIRST_RANGE = "Year to date";
 
-export function SalesTab() {
+export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
   const today = todayLocal();
   const [range, setRange] = useState<DateRange>(
     () => presets(today).find((preset) => preset.label === FIRST_RANGE) as DateRange,
   );
   const loaded = useLoad(() => loadSales(range.from, range.to), `${range.from} ${range.to}`);
+  const check = useLoad(loadDataCheck);
+  const missing = check.data && loaded.data ? missingSales(loaded.data, check.data) : null;
   const sales = [...(loaded.data ?? [])].reverse();
   return (
     <>
@@ -28,6 +33,7 @@ export function SalesTab() {
           {loaded.error}
         </div>
       ) : null}
+      {missing ? <MissingNote missing={missing} openBooks={openBooks} /> : null}
       <div className="card card-table">
         <div className="card-table-count">
           {loaded.loading

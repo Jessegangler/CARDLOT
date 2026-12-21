@@ -4,6 +4,9 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { MissingNote } from "../../performance/MissingNote";
+import { NO_INVENTORY } from "../../performance/missingData";
+import "../../performance/performance.css";
 import { CardDetails } from "../cards/CardDetails";
 import { loadInventorySummary, type InventorySummary } from "./summaryApi";
 import { ageBars, attentionRows, bestAndWorstLots, sportBars, tiles } from "./summaryLogic";
@@ -24,8 +27,9 @@ export function InventoryDashboard({ v }: ViewProps) {
       >
         <h1 className="h2">Inventory dashboard</h1>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button className="btn2">Make eBay listing file</button>
-          <button className="btn2">Build Whatnot show list</button>
+          <button className="btn2" onClick={v.openWhatnot}>
+            Build Whatnot show list
+          </button>
         </div>
       </div>
       {summary.error ? (
@@ -34,6 +38,9 @@ export function InventoryDashboard({ v }: ViewProps) {
         </div>
       ) : null}
       {summary.loading && !summary.data ? <div className="lbl">Loading…</div> : null}
+      {summary.data && summary.data.recently_added.length === 0 ? (
+        <MissingNote missing={NO_INVENTORY} openBooks={v.openBooks} />
+      ) : null}
       {summary.data ? <Figures summary={summary.data} openCard={setOpenId} goDb={v.goDb} goLots={v.goLots} /> : null}
       {openId !== null ? (
         <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={summary.reload} spotOf={() => null} />
@@ -51,6 +58,7 @@ interface FiguresProps {
 
 function Figures({ summary, openCard, goDb, goLots }: FiguresProps) {
   const sports = sportBars(summary);
+  const noSports = sports.length > 0 && summary.stock_by_sport.every(({ sport }) => !sport);
   const lots = bestAndWorstLots(summary);
   return (
     <>
@@ -106,11 +114,15 @@ function Figures({ summary, openCard, goDb, goLots }: FiguresProps) {
             ))}
           </div>
           <div className="lbl" style={{ marginTop: "18px" }}>
-            {"Stock by sport "}
-            <span style={{ textTransform: "none", fontWeight: "500" }}>(switch: team · player · set · year)</span>
+            Stock by sport
           </div>
           {sports.length === 0 ? <div className="card-table-count">No cards in stock yet.</div> : null}
-          {sports.map((sport) => (
+          {noSports ? (
+            <div className="card-table-count">
+              Requires a sport on the cards. The sheet’s Sport column is blank; set it on Card details.
+            </div>
+          ) : null}
+          {(noSports ? [] : sports).map((sport) => (
             <div
               key={sport.label}
               style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "8px", fontSize: "13px" }}

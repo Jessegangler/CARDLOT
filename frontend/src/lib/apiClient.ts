@@ -103,7 +103,12 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   const response = await request(path, { method: "GET" });
   const disposition = response.headers.get("Content-Disposition") ?? "";
   const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
-  const url = URL.createObjectURL(await response.blob());
+  saveFile(await response.blob(), name);
+}
+
+/** Hands a file to the browser to save. */
+export function saveFile(contents: Blob, name: string): void {
+  const url = URL.createObjectURL(contents);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
