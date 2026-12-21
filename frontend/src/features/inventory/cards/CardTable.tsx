@@ -1,5 +1,6 @@
 // The card database on the real server: search, status views, sorting, and Load more.
-// Replaces the mockup's made-up table. What the server does not send yet is listed in the BACKEND note below.
+// Replaces the mockup's made-up table. Clicking a row opens Card details. What the server does not send yet
+// is listed in the BACKEND note below.
 // BACKEND (inventory): CardOut has id, serial, description, status, cost_cents, group_count. The mockup's other
 // columns need: purchase_date, listed_price_cents, location, assigned_to, days_in_stock (or listed_date),
 // times_shown, sport. Those columns come back when the server sends them.
@@ -8,6 +9,7 @@ import { useState } from "react";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
+import { CardDetails } from "./CardDetails";
 import { loadCards } from "./cardsApi";
 import { STATUS_LABELS, VIEWS, costLabel, nextSort, sortCards, type Sort, type SortKey } from "./cardTableLogic";
 
@@ -25,6 +27,7 @@ export function CardTable() {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [sort, setSort] = useState<Sort>({ key: "serial", ascending: true });
+  const [openId, setOpenId] = useState<number | null>(null);
 
   const statuses = VIEWS.find((view) => view.key === viewKey)?.statuses ?? [];
   const query = { statuses, search, limit };
@@ -94,7 +97,7 @@ export function CardTable() {
           </thead>
           <tbody>
             {rows.map((card) => (
-              <tr key={card.id} className="tr">
+              <tr key={card.id} className="tr" onClick={() => setOpenId(card.id)}>
                 <td>
                   <span className={`chip card-status card-status-${card.status}`}>{STATUS_LABELS[card.status]}</span>
                 </td>
@@ -114,6 +117,7 @@ export function CardTable() {
           </button>
         ) : null}
       </div>
+      {openId !== null ? <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={cards.reload} /> : null}
     </>
   );
 }

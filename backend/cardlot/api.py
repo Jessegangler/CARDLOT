@@ -30,6 +30,7 @@ from .routes import (
     periods,
     receipts,
     setup,
+    tasks,
     whatnot,
 )
 from .services.chart import fill_missing_tax_rates
@@ -66,6 +67,7 @@ def create_app(db_url: str, files_dir: Path | None = None, auto_sign_in_user: st
     app.include_router(auth.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
+    app.include_router(tasks.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(contacts.router)

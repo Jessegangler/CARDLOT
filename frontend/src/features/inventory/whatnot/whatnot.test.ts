@@ -30,6 +30,7 @@ describe("Whatnot after-show", () => {
 
   it("totals sold cards, with a bundle counted once at its price", () => {
     const summary = summariseShow({
+      id: 1,
       name: "Jan 14",
       date: "2027-01-14",
       cards: [
@@ -46,7 +47,8 @@ describe("Whatnot after-show", () => {
   });
 
   it("blocks Save while a card is not marked or a sold price is missing", () => {
-    expect(summariseShow({ name: "x", date: "x", cards: [card(1, { result: "pending" })] }).canSave).toBe(false);
-    expect(summariseShow({ name: "x", date: "x", cards: [card(1, { soldCents: 0 })] }).canSave).toBe(false);
+    const show = { id: null, name: "x", date: "x" };
+    expect(summariseShow({ ...show, cards: [card(1, { result: "pending" })] }).canSave).toBe(false);
+    expect(summariseShow({ ...show, cards: [card(1, { soldCents: 0 })] }).canSave).toBe(false);
   });
 });

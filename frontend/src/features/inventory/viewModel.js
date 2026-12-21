@@ -401,6 +401,7 @@ export const inventoryMethods = {
           showWhatnot: s.whatnotOpen,
           openWhatnot: () => this.setState({ whatnotOpen: true }),
           closeWhatnot: () => this.setState({ whatnotOpen: false }),
+          sayWhatnot: (message) => this.say(message),
           showGrading: s.gradingOpen,
           openGrading: () => this.setState({ gradingOpen: true }),
           closeGrading: () => this.setState({ gradingOpen: false }),

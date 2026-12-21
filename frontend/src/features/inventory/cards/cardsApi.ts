@@ -3,7 +3,8 @@
  * `status` repeats (?status=hold&status=listed); `search` matches the serial or the description, ignoring case.
  */
 
-import { getJson } from "../../../lib/apiClient";
+import { getJson, putJson } from "../../../lib/apiClient";
+import type { CardRecord } from "./cardEditLogic";
 
 export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
 
@@ -32,4 +33,16 @@ export function cardsPath(query: CardQuery): string {
 
 export function loadCards(query: CardQuery): Promise<CardRow[]> {
   return getJson<CardRow[]>(cardsPath(query));
+}
+
+export function loadCard(cardId: number): Promise<CardRecord> {
+  return getJson<CardRecord>(`/api/inventory/cards/${cardId}`);
+}
+
+/**
+ * Saves the changed fields. BACKEND (issue #49): PUT /api/inventory/cards/:id does not exist yet, so the screen
+ * does not call it until `CARD_EDIT_READY` in CardDetails.tsx is turned on.
+ */
+export function saveCard(cardId: number, body: Record<string, string | number | null>): Promise<CardRecord> {
+  return putJson<CardRecord>(`/api/inventory/cards/${cardId}`, body);
 }
