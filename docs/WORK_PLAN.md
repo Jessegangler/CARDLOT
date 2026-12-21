@@ -85,9 +85,10 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 
 | Endpoint                                              | For screen                    | Backend item | Status  |
 | ----------------------------------------------------- | ----------------------------- | ------------ | ------- |
-| `GET /api/bookkeeping/accounts`                       | Chart of accounts, dashboard  | 1            | planned |
-| `GET /api/bookkeeping/entries`, `GET .../entries/:id` | Journal, drill-down           | 1            | planned |
-| `POST /api/bookkeeping/entries/:id/post`, `/reverse`  | Review (Jesse only)           | 1            | planned |
+| `POST /api/auth/sign-in` `{username, password}` -> `{token, user}`; `POST /api/auth/sign-out`; `GET /api/auth/me` | Login (send `Authorization: Bearer <token>` on every other call) | 1 | **live** |
+| `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, is_bank, active}]` | Chart of accounts, dashboard | 1 | **live** |
+| `GET /api/bookkeeping/entries?status&date_from&date_to`, `GET .../entries/:id` (with `lines`) | Journal, drill-down | 1 | **live** |
+| `POST /api/bookkeeping/entries` (manual draft), `POST .../entries/:id/post`, `POST .../entries/:id/reverse` `{reversal_date}`, `DELETE .../entries/:id` (draft only) | Review (post, reverse and manual: Jesse only) | 1 | **live** |
 | `POST /api/bookkeeping/events/:type`                  | Purchase, sale, expense, etc. | 2            | planned |
 | `POST /api/bookkeeping/uploads`                       | Dashboard drop zone           | 3, 4         | planned |
 | `GET /api/bookkeeping/payouts`, `GET .../payouts/:id` | Dashboard, payout review      | 3            | planned |

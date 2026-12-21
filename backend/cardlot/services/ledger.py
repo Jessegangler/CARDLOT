@@ -41,6 +41,12 @@ def require_approver(user: User | None, action: str) -> None:
         raise PermissionDenied(f"Only the approver can {action}.")
 
 
+def require_writer(user: User | None, action: str) -> None:
+    """B0 / B11 D: the accountant's login is read-only."""
+    if user is None or user.role == Role.ACCOUNTANT:
+        raise PermissionDenied(f"Your login is read-only: you cannot {action}.")
+
+
 def create_draft(
     session: Session,
     user: User | None,
@@ -95,6 +101,7 @@ def post_entry(session: Session, user: User | None, entry: JournalEntry) -> Jour
 
 def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> None:
     """Throw away a draft that was never posted. Posted entries can only be reversed."""
+    require_writer(user, "delete drafts")
     if entry.status != EntryStatus.DRAFT:
         raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: reverse it instead of deleting it.")
     audit.log(session, user, "entry.delete_draft", "journal_entry", entry.id, entry.reference)

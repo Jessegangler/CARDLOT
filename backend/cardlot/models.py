@@ -40,6 +40,17 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), default="")
 
 
+class AuthToken(Base):
+    """A signed-in session. Only a hash of the token is stored, so a leaked database cannot sign anyone in."""
+
+    __tablename__ = "auth_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AuditLog(Base):
     """Append-only: rows are never updated or deleted (B0)."""
 

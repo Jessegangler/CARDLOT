@@ -1,0 +1,103 @@
+"""Sign-in and ledger endpoints, end to end through HTTP."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cardlot.db import session_scope
+from cardlot.models import Role
+from cardlot.services.auth import create_user
+
+TEST_PASSWORD = "test-password-123"
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARDLOT_DATA_DIR", str(tmp_path))
+    from cardlot.api import create_app
+
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}")
+    with session_scope(app.state.session_factory) as session:
+        create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
+        create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
+    return TestClient(app)
+
+
+def sign_in(client, username):
+    response = client.post("/api/auth/sign-in", json={"username": username, "password": TEST_PASSWORD})
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+def account_ids(client, headers):
+    accounts = client.get("/api/bookkeeping/accounts", headers=headers).json()
+    return {account["code"] or account["name"]: account["id"] for account in accounts}
+
+
+def test_wrong_password_and_missing_token_are_refused(client):
+    response = client.post("/api/auth/sign-in", json={"username": "test-approver", "password": "nope"})
+    assert response.status_code == 401
+    assert client.get("/api/bookkeeping/accounts").status_code == 401
+
+
+def test_sign_out_ends_the_session(client):
+    headers = sign_in(client, "test-approver")
+    assert client.get("/api/auth/me", headers=headers).json()["role"] == "approver"
+    client.post("/api/auth/sign-out", headers=headers)
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_manual_entry_draft_post_reverse(client):
+    headers = sign_in(client, "test-approver")
+    ids = account_ids(client, headers)
+    body = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST manual",
+        "lines": [
+            {"account_id": ids["6030"], "debit_cents": 500, "description": "TEST bank fee"},
+            {"account_id": ids["JLJCARDLOT LLC"], "credit_cents": 500},
+        ],
+    }
+    draft = client.post("/api/bookkeeping/entries", json=body, headers=headers).json()
+    assert draft["status"] == "draft" and draft["total_cents"] == 500
+
+    posted = client.post(f"/api/bookkeeping/entries/{draft['id']}/post", headers=headers).json()
+    assert posted["status"] == "posted"
+
+    reversal = client.post(
+        f"/api/bookkeeping/entries/{draft['id']}/reverse", json={"reversal_date": "2026-12-16"}, headers=headers
+    ).json()
+    assert reversal["reverses_entry_id"] == draft["id"]
+    assert reversal["lines"][0]["credit_cents"] == 500
+
+    listed = client.get("/api/bookkeeping/entries", params={"status": "posted"}, headers=headers).json()
+    assert {entry["id"] for entry in listed} == {draft["id"], reversal["id"]}
+
+
+def test_unbalanced_entry_returns_plain_reason(client):
+    headers = sign_in(client, "test-approver")
+    ids = account_ids(client, headers)
+    body = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST bad",
+        "lines": [
+            {"account_id": ids["6030"], "debit_cents": 500},
+            {"account_id": ids["JLJCARDLOT LLC"], "credit_cents": 400},
+        ],
+    }
+    response = client.post("/api/bookkeeping/entries", json=body, headers=headers)
+    assert response.status_code == 400
+    assert "do not equal" in response.json()["detail"]
+
+
+def test_accountant_reads_but_cannot_write(client):
+    headers = sign_in(client, "test-accountant")
+    assert client.get("/api/bookkeeping/entries", headers=headers).status_code == 200
+    response = client.post(
+        "/api/bookkeeping/entries", json={"entry_date": "2026-12-15", "reference": "x", "lines": []}, headers=headers
+    )
+    assert response.status_code == 403
+
+
+def test_unknown_entry_is_404(client):
+    headers = sign_in(client, "test-approver")
+    assert client.get("/api/bookkeeping/entries/999", headers=headers).status_code == 404
