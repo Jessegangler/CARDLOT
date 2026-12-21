@@ -11,6 +11,7 @@ import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 import { AccountFormModal, type AccountFormMode } from "./chart/AccountFormModal";
 import { ChangeTaxRateModal, DeleteAccountsModal } from "./chart/BulkActionModals";
+import { EmptyChartPanel, MissingAccountsWarning } from "./chart/ChartStartPanels";
 import {
   CHART_TABS,
   DEFAULT_SORT,
@@ -36,6 +37,7 @@ const COLUMNS: { column: SortColumn; label: string; numeric?: boolean }[] = [
 export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
   const accounts = useLoad(() => booksApi.accounts());
   const options = useLoad(() => booksApi.accountOptions());
+  const postingRuleCheck = useLoad(() => booksApi.postingRuleCheck());
   const [tab, setTab] = useState<ChartTab>("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
@@ -57,6 +59,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
     setDialog(null);
     setSelectedIds(new Set());
     accounts.reload();
+    postingRuleCheck.reload();
   }
 
   function toggle(id: number) {
@@ -70,6 +73,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
 
   const ids = selected.map((account) => account.id);
   const allTicked = rows.length > 0 && selected.length === rows.length;
+  const chartIsEmpty = accounts.data !== null && all.length === 0;
 
   return (
     <>
@@ -97,110 +101,130 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
         </button>
       </div>
       <ErrorNote text={action.error} />
+      {chartIsEmpty ? null : (
+        <MissingAccountsWarning
+          missing={postingRuleCheck.data?.missing ?? []}
+          isApprover={isApprover}
+          onAdded={afterChange}
+        />
+      )}
 
-      <Card title="Accounts" flow="B9 B">
-        <div className="bkTabs" role="tablist">
-          {CHART_TABS.map((item) => (
-            <button
-              key={item.tab}
-              role="tab"
-              aria-selected={item.tab === tab}
-              className={item.tab === tab ? "acctTab acctTabOn" : "acctTab"}
-              onClick={() => changeTab(item.tab)}
-            >
-              {item.label} <span className="bkMuted">({counts[item.tab] ?? 0})</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="bkRow bkToolbar">
-          {isApprover ? (
-            <>
-              <button className="btn2" disabled={!ids.length} onClick={() => setDialog({ kind: "delete" })}>
-                Delete
-              </button>
-              {tab === "archived" ? (
-                <button
-                  className="btn2"
-                  disabled={!ids.length || action.busy}
-                  onClick={() => action.run(() => booksApi.restoreAccounts(ids), afterChange)}
-                >
-                  Restore
-                </button>
-              ) : (
-                <button
-                  className="btn2"
-                  disabled={!ids.length || action.busy}
-                  onClick={() => action.run(() => booksApi.archiveAccounts(ids), afterChange)}
-                >
-                  Archive
-                </button>
-              )}
-              <button className="btn2" disabled={!ids.length} onClick={() => setDialog({ kind: "tax-rate" })}>
-                Change Tax Rate
-              </button>
-              <span className="bkMuted">{ids.length ? `${ids.length} selected` : "Tick accounts to change them"}</span>
-            </>
-          ) : null}
-          <span style={{ flex: "1" }}></span>
-          <input
-            className="in bkSearch"
-            type="search"
-            placeholder="Search by code, name, type or description"
-            aria-label="Search accounts"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+      {chartIsEmpty ? (
+        <Card title="Accounts" flow="B10 D">
+          <EmptyChartPanel
+            isApprover={isApprover}
+            onImport={() => setDialog({ kind: "import" })}
+            onAddAccount={() => setDialog({ kind: "add" })}
+            onFilled={afterChange}
           />
-        </div>
+        </Card>
+      ) : (
+        <Card title="Accounts" flow="B9 B">
+          <div className="bkTabs" role="tablist">
+            {CHART_TABS.map((item) => (
+              <button
+                key={item.tab}
+                role="tab"
+                aria-selected={item.tab === tab}
+                className={item.tab === tab ? "acctTab acctTabOn" : "acctTab"}
+                onClick={() => changeTab(item.tab)}
+              >
+                {item.label} <span className="bkMuted">({counts[item.tab] ?? 0})</span>
+              </button>
+            ))}
+          </div>
 
-        <LoadState
-          loading={accounts.loading}
-          error={accounts.error}
-          empty={rows.length === 0}
-          emptyText="No accounts here."
-        >
-          <table className="bkTable bkChart">
-            <thead>
-              <tr>
-                {isApprover ? (
-                  <th className="bkTick">
-                    <input
-                      type="checkbox"
-                      aria-label="Tick every account shown"
-                      checked={allTicked}
-                      onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
-                    />
-                  </th>
-                ) : null}
-                {COLUMNS.map((item) => (
-                  <th
-                    key={item.column}
-                    className={item.numeric ? "num" : undefined}
-                    aria-sort={ariaSort(sort, item.column)}
+          <div className="bkRow bkToolbar">
+            {isApprover ? (
+              <>
+                <button className="btn2" disabled={!ids.length} onClick={() => setDialog({ kind: "delete" })}>
+                  Delete
+                </button>
+                {tab === "archived" ? (
+                  <button
+                    className="btn2"
+                    disabled={!ids.length || action.busy}
+                    onClick={() => action.run(() => booksApi.restoreAccounts(ids), afterChange)}
                   >
-                    <button className="bkSortHead" onClick={() => setSort(nextSort(sort, item.column))}>
-                      {item.label}
-                      {sort.column === item.column ? (sort.ascending ? " ▲" : " ▼") : ""}
-                    </button>
-                  </th>
+                    Restore
+                  </button>
+                ) : (
+                  <button
+                    className="btn2"
+                    disabled={!ids.length || action.busy}
+                    onClick={() => action.run(() => booksApi.archiveAccounts(ids), afterChange)}
+                  >
+                    Archive
+                  </button>
+                )}
+                <button className="btn2" disabled={!ids.length} onClick={() => setDialog({ kind: "tax-rate" })}>
+                  Change Tax Rate
+                </button>
+                <span className="bkMuted">
+                  {ids.length ? `${ids.length} selected` : "Tick accounts to change them"}
+                </span>
+              </>
+            ) : null}
+            <span style={{ flex: "1" }}></span>
+            <input
+              className="in bkSearch"
+              type="search"
+              placeholder="Search by code, name, type or description"
+              aria-label="Search accounts"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <LoadState
+            loading={accounts.loading}
+            error={accounts.error}
+            empty={rows.length === 0}
+            emptyText="No accounts here."
+          >
+            <table className="bkTable bkChart">
+              <thead>
+                <tr>
+                  {isApprover ? (
+                    <th className="bkTick">
+                      <input
+                        type="checkbox"
+                        aria-label="Tick every account shown"
+                        checked={allTicked}
+                        onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
+                      />
+                    </th>
+                  ) : null}
+                  {COLUMNS.map((item) => (
+                    <th
+                      key={item.column}
+                      className={item.numeric ? "num" : undefined}
+                      aria-sort={ariaSort(sort, item.column)}
+                    >
+                      <button className="bkSortHead" onClick={() => setSort(nextSort(sort, item.column))}>
+                        {item.label}
+                        {sort.column === item.column ? (sort.ascending ? " ▲" : " ▼") : ""}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((account) => (
+                  <AccountRow
+                    key={account.id}
+                    account={account}
+                    isApprover={isApprover}
+                    ticked={selectedIds.has(account.id)}
+                    onTick={() => toggle(account.id)}
+                    onOpen={() => setDialog({ kind: "edit", account })}
+                  />
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  isApprover={isApprover}
-                  ticked={selectedIds.has(account.id)}
-                  onTick={() => toggle(account.id)}
-                  onOpen={() => setDialog({ kind: "edit", account })}
-                />
-              ))}
-            </tbody>
-          </table>
-        </LoadState>
-      </Card>
+              </tbody>
+            </table>
+          </LoadState>
+        </Card>
+      )}
 
       <ChartDialog
         dialog={dialog}

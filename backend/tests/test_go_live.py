@@ -79,6 +79,14 @@ def test_xero_history_imports_locked_and_balanced(session, approver):
         go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
 
 
+def test_xero_history_waits_for_a_chart_of_accounts(session, approver):
+    for account in session.query(Account).all():
+        session.delete(account)
+    session.flush()
+    with pytest.raises(ImportRefused, match="chart of accounts is empty"):
+        go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
+
+
 def test_xero_history_is_read_only(session, approver):
     go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
     entry = ledger_entries(session)[0]

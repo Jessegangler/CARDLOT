@@ -22,17 +22,22 @@ function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
-/** A stand-in server with one account; it records every archive request. */
-function fakeServer(input: RequestInfo | URL): Promise<Response> {
-  const path = String(input);
+/** A stand-in server with the given accounts, lacking the given posting-rule accounts. */
+function fakeServer(accounts: unknown[], missing: string[] = []) {
+  return (input: RequestInfo | URL): Promise<Response> => respond(String(input), accounts, missing);
+}
+
+function respond(path: string, accounts: unknown[], missing: string[]): Promise<Response> {
   if (path.endsWith("/accounts/options"))
     return Promise.resolve(jsonResponse({ account_types: ["Expense"], tax_rates: ["Tax Exempt (0%)"] }));
+  if (path.endsWith("/accounts/posting-rule-check")) return Promise.resolve(jsonResponse({ missing }));
   if (path.endsWith("/accounts/archive")) return Promise.resolve(jsonResponse({ archived: 1 }));
-  return Promise.resolve(jsonResponse([ADVERTISING]));
+  if (path.endsWith("/accounts/recommended")) return Promise.resolve(jsonResponse({ added: missing }));
+  return Promise.resolve(jsonResponse(accounts));
 }
 
 describe("ChartOfAccountsScreen", () => {
-  beforeEach(() => vi.stubGlobal("fetch", vi.fn(fakeServer)));
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn(fakeServer([ADVERTISING]))));
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
@@ -60,5 +65,26 @@ describe("ChartOfAccountsScreen", () => {
     expect(screen.queryByRole("button", { name: "+ Add Account" })).toBeNull();
     expect(screen.queryByLabelText("Tick Advertising")).toBeNull();
     expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
+  });
+
+  it("offers the Xero import or the recommended chart when the chart is empty", async () => {
+    vi.stubGlobal("fetch", vi.fn(fakeServer([])));
+    render(<ChartOfAccountsScreen isApprover={true} go={vi.fn()} />);
+    expect(await screen.findByText("Your chart of accounts is empty")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Import your chart from Xero" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use the recommended chart" }));
+
+    const call = vi.mocked(fetch).mock.calls.find(([path]) => String(path).endsWith("/accounts/recommended"));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ posting_rule_accounts_only: false });
+  });
+
+  it("warns about accounts the posting rules need and adds only those", async () => {
+    vi.stubGlobal("fetch", vi.fn(fakeServer([ADVERTISING], ["Venmo"])));
+    render(<ChartOfAccountsScreen isApprover={true} go={vi.fn()} />);
+    expect(await screen.findByText("Venmo")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add it now" }));
+
+    const call = vi.mocked(fetch).mock.calls.find(([path]) => String(path).endsWith("/accounts/recommended"));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ posting_rule_accounts_only: true });
   });
 });

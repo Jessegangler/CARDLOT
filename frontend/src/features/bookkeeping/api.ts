@@ -269,6 +269,11 @@ export const booksApi = {
   setupStatus: () => getJson<SetupStatus>(`${BOOKS}/setup`),
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
   accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),
+  postingRuleCheck: () => getJson<{ missing: string[] }>(`${BOOKS}/accounts/posting-rule-check`),
+  addRecommendedAccounts: (postingRuleAccountsOnly: boolean) =>
+    postJson<{ added: string[] }>(`${BOOKS}/accounts/recommended`, {
+      posting_rule_accounts_only: postingRuleAccountsOnly,
+    }),
   createAccount: (input: AccountInput) => postJson<Account>(`${BOOKS}/accounts`, input),
   updateAccount: (id: number, input: AccountInput) => putJson<Account>(`${BOOKS}/accounts/${id}`, input),
   archiveAccounts: (ids: number[]) => postJson<unknown>(`${BOOKS}/accounts/archive`, { account_ids: ids }),
