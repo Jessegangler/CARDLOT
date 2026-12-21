@@ -100,7 +100,8 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/rules`, `POST .../rules` `{pattern, account_id, description}` | Reconcile | 4 | **live** |
 | `GET /api/bookkeeping/accounts/:id/reconcile` -> statement and book balance, difference, unmatched lines | Reconcile, dashboard | 4 | **live** |
 | `GET /api/bookkeeping/summary` -> `{payouts_waiting, feed_lines_unmatched}` | Tab badges | 3, 4 | **live** |
-| `GET /api/bookkeeping/periods/:month/close-checks`    | Month end                     | 5            | planned |
-| `POST /api/bookkeeping/periods/:month/lock`, `/unlock`| Month end (Jesse only)        | 5            | planned |
-| `GET /api/bookkeeping/tax-quarters/:quarter`          | Month end, sales tax          | 5            | planned |
-| `GET /api/bookkeeping/reports/:key`                   | Reports (`?from&to`, `.csv`)  | 5            | planned |
+| `GET /api/bookkeeping/periods/:month/close-checks` -> `[{key, label, ok, detail, blocking}]` | Month end | 5 | **live** |
+| `POST .../periods/:month/lock`, `POST .../periods/:month/unlock` `{reason}` | Month end (Jesse only) | 5 | **live** |
+| `GET /api/bookkeeping/tax-quarters/:quarter` (e.g. `2026-Q4`), `POST .../tax-quarters/:quarter/payment` | Month end, sales tax | 5 | **live** |
+| `GET /api/bookkeeping/reports/profit-and-loss?date_from&date_to&channel`, `/balance-sheet?as_of`, `/trial-balance?as_of`, `/account-transactions?account_id&date_from&date_to` (all take `format=csv`) | Reports, drill-down | 5 | **live** |
+| `POST /api/bookkeeping/year-end/:year/profit-split` | Year end (Jesse only) | after 5 | **live** |

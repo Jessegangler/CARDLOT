@@ -1,0 +1,162 @@
+"""Reports (B9 C), month-end close and lock (B8 A), sales tax quarter (B8 B), profit split (B10 F case 8)."""
+
+from datetime import date
+
+import pytest
+from conftest import account_id, get_user, lines_by_account
+
+from cardlot.errors import BookkeepingError, PermissionDenied
+from cardlot.services import expenses, feeds, partners, periods, purchases, reports, sales
+from cardlot.services.accounts import Partner, PaymentMethod
+
+BANK = "JLJCARDLOT LLC"
+
+
+@pytest.fixture
+def approver(session):
+    return get_user(session, "test-approver")
+
+
+def sell_a_card(session, user, state="MI", day=date(2026, 12, 10)):
+    card = purchases.record_purchase(
+        session,
+        user,
+        entry_date=date(2026, 12, 1),
+        reference="TEST stock",
+        cards=[purchases.NewCard("TEST card", 1500)],
+        cards_total_cents=1500,
+        payment=purchases.Payment(PaymentMethod.BANK),
+        post_now=True,
+    ).cards[0]
+    return sales.record_direct_sale(
+        session,
+        user,
+        entry_date=day,
+        reference="TEST sale",
+        cards=[sales.SoldCard(card.id, 4000)],
+        payment_method=PaymentMethod.ZELLE,
+        buyer_state=state,
+        shipping_cents=500,
+        post_now=True,
+    )
+
+
+def test_profit_and_loss_balance_sheet_and_trial_balance(session, approver):
+    sell_a_card(session, approver)
+    pnl = reports.profit_and_loss(session, date(2026, 12, 1), date(2026, 12, 31))
+    assert pnl.totals == {"gross_profit_cents": 4500 - 1500, "net_profit_cents": 3000}
+    sheet = reports.balance_sheet(session, date(2026, 12, 31))
+    assert sheet.totals["difference_cents"] == 0
+    assert sheet.totals["assets_cents"] == -1500 + 4740
+    trial = reports.trial_balance(session, date(2026, 12, 31))
+    assert trial.totals["difference_cents"] == 0
+
+
+def test_drafts_never_reach_reports(session):
+    partner = get_user(session, "test-partner")
+    expenses.record_expense(
+        session,
+        partner,
+        entry_date=date(2026, 12, 5),
+        reference="TEST draft",
+        category=expenses.ExpenseCategory.MEALS,
+        amount_cents=999,
+        payment_method=PaymentMethod.BANK,
+    )
+    assert reports.profit_and_loss(session, date(2026, 12, 1), date(2026, 12, 31)).totals["net_profit_cents"] == 0
+
+
+def test_account_transactions_running_balance(session, approver):
+    sell_a_card(session, approver)
+    opening, rows = reports.account_transactions(
+        session, account_id(session, BANK), date(2026, 12, 5), date(2026, 12, 31)
+    )
+    assert opening == -1500
+    assert [row.running_balance_cents for row in rows] == [-1500 + 4740]
+
+
+def test_close_checks_lock_and_unlock(session, approver):
+    sell_a_card(session, approver)
+    feeds.import_bank_file(
+        session,
+        approver,
+        '"Date","Description","Comments","Check Number","Amount","Balance"\n'
+        '"12/10/2026","ZELLE TEST","","","$47.40","$32.40"\n'
+        '"12/01/2026","TEST CARD SHOP","","","-$15.00","-$15.00"\n',
+    )
+    checks = {check.key: check for check in periods.close_checks(session, "2026-12")}
+    assert not checks["feeds_matched"].ok
+    with pytest.raises(BookkeepingError, match="Cannot lock"):
+        periods.lock_month(session, approver, "2026-12")
+    feeds.approve_suggested_matches(session, approver, account_id(session, BANK))
+    checks = {check.key: check for check in periods.close_checks(session, "2026-12")}
+    assert all(check.ok for check in checks.values() if check.blocking), checks
+    periods.lock_month(session, approver, "2026-12")
+    with pytest.raises(BookkeepingError, match="locked"):
+        expenses.record_expense(
+            session,
+            approver,
+            entry_date=date(2026, 12, 20),
+            reference="TEST late",
+            category=expenses.ExpenseCategory.MEALS,
+            amount_cents=100,
+            payment_method=PaymentMethod.BANK,
+        )
+    with pytest.raises(BookkeepingError, match="reason"):
+        periods.unlock_month(session, approver, "2026-12", " ")
+    periods.unlock_month(session, approver, "2026-12", "TEST accountant fix")
+
+
+def test_lock_is_approver_only(session):
+    with pytest.raises(PermissionDenied):
+        periods.lock_month(session, get_user(session, "test-partner"), "2026-12")
+
+
+def test_sales_tax_quarter_and_payment(session, approver):
+    sell_a_card(session, approver, "MI")
+    sell_a_card(session, approver, "OH")
+    quarter = periods.sales_tax_quarter(session, "2026-Q4")
+    assert (quarter.michigan_taxable_cents, quarter.out_of_state_cents, quarter.tax_collected_cents) == (
+        4000,
+        4000,
+        240,
+    )
+    assert quarter.shipping_left_out_cents == 1000 and quarter.tax_owed_cents == 240
+    periods.pay_sales_tax(session, approver, entry_date=date(2027, 1, 20), quarter="2026-Q4", amount_cents=240)
+    assert periods.sales_tax_quarter(session, "2026-Q4").tax_collected_cents == 240
+    with pytest.raises(BookkeepingError, match="quarter"):
+        periods.sales_tax_quarter(session, "2026-Q5")
+
+
+def test_case_8_year_end_split(session, approver):
+    """B10 F case 8: profit $3,000 -> 3100, 3110 and 3120 each +$1,000. Draws close into capital."""
+    expenses.record_other_income(
+        session,
+        approver,
+        entry_date=date(2026, 6, 1),
+        reference="TEST income",
+        kind=expenses.OtherIncomeKind.YOUTUBE_SPONSOR,
+        amount_cents=300000,
+        post_now=True,
+    )
+    partners.record_draw(
+        session,
+        approver,
+        entry_date=date(2026, 7, 1),
+        partner=Partner.LUCAS,
+        amount_cents=10000,
+        agreement_note="TEST agreed",
+    )
+    entry = periods.split_year_profit(session, approver, 2026)
+    assert lines_by_account(entry) == {
+        "3000": 300000,
+        "3100": -100000,
+        "3110": -100000 + 10000,
+        "3120": -100000,
+        "3210": -10000,
+    }
+    sheet = reports.balance_sheet(session, date(2026, 12, 31))
+    assert sheet.totals["difference_cents"] == 0
+    next_year = reports.balance_sheet(session, date(2027, 1, 31))
+    capital = {row.code: row.amount_cents for row in next_year.sections[2].rows}
+    assert capital["3000"] == 0 and next_year.totals["difference_cents"] == 0
