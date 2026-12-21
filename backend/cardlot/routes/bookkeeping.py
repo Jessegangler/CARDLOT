@@ -107,7 +107,7 @@ def list_entries(
 
 @router.get("/entries/{entry_id}")
 def get_entry(entry_id: int, session: DbSession, _user: CurrentUser) -> EntryOut:
-    return _detail(_load_entry(session, entry_id))
+    return entry_detail(_load_entry(session, entry_id))
 
 
 @router.post("/entries")
@@ -123,14 +123,14 @@ def create_manual_entry(body: ManualEntryIn, session: DbSession, user: CurrentUs
         lines=[ledger.LineInput(**line.model_dump()) for line in body.lines],
     )
     session.commit()
-    return _detail(entry)
+    return entry_detail(entry)
 
 
 @router.post("/entries/{entry_id}/post")
 def post_entry(entry_id: int, session: DbSession, user: CurrentUser) -> EntryOut:
     entry = ledger.post_entry(session, user, _load_entry(session, entry_id))
     session.commit()
-    return _detail(entry)
+    return entry_detail(entry)
 
 
 @router.post("/entries/{entry_id}/reverse")
@@ -138,7 +138,7 @@ def reverse_entry(entry_id: int, body: ReverseIn, session: DbSession, user: Curr
     """Returns the new reversal entry."""
     reversal = ledger.reverse_entry(session, user, _load_entry(session, entry_id), body.reversal_date)
     session.commit()
-    return _detail(reversal)
+    return entry_detail(reversal)
 
 
 @router.delete("/entries/{entry_id}")
@@ -169,7 +169,7 @@ def _summary(entry: JournalEntry) -> EntrySummaryOut:
     )
 
 
-def _detail(entry: JournalEntry) -> EntryOut:
+def entry_detail(entry: JournalEntry) -> EntryOut:
     lines = [
         LineOut(
             id=line.id,

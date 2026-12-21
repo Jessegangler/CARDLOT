@@ -130,6 +130,9 @@ class Card(Base):
     description: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[CardStatus] = mapped_column(Enum(CardStatus), default=CardStatus.HOLD)
     cost_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
+    group_count: Mapped[int] = mapped_column(Integer, default=1)
+    sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
 
 
 class ContactKind(enum.StrEnum):
