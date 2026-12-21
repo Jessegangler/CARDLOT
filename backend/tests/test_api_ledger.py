@@ -235,3 +235,35 @@ def test_reports_and_close_over_http(client):
     assert client.post("/api/bookkeeping/periods/2026-12/lock", headers=headers).json()["status"] == "locked"
     assert client.get("/api/bookkeeping/tax-quarters/2026-Q4", headers=headers).json()["tax_owed_cents"] == 0
     assert client.get("/api/bookkeeping/periods/2026-13/close-checks", headers=headers).status_code == 400
+
+
+def test_card_lookup_and_buying_show_cash_count(client):
+    headers = sign_in(client, "test-approver")
+    purchase = {
+        "entry_date": "2026-12-01",
+        "reference": "TEST stock",
+        "cards": [
+            {"description": "TEST Rookie", "price_cents": 1500},
+            {"description": "TEST Base", "price_cents": 500},
+        ],
+        "cards_total_cents": 2000,
+        "payment": {"method": "bank"},
+    }
+    client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers)
+    card = client.get("/api/inventory/cards/by-serial/cl-000002", headers=headers).json()
+    assert card["description"] == "TEST Base" and card["status"] == "hold"
+    assert client.get("/api/inventory/cards/by-serial/CL-999999", headers=headers).status_code == 404
+    found = client.get(
+        "/api/inventory/cards", params={"status": ["hold", "listed"], "search": "rookie"}, headers=headers
+    ).json()
+    assert [c["serial"] for c in found] == ["CL-000001"]
+    count = {
+        "entry_date": "2026-12-05",
+        "reference": "TEST show",
+        "expected_cash_cents": 66000,
+        "counted_cash_cents": 65000,
+    }
+    short = client.post("/api/bookkeeping/events/show-cash-count", json=count, headers=headers).json()
+    assert {line["account_code"] for line in short["entry"]["lines"]} == {"9000", "1280"}
+    count["counted_cash_cents"] = 66000
+    assert client.post("/api/bookkeeping/events/show-cash-count", json=count, headers=headers).json() is None

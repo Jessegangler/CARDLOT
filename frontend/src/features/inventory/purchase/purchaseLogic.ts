@@ -11,7 +11,7 @@
 /** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
 export type PaymentMethod = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
 export type PartnerName = "jesse" | "lucas" | "jaren";
-/** When a partner paid personally, Jesse picks each time. `null` means he has not decided yet (B1 A). */
+/** When a partner paid personally, pick each time (B1 A). `null` means not picked yet, which blocks Save. */
 export type PersonalPaymentChoice = "pay_back" | "add_to_capital" | null;
 
 /** The account each payment method is paid from, as the flowchart names them (B1 A, "App posts the purchase"). */
@@ -197,7 +197,9 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
     creditCents: totalPaidCents,
   });
   if (input.payment === "partner_personal") {
-    warnings.push("A partner paid personally. Jesse will be asked: pay them back, or add it to their capital.");
+    // The server refuses a partner payment without this choice, even for a draft.
+    if (input.personalChoice === null) problems.push("A partner paid personally: pick pay back or add to capital.");
+    warnings.push("A partner paid personally. Flagged for Jesse.");
   }
 
   const canSave = problems.length === 0;

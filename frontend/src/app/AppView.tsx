@@ -4,6 +4,7 @@
 
 import type { ViewProps } from "./types";
 import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
+import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
 import { AddCardModal } from "../features/inventory/AddCardModal";
 import { AppHeader } from "./AppHeader";
@@ -70,6 +71,7 @@ export function AppView({ v }: ViewProps) {
         {v.showAdd ? <AddCardModal v={v} /> : null}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
+        {v.showShowCash ? <ShowCashModal v={v} /> : null}
       </div>
     </>
   );

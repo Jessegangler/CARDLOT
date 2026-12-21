@@ -18,6 +18,7 @@ export function inventoryInitialState(_logic) {
     bulkOpen: false,
     purchaseOpen: false,
     tradeOpen: false,
+    showCashOpen: false,
     added: [],
     bulk: {
       date: "2026-12-14",

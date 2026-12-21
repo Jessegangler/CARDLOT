@@ -137,6 +137,25 @@ def record_show_sales(
     return entry
 
 
+def record_show_cash_count(
+    session: Session,
+    user: User | None,
+    *,
+    show_date: date,
+    reference: str,
+    expected_cash_cents: int,
+    counted_cash_cents: int,
+    post_now: bool = False,
+) -> JournalEntry | None:
+    """B1 C: close a show with no sales (a buying show). Only an over or short count is booked, to 9000.
+    Returns None when the count matches: nothing to book."""
+    require_writer(user, "close shows")
+    lines = _cash_count_lines(session, expected_cash_cents, counted_cash_cents)
+    if not lines:
+        return None
+    return _book_sale(session, user, show_date, reference, Channel.IN_PERSON, lines, None, post_now)
+
+
 def _sold_card_lines(session: Session, sale: Sale, cards: list[SoldCard]) -> list[LineInput]:
     """Credit 4000 for the price and move the cost 1290 -> 5000, for each card; adds the items to the sale."""
     session.add(sale)

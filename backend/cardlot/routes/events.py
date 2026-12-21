@@ -265,6 +265,27 @@ def show_sales(body: ShowSalesIn, session: DbSession, user: CurrentUser) -> Even
     return EventOut(entry=entry_detail(entry))
 
 
+class ShowCashCountIn(EventIn):
+    expected_cash_cents: int
+    counted_cash_cents: int
+
+
+@router.post("/show-cash-count")
+def show_cash_count(body: ShowCashCountIn, session: DbSession, user: CurrentUser) -> EventOut | None:
+    """B1 C: close a buying show. Over or short goes to 9000; returns null when the count matches."""
+    entry = sales.record_show_cash_count(
+        session,
+        user,
+        show_date=body.entry_date,
+        reference=body.reference,
+        expected_cash_cents=body.expected_cash_cents,
+        counted_cash_cents=body.counted_cash_cents,
+        post_now=body.post_now,
+    )
+    session.commit()
+    return EventOut(entry=entry_detail(entry)) if entry else None
+
+
 @router.post("/sales/{sale_id}/cancel")
 def cancel_sale(sale_id: int, body: CancelIn, session: DbSession, user: CurrentUser) -> EventOut:
     entry = problems.cancel_sale(session, user, sale_id=sale_id, entry_date=body.entry_date, post_now=body.post_now)
