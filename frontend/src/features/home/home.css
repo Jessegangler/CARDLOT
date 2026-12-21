@@ -282,12 +282,31 @@
 /* Card pictures at the bottom of the side columns (SideDecor.tsx). Still pictures, no motion. */
 .side-decor {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  margin-top: 26px;
-  /* Room at the bottom so the last picture can scroll clear of the trash can. */
-  padding-bottom: 150px;
+  justify-content: center;
+  align-items: flex-end;
+  margin-top: 30px;
+  padding: 0 4px 24px;
+}
+/* The pictures overlap a little, like a small pile on a table. */
+.side-decor > * {
+  flex: 0 0 auto;
+  margin-left: -26px;
+}
+.side-decor > :first-child {
+  margin-left: 0;
+}
+.side-decor .showcase-card {
+  width: 92px;
+}
+.side-decor .showcase-ball {
+  font-size: 34px;
+}
+.side-decor .showcase-name {
+  font-size: 13px;
+}
+.side-decor .showcase-pack {
+  width: 78px;
+  height: 122px;
 }
 .showcase-card {
   --i: 0;
