@@ -7,6 +7,7 @@
 
 import { getJson, getPage, putJson } from "../../../lib/apiClient";
 import type { CardRecord } from "./cardEditLogic";
+import { NO_FILTERS } from "./cardTableLogic";
 
 export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
 
@@ -116,7 +117,15 @@ export function loadCard(cardId: number): Promise<CardRecord> {
 
 /** How many cards have this player's name in the title, whatever their status. */
 export async function countPlayerCards(player: string): Promise<number | null> {
-  return (await loadCards({ statuses: [], search: player, limit: 1 })).total;
+  return (
+    await loadCards({
+      statuses: [],
+      search: player,
+      filters: NO_FILTERS,
+      sort: { key: "serial", ascending: true },
+      limit: 1,
+    })
+  ).total;
 }
 
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */

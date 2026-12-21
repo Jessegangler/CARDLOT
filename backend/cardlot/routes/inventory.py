@@ -23,6 +23,7 @@ from ..models import Card, CardStatus, User
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
+from ..services.text_search import contains_text
 from .events import CardOut
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
