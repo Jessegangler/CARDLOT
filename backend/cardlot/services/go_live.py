@@ -35,6 +35,7 @@ from ..models import (
 from . import accounts as acct
 from . import ledger, reports
 from .card_names import use_one_spelling
+from .cards import next_serial, sold_in_app
 
 XERO_REFERENCE = "Xero journal {id}: {title}"
 XERO_REFERENCE_PREFIX = "Xero journal "
@@ -143,12 +144,20 @@ def import_xero_journals(
 def import_inventory_sheet(session: Session, user: User | None, rows: list[list[object]]) -> CardImportResult:
     ledger.require_approver(user, "import the inventory sheet")
     sheet_cards = inventory_sheet.parse(rows)
-    if session.scalar(select(func.count(Card.id))):
+    if session.scalar(select(func.count(Card.id)).where(Card.id.not_in(sold_in_app()))):
         return _fill_in_from_sheet(session, user, sheet_cards)
+    sold = {card.serial: card for card in session.scalars(select(Card))}
+    added = 0
     for number, sheet_card in enumerate(sheet_cards, start=1):
+        serial = _sheet_serial(number)
+        if serial in sold:
+            if sold[serial].description == sheet_card.description:
+                continue  # this card is here already, sold in the app
+            serial = max(next_serial(session), _sheet_serial(len(sheet_cards) + 1))
+        added += 1
         session.add(
             Card(
-                serial=_sheet_serial(number),
+                serial=serial,
                 description=sheet_card.description,
                 lot=sheet_card.lot,
                 purchase_date=sheet_card.purchase_date,
@@ -160,8 +169,8 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
             )
         )
     use_one_spelling(session, user)
-    audit.log(session, user, "cards.import", "card", "", f"{len(sheet_cards)} cards from the inventory sheet")
-    return _import_result(session, len(sheet_cards))
+    audit.log(session, user, "cards.import", "card", "", f"{added} cards from the inventory sheet")
+    return _import_result(session, added)
 
 
 def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventory_sheet.SheetCard]) -> CardImportResult:

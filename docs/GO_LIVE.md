@@ -53,6 +53,11 @@ is signed in as the approver, and the audit log records each use. Other computer
 **Before going live, turn it on:** set `CARDLOT_SIGN_IN=on` (Windows: `set CARDLOT_SIGN_IN=on`) before starting the
 API, every time, and restart it. Everyone then needs a login from step 2.
 
+**Also before going live, remove the test button** "Test: empty inventory" in the inventory database. Delete
+`frontend/src/features/inventory/testing/` (first move its tests of the drop area to `cards/`), its button in `InventoryDatabase.tsx` and
+its styles in `inventory.css`, `routes/clear_inventory.py`, `services/clear_inventory.py`, their line in `api.py` and
+`tests/test_clear_inventory.py`. Until then the server refuses it whenever sign-in is on.
+
 ## 4. Bring the history in (once)
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its

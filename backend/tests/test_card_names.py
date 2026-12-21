@@ -40,6 +40,12 @@ def test_a_tie_keeps_the_first_spelling_and_the_other_names_work_the_same(sessio
     assert (choices.sports, choices.assigned_to, choices.locations) == (["hockey"], ["eBay"], ["Bundle box"])
 
 
+def test_the_kept_spelling_has_no_extra_spaces(session):
+    add_cards(session, "TEST  Show", "TEST  Show", "TEST show", " TEST Alone ")
+    use_one_spelling(session)
+    assert lots_of(session) == ["TEST Show"] * 3 + ["TEST Alone"]
+
+
 def test_cards_already_in_are_put_right_when_the_app_starts(client, tmp_path):
     factory = client.app.state.session_factory
     with factory() as session:

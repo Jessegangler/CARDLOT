@@ -59,7 +59,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CARDLOT_DATA_DIR", str(tmp_path))
     from cardlot.api import create_app
 
-    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files")
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", backups_dir=tmp_path / "backups")
     with session_scope(app.state.session_factory) as session:
         add_recommended_accounts(session)
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import CompoundSelect, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel
+from ..models import Card, CardStatus, Channel, PayoutLine, SaleItem
 
 SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
@@ -39,6 +39,11 @@ def create_card(
     session.add(card)
     session.flush()
     return card
+
+
+def sold_in_app() -> CompoundSelect[tuple[int]]:
+    """The ids of the cards that a sale or a payout in the app is about."""
+    return select(SaleItem.card_id).union(select(PayoutLine.card_id).where(PayoutLine.card_id.is_not(None)))
 
 
 def load_card(session: Session, card_id: int) -> Card:

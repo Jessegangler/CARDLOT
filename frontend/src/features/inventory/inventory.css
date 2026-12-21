@@ -530,3 +530,29 @@
   justify-content: space-between;
   gap: 12px;
 }
+
+/* The empty inventory, where the sheet can be dropped. */
+.sheet-drop {
+  margin: 14px;
+  padding: 48px 20px;
+  border: 3px dashed var(--line2);
+  border-radius: 14px;
+  text-align: center;
+}
+.sheet-drop.over {
+  border-color: #1f4fd1;
+  background: var(--sel);
+}
+.sheet-drop .purchase-error {
+  margin-top: 14px;
+}
+
+/* For testing only: remove with testing/ClearInventoryButton.tsx (issue 92). */
+.clear-inventory {
+  border-style: dashed;
+  color: var(--danger);
+}
+.clear-inventory-card {
+  max-width: 520px;
+  line-height: 1.5;
+}
