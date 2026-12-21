@@ -17,7 +17,20 @@ from . import __version__
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
-from .routes import accounts, auth, bookkeeping, contacts, dashboard, events, feeds, inventory, payouts, periods, setup
+from .routes import (
+    accounts,
+    auth,
+    bookkeeping,
+    contacts,
+    dashboard,
+    events,
+    feeds,
+    inventory,
+    payouts,
+    periods,
+    receipts,
+    setup,
+)
 from .services.chart import fill_missing_tax_rates
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
@@ -55,6 +68,7 @@ def create_app(db_url: str, files_dir: Path | None = None, auto_sign_in_user: st
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(contacts.router)
+    app.include_router(receipts.router)
     app.include_router(events.router)
     app.include_router(payouts.router)
     app.include_router(feeds.router)
