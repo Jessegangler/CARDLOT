@@ -297,6 +297,7 @@ export const operationsMethods = {
         setO({ partnerMoneyOpen: false });
         this.say(`${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."}`);
       },
+      sayMileage: (message) => this.say(message),
       opsUpload: () => {
         const fd = o.folder === "All" ? "Receipts" : o.folder;
         setO({
