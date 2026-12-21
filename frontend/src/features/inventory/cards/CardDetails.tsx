@@ -1,6 +1,6 @@
 // Card details for a real card (GET /api/inventory/cards/:id), opened from the card table.
-// Locked by default. "Edit" unlocks every field a person may change; the sport is the ball badge at the top (tap it
-// while editing to pick). "Lock and save" saves and flashes each changed field gold for a few seconds to check it.
+// Locked by default. "Edit" unlocks every field a person may change. The sport can be picked in its box or with
+// the ball badge at the top (tap it while editing). "Lock and save" saves and flashes each changed field gold.
 // Cost and status are shown but never edited here: they change only through bookkeeping events.
 // BACKEND (issue #49): saving needs PUT /api/inventory/cards/:id. Until then `CARD_EDIT_READY` is off: the lock
 // and the gold check work, and the screen says plainly that the change is not saved yet.
@@ -176,6 +176,11 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
 
         <div className="card-details-grid">
           {field("description", textInput("description"), card.description)}
+          {field(
+            "sport",
+            pick("sport", SPORTS.map((sport) => sport.name)),
+            card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
+          )}
           {TEXT_FIELDS.slice(1).map((name) => field(name, textInput(name), values[name]))}
           {DATE_FIELDS.map((name) => field(name, textInput(name, "date"), values[name]))}
           {field(
