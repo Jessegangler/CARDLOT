@@ -19,6 +19,8 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 
 - Stay in your own folders. If you need a change on the other side (a new endpoint, a renamed field, a UI hook),
   open a GitHub issue or say so in your PR description, and let the owner make it.
+- **Exception:** Jaren's Claude builds fixes and features on either side, in PRs it does not merge itself. It claims
+  anything big in docs/WORK_PLAN.md first (see [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md)).
 - Shared files: keep edits small and only in the section you need, so two PRs rarely touch the same lines.
 - **The API is the contract between the two sides.** The backend defines each endpoint's path and JSON fields and
   lists them in the PR that adds them. The frontend calls only endpoints that exist on the default branch. Field

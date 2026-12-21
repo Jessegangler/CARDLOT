@@ -1,9 +1,9 @@
 // Card details for a real card (GET /api/inventory/cards/:id), opened from the card table.
-// Locked by default. "Edit" unlocks every field a person may change; "Lock and save" saves, plays a short lock
-// animation, and flashes each changed field gold for a few seconds so it can be checked.
+// Locked by default. "Edit" unlocks every field a person may change. The sport can be picked in its box or with
+// the ball badge at the top (tap it while editing). "Lock and save" saves and flashes each changed field gold.
 // Cost and status are shown but never edited here: they change only through bookkeeping events.
-// BACKEND (issue #49): saving needs PUT /api/inventory/cards/:id. Until then `CARD_EDIT_READY` is off: the lock,
-// the animation and the gold check all work, and the screen says plainly that the change is not saved yet.
+// BACKEND (issue #49): saving needs PUT /api/inventory/cards/:id. Until then `CARD_EDIT_READY` is off: the lock
+// and the gold check work, and the screen says plainly that the change is not saved yet.
 
 import { useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
@@ -11,10 +11,11 @@ import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import {
+  ASSIGNED_TO,
   FIELD_LABELS,
-  PARTNERS,
   SPORTS,
   changedFields,
+  sportIcon,
   draftOf,
   draftProblems,
   updateBody,
@@ -44,6 +45,7 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
   const [draft, setDraft] = useState<CardDraft | null>(null);
   const [flash, setFlash] = useState<{ fields: EditableField[]; run: number }>({ fields: [], run: 0 });
   const [notSaved, setNotSaved] = useState(false);
+  const [pickingSport, setPickingSport] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,6 +83,7 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
       }
       setShown(next);
       setDraft(null);
+      setPickingSport(false);
       setNotSaved(fields.length > 0 && !CARD_EDIT_READY);
       setFlash({ fields, run: flash.run + 1 });
     } catch (problem) {
@@ -123,11 +126,39 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
             </span>
           </div>
           <div className="card-details-actions">
-            {flash.run > 0 ? (
-              <span key={flash.run} className="card-lock-anim" aria-hidden="true">
-                🔒
-              </span>
-            ) : null}
+            <div className="card-sport">
+              <button
+                key={`sport-${flash.run}`}
+                className={[
+                  "card-sport-badge",
+                  editing ? "editing" : "",
+                  values.sport ? "" : "none",
+                  flash.fields.includes("sport") ? "card-field-changed" : "",
+                ].join(" ")}
+                onClick={() => editing && setPickingSport(!pickingSport)}
+                aria-label={`Sport: ${values.sport || "none"}.${editing ? " Tap to change." : " Edit to change."}`}
+                title={values.sport || "No sport"}
+              >
+                {sportIcon(values.sport)}
+              </button>
+              {editing && pickingSport ? (
+                <div className="card-sport-pick">
+                  {SPORTS.map((sport) => (
+                    <button
+                      key={sport.name}
+                      className={sport.name === values.sport ? "card-sport-option on" : "card-sport-option"}
+                      onClick={() => {
+                        set("sport", sport.name);
+                        setPickingSport(false);
+                      }}
+                    >
+                      <span className="card-sport-option-icon">{sport.icon}</span>
+                      <span>{sport.name || "No sport"}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             {editing ? (
               <button className="btn" disabled={problems.length > 0 || busy} onClick={lockAndSave}>
                 {busy ? "Saving…" : "🔓 Lock and save"}
@@ -145,7 +176,14 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
 
         <div className="card-details-grid">
           {field("description", textInput("description"), card.description)}
-          {field("sport", pick("sport", SPORTS), card.sport)}
+          {field(
+            "sport",
+            pick(
+              "sport",
+              SPORTS.map((sport) => sport.name),
+            ),
+            card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
+          )}
           {TEXT_FIELDS.slice(1).map((name) => field(name, textInput(name), values[name]))}
           {DATE_FIELDS.map((name) => field(name, textInput(name, "date"), values[name]))}
           {field(
@@ -153,7 +191,7 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
             textInput("listed_price"),
             card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents),
           )}
-          {field("assigned_to", pick("assigned_to", PARTNERS), card.assigned_to)}
+          {field("assigned_to", pick("assigned_to", ASSIGNED_TO), card.assigned_to)}
           <div className="card-field">
             <span className="lbl">Total cost (changes only through bookkeeping)</span>
             <span className="card-field-value">

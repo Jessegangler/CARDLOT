@@ -7,7 +7,7 @@ from conftest import account_id, get_user, lines_by_account
 from test_ebay_payouts import CASE_1, stock_card
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import EntryStatus, FeedLineStatus, PayoutStatus
+from cardlot.models import Contact, EntryStatus, FeedLineStatus, PayoutStatus
 from cardlot.services import ebay_payouts, expenses, feeds
 from cardlot.services.accounts import PaymentMethod
 
@@ -114,6 +114,16 @@ def test_reconcile_summary_difference(session, approver):
     assert summary.difference_cents == 0 and summary.unmatched_count == 0
 
 
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_statement_balance_is_the_last_line_of_the_day(session, approver, newest_first):
+    """Two lines on the last day: the closing balance is $98.00, whichever order the file lists them in."""
+    rows = ['"12/17/2026","TEST FEE","","","-$1.00","$98.00"', '"12/17/2026","TEST FEE","","","-$1.00","$99.00"']
+    rows.append('"12/16/2026","TEST DEPOSIT","","","$100.00","$100.00"')
+    feeds.import_bank_file(session, approver, bank_file(*(rows if newest_first else rows[::-1])))
+    summary = feeds.reconcile_summary(session, account_id(session, BANK))
+    assert (summary.statement_balance_cents, summary.statement_date) == (9800, "2026-12-17")
+
+
 def test_case_3_refund_charged_to_the_bank(session, approver):
     """B10 F case 3: bank -$26.10. 4000 -25.00, 4110 -5.50, 6041 +4.40 returned; card back: 1290 +15, 5000 -15."""
     feeds.import_bank_file(session, approver, bank_file('"11/01/2026","EBAY C TEST","","","-$26.10",""'))
@@ -137,3 +147,58 @@ def test_case_3_refund_charged_to_the_bank(session, approver):
         "5000": -1500,
     }
     assert line.status == FeedLineStatus.RECONCILED
+
+
+def record_supplies(session, approver, day, cents):
+    return expenses.record_expense(
+        session,
+        approver,
+        entry_date=day,
+        reference=f"TEST supplies {cents}",
+        category=expenses.ExpenseCategory.SHIPPING_SUPPLIES,
+        amount_cents=cents,
+        payment_method=PaymentMethod.BANK,
+        post_now=True,
+    )
+
+
+def test_find_and_match_offers_the_closest_amount_first(session, approver):
+    near = record_supplies(session, approver, date(2026, 12, 10), 2400)
+    exact = record_supplies(session, approver, date(2026, 12, 1), 2500)
+    record_supplies(session, approver, date(2026, 6, 1), 2500)  # too long before the line
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+
+    candidates = feeds.match_candidates(session, line)
+
+    assert [c.entry_id for c in candidates] == [exact.id, near.id]
+    assert candidates[0].amount_cents == -2500
+
+
+def test_coding_a_line_records_who(session, approver):
+    contact = Contact(name="TEST Supplier")
+    session.add(contact)
+    session.flush()
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+
+    entry = feeds.create_from_line(session, approver, line, account_id(session, "5300"), "Boxes", "", contact.id)
+
+    assert entry.contact_id == contact.id
+
+
+def test_coding_a_line_to_a_missing_contact_is_refused(session, approver):
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+    with pytest.raises(BookkeepingError, match="Contact"):
+        feeds.create_from_line(session, approver, line, account_id(session, "5300"), "Boxes", "", 999)
+
+
+def test_notes_on_lines_and_the_accountant_reads_only(session, approver):
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+
+    feeds.set_note(session, get_user(session, "test-partner"), line, "  Ask the accountant  ")
+    assert line.note == "Ask the accountant"
+    with pytest.raises(PermissionDenied):
+        feeds.set_note(session, get_user(session, "test-accountant"), line, "No")

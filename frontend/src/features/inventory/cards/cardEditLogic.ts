@@ -41,8 +41,27 @@ export const FIELD_LABELS: Record<EditableField, string> = {
   location: "Location",
 };
 
-export const SPORTS = ["Baseball", "Basketball", "Football", "Hockey", "Soccer", "Other"];
-export const PARTNERS = ["", "Jesse", "Lucas", "Jaren", "eBay", "Whatnot"];
+/** The sport badge on Card details: each sport and its ball (same list as the mockup). "" is no sport. */
+export const SPORTS: { name: string; icon: string }[] = [
+  { name: "Baseball", icon: "⚾" },
+  { name: "Basketball", icon: "🏀" },
+  { name: "Football", icon: "🏈" },
+  { name: "Hockey", icon: "🏒" },
+  { name: "Soccer", icon: "⚽" },
+  { name: "Golf", icon: "⛳" },
+  { name: "Tennis", icon: "🎾" },
+  { name: "Boxing / MMA", icon: "🥊" },
+  { name: "Wrestling", icon: "🤼" },
+  { name: "Racing", icon: "🏁" },
+  { name: "Multi-sport", icon: "🏅" },
+  { name: "", icon: "❔" },
+];
+
+export function sportIcon(sport: string): string {
+  return SPORTS.find((each) => each.name === sport)?.icon ?? "❔";
+}
+/** Where a card is meant to sell. "" is not assigned yet. */
+export const ASSIGNED_TO = ["", "eBay", "Whatnot", "Card show inventory"];
 
 /** A blank listed price means "no price" (null), not $0.00. */
 function listedCents(text: string): number | null {

@@ -56,7 +56,9 @@ export class AppLogic {
   /** A token from earlier in this tab signs the user straight back in. */
   async resumeSession() {
     const user = await restoreSession();
-    if (user) this.setState({ screen: "home", me: displayName(user), role: user.role });
+    if (!user) return;
+    this.setState({ screen: "home", me: displayName(user), role: user.role });
+    this.startServerNotifications();
   }
 
   async signIn() {
@@ -66,6 +68,7 @@ export class AppLogic {
     try {
       const user = await signIn(s.loginName || "", s.loginPassword || "");
       this.setState({ screen: "home", menu: false, me: displayName(user), role: user.role, loginPassword: "" });
+      this.startServerNotifications();
     } catch (error) {
       this.setState({ loginError: error instanceof Error ? error.message : "Sign-in failed." });
     } finally {
@@ -74,6 +77,7 @@ export class AppLogic {
   }
 
   async signOut() {
+    this.stopServerNotifications();
     await signOut();
     this.setState({ screen: "login", menu: false, me: "", role: "", loginPassword: "" });
   }

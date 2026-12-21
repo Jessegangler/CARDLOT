@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import json
+from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, Request, UploadFile
+from fastapi import APIRouter, Form, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession
-from ..errors import NotFound
-from ..models import Payout, PayoutLine, PayoutStatus, SaleItem
-from ..services import ebay_payouts, uploads
+from ..errors import BookkeepingError, NotFound
+from ..models import FeedLine, Payout, PayoutLine, PayoutStatus, SaleItem
+from ..services import ebay_payouts, payout_reconcile, uploads
 from .events import CardOut
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping payouts"])
@@ -72,15 +74,35 @@ class MatchIn(BaseModel):
     card_id: int
 
 
+class PayoutReconcileOut(BaseModel):
+    reconciled: bool
+    payout: PayoutSummaryOut
+
+
 @router.post("/uploads")
 async def upload_files(
-    files: list[UploadFile], request: Request, session: DbSession, user: CurrentUser
+    files: list[UploadFile],
+    request: Request,
+    session: DbSession,
+    user: CurrentUser,
+    expected_kind: Annotated[str | None, Form()] = None,
+    date_from: Annotated[date | None, Form()] = None,
+    date_to: Annotated[date | None, Form()] = None,
 ) -> list[UploadOut]:
-    """Drop one or many files. Every file must import cleanly or nothing from this upload is saved."""
+    """Drop one or many files. Every file must import cleanly or nothing from this upload is saved.
+
+    From the Imports and exports form: ``expected_kind`` (ebay_payout, bank_statement, xero_journal_report,
+    inventory_sheet) refuses any other kind of file; ``date_from`` and ``date_to`` are the dates a Journal Report
+    covers."""
+    if expected_kind is not None and expected_kind not in uploads.KIND_NAMES:
+        raise BookkeepingError(f"Unknown kind of file: {expected_kind}.")
+    covering = (date_from, date_to) if date_from and date_to else None
     results = []
     for upload in files:
         data = await upload.read()
-        result = uploads.import_upload(session, user, data, upload.filename or "", request.app.state.files_dir)
+        result = uploads.import_upload(
+            session, user, data, upload.filename or "", request.app.state.files_dir, expected_kind, covering
+        )
         results.append(
             UploadOut(
                 file_name=upload.filename or "",
@@ -93,6 +115,22 @@ async def upload_files(
         )
     session.commit()
     return results
+
+
+@router.post("/feed-lines/{line_id}/payout-file")
+async def reconcile_with_payout_file(
+    line_id: int, file: UploadFile, request: Request, session: DbSession, user: CurrentUser
+) -> PayoutReconcileOut:
+    """Sabo in Reconcile: the eBay payout CSV for this bank line. Imported, booked and matched to the line when
+    the payout is clean; otherwise it waits in Payouts for review (``reconciled`` false). Jesse only."""
+    line = session.get(FeedLine, line_id)
+    if line is None:
+        raise NotFound(f"Feed line {line_id} does not exist.")
+    result = payout_reconcile.reconcile_with_payout_file(
+        session, user, line, await file.read(), file.filename or "", request.app.state.files_dir
+    )
+    session.commit()
+    return PayoutReconcileOut(reconciled=result.reconciled, payout=_summary(result.payout))
 
 
 @router.get("/payouts")

@@ -7,7 +7,7 @@ new entry. Every match marks the entries Reconciled (B0 entry status).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -17,6 +17,8 @@ from ..errors import BookkeepingError
 from ..imports import bank_csv
 from ..models import (
     Account,
+    BankConnection,
+    Contact,
     EntrySource,
     EntryStatus,
     FeedLine,
@@ -35,6 +37,11 @@ from .booking import book
 from .ledger import LineInput
 
 SAME_AMOUNT_WINDOW = timedelta(days=3)
+# Reconcile's "Find & Match": entries this close to the line's date are offered, nearest amount first.
+FIND_AND_MATCH_WINDOW = timedelta(days=60)
+FIND_AND_MATCH_LIMIT = 50
+# dedup_key of a line only the live bank feed has brought in; a statement file's keys start with the account id.
+LIVE_FEED_KEY_PREFIX = "plaid|"
 BOOKED_STATUSES = (EntryStatus.POSTED, EntryStatus.RECONCILED, EntryStatus.LOCKED)
 
 
@@ -69,6 +76,10 @@ def import_bank_file(
         if key in known:
             continue
         known.add(key)
+        from_bank = unclaimed_twin(session, account_id, row.date, row.amount, from_live_feed=True)
+        if from_bank is not None:
+            from_bank.dedup_key = key  # so the same file, imported again, knows this line
+            continue
         line = FeedLine(
             account_id=account_id,
             line_date=row.date,
@@ -84,6 +95,28 @@ def import_bank_file(
     audit.log(session, user, "feed.import", "account", account_id, f"{len(added)} lines from {file_name}")
     auto_reconcile_payouts(session, user)
     return FeedImportResult(added=added, skipped_duplicates=len(rows) - len(added))
+
+
+def unclaimed_twin(
+    session: Session, account_id: int, line_date: date, amount_cents: int, *, from_live_feed: bool
+) -> FeedLine | None:
+    """The same transaction brought in the other way: by the live feed, or by a statement file.
+
+    The two word and date a transaction differently, so the same amount within 3 days counts, nearest date first.
+    Each line stands in for one transaction only, so two equal purchases stay two lines."""
+    if from_live_feed:
+        only_seen_one_way = FeedLine.dedup_key.startswith(LIVE_FEED_KEY_PREFIX)
+    else:
+        only_seen_one_way = FeedLine.external_id.is_(None)
+    twins = session.scalars(
+        select(FeedLine).where(
+            FeedLine.account_id == account_id,
+            FeedLine.amount_cents == amount_cents,
+            FeedLine.line_date.between(line_date - SAME_AMOUNT_WINDOW, line_date + SAME_AMOUNT_WINDOW),
+            only_seen_one_way,
+        )
+    ).all()
+    return min(twins, key=lambda twin: (abs((twin.line_date - line_date).days), twin.id), default=None)
 
 
 def suggest(session: Session, line: FeedLine) -> Suggestion | None:
@@ -142,22 +175,28 @@ def create_from_line(
     account_id: int,
     description: str,
     save_rule_pattern: str = "",
+    contact_id: int | None = None,
 ) -> JournalEntry:
     """B7 B, no match: Jesse codes the line to one account (expense, income, transfer, partner money, or 9000 with a
-    note). The entry is posted and reconciled at once. ``save_rule_pattern`` remembers it as a suggestion."""
-    entry = create_split_from_line(session, user, line, [LineSplit(account_id, abs(line.amount_cents), description)])
+    note). The entry is posted and reconciled at once. ``save_rule_pattern`` remembers it as a suggestion;
+    ``contact_id`` is who was paid or paid us (Reconcile's "Who")."""
+    entry = create_split_from_line(
+        session, user, line, [LineSplit(account_id, abs(line.amount_cents), description)], contact_id
+    )
     if save_rule_pattern.strip():
         save_rule(session, user, save_rule_pattern, account_id, description)
     return entry
 
 
 def create_split_from_line(
-    session: Session, user: User | None, line: FeedLine, splits: list[LineSplit]
+    session: Session, user: User | None, line: FeedLine, splits: list[LineSplit], contact_id: int | None = None
 ) -> JournalEntry:
     """B7 D 'EBAY C': one bank line booked across several accounts, e.g. a refund eBay charged to the bank:
     4000 and 4110 for the refund, a negative part for the fee eBay returned to 6041."""
     ledger.require_approver(user, "code bank lines")
     _require_unmatched(line)
+    if contact_id is not None and session.get(Contact, contact_id) is None:
+        raise BookkeepingError(f"Contact {contact_id} does not exist.")
     if not splits:
         raise BookkeepingError("Give at least one account for the line.")
     for split in splits:
@@ -184,6 +223,7 @@ def create_split_from_line(
         reference=line.description,
         source=EntrySource.TRANSFER if only_transfers else EntrySource.MANUAL,
         lines=lines,
+        contact_id=contact_id,
         post_now=True,
     )
     _reconcile(session, user, line, [entry])
@@ -195,6 +235,49 @@ def _signed_line(account_id: int, debit_positive_cents: int, description: str) -
     if debit_positive_cents >= 0:
         return LineInput(account_id, debit_cents=debit_positive_cents, description=description)
     return LineInput(account_id, credit_cents=-debit_positive_cents, description=description)
+
+
+@dataclass(frozen=True)
+class MatchCandidate:
+    """A booked entry a statement line could confirm, with its amount on the line's account."""
+
+    entry_id: int
+    entry_date: date
+    reference: str
+    amount_cents: int
+
+
+def match_candidates(session: Session, line: FeedLine) -> list[MatchCandidate]:
+    """Reconcile's "Find & Match": unreconciled entries on the line's account within 60 days of it, the closest
+    amount first, then the closest date. Several can be picked together when they add up to the line."""
+    entries = session.scalars(
+        select(JournalEntry)
+        .join(JournalLine)
+        .where(
+            JournalLine.account_id == line.account_id,
+            JournalEntry.entry_date.between(
+                line.line_date - FIND_AND_MATCH_WINDOW, line.line_date + FIND_AND_MATCH_WINDOW
+            ),
+        )
+        .distinct()
+    ).all()
+    candidates = [
+        MatchCandidate(entry.id, entry.entry_date, entry.reference, _amount_on_account(entry, line.account_id))
+        for entry in entries
+        if _is_matchable(session, entry)
+    ]
+    candidates.sort(
+        key=lambda c: (abs(c.amount_cents - line.amount_cents), abs((c.entry_date - line.line_date).days), c.entry_id)
+    )
+    return candidates[:FIND_AND_MATCH_LIMIT]
+
+
+def set_note(session: Session, user: User | None, line: FeedLine, note: str) -> FeedLine:
+    """Reconcile's Discuss tab: keep a note on a line, e.g. a question for the accountant."""
+    ledger.require_writer(user, "add notes to bank lines")
+    line.note = note.strip()
+    audit.log(session, user, "feed.note", "feed_line", line.id, line.note)
+    return line
 
 
 def approve_suggested_matches(session: Session, user: User | None, account_id: int) -> int:
@@ -270,18 +353,37 @@ class ReconcileSummary:
 
 def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
     """B7 C: statement balance, balance in the books, lines not yet matched. The difference must be zero."""
-    latest = session.scalars(
-        select(FeedLine)
-        .where(FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None))
-        .order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
-    ).first()
+    latest = _closing_line(session, account_id)
+    balance_cents = latest.balance_cents if latest else None
+    balance_date = latest.line_date if latest else None
+    live = session.scalars(select(BankConnection).where(BankConnection.account_id == account_id)).first()
+    if live is not None and live.balance_date and (balance_date is None or live.balance_date >= balance_date):
+        balance_cents, balance_date = live.balance_cents, live.balance_date
     return ReconcileSummary(
         account_id=account_id,
-        statement_balance_cents=latest.balance_cents if latest else None,
-        statement_date=latest.line_date.isoformat() if latest else None,
+        statement_balance_cents=balance_cents,
+        statement_date=balance_date.isoformat() if balance_date else None,
         book_balance_cents=book_balance_cents(session, account_id),
         unmatched_count=len(unmatched_lines(session, account_id)),
     )
+
+
+def _closing_line(session: Session, account_id: int) -> FeedLine | None:
+    """The statement line whose balance closes the last day with a balance.
+
+    Several lines can share that day. The closing one is the line no other line follows: for a line M that came
+    after L, M's balance minus M's amount is L's balance. When the balances cannot tell (none given, or a tie),
+    the lowest id wins, because bank CSVs list the newest line first and are imported in file order."""
+    with_balance = (FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None))
+    last_day = session.scalar(select(func.max(FeedLine.line_date)).where(*with_balance))
+    if last_day is None:
+        return None
+    same_day = session.scalars(
+        select(FeedLine).where(*with_balance, FeedLine.line_date == last_day).order_by(FeedLine.id)
+    ).all()
+    opening_balances = {line.balance_cents - line.amount_cents for line in same_day}
+    closing = [line for line in same_day if line.balance_cents not in opening_balances]
+    return closing[0] if len(closing) == 1 else same_day[0]
 
 
 def book_balance_cents(session: Session, account_id: int) -> int:

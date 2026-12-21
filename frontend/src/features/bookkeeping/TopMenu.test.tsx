@@ -42,8 +42,8 @@ describe("TopMenu", () => {
     render(<TopMenu organisation="TEST LLC" current="home" go={go} onSignOut={onSignOut} />);
 
     fireEvent.click(screen.getByRole("button", { name: /test llc/i }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Bring your data over from Xero" }));
-    expect(go).toHaveBeenCalledWith("setup", undefined);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Imports and exports" }));
+    expect(go).toHaveBeenCalledWith("imports", undefined);
 
     fireEvent.click(screen.getByRole("button", { name: /test llc/i }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));

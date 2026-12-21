@@ -94,6 +94,9 @@ export interface UploadResult {
   summary: string;
 }
 
+/** The kinds of file the upload endpoint knows (backend services/uploads.py KIND_NAMES). */
+export type UploadKind = "xero_journal_report" | "inventory_sheet" | "bank_statement" | "ebay_payout";
+
 export interface PayoutSummary {
   id: number;
   channel: string;
@@ -161,6 +164,33 @@ export interface FeedLine {
   status: string;
   matched_entry_ids: number[];
   suggestion: Suggestion | null;
+  /** Reconcile's Discuss tab. */
+  note: string;
+}
+
+/** An entry a statement line could confirm (Reconcile's Find & Match), with its amount on the line's account. */
+export interface MatchCandidate {
+  entry_id: number;
+  entry_date: string;
+  reference: string;
+  amount_cents: number;
+}
+
+/** A vendor, buyer, partner or the accountant (backend routes/contacts.py). */
+export interface Contact {
+  id: number;
+  name: string;
+  kind: string;
+  state: string;
+  accepts_resale_certificate: boolean;
+}
+
+/** Coding a statement line to one account (Reconcile's Create and Transfer tabs). */
+export interface CodeLineInput {
+  account_id: number;
+  description: string;
+  save_rule_pattern?: string;
+  contact_id?: number | null;
 }
 
 export interface Reconcile {
@@ -170,6 +200,33 @@ export interface Reconcile {
   book_balance_cents: number;
   difference_cents: number | null;
   unmatched_lines: FeedLine[];
+}
+
+/** A live feed from the bank through Plaid (backend routes/bank_connections.py). */
+export interface BankConnection {
+  id: number;
+  account_id: number;
+  institution_name: string;
+  bank_account_mask: string;
+  environment: string;
+  start_date: string;
+  last_synced_at: string | null;
+  /** The bank shared several accounts and the server could not tell which one this is. */
+  needs_account_choice: boolean;
+  needs_sign_in: boolean;
+  error: string;
+}
+
+export interface BankFeeds {
+  /** "production", "sandbox" (pretend banks), or empty until the Plaid keys are on the server. */
+  environment: string;
+  connections: BankConnection[];
+}
+
+/** The bank's sign-in page, and the token to ask the server how it went. */
+export interface BankLink {
+  link_token: string;
+  url: string;
 }
 
 export interface Split {
@@ -244,7 +301,14 @@ export interface DashboardFigures {
   sales_by_channel: Record<string, number>;
   watchlist: { account_id: number; code: string | null; name: string; month_cents: number; ytd_cents: number }[];
   /** Money accounts with statement lines still to reconcile, most first. */
-  reconcile_tasks: { account_id: number; name: string; bank_account_number: string; lines_to_reconcile: number }[];
+  reconcile_tasks: {
+    account_id: number;
+    name: string;
+    bank_account_number: string;
+    lines_to_reconcile: number;
+    /** The oldest three lines still to reconcile. */
+    first_lines: { line_date: string; description: string; amount_cents: number }[];
+  }[];
 }
 
 /** A to-do typed on the dashboard's Tasks card (backend routes/tasks.py). */
@@ -309,9 +373,23 @@ export const booksApi = {
   reverseEntry: (id: number, reversalDate: string) =>
     postJson<Entry>(`${BOOKS}/entries/${id}/reverse`, { reversal_date: reversalDate }),
 
-  upload: (files: File[]) => {
+  /** Sabo in Reconcile: the eBay payout CSV for one bank line (backend services/payout_reconcile.py). */
+  reconcileWithPayoutFile: (lineId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return postForm<{ reconciled: boolean; payout: PayoutSummary }>(`${BOOKS}/feed-lines/${lineId}/payout-file`, form);
+  },
+  /** `expected` comes from the Imports and exports form: the server refuses any other kind of file. */
+  upload: (files: File[], expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string }) => {
     const form = new FormData();
     for (const file of files) form.append("files", file);
+    if (expected) {
+      form.append("expected_kind", expected.kind);
+      if (expected.dateFrom && expected.dateTo) {
+        form.append("date_from", expected.dateFrom);
+        form.append("date_to", expected.dateTo);
+      }
+    }
     return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
   },
 
@@ -326,16 +404,35 @@ export const booksApi = {
   reconcile: (accountId: number) => getJson<Reconcile>(`${BOOKS}/accounts/${accountId}/reconcile`),
   matchFeedLine: (lineId: number, entryIds: number[]) =>
     postJson<FeedLine>(`${BOOKS}/feed-lines/${lineId}/match`, { entry_ids: entryIds }),
-  createFromFeedLine: (lineId: number, accountId: number, description: string, saveRulePattern: string) =>
-    postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create`, {
-      account_id: accountId,
-      description,
-      save_rule_pattern: saveRulePattern,
-    }),
+  createFromFeedLine: (lineId: number, input: CodeLineInput) =>
+    postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create`, input),
+  feedLineCandidates: (lineId: number) => getJson<MatchCandidate[]>(`${BOOKS}/feed-lines/${lineId}/candidates`),
+  setFeedLineNote: (lineId: number, note: string) => putJson<FeedLine>(`${BOOKS}/feed-lines/${lineId}/note`, { note }),
+  feedLines: (accountId: number) => getJson<FeedLine[]>(`${BOOKS}/feed-lines${query({ account_id: accountId })}`),
+  contacts: () => getJson<Contact[]>(`${BOOKS}/contacts`),
+  createContact: (name: string) => postJson<Contact>(`${BOOKS}/contacts`, { name }),
   splitFeedLine: (lineId: number, splits: Split[]) =>
     postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create-split`, { splits }),
   approveMatched: (accountId: number) =>
     postJson<{ confirmed: number }>(`${BOOKS}/feed-lines/approve-matched${query({ account_id: accountId })}`, {}),
+
+  bankConnections: () => getJson<BankFeeds>(`${BOOKS}/bank-connections`),
+  startBankLink: (accountId: number, startDate: string) =>
+    postJson<BankLink>(`${BOOKS}/bank-connections/link`, { account_id: accountId, start_date: startDate || null }),
+  finishBankLink: (accountId: number, linkToken: string, startDate: string) =>
+    postJson<{ connection: BankConnection | null }>(`${BOOKS}/bank-connections/finish`, {
+      account_id: accountId,
+      link_token: linkToken,
+      start_date: startDate || null,
+    }),
+  sharedBankAccounts: (id: number) =>
+    getJson<{ plaid_account_id: string; name: string; mask: string }[]>(
+      `${BOOKS}/bank-connections/${id}/bank-accounts`,
+    ),
+  chooseBankAccount: (id: number, plaidAccountId: string) =>
+    postJson<BankConnection>(`${BOOKS}/bank-connections/${id}/bank-account`, { plaid_account_id: plaidAccountId }),
+  checkBank: (id: number) => postJson<BankConnection>(`${BOOKS}/bank-connections/${id}/sync`, {}),
+  disconnectBank: (id: number) => deleteJson<unknown>(`${BOOKS}/bank-connections/${id}`),
 
   closeChecks: (month: string) => getJson<CloseCheck[]>(`${BOOKS}/periods/${month}/close-checks`),
   lockMonth: (month: string) => postJson<{ month: string; status: string }>(`${BOOKS}/periods/${month}/lock`, {}),
