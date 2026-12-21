@@ -11,7 +11,11 @@ export type BooksTab =
 
 /** The heading shown above each screen. */
 export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; flow: string }> = {
-  home: { title: "Dashboard", subtitle: "Drop files here. Everything waiting on you.", flow: "B11" },
+  home: {
+    title: "Dashboard",
+    subtitle: "What is waiting on you, the bank accounts, and how the business is doing.",
+    flow: "B11",
+  },
   payouts: {
     title: "Payouts",
     subtitle: "eBay and Whatnot payouts, filled in from the payout file. Check each one, then approve.",

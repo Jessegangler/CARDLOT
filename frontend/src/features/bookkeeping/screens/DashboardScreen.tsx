@@ -1,4 +1,7 @@
-/** Dashboard (B11): drop files, see each money account and everything waiting on Jesse. */
+/**
+ * Dashboard (B11), like Xero's business overview: what is waiting on Jesse, file import, the bank accounts,
+ * profit and loss, cash in and out, sales by channel, the account watchlist and the payouts to review.
+ */
 
 import { useState } from "react";
 import { booksApi, type UploadResult } from "../api";
@@ -7,6 +10,7 @@ import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 import { MoneyAccountsTable } from "./BankAccountsScreen";
+import { AccountWatchlist, CashInOutChart, ProfitAndLossTable, SalesByChannel } from "./dashboard/DashboardWidgets";
 import { useMoneyAccounts } from "./moneyAccounts";
 
 export function DashboardScreen({ go }: ScreenProps) {
@@ -14,11 +18,12 @@ export function DashboardScreen({ go }: ScreenProps) {
   const drafts = useLoad(() => booksApi.entries("draft"));
   const payouts = useLoad(() => booksApi.payouts("draft"));
   const banks = useMoneyAccounts();
-  const reloadAll = () => [summary, drafts, payouts, banks].forEach((loaded) => loaded.reload());
+  const figures = useLoad(() => booksApi.dashboard());
+  const reloadAll = () => [summary, drafts, payouts, banks, figures].forEach((loaded) => loaded.reload());
+  const f = figures.data;
 
   return (
-    <div className="bkGrid">
-      <UploadCard onImported={reloadAll} />
+    <div className="bkDashGrid">
       <Card title="Waiting on you" flow="B11">
         <LoadState loading={summary.loading} error={summary.error} empty={!summary.data}>
           <ul style={{ margin: "8px 0", paddingLeft: "18px" }}>
@@ -40,8 +45,29 @@ export function DashboardScreen({ go }: ScreenProps) {
           </ul>
         </LoadState>
       </Card>
-      <Card title="Money accounts" flow="B7">
+      <UploadCard onImported={reloadAll} />
+      <Card title="Bank accounts" flow="B7">
         <MoneyAccountsTable banks={banks} go={go} />
+      </Card>
+      <Card title="Profit and loss" flow="B9 C">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <ProfitAndLossTable month={f.profit_this_month} yearToDate={f.profit_year_to_date} go={go} /> : null}
+        </LoadState>
+      </Card>
+      <Card title="Cash in and out" flow="B7">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <CashInOutChart months={f.cash_flow} /> : null}
+        </LoadState>
+      </Card>
+      <Card title="Sales by channel, this year" flow="B9 C">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <SalesByChannel sales={f.sales_by_channel} /> : null}
+        </LoadState>
+      </Card>
+      <Card title="Account watchlist" flow="B9 B">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <AccountWatchlist accounts={f.watchlist} /> : null}
+        </LoadState>
       </Card>
       <Card title="Payouts to review" flow="B2">
         <LoadState

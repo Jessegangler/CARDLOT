@@ -228,6 +228,23 @@ export interface TaxQuarter {
   tax_owed_cents: number;
 }
 
+export interface ProfitFigures {
+  income_cents: number;
+  cost_of_sales_cents: number;
+  expenses_cents: number;
+  net_profit_cents: number;
+}
+
+/** Figures for the dashboard widgets (backend services/dashboard.py). */
+export interface DashboardFigures {
+  cash_flow: { month: string; money_in_cents: number; money_out_cents: number }[];
+  profit_this_month: ProfitFigures;
+  profit_year_to_date: ProfitFigures;
+  /** Income this year by channel: ebay, whatnot, direct, in_person. */
+  sales_by_channel: Record<string, number>;
+  watchlist: { account_id: number; code: string | null; name: string; month_cents: number; ytd_cents: number }[];
+}
+
 export type ReportKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
 
 /** Query parameters for a report: P&L takes a range, the others a single date. */
@@ -240,6 +257,7 @@ function query(params: Record<string, string | number | undefined>): string {
 
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
+  dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
   accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),
   createAccount: (input: AccountInput) => postJson<Account>(`${BOOKS}/accounts`, input),
