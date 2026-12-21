@@ -126,7 +126,8 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
 - **Change only what the task needs.** No drive-by rewrites, reformatting, new libraries or "while I'm here" extras.
 - **Match the code around it.** Reuse what is there. Clear names, small functions, comments that say why.
 - **No leftovers:** no dead code, debug prints, swallowed errors or guesses you didn't check.
-- **Add tests:** one that fails without your fix, or ones that cover your feature, including bad input. Never delete, skip or weaken a test to get a pass.
+- **Add tests:** one that fails without your fix, or ones that cover your feature, including bad input. Never
+  delete, skip or weaken a test to get a pass.
 - **Read your whole diff, and try the change in the running app** before you open the PR.
 - **All checks pass** for each side you changed:
 
