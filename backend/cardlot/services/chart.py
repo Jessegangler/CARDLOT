@@ -48,6 +48,11 @@ NEW_ACCOUNTS: list[tuple[str | None, str, str]] = [
 ]
 INACTIVE_CODES = {"2610", "3150", "4300", "5900"}
 
+# Xero's tax rates, by the names Xero shows (B5: Michigan 6%). The choice is a label on the account, kept as Xero
+# keeps it; the posting rules work out sales tax themselves.
+TAX_EXEMPT = "Tax Exempt (0%)"
+TAX_RATES = (TAX_EXEMPT, "Tax on Purchases (0%)", "Michigan Sales Tax (6%)")
+
 
 @dataclass(frozen=True)
 class ChartRow:
@@ -55,10 +60,11 @@ class ChartRow:
     name: str
     xero_type: str
     description: str = ""
+    tax_rate: str = TAX_EXEMPT
 
 
 def read_xero_chart() -> list[ChartRow]:
-    """Read the Xero chart export shipped with the app (columns *Code, *Name, *Type, Description)."""
+    """Read the Xero chart export shipped with the app (columns *Code, *Name, *Type, *Tax Code, Description)."""
     text = resources.files("cardlot.data").joinpath(XERO_CHART_FILE).read_text(encoding="utf-8-sig")
     return [
         ChartRow(
@@ -66,6 +72,7 @@ def read_xero_chart() -> list[ChartRow]:
             name=row["*Name"].strip(),
             xero_type=row["*Type"].strip(),
             description=(row.get("Description") or "").strip(),
+            tax_rate=(row.get("*Tax Code") or "").strip() or TAX_EXEMPT,
         )
         for row in csv.DictReader(text.splitlines())
     ]
@@ -74,6 +81,7 @@ def read_xero_chart() -> list[ChartRow]:
 def seed_chart_of_accounts(session: Session) -> int:
     """Add every account that is missing. Safe to run on every start. Returns how many were added."""
     rows = read_xero_chart() + [ChartRow(code, name, xero_type) for code, name, xero_type in NEW_ACCOUNTS]
+    _fill_missing_tax_rates(session, rows)
     existing_names = set(session.scalars(select(Account.name)))
     existing_codes = set(session.scalars(select(Account.code).where(Account.code.is_not(None))))
     added = 0
@@ -87,9 +95,17 @@ def seed_chart_of_accounts(session: Session) -> int:
                 kind=KIND_BY_XERO_TYPE[row.xero_type],
                 xero_type=row.xero_type,
                 description=row.description,
+                tax_rate=row.tax_rate,
                 active=row.code not in INACTIVE_CODES,
             )
         )
         added += 1
     session.flush()
     return added
+
+
+def _fill_missing_tax_rates(session: Session, rows: list[ChartRow]) -> None:
+    """Accounts made before tax rates were kept get Xero's rate for them, or Tax Exempt when Xero has none."""
+    rate_by_key = {row.code or row.name: row.tax_rate for row in rows}
+    for account in session.scalars(select(Account).where(Account.tax_rate == "")):
+        account.tax_rate = rate_by_key.get(account.code or account.name, TAX_EXEMPT)
