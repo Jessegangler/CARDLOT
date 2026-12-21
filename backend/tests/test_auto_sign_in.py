@@ -1,0 +1,91 @@
+"""The testing-only automatic sign-in (CARDLOT_AUTO_SIGN_IN_USER): off by default, this computer only."""
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from cardlot.api import create_app
+from cardlot.config import load_settings
+from cardlot.db import session_scope
+from cardlot.models import AuditLog, Role
+from cardlot.services.auth import create_user
+
+TEST_PASSWORD = "test-password-123"
+THIS_COMPUTER = ("127.0.0.1", 50000)
+ANOTHER_COMPUTER = ("192.168.1.20", 50000)
+# The browser's Host header, which Vite's /api proxy passes through unchanged.
+LOCAL_BROWSER = {"Host": "localhost:5173"}
+
+
+def local_client(app, client=THIS_COMPUTER):
+    return TestClient(app, client=client, headers=LOCAL_BROWSER)
+
+
+def make_app(tmp_path, auto_sign_in_user):
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", auto_sign_in_user)
+    with session_scope(app.state.session_factory) as session:
+        create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
+    return app
+
+
+def test_off_unless_the_setting_names_a_user(tmp_path, monkeypatch):
+    monkeypatch.delenv("CARDLOT_AUTO_SIGN_IN_USER", raising=False)
+    assert load_settings().auto_sign_in_user is None
+
+    client = local_client(make_app(tmp_path, None))
+    assert client.post("/api/auth/auto-sign-in").status_code == 404
+
+
+def test_setting_is_read_from_the_environment(monkeypatch):
+    monkeypatch.setenv("CARDLOT_AUTO_SIGN_IN_USER", " Jesse ")
+    assert load_settings().auto_sign_in_user == "jesse"
+
+
+def test_signs_this_computer_in_and_records_it(tmp_path):
+    app = make_app(tmp_path, "test-approver")
+    client = local_client(app)
+
+    response = client.post("/api/auth/auto-sign-in")
+    assert response.status_code == 200
+    assert response.json()["user"]["username"] == "test-approver"
+    headers = {"Authorization": f"Bearer {response.json()['token']}"}
+    assert client.get("/api/auth/me", headers=headers).json()["role"] == "approver"
+    with session_scope(app.state.session_factory) as session:
+        uses = session.scalars(select(AuditLog).where(AuditLog.action == "user.auto_sign_in")).all()
+        assert len(uses) == 1
+
+
+def test_refused_for_other_computers(tmp_path):
+    client = local_client(make_app(tmp_path, "test-approver"), ANOTHER_COMPUTER)
+    assert client.post("/api/auth/auto-sign-in").status_code == 404
+
+
+@pytest.mark.parametrize("host", ["localhost:5173", "127.0.0.1:5173", "[::1]:5173"])
+def test_accepts_every_local_address(tmp_path, host):
+    client = local_client(make_app(tmp_path, "test-approver"))
+    assert client.post("/api/auth/auto-sign-in", headers={"Host": host}).status_code == 200
+
+
+def test_refused_when_the_browser_is_on_another_computer(tmp_path):
+    """npm run dev -- --host: Vite forwards from this computer, but a phone on the Wi-Fi asked for its LAN address."""
+    client = local_client(make_app(tmp_path, "test-approver"))
+    assert client.post("/api/auth/auto-sign-in", headers={"Host": "192.168.1.20:5173"}).status_code == 404
+
+
+@pytest.mark.parametrize("header", [{"X-Forwarded-For": "203.0.113.7"}, {"Forwarded": "for=203.0.113.7"}])
+def test_refused_through_a_forwarding_proxy(tmp_path, header):
+    client = local_client(make_app(tmp_path, "test-approver"))
+    assert client.post("/api/auth/auto-sign-in", headers=header).status_code == 404
+
+
+def test_unknown_user_is_explained(tmp_path):
+    client = local_client(make_app(tmp_path, "nobody"))
+    response = client.post("/api/auth/auto-sign-in")
+    assert response.status_code == 401
+    assert "nobody" in response.json()["detail"]
+
+
+def test_password_sign_in_still_works(tmp_path):
+    client = local_client(make_app(tmp_path, "test-approver"))
+    response = client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
+    assert response.status_code == 200

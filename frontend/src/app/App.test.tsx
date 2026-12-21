@@ -53,6 +53,19 @@ describe("App", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Wrong username or password.");
   });
 
+  it("skips the sign-in screen when the server's testing auto sign-in is on", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        String(input) === "/api/auth/auto-sign-in"
+          ? Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: TEST_USER }))
+          : fakeServer(input, init),
+      ),
+    );
+    render(<App />);
+    expect((await screen.findAllByRole("button", { name: "Bookkeeping" })).length).toBeGreaterThan(0);
+  });
+
   it("opens every main area without crashing", async () => {
     await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {

@@ -48,6 +48,11 @@ cd frontend && npm run dev                                         # the app on 
 
 Sign in, then open **Bookkeeping**.
 
+**Testing only: skip the sign-in screen.** While testing on one computer, start the API with
+`CARDLOT_AUTO_SIGN_IN_USER=jesse` (Windows: `set CARDLOT_AUTO_SIGN_IN_USER=jesse`) and the browser on that
+computer is signed in as that user without a password. Other computers still have to sign in, and each use is
+recorded in the audit log. **Remove this setting before going live.**
+
 ## 4. Bring the history in (once)
 
 Open the business name at the top left of **Bookkeeping**, then **Bring your data over from Xero**. It shows

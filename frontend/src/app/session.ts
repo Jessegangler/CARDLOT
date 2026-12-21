@@ -44,13 +44,26 @@ export async function signOut(): Promise<void> {
   setAuthToken(null);
 }
 
-/** The user for a token kept from earlier in this tab, or null when there is none or it has expired. */
+/**
+ * The user for a token kept from earlier in this tab. Without one, the testing-only automatic sign-in is tried
+ * (CARDLOT_AUTO_SIGN_IN_USER on the server); it answers 404 when that setting is off. Null means: show sign-in.
+ */
 export async function restoreSession(): Promise<SignedInUser | null> {
-  if (!getAuthToken()) return null;
+  if (!getAuthToken()) return autoSignIn();
   try {
     return await getJson<SignedInUser>("/api/auth/me");
   } catch {
     setAuthToken(null);
+    return autoSignIn();
+  }
+}
+
+async function autoSignIn(): Promise<SignedInUser | null> {
+  try {
+    const { token, user } = await postJson<SignInResponse>("/api/auth/auto-sign-in", {});
+    setAuthToken(token);
+    return user;
+  } catch {
     return null;
   }
 }
