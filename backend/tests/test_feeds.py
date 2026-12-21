@@ -114,6 +114,16 @@ def test_reconcile_summary_difference(session, approver):
     assert summary.difference_cents == 0 and summary.unmatched_count == 0
 
 
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_statement_balance_is_the_last_line_of_the_day(session, approver, newest_first):
+    """Two lines on the last day: the closing balance is $98.00, whichever order the file lists them in."""
+    rows = ['"12/17/2026","TEST FEE","","","-$1.00","$98.00"', '"12/17/2026","TEST FEE","","","-$1.00","$99.00"']
+    rows.append('"12/16/2026","TEST DEPOSIT","","","$100.00","$100.00"')
+    feeds.import_bank_file(session, approver, bank_file(*(rows if newest_first else rows[::-1])))
+    summary = feeds.reconcile_summary(session, account_id(session, BANK))
+    assert (summary.statement_balance_cents, summary.statement_date) == (9800, "2026-12-17")
+
+
 def test_case_3_refund_charged_to_the_bank(session, approver):
     """B10 F case 3: bank -$26.10. 4000 -25.00, 4110 -5.50, 6041 +4.40 returned; card back: 1290 +15, 5000 -15."""
     feeds.import_bank_file(session, approver, bank_file('"11/01/2026","EBAY C TEST","","","-$26.10",""'))

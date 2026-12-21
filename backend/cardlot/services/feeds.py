@@ -353,11 +353,7 @@ class ReconcileSummary:
 
 def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
     """B7 C: statement balance, balance in the books, lines not yet matched. The difference must be zero."""
-    latest = session.scalars(
-        select(FeedLine)
-        .where(FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None))
-        .order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
-    ).first()
+    latest = _closing_line(session, account_id)
     balance_cents = latest.balance_cents if latest else None
     balance_date = latest.line_date if latest else None
     live = session.scalars(select(BankConnection).where(BankConnection.account_id == account_id)).first()
@@ -370,6 +366,24 @@ def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
         book_balance_cents=book_balance_cents(session, account_id),
         unmatched_count=len(unmatched_lines(session, account_id)),
     )
+
+
+def _closing_line(session: Session, account_id: int) -> FeedLine | None:
+    """The statement line whose balance closes the last day with a balance.
+
+    Several lines can share that day. The closing one is the line no other line follows: for a line M that came
+    after L, M's balance minus M's amount is L's balance. When the balances cannot tell (none given, or a tie),
+    the lowest id wins, because bank CSVs list the newest line first and are imported in file order."""
+    with_balance = (FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None))
+    last_day = session.scalar(select(func.max(FeedLine.line_date)).where(*with_balance))
+    if last_day is None:
+        return None
+    same_day = session.scalars(
+        select(FeedLine).where(*with_balance, FeedLine.line_date == last_day).order_by(FeedLine.id)
+    ).all()
+    opening_balances = {line.balance_cents - line.amount_cents for line in same_day}
+    closing = [line for line in same_day if line.balance_cents not in opening_balances]
+    return closing[0] if len(closing) == 1 else same_day[0]
 
 
 def book_balance_cents(session: Session, account_id: int) -> int:
