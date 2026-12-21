@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus
+from ..models import Card, CardStatus, Channel
 
 SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
@@ -48,6 +48,31 @@ def load_sellable_card(session: Session, card_id: int) -> Card:
     if card.status not in SELLABLE_STATUSES:
         raise BookkeepingError(f"Card {card.serial} is {card.status.value} and cannot be sold.")
     return card
+
+
+def take_one_sold(card: Card, channel: Channel) -> int:
+    """Mark one card sold and return the cost that moves to 5000.
+
+    B1 B: from a group, one card leaves at group cost / count and the count goes down; the last card
+    in a group takes whatever cost is left, so 1290 always matches to the cent.
+    """
+    cost = cost_per_card_cents(card)
+    if card.group_count > 1:
+        card.group_count -= 1
+        card.cost_cents -= cost
+        return cost
+    card.status, card.sold_channel = CardStatus.SOLD, channel
+    return cost
+
+
+def put_back(card: Card, cost_cents: int) -> None:
+    """Undo take_one_sold: the card is in inventory again with its cost (B5 cancel or return)."""
+    if card.status == CardStatus.SOLD:
+        card.status, card.sold_channel = CardStatus.HOLD, None
+        card.cost_cents = cost_cents
+        return
+    card.group_count += 1
+    card.cost_cents += cost_cents
 
 
 def cost_per_card_cents(card: Card) -> int:

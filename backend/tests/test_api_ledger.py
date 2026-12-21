@@ -118,3 +118,31 @@ def test_purchase_event_over_http(client):
     result = client.post("/api/bookkeeping/events/purchase", json=body, headers=headers).json()
     assert result["entry"]["status"] == "posted" and result["entry"]["total_cents"] == 5581
     assert result["cards"][0]["serial"] == "CL-000001"
+
+
+def test_direct_sale_and_refund_over_http(client):
+    headers = sign_in(client, "test-approver")
+    purchase = {
+        "entry_date": "2026-12-01",
+        "reference": "TEST stock",
+        "cards": [{"description": "TEST card", "price_cents": 1500}],
+        "cards_total_cents": 1500,
+        "payment": {"method": "bank"},
+    }
+    card_id = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).json()["cards"][0]["id"]
+    sale_body = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST direct",
+        "cards": [{"card_id": card_id, "price_cents": 4000}],
+        "payment_method": "paypal",
+        "buyer_state": "MI",
+        "shipping_cents": 500,
+    }
+    sale = client.post("/api/bookkeeping/events/direct-sale", json=sale_body, headers=headers).json()
+    assert sale["tax_cents"] == 240 and sale["entry"]["total_cents"] == 4740 + 1500
+    refund_body = {
+        "entry_date": "2026-12-16",
+        "refunds": [{"sale_item_id": sale["sale_item_ids"][0], "amount_cents": 4000}],
+    }
+    refund = client.post(f"/api/bookkeeping/events/sales/{sale['sale_id']}/refund", json=refund_body, headers=headers)
+    assert refund.status_code == 200

@@ -1,0 +1,204 @@
+"""Sales we take ourselves: direct sales from DMs and card-show sales (flowchart B4).
+
+eBay and Whatnot sales are booked by the payout import (B2, B3), not here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+
+from sqlalchemy.orm import Session
+
+from ..errors import BookkeepingError
+from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, User
+from . import accounts as acct
+from .booking import book
+from .cards import load_sellable_card, take_one_sold
+from .ledger import LineInput, require_writer
+
+MICHIGAN = "MI"
+MICHIGAN_SALES_TAX_RATE = Decimal("0.06")
+SALE_PAYMENT_METHODS = {
+    acct.PaymentMethod.PAYPAL,
+    acct.PaymentMethod.VENMO,
+    acct.PaymentMethod.ZELLE,
+    acct.PaymentMethod.BANK,
+    acct.PaymentMethod.SHOW_CASH,
+}
+
+
+def michigan_sales_tax_cents(taxable_cents: int, buyer_state: str) -> int:
+    """B4 C: 6% of the card price for a Michigan buyer; shipping on its own line is never taxed."""
+    if buyer_state.upper() != MICHIGAN:
+        return 0
+    return int((Decimal(taxable_cents) * MICHIGAN_SALES_TAX_RATE).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+@dataclass(frozen=True)
+class SoldCard:
+    card_id: int
+    price_cents: int
+
+
+@dataclass(frozen=True)
+class ShowSale:
+    """One sale logged in show mode (B4 B)."""
+
+    card_id: int
+    price_cents: int
+    payment_method: acct.PaymentMethod
+    buyer_state: str = MICHIGAN
+
+
+def record_direct_sale(
+    session: Session,
+    user: User | None,
+    *,
+    entry_date: date,
+    reference: str,
+    cards: list[SoldCard],
+    payment_method: acct.PaymentMethod,
+    buyer_state: str,
+    shipping_cents: int = 0,
+    buyer_id: int | None = None,
+    post_now: bool = False,
+) -> Sale:
+    """B4 A, once paid: debit the payment account; credit 4000 per card, 4110 shipping, 2230 tax; COGS per card."""
+    require_writer(user, "record sales")
+    _check_payment_method(payment_method)
+    if not cards:
+        raise BookkeepingError("A sale needs at least one card.")
+    sale = Sale(
+        channel=Channel.DIRECT,
+        sale_date=entry_date,
+        buyer_contact_id=buyer_id,
+        buyer_state=buyer_state.upper(),
+        payment_method=payment_method.value,
+        shipping_cents=shipping_cents,
+        tax_cents=michigan_sales_tax_cents(sum(card.price_cents for card in cards), buyer_state),
+    )
+    lines = _sold_card_lines(session, sale, cards)
+    lines += [
+        LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), credit_cents=shipping_cents),
+        LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=sale.tax_cents),
+        LineInput(
+            acct.payment_account_id(session, payment_method),
+            debit_cents=sum(card.price_cents for card in cards) + shipping_cents + sale.tax_cents,
+        ),
+    ]
+    sale.entry_id = _book_sale(session, user, entry_date, reference, Channel.DIRECT, lines, buyer_id, post_now).id
+    return sale
+
+
+def record_show_sales(
+    session: Session,
+    user: User | None,
+    *,
+    show_date: date,
+    reference: str,
+    sales: list[ShowSale],
+    expected_cash_cents: int,
+    counted_cash_cents: int,
+    post_now: bool = False,
+) -> JournalEntry:
+    """B4 B: one summary entry for a show. Over or short cash goes to 9000 Clearing for Jesse to explain.
+
+    ``expected_cash_cents`` is what the app expects in the box from cash sales (the float is already in 1280).
+    """
+    require_writer(user, "record show sales")
+    if not sales:
+        raise BookkeepingError("No sales were logged for this show.")
+    lines: list[LineInput] = []
+    show_sale_records: list[Sale] = []
+    for show_sale in sales:
+        _check_payment_method(show_sale.payment_method)
+        sale = Sale(
+            channel=Channel.IN_PERSON,
+            sale_date=show_date,
+            buyer_state=show_sale.buyer_state.upper(),
+            payment_method=show_sale.payment_method.value,
+            tax_cents=michigan_sales_tax_cents(show_sale.price_cents, show_sale.buyer_state),
+        )
+        show_sale_records.append(sale)
+        lines += _sold_card_lines(session, sale, [SoldCard(show_sale.card_id, show_sale.price_cents)])
+        lines += [
+            LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=sale.tax_cents),
+            LineInput(
+                acct.payment_account_id(session, show_sale.payment_method),
+                debit_cents=show_sale.price_cents + sale.tax_cents,
+            ),
+        ]
+    lines += _cash_count_lines(session, expected_cash_cents, counted_cash_cents)
+    entry = _book_sale(session, user, show_date, reference, Channel.IN_PERSON, lines, None, post_now)
+    for sale in show_sale_records:
+        sale.entry_id = entry.id
+    return entry
+
+
+def _sold_card_lines(session: Session, sale: Sale, cards: list[SoldCard]) -> list[LineInput]:
+    """Credit 4000 for the price and move the cost 1290 -> 5000, for each card; adds the items to the sale."""
+    session.add(sale)
+    session.flush()
+    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
+    cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
+    inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
+    lines = []
+    for sold in cards:
+        card = load_sellable_card(session, sold.card_id)
+        cost = take_one_sold(card, sale.channel)
+        session.add(SaleItem(sale_id=sale.id, card_id=card.id, price_cents=sold.price_cents, cost_cents=cost))
+        lines += [
+            LineInput(sales_id, credit_cents=sold.price_cents, description=card.description, card_id=card.id),
+            LineInput(cogs_id, debit_cents=cost, description=card.description, card_id=card.id),
+            LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
+        ]
+    session.flush()
+    return lines
+
+
+def _cash_count_lines(session: Session, expected_cents: int, counted_cents: int) -> list[LineInput]:
+    difference = counted_cents - expected_cents
+    if difference == 0:
+        return []
+    cash_id = acct.account_id(session, acct.CASH_ON_HAND)
+    clearing_id = acct.account_id(session, acct.CLEARING)
+    description = f"Show cash {'over' if difference > 0 else 'short'}: to explain"
+    if difference > 0:
+        return [
+            LineInput(cash_id, debit_cents=difference, description=description),
+            LineInput(clearing_id, credit_cents=difference, description=description),
+        ]
+    return [
+        LineInput(clearing_id, debit_cents=-difference, description=description),
+        LineInput(cash_id, credit_cents=-difference, description=description),
+    ]
+
+
+def _check_payment_method(method: acct.PaymentMethod) -> None:
+    if method not in SALE_PAYMENT_METHODS:
+        raise BookkeepingError(f"A sale cannot be paid by {method.value}.")
+
+
+def _book_sale(
+    session: Session,
+    user: User | None,
+    entry_date: date,
+    reference: str,
+    channel: Channel,
+    lines: list[LineInput],
+    contact_id: int | None,
+    post_now: bool,
+) -> JournalEntry:
+    return book(
+        session,
+        user,
+        entry_date=entry_date,
+        reference=reference,
+        source=EntrySource.SALE,
+        channel=channel,
+        lines=lines,
+        contact_id=contact_id,
+        post_now=post_now,
+    )
