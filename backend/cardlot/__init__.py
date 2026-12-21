@@ -7,6 +7,7 @@ Layout (see backend/README.md):
 * ``cardlot.models``   database tables (SQLAlchemy ORM)
 * ``cardlot.db``       engine and session helpers
 * ``cardlot.audit``    append-only audit log
+* ``cardlot.services`` business logic: chart of accounts, ledger (drafts, posting, reversals)
 * ``cardlot.imports``  file parsers (eBay payout CSV, bank CSV; Xero exports next)
 * ``cardlot.api``      the FastAPI app the React frontend talks to under /api
 """

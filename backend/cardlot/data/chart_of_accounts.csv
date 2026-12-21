@@ -1,0 +1,125 @@
+*Code,*Name,*Type,*Tax Code,Description
+,JLJCARDLOT LLC,Bank,Tax Exempt (0%),
+,PayPal,Bank,Tax Exempt (0%),
+1200,Accounts Receivable,Accounts Receivable,Tax Exempt (0%),Sales invoices the company has issued but have not yet been paid by clients/customers.
+1210,Allowance for Doubtful Accounts,Current Asset,Tax Exempt (0%),A reserve for potential losses on accounts receivable that are estimated to be uncollectible.
+1250,Employee Advances,Current Asset,Tax Exempt (0%),"Funds advanced to employees, typically to cover future expenses, which are expected to be repaid or expensed."
+1270,Due From Member,Current Asset,Tax Exempt (0%),Tracks amounts owed to a member that are expected to be paid within the current fiscal year.
+1280,Cash-on-Hand,Bank,Tax Exempt (0%),
+1290,Card Inventory,Current Asset,Tax Exempt (0%),Tracks current inventory value of cards in possession
+1300,Prepaid Expenses,Current Asset,Tax Exempt (0%),"Payments made in advance for goods or services to be received in the future, such as insurance or rent."
+1310,Other Receivables,Current Asset,Tax Exempt (0%),Amounts due to the business other than regular customer sales.
+1500,Office Equipment,Fixed Asset,Tax Exempt (0%),Equipment such as copiers and computers used in the operations of the business.
+1510,Computer Equipment,Fixed Asset,Tax Exempt (0%),"Computers, servers, and related hardware necessary for business operations."
+1520,Furniture and Fixtures,Fixed Asset,Tax Exempt (0%),"Furnishings and fixtures that are used in the business, like desks, chairs, and lighting."
+1530,Machinery and Equipment,Fixed Asset,Tax Exempt (0%),Heavy-duty equipment and machinery used in manufacturing or production processes.
+1540,Vehicles,Fixed Asset,Tax Exempt (0%),Automobiles and other vehicles owned by the business.
+1550,Leasehold Improvements,Fixed Asset,Tax Exempt (0%),"Improvements made to leased property, which benefit the business."
+1560,Buildings,Fixed Asset,Tax Exempt (0%),"Structures owned by the business used for operations, storage, or other business activities."
+1570,Land,Fixed Asset,Tax Exempt (0%),Land owned by the business.
+1590,Accumulated Depreciation,Fixed Asset,Tax Exempt (0%),Total amount of depreciation that has been recorded against business assets over time.
+1600,Patents and Licenses,Fixed Asset,Tax Exempt (0%),"Legal rights or licenses owned by the business, providing competitive advantages."
+1610,Goodwill,Fixed Asset,Tax Exempt (0%),"Value of the business's reputation, customer relationships, and other non-physical assets."
+1620,Other Intangible Assets,Fixed Asset,Tax Exempt (0%),Other non-physical assets not classified under goodwill.
+1690,Accumulated Amortization,Fixed Asset,Tax Exempt (0%),Total amount of amortization that has been recorded against intangible assets over time.
+1700,Investment in Publicly Traded Securities,Non-Current Asset,Tax Exempt (0%),Investments in stocks or bonds of publicly traded companies.
+1710,Investment in Private Companies,Non-Current Asset,Tax Exempt (0%),Investments in privately held companies.
+1720,Other Investments,Non-Current Asset,Tax Exempt (0%),Other investments made by the business that don't fall into standard categories.
+1800,Other Loans Receivable,Non-Current Asset,Tax Exempt (0%),Loans given by the business expected to be repaid by others.
+2000,Accounts Payable,Accounts Payable,Tax Exempt (0%),Bills the company has received from vendors but has not yet paid.
+2050,Customer Deposits,Current Liability,Tax Exempt (0%),Payments received from customers as a deposit for future services or goods.
+2100,Accrued Expenses,Current Liability,Tax Exempt (0%),Expenses that have been incurred but not paid.
+2110,Interest Payable,Current Liability,Tax Exempt (0%),Interest costs that have been incurred but not paid.
+2120,Wages Payable,Current Liability,Tax Exempt (0%),Wages that have been earned by employees but not paid.
+2130,Payroll Liabilities,Current Liability,Tax Exempt (0%),Payroll-related liabilities such as taxes and withholdings.
+2140,Other Payables,Current Liability,Tax Exempt (0%),Various payables not categorized elsewhere.
+2150,Unpaid Expense Claims,Unpaid Expense Claims,Tax Exempt (0%),Employee expense claims not yet paid.
+2200,Unsecured Loan (Current),Current Liability,Tax Exempt (0%),Short-term unsecured loans expected to be repaid within a year.
+2210,Secured Loan (Current),Current Liability,Tax Exempt (0%),"Outstanding balance of loans secured by collateral, due within the next year"
+2220,Due to Member (Current),Current Liability,Tax Exempt (0%),Amounts owed to a member that are expected to be paid within the current fiscal year.
+2230,Sales Tax,Sales Tax,Tax Exempt (0%),Sales tax collected from clients/customers and not yet remitted to a tax authority.
+2500,Loans Payable,Non-current Liability,Tax Exempt (0%),Loans that need to be repaid by the business.
+2550,Loans From Member (Noncurrent),Non-current Liability,Tax Exempt (0%),Reflects the balance of loans made to the business by a member that are not due within the next 12 months.
+2560,Historical Adjustment,Historical Adjustment,Tax Exempt (0%),System account for certain prior period adjustments.
+2600,Other Long Term Liabilities,Non-current Liability,Tax Exempt (0%),Long-term liabilities not categorized under other accounts.
+2610,Rounding,Rounding,Tax Exempt (0%),System account for rounding.
+2650,Tracking Transfers,Tracking,Tax Exempt (0%),System account for transfers between tracking categories.
+2900,Suspense,Non-current Liability,Tax Exempt (0%),Temporarily holds transactions until their coding is determined
+3000,Retained Earnings,Retained Earnings,Tax Exempt (0%),"Cumulative net earnings of the business, after dividends and/or distributions."
+3100,Capital Account - Jesse Gangler,Equity,Tax Exempt (0%),"Contributions, earnings, and distributions for the specific member."
+3110,Capital Account - Lucas Shook,Equity,Tax Exempt (0%),"Contributions, earnings, and distributions for the specific member."
+3120,Capital Account - Jaren Sposato,Equity,Tax Exempt (0%),"Contributions, earnings, and distributions for the specific member."
+3150,Owner Contributions - ARCHIVED / DO NOT USE,Equity,Tax Exempt (0%),track original contribution total from owners to the business. currently archived and should not be used in the future
+3200,Member Draws - Member 1,Equity,Tax Exempt (0%),Withdrawals made by each respective member against their capital account during the period.
+3210,Member Draws - Member 2,Equity,Tax Exempt (0%),Withdrawals made by each respective member against their capital account during the period.
+3220,Member Draws - Member 3,Equity,Tax Exempt (0%),Withdrawals made by each respective member against their capital account during the period.
+4000,Sale of Goods,Revenue,Tax Exempt (0%),Revenue from selling goods or products.
+4100,Service Revenue,Revenue,Tax Exempt (0%),Income earned from providing services to customers.
+4110,eBay Shipping Income,Revenue,Tax Exempt (0%),Shipping fees collect from eBay buyers
+4200,Other Revenues,Revenue,Tax Exempt (0%),Revenue from sources other than the primary business activities.
+4300,Returns and Allowances,Revenue,Tax Exempt (0%),Deductions for returned merchandise or allowances granted.
+5000,Cost of Goods Sold,Direct Costs,Tax Exempt (0%),Direct costs of producing goods sold by the business.
+5100,Cost of Goods Sold - Labor,Direct Costs,Tax Exempt (0%),Labor costs directly associated with producing goods sold.
+5200,Cost of Goods Sold - Supplies,Direct Costs,Tax Exempt (0%),Costs of supplies used in producing goods sold.
+5300,Shipping & Postage Expense,Direct Costs,Tax Exempt (0%),Shipping and freight costs for delivering goods sold.
+5900,Inventory Adjustment,Direct Costs,Tax Exempt (0%),Adjustments made to inventory values to reflect discrepancies or changes.
+6000,Advertising,Expense,Tax Exempt (0%),Expenses for promoting and marketing the business.
+6005,Startup Costs,Expense,Tax on Purchases (0%),initial costs incurred during business startup
+6010,Amortization,Depreciation,Tax Exempt (0%),Recovery of the costs of intangible assets.
+6020,Bad Debt Expense,Expense,Tax Exempt (0%),Estimated uncollectible receivables written off as an expense.
+6030,Bank Fees,Expense,Tax Exempt (0%),Fees charged by banks for account maintenance and transactions.
+6040,Merchant Fees,Expense,Tax Exempt (0%),Fees paid to credit card processors and other payment services.
+6041,eBay Selling Fees,Expense,Tax Exempt (0%),Tracks amounts owed related to selling fees on eBay
+6045,eBay Holds & Reserves,Expense,Tax Exempt (0%),"Temporary eBay payout holds, reserves, shipping claims, and withheld funds"
+6060,Cleaning and Maintenance,Expense,Tax Exempt (0%),Costs for cleaning services and maintenance of facilities.
+6070,Commissions Paid,Expense,Tax Exempt (0%),Payments made to sales agents or employees based on sales performance.
+6080,Computer Expenses,Expense,Tax Exempt (0%),Costs related to computers and technology used in the business.
+6090,Contract Labor,Expense,Tax Exempt (0%),Payments for work done by independent contractors or freelancers.
+6100,Depreciation,Depreciation,Tax Exempt (0%),Recovery of the cost of tangible assets over their useful life.
+6101,Sweat Equity - Member Services - Jesse Gangler,Expense,Tax Exempt (0%),Account tracking the sweat equity basis owed to Jesse Gangler for extra services rendered to the LLC as reported in company operating agreement
+6110,Dues and Subscriptions,Expense,Tax Exempt (0%),Fees for memberships in professional organizations and subscriptions to industry publications.
+6120,Employee Benefits,Expense,Tax Exempt (0%),"Costs of benefits provided to employees, such as health insurance and retirement plans."
+6130,Entertainment,Expense,Tax Exempt (0%),Expenses for entertaining clients and business associates.
+6140,Equipment & Tools,Expense,Tax Exempt (0%),"Cost of purchasing, maintaining, or repairing physical tools and equipment."
+6150,Fines and Penalties,Expense,Tax Exempt (0%),Fines and penalties incurred due to regulatory violations or other reasons.
+6160,Licenses and Fees,Expense,Tax Exempt (0%),Fees paid for business licenses and other regulatory requirements.
+6170,Insurance - Liability,Expense,Tax Exempt (0%),Costs for liability insurance coverage.
+6180,Insurance - Employee Health,Expense,Tax Exempt (0%),Costs for health insurance coverage for employees.
+6190,Insurance - Life,Expense,Tax Exempt (0%),Costs for life insurance coverage for employees.
+6200,Insurance - Workers Compensation,Expense,Tax Exempt (0%),Costs for workers' compensation insurance.
+6210,Insurance - Other,Expense,Tax Exempt (0%),Costs for other types of insurance not categorized elsewhere.
+6220,Interest Expense,Expense,Tax Exempt (0%),Interest costs incurred on borrowed funds.
+6230,Meals,Expense,Tax Exempt (0%),Costs of meals incurred during business activities.
+6240,Miscellaneous Expense,Expense,Tax Exempt (0%),Various expenses that do not fit into other specific categories.
+6250,Office Expense,Expense,Tax Exempt (0%),Costs of general office supplies and expenses.
+6260,"Pension, Profit-Sharing Plans",Expense,Tax Exempt (0%),Expenses for retirement plans and profit-sharing arrangements for employees.
+6270,Postage and Delivery,Expense,Tax Exempt (0%),Costs for postage and delivery services.
+6280,Printing and Stationary,Expense,Tax Exempt (0%),Expenses for printing materials and office stationery.
+6290,Professional Fees,Expense,Tax Exempt (0%),"Fees paid for professional services such as legal, accounting, and consulting."
+6300,Rent - Real Estate,Expense,Tax Exempt (0%),Payments made for leasing real estate properties.
+6310,Rent - Other,Expense,Tax Exempt (0%),Payments for renting equipment or other non-real estate items.
+6320,Repairs,Expense,Tax Exempt (0%),Costs associated with fixing and maintaining equipment or facilities.
+6330,Research and Development,Expense,Tax Exempt (0%),Expenditures on activities aimed at developing new products or services.
+6340,Software & Web,Expense,Tax Exempt (0%),"Software purchases and subscriptions and online services, including website development and hosting."
+6350,Supplies,Expense,Tax Exempt (0%),Purchases of office or operational supplies needed for day-to-day activities.
+6351,Shipping and Packaging Supplies,Expense,Tax on Purchases (0%),Supplies needed for packaging and shipping inventory
+6360,Taxes - Payroll,Expense,Tax Exempt (0%),"Employer's portion of payroll taxes, such as Social Security and Medicare."
+6370,Taxes - Property,Expense,Tax Exempt (0%),Taxes assessed on real estate owned by the business.
+6380,Taxes - Other,Expense,Tax Exempt (0%),Other miscellaneous taxes not categorized elsewhere.
+6390,Telephone and Internet,Expense,Tax Exempt (0%),Costs for telephone and internet services used by the business.
+6391,Taxes - Sales Tax Paid on Purchase,Expense,Tax on Purchases (0%),Taxes on Sales Tax already collected/remitted on purchases made
+6400,Training and Conferences,Expense,Tax Exempt (0%),Expenses for employee training programs and attending professional conferences.
+6410,Travel,Expense,Tax Exempt (0%),"Costs for business travel, including transportation, lodging, and meals."
+6420,Uniforms,Expense,Tax Exempt (0%),Expenses for employee uniforms and work-related clothing.
+6430,Utilities,Expense,Tax Exempt (0%),"Payments for utilities such as electricity, water, and gas."
+6440,Vehicle Expense,Expense,Tax Exempt (0%),Expenses related to the operation and maintenance of business vehicles.
+6450,Wages and Salaries,Expense,Tax Exempt (0%),Salaries and wages paid to employees.
+6500,Guaranteed Payments,Expense,Tax Exempt (0%),"Represents payments made to partners or LLC members, typically for services rendered or for the use of capital."
+7000,Interest Income,Other Income,Tax Exempt (0%),"Income earned from interest on savings, investments, or other interest-bearing accounts."
+7100,Dividend Income,Other Income,Tax Exempt (0%),Earnings received from investments in stocks or other securities in the form of dividends.
+7200,Rental and Royalty Income,Other Income,Tax Exempt (0%),Earnings from renting out property or receiving royalties from intellectual property rights.
+7300,Gain/(Loss) on Disposal of Assets,Other Income,Tax Exempt (0%),Profit or loss realized when the business sells or disposes of physical assets.
+7350,Gain/(Loss) on Disposal of Investments,Other Income,Tax Exempt (0%),Profit or loss realized when the business sells or disposes of its investments.
+8000,Charitable Contributions,Expense,Tax Exempt (0%),Donations made by the business to charitable organizations.
+8201,PayPal fees,Expense,Tax Exempt (0%),PayPal fees
+9000,Clearing Account,Current Asset,Tax Exempt (0%),Account used to hold temporary funds

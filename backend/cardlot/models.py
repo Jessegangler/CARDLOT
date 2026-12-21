@@ -1,17 +1,17 @@
 """Database tables.
 
-This is the starting schema. The ledger tables (accounts, journal entries and lines, periods,
-payouts, bank feed lines, rules, cards) land here in the bookkeeping-engine step; see
-docs/backend-notes.md for what each screen needs.
+Ledger core (flowchart B0 and B9 A): users, accounts, journal entries and lines, plus the minimal
+card and contact tables the ledger links to. Payouts, feed lines, rules and periods come in the
+next steps of docs/WORK_PLAN.md.
 """
 
 from __future__ import annotations
 
 import enum
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def utcnow() -> datetime:
@@ -53,3 +53,165 @@ class AuditLog(Base):
     object_type: Mapped[str] = mapped_column(String(80), default="")
     object_id: Mapped[str] = mapped_column(String(80), default="")
     detail: Mapped[str] = mapped_column(Text, default="")
+
+
+class AccountKind(enum.StrEnum):
+    """B9 A: the six account types reports group by. Xero's finer type is kept in Account.xero_type."""
+
+    ASSET = "asset"
+    LIABILITY = "liability"
+    CAPITAL = "capital"
+    INCOME = "income"
+    COST = "cost"
+    EXPENSE = "expense"
+
+
+class Account(Base):
+    """One row of the chart of accounts. Codes and names are Xero's, kept as is (B0, B9 B).
+
+    Xero's bank accounts have no code, so ``code`` is optional and the name identifies them.
+    """
+
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)
+    name: Mapped[str] = mapped_column(String(160), unique=True)
+    kind: Mapped[AccountKind] = mapped_column(Enum(AccountKind))
+    xero_type: Mapped[str] = mapped_column(String(60), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    @property
+    def is_bank(self) -> bool:
+        """Money accounts (bank, PayPal, Venmo, cash) are the ones with statement feeds (B7)."""
+        return self.xero_type == "Bank"
+
+
+class Channel(enum.StrEnum):
+    """Where a sale or event happened (B0: every entry carries a channel)."""
+
+    EBAY = "ebay"
+    WHATNOT = "whatnot"
+    DIRECT = "direct"
+    IN_PERSON = "in_person"
+    TRADE = "trade"
+    NONE = "none"
+
+
+class CardStatus(enum.StrEnum):
+    """B1: Hold, Listed, At grader, Sold, Lost / gone. The bundle box is Hold with location 'Bundle box'."""
+
+    HOLD = "hold"
+    LISTED = "listed"
+    AT_GRADER = "at_grader"
+    SOLD = "sold"
+    LOST = "lost"
+
+
+class Card(Base):
+    """A card in inventory. Only the fields the ledger needs for now; the inventory module adds the rest."""
+
+    __tablename__ = "cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    serial: Mapped[str] = mapped_column(String(20), unique=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[CardStatus] = mapped_column(Enum(CardStatus), default=CardStatus.HOLD)
+    cost_cents: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ContactKind(enum.StrEnum):
+    VENDOR = "vendor"
+    BUYER = "buyer"
+    PARTNER = "partner"
+    OTHER = "other"
+
+
+class Contact(Base):
+    """Vendors, buyers, partners and the accountant (B9 A)."""
+
+    __tablename__ = "contacts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[ContactKind] = mapped_column(Enum(ContactKind), default=ContactKind.OTHER)
+    state: Mapped[str] = mapped_column(String(2), default="")
+    accepts_resale_certificate: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class EntryStatus(enum.StrEnum):
+    """B0: Draft -> Posted -> Reconciled -> Locked. Only Jesse posts and locks."""
+
+    DRAFT = "draft"
+    POSTED = "posted"
+    RECONCILED = "reconciled"
+    LOCKED = "locked"
+
+
+class EntrySource(enum.StrEnum):
+    """What kind of event made the entry, so reports and the review list can group them."""
+
+    PURCHASE = "purchase"
+    SALE = "sale"
+    PAYOUT = "payout"
+    COGS = "cogs"
+    EXPENSE = "expense"
+    PARTNER = "partner"
+    MILEAGE = "mileage"
+    TRANSFER = "transfer"
+    REFUND = "refund"
+    WRITE_OFF = "write_off"
+    OPENING = "opening"
+    MANUAL = "manual"
+    REVERSAL = "reversal"
+
+
+class JournalEntry(Base):
+    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0)."""
+
+    __tablename__ = "journal_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entry_date: Mapped[date] = mapped_column(Date)
+    reference: Mapped[str] = mapped_column(String(160))
+    source: Mapped[EntrySource] = mapped_column(Enum(EntrySource))
+    channel: Mapped[Channel] = mapped_column(Enum(Channel), default=Channel.NONE)
+    contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
+    status: Mapped[EntryStatus] = mapped_column(Enum(EntryStatus), default=EntryStatus.DRAFT)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    posted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reverses_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
+    reversed_by_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
+
+    lines: Mapped[list[JournalLine]] = relationship(
+        back_populates="entry", cascade="all, delete-orphan", order_by="JournalLine.id"
+    )
+
+    @property
+    def debit_total_cents(self) -> int:
+        return sum(line.debit_cents for line in self.lines)
+
+    @property
+    def credit_total_cents(self) -> int:
+        return sum(line.credit_cents for line in self.lines)
+
+
+class JournalLine(Base):
+    """One side of an entry. Exactly one of debit_cents / credit_cents is above zero."""
+
+    __tablename__ = "journal_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    debit_cents: Mapped[int] = mapped_column(Integer, default=0)
+    credit_cents: Mapped[int] = mapped_column(Integer, default=0)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True)
+    contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
+
+    entry: Mapped[JournalEntry] = relationship(back_populates="lines")
+    account: Mapped[Account] = relationship()
