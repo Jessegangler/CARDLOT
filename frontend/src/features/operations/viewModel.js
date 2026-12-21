@@ -289,6 +289,13 @@ export const operationsMethods = {
         setO({ expenseOpen: false });
         this.say(`Expense saved as a draft: ${total}. Jesse posts it.`);
       },
+      showPartnerMoney: o.partnerMoneyOpen,
+      openPartnerMoney: () => setO({ partnerMoneyOpen: true }),
+      closePartnerMoney: () => setO({ partnerMoneyOpen: false }),
+      savePartnerMoney: (what, partner, amount, posted) => {
+        setO({ partnerMoneyOpen: false });
+        this.say(`${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."}`);
+      },
       opsUpload: () => {
         const fd = o.folder === "All" ? "Receipts" : o.folder;
         setO({

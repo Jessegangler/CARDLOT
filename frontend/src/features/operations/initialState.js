@@ -10,6 +10,7 @@ export function operationsInitialState(_logic) {
       q: "",
       added: [],
       expenseOpen: false,
+      partnerMoneyOpen: false,
       trips: [],
       form: {
         date: "2026-12-21",
