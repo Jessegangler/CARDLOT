@@ -51,12 +51,21 @@ A starting list. **Lucas, add, reorder or change anything here**; it is your sec
    (B6 A), Contribution and Draw (B6 C).
 3. **Show mode on a phone** (B1 C, B4 B): open a show, log each buy or sale fast, count the cash at close.
 4. **Whatnot after-show results** (B3 A): mark each card Sold, No bids or Cancelled; times shown and bundle box.
-5. **Inventory:** card database, add and bulk add, card details, lot tracker, statuses including At grader.
-6. **Mileage** (B6 B) in Operations: trips, saved routes, monthly totals per partner.
-7. **Login and roles:** sign-in, and hide Approve, Post, Reverse and Lock from anyone who is not Jesse (the server
+5. **Inventory, finished and ready for the backend.** Jesse rates it at about 30 to 40% of how he wants it. Flesh
+   out the card database (more search, filters, sorting and bulk actions), add and bulk add, card details, lot
+   tracker, statuses including At grader, and the side tasks around the database. Settle every field and action so
+   the backend can build the cards API from it.
+6. **Home dashboard: two new boxes.** The page is too short. Add a middle row of two boxes under the top two boxes
+   (recent sales, recent listings and so on) and above the sticky notes and to-do area. What they show is not
+   decided yet: propose options to Jesse and Lucas.
+7. **Performance, from rough draft to real.** Today it is a complete rough draft. Work with Jesse and Lucas to
+   decide which metrics to track, then build the screen around that list so the backend knows exactly what
+   `GET /api/performance/...` must return.
+8. **Mileage** (B6 B) in Operations: trips, saved routes, monthly totals per partner.
+9. **Login and roles:** sign-in, and hide Approve, Post, Reverse and Lock from anyone who is not Jesse (the server
    still enforces it).
-8. **Everything else in the app:** home, calendar, notifications and history, performance, Sabo, operations
-   documents, and making every screen work on a phone.
+10. **Everything else in the app:** calendar, notifications and history, Sabo, operations documents, and making
+    every screen work on a phone.
 
 ## 3. How the two sides connect
 
