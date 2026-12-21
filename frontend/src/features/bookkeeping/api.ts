@@ -3,18 +3,53 @@
  * Dates are ISO strings (YYYY-MM-DD). Errors are thrown as ApiError with the server's plain-English reason.
  */
 
-import { deleteJson, downloadFile, getJson, postForm, postJson } from "../../lib/apiClient";
+import { deleteJson, downloadFile, getJson, postForm, postJson, putJson } from "../../lib/apiClient";
 
 const BOOKS = "/api/bookkeeping";
+
+export type AccountKind = "asset" | "liability" | "capital" | "income" | "cost" | "expense";
 
 export interface Account {
   id: number;
   code: string | null;
   name: string;
-  kind: string;
+  kind: AccountKind;
   xero_type: string;
+  description: string;
+  tax_rate: string;
+  bank_account_number: string;
   is_bank: boolean;
   active: boolean;
+  /** Booked from January 1 to today, positive in the account's normal direction. */
+  ytd_cents: number;
+  /** False when anything is booked to it or the posting rules use it: archive it instead. */
+  can_delete: boolean;
+  /** The posting rules book to it: it can't be archived, and its code and name can't change. */
+  used_by_posting_rules: boolean;
+}
+
+/** What the Add account, Add bank account and edit forms send. */
+export interface AccountInput {
+  name: string;
+  xero_type: string;
+  code: string | null;
+  description: string;
+  tax_rate: string;
+  bank_account_number: string;
+}
+
+export interface AccountOptions {
+  account_types: string[];
+  tax_rates: string[];
+}
+
+/** What a chart import added and updated (or would, before it is applied), and any rows it refused. */
+export interface ChartImport {
+  added: string[];
+  updated: string[];
+  unchanged: number;
+  problems: string[];
+  applied: boolean;
 }
 
 export type EntryStatus = "draft" | "posted" | "reconciled" | "locked";
@@ -206,6 +241,22 @@ function query(params: Record<string, string | number | undefined>): string {
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
+  accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),
+  createAccount: (input: AccountInput) => postJson<Account>(`${BOOKS}/accounts`, input),
+  updateAccount: (id: number, input: AccountInput) => putJson<Account>(`${BOOKS}/accounts/${id}`, input),
+  archiveAccounts: (ids: number[]) => postJson<unknown>(`${BOOKS}/accounts/archive`, { account_ids: ids }),
+  restoreAccounts: (ids: number[]) => postJson<unknown>(`${BOOKS}/accounts/restore`, { account_ids: ids }),
+  deleteAccounts: (ids: number[]) => postJson<unknown>(`${BOOKS}/accounts/delete`, { account_ids: ids }),
+  setTaxRate: (ids: number[], taxRate: string) =>
+    postJson<unknown>(`${BOOKS}/accounts/tax-rate`, { account_ids: ids, tax_rate: taxRate }),
+  importChart: (file: File, apply: boolean) => {
+    const form = new FormData();
+    form.append("file", file);
+    return postForm<ChartImport>(`${BOOKS}/accounts/import${query({ apply: apply ? "true" : undefined })}`, form);
+  },
+  downloadChartTemplate: () => downloadFile(`${BOOKS}/accounts/import-template`, "chart-of-accounts-template.csv"),
+  exportChart: () => downloadFile(`${BOOKS}/accounts/export`, "chart-of-accounts.csv"),
+  printChart: () => downloadFile(`${BOOKS}/accounts/pdf`, "chart-of-accounts.pdf"),
 
   entries: (status?: EntryStatus) => getJson<EntrySummary[]>(`${BOOKS}/entries${query({ status })}`),
   entry: (id: number) => getJson<Entry>(`${BOOKS}/entries/${id}`),
