@@ -24,6 +24,7 @@ export function homeInitialState(_logic) {
     recentSales: [
       {
         date: "2026-12-20",
+        sport: "Basketball",
         channel: "ebay",
         title: "2023 Prizm Victor Wembanyama Silver RC",
         price: 18500,
@@ -32,6 +33,7 @@ export function homeInitialState(_logic) {
       },
       {
         date: "2026-12-18",
+        sport: "Baseball",
         channel: "whatnot",
         title: "2025 Topps Chrome Ben Rice RC",
         price: 1400,
@@ -40,6 +42,7 @@ export function homeInitialState(_logic) {
       },
       {
         date: "2026-12-17",
+        sport: "Baseball",
         channel: "show",
         title: "2024 Bowman Chrome Paul Skenes",
         price: 4000,
@@ -48,6 +51,7 @@ export function homeInitialState(_logic) {
       },
       {
         date: "2026-12-15",
+        sport: "Baseball",
         channel: "ebay",
         title: "2022 Topps Aaron Judge Gold /2022",
         price: 2299,
@@ -56,6 +60,7 @@ export function homeInitialState(_logic) {
       },
       {
         date: "2026-12-12",
+        sport: "Basketball",
         channel: "direct",
         title: "2025 Finest Cooper Flagg Refractor",
         price: 7500,
@@ -64,6 +69,7 @@ export function homeInitialState(_logic) {
       },
       {
         date: "2026-12-10",
+        sport: "Football",
         channel: "whatnot",
         title: "2024 Select Drake Maye RC",
         price: 600,

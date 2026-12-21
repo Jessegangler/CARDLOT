@@ -6,8 +6,10 @@ import { Fragment } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { CardShowcase } from "./CardShowcase";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { RecentSales } from "./RecentSales";
+import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
 
 export function HomeView({ v }: ViewProps) {
@@ -65,7 +67,7 @@ export function HomeView({ v }: ViewProps) {
             + Add event
           </button>
           <UpNext next={(v.upcoming ?? [])[0]} />
-          <HomeShortcuts goInventory={v.goInventory} />
+          <HomeShortcuts />
         </aside>
         <main
           style={{
@@ -417,7 +419,9 @@ export function HomeView({ v }: ViewProps) {
               ))}
             </div>
           </div>
+          <CardShowcase />
         </main>
+        <TrashCan bump={Number(v.trashBump ?? 0)} />
         <aside
           style={{
             flex: "1 1 260px",

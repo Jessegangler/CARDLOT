@@ -29,18 +29,31 @@ export const homeMethods = {
     let moved = false;
     el.classList.add("lift");
     el.style.pointerEvents = "none";
+    // While a note is dragged it may leave its board (to the to-do list or the trash can), so let it show outside.
+    const card = board.closest(".card");
+    board.style.overflow = "visible";
+    if (card) card.style.overflow = "visible";
+    const trashCan = document.querySelector("[data-trash]");
+    const overTrash = (ev) => {
+      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      return !!(under && under.closest("[data-trash]"));
+    };
     const mv = (ev) => {
       const dx = (ev.clientX - sx) / k,
         dy = (ev.clientY - sy) / k;
       if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
       el.style.left = x0 + dx + "px";
       el.style.top = y0 + dy + "px";
+      if (trashCan && kind === "note") trashCan.classList.toggle("open", overTrash(ev));
     };
     const up = (ev) => {
       window.removeEventListener("pointermove", mv);
       window.removeEventListener("pointerup", up);
       el.classList.remove("lift");
       el.style.pointerEvents = "";
+      board.style.overflow = "";
+      if (card) card.style.overflow = "";
+      if (trashCan) trashCan.classList.remove("open");
       const under = document.elementFromPoint(ev.clientX, ev.clientY);
       const todo = under && under.closest("[data-todo]"),
         tb = under && under.closest("[data-board]");
@@ -70,6 +83,19 @@ export const homeMethods = {
       }
       if (!moved) return;
       const note = s.notes.find((n) => n.id === id);
+      if (under && under.closest("[data-trash]")) {
+        // The metal trash can: a note is thrown away when it's done. Only the person it's for, or who wrote it.
+        if (s.me !== note.to && s.me !== note.from) {
+          el.style.left = x0 + "px";
+          el.style.top = y0 + "px";
+          this.say("Only " + note.to + " or " + note.from + " can throw this note away.");
+          return;
+        }
+        this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
+        this.say("Thrown away. Done!");
+        this.log("Tasks", "Threw away sticky note from " + note.from + ': "' + note.text + '"');
+        return;
+      }
       if (todo && todo.getAttribute("data-todo") === owner) {
         if (s.me !== owner) {
           el.style.left = x0 + "px";
@@ -117,13 +143,14 @@ export const homeMethods = {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     return {
-      goInventory: () => this.setState({ screen: "inventory", tab: "db" }),
+      trashBump: s.trashBump || 0,
       // BACKEND (Recent sales): GET /api/sales/recent?limit=6 replaces s.recentSales (see RecentSales.tsx).
       recentSales: (s.recentSales ?? []).map((sale) => {
         const profit = sale.net - sale.cost;
         const [, month, day] = sale.date.split("-").map(Number);
         return {
           title: sale.title,
+          sport: sale.sport,
           channel: channels[sale.channel] || sale.channel,
           channelKey: sale.channel,
           when: months[month - 1] + " " + day,

@@ -5,9 +5,11 @@
 // where net is after fees and profit = net - cost. Until it exists the rows come from the mockup data.
 
 import type { Item } from "../../app/types";
+import { useCardPeek } from "../inventory/cards/CardPeek";
 import "./home.css";
 
 export function RecentSales({ sales }: { sales: Item[] }) {
+  const peek = useCardPeek();
   return (
     <section className="card">
       <div className="recent-sales-head">
@@ -16,7 +18,11 @@ export function RecentSales({ sales }: { sales: Item[] }) {
       </div>
       {sales.length === 0 ? <div className="recent-sales-empty">No sales yet.</div> : null}
       {sales.map((sale, index) => (
-        <div key={index} className={index === 0 ? "recent-sale latest" : "recent-sale"}>
+        <div
+          key={index}
+          className={index === 0 ? "recent-sale latest" : "recent-sale"}
+          {...peek.on({ title: String(sale.title), sport: String(sale.sport ?? "") })}
+        >
           <span className="recent-sale-title">{sale.title}</span>
           <span className="recent-sale-row">
             <span className="recent-sale-when">
@@ -30,6 +36,7 @@ export function RecentSales({ sales }: { sales: Item[] }) {
           </span>
         </div>
       ))}
+      {peek.picture}
     </section>
   );
 }
