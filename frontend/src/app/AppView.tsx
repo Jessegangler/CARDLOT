@@ -4,6 +4,7 @@
 
 import type { ViewProps } from "./types";
 import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
+import { TradeModal } from "../features/inventory/trade/TradeModal";
 import { AddCardModal } from "../features/inventory/AddCardModal";
 import { AppHeader } from "./AppHeader";
 import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
@@ -68,6 +69,7 @@ export function AppView({ v }: ViewProps) {
         {/* BACKEND (add one card, 7c): same as bulk add with one row. */}
         {v.showAdd ? <AddCardModal v={v} /> : null}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
+        {v.showTrade ? <TradeModal v={v} /> : null}
       </div>
     </>
   );

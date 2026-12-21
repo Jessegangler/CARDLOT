@@ -394,6 +394,9 @@ export const inventoryMethods = {
           showPurchase: s.purchaseOpen,
           openPurchase: () => this.setState({ purchaseOpen: true }),
           closePurchase: () => this.setState({ purchaseOpen: false }),
+          showTrade: s.tradeOpen,
+          openTrade: () => this.setState({ tradeOpen: true }),
+          closeTrade: () => this.setState({ tradeOpen: false }),
           savePurchase: (cardCount, total, warnings = []) => {
             this.setState({ purchaseOpen: false });
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
