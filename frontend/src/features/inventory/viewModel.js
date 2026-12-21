@@ -409,6 +409,13 @@ export const inventoryMethods = {
             const cards = `${count} card${count === 1 ? "" : "s"}`;
             this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for Jesse.`);
           },
+          showSale: s.saleOpen,
+          openSale: () => this.setState({ saleOpen: true }),
+          closeSale: () => this.setState({ saleOpen: false }),
+          saveSale: (buyer, total) => {
+            this.setState({ saleOpen: false });
+            this.say(`Sale to ${buyer} saved as a draft: ${total}. Jesse posts it.`);
+          },
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),
           closeTrade: () => this.setState({ tradeOpen: false }),
