@@ -14,9 +14,19 @@ from ..services import auth
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-# Automatic sign-in only answers browsers on the same computer. In development Vite forwards /api from the
-# browser, so the API sees Vite's own address, which is also this computer.
+# Automatic sign-in only answers a browser on the same computer. Vite forwards /api, so the API always sees a
+# local client address; the browser's own Host header (Vite passes it through) shows where the browser was
+# pointed. A phone on the Wi-Fi (npm run dev -- --host) or a tunnel arrives with another Host, and a proxy that
+# adds forwarding headers is relaying someone else, so both are refused.
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+FORWARDING_HEADERS = ("x-forwarded-for", "forwarded")
+
+
+def _from_this_computer(request: Request) -> bool:
+    client_host = request.client.host if request.client else ""
+    addressed_to = request.url.hostname or ""
+    forwarded = any(header in request.headers for header in FORWARDING_HEADERS)
+    return client_host in LOOPBACK_HOSTS and addressed_to in LOOPBACK_HOSTS and not forwarded
 
 
 class SignInRequest(BaseModel):
@@ -52,8 +62,7 @@ def auto_sign_in(request: Request, session: DbSession) -> SignInResponse:
     """Testing only (CARDLOT_AUTO_SIGN_IN_USER): sign this computer's browser in without a password.
     Answers 404 when the setting is off or the request comes from another computer."""
     username = request.app.state.auto_sign_in_user
-    client_host = request.client.host if request.client else ""
-    if not username or client_host not in LOOPBACK_HOSTS:
+    if not username or not _from_this_computer(request):
         raise NotFound("Automatic sign-in is off.")
     token, user = auth.auto_sign_in(session, username)
     session.commit()
