@@ -30,9 +30,6 @@ export function SideDecor({ side }: { side: "left" | "right" }) {
             <TennisBall id="deco-tennis-ball" size={46} />
           </span>
         </div>
-        <div className="scene">
-          <GolfGreen id="deco-golf" width={196} />
-        </div>
       </div>
     );
   }
@@ -41,21 +38,28 @@ export function SideDecor({ side }: { side: "left" | "right" }) {
       <div className="scene">
         <HoopShot id="deco-hoop" width={196} />
       </div>
-      <div className="scene">
-        <HockeyGoal id="deco-hockey-goal" width={196} />
-      </div>
-      <div className="scene">
-        <Trophy id="deco-trophy" width={120} />
-      </div>
     </div>
   );
 }
 
-/** The wide night-game picture at the bottom of the main column. */
+/** The bottom of the main column: the wide night-game picture, then a row of three scenes. */
 export function GameDayBanner() {
   return (
-    <div className="game-day-banner" aria-hidden="true">
-      <FieldGoalBanner id="deco-field-goal" />
+    <div className="game-day" aria-hidden="true">
+      <div className="game-day-banner">
+        <FieldGoalBanner id="deco-field-goal" />
+      </div>
+      <div className="game-day-row">
+        <div className="scene">
+          <HockeyGoal id="deco-hockey-goal" width={220} />
+        </div>
+        <div className="scene">
+          <Trophy id="deco-trophy" width={140} />
+        </div>
+        <div className="scene">
+          <GolfGreen id="deco-golf" width={220} />
+        </div>
+      </div>
     </div>
   );
 }
