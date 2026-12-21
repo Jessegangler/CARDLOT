@@ -266,60 +266,28 @@
   font-size: 56px;
   line-height: 1;
   filter: drop-shadow(0 6px 8px rgba(10, 31, 68, 0.25));
-  animation: home-ball-bob 3.2s ease-in-out infinite;
 }
 .home-sport-ball.ball-1 {
-  animation-delay: -1.1s;
+  transform: rotate(-12deg);
 }
 .home-sport-ball.ball-2 {
-  animation-delay: -2.2s;
-}
-@keyframes home-ball-bob {
-  50% {
-    transform: translateY(-6px) rotate(-8deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-sport-ball {
-    animation: none;
-  }
+  transform: rotate(10deg);
 }
 .home-side-sales {
   margin-top: 16px;
-  /* Room at the bottom so the last sale can scroll clear of the trash can. */
-  padding-bottom: 150px;
 }
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* The collection: decorative cards at the bottom of the home page. */
-.showcase {
-  overflow: hidden;
-  background: radial-gradient(circle at 50% 120%, var(--sel), var(--card) 70%);
-}
-.showcase-head {
+/* Card pictures at the bottom of the side columns (SideDecor.tsx). Still pictures, no motion. */
+.side-decor {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.showcase-title {
-  font: 400 26px "Bebas Neue", Impact, sans-serif;
-  letter-spacing: 0.04em;
-  color: var(--ink);
-}
-.showcase-note {
-  font-size: 12px;
-  color: var(--muted);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.showcase-fan {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 10px;
-  padding: 30px 8px 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin-top: 26px;
+  /* Room at the bottom so the last picture can scroll clear of the trash can. */
+  padding-bottom: 150px;
 }
 .showcase-card {
   --i: 0;
@@ -336,28 +304,13 @@
   justify-content: space-between;
   padding: 8px;
   overflow: hidden;
-  transform: rotate(calc(var(--i) * 5deg)) translateY(calc(var(--i) * var(--i) * 4px));
-  transition: transform 0.25s ease;
+  transform: rotate(calc(var(--i) * 6deg));
 }
-.showcase-card:hover {
-  transform: translateY(-12px) scale(1.06);
-  z-index: 2;
-}
-.showcase-card.foil::after {
-  content: "";
-  position: absolute;
-  inset: -40%;
-  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.45) 50%, transparent 60%);
-  animation: showcase-shine 4s ease-in-out infinite;
-}
-@keyframes showcase-shine {
-  0%,
-  60% {
-    transform: translateX(-60%);
-  }
-  100% {
-    transform: translateX(60%);
-  }
+.showcase-card.foil {
+  background-blend-mode: screen;
+  box-shadow:
+    0 10px 22px rgba(10, 31, 68, 0.3),
+    inset 0 0 24px rgba(255, 255, 255, 0.35);
 }
 .showcase-card.slab {
   overflow: visible;
@@ -434,11 +387,6 @@
 .showcase-pack-count {
   font: 800 9px Inter, sans-serif;
   letter-spacing: 0.12em;
-}
-@media (prefers-reduced-motion: reduce) {
-  .showcase-card.foil::after {
-    animation: none;
-  }
 }
 /* The metal trash can, bottom right: drop a done sticky note on it. */
 .trash-can {

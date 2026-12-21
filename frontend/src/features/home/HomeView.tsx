@@ -6,9 +6,9 @@ import { Fragment } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
-import { CardShowcase } from "./CardShowcase";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { RecentSales } from "./RecentSales";
+import { SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
 
@@ -68,6 +68,7 @@ export function HomeView({ v }: ViewProps) {
           </button>
           <UpNext next={(v.upcoming ?? [])[0]} />
           <HomeShortcuts />
+          <SideDecor side="left" />
         </aside>
         <main
           style={{
@@ -419,7 +420,6 @@ export function HomeView({ v }: ViewProps) {
               ))}
             </div>
           </div>
-          <CardShowcase />
         </main>
         <TrashCan bump={Number(v.trashBump ?? 0)} />
         <aside
@@ -494,6 +494,7 @@ export function HomeView({ v }: ViewProps) {
           <div className="home-side-sales">
             <RecentSales sales={v.recentSales ?? []} />
           </div>
+          <SideDecor side="right" />
         </aside>
       </div>
     </>
