@@ -41,7 +41,24 @@
   margin-top: 16px;
 }
 .lot-lists.side-by-side {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+}
+/* Tighter, so two lists fit next to each other on a laptop. */
+.side-by-side .lot-cards {
+  font-size: 13px;
+}
+.side-by-side .lot-cards table {
+  font-size: inherit;
+}
+.side-by-side .lot-cards th,
+.side-by-side .lot-cards td {
+  padding: 8px 5px;
+}
+.side-by-side .lot-cards th {
+  white-space: normal;
+}
+.side-by-side .lot-card-name {
+  min-width: 120px;
 }
 .lot-list {
   min-width: 0;
