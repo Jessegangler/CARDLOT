@@ -3,10 +3,9 @@
 CARDLOT_DATA_DIR    folder for the SQLite database, uploaded files and backups (default ./data)
 CARDLOT_DB_URL      SQLAlchemy URL; defaults to SQLite inside the data folder.
                     PostgreSQL works too, e.g. postgresql+psycopg://user:pass@host/cardlot
-CARDLOT_AUTO_SIGN_IN_USER
-                    TESTING ONLY. A username: browsers on this computer are signed in as that user without
-                    typing a password. Unset (the default) means everyone signs in normally. Turn it off before
-                    go-live (docs/GO_LIVE.md).
+CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the sign-in screen, and browsers on this
+                    computer are signed in as the approver. "on": everyone signs in with a password. Turn it on
+                    before go-live (docs/GO_LIVE.md).
 PLAID_CLIENT_ID, PLAID_SECRET
                     keys for the live bank feed, from dashboard.plaid.com. Unset (the default) turns it off. Never
                     commit them. PLAID_SECRET also encrypts the saved bank tokens, so changing it means connecting
@@ -30,7 +29,7 @@ ORGANISATION_NAME = "JLJCARDLOT LLC"
 class Settings:
     data_dir: Path
     db_url: str
-    auto_sign_in_user: str | None = None
+    sign_in_required: bool = False
     plaid: PlaidClient | None = None
 
     @property
@@ -48,9 +47,17 @@ def load_settings() -> Settings:
     return Settings(
         data_dir=data_dir,
         db_url=db_url,
-        auto_sign_in_user=os.environ.get("CARDLOT_AUTO_SIGN_IN_USER", "").strip().lower() or None,
+        sign_in_required=_load_sign_in_required(),
         plaid=_load_plaid(),
     )
+
+
+def _load_sign_in_required() -> bool:
+    value = os.environ.get("CARDLOT_SIGN_IN", "").strip().lower() or "off"
+    if value not in ("on", "off"):
+        # Guessing here could leave the books open when someone meant to lock them.
+        raise ValueError(f'CARDLOT_SIGN_IN must be "on" or "off", not "{value}".')
+    return value == "on"
 
 
 def _load_plaid() -> PlaidClient | None:

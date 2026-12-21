@@ -59,12 +59,11 @@ def sign_in(body: SignInRequest, session: DbSession) -> SignInResponse:
 
 @router.post("/auto-sign-in")
 def auto_sign_in(request: Request, session: DbSession) -> SignInResponse:
-    """Testing only (CARDLOT_AUTO_SIGN_IN_USER): sign this computer's browser in without a password.
-    Answers 404 when the setting is off or the request comes from another computer."""
-    username = request.app.state.auto_sign_in_user
-    if not username or not _from_this_computer(request):
+    """While sign-in is off (CARDLOT_SIGN_IN), sign this computer's browser in without a password.
+    Answers 404 when sign-in is on or the request comes from another computer."""
+    if request.app.state.sign_in_required or not _from_this_computer(request):
         raise NotFound("Automatic sign-in is off.")
-    token, user = auth.auto_sign_in(session, username)
+    token, user = auth.auto_sign_in(session)
     session.commit()
     return SignInResponse(token=token, user=UserOut.of(user))
 
