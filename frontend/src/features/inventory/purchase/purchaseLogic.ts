@@ -207,3 +207,16 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
   const canSave = problems.length === 0;
   return { lines, totalPaidCents, cardsTotalCents, problems, warnings, canSave };
 }
+
+/**
+ * The lot for cards bought together: several cards from one vendor are a lot, named after the vendor. A single card
+ * is in no lot (""). `cardCount` counts every card in a group.
+ */
+export function lotName(vendor: string, cardCount: number): string {
+  return cardCount > 1 ? vendor.trim() : "";
+}
+
+/** How many cards the rows hold, counting every card in a group. */
+export function countCards(cards: PurchaseCardInput[]): number {
+  return cards.reduce((total, card) => total + (parseCount(card.count) ?? 1), 0);
+}

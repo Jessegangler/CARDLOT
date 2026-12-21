@@ -1,9 +1,10 @@
-/** Bulk add: many cards bought together, one price each, saved as one purchase in one lot. Pure functions. */
+/** Bulk add: many cards bought together, one price each, saved as one purchase. Pure functions. */
 
 import { todayLocal } from "../performance/dateRange";
 import { buildPurchaseRequest, type PurchaseRequest } from "./purchase/purchaseApi";
 import {
   formatCents,
+  lotName,
   parseDollarsToCents,
   type PartnerName,
   type PaymentMethod,
@@ -48,14 +49,6 @@ export function emptyBatch(): Batch {
   };
 }
 
-/** The lot the cards go in, named the way the inventory sheet does: "Sag Card Show 3, Dec 14". "" until it's filled. */
-export function lotName({ from, date }: Batch): string {
-  if (!from.trim() || !date) return "";
-  const [year, month, day] = date.split("-").map(Number);
-  const label = new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${from.trim()}, ${label}`;
-}
-
 export function rowMissing(row: BatchRow): boolean {
   return !(row.title.trim() || row.player.trim()) || !parseDollarsToCents(row.price);
 }
@@ -81,7 +74,7 @@ export function checkBatch(batch: Batch): BatchCheck {
   function problem(): string | null {
     if (!batch.rows.length) return "Add at least one card first.";
     if (missing) return "Fill in the card and its price on the red rows first.";
-    if (!lotName(batch)) return "Add the purchase date and where it was bought.";
+    if (!batch.from.trim() || !batch.date) return "Add the vendor and the purchase date.";
     if (parseDollarsToCents(batch.paid) === null) return "Total paid is not a dollar amount.";
     if (!matches) {
       return `Card prices (${formatCents(sumCents)}) must add up to the total paid (${formatCents(paidCents)}).`;
@@ -105,7 +98,7 @@ export function batchRequest(batch: Batch, postNow: boolean): PurchaseRequest {
     {
       entryDate: batch.date,
       reference: `Purchase from ${batch.from.trim()}`,
-      lot: lotName(batch),
+      lot: lotName(batch.from, batch.rows.length),
       cards: batch.rows.map((row) => ({
         description: row.title.trim() || row.player,
         price: row.price,

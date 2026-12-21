@@ -60,6 +60,11 @@ export async function lookUpCardIds(serials: string[]): Promise<Map<string, numb
   return ids;
 }
 
-export function postTrade(request: TradeRequest): Promise<unknown> {
-  return postJson(TRADE_PATH, request);
+export interface TradeResponse {
+  /** The new cards that came in. */
+  cards: { id: number }[];
+}
+
+export function postTrade(request: TradeRequest): Promise<TradeResponse> {
+  return postJson<TradeResponse>(TRADE_PATH, request);
 }
