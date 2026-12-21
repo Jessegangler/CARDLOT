@@ -139,6 +139,7 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
 
   # in frontend
   npm.cmd run lint
+  npx.cmd prettier --check "src/**/*.{ts,tsx,css}"
   npm.cmd run typecheck
   npm.cmd test
   npm.cmd run build
