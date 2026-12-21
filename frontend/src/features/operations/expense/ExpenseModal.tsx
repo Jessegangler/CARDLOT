@@ -1,12 +1,14 @@
 // Expense screen (flowchart page B6, section A: a business expense, with its receipt).
 // Pick what it was for, the amount, any sales tax and what paid; take or pick a photo of the receipt.
 // Save posts to POST /api/bookkeeping/events/expense as a Draft for Jesse.
-// BACKEND (B6 A): the receipt photo has no endpoint yet (issue #37); it is shown here but not sent.
+// The receipt goes after the expense, to the new entry's id. If only the receipt fails, the expense is kept (saving
+// again would book it twice) and the message says so.
 // BACKEND (B6 A): the vendor is typed text; `vendor_id` is null until the contacts lookup is wired.
 
 import { useEffect, useMemo, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { attachReceipt } from "../../../lib/receiptsApi";
 import "../../inventory/inventory.css";
 import {
   PARTNER_LABELS,
@@ -61,8 +63,16 @@ export function ExpenseModal({ v }: ViewProps) {
     setSaving(true);
     setServerError(null);
     try {
-      await postExpense(buildExpenseRequest({ ...input, entryDate: date, vendor, note }));
-      v.saveExpense(formatCents(preview.amountCents + preview.salesTaxCents));
+      const response = await postExpense(buildExpenseRequest({ ...input, entryDate: date, vendor, note }));
+      let receiptProblem: string | null = null;
+      if (receipt) {
+        try {
+          await attachReceipt(response.entry.id, receipt);
+        } catch (error) {
+          receiptProblem = error instanceof ApiError ? error.message : "The receipt did not upload.";
+        }
+      }
+      v.saveExpense(formatCents(preview.amountCents + preview.salesTaxCents), receiptProblem);
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
       setSaving(false);
@@ -175,9 +185,6 @@ export function ExpenseModal({ v }: ViewProps) {
           </label>
         </div>
         {receiptUrl ? <img className="expense-receipt" src={receiptUrl} alt="Receipt" /> : null}
-        {receipt ? (
-          <div className="lbl">Receipt kept on this screen only: saving the photo is not built yet.</div>
-        ) : null}
 
         <div className="lbl">What the app will post</div>
         <table className="purchase-lines">

@@ -285,9 +285,10 @@ export const operationsMethods = {
       showExpense: o.expenseOpen,
       openExpense: () => setO({ expenseOpen: true }),
       closeExpense: () => setO({ expenseOpen: false }),
-      saveExpense: (total) => {
+      saveExpense: (total, receiptProblem = null) => {
         setO({ expenseOpen: false });
-        this.say(`Expense saved as a draft: ${total}. Jesse posts it.`);
+        const receipt = receiptProblem ? ` The receipt did not save: ${receiptProblem}` : "";
+        this.say(`Expense saved as a draft: ${total}. Jesse posts it.${receipt}`);
       },
       showPartnerMoney: o.partnerMoneyOpen,
       openPartnerMoney: () => setO({ partnerMoneyOpen: true }),

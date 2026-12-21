@@ -6,11 +6,14 @@
 // Save posts to POST /api/bookkeeping/events/purchase. The entry is saved as a Draft: only Jesse can post it.
 // BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
+// The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
+// kept (saving again would book it twice) and the message says so.
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { attachReceipt } from "../../../lib/receiptsApi";
 import "../inventory.css";
 import { buildPurchaseRequest, postPurchase } from "./purchaseApi";
 import {
@@ -49,6 +52,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const [shippingPaid, setShippingPaid] = useState("");
   const [salesTaxPaid, setSalesTaxPaid] = useState("");
   const [acceptsCertificate, setAcceptsCertificate] = useState(false);
+  const [receipt, setReceipt] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -83,7 +87,17 @@ export function NewPurchaseModal({ v }: ViewProps) {
       const response = await postPurchase(
         buildPurchaseRequest({ ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}` }),
       );
-      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), response.warnings);
+      let receiptProblem: string | null = null;
+      if (receipt) {
+        try {
+          await attachReceipt(response.entry.id, receipt);
+        } catch (error) {
+          receiptProblem = error instanceof ApiError ? error.message : "The receipt did not upload.";
+        }
+      }
+      const warnings = [...response.warnings];
+      if (receiptProblem) warnings.push(`The receipt did not save: ${receiptProblem}`);
+      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings);
     } catch (error) {
       // Keep the screen open so nothing typed is lost. The server's own words say what to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -236,6 +250,16 @@ export function NewPurchaseModal({ v }: ViewProps) {
               onChange={(e) => setAcceptsCertificate(e.target.checked)}
             />
             <span>This vendor accepts our resale certificate</span>
+          </label>
+          <label>
+            <span className="lbl">Receipt photo</span>
+            <input
+              className="in"
+              type="file"
+              accept="image/*,application/pdf"
+              capture="environment"
+              onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
+            />
           </label>
         </div>
 
