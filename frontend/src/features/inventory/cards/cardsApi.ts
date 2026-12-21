@@ -1,6 +1,7 @@
 /**
- * The card list: GET /api/inventory/cards?status&search&limit&offset (backend/cardlot/routes/inventory.py).
- * `status` repeats (?status=hold&status=listed); `search` matches the serial or the description, ignoring case.
+ * The card list: GET /api/inventory/cards (backend/cardlot/routes/inventory.py). The server searches, filters and
+ * sorts, so it covers every card. `status` repeats (?status=hold&status=listed); each word of `search` must be in the
+ * serial, title or lot, ignoring case.
  * The `X-Total-Count` header says how many cards match in all.
  */
 
@@ -27,23 +28,86 @@ export interface CardRow {
   times_shown: number;
 }
 
+export type SortKey =
+  | "serial"
+  | "description"
+  | "status"
+  | "cost_cents"
+  | "sport"
+  | "lot"
+  | "assigned_to"
+  | "purchase_date"
+  | "listed_price_cents"
+  | "days_in_stock"
+  | "location";
+
+export interface Sort {
+  key: SortKey;
+  ascending: boolean;
+}
+
+/** The filter panel. In the drop-downs null means any, and "" means the cards where it isn't filled in. */
+export interface CardFilters {
+  sport: string | null;
+  lot: string | null;
+  assigned_to: string | null;
+  location: string | null;
+  cost_min_cents: number | null;
+  cost_max_cents: number | null;
+  listed_price_min_cents: number | null;
+  listed_price_max_cents: number | null;
+  purchased_from: string | null;
+  purchased_to: string | null;
+}
+
 export interface CardQuery {
   statuses: CardStatus[];
   search: string;
+  filters: CardFilters;
+  sort: Sort;
   limit: number;
 }
 
-export function cardsPath(query: CardQuery): string {
+/** What the filter drop-downs offer: the values cards have now. */
+export interface FilterChoices {
+  sports: string[];
+  lots: string[];
+  assigned_to: string[];
+  locations: string[];
+}
+
+/** The most cards the server sends at once (MAX_CARDS_PER_PAGE in backend/cardlot/routes/inventory.py). */
+const MAX_PER_REQUEST = 500;
+
+export function cardsPath(query: CardQuery, offset = 0): string {
   const params = new URLSearchParams();
   for (const status of query.statuses) params.append("status", status);
   if (query.search.trim()) params.set("search", query.search.trim());
-  params.set("limit", String(query.limit));
+  for (const [name, value] of Object.entries(query.filters)) {
+    if (value !== null) params.set(name, String(value));
+  }
+  params.set("sort", query.sort.key);
+  if (!query.sort.ascending) params.set("descending", "true");
+  params.set("limit", String(Math.min(MAX_PER_REQUEST, query.limit - offset)));
+  if (offset > 0) params.set("offset", String(offset));
   return `/api/inventory/cards?${params.toString()}`;
 }
 
-/** A page of cards and how many match in all (for "Showing 100 of 431"). */
-export function loadCards(query: CardQuery): Promise<{ items: CardRow[]; total: number | null }> {
-  return getPage<CardRow>(cardsPath(query));
+/** The first `limit` cards that match, and how many match in all (for "Showing 100 of 431"). */
+export async function loadCards(query: CardQuery): Promise<{ items: CardRow[]; total: number | null }> {
+  const items: CardRow[] = [];
+  let total: number | null = null;
+  for (let offset = 0; offset < query.limit; offset += MAX_PER_REQUEST) {
+    const page = await getPage<CardRow>(cardsPath(query, offset));
+    items.push(...page.items);
+    total = page.total;
+    if (page.items.length < MAX_PER_REQUEST) break;
+  }
+  return { items, total };
+}
+
+export function loadFilterChoices(): Promise<FilterChoices> {
+  return getJson<FilterChoices>("/api/inventory/cards/filter-choices");
 }
 
 export function loadCard(cardId: number): Promise<CardRecord> {

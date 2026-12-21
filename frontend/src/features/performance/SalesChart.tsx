@@ -1,0 +1,137 @@
+// The chosen figure as bars over time. Clicking a bar lists the sales inside it; hovering or ticking sales lights up
+// their share of the bar.
+
+import { useState } from "react";
+import { MissingNote, type OpenBooks } from "./MissingNote";
+import type { Bucket } from "./dateRange";
+import { dayLabel } from "./dateRange";
+import type { Missing } from "./missingData";
+import type { Sale } from "./performanceApi";
+import { groupOf, money, saleValue, salesBetween, show, total, type ChartMetric } from "./salesLogic";
+
+interface SalesChartProps {
+  title: string;
+  metric: ChartMetric;
+  sales: Sale[];
+  unit: string;
+  bars: Bucket[];
+  missing: Missing | null;
+  openBooks: OpenBooks;
+}
+
+/** An empty bar still shows a sliver, so it can be seen and clicked. */
+const LOWEST_BAR_PERCENT = 1.5;
+
+export function SalesChart({ title, metric, sales, unit, bars, missing, openBooks }: SalesChartProps) {
+  const [openFrom, setOpenFrom] = useState<string | null>(null);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [hovered, setHovered] = useState<number | null>(null);
+
+  const totals = bars.map((bar) => total(salesBetween(sales, bar), metric));
+  const highest = Math.max(1, ...totals.map(Math.abs));
+  const open = bars.find((bar) => bar.from === openFrom);
+  const openSales = open ? salesBetween(sales, open).sort((a, b) => saleValue(b, metric) - saleValue(a, metric)) : [];
+  const openTotal = total(openSales, metric);
+  const lit = openSales.filter((sale) => (hovered === null ? picked.includes(sale.card_id) : sale.card_id === hovered));
+  const litPercent = openTotal ? Math.min(100, Math.max(0, (100 * total(lit, metric)) / openTotal)) : 0;
+
+  if (missing) {
+    return (
+      <section className="card">
+        <div className="lbl">
+          {title} by {unit}
+        </div>
+        <MissingNote missing={missing} openBooks={openBooks} />
+      </section>
+    );
+  }
+  const toggleBar = (bar: Bucket) => {
+    setOpenFrom(bar.from === openFrom ? null : bar.from);
+    setPicked([]);
+    setHovered(null);
+  };
+  return (
+    <section className="card">
+      <div className="perf-card-head">
+        <div className="lbl">
+          {title} by {unit}
+        </div>
+        <div className="perf-note">Click a bar to see the sales inside it</div>
+      </div>
+      {sales.length === 0 ? <div className="perf-empty">No sales in these dates.</div> : null}
+      <div className={bars.length > 8 ? "perf-bars tight" : "perf-bars"}>
+        {bars.map((bar, index) => (
+          <button
+            key={bar.from}
+            className={bar.from === openFrom ? "perf-bar on" : "perf-bar"}
+            aria-label={`${bar.label} ${show(metric, totals[index])}`}
+            aria-pressed={bar.from === openFrom}
+            onClick={() => toggleBar(bar)}
+          >
+            <span className="perf-bar-space">
+              <span className="perf-bar-value">{totals[index] ? show(metric, totals[index]) : ""}</span>
+              <span
+                className={totals[index] < 0 ? "perf-bar-fill loss" : "perf-bar-fill"}
+                style={{ height: `${Math.max(LOWEST_BAR_PERCENT, (88 * Math.abs(totals[index])) / highest)}%` }}
+              >
+                {bar.from === openFrom ? <span style={{ height: `${litPercent}%` }} /> : null}
+              </span>
+            </span>
+            <span className="perf-bar-label">{bar.label}</span>
+          </button>
+        ))}
+      </div>
+      {open ? (
+        <div className="perf-drawer fadeIn">
+          <div className="perf-card-head">
+            <div className="perf-drawer-title">
+              {open.from === open.to || unit === "month" ? open.label : `${dayLabel(open.from)} – ${dayLabel(open.to)}`}
+              : {openSales.length} sold{metric === "cards" ? "" : ` · ${show(metric, openTotal)}`}
+            </div>
+            <div className="perf-note">
+              Hover a sale to light up its share of the bar. Tick sales to compare a group.
+            </div>
+          </div>
+          {picked.length ? <Picked sales={openSales.filter((sale) => picked.includes(sale.card_id))} /> : null}
+          <div className="perf-drawer-rows">
+            {openSales.map((sale) => (
+              <label
+                key={sale.card_id}
+                className={picked.includes(sale.card_id) ? "perf-sale picked" : "perf-sale"}
+                onMouseEnter={() => setHovered(sale.card_id)}
+                onMouseLeave={() => setHovered(null)}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`Pick ${sale.description}`}
+                  checked={picked.includes(sale.card_id)}
+                  onChange={(e) =>
+                    setPicked(e.target.checked ? [...picked, sale.card_id] : picked.filter((id) => id !== sale.card_id))
+                  }
+                />
+                <span className="perf-sale-card">
+                  <b>{sale.description}</b>
+                  <span>
+                    {dayLabel(sale.sold_date)} · {groupOf(sale, "channel")} · {groupOf(sale, "lot")}
+                  </span>
+                </span>
+                <span className="perf-sale-money">
+                  <b>{money(sale.price_cents, true)}</b>
+                  <span>profit {money(sale.profit_cents, true)}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Picked({ sales }: { sales: Sale[] }) {
+  return (
+    <div className="perf-picked">
+      {sales.length} picked: {money(total(sales, "sales"), true)} sales, {money(total(sales, "profit"), true)} profit.
+    </div>
+  );
+}

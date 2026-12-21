@@ -56,6 +56,8 @@ export interface PurchaseCardInput {
    * Cost per card is the group total divided by the count. The lot is never split equally across every card.
    */
   count?: string;
+  sport?: string;
+  assignedTo?: string;
 }
 
 export interface PurchaseInput {

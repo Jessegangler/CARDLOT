@@ -217,6 +217,21 @@
 .card-table-search {
   flex: 1 1 260px;
 }
+.card-filter-panel {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.card-filter-range {
+  display: flex;
+  gap: 6px;
+}
+.card-filter-range .in {
+  min-width: 0;
+}
 .card-table-views {
   display: flex;
   gap: 6px;
@@ -448,4 +463,33 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* The Sales tab (SalesTab.tsx). */
+.sales-tab-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+/* Inventory analytics: a label, a bar and its amount per row. */
+.stock-bar {
+  display: grid;
+  grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.stock-bar b {
+  text-align: right;
+}
+.stock-bar .perf-note {
+  display: block;
+}
+.stock-held {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }

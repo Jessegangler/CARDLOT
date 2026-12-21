@@ -443,8 +443,8 @@ export function AppHeader({ v }: ViewProps) {
           borderBottom: "1px solid #c7d4fb",
         }}
       >
-        Rough mockup with made-up numbers. Click the nav bar, the calendar, the side panel, any table row, Add new
-        inventory, and the lots. The account button signs out.
+        Still being built: Home and Sabo show made-up numbers. Click the nav bar, the calendar, the side panel, any
+        table row and Add new inventory. The account button signs out.
       </div>
     </>
   );

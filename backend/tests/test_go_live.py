@@ -12,7 +12,7 @@ from cardlot.config import Settings
 from cardlot.errors import BookkeepingError, ImportRefused
 from cardlot.imports.spreadsheet import xlsx_rows
 from cardlot.manage import backup_database
-from cardlot.models import Account, CardStatus, EntryStatus
+from cardlot.models import Account, CardStatus, Channel, EntryStatus
 from cardlot.services import ebay_payouts, feeds, go_live, ledger, reports
 
 POSTED = datetime(2026, 12, 19, 12, 0)
@@ -179,8 +179,100 @@ def test_inventory_sheet_cards_and_statuses(session, approver):
         "TEST Sold": CardStatus.SOLD,
         "TEST Lost": CardStatus.LOST,
     }
-    with pytest.raises(ImportRefused, match="only imported once"):
+    with pytest.raises(ImportRefused, match="nothing to fill in"):
         go_live.import_inventory_sheet(session, approver, rows)
+
+
+FULL_HEADER = [
+    "Card Details ",
+    " Details ",
+    "Purchase Date ",
+    "Purchase Price",
+    "Price after fees ",
+    "Listed Date ",
+    "Listed Price",
+    "Sold Date",
+    "Sold Price",
+    "Sold Price After Fee",
+    "Profit (+/-)",
+    None,
+]
+
+
+def full_sheet():
+    bought, listed, sold = datetime(2026, 3, 17), datetime(2026, 4, 1), datetime(2026, 5, 1)
+    return [
+        FULL_HEADER,
+        ["TEST Sold", "TEST lot", bought, 2.0, 2.0, listed, 10.0, sold, 9.0, 7.5, 5.5, None],
+        ["TEST Traded", "TEST lot", bought, 2.0, 2.0, None, None, sold, 4.0, 4.0, 2.0, "traded in at TEST shop"],
+        ["TEST Lost", "TEST lot", bought, 3.0, 3.0, listed, 8.0, sold, 8.0, 6.0, -3.0, "lost in mail"],
+        ["TEST Listed", "TEST lot", bought, 1.0, 1.0, listed, 5.5, None, None, None, None, None],
+        ["TEST Slip", "TEST lot", bought, 1.0, 1.0, listed, ".", None, None, None, None, None],
+    ]
+
+
+def sheet_history(session):
+    from cardlot.models import Card
+
+    return {
+        card.description: (card.status, card.sold_channel, card.sheet_sold_price_cents, card.sheet_sold_net_cents)
+        for card in session.query(Card)
+    }
+
+
+FULL_SHEET_HISTORY = {
+    "TEST Sold": (CardStatus.SOLD, None, 900, 750),
+    "TEST Traded": (CardStatus.SOLD, Channel.TRADE, 400, 400),
+    "TEST Lost": (CardStatus.LOST, None, None, None),
+    "TEST Listed": (CardStatus.LISTED, None, None, None),
+    "TEST Slip": (CardStatus.LISTED, None, None, None),
+}
+
+
+def test_the_sheet_keeps_its_sales_and_listed_prices(session, approver):
+    from cardlot.models import Card
+
+    go_live.import_inventory_sheet(session, approver, xlsx_rows(workbook_bytes(full_sheet())))
+    assert sheet_history(session) == FULL_SHEET_HISTORY
+    prices = {card.description: card.listed_price_cents for card in session.query(Card)}
+    assert prices["TEST Listed"] == 550 and prices["TEST Slip"] is None
+
+
+def test_the_sheet_again_fills_in_blanks_and_adds_nothing(session, approver):
+    from cardlot.models import Card
+
+    rows = xlsx_rows(workbook_bytes(full_sheet()))
+    go_live.import_inventory_sheet(session, approver, rows)
+    # As an install from before the sale history was kept, with one title and one price edited since.
+    for card in session.query(Card):
+        card.sheet_sold_date = card.sheet_sold_price_cents = card.sheet_sold_net_cents = None
+        card.sold_channel = None
+        card.listed_price_cents = 700 if card.description == "TEST Listed" else None
+        if card.description == "TEST Lost":
+            card.status = CardStatus.SOLD
+        if card.description == "TEST Slip":
+            card.description = "TEST Slip, new title"
+    session.flush()
+
+    result = go_live.import_inventory_sheet(session, approver, rows)
+    assert (result.updated, result.not_matched, session.query(Card).count()) == (3, 1, 5)
+    history = sheet_history(session)
+    history["TEST Slip"] = history.pop("TEST Slip, new title")
+    assert history == FULL_SHEET_HISTORY
+    assert session.query(Card).filter_by(description="TEST Listed").one().listed_price_cents == 700
+
+
+def test_the_sheet_again_leaves_cards_sold_in_the_app_alone(session, approver):
+    from cardlot.models import Card
+
+    rows = full_sheet()
+    go_live.import_inventory_sheet(session, approver, xlsx_rows(workbook_bytes(rows)))
+    card = session.query(Card).filter_by(description="TEST Listed").one()
+    card.status, card.sold_channel, card.listed_price_cents = CardStatus.SOLD, Channel.EBAY, None
+    session.flush()
+    rows[4][7:10] = [datetime(2026, 6, 1), 5.0, 4.0]
+    go_live.import_inventory_sheet(session, approver, xlsx_rows(workbook_bytes(rows)))
+    assert (card.listed_price_cents, card.sheet_sold_date, card.sold_channel) == (550, None, Channel.EBAY)
 
 
 def test_backup_copies_the_database(tmp_path):

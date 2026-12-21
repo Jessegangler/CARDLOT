@@ -1,22 +1,53 @@
-// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// Sales list joined to cards and payouts.
-// The view only renders; every value and handler comes from the view model (v).
+// Every card sold in the chosen dates, newest first, from the sales on record (the same list Performance uses).
 
-import { Fragment } from "react";
-import type { Item, ViewProps } from "../../app/types";
+import { useState } from "react";
+import { useLoad } from "../bookkeeping/useLoad";
+import { DateRangePicker } from "../performance/DateRangePicker";
+import { presets, todayLocal, type DateRange } from "../performance/dateRange";
+import { MissingNote, type OpenBooks } from "../performance/MissingNote";
+import { missingSales } from "../performance/missingData";
+import "../performance/performance.css";
+import { loadDataCheck, loadSales } from "../performance/performanceApi";
+import { groupOf, money, total } from "../performance/salesLogic";
+import "./inventory.css";
 
-export function SalesTab({ v }: ViewProps) {
+const FIRST_RANGE = "Year to date";
+
+export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
+  const today = todayLocal();
+  const [range, setRange] = useState<DateRange>(
+    () => presets(today).find((preset) => preset.label === FIRST_RANGE) as DateRange,
+  );
+  const loaded = useLoad(() => loadSales(range.from, range.to), `${range.from} ${range.to}`);
+  const check = useLoad(loadDataCheck);
+  const missing = check.data && loaded.data ? missingSales(loaded.data, check.data) : null;
+  const sales = [...(loaded.data ?? [])].reverse();
   return (
     <>
-      <h1 className="h2">Sales (cards sold)</h1>
-      <div className="card" style={{ padding: "0", overflowX: "auto" }}>
+      <div className="sales-tab-head">
+        <h1 className="h2">Sales (cards sold)</h1>
+        <DateRangePicker range={range} today={today} change={setRange} />
+      </div>
+      {loaded.error ? (
+        <div role="alert" className="purchase-error">
+          {loaded.error}
+        </div>
+      ) : null}
+      {missing ? <MissingNote missing={missing} openBooks={openBooks} /> : null}
+      <div className="card card-table">
+        <div className="card-table-count">
+          {loaded.loading
+            ? "Loading…"
+            : `${sales.length} sold · ${money(total(sales, "sales"), true)} sales · ` +
+              `${money(total(sales, "profit"), true)} profit`}
+        </div>
         <table>
           <thead>
             <tr>
               <th>Sold date</th>
               <th>Serial #</th>
-              <th>Card title</th>
               <th>Channel</th>
+              <th>Card title</th>
               <th>Sold price</th>
               <th>After fees</th>
               <th>Cost</th>
@@ -25,22 +56,20 @@ export function SalesTab({ v }: ViewProps) {
             </tr>
           </thead>
           <tbody>
-            {(v.sales ?? []).map((s: Item, sIndex: number) => (
-              <Fragment key={sIndex}>
-                <tr>
-                  <td>{s.d}</td>
-                  <td style={{ fontFamily: "monospace" }}>{s.serial}</td>
-                  <td>{s.title}</td>
-                  <td>{s.ch}</td>
-                  <td>{s.p}</td>
-                  <td>{s.n}</td>
-                  <td>{s.c}</td>
-                  <td>
-                    <b>{s.pr}</b>
-                  </td>
-                  <td>{s.days}</td>
-                </tr>
-              </Fragment>
+            {sales.map((sale, index) => (
+              <tr key={`${sale.card_id}-${index}`}>
+                <td>{sale.sold_date}</td>
+                <td className="card-table-serial">{sale.serial}</td>
+                <td>{groupOf(sale, "channel")}</td>
+                <td>{sale.description}</td>
+                <td>{money(sale.price_cents, true)}</td>
+                <td>{money(sale.net_cents, true)}</td>
+                <td>{money(sale.cost_cents, true)}</td>
+                <td>
+                  <b>{money(sale.profit_cents, true)}</b>
+                </td>
+                <td>{sale.days_to_sell === null ? "—" : `${sale.days_to_sell} d`}</td>
+              </tr>
             ))}
           </tbody>
         </table>
