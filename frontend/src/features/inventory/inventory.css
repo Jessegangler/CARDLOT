@@ -206,3 +206,71 @@
     border: none;
   }
 }
+/* Card database (cards/CardTable.tsx). */
+.card-table-filters {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding: 12px;
+}
+.card-table-search {
+  flex: 1 1 260px;
+}
+.card-table-views {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.card-table-view {
+  border: 1px solid var(--line2);
+  cursor: pointer;
+  background: var(--card);
+}
+.card-table-view.on {
+  background: var(--sel);
+  color: var(--link);
+  border-color: var(--link);
+}
+.card-table {
+  padding: 0;
+  overflow-x: auto;
+}
+.card-table-count {
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.card-table-sort {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.card-table-serial {
+  font-family: monospace;
+}
+.card-table-more {
+  margin: 10px 14px 14px;
+}
+.card-status-hold {
+  background: var(--track);
+  color: var(--muted2);
+}
+.card-status-listed {
+  background: var(--sel);
+  color: var(--link);
+}
+.card-status-at_grader {
+  background: var(--soft);
+  color: var(--accent);
+}
+.card-status-sold {
+  color: var(--text);
+  font-weight: 700;
+}
+.card-status-lost {
+  color: var(--danger);
+}
