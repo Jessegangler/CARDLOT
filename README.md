@@ -76,7 +76,9 @@ ruff check . && ruff format .
 On Windows, once both are installed, `scripts\start-cardlot.bat` starts the two together and opens the browser.
 
 Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database, uploads and backups, default
-`./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder). `CARDLOT_SIGN_IN` is `off` by
+`./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder; for PostgreSQL, run `pip install -e '.[postgres]'` and
+use `postgresql+psycopg://user:password@host/cardlot`). The folder can move to another computer as it is: the database
+stores no full paths. `CARDLOT_SIGN_IN` is `off` by
 default while we are testing: nobody sees the sign-in screen, and the browser on the same computer is signed in as the
 approver. `CARDLOT_SIGN_IN=on` brings the sign-in screen back (do this before go-live; see
 [docs/GO_LIVE.md](docs/GO_LIVE.md)). Sign-in sessions are random tokens stored
