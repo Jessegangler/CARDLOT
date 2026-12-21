@@ -42,6 +42,12 @@ export function lastMonthKey(): string {
   return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** "JLJCARDLOT LLC · xxxx1681", as Xero shows a bank account; the name alone when there is no number. */
+export function bankAccountLabel(account: { name: string; bank_account_number: string }): string {
+  const digits = account.bank_account_number.replace(/\D/g, "");
+  return digits.length >= 4 ? `${account.name} · xxxx${digits.slice(-4)}` : account.name;
+}
+
 export function accountLabel(account: { code: string | null; name: string }): string {
   return account.code ? `${account.code} ${account.name}` : account.name;
 }
