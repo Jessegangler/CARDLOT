@@ -1,0 +1,85 @@
+/* Purchases summary on Performance (PurchasesSummary.tsx). */
+.purchases {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.purchases-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.purchases-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.purchases-choice {
+  display: flex;
+  gap: 4px;
+}
+.purchases-choice .chip {
+  cursor: pointer;
+  border: 1px solid var(--line, #d8dde6);
+  background: #fff;
+}
+.purchases-choice .purchases-on {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.purchases-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.purchases-tiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.purchases-tiles b {
+  font: 400 30px "Bebas Neue", Impact, sans-serif;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.purchases-tiles .purchases-top {
+  font-size: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.purchases-period {
+  cursor: pointer;
+}
+.purchases-period td:first-child {
+  position: relative;
+  min-width: 160px;
+}
+.purchases-expand {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  padding: 0;
+}
+.purchases-bar {
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: #d7263d;
+}
+.purchases-sub td:first-child {
+  padding-left: 28px;
+  color: var(--muted);
+}
+.purchases-table tfoot td {
+  border-top: 2px solid var(--ink);
+}

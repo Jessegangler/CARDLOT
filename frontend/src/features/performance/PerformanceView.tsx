@@ -5,6 +5,7 @@
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { PurchasesSummary } from "./purchases/PurchasesSummary";
 
 export function PerformanceView({ v }: ViewProps) {
   return (
@@ -592,6 +593,7 @@ export function PerformanceView({ v }: ViewProps) {
               ))}
             </section>
           </div>
+          <PurchasesSummary />
           <section className="card" style={{ background: "var(--soft)" }}>
             <div
               style={{
