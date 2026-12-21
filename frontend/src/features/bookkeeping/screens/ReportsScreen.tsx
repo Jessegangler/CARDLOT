@@ -14,9 +14,14 @@ const REPORTS: { key: ReportKey; label: string }[] = [
   { key: "trial-balance", label: "Trial balance" },
 ];
 
-export function ReportsScreen({ isApprover }: ScreenProps) {
+/** The report a menu item asked for (Reporting › Balance Sheet), else the P&L. */
+function openingReport(focus: ScreenProps["focus"]): ReportKey {
+  return REPORTS.find((report) => report.key === focus)?.key ?? "profit-and-loss";
+}
+
+export function ReportsScreen({ isApprover, focus }: ScreenProps) {
   const today = todayIso();
-  const [key, setKey] = useState<ReportKey>("profit-and-loss");
+  const [key, setKey] = useState<ReportKey>(openingReport(focus));
   const [dateFrom, setDateFrom] = useState(`${today.slice(0, 4)}-01-01`);
   const [dateTo, setDateTo] = useState(today);
   const [drill, setDrill] = useState<ReportRow | null>(null);

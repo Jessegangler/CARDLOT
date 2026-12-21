@@ -6,14 +6,14 @@
 import { useState } from "react";
 import { booksApi, type Account, type FeedLine } from "../api";
 import { accountLabel, money, parseMoney, shortDate } from "../format";
-import type { ScreenProps } from "../navigation";
+import { focusedId, type ScreenProps } from "../navigation";
 import { AccountSelect, Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 
 export function ReconcileScreen({ isApprover, focus, go }: ScreenProps) {
   const accounts = useLoad(() => booksApi.accounts());
   const banks = (accounts.data ?? []).filter((account) => account.is_bank && account.active);
-  const accountId = focus ?? banks[0]?.id;
+  const accountId = focusedId(focus) ?? banks[0]?.id;
   const books = useLoad(
     () => (accountId === undefined ? Promise.resolve(null) : booksApi.reconcile(accountId)),
     String(accountId),
