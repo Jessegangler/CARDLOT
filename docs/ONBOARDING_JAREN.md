@@ -59,17 +59,25 @@ Jaren first accepts the GitHub invitation in his email. Then do these in PowerSh
    npm.cmd install
    ```
 
-4. Make two logins. Each command asks for a password, so Jaren runs these himself in a PowerShell window:
+4. **Make two logins.** A new install has none, and nobody can send Jaren one: each computer makes its own. Run this;
+   it opens two windows where Jaren types a new password for each login:
 
    ```
    cd ~\CARDLOT\backend
    $env:CARDLOT_DATA_DIR = "$HOME\CARDLOT-test-data"
-   .venv\Scripts\python -m cardlot.manage add-user jaren partner
-   .venv\Scripts\python -m cardlot.manage add-user testboss approver
+   Start-Process cmd -ArgumentList '/k .venv\Scripts\python -m cardlot.manage add-user jaren partner'
+   Start-Process cmd -ArgumentList '/k .venv\Scripts\python -m cardlot.manage add-user testboss approver'
    ```
 
+   Tell him first: the password needs at least 10 characters, and nothing shows on screen while he types it. He
+   types it, presses Enter, and waits for "Created jaren." or "Created testboss." If a window shows an error
+   instead, run that line again.
+
    `jaren` is what he will really have. `testboss` is for trying the things only Jesse can do, such as posting and
-   reconciling.
+   reconciling. Usernames are all lowercase.
+
+   If the app later says the username or password is wrong, check that the `$env:` line was run first. Without it, the
+   login goes into a different folder from the one `start-cardlot.bat` uses.
 
 5. Start the app (below), sign in as `testboss`, open **Bookkeeping**, then the **Chart of accounts**, and click
    **Use the recommended chart**. Purchases and sales can't be booked until that is done.
