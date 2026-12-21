@@ -92,14 +92,14 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
 | `POST /api/bookkeeping/events/direct-sale` -> `{sale_id, tax_cents, entry, sale_item_ids}`, `/show-sales`, `/sales/:id/cancel`, `/sales/:id/refund`, `/sale-items/:id/return-received`, `/write-off` | New Sale, show mode, sale Problem button, write-off | 2 | **live** |
 | `POST /api/bookkeeping/events/expense`, `/mileage`, `/other-income`, `/contribution`, `/contribution-cards`, `/draw`, `/pay-back`, `/transfer` | Expense, Mileage, Partner money, Cash withdrawal and deposit | 2 | **live** |
-| `POST /api/bookkeeping/uploads` (multipart `files`) -> `[{file_name, kind, payouts}]`. eBay payout CSV now; bank files in item 4 | Dashboard drop zone | 3, 4 | **live** (eBay) |
+| `POST /api/bookkeeping/uploads` (multipart `files`) -> `[{file_name, kind, payouts}]`. eBay payout CSV and bank CSV | Dashboard drop zone | 3, 4 | **live** |
 | `GET /api/bookkeeping/payouts?status`, `GET .../payouts/:id` (lines with card, profit, review_reason, failed_checks) | Dashboard, payout review | 3 | **live** |
 | `GET .../payouts/:id/lines/:line_id/suggestions`, `POST .../lines/:line_id/match` `{card_id}`, `POST .../payouts/:id/approve` | Payout review (approve: Jesse only) | 3 | **live** |
-| `GET /api/bookkeeping/feed-lines`                     | Reconcile                     | 4            | planned |
-| `POST /api/bookkeeping/feed-lines/:id/match`          | Reconcile                     | 4            | planned |
-| `GET /api/bookkeeping/rules`, `POST .../rules`        | Reconcile                     | 4            | planned |
-| `GET /api/bookkeeping/accounts/:id/reconcile`         | Reconcile, dashboard          | 4            | planned |
-| `GET /api/bookkeeping/summary`                        | Tab badges, review list       | 3, 4         | planned |
+| `GET /api/bookkeeping/feed-lines?account_id&status` (each with `suggestion`) | Reconcile | 4 | **live** |
+| `POST .../feed-lines/:id/match` `{entry_ids}`, `POST .../feed-lines/:id/create` `{account_id, description, save_rule_pattern}`, `POST .../feed-lines/approve-matched?account_id` | Reconcile (Jesse only) | 4 | **live** |
+| `GET /api/bookkeeping/rules`, `POST .../rules` `{pattern, account_id, description}` | Reconcile | 4 | **live** |
+| `GET /api/bookkeeping/accounts/:id/reconcile` -> statement and book balance, difference, unmatched lines | Reconcile, dashboard | 4 | **live** |
+| `GET /api/bookkeeping/summary` -> `{payouts_waiting, feed_lines_unmatched}` | Tab badges | 3, 4 | **live** |
 | `GET /api/bookkeeping/periods/:month/close-checks`    | Month end                     | 5            | planned |
 | `POST /api/bookkeeping/periods/:month/lock`, `/unlock`| Month end (Jesse only)        | 5            | planned |
 | `GET /api/bookkeeping/tax-quarters/:quarter`          | Month end, sales tax          | 5            | planned |

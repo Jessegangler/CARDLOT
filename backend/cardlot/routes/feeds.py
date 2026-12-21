@@ -1,0 +1,187 @@
+"""Bank feed and reconcile endpoints (flowchart B7): /api/bookkeeping/feed-lines, /rules, /accounts/:id/reconcile."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+from sqlalchemy import func, select
+
+from ..deps import CurrentUser, DbSession
+from ..errors import NotFound
+from ..models import FeedLine, FeedLineStatus, MatchRule, Payout, PayoutStatus
+from ..services import feeds
+from .bookkeeping import EntryOut, entry_detail
+
+router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping feeds"])
+
+
+class SuggestionOut(BaseModel):
+    kind: str
+    label: str
+    entry_ids: list[int]
+    rule_id: int | None
+    account_id: int | None
+
+
+class FeedLineOut(BaseModel):
+    id: int
+    account_id: int
+    account_name: str
+    line_date: date
+    description: str
+    amount_cents: int
+    balance_cents: int | None
+    status: str
+    matched_entry_ids: list[int]
+    suggestion: SuggestionOut | None
+
+
+class MatchIn(BaseModel):
+    entry_ids: list[int]
+
+
+class CreateFromLineIn(BaseModel):
+    account_id: int
+    description: str
+    save_rule_pattern: str = ""
+
+
+class RuleIn(BaseModel):
+    pattern: str
+    account_id: int
+    description: str = ""
+
+
+class RuleOut(RuleIn):
+    id: int
+    account_code: str | None
+    account_name: str
+
+
+class ReconcileOut(BaseModel):
+    account_id: int
+    statement_balance_cents: int | None
+    statement_date: str | None
+    book_balance_cents: int
+    difference_cents: int | None
+    unmatched_lines: list[FeedLineOut]
+
+
+class BooksSummaryOut(BaseModel):
+    payouts_waiting: int
+    feed_lines_unmatched: int
+
+
+@router.get("/feed-lines")
+def list_feed_lines(
+    session: DbSession, _user: CurrentUser, account_id: int | None = None, status: FeedLineStatus | None = None
+) -> list[FeedLineOut]:
+    query = select(FeedLine).order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
+    if account_id is not None:
+        query = query.where(FeedLine.account_id == account_id)
+    if status is not None:
+        query = query.where(FeedLine.status == status)
+    return [_line_out(session, line) for line in session.scalars(query)]
+
+
+@router.post("/feed-lines/{line_id}/match")
+def match_line(line_id: int, body: MatchIn, session: DbSession, user: CurrentUser) -> FeedLineOut:
+    """Confirm a line against booked entries (several entries = a split line). Jesse only."""
+    line = feeds.match_line(session, user, _load(session, line_id), body.entry_ids)
+    session.commit()
+    return _line_out(session, line)
+
+
+@router.post("/feed-lines/{line_id}/create")
+def create_from_line(line_id: int, body: CreateFromLineIn, session: DbSession, user: CurrentUser) -> EntryOut:
+    """No match: code the line to an account (9000 with a note if unsure). Posted and reconciled at once."""
+    entry = feeds.create_from_line(
+        session, user, _load(session, line_id), body.account_id, body.description, body.save_rule_pattern
+    )
+    session.commit()
+    return entry_detail(entry)
+
+
+@router.post("/feed-lines/approve-matched")
+def approve_matched(account_id: int, session: DbSession, user: CurrentUser) -> dict[str, int]:
+    """One click: confirm every line whose suggestion is an entry or payout already booked."""
+    confirmed = feeds.approve_suggested_matches(session, user, account_id)
+    session.commit()
+    return {"confirmed": confirmed}
+
+
+@router.get("/rules")
+def list_rules(session: DbSession, _user: CurrentUser) -> list[RuleOut]:
+    return [_rule_out(rule) for rule in session.scalars(select(MatchRule).order_by(MatchRule.pattern))]
+
+
+@router.post("/rules")
+def create_rule(body: RuleIn, session: DbSession, user: CurrentUser) -> RuleOut:
+    rule = feeds.save_rule(session, user, body.pattern, body.account_id, body.description)
+    session.commit()
+    return _rule_out(rule)
+
+
+@router.get("/accounts/{account_id}/reconcile")
+def reconcile(account_id: int, session: DbSession, _user: CurrentUser) -> ReconcileOut:
+    summary = feeds.reconcile_summary(session, account_id)
+    return ReconcileOut(
+        account_id=account_id,
+        statement_balance_cents=summary.statement_balance_cents,
+        statement_date=summary.statement_date,
+        book_balance_cents=summary.book_balance_cents,
+        difference_cents=summary.difference_cents,
+        unmatched_lines=[_line_out(session, line) for line in feeds.unmatched_lines(session, account_id)],
+    )
+
+
+@router.get("/summary")
+def books_summary(session: DbSession, _user: CurrentUser) -> BooksSummaryOut:
+    """Tab badges: payouts waiting for Jesse, feed lines not yet matched."""
+    waiting = session.scalar(select(func.count(Payout.id)).where(Payout.status == PayoutStatus.DRAFT))
+    unmatched = session.scalar(select(func.count(FeedLine.id)).where(FeedLine.status == FeedLineStatus.UNMATCHED))
+    return BooksSummaryOut(payouts_waiting=waiting, feed_lines_unmatched=unmatched)
+
+
+def _load(session: DbSession, line_id: int) -> FeedLine:
+    line = session.get(FeedLine, line_id)
+    if line is None:
+        raise NotFound(f"Feed line {line_id} does not exist.")
+    return line
+
+
+def _line_out(session: DbSession, line: FeedLine) -> FeedLineOut:
+    suggestion = feeds.suggest(session, line) if line.status == FeedLineStatus.UNMATCHED else None
+    return FeedLineOut(
+        id=line.id,
+        account_id=line.account_id,
+        account_name=line.account.name,
+        line_date=line.line_date,
+        description=line.description,
+        amount_cents=line.amount_cents,
+        balance_cents=line.balance_cents,
+        status=line.status.value,
+        matched_entry_ids=[match.entry_id for match in line.matches],
+        suggestion=SuggestionOut(
+            kind=suggestion.kind,
+            label=suggestion.label,
+            entry_ids=list(suggestion.entry_ids),
+            rule_id=suggestion.rule_id,
+            account_id=suggestion.account_id,
+        )
+        if suggestion
+        else None,
+    )
+
+
+def _rule_out(rule: MatchRule) -> RuleOut:
+    return RuleOut(
+        id=rule.id,
+        pattern=rule.pattern,
+        account_id=rule.account_id,
+        description=rule.description,
+        account_code=rule.account.code,
+        account_name=rule.account.name,
+    )

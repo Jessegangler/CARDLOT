@@ -1,0 +1,114 @@
+"""Bank feed import, suggestions, matching and reconcile (flowchart B7)."""
+
+from datetime import date
+
+import pytest
+from conftest import account_id, get_user, lines_by_account
+from test_ebay_payouts import CASE_1, stock_card
+
+from cardlot.errors import BookkeepingError, PermissionDenied
+from cardlot.models import EntryStatus, FeedLineStatus, PayoutStatus
+from cardlot.services import ebay_payouts, expenses, feeds
+from cardlot.services.accounts import PaymentMethod
+
+BANK = "JLJCARDLOT LLC"
+HEADER = '"Date","Description","Comments","Check Number","Amount","Balance"'
+
+
+def bank_file(*rows):
+    return "\n".join([HEADER, *rows]) + "\n"
+
+
+@pytest.fixture
+def approver(session):
+    return get_user(session, "test-approver")
+
+
+def test_duplicates_are_skipped(session, approver):
+    data = bank_file('"12/16/2026","USPS TEST","","","-$6.00","$994.00"')
+    assert len(feeds.import_bank_file(session, approver, data).added) == 1
+    again = feeds.import_bank_file(session, approver, data)
+    assert (len(again.added), again.skipped_duplicates) == (0, 1)
+
+
+def test_payout_deposit_reconciles_itself(session, approver):
+    stock_card(session, approver)
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, CASE_1)
+    feeds.import_bank_file(
+        session, approver, bank_file('"12/16/2026","EBAY COM PAYMENTS PTEST-PAYOUT-1","","","$41.03",""')
+    )
+    assert payout.status == PayoutStatus.RECONCILED
+    assert feeds.unmatched_lines(session) == []
+
+
+def test_same_amount_entry_is_suggested_and_one_click_confirms(session, approver):
+    expense = expenses.record_expense(
+        session,
+        approver,
+        entry_date=date(2026, 12, 14),
+        reference="TEST supplies",
+        category=expenses.ExpenseCategory.SHIPPING_SUPPLIES,
+        amount_cents=2500,
+        payment_method=PaymentMethod.BANK,
+        post_now=True,
+    )
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","ULINE TEST","","","-$25.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+    assert feeds.suggest(session, line).entry_ids == (expense.id,)
+    assert feeds.approve_suggested_matches(session, approver, line.account_id) == 1
+    assert line.status == FeedLineStatus.RECONCILED and expense.status == EntryStatus.RECONCILED
+
+
+def test_split_line_matches_several_entries(session, approver):
+    entries = [
+        expenses.record_expense(
+            session,
+            approver,
+            entry_date=date(2026, 12, 1),
+            reference=f"TEST {n}",
+            category=expenses.ExpenseCategory.BANK_FEES,
+            amount_cents=amount,
+            payment_method=PaymentMethod.BANK,
+            post_now=True,
+        )
+        for n, amount in enumerate([300, 700])
+    ]
+    feeds.import_bank_file(session, approver, bank_file('"12/20/2026","TEST FEES","","","-$10.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+    with pytest.raises(BookkeepingError, match="come to"):
+        feeds.match_line(session, approver, line, [entries[0].id])
+    feeds.match_line(session, approver, line, [e.id for e in entries])
+    assert line.status == FeedLineStatus.RECONCILED
+
+
+def test_create_from_line_saves_rule_used_next_time(session, approver):
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","USPS PO 123","","","-$6.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+    assert feeds.suggest(session, line) is None
+    entry = feeds.create_from_line(
+        session, approver, line, account_id(session, "5300"), "TEST postage", save_rule_pattern="usps"
+    )
+    assert lines_by_account(entry) == {"5300": 600, BANK: -600}
+    assert entry.status == EntryStatus.RECONCILED
+    feeds.import_bank_file(session, approver, bank_file('"12/18/2026","USPS PO 456","","","-$7.00",""'))
+    (next_line,) = feeds.unmatched_lines(session)
+    suggestion = feeds.suggest(session, next_line)
+    assert suggestion.kind == "rule" and suggestion.account_id == account_id(session, "5300")
+
+
+def test_only_approver_reconciles(session):
+    partner = get_user(session, "test-partner")
+    feeds.import_bank_file(session, partner, bank_file('"12/16/2026","TEST","","","-$1.00",""'))
+    (line,) = feeds.unmatched_lines(session)
+    with pytest.raises(PermissionDenied):
+        feeds.create_from_line(session, partner, line, account_id(session, "9000"), "TEST")
+
+
+def test_reconcile_summary_difference(session, approver):
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","TEST INTEREST","","","$1.00","$1.00"'))
+    summary = feeds.reconcile_summary(session, account_id(session, BANK))
+    assert (summary.statement_balance_cents, summary.book_balance_cents, summary.difference_cents) == (100, 0, 100)
+    (line,) = feeds.unmatched_lines(session)
+    feeds.create_from_line(session, approver, line, account_id(session, "7000"), "TEST interest")
+    summary = feeds.reconcile_summary(session, account_id(session, BANK))
+    assert summary.difference_cents == 0 and summary.unmatched_count == 0

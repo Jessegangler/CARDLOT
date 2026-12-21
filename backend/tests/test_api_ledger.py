@@ -199,3 +199,23 @@ def test_upload_ebay_payout_over_http(client, tmp_path):
         "/api/bookkeeping/uploads", files=[("files", ("x.csv", b"a,b\n1,2\n", "text/csv"))], headers=headers
     )
     assert other.status_code == 400
+
+
+def test_bank_upload_and_reconcile_over_http(client):
+    headers = sign_in(client, "test-approver")
+    bank = '"Date","Description","Comments","Check Number","Amount","Balance"\n"12/16/2026","USPS TEST","","","-$6.00","$994.00"\n'
+    (uploaded,) = client.post(
+        "/api/bookkeeping/uploads", files=[("files", ("bank.csv", bank.encode(), "text/csv"))], headers=headers
+    ).json()
+    assert uploaded["kind"] == "bank_statement" and uploaded["feed_lines_added"] == 1
+    assert client.get("/api/bookkeeping/summary", headers=headers).json()["feed_lines_unmatched"] == 1
+    (line,) = client.get("/api/bookkeeping/feed-lines", params={"status": "unmatched"}, headers=headers).json()
+    ids = account_ids(client, headers)
+    body = {"account_id": ids["5300"], "description": "TEST postage", "save_rule_pattern": "USPS"}
+    assert (
+        client.post(f"/api/bookkeeping/feed-lines/{line['id']}/create", json=body, headers=headers).json()["status"]
+        == "reconciled"
+    )
+    assert client.get("/api/bookkeeping/rules", headers=headers).json()[0]["pattern"] == "USPS"
+    reconcile = client.get(f"/api/bookkeeping/accounts/{line['account_id']}/reconcile", headers=headers).json()
+    assert reconcile["book_balance_cents"] == -600 and reconcile["unmatched_lines"] == []

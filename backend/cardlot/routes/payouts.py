@@ -63,6 +63,8 @@ class UploadOut(BaseModel):
     file_name: str
     kind: str
     payouts: list[PayoutSummaryOut]
+    feed_lines_added: int
+    feed_lines_skipped: int
 
 
 class MatchIn(BaseModel):
@@ -79,7 +81,13 @@ async def upload_files(
         data = await upload.read()
         result = uploads.import_upload(session, user, data, upload.filename or "", request.app.state.files_dir)
         results.append(
-            UploadOut(file_name=upload.filename or "", kind=result.kind, payouts=[_summary(p) for p in result.payouts])
+            UploadOut(
+                file_name=upload.filename or "",
+                kind=result.kind,
+                payouts=[_summary(p) for p in result.payouts],
+                feed_lines_added=result.feed_lines_added,
+                feed_lines_skipped=result.feed_lines_skipped,
+            )
         )
     session.commit()
     return results

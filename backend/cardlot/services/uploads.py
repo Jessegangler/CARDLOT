@@ -13,10 +13,10 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..errors import ImportRefused
-from ..imports import ebay_payout
+from ..imports import bank_csv, ebay_payout
 from ..imports.common import decode
 from ..models import Payout, User
-from . import ebay_payouts
+from . import ebay_payouts, feeds
 
 UPLOADS_FOLDER = "uploads"
 SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
@@ -26,6 +26,8 @@ SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
 class UploadResult:
     kind: str
     payouts: list[Payout] = field(default_factory=list)
+    feed_lines_added: int = 0
+    feed_lines_skipped: int = 0
 
 
 def import_upload(
@@ -36,8 +38,16 @@ def import_upload(
         stored_name = _stored_name(file_name)
         payouts = ebay_payouts.import_ebay_file(session, user, text, stored_name)
         _keep_copy(data, stored_name, files_dir)
+        feeds.auto_reconcile_payouts(session, user)
         return UploadResult(kind="ebay_payout", payouts=payouts)
-    raise ImportRefused(f"{file_name}: not a file the app knows (eBay payout CSV). Nothing was imported.")
+    if bank_csv.looks_like(text):
+        stored_name = _stored_name(file_name)
+        result = feeds.import_bank_file(session, user, text, stored_name)
+        _keep_copy(data, stored_name, files_dir)
+        return UploadResult(
+            kind="bank_statement", feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates
+        )
+    raise ImportRefused(f"{file_name}: not a file the app knows (eBay payout or bank CSV). Nothing was imported.")
 
 
 def _stored_name(file_name: str) -> str:
