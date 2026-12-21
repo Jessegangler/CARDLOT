@@ -20,6 +20,57 @@ export function homeInitialState(_logic) {
         { id: "t8", text: "Plan the next card show", due: "2027-01-05" },
       ],
     },
+    // Made-up recent sales for the Recent sales box until GET /api/sales/recent exists. Cents.
+    recentSales: [
+      {
+        date: "2026-12-20",
+        channel: "ebay",
+        title: "2023 Prizm Victor Wembanyama Silver RC",
+        price: 18500,
+        net: 16050,
+        cost: 9200,
+      },
+      {
+        date: "2026-12-18",
+        channel: "whatnot",
+        title: "2025 Topps Chrome Ben Rice RC",
+        price: 1400,
+        net: 1190,
+        cost: 400,
+      },
+      {
+        date: "2026-12-17",
+        channel: "show",
+        title: "2024 Bowman Chrome Paul Skenes",
+        price: 4000,
+        net: 4000,
+        cost: 2500,
+      },
+      {
+        date: "2026-12-15",
+        channel: "ebay",
+        title: "2022 Topps Aaron Judge Gold /2022",
+        price: 2299,
+        net: 1951,
+        cost: 1500,
+      },
+      {
+        date: "2026-12-12",
+        channel: "direct",
+        title: "2025 Finest Cooper Flagg Refractor",
+        price: 7500,
+        net: 7275,
+        cost: 5000,
+      },
+      {
+        date: "2026-12-10",
+        channel: "whatnot",
+        title: "2024 Select Drake Maye RC",
+        price: 600,
+        net: 510,
+        cost: 700,
+      },
+    ],
     notes: [
       {
         id: "n1",

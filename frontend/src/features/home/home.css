@@ -65,3 +65,154 @@
   border-top: 1px solid var(--track, #eef0f4);
   font-size: 14px;
 }
+/* Up next, under the rolling calendar. */
+.upnext {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: #fff;
+  background: var(--accent);
+}
+.upnext-stream {
+  background: linear-gradient(135deg, #d7263d, #8f1426);
+}
+.upnext-show {
+  background: linear-gradient(135deg, #1f4fd1, #0a1f44);
+}
+.upnext-deadline {
+  background: linear-gradient(135deg, #0a1f44, #39415a);
+}
+.upnext-tax {
+  background: linear-gradient(135deg, #0e7c86, #07474d);
+}
+.upnext-renew {
+  background: linear-gradient(135deg, #f5b301, #c98a00);
+  color: #1b1f2a;
+}
+.upnext-meet {
+  background: linear-gradient(135deg, #1f9d55, #0f5c31);
+}
+.upnext-emblem {
+  flex: 0 0 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.upnext-icon {
+  font-size: 28px;
+  line-height: 1;
+}
+.upnext-tag {
+  font: 400 13px "Bebas Neue", Impact, sans-serif;
+  letter-spacing: 0.1em;
+  margin-top: 2px;
+}
+.upnext-stream .upnext-tag {
+  animation: upnext-live 1.6s ease-in-out infinite;
+}
+@keyframes upnext-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+.upnext-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.upnext-when {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.upnext-title {
+  font: 400 22px "Bebas Neue", Impact, sans-serif;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+}
+/* Recent sales, under the highlights. */
+.recent-sales-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+.recent-sales-note,
+.recent-sales-empty,
+.recent-sale-when {
+  font-size: 12px;
+  color: var(--muted);
+}
+.recent-sale {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--track);
+}
+.recent-sale.latest .recent-sale-title {
+  font-weight: 700;
+}
+.recent-sale-channel {
+  font: 700 11px Inter, sans-serif;
+  text-align: center;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--track);
+  color: var(--muted2);
+}
+.recent-sale-channel.channel-ebay {
+  background: var(--sel);
+  color: var(--link);
+}
+.recent-sale-channel.channel-whatnot {
+  background: #fde2e6;
+  color: #a0142c;
+}
+.recent-sale-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.recent-sale-title {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-sale-money {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.recent-sale-price {
+  font: 400 22px "Bebas Neue", Impact, sans-serif;
+  line-height: 1;
+}
+.recent-sale-profit {
+  font-size: 12px;
+  font-weight: 700;
+  color: #16a34a;
+}
+.recent-sale-profit.loss {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .upnext-stream .upnext-tag {
+    animation: none;
+  }
+}

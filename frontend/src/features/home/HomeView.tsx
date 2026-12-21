@@ -6,6 +6,8 @@ import { Fragment } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { RecentSales } from "./RecentSales";
+import { UpNext } from "./UpNext";
 
 export function HomeView({ v }: ViewProps) {
   return (
@@ -61,6 +63,7 @@ export function HomeView({ v }: ViewProps) {
           <button className="btn2" onClick={v.goCal} style={{ width: "100%", marginTop: "12px" }}>
             + Add event
           </button>
+          <UpNext next={(v.upcoming ?? [])[0]} />
         </aside>
         <main
           style={{
@@ -174,6 +177,7 @@ export function HomeView({ v }: ViewProps) {
               <div style={{ fontSize: "13px", marginTop: "4px" }}>$1,240 of $1,000 · goal hit</div>
             </section>
           </div>
+          <RecentSales sales={v.recentSales ?? []} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <div style={{ containerType: "inline-size" }}>
             <div className="todoGrid">

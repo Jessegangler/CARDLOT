@@ -112,8 +112,25 @@ export const homeMethods = {
   /** Home: partner switcher, each partner's to-do list and sticky notes, highlights. */
   homeVals() {
     const s = this.state;
+    const dollars = (cents) => (cents < 0 ? "−$" : "$") + (Math.abs(cents) / 100).toFixed(2);
+    const channels = { ebay: "eBay", whatnot: "Whatnot", show: "Card show", direct: "Direct" };
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     return {
+      // BACKEND (Recent sales): GET /api/sales/recent?limit=6 replaces s.recentSales (see RecentSales.tsx).
+      recentSales: (s.recentSales ?? []).map((sale) => {
+        const profit = sale.net - sale.cost;
+        const [, month, day] = sale.date.split("-").map(Number);
+        return {
+          title: sale.title,
+          channel: channels[sale.channel] || sale.channel,
+          channelKey: sale.channel,
+          when: months[month - 1] + " " + day,
+          price: dollars(sale.price),
+          profit: (profit >= 0 ? "+" : "") + dollars(profit) + " profit",
+          loss: profit < 0,
+        };
+      }),
       meBtns: ["Jesse", "Lucas", "Jaren"].map((n) => ({
         name: n,
         on: s.me === n ? "true" : "false",
