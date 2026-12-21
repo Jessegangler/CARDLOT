@@ -40,6 +40,17 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), default="")
 
 
+class AuthToken(Base):
+    """A signed-in session. Only a hash of the token is stored, so a leaked database cannot sign anyone in."""
+
+    __tablename__ = "auth_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AuditLog(Base):
     """Append-only: rows are never updated or deleted (B0)."""
 
@@ -119,6 +130,9 @@ class Card(Base):
     description: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[CardStatus] = mapped_column(Enum(CardStatus), default=CardStatus.HOLD)
     cost_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
+    group_count: Mapped[int] = mapped_column(Integer, default=1)
+    sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
 
 
 class ContactKind(enum.StrEnum):
@@ -215,3 +229,49 @@ class JournalLine(Base):
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship()
+
+
+class Sale(Base):
+    """One sale to one buyer, on any channel (B9 A). Its entry holds the money; this keeps the sale facts."""
+
+    __tablename__ = "sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    channel: Mapped[Channel] = mapped_column(Enum(Channel))
+    sale_date: Mapped[date] = mapped_column(Date)
+    order_number: Mapped[str] = mapped_column(String(60), default="")
+    buyer_contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
+    buyer_state: Mapped[str] = mapped_column(String(2), default="")
+    payment_method: Mapped[str] = mapped_column(String(30), default="")
+    shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
+    tax_cents: Mapped[int] = mapped_column(Integer, default=0)
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+    items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
+
+
+class SaleItemOutcome(enum.StrEnum):
+    """B5: what became of a sold card after a problem."""
+
+    SOLD = "sold"
+    CANCELLED = "cancelled"
+    RETURNED = "returned"
+    LOST_OR_REFUNDED = "lost_or_refunded"
+
+
+class SaleItem(Base):
+    """One card in a sale, with its price and the cost that moved to 5000."""
+
+    __tablename__ = "sale_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"))
+    price_cents: Mapped[int] = mapped_column(Integer)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
+    outcome: Mapped[SaleItemOutcome] = mapped_column(Enum(SaleItemOutcome), default=SaleItemOutcome.SOLD)
+
+    sale: Mapped[Sale] = relationship(back_populates="items")
+    card: Mapped[Card] = relationship()

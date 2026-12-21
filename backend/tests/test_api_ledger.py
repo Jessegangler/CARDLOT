@@ -1,0 +1,172 @@
+"""Sign-in and ledger endpoints, end to end through HTTP."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cardlot.db import session_scope
+from cardlot.models import Role
+from cardlot.services.auth import create_user
+
+TEST_PASSWORD = "test-password-123"
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARDLOT_DATA_DIR", str(tmp_path))
+    from cardlot.api import create_app
+
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}")
+    with session_scope(app.state.session_factory) as session:
+        create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
+        create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
+    return TestClient(app)
+
+
+def sign_in(client, username):
+    response = client.post("/api/auth/sign-in", json={"username": username, "password": TEST_PASSWORD})
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+def account_ids(client, headers):
+    accounts = client.get("/api/bookkeeping/accounts", headers=headers).json()
+    return {account["code"] or account["name"]: account["id"] for account in accounts}
+
+
+def test_wrong_password_and_missing_token_are_refused(client):
+    response = client.post("/api/auth/sign-in", json={"username": "test-approver", "password": "nope"})
+    assert response.status_code == 401
+    assert client.get("/api/bookkeeping/accounts").status_code == 401
+
+
+def test_sign_out_ends_the_session(client):
+    headers = sign_in(client, "test-approver")
+    assert client.get("/api/auth/me", headers=headers).json()["role"] == "approver"
+    client.post("/api/auth/sign-out", headers=headers)
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_manual_entry_draft_post_reverse(client):
+    headers = sign_in(client, "test-approver")
+    ids = account_ids(client, headers)
+    body = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST manual",
+        "lines": [
+            {"account_id": ids["6030"], "debit_cents": 500, "description": "TEST bank fee"},
+            {"account_id": ids["JLJCARDLOT LLC"], "credit_cents": 500},
+        ],
+    }
+    draft = client.post("/api/bookkeeping/entries", json=body, headers=headers).json()
+    assert draft["status"] == "draft" and draft["total_cents"] == 500
+
+    posted = client.post(f"/api/bookkeeping/entries/{draft['id']}/post", headers=headers).json()
+    assert posted["status"] == "posted"
+
+    reversal = client.post(
+        f"/api/bookkeeping/entries/{draft['id']}/reverse", json={"reversal_date": "2026-12-16"}, headers=headers
+    ).json()
+    assert reversal["reverses_entry_id"] == draft["id"]
+    assert reversal["lines"][0]["credit_cents"] == 500
+
+    listed = client.get("/api/bookkeeping/entries", params={"status": "posted"}, headers=headers).json()
+    assert {entry["id"] for entry in listed} == {draft["id"], reversal["id"]}
+
+
+def test_unbalanced_entry_returns_plain_reason(client):
+    headers = sign_in(client, "test-approver")
+    ids = account_ids(client, headers)
+    body = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST bad",
+        "lines": [
+            {"account_id": ids["6030"], "debit_cents": 500},
+            {"account_id": ids["JLJCARDLOT LLC"], "credit_cents": 400},
+        ],
+    }
+    response = client.post("/api/bookkeeping/entries", json=body, headers=headers)
+    assert response.status_code == 400
+    assert "do not equal" in response.json()["detail"]
+
+
+def test_accountant_reads_but_cannot_write(client):
+    headers = sign_in(client, "test-accountant")
+    assert client.get("/api/bookkeeping/entries", headers=headers).status_code == 200
+    response = client.post(
+        "/api/bookkeeping/entries", json={"entry_date": "2026-12-15", "reference": "x", "lines": []}, headers=headers
+    )
+    assert response.status_code == 403
+
+
+def test_unknown_entry_is_404(client):
+    headers = sign_in(client, "test-approver")
+    assert client.get("/api/bookkeeping/entries/999", headers=headers).status_code == 404
+
+
+def test_purchase_event_over_http(client):
+    headers = sign_in(client, "test-approver")
+    body = {
+        "entry_date": "2026-05-06",
+        "reference": "TEST purchase",
+        "cards": [{"description": "TEST card", "price_cents": 4699}],
+        "cards_total_cents": 4699,
+        "shipping_cents": 600,
+        "sales_tax_cents": 282,
+        "payment": {"method": "bank"},
+        "post_now": True,
+    }
+    result = client.post("/api/bookkeeping/events/purchase", json=body, headers=headers).json()
+    assert result["entry"]["status"] == "posted" and result["entry"]["total_cents"] == 5581
+    assert result["cards"][0]["serial"] == "CL-000001"
+
+
+def test_direct_sale_and_refund_over_http(client):
+    headers = sign_in(client, "test-approver")
+    purchase = {
+        "entry_date": "2026-12-01",
+        "reference": "TEST stock",
+        "cards": [{"description": "TEST card", "price_cents": 1500}],
+        "cards_total_cents": 1500,
+        "payment": {"method": "bank"},
+    }
+    card_id = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).json()["cards"][0]["id"]
+    sale_body = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST direct",
+        "cards": [{"card_id": card_id, "price_cents": 4000}],
+        "payment_method": "paypal",
+        "buyer_state": "MI",
+        "shipping_cents": 500,
+    }
+    sale = client.post("/api/bookkeeping/events/direct-sale", json=sale_body, headers=headers).json()
+    assert sale["tax_cents"] == 240 and sale["entry"]["total_cents"] == 4740 + 1500
+    refund_body = {
+        "entry_date": "2026-12-16",
+        "refunds": [{"sale_item_id": sale["sale_item_ids"][0], "amount_cents": 4000}],
+    }
+    refund = client.post(f"/api/bookkeeping/events/sales/{sale['sale_id']}/refund", json=refund_body, headers=headers)
+    assert refund.status_code == 200
+
+
+def test_expense_and_mileage_over_http(client):
+    headers = sign_in(client, "test-approver")
+    expense = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST supplies",
+        "category": "shipping_supplies",
+        "amount_cents": 2000,
+        "payment": {"method": "bank"},
+    }
+    assert (
+        client.post("/api/bookkeeping/events/expense", json=expense, headers=headers).json()["entry"]["total_cents"]
+        == 2000
+    )
+    mileage = {
+        "entry_date": "2026-12-31",
+        "partner": "lucas",
+        "trips": [{"trip_date": "2026-12-10", "miles": "10", "rate_cents_per_mile": "72.5"}],
+    }
+    assert (
+        client.post("/api/bookkeeping/events/mileage", json=mileage, headers=headers).json()["entry"]["total_cents"]
+        == 725
+    )

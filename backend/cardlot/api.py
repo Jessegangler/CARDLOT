@@ -1,28 +1,57 @@
 """FastAPI app. The React frontend calls it under /api (Vite proxies /api to port 8000 in dev).
 
 Run:  uvicorn cardlot.api:app --reload
+
+Errors come back as {"detail": "<plain-English reason>"} with a 4xx status (docs/WORK_PLAN.md, section 3).
 """
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from . import __version__
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
+from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
+from .routes import auth, bookkeeping, events
 from .services.chart import seed_chart_of_accounts
+
+HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
+    (NotSignedIn, 401),
+    (PermissionDenied, 403),
+    (NotFound, 404),
+    (BookkeepingError, 400),
+]
+
+
+def create_app(db_url: str) -> FastAPI:
+    """Build the app on a database, creating tables and the chart of accounts if they are missing."""
+    engine = make_engine(db_url)
+    init_db(engine)
+    session_factory = make_session_factory(engine)
+    with session_scope(session_factory) as session:
+        seed_chart_of_accounts(session)
+
+    app = FastAPI(title="CARDLOT", version=__version__)
+    app.state.session_factory = session_factory
+    app.include_router(auth.router)
+    app.include_router(bookkeeping.router)
+    app.include_router(events.router)
+    app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "version": __version__}
+
+    return app
+
+
+def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
+    status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
+    return JSONResponse(status_code=status, content={"detail": str(error)})
+
 
 settings = load_settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
-engine = make_engine(settings.db_url)
-init_db(engine)
-session_factory = make_session_factory(engine)
-with session_scope(session_factory) as startup_session:
-    seed_chart_of_accounts(startup_session)
-
-app = FastAPI(title="CARDLOT", version=__version__)
-
-
-@app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "version": __version__}
+app = create_app(settings.db_url)

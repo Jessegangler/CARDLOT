@@ -1,0 +1,54 @@
+"""Sign in and out: /api/auth/..."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+
+from ..deps import CurrentUser, DbSession, bearer_token
+from ..models import User
+from ..services import auth
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class SignInRequest(BaseModel):
+    username: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: int
+    username: str
+    display_name: str
+    role: str
+
+    @classmethod
+    def of(cls, user: User) -> UserOut:
+        return cls(id=user.id, username=user.username, display_name=user.display_name, role=user.role.value)
+
+
+class SignInResponse(BaseModel):
+    token: str
+    user: UserOut
+
+
+@router.post("/sign-in")
+def sign_in(body: SignInRequest, session: DbSession) -> SignInResponse:
+    token, user = auth.sign_in(session, body.username, body.password)
+    session.commit()
+    return SignInResponse(token=token, user=UserOut.of(user))
+
+
+@router.post("/sign-out")
+def sign_out(session: DbSession, token: Annotated[str, Depends(bearer_token)]) -> dict[str, bool]:
+    auth.sign_out(session, token)
+    session.commit()
+    return {"signed_out": True}
+
+
+@router.get("/me")
+def me(user: CurrentUser) -> UserOut:
+    return UserOut.of(user)

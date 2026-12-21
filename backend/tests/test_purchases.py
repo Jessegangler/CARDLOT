@@ -1,0 +1,130 @@
+"""Buying cards (flowchart B1), checked against the B10 F test cases."""
+
+from datetime import date
+
+import pytest
+from conftest import get_user, lines_by_account
+
+from cardlot.errors import BookkeepingError
+from cardlot.models import CardStatus, Channel, Contact, EntryStatus
+from cardlot.services import purchases
+from cardlot.services.accounts import Partner, PaymentMethod, PersonalPaymentChoice
+
+DAY = date(2026, 5, 6)
+BANK_PAYMENT = purchases.Payment(PaymentMethod.BANK)
+
+
+def buy(session, cards, total, **kwargs):
+    kwargs.setdefault("payment", BANK_PAYMENT)
+    return purchases.record_purchase(
+        session,
+        get_user(session, "test-partner"),
+        entry_date=DAY,
+        reference="TEST purchase",
+        cards=cards,
+        cards_total_cents=total,
+        **kwargs,
+    )
+
+
+def test_case_2_ebay_purchase(session):
+    result = buy(session, [purchases.NewCard("TEST card", 4699)], 4699, shipping_cents=600, sales_tax_cents=282)
+    assert lines_by_account(result.entry) == {"1290": 4699, "5300": 600, "6391": 282, "JLJCARDLOT LLC": -5581}
+    assert result.entry.status == EntryStatus.DRAFT
+    card = result.cards[0]
+    assert card.serial == "CL-000001" and card.status == CardStatus.HOLD and card.cost_cents == 4699
+
+
+def test_bulk_lot_groups_and_serials(session):
+    result = buy(session, [purchases.NewCard("TEST star", 3000), purchases.NewCard("TEST commons", 2000, 40)], 5000)
+    assert [c.serial for c in result.cards] == ["CL-000001", "CL-000002"]
+    assert result.cards[1].group_count == 40
+    assert lines_by_account(result.entry) == {"1290": 5000, "JLJCARDLOT LLC": -5000}
+
+
+def test_card_prices_must_match_receipt(session):
+    with pytest.raises(BookkeepingError, match="receipt"):
+        buy(session, [purchases.NewCard("TEST card", 1000)], 1200)
+
+
+def test_partner_paid_personally_needs_a_choice_and_is_flagged(session):
+    with pytest.raises(BookkeepingError, match="paid personally"):
+        buy(
+            session,
+            [purchases.NewCard("TEST card", 1000)],
+            1000,
+            payment=purchases.Payment(PaymentMethod.PARTNER_PERSONAL),
+        )
+    payment = purchases.Payment(PaymentMethod.PARTNER_PERSONAL, Partner.LUCAS, PersonalPaymentChoice.ADD_TO_CAPITAL)
+    result = buy(session, [purchases.NewCard("TEST card", 1000)], 1000, payment=payment)
+    assert lines_by_account(result.entry) == {"1290": 1000, "3110": -1000}
+    assert any("personally" in warning for warning in result.warnings)
+
+
+def test_resale_certificate_vendor_warns_on_tax(session):
+    vendor = Contact(name="TEST shop", accepts_resale_certificate=True)
+    session.add(vendor)
+    session.flush()
+    result = buy(session, [purchases.NewCard("TEST card", 1000)], 1000, sales_tax_cents=60, vendor_id=vendor.id)
+    assert any("3372" in warning for warning in result.warnings)
+
+
+def test_partner_cannot_post_now(session):
+    with pytest.raises(BookkeepingError):
+        buy(session, [purchases.NewCard("TEST card", 1000)], 1000, post_now=True)
+
+
+def test_case_4_trade_in(session):
+    """B10 F case 4: $160 credit on cards costing $75.50, cash paid $127.20."""
+    old = buy(session, [purchases.NewCard("TEST out A", 5050), purchases.NewCard("TEST out B", 2500)], 7550).cards
+    result = purchases.record_trade(
+        session,
+        get_user(session, "test-approver"),
+        entry_date=date(2026, 5, 21),
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(old[0].id, 10000), purchases.TradedCard(old[1].id, 6000)],
+        cards_in=[purchases.NewCard("TEST in", 28720)],
+        cash_paid_cents=12720,
+        post_now=True,
+    )
+    assert lines_by_account(result.entry) == {
+        "4000": -16000,
+        "5000": 7550,
+        "1290": 28720 - 7550,
+        "JLJCARDLOT LLC": -12720,
+    }
+    assert result.entry.status == EntryStatus.POSTED
+    assert old[0].status == CardStatus.SOLD and old[0].sold_channel == Channel.TRADE
+
+
+def test_trade_refuses_card_already_sold(session):
+    card = buy(session, [purchases.NewCard("TEST card", 1000)], 1000).cards[0]
+    card.status = CardStatus.SOLD
+    with pytest.raises(BookkeepingError, match="cannot be sold"):
+        purchases.record_trade(
+            session,
+            get_user(session, "test-approver"),
+            entry_date=DAY,
+            reference="TEST trade",
+            cards_out=[purchases.TradedCard(card.id, 1000)],
+            cards_in=[purchases.NewCard("TEST in", 1000)],
+        )
+
+
+def test_grading_adds_fee_and_even_shipping_share(session):
+    cards = buy(session, [purchases.NewCard(f"TEST {n}", 1000) for n in range(3)], 3000).cards
+    entry = purchases.send_to_grader(
+        session,
+        get_user(session, "test-partner"),
+        entry_date=DAY,
+        reference="TEST PSA",
+        card_ids=[card.id for card in cards],
+        fee_per_card_cents=2500,
+        shipping_and_insurance_cents=1000,
+        payment=BANK_PAYMENT,
+    )
+    assert [card.cost_cents for card in cards] == [1000 + 2500 + 334, 1000 + 2500 + 333, 1000 + 2500 + 333]
+    assert lines_by_account(entry) == {"1290": 8500, "JLJCARDLOT LLC": -8500}
+    assert cards[0].status == CardStatus.AT_GRADER
+    purchases.receive_from_grader(session, get_user(session, "test-partner"), cards[0].id)
+    assert cards[0].status == CardStatus.HOLD

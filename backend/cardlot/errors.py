@@ -11,3 +11,11 @@ class PermissionDenied(BookkeepingError):
 
 class ImportRefused(BookkeepingError):
     """A file was refused. Nothing from it was saved (B10 C: never half imported)."""
+
+
+class NotFound(BookkeepingError):
+    """The thing asked for does not exist."""
+
+
+class NotSignedIn(BookkeepingError):
+    """No valid sign-in token was sent."""

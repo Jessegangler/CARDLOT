@@ -1,0 +1,80 @@
+"""Card helpers the posting rules share: creating cards with serials, loading cards, per-card cost."""
+
+from __future__ import annotations
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..errors import BookkeepingError
+from ..models import Card, CardStatus, Channel
+
+SERIAL_PREFIX = "CL-"
+SERIAL_DIGITS = 6
+SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
+
+
+def next_serial(session: Session) -> str:
+    """Inventory serials run CL-000001, CL-000002, ... (backend notes, Inventory)."""
+    highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{SERIAL_PREFIX}%")))
+    number = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
+    return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
+
+
+def create_card(session: Session, description: str, cost_cents: int, group_count: int = 1) -> Card:
+    if group_count < 1:
+        raise BookkeepingError(f"{description}: a group needs at least one card.")
+    card = Card(
+        serial=next_serial(session),
+        description=description,
+        cost_cents=cost_cents,
+        group_count=group_count,
+        status=CardStatus.HOLD,
+    )
+    session.add(card)
+    session.flush()
+    return card
+
+
+def load_card(session: Session, card_id: int) -> Card:
+    card = session.get(Card, card_id)
+    if card is None:
+        raise BookkeepingError(f"Card {card_id} does not exist.")
+    return card
+
+
+def load_sellable_card(session: Session, card_id: int) -> Card:
+    """B2 B: a card that is already Sold (or away at the grader, or lost) is refused."""
+    card = load_card(session, card_id)
+    if card.status not in SELLABLE_STATUSES:
+        raise BookkeepingError(f"Card {card.serial} is {card.status.value} and cannot be sold.")
+    return card
+
+
+def take_one_sold(card: Card, channel: Channel) -> int:
+    """Mark one card sold and return the cost that moves to 5000.
+
+    B1 B: from a group, one card leaves at group cost / count and the count goes down; the last card
+    in a group takes whatever cost is left, so 1290 always matches to the cent.
+    """
+    cost = cost_per_card_cents(card)
+    if card.group_count > 1:
+        card.group_count -= 1
+        card.cost_cents -= cost
+        return cost
+    card.status, card.sold_channel = CardStatus.SOLD, channel
+    return cost
+
+
+def put_back(card: Card, cost_cents: int) -> None:
+    """Undo take_one_sold: the card is in inventory again with its cost (B5 cancel or return)."""
+    if card.status == CardStatus.SOLD:
+        card.status, card.sold_channel = CardStatus.HOLD, None
+        card.cost_cents = cost_cents
+        return
+    card.group_count += 1
+    card.cost_cents += cost_cents
+
+
+def cost_per_card_cents(card: Card) -> int:
+    """B1 B: selling one card from a group uses group cost / count (rounded down; the last card takes the rest)."""
+    return card.cost_cents // card.group_count if card.group_count > 1 else card.cost_cents
