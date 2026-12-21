@@ -7,8 +7,9 @@
 
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 
-export type SalePayment = "paypal" | "venmo" | "zelle";
+export type SalePayment = "show_cash" | "paypal" | "venmo" | "zelle";
 export const SALE_PAYMENT_LABELS: Record<SalePayment, string> = {
+  show_cash: "Cash, in person",
   paypal: "PayPal",
   venmo: "Venmo business",
   zelle: "Zelle",
