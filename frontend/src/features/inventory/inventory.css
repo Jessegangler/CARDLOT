@@ -358,7 +358,9 @@
   border: 2px solid var(--line);
   background: var(--card);
   color: var(--ink);
-  font: 600 11px Inter, sans-serif;
+  font:
+    600 11px Inter,
+    sans-serif;
   cursor: pointer;
 }
 .card-sport-option.on {

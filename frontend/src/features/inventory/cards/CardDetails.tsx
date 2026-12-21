@@ -178,7 +178,10 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
           {field("description", textInput("description"), card.description)}
           {field(
             "sport",
-            pick("sport", SPORTS.map((sport) => sport.name)),
+            pick(
+              "sport",
+              SPORTS.map((sport) => sport.name),
+            ),
             card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
           )}
           {TEXT_FIELDS.slice(1).map((name) => field(name, textInput(name), values[name]))}
