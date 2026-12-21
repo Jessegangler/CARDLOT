@@ -117,9 +117,7 @@ export function CardTable() {
           </button>
         ) : null}
       </div>
-      {openId !== null ? (
-        <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={cards.reload} />
-      ) : null}
+      {openId !== null ? <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={cards.reload} /> : null}
     </>
   );
 }

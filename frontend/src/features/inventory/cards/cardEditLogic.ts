@@ -25,14 +25,7 @@ export interface CardRecord {
 }
 
 export type EditableField =
-  | "description"
-  | "sport"
-  | "lot"
-  | "purchase_date"
-  | "listed_price"
-  | "listed_date"
-  | "assigned_to"
-  | "location";
+  "description" | "sport" | "lot" | "purchase_date" | "listed_price" | "listed_date" | "assigned_to" | "location";
 
 /** The form keeps every field as typed text. */
 export type CardDraft = Record<EditableField, string>;
