@@ -11,8 +11,8 @@ import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import {
+  ASSIGNED_TO,
   FIELD_LABELS,
-  PARTNERS,
   SPORTS,
   changedFields,
   sportIcon,
@@ -191,7 +191,7 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
             textInput("listed_price"),
             card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents),
           )}
-          {field("assigned_to", pick("assigned_to", PARTNERS), card.assigned_to)}
+          {field("assigned_to", pick("assigned_to", ASSIGNED_TO), card.assigned_to)}
           <div className="card-field">
             <span className="lbl">Total cost (changes only through bookkeeping)</span>
             <span className="card-field-value">

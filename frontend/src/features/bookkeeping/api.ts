@@ -336,6 +336,12 @@ export const booksApi = {
   reverseEntry: (id: number, reversalDate: string) =>
     postJson<Entry>(`${BOOKS}/entries/${id}/reverse`, { reversal_date: reversalDate }),
 
+  /** Sabo in Reconcile: the eBay payout CSV for one bank line (backend services/payout_reconcile.py). */
+  reconcileWithPayoutFile: (lineId: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return postForm<{ reconciled: boolean; payout: PayoutSummary }>(`${BOOKS}/feed-lines/${lineId}/payout-file`, form);
+  },
   upload: (files: File[]) => {
     const form = new FormData();
     for (const file of files) form.append("files", file);

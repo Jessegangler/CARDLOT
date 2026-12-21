@@ -60,7 +60,8 @@ export const SPORTS: { name: string; icon: string }[] = [
 export function sportIcon(sport: string): string {
   return SPORTS.find((each) => each.name === sport)?.icon ?? "❔";
 }
-export const PARTNERS = ["", "Jesse", "Lucas", "Jaren", "eBay", "Whatnot"];
+/** Where a card is meant to sell. "" is not assigned yet. */
+export const ASSIGNED_TO = ["", "eBay", "Whatnot", "Card show inventory"];
 
 /** A blank listed price means "no price" (null), not $0.00. */
 function listedCents(text: string): number | null {
