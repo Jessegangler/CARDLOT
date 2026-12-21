@@ -418,7 +418,9 @@
 .card-peek-top {
   display: flex;
   justify-content: space-between;
-  font: 800 10px Inter, sans-serif;
+  font:
+    800 10px Inter,
+    sans-serif;
   letter-spacing: 0.06em;
 }
 .card-peek-rc {
@@ -436,7 +438,10 @@
   background: rgba(0, 0, 0, 0.45);
   border-radius: 4px;
   padding: 4px 5px;
-  font: 400 15px "Bebas Neue", Impact, sans-serif;
+  font:
+    400 15px "Bebas Neue",
+    Impact,
+    sans-serif;
   letter-spacing: 0.04em;
   line-height: 1.05;
   display: -webkit-box;

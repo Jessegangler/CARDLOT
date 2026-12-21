@@ -23,7 +23,11 @@ const COLORS: Record<string, [string, string]> = {
 export function readTitle(title: string): { year: string; rookie: boolean; name: string } {
   const year = title.match(/\b(19|20)\d{2}(-\d{2})?\b/)?.[0] ?? "";
   const rookie = /\(RC\)|\bRC\b|rookie/i.test(title);
-  const name = title.replace(year, "").replace(/\(RC\)|\bRC\b/gi, "").replace(/\s+/g, " ").trim();
+  const name = title
+    .replace(year, "")
+    .replace(/\(RC\)|\bRC\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return { year, rookie, name };
 }
 
