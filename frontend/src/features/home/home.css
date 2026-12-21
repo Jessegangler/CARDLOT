@@ -277,33 +277,64 @@
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* Card pictures at the bottom of the side columns (SideDecor.tsx, art/CardArt.tsx). Still pictures. */
+/* Sports gear at the bottom of the side columns (SideDecor.tsx, art/Gear.tsx). Still pictures. */
 .side-decor {
   display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  margin-top: 30px;
-  padding: 0 4px 24px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 26px;
+  padding-bottom: 24px;
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
-.side-decor-left {
-  flex-direction: column;
-  align-items: center;
-  gap: 22px;
+.gear-scene {
+  position: relative;
+  width: 190px;
+  height: 200px;
 }
-.side-decor-right {
-  gap: 4px;
+.gear-scene.short {
+  height: 120px;
 }
-.side-art {
+.gear {
+  position: absolute;
   line-height: 0;
-  filter: drop-shadow(0 10px 14px rgba(10, 31, 68, 0.28));
+  filter: drop-shadow(0 8px 10px rgba(10, 31, 68, 0.25));
 }
-.side-art.tilt-left {
-  transform: rotate(-6deg);
+.gear.bat {
+  left: 70px;
+  top: 0;
+  transform: rotate(28deg);
 }
-.side-art.tilt-right {
-  transform: rotate(5deg);
+.gear.bat-ball {
+  left: 22px;
+  top: 128px;
+}
+.gear.soccer {
+  left: 43px;
+  top: 6px;
+}
+.gear.racket {
+  left: 40px;
+  top: 6px;
+  transform: rotate(-24deg);
+}
+.gear.tennis-ball {
+  left: 118px;
+  top: 140px;
+}
+.gear.stick {
+  left: 60px;
+  top: 0;
+  transform: rotate(-20deg);
+}
+.gear.puck {
+  left: 18px;
+  top: 168px;
+}
+.gear.hoop-ball {
+  left: 112px;
+  top: 128px;
 }
 /* The metal trash can, bottom right: drop a done sticky note on it. */
 .trash-can {

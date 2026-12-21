@@ -1,39 +1,50 @@
-// Pictures for the empty bottom of the home page's side columns: drawn trading cards, a graded slab and a sealed
-// hobby pack (art/CardArt.tsx). Still pictures, just for the look. Hidden from screen readers.
+// Pictures for the empty bottom of the home page's side columns: drawn sports gear (art/Gear.tsx, art/Balls.tsx),
+// arranged in small still-life groups. Just for the look; hidden from screen readers.
 
 import "./home.css";
-import { GradedSlab, HobbyPack, TradingCard } from "./art/CardArt";
+import { Baseball, Basketball } from "./art/Balls";
+import { BaseballBat, HockeyPuck, HockeyStick, SoccerBall, TennisBall, TennisRacket } from "./art/Gear";
 
 export function SideDecor({ side }: { side: "left" | "right" }) {
   if (side === "left") {
     return (
       <div className="side-decor side-decor-left" aria-hidden="true">
-        <div className="side-art tilt-left">
-          <HobbyPack id="deco-pack-left" width={112} />
+        <div className="gear-scene">
+          <span className="gear bat">
+            <BaseballBat id="deco-bat" size={190} />
+          </span>
+          <span className="gear bat-ball">
+            <Baseball id="deco-bat-ball" size={58} />
+          </span>
         </div>
-        <div className="side-art tilt-right">
-          <TradingCard id="deco-rookie" sport="baseball" finish="blue" stamp="RC" plate="ROOKIE" width={132} />
+        <div className="gear-scene short">
+          <span className="gear soccer">
+            <SoccerBall id="deco-soccer" size={104} />
+          </span>
         </div>
-        <div className="side-art tilt-left">
-          <TradingCard
-            id="deco-numbered"
-            sport="basketball"
-            finish="red"
-            serial="07/99"
-            plate="REFRACTOR"
-            width={132}
-          />
+        <div className="gear-scene">
+          <span className="gear racket">
+            <TennisRacket id="deco-racket" size={180} />
+          </span>
+          <span className="gear tennis-ball">
+            <TennisBall id="deco-tennis-ball" size={46} />
+          </span>
         </div>
       </div>
     );
   }
   return (
     <div className="side-decor side-decor-right" aria-hidden="true">
-      <div className="side-art tilt-left">
-        <GradedSlab id="deco-slab" width={104} />
-      </div>
-      <div className="side-art tilt-right">
-        <TradingCard id="deco-gold" sport="football" finish="gold" serial="1/1" plate="ONE OF ONE" width={96} />
+      <div className="gear-scene">
+        <span className="gear stick">
+          <HockeyStick id="deco-stick" size={190} />
+        </span>
+        <span className="gear puck">
+          <HockeyPuck id="deco-puck" size={62} />
+        </span>
+        <span className="gear hoop-ball">
+          <Basketball id="deco-basketball" size={72} />
+        </span>
       </div>
     </div>
   );
