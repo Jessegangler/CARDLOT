@@ -145,13 +145,13 @@ export function NewPurchaseModal({ v }: ViewProps) {
                 </select>
               </label>
               <label>
-                <span className="lbl">Pay back, or add to capital?</span>
+                <span className="lbl">Pay back, or add to capital? *</span>
                 <select
                   className="in"
                   value={personalChoice ?? ""}
                   onChange={(e) => setPersonalChoice((e.target.value || null) as PersonalPaymentChoice)}
                 >
-                  <option value="">Jesse decides later</option>
+                  <option value="">Pick one</option>
                   <option value="pay_back">Pay them back</option>
                   <option value="add_to_capital">Add to their capital</option>
                 </select>
