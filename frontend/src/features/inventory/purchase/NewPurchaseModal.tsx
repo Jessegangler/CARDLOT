@@ -1,10 +1,12 @@
-// New Purchase screen (flowchart page B1, section A: a normal purchase, one card or a few).
+// New Purchase screen (flowchart page B1, section A: a normal purchase, one card or a few; section B: a bulk lot,
+// one price for many cards, where cheap similar cards become one group row with a count and a total).
 // Keeps its own form state because it is new work, not part of the ported mockup. The view model only opens and
 // closes it. The rules (totals must match, journal lines) live in purchaseLogic.ts; the request to the server
 // lives in purchaseApi.ts.
 // Save posts to POST /api/bookkeeping/events/purchase. The entry is saved as a Draft: only Jesse can post it.
 // BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
+// BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
@@ -24,6 +26,7 @@ import {
 
 const BLANK_CARD: PurchaseCardInput = { description: "", price: "" };
 const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
+type PurchaseType = "cards" | "bulk_lot";
 const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
 
 /** Today's date on this device, as YYYY-MM-DD (the format a date input and the server both use). */
@@ -35,6 +38,7 @@ function todayLocal(): string {
 }
 
 export function NewPurchaseModal({ v }: ViewProps) {
+  const [purchaseType, setPurchaseType] = useState<PurchaseType>("cards");
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [payment, setPayment] = useState<PaymentMethod>("bank");
@@ -62,6 +66,13 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const vendorMissing = vendor.trim() === "";
   const cannotSave = !preview.canSave || vendorMissing || saving;
 
+  const isBulk = purchaseType === "bulk_lot";
+  const changeType = (type: PurchaseType) => {
+    setPurchaseType(type);
+    // Single cards have no group counts, so clear any typed while this was a bulk lot.
+    if (type === "cards") setCards(cards.map((card) => ({ description: card.description, price: card.price })));
+  };
+
   const changeCard = (index: number, change: Partial<PurchaseCardInput>) =>
     setCards(cards.map((card, cardIndex) => (cardIndex === index ? { ...card, ...change } : card)));
 
@@ -84,13 +95,20 @@ export function NewPurchaseModal({ v }: ViewProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">New purchase</h2>
+          <h2 className="h2">{isBulk ? "New purchase: bulk lot" : "New purchase"}</h2>
           <button className="btn2" onClick={v.closePurchase} aria-label="Close">
             ✕
           </button>
         </div>
 
         <div className="purchase-grid">
+          <label>
+            <span className="lbl">Purchase type *</span>
+            <select className="in" value={purchaseType} onChange={(e) => changeType(e.target.value as PurchaseType)}>
+              <option value="cards">Single cards</option>
+              <option value="bulk_lot">Bulk lot (one price for many cards)</option>
+            </select>
+          </label>
           <label>
             <span className="lbl">Vendor *</span>
             <input
@@ -142,21 +160,31 @@ export function NewPurchaseModal({ v }: ViewProps) {
           ) : null}
         </div>
 
-        <div className="lbl">Cards bought</div>
+        <div className="lbl">{isBulk ? "Valuable cards one per row. Group cheap similar cards." : "Cards bought"}</div>
         {cards.map((card, index) => (
           <div key={index} className="purchase-card-row">
             <input
               className="in purchase-card-name"
               value={card.description}
               onChange={(e) => changeCard(index, { description: e.target.value })}
-              placeholder="Year, set, player, number, variation"
+              placeholder={isBulk ? "Card, or a group such as 2024 Topps base" : "Year, set, player, number, variation"}
               aria-label={`Card ${index + 1} name`}
             />
+            {isBulk ? (
+              <input
+                className="in purchase-card-count"
+                value={card.count ?? ""}
+                onChange={(e) => changeCard(index, { count: e.target.value })}
+                placeholder="Count (1)"
+                inputMode="numeric"
+                aria-label={`Card ${index + 1} count`}
+              />
+            ) : null}
             <input
               className="in purchase-card-price"
               value={card.price}
               onChange={(e) => changeCard(index, { price: e.target.value })}
-              placeholder="Price paid"
+              placeholder={isBulk ? "Cost (group total)" : "Price paid"}
               aria-label={`Card ${index + 1} price`}
             />
             <button
@@ -170,12 +198,12 @@ export function NewPurchaseModal({ v }: ViewProps) {
           </div>
         ))}
         <button className="btn2" onClick={() => setCards([...cards, { ...BLANK_CARD }])}>
-          + Add another card
+          {isBulk ? "+ Add a card or group" : "+ Add another card"}
         </button>
 
         <div className="purchase-grid narrow">
           <label>
-            <span className="lbl">Card total on the receipt *</span>
+            <span className="lbl">{isBulk ? "Total paid for the lot *" : "Card total on the receipt *"}</span>
             <input
               className="in"
               value={receiptCardTotal}

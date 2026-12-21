@@ -6,7 +6,7 @@
 
 import { postJson } from "../../../lib/apiClient";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice, PurchaseInput } from "./purchaseLogic";
-import { parseDollarsToCents } from "./purchaseLogic";
+import { parseCount, parseDollarsToCents } from "./purchaseLogic";
 
 const PURCHASE_PATH = "/api/bookkeeping/events/purchase";
 
@@ -50,7 +50,7 @@ export function buildPurchaseRequest(form: PurchaseForm): PurchaseRequest {
     cards: form.cards.map((card) => ({
       description: card.description.trim(),
       price_cents: parseDollarsToCents(card.price) ?? 0,
-      group_count: 1,
+      group_count: parseCount(card.count) ?? 1,
     })),
     cards_total_cents: parseDollarsToCents(form.receiptCardTotal) ?? 0,
     shipping_cents: parseDollarsToCents(form.shippingPaid) ?? 0,

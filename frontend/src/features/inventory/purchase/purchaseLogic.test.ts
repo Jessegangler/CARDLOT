@@ -84,4 +84,27 @@ describe("buildPurchasePreview", () => {
     });
     expect(preview.lines[preview.lines.length - 1].account).toBe("3110 Capital Account - Lucas Shook");
   });
+
+  it("books a bulk-lot group as one line with its count and cost per card", () => {
+    const preview = buildPurchasePreview({
+      ...validPurchase,
+      cards: [
+        { description: "2024 Bowman Chrome Skenes", price: "$40.00" },
+        { description: "Base commons", price: "$10.00", count: "40" },
+      ],
+      receiptCardTotal: "$50.00",
+    });
+    expect(preview.canSave).toBe(true);
+    expect(preview.lines[1].memo).toBe("Base commons (group of 40, $0.25 each)");
+    expect(preview.lines[1].debitCents).toBe(1000);
+  });
+
+  it("blocks Save for a group count that is not a whole number", () => {
+    const preview = buildPurchasePreview({
+      ...validPurchase,
+      cards: [{ description: "Base commons", price: "$20.00", count: "2.5" }],
+      receiptCardTotal: "$20.00",
+    });
+    expect(preview.canSave).toBe(false);
+  });
 });
