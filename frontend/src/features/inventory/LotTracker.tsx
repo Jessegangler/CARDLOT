@@ -6,7 +6,7 @@ import type { ViewProps } from "../../app/types";
 import { useLoad } from "../bookkeeping/useLoad";
 import { LotTable } from "../performance/LotTable";
 import { loadLots } from "../performance/performanceApi";
-import { LotCardsWindow } from "./lots/LotCardsWindow";
+import { LotCardsPanel } from "./lots/LotCardsPanel";
 import { MIN_TO_COMPARE, pickedLots, toggled } from "./lots/lotCardsLogic";
 import "./lots/lots.css";
 
@@ -15,7 +15,11 @@ export function LotTracker({ v }: ViewProps) {
   const [picked, setPicked] = useState<string[]>([]);
   const [open, setOpen] = useState<"cards" | "compare" | null>(null);
   const lots = pickedLots(loaded.data ?? [], picked);
-  const toggle = (lot: string) => setPicked(toggled(picked, lot));
+  const pick = (next: string[]) => {
+    setPicked(next);
+    if (next.length === 0) setOpen(null);
+  };
+  const toggle = (lot: string) => pick(toggled(picked, lot));
 
   return (
     <>
@@ -51,7 +55,7 @@ export function LotTracker({ v }: ViewProps) {
             Merge / split / rename
           </button>
           {lots.length > 0 ? (
-            <button className="btn2" onClick={() => setPicked([])}>
+            <button className="btn2" onClick={() => pick([])}>
               Clear
             </button>
           ) : null}
@@ -59,7 +63,7 @@ export function LotTracker({ v }: ViewProps) {
       ) : null}
       <LotTable loaded={loaded} openBooks={v.openBooks} picking={{ picked, toggle }} />
       {open !== null && lots.length > 0 ? (
-        <LotCardsWindow
+        <LotCardsPanel
           lots={lots}
           compare={open === "compare"}
           onClose={() => setOpen(null)}
