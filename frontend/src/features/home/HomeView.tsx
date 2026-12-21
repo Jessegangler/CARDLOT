@@ -6,6 +6,11 @@ import { Fragment } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { HomeShortcuts } from "./HomeShortcuts";
+import { RecentSales } from "./RecentSales";
+import { GameDayBanner, SideDecor } from "./SideDecor";
+import { TrashCan } from "./TrashCan";
+import { UpNext } from "./UpNext";
 
 export function HomeView({ v }: ViewProps) {
   return (
@@ -61,6 +66,9 @@ export function HomeView({ v }: ViewProps) {
           <button className="btn2" onClick={v.goCal} style={{ width: "100%", marginTop: "12px" }}>
             + Add event
           </button>
+          <UpNext next={(v.upcoming ?? [])[0]} />
+          <HomeShortcuts />
+          <SideDecor side="left" />
         </aside>
         <main
           style={{
@@ -412,7 +420,9 @@ export function HomeView({ v }: ViewProps) {
               ))}
             </div>
           </div>
+          <GameDayBanner />
         </main>
+        <TrashCan bump={Number(v.trashBump ?? 0)} />
         <aside
           style={{
             flex: "1 1 260px",
@@ -482,6 +492,10 @@ export function HomeView({ v }: ViewProps) {
               </Fragment>
             ))}
           </div>
+          <div className="home-side-sales">
+            <RecentSales sales={v.recentSales ?? []} />
+          </div>
+          <SideDecor side="right" />
         </aside>
       </div>
     </>

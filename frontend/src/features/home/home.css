@@ -65,3 +65,386 @@
   border-top: 1px solid var(--track, #eef0f4);
   font-size: 14px;
 }
+/* Up next, under the rolling calendar. */
+.upnext {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: #fff;
+  background: var(--accent);
+}
+.upnext-stream {
+  background: linear-gradient(135deg, #d7263d, #8f1426);
+}
+.upnext-show {
+  background: linear-gradient(135deg, #1f4fd1, #0a1f44);
+}
+.upnext-deadline {
+  background: linear-gradient(135deg, #0a1f44, #39415a);
+}
+.upnext-tax {
+  background: linear-gradient(135deg, #0e7c86, #07474d);
+}
+.upnext-renew {
+  background: linear-gradient(135deg, #f5b301, #c98a00);
+  color: #1b1f2a;
+}
+.upnext-meet {
+  background: linear-gradient(135deg, #1f9d55, #0f5c31);
+}
+.upnext-emblem {
+  flex: 0 0 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.upnext-icon {
+  font-size: 28px;
+  line-height: 1;
+}
+.upnext-tag {
+  font:
+    400 13px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.1em;
+  margin-top: 2px;
+}
+.upnext-stream .upnext-tag {
+  animation: upnext-live 1.6s ease-in-out infinite;
+}
+@keyframes upnext-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+.upnext-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.upnext-when {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.upnext-title {
+  font:
+    400 19px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+}
+/* Recent sales, under the highlights. */
+.recent-sales-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+.recent-sales-note,
+.recent-sales-empty,
+.recent-sale-when {
+  font-size: 12px;
+  color: var(--muted);
+}
+.recent-sale {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--track);
+}
+.recent-sale-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+}
+.recent-sale.latest .recent-sale-title {
+  font-weight: 700;
+}
+.recent-sale-channel {
+  font:
+    700 10px Inter,
+    sans-serif;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--track);
+  color: var(--muted2);
+}
+.recent-sale-channel.channel-ebay {
+  background: var(--sel);
+  color: var(--link);
+}
+.recent-sale-channel.channel-whatnot {
+  background: #fde2e6;
+  color: #a0142c;
+}
+.recent-sale-title {
+  font-size: 14px;
+  line-height: 1.3;
+}
+.recent-sale-money {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.recent-sale-price {
+  font:
+    400 20px "Bebas Neue",
+    Impact,
+    sans-serif;
+  line-height: 1;
+}
+.recent-sale-profit {
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: #16a34a;
+}
+.recent-sale-profit.loss {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .upnext-stream .upnext-tag {
+    animation: none;
+  }
+}
+/* Quick links under Up next. */
+.home-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.home-shortcut {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 14px;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.home-shortcut:hover {
+  border-color: var(--link);
+}
+.home-shortcut-icon {
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: var(--sel);
+}
+.home-shortcut-title {
+  display: block;
+  font:
+    400 20px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+.home-shortcut-note {
+  display: block;
+  font-size: 12px;
+  color: var(--link);
+}
+.home-sports {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 18px 4px 8px;
+}
+.home-sport-ball {
+  line-height: 0;
+}
+.home-sport-ball.ball-1 {
+  transform: rotate(-12deg);
+}
+.home-sport-ball.ball-2 {
+  transform: rotate(10deg);
+}
+.home-side-sales {
+  margin-top: 16px;
+}
+.recent-sale-channel {
+  white-space: nowrap;
+}
+/* Sports gear at the bottom of the side columns (SideDecor.tsx, art/Gear.tsx). Still pictures. */
+.side-decor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 26px;
+  padding-bottom: 24px;
+  /* The pictures never make the column wider. */
+  contain: inline-size;
+}
+.scene {
+  line-height: 0;
+  filter: drop-shadow(0 8px 12px rgba(10, 31, 68, 0.2));
+}
+.game-day {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.game-day-row {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.game-day-banner {
+  line-height: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(10, 31, 68, 0.25);
+}
+.gear-scene {
+  position: relative;
+  width: 190px;
+  height: 200px;
+}
+.gear-scene.short {
+  height: 120px;
+}
+.gear {
+  position: absolute;
+  line-height: 0;
+  filter: drop-shadow(0 8px 10px rgba(10, 31, 68, 0.25));
+}
+.gear.bat {
+  left: 70px;
+  top: 0;
+  transform: rotate(28deg);
+}
+.gear.bat-ball {
+  left: 22px;
+  top: 128px;
+}
+.gear.soccer {
+  left: 43px;
+  top: 6px;
+}
+.gear.racket {
+  left: 40px;
+  top: 6px;
+  transform: rotate(-24deg);
+}
+.gear.tennis-ball {
+  left: 118px;
+  top: 140px;
+}
+.gear.stick {
+  left: 60px;
+  top: 0;
+  transform: rotate(-20deg);
+}
+.gear.puck {
+  left: 124px;
+  top: 176px;
+}
+.gear.hoop-ball {
+  left: 4px;
+  top: 112px;
+}
+/* The metal trash can, bottom right: drop a done sticky note on it. */
+.trash-can {
+  position: fixed;
+  right: 24px;
+  bottom: 40px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+}
+.trash-can-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.trash-can-inner.bump {
+  animation: trash-bump 0.5s ease-out;
+}
+@keyframes trash-bump {
+  30% {
+    transform: scale(1.12, 0.9);
+  }
+  60% {
+    transform: scale(0.96, 1.06) rotate(-3deg);
+  }
+}
+.trash-lid {
+  position: relative;
+  width: 74px;
+  height: 10px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, #f4f6fa, #9aa5ba);
+  box-shadow: 0 2px 4px rgba(10, 31, 68, 0.3);
+  transform-origin: 8% 100%;
+  transition: transform 0.2s ease;
+}
+.trash-handle {
+  position: absolute;
+  left: 25px;
+  top: -6px;
+  width: 16px;
+  height: 7px;
+  border: 3px solid #9aa5ba;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+.trash-can.open .trash-lid {
+  transform: rotate(-35deg) translateY(-4px);
+}
+.trash-body {
+  width: 62px;
+  height: 74px;
+  margin-top: 2px;
+  border-radius: 2px 2px 10px 10px;
+  clip-path: polygon(0 0, 100% 0, 92% 100%, 8% 100%);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.35) 0 3px, transparent 3px 11px),
+    linear-gradient(90deg, #7d8799, #e6eaf0 35%, #b9c2d3 60%, #6b7486);
+  box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.2);
+}
+.trash-can.open .trash-body {
+  filter: drop-shadow(0 0 10px #c9a227);
+}
+.trash-label {
+  font:
+    700 10px Inter,
+    sans-serif;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  background: var(--card);
+  border-radius: 999px;
+  padding: 2px 8px;
+  box-shadow: 0 1px 3px rgba(10, 31, 68, 0.2);
+}
