@@ -1,0 +1,126 @@
+/* themes.css: ported from the mockup. */
+.th-light,
+.th-lights,
+.th-dim,
+.th-night {
+  --accent: #7ae3ff;
+  background: var(--page);
+  color: var(--text);
+  transition:
+    background 0.3s,
+    color 0.3s;
+}
+.th-light {
+  --accent: #1f4fd1;
+  --page: #eef1f7;
+  --card: #fff;
+  --text: #1b1f2a;
+  --ink: #0a1f44;
+  --muted: #5b6478;
+  --muted2: #39415a;
+  --line: #e1e4ea;
+  --line2: #cfd4de;
+  --track: #eef0f4;
+  --soft: #f7f9ff;
+  --sel: #e3eaff;
+  --selText: #1f4fd1;
+  --hover: #eef0f5;
+  --link: #1d4ed8;
+}
+.th-lights {
+  --accent: #4cb3ff;
+  --page: #000;
+  --card: #16181c;
+  --text: #e7e9ea;
+  --ink: #f7f9f9;
+  --muted: #8b949e;
+  --muted2: #b9c0c7;
+  --line: #2f3336;
+  --line2: #3e4347;
+  --track: #202327;
+  --soft: #1d1f23;
+  --sel: #0c2a44;
+  --selText: #4cb3ff;
+  --hover: #1f2226;
+  --link: #4cb3ff;
+}
+.th-dim {
+  --accent: #6cc0ff;
+  --page: #15202b;
+  --card: #1e2732;
+  --text: #e6edf3;
+  --ink: #f7f9f9;
+  --muted: #9aa8b6;
+  --muted2: #c3ccd5;
+  --line: #38444d;
+  --line2: #4a5864;
+  --track: #2a3642;
+  --soft: #22303c;
+  --sel: #1c3d5a;
+  --selText: #6cc0ff;
+  --hover: #273340;
+  --link: #6cc0ff;
+}
+.th-night {
+  --page: #070d24;
+  --card: rgba(17, 30, 72, 0.72);
+  --text: #e9efff;
+  --ink: #ffffff;
+  --muted: #a7b6dc;
+  --muted2: #c9d4f2;
+  --line: rgba(122, 215, 255, 0.22);
+  --line2: rgba(122, 215, 255, 0.35);
+  --track: rgba(255, 255, 255, 0.08);
+  --soft: rgba(122, 215, 255, 0.07);
+  --sel: rgba(0, 214, 255, 0.16);
+  --selText: #7ae3ff;
+  --hover: rgba(122, 215, 255, 0.1);
+  --link: #7ae3ff;
+  background:
+    radial-gradient(ellipse at 12% -10%, rgba(122, 215, 255, 0.28), transparent 45%),
+    radial-gradient(ellipse at 88% -10%, rgba(122, 215, 255, 0.22), transparent 45%),
+    radial-gradient(ellipse at 50% 120%, rgba(215, 38, 61, 0.22), transparent 55%),
+    linear-gradient(180deg, #0a1840, #070d24 60%, #05091a) !important;
+  background-attachment: fixed !important;
+}
+.th-night .card {
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 0 0 1px rgba(122, 215, 255, 0.14),
+    0 12px 34px rgba(0, 0, 0, 0.4);
+}
+.th-night .h2 {
+  text-shadow: 0 0 14px rgba(122, 215, 255, 0.55);
+}
+.th-night .btn {
+  box-shadow: 0 0 16px rgba(215, 38, 61, 0.55);
+}
+.th-night .spOn {
+  box-shadow:
+    inset 4px 0 0 #ff5a6a,
+    0 0 14px rgba(0, 214, 255, 0.2);
+}
+.th-lights .btn2:hover,
+.th-dim .btn2:hover,
+.th-night .btn2:hover {
+  background: var(--hover);
+}
+.th-lights .chip,
+.th-dim .chip,
+.th-night .chip {
+  filter: saturate(1.1);
+}
+.th-lights .in,
+.th-dim .in {
+  color-scheme: dark;
+}
+.th-night .in {
+  color-scheme: dark;
+  background: rgba(5, 12, 34, 0.6);
+}
+.th-lights select option,
+.th-dim select option,
+.th-night select option {
+  background: #1e2732;
+  color: #e6edf3;
+}

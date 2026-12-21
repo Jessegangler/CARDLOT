@@ -1,0 +1,47 @@
+// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
+// Operations hub: documents vault and mileage log.
+// The view only renders; every value and handler comes from the view model (v).
+
+import { Fragment } from "react";
+import type { Item, ViewProps } from "../../app/types";
+import { DocumentsTab } from "./DocumentsTab";
+import { MileageTab } from "./MileageTab";
+
+export function OperationsView({ v }: ViewProps) {
+  return (
+    <>
+      <main
+        style={{
+          padding: "24px",
+          maxWidth: "1200px",
+          margin: "0 auto",
+          width: "100%",
+          boxSizing: "border-box",
+          display: "flex",
+          flexDirection: "column",
+          gap: "14px",
+        }}
+      >
+        <div>
+          <h1 className="h2" style={{ margin: "0" }}>
+            Operations
+          </h1>
+          <div style={{ color: "var(--muted)", fontSize: "13px", marginTop: "2px" }}>
+            Company files and the mileage log, kept in CARDLOT instead of Google Drive.
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: "2px", borderBottom: "1px solid var(--line)" }}>
+          {(v.opsTabs ?? []).map((t: Item, tIndex: number) => (
+            <Fragment key={tIndex}>
+              <button className={t.cls} onClick={t.go}>
+                {t.l}
+              </button>
+            </Fragment>
+          ))}
+        </div>
+        {v.opsDocs ? <DocumentsTab v={v} /> : null}
+        {v.opsMiles ? <MileageTab v={v} /> : null}
+      </main>
+    </>
+  );
+}

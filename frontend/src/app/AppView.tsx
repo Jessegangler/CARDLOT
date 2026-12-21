@@ -1,0 +1,72 @@
+// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
+// The whole app: theme wrapper, top bar, every screen and the shared modals.
+// The view only renders; every value and handler comes from the view model (v).
+
+import type { ViewProps } from "./types";
+import { AddCardModal } from "../features/inventory/AddCardModal";
+import { AppHeader } from "./AppHeader";
+import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
+import { BulkAddModal } from "../features/inventory/BulkAddModal";
+import { CalendarView } from "../features/calendar/CalendarView";
+import { CardDetailsModal } from "../features/inventory/CardDetailsModal";
+import { HomeView } from "../features/home/HomeView";
+import { InventoryView } from "../features/inventory/InventoryView";
+import { LoginView } from "./LoginView";
+import { NotificationsView } from "../features/notifications/NotificationsView";
+import { OperationsView } from "../features/operations/OperationsView";
+import { PerformanceView } from "../features/performance/PerformanceView";
+import { PlaceholderView } from "./PlaceholderView";
+import { SaboView } from "../features/sabo/SaboView";
+import { Toast } from "./Toast";
+
+export function AppView({ v }: ViewProps) {
+  return (
+    <>
+      <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        {v.showChrome ? <AppHeader v={v} /> : null}
+        {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
+        {v.isHome ? <HomeView v={v} /> : null}
+        {/* BACKEND (Calendar): table events {id, title, type, start, end, repeat rule, weekdays, ends, notes, reminders[]}. GET /events?month=; POST/PATCH /events. Repeats expanded server-side. Reminders create notifications. */}
+        {v.isCal ? <CalendarView v={v} /> : null}
+        {/* BACKEND (Login): username per partner + second step code (B11 B). Session sets 'me' and role (Jesse = bookkeeping approver). */}
+        {v.isLogin ? <LoginView v={v} /> : null}
+        {/* BACKEND (Notifications page): Inbox = GET /notifications?type&unread. History = GET /audit-log?q&from&to&type (append-only, never edited or deleted; every create/approve/move/cross-off/read writes one row). */}
+        {v.isNotifs ? <NotificationsView v={v} /> : null}
+        {v.isOther ? <PlaceholderView v={v} /> : null}
+        {/* =====================================================================
+  OPERATIONS HUB (screen 'ops')  ·  company files + mileage log. Data and backend notes: opsVals() in the script.
+  Flowchart: not drawn yet (WIP in the sync log). Linked from Sabo > Operations.
+====================================================================== */}
+        {v.isOps ? <OperationsView v={v} /> : null}
+        {/* =====================================================================
+  S.A.B.O. AI (screen 'sabo')  ·  Sales, Acquisitions, Bookkeeping, Operations  ·  concept doc "Sabo AI concept"
+  Flowchart: no page yet (WIP, see "CARDLOT UI to flowchart sync log"). Data comes from saboVals() in the script.
+  RULE: Sabo drafts, a partner decides. Nothing is listed, sent, bought or posted without a click, and every click goes to History.
+  Bookkeeping Sabo (payout drop-in, bank line coding) lives in the Bookkeeping hub, not here.
+  CHANNELS: eBay is the one selling channel for now (one-stop eBay). Whatnot = groundwork only (tab "Whatnot (later)").
+====================================================================== */}
+        {v.isSabo ? <SaboView v={v} /> : null}
+        {/* =====================================================================
+  BOOKKEEPING (screen 'bookkeeping')  ·  flowchart pages B0 to B11 in "CARDLOT Future App Blueprint v5.drawio"
+  LOOK AND FLOW: plain accounting-software layout on purpose (Jesse is used to Xero's flow):
+  Dashboard -> bank account panel -> "Reconcile N items" -> statement line left, match right, OK in the middle. Reports in standard layouts.
+  BACKEND: everything here is mock data from bkData(). Replace with API calls listed in each BACKEND note.
+  Tables (B9 A): payouts, payout_lines, sales, cards, journal_entries, journal_lines, feed_lines, rules, periods, audit_log.
+  Permission (B0): only role=Jesse may POST/approve, reverse, lock. Others may upload and create drafts.
+====================================================================== */}
+        {v.isBooks ? <BookkeepingView v={v} /> : null}
+        {/* BACKEND (Performance): all numbers come from posted sales + journal_lines + cards (cost) for the period. Filters (lot, channel, sport) are query params on GET /analytics/summary?from&to&lot&channel&sport. Replace perfData() with that API. Calculations noted next to each block. */}
+        {v.isPerf ? <PerformanceView v={v} /> : null}
+        {/* BACKEND (Inventory, flowchart page 7): table cards (serial CL-000000, details, sport, status Hold/Listed/Sold, location, cost = price paid + grading, lot, listed price/date, photos). Status changes write audit_log. */}
+        {v.isInv ? <InventoryView v={v} /> : null}
+        {v.toast ? <Toast v={v} /> : null}
+        {/* BACKEND (bulk add, 7c): draft batch saved as purchases {status: draft} + rows. Publish = POST /purchases/:id/publish: assigns next serials, status Hold, creates ONE purchase event for Bookkeeping (B1 A: cards to 1290, shipping 5300, tax 6391). Check: sum of row prices = total paid. */}
+        {v.showBulk ? <BulkAddModal v={v} /> : null}
+        {/* BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport. */}
+        {v.showCard ? <CardDetailsModal v={v} /> : null}
+        {/* BACKEND (add one card, 7c): same as bulk add with one row. */}
+        {v.showAdd ? <AddCardModal v={v} /> : null}
+      </div>
+    </>
+  );
+}

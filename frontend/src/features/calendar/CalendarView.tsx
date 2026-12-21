@@ -1,0 +1,726 @@
+// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
+// Rolling calendar: week, month, quarter and year views; add events with repeats and reminders.
+// The view only renders; every value and handler comes from the view model (v).
+
+import { Fragment } from "react";
+import "./calendar.css";
+import type { Item, ViewProps } from "../../app/types";
+import { css } from "../../lib/css";
+
+export function CalendarView({ v }: ViewProps) {
+  return (
+    <>
+      <main
+        style={{
+          padding: "24px",
+          maxWidth: "1440px",
+          width: "100%",
+          boxSizing: "border-box",
+          margin: "0 auto",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "18px",
+          alignItems: "flex-start",
+        }}
+      >
+        <section className="card" style={{ flex: "999 1 640px", minWidth: "0" }}>
+          <div
+            style={{
+              margin: "-18px -18px 0",
+              padding: "18px 22px",
+              background: "#0a1f44",
+              backgroundImage: "repeating-linear-gradient(135deg, transparent 0 22px, rgba(255,255,255,.05) 22px 44px)",
+              borderRadius: "12px 12px 0 0",
+              borderBottom: "6px solid #d7263d",
+              display: "flex",
+              flexDirection: "column",
+              gap: "14px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "10px",
+              }}
+            >
+              <div>
+                <div style={{ color: "#9fb4e8", font: "700 12px Inter", letterSpacing: ".14em" }}>CARDLOT SCHEDULE</div>
+                <h1
+                  style={{
+                    margin: "0",
+                    font: "400 52px 'Bebas Neue', Impact, sans-serif",
+                    letterSpacing: ".04em",
+                    color: "#fff",
+                    lineHeight: "1",
+                    fontStyle: "italic",
+                  }}
+                >
+                  {v.calTitle} <span style={{ color: "#ff5a6a" }}>{v.calYear}</span>
+                </h1>
+              </div>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                <button className="btn2" aria-label="Previous" onClick={v.calPrev}>
+                  ‹
+                </button>
+                <button className="btn2" aria-label="Next" onClick={v.calNext}>
+                  ›
+                </button>
+                <span style={{ width: "8px" }}></span>
+                {(v.viewBtns ?? []).map((vItem: Item, vItemIndex: number) => (
+                  <Fragment key={vItemIndex}>
+                    <button className={vItem.cls} onClick={vItem.go}>
+                      {vItem.label}
+                    </button>
+                  </Fragment>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <div
+                style={{
+                  background: "var(--card)",
+                  borderRadius: "10px",
+                  padding: "8px 14px",
+                  minWidth: "96px",
+                  borderBottom: "5px solid var(--ink)",
+                }}
+              >
+                <div
+                  style={{ font: "400 44px 'Bebas Neue', Impact, sans-serif", lineHeight: "1", color: "var(--ink)" }}
+                >
+                  {v.statTotal}
+                </div>
+                <div style={{ font: "800 11px Inter", letterSpacing: ".1em", color: "var(--ink)" }}>
+                  {"EVENTS "}
+                  {v.statPeriod}
+                </div>
+              </div>
+              {(v.stats ?? []).map((t: Item, tIndex: number) => (
+                <Fragment key={tIndex}>
+                  <div
+                    style={{
+                      background: "var(--card)",
+                      borderRadius: "10px",
+                      padding: "8px 14px",
+                      minWidth: "96px",
+                      borderBottom: `5px solid ${t.color}`,
+                    }}
+                  >
+                    <div style={{ font: "400 44px 'Bebas Neue', Impact, sans-serif", lineHeight: "1", color: t.color }}>
+                      {t.n}
+                    </div>
+                    <div style={{ font: "800 11px Inter", letterSpacing: ".1em", color: "var(--ink)" }}>{t.label}</div>
+                  </div>
+                </Fragment>
+              ))}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginTop: "14px" }}>
+            <span className="lbl">Show:</span>
+            {(v.filters ?? []).map((f: Item, fIndex: number) => (
+              <Fragment key={fIndex}>
+                <button
+                  onClick={f.toggle}
+                  aria-pressed={f.on}
+                  style={{
+                    border: `2px solid ${f.bg}`,
+                    background: f.chipBg,
+                    color: f.chipFg,
+                    borderRadius: "999px",
+                    padding: "6px 12px",
+                    font: "700 12px Inter",
+                    cursor: "pointer",
+                    minHeight: "36px",
+                  }}
+                >
+                  {f.label}
+                </button>
+              </Fragment>
+            ))}
+          </div>
+          <div style={{ position: "relative" }}>
+            {v.vMonth ? (
+              <>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+                    gap: "8px",
+                    marginTop: "14px",
+                    font: "400 20px 'Bebas Neue', Impact, sans-serif",
+                    letterSpacing: ".08em",
+                    color: "var(--accent)",
+                    textAlign: "center",
+                  }}
+                >
+                  <div style={{ color: "#d7263d" }}>Sun</div>
+                  <div>Mon</div>
+                  <div>Tue</div>
+                  <div>Wed</div>
+                  <div>Thu</div>
+                  <div>Fri</div>
+                  <div style={{ color: "#d7263d" }}>Sat</div>
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+                    gap: "8px",
+                    marginTop: "6px",
+                  }}
+                >
+                  {(v.cells ?? []).map((d: Item, dIndex: number) => (
+                    <Fragment key={dIndex}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={d.pick}
+                        onDoubleClick={d.dbl}
+                        aria-label={d.aria}
+                        style={css(d.style)}
+                      >
+                        <span>{d.n}</span>
+                        {(d.ev ?? []).map((e: Item, eIndex: number) => (
+                          <Fragment key={eIndex}>
+                            <span
+                              style={{
+                                background: e.bg,
+                                color: e.fg,
+                                borderRadius: "5px",
+                                padding: "3px 6px",
+                                font: "700 11px Inter, sans-serif",
+                                lineHeight: "1.25",
+                                whiteSpace: "normal",
+                              }}
+                            >
+                              <span style={{ display: "block", fontWeight: "800" }}>{e.time}</span>
+                              {e.short}
+                              {e.hasShort ? (
+                                <>
+                                  <span style={{ display: "block", fontWeight: "500", fontStyle: "italic" }}>
+                                    {e.notes}
+                                  </span>
+                                </>
+                              ) : null}
+                              {e.hasLong ? (
+                                <>
+                                  <br />
+                                  <span className="notePill" role="button" onClick={e.openDay}>
+                                    📝 Notes ▸
+                                  </span>
+                                </>
+                              ) : null}
+                            </span>
+                          </Fragment>
+                        ))}
+                        {d.isOpen ? (
+                          <>
+                            <div
+                              className="dayPop dayPopBox"
+                              style={css(d.popStyle)}
+                              onClick={v.stop}
+                              onDoubleClick={v.stop}
+                            >
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <span
+                                  style={{
+                                    font: "400 30px 'Bebas Neue', Impact, sans-serif",
+                                    letterSpacing: ".05em",
+                                    color: "var(--ink)",
+                                    lineHeight: "1",
+                                  }}
+                                >
+                                  {d.popTitle}
+                                </span>
+                                <button
+                                  className="btn2"
+                                  aria-label="Close day"
+                                  onClick={d.close}
+                                  style={{ minHeight: "32px", padding: "4px 10px" }}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                              {(d.ev ?? []).map((e: Item, eIndex: number) => (
+                                <Fragment key={eIndex}>
+                                  <div
+                                    style={{
+                                      borderLeft: `5px solid ${e.bg}`,
+                                      background: "var(--soft)",
+                                      borderRadius: "6px",
+                                      padding: "6px 8px",
+                                    }}
+                                  >
+                                    <div style={{ font: "800 12px Inter", color: "var(--ink)" }}>
+                                      {e.time}
+                                      {" · "}
+                                      {e.title}
+                                    </div>
+                                    <div style={{ fontSize: "11px", color: "var(--muted)" }}>
+                                      {e.type}
+                                      {" · "}
+                                      {e.repeatText}
+                                    </div>
+                                    {e.notes ? (
+                                      <>
+                                        <div
+                                          style={{
+                                            fontSize: "12px",
+                                            lineHeight: "1.4",
+                                            color: "var(--text)",
+                                            marginTop: "4px",
+                                            whiteSpace: "pre-wrap",
+                                          }}
+                                        >
+                                          {"📝 "}
+                                          {e.notes}
+                                        </div>
+                                      </>
+                                    ) : null}
+                                  </div>
+                                </Fragment>
+                              ))}
+                              {d.noEv ? (
+                                <>
+                                  <div style={{ fontSize: "13px", color: "var(--muted)" }}>
+                                    Nothing on this day yet.
+                                  </div>
+                                </>
+                              ) : null}
+                              <button
+                                className={d.addCls}
+                                onClick={d.add}
+                                style={{ marginTop: "auto", position: "relative", overflow: "hidden" }}
+                              >
+                                + Add event
+                              </button>
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
+                    </Fragment>
+                  ))}
+                </div>
+                <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "10px" }}>
+                  Click a day to focus it. Double-click a day to open it and add an event. Click a 📝 Notes tag to read
+                  long notes.
+                </div>
+              </>
+            ) : null}
+            {v.vWeek ? (
+              <>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+                    gap: "8px",
+                    marginTop: "14px",
+                  }}
+                >
+                  {(v.week ?? []).map((w: Item, wIndex: number) => (
+                    <Fragment key={wIndex}>
+                      <button onClick={w.pick} onDoubleClick={w.dbl} style={css(w.style)}>
+                        <span
+                          style={{
+                            font: "400 18px 'Bebas Neue', Impact, sans-serif",
+                            letterSpacing: ".08em",
+                            color: "var(--accent)",
+                          }}
+                        >
+                          {w.dow}
+                        </span>
+                        <span style={{ font: "400 34px 'Bebas Neue', Impact, sans-serif", lineHeight: "1" }}>
+                          {w.n}
+                        </span>
+                        {(w.ev ?? []).map((e: Item, eIndex: number) => (
+                          <Fragment key={eIndex}>
+                            <span
+                              style={{
+                                background: e.bg,
+                                color: e.fg,
+                                borderRadius: "6px",
+                                padding: "6px",
+                                font: "700 12px Inter, sans-serif",
+                                lineHeight: "1.3",
+                                whiteSpace: "normal",
+                                textAlign: "left",
+                              }}
+                            >
+                              {e.title}
+                              <br />
+                              <span style={{ fontWeight: "500" }}>{e.time}</span>
+                              {e.notes ? (
+                                <>
+                                  <span
+                                    style={{
+                                      display: "block",
+                                      fontWeight: "500",
+                                      fontStyle: "italic",
+                                      marginTop: "4px",
+                                    }}
+                                  >
+                                    {"📝 "}
+                                    {e.notes}
+                                  </span>
+                                </>
+                              ) : null}
+                            </span>
+                          </Fragment>
+                        ))}
+                      </button>
+                    </Fragment>
+                  ))}
+                </div>
+              </>
+            ) : null}
+            {v.showForm ? (
+              <>
+                <div className="formGrow fbox" role="dialog" aria-label="Add event" style={css(v.formStyle)}>
+                  <div
+                    className={v.shineCls}
+                    style={{
+                      position: "relative",
+                      overflow: "hidden",
+                      background: "#0a1f44",
+                      backgroundImage:
+                        "repeating-linear-gradient(135deg, transparent 0 18px, rgba(255,255,255,.06) 18px 36px)",
+                      color: "#fff",
+                      padding: "16px 18px",
+                      borderBottom: "5px solid #d7263d",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: "10px",
+                    }}
+                  >
+                    <div>
+                      <div style={{ color: "#9fb4e8", font: "700 11px Inter", letterSpacing: ".16em" }}>NEW EVENT</div>
+                      <div
+                        style={{
+                          font: "400 36px 'Bebas Neue', Impact, sans-serif",
+                          fontStyle: "italic",
+                          letterSpacing: ".04em",
+                          lineHeight: "1",
+                        }}
+                      >
+                        {v.formDateLong}
+                      </div>
+                    </div>
+                    <button
+                      aria-label="Close form"
+                      onClick={v.cancelAdd}
+                      style={{
+                        background: "rgba(255,255,255,.12)",
+                        color: "#fff",
+                        border: "1px solid rgba(255,255,255,.35)",
+                        borderRadius: "8px",
+                        width: "40px",
+                        height: "40px",
+                        font: "700 18px Inter",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div style={{ padding: "16px 18px", display: "grid", gap: "14px" }}>
+                    <input
+                      className="in"
+                      value={v.fTitle ?? ""}
+                      onChange={v.setTitle}
+                      placeholder="Event name, e.g. Whatnot stream"
+                      aria-label="Event name"
+                      style={{ font: "600 18px Inter, sans-serif", borderWidth: "2px" }}
+                    />
+                    <div>
+                      <span className="lbl">Type</span>
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "6px" }}>
+                        {(v.typeChips ?? []).map((t: Item, tIndex: number) => (
+                          <Fragment key={tIndex}>
+                            <button className="tchip" aria-pressed={t.on} onClick={t.pick} style={css(t.style)}>
+                              {t.label}
+                            </button>
+                          </Fragment>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px" }}>
+                      <label>
+                        <span className="lbl">Starts</span>
+                        <input className="in" value={v.fTime ?? ""} onChange={v.setTime} placeholder="7:00 PM" />
+                      </label>
+                      <label>
+                        <span className="lbl">Ends</span>
+                        <input className="in" value={v.fEnd ?? ""} onChange={v.setEnd} placeholder="9:00 PM" />
+                      </label>
+                    </div>
+                    <label style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "14px" }}>
+                      <input type="checkbox" />
+                      {" All day"}
+                    </label>
+                    <div>
+                      <span className="lbl">Repeats</span>
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "6px" }}>
+                        {(v.repChips ?? []).map((r: Item, rIndex: number) => (
+                          <Fragment key={rIndex}>
+                            <button className="tchip" aria-pressed={r.on} onClick={r.pick} style={css(r.style)}>
+                              {r.label}
+                            </button>
+                          </Fragment>
+                        ))}
+                      </div>
+                    </div>
+                    {v.showDays ? (
+                      <>
+                        <div>
+                          <span className="lbl">On these days</span>
+                          <div style={{ display: "flex", gap: "6px", marginTop: "6px", flexWrap: "wrap" }}>
+                            {(v.dayBtns ?? []).map((b: Item, bIndex: number) => (
+                              <Fragment key={bIndex}>
+                                <button
+                                  onClick={b.toggle}
+                                  aria-pressed={b.on}
+                                  style={{
+                                    width: "40px",
+                                    height: "40px",
+                                    borderRadius: "999px",
+                                    border: "2px solid #1f4fd1",
+                                    background: b.bg,
+                                    color: b.fg,
+                                    font: "800 12px Inter",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  {b.l}
+                                </button>
+                              </Fragment>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    ) : null}
+                    {v.showEnds ? (
+                      <>
+                        <label>
+                          <span className="lbl">Stops repeating</span>
+                          <select className="in">
+                            <option>Never</option>
+                            <option>On a date</option>
+                            <option>After a number of times</option>
+                          </select>
+                        </label>
+                      </>
+                    ) : null}
+                    <label>
+                      <span className="lbl">Location</span>
+                      <input className="in" placeholder="Optional" />
+                    </label>{" "}
+                    <label>
+                      <span className="lbl">Notes</span>
+                      <textarea
+                        className="in"
+                        rows={3}
+                        value={v.fNotes ?? ""}
+                        onChange={v.setNotes}
+                        placeholder="Shows on the calendar. Long notes fold into a Notes tag."
+                        style={{ resize: "vertical" }}
+                      />
+                    </label>
+                    <div>
+                      <span className="lbl">Reminders</span>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+                          gap: "8px",
+                          marginTop: "4px",
+                        }}
+                      >
+                        <select className="in">
+                          <option>Jesse</option>
+                          <option>Lucas</option>
+                          <option>Jaren</option>
+                          <option>Everyone</option>
+                        </select>
+                        <select className="in">
+                          <option>1 week before</option>
+                          <option>1 day before</option>
+                          <option>2 hours before</option>
+                          <option>1 month before</option>
+                        </select>
+                      </div>
+                      <button className="btn2" style={{ marginTop: "6px", width: "100%" }}>
+                        + Add another reminder
+                      </button>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr)", gap: "8px" }}>
+                      <button className="btn2" onClick={v.cancelAdd}>
+                        Cancel
+                      </button>
+                      <button className="btn" onClick={v.saveEvent}>
+                        Save event
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </div>
+          {v.vMinis ? (
+            <>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: `repeat(auto-fill, minmax(${v.miniMin}, 1fr))`,
+                  gap: "14px",
+                  marginTop: "14px",
+                }}
+              >
+                {(v.minis ?? []).map((mm: Item, mmIndex: number) => (
+                  <Fragment key={mmIndex}>
+                    <button
+                      onClick={mm.open}
+                      style={{
+                        textAlign: "left",
+                        background: "var(--card)",
+                        border: "2px solid var(--line)",
+                        borderRadius: "12px",
+                        padding: "12px",
+                        cursor: "pointer",
+                        fontFamily: "Inter, sans-serif",
+                        color: "var(--ink)",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                        <span style={{ font: "400 26px 'Bebas Neue', Impact, sans-serif", letterSpacing: ".05em" }}>
+                          {mm.name}
+                        </span>
+                        <span className="chip" style={{ background: mm.countBg, color: "#fff" }}>
+                          {mm.count}
+                          {" events"}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+                          gap: "2px",
+                          marginTop: "8px",
+                          fontSize: v.miniFont,
+                          textAlign: "center",
+                        }}
+                      >
+                        {(mm.days ?? []).map((md: Item, mdIndex: number) => (
+                          <Fragment key={mdIndex}>
+                            <span
+                              style={{
+                                padding: "3px 0",
+                                borderRadius: "4px",
+                                background: md.bg,
+                                color: md.fg,
+                                fontWeight: md.w,
+                              }}
+                            >
+                              {md.n}
+                            </span>
+                          </Fragment>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "8px" }}>{mm.summary}</div>
+                    </button>
+                  </Fragment>
+                ))}
+              </div>
+              <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "10px" }}>
+                Click a month to open it.
+              </div>
+            </>
+          ) : null}
+        </section>
+        <aside style={{ flex: "1 1 340px", display: "flex", flexDirection: "column", gap: "18px" }}>
+          <section className="card">
+            <div className="lbl">{v.selDayLabel}</div>
+            {(v.selEvents ?? []).map((e: Item, eIndex: number) => (
+              <Fragment key={eIndex}>
+                <div
+                  style={{
+                    borderTop: "1px solid var(--track)",
+                    padding: "10px 0",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    alignItems: "center",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: "14px", fontWeight: "700" }}>
+                      <span
+                        style={{
+                          display: "inline-block",
+                          width: "10px",
+                          height: "10px",
+                          borderRadius: "3px",
+                          background: e.bg,
+                          marginRight: "6px",
+                        }}
+                      ></span>
+                      {e.title}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "var(--muted)" }}>
+                      {e.time}
+                      {" · "}
+                      {e.repeatText}
+                    </div>
+                    {e.notes ? (
+                      <>
+                        <div style={{ fontSize: "12px", color: "var(--muted2)", marginTop: "4px", lineHeight: "1.4" }}>
+                          {"📝 "}
+                          {e.notes}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                  <div style={{ display: "flex", gap: "4px" }}>
+                    <button className="btn2" style={{ padding: "6px 10px" }}>
+                      Edit
+                    </button>
+                    <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.del}>
+                      {e.delLabel}
+                    </button>
+                  </div>
+                </div>
+              </Fragment>
+            ))}
+            {v.noEvents ? (
+              <>
+                <div style={{ fontSize: "14px", color: "var(--muted)", paddingTop: "8px" }}>Nothing on this day.</div>
+              </>
+            ) : null}
+          </section>
+          <section className="card" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div>
+              <div className="lbl" style={{ color: "#d7263d" }}>
+                Add event
+              </div>
+              <div style={{ fontSize: "13px", color: "var(--muted)", marginTop: "2px" }}>
+                {"on "}
+                {v.formDateText}
+                {" · or double-click any day"}
+              </div>
+            </div>
+            <button
+              className={`btn ${v.shineCls}`}
+              onClick={v.startAddSel}
+              style={{ position: "relative", overflow: "hidden", width: "100%" }}
+            >
+              + Add event
+            </button>
+          </section>
+        </aside>
+      </main>
+    </>
+  );
+}

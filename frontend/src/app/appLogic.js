@@ -1,0 +1,202 @@
+/* ==========================================================================
+   AppLogic: the single state owner for the whole app (ported from the mockup's DCLogic class).
+   - State is split by feature: app/initialState.js plus features/<name>/initialState.js.
+   - Handlers and per-feature view values live in features/<name>/viewModel.js and are mixed in below.
+   - renderVals() builds the view model (v) every view reads; useAppLogic() re-renders on setState().
+   - Every number and list is still mock data. The BACKEND comments next to each view (indexed in
+     docs/backend-notes.md) name the API call that replaces it; keep the field names so views keep working.
+   - Roles (B0): Jesse posts, reverses and locks the books; Lucas and Jaren upload, enter and start drafts.
+     Enforce on the server, not only in the UI.
+   - Never store account, card or ID numbers in code or fixtures. Mock IDs here are fake (MOCK-...).
+   ========================================================================== */
+
+import { appInitialState } from "./initialState.js";
+import { inventoryInitialState } from "../features/inventory/initialState.js";
+import { calendarInitialState } from "../features/calendar/initialState.js";
+import { operationsInitialState } from "../features/operations/initialState.js";
+import { saboInitialState } from "../features/sabo/initialState.js";
+import { notificationsInitialState } from "../features/notifications/initialState.js";
+import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
+import { performanceInitialState } from "../features/performance/initialState.js";
+import { homeInitialState } from "../features/home/initialState.js";
+import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
+import { performanceMethods } from "../features/performance/viewModel.js";
+import { homeMethods } from "../features/home/viewModel.js";
+import { inventoryMethods } from "../features/inventory/viewModel.js";
+import { operationsMethods } from "../features/operations/viewModel.js";
+import { saboMethods } from "../features/sabo/viewModel.js";
+import { calendarMethods } from "../features/calendar/viewModel.js";
+import { notificationsMethods } from "../features/notifications/viewModel.js";
+
+/**
+ * The app's state and behaviour, ported from the mockup's single component.
+ * React renders `renderVals()`; `setState` merges a patch (shallow) and asks React to re-render.
+ * Feature logic lives in features/<feature>/viewModel.js and is mixed in below.
+ */
+export class AppLogic {
+  /** @param {() => void} onChange called after every state change */
+  constructor(onChange) {
+    this._onChange = onChange || (() => {});
+    this.state = {};
+    this.state = {
+      ...appInitialState(this),
+      ...inventoryInitialState(this),
+      ...calendarInitialState(this),
+      ...operationsInitialState(this),
+      ...saboInitialState(this),
+      ...notificationsInitialState(this),
+      ...bookkeepingInitialState(this),
+      ...performanceInitialState(this),
+      ...homeInitialState(this),
+    };
+  }
+
+  /** Merge a partial state, like React's class setState. */
+  setState(patch) {
+    this.state = { ...this.state, ...patch };
+    this._onChange();
+  }
+
+  loadThemes() {
+    const t = { Jesse: "light", Lucas: "light", Jaren: "light" };
+    try {
+      Object.keys(t).forEach((u) => {
+        const v = window.localStorage.getItem("cardlot.theme." + u);
+        if (v) t[u] = v;
+      });
+    } catch (e) {}
+    return t;
+  }
+
+  saveTheme(user, th) {
+    try {
+      window.localStorage.setItem("cardlot.theme." + user, th);
+    } catch (e) {}
+    this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
+  }
+
+  log(cat, text) {
+    const d = new Date(),
+      hh = String(d.getHours()).padStart(2, "0"),
+      mm = String(d.getMinutes()).padStart(2, "0");
+    this.setState({
+      hist: [
+        { id: "h" + Date.now() + Math.random(), ts: "2026-12-20 " + hh + ":" + mm, cat, who: this.state.me, text },
+      ].concat(this.state.hist),
+    });
+  }
+
+  say(t) {
+    clearTimeout(this._toast);
+    this.setState({ toast: t });
+    this._toast = setTimeout(() => this.setState({ toast: "" }), 3200);
+  }
+
+  /**
+   * Everything the views render, for the current state. Each feature contributes its own values;
+   * later features win on a name clash, the same order as the mockup.
+   */
+  renderVals() {
+    const s = this.state;
+    const inventory = this.inventoryVals();
+    return {
+      ...this.shellVals(),
+      ...this.homeVals(),
+      ...this.notificationsVals(),
+      ...this.calendarVals(),
+      ...inventory,
+      ...this.perfVals(s),
+      ...this.booksVals(s),
+      ...this.saboVals(s, inventory.cards),
+      ...this.opsVals(s),
+    };
+  }
+
+  /** App shell: navigation, sign-in, partner menu, themes, toast, placeholder screens. */
+  shellVals() {
+    const s = this.state;
+    const set = (o) => () => this.setState(o);
+    const navDefs = [
+      ["performance", "Performance"],
+      ["inventory", "Inventory"],
+      ["bookkeeping", "Bookkeeping"],
+      ["ops", "Operations"],
+      ["sabo", "Sabo"],
+    ];
+    const nav = navDefs.map(([k, l]) => ({
+      label: l,
+      cls: s.screen === k ? "nb nbOn" : "nb",
+      go: set({ screen: k, tab: "dash" }),
+    }));
+    const others = {};
+    const o = others[s.screen] || ["", ""];
+    return {
+      nav,
+      me: s.me,
+      meInitial: s.me[0],
+      toast: s.toast,
+      isLogin: s.screen === "login",
+      showChrome: s.screen !== "login",
+      toggleMenu: () => this.setState({ menu: !s.menu, bell: false, themePick: false }),
+      menuOpen: s.menu,
+      themeCls: "th-" + (s.themes[s.me] || "light"),
+      themePickOpen: s.themePick,
+      toggleThemePick: () => this.setState({ themePick: !s.themePick }),
+      themeArrow: s.themePick ? "▴" : "▾",
+      curThemeName: { light: "Light", lights: "Lights out", dim: "Dim", night: "Night game" }[
+        s.themes[s.me] || "light"
+      ],
+      curSwatch: {
+        light: "linear-gradient(135deg,#ffffff 50%,#eef1f7 50%)",
+        lights: "linear-gradient(135deg,#000 50%,#16181c 50%)",
+        dim: "linear-gradient(135deg,#15202b 50%,#1e2732 50%)",
+        night: "linear-gradient(135deg,#0a1840,#070d24 60%,#3a0d1c)",
+      }[s.themes[s.me] || "light"],
+      themeOpts: [
+        ["light", "Light", "linear-gradient(135deg,#ffffff 50%,#eef1f7 50%)"],
+        ["lights", "Lights out", "linear-gradient(135deg,#000 50%,#16181c 50%)"],
+        ["dim", "Dim", "linear-gradient(135deg,#15202b 50%,#1e2732 50%)"],
+        [
+          "night",
+          "Night game",
+          "radial-gradient(circle at 20% 10%,rgba(122,215,255,.8),transparent 45%),linear-gradient(135deg,#0a1840,#070d24 60%,#3a0d1c)",
+        ],
+      ].map(([k, l, sw]) => {
+        const on = (s.themes[s.me] || "light") === k;
+        return {
+          l,
+          swatch: sw,
+          on: on ? "true" : "false",
+          go: () => this.saveTheme(s.me, k),
+          style:
+            "text-align: left; padding: 6px; border-radius: 10px; cursor: pointer; background: var(--card); color: var(--text); border: 2px solid " +
+            (on ? "#d7263d" : "var(--line)") +
+            "; box-shadow: " +
+            (on ? "0 0 0 3px rgba(215,38,61,.18)" : "none"),
+        };
+      }),
+      goLogin: set({ screen: "login" }),
+      isOther: !!others[s.screen],
+      otherTitle: o[0],
+      otherText: o[1],
+      goHome: () => {
+        const n = (s.loginName || "").trim().toLowerCase(),
+          who = { jesse: "Jesse", lucas: "Lucas", jaren: "Jaren" }[n];
+        this.setState(Object.assign({ screen: "home", menu: false }, s.screen === "login" && who ? { me: who } : {}));
+      },
+      setLoginName: (e) => this.setState({ loginName: e.target.value }),
+    };
+  }
+}
+
+Object.assign(
+  AppLogic.prototype,
+  homeMethods,
+  calendarMethods,
+  notificationsMethods,
+  inventoryMethods,
+  performanceMethods,
+  bookkeepingMethods,
+  saboMethods,
+  operationsMethods,
+);

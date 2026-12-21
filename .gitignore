@@ -1,0 +1,22 @@
+# Dependencies and builds
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data: the live database, uploads and backups hold real business data. Never commit.
+data/
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/

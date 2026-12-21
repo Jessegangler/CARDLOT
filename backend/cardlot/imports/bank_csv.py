@@ -1,0 +1,73 @@
+"""Business bank statement CSV (real format, flowchart B7 D):
+
+    "Date","Description","Comments","Check Number","Amount","Balance"
+    "12/17/2026","EBAY O*...","","","-$166.05","$1,332.70"
+
+Newest line first. No line ID, so a duplicate is the same date + description + amount + balance.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from ..errors import ImportRefused
+from ..money import to_cents
+from .common import clean, csv_rows, decode, find_header, parse_date, require_columns
+
+DEFAULT_MAP = {
+    "date": "Date",
+    "description": "Description",
+    "comments": "Comments",
+    "check_number": "Check Number",
+    "amount": "Amount",
+    "balance": "Balance",
+}
+
+
+@dataclass
+class BankRow:
+    date: date
+    description: str
+    amount: int
+    balance: int | None
+
+    def dedup_key(self, account_id: int) -> str:
+        bal = "" if self.balance is None else str(self.balance)
+        return f"{account_id}|{self.date.isoformat()}|{' '.join(self.description.split()).upper()}|{self.amount}|{bal}"
+
+
+def looks_like(text: str) -> bool:
+    head = text[:300].lower()
+    return head.lstrip("\ufeff").startswith('"date","description"') or head.lstrip("\ufeff").startswith(
+        "date,description"
+    )
+
+
+def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> list[BankRow]:
+    text = data if isinstance(data, str) else decode(data)
+    rows = csv_rows(text)
+    cmap = {**DEFAULT_MAP, **(column_map or {})}
+    h = find_header(rows, cmap["date"])
+    if h < 0:
+        raise ImportRefused("This is not a bank statement CSV: no 'Date' header.")
+    idx = require_columns(rows[h], [cmap["date"], cmap["description"], cmap["amount"]], "bank statement")
+    bal_i = idx.get(cmap["balance"])
+    out: list[BankRow] = []
+    for row in rows[h + 1 :]:
+        if not row or not any(c.strip() for c in row):
+            continue
+        d = parse_date(row[idx[cmap["date"]]])
+        if d is None:
+            continue
+        out.append(
+            BankRow(
+                date=d,
+                description=clean(row[idx[cmap["description"]]]),
+                amount=to_cents(row[idx[cmap["amount"]]]),
+                balance=to_cents(row[bal_i]) if bal_i is not None and bal_i < len(row) and clean(row[bal_i]) else None,
+            )
+        )
+    if not out:
+        raise ImportRefused("The statement has no lines.")
+    return out
