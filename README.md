@@ -73,6 +73,8 @@ pytest
 ruff check . && ruff format .
 ```
 
+On Windows, once both are installed, `scripts\start-cardlot.bat` starts the two together and opens the browser.
+
 Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database, uploads and backups, default
 `./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder). `CARDLOT_AUTO_SIGN_IN_USER` is for testing
 only: it signs browsers on the same computer in as that user without a password (unset by default; see
@@ -91,6 +93,11 @@ How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). W
 - **Roles are enforced on the server** (flowchart B0): only Jesse approves, reverses and locks the books.
 - Business rules come from the flowcharts (CARDLOT Future App Blueprint v5, pages B0 to B11). Cite the page in a
   comment when code implements one.
+
+## Note to Jaren's Claude
+
+Welcome. Start with [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md): your job, setup on Windows, and how a bug
+Jaren finds becomes a PR or an issue.
 
 ## Note to Lucas's Claude
 
