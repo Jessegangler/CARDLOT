@@ -1,7 +1,8 @@
 /**
  * Direct sale requests (field names from `DirectSaleIn` in backend/cardlot/routes/events.py):
  * GET /api/inventory/cards/by-serial/{serial} to find each card, and, once the buyer has paid,
- * POST /api/bookkeeping/events/direct-sale (a Draft for Jesse; the server works out the tax again).
+ * POST /api/bookkeeping/events/direct-sale (posted at once when Jesse saves it, so Reconcile can match it to the
+ * PayPal or Venmo line straight away; a Draft for Jesse otherwise. The server works out the tax again).
  * BACKEND (B4 A): the buyer is typed text (`buyer_id` null until the contacts picker is wired), and cards can't be
  * reserved while the invoice is out: nothing marks a card reserved yet.
  */
@@ -38,11 +39,16 @@ export interface DirectSaleResponse {
 }
 
 /** Call only after the preview says the sale can be saved. */
-export function buildDirectSaleRequest(input: SaleInput, payment: SalePayment, entryDate: string): DirectSaleRequest {
+export function buildDirectSaleRequest(
+  input: SaleInput,
+  payment: SalePayment,
+  entryDate: string,
+  postNow = false,
+): DirectSaleRequest {
   return {
     entry_date: entryDate,
-    reference: `Direct sale to ${input.buyerName.trim()}`,
-    post_now: false,
+    reference: `${payment === "show_cash" ? "Cash sale" : "Direct sale"} to ${input.buyerName.trim()}`,
+    post_now: postNow,
     cards: input.cards.map((card) => ({ card_id: card.cardId, price_cents: parseDollarsToCents(card.price) ?? 0 })),
     payment_method: payment,
     buyer_state: input.buyerState.trim().toUpperCase(),

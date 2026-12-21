@@ -23,6 +23,8 @@ PASSWORD_ITERATIONS = 600_000
 SALT_BYTES = 16
 TOKEN_BYTES = 32
 MIN_PASSWORD_LENGTH = 10
+DEFAULT_USERNAME = "cardlot"
+DEFAULT_DISPLAY_NAME = "CARDLOT"
 WRONG_LOGIN_MESSAGE = "Wrong username or password."
 
 
@@ -65,14 +67,24 @@ def sign_in(session: Session, username: str, password: str) -> tuple[str, User]:
     return _start_session(session, user), user
 
 
-def auto_sign_in(session: Session, username: str) -> tuple[str, User]:
-    """Testing only: a session for ``username`` without a password (config CARDLOT_AUTO_SIGN_IN_USER).
+def auto_sign_in(session: Session) -> tuple[str, User]:
+    """While sign-in is off (config CARDLOT_SIGN_IN): a session without a password, as the first approver.
     The route decides whether this is allowed; the audit log records every use."""
-    user = session.scalars(select(User).where(User.username == username)).first()
+    user = session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
     if user is None:
-        raise NotSignedIn(f"Automatic sign-in is set to {username}, but there is no such user.")
-    audit.log(session, user, "user.auto_sign_in", "user", user.id, "testing setting CARDLOT_AUTO_SIGN_IN_USER")
+        user = _create_default_user(session)
+    audit.log(session, user, "user.auto_sign_in", "user", user.id, "sign-in is off (CARDLOT_SIGN_IN)")
     return _start_session(session, user), user
+
+
+def _create_default_user(session: Session) -> User:
+    """A new install has no users, but every entry records who made it. This one has no password, so nobody can
+    sign in as it once sign-in is on."""
+    user = User(username=DEFAULT_USERNAME, display_name=DEFAULT_DISPLAY_NAME, role=Role.APPROVER)
+    session.add(user)
+    session.flush()
+    audit.log(session, None, "user.create", "user", user.id, f"{user.username} ({user.role.value})")
+    return user
 
 
 def user_for_token(session: Session, token: str) -> User:

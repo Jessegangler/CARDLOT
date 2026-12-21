@@ -21,27 +21,61 @@ export const VIEWS: { key: string; label: string; statuses: CardStatus[] }[] = [
   { key: "all", label: "All", statuses: [] },
 ];
 
-export type SortKey = "serial" | "description" | "status" | "cost_cents";
+export type SortKey =
+  | "serial"
+  | "description"
+  | "status"
+  | "cost_cents"
+  | "sport"
+  | "assigned_to"
+  | "purchase_date"
+  | "listed_price_cents"
+  | "days_in_stock"
+  | "location";
 export interface Sort {
   key: SortKey;
   ascending: boolean;
 }
 
-export function sortCards(cards: CardRow[], sort: Sort): CardRow[] {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Days since the card was bought, for cards still on hand. Sold or lost cards, or no purchase date: null. */
+export function daysInStock(card: CardRow, today: Date = new Date()): number | null {
+  if (!card.purchase_date || card.status === "sold" || card.status === "lost") return null;
+  const [year, month, day] = card.purchase_date.split("-").map(Number);
+  const bought = Date.UTC(year, month - 1, day);
+  const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.max(0, Math.round((now - bought) / DAY_MS));
+}
+
+function sortValue(card: CardRow, key: SortKey, today: Date): string | number | null {
+  if (key === "days_in_stock") return daysInStock(card, today);
+  const value = card[key];
+  return value === "" ? null : value;
+}
+
+/** Sorts by any column; blanks always go last; ties by serial. */
+export function sortCards(cards: CardRow[], sort: Sort, today: Date = new Date()): CardRow[] {
   const direction = sort.ascending ? 1 : -1;
   return [...cards].sort((a, b) => {
-    const left = a[sort.key];
-    const right = b[sort.key];
+    const left = sortValue(a, sort.key, today);
+    const right = sortValue(b, sort.key, today);
+    if (left === null || right === null) {
+      if (left !== right) return left === null ? 1 : -1;
+      return a.serial.localeCompare(b.serial);
+    }
     const order =
       typeof left === "number" && typeof right === "number" ? left - right : String(left).localeCompare(String(right));
     return order * direction || a.serial.localeCompare(b.serial);
   });
 }
 
-/** Clicking the column already sorted flips it; another column sorts ascending (cost: highest first). */
+const HIGHEST_FIRST: SortKey[] = ["cost_cents", "listed_price_cents", "days_in_stock", "purchase_date"];
+
+/** Clicking the column already sorted flips it; money, days and dates start highest (newest) first. */
 export function nextSort(current: Sort, key: SortKey): Sort {
   if (current.key === key) return { key, ascending: !current.ascending };
-  return { key, ascending: key !== "cost_cents" };
+  return { key, ascending: !HIGHEST_FIRST.includes(key) };
 }
 
 /** Cost per card for a group row ("40 cards, $0.25 each"), or the cost for a single card. */

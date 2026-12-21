@@ -59,25 +59,15 @@ Jaren first accepts the GitHub invitation in his email. Then do these in PowerSh
    npm.cmd install
    ```
 
-4. Make two logins. Each command asks for a password, so Jaren runs these himself in a PowerShell window:
-
-   ```
-   cd ~\CARDLOT\backend
-   $env:CARDLOT_DATA_DIR = "$HOME\CARDLOT-test-data"
-   .venv\Scripts\python -m cardlot.manage add-user jaren partner
-   .venv\Scripts\python -m cardlot.manage add-user testboss approver
-   ```
-
-   `jaren` is what he will really have. `testboss` is for trying the things only Jesse can do, such as posting and
-   reconciling.
-
-5. Start the app (below), sign in as `testboss`, open **Bookkeeping**, then the **Chart of accounts**, and click
+4. Start the app (below), open **Bookkeeping**, then the **Chart of accounts**, and click
    **Use the recommended chart**. Purchases and sales can't be booked until that is done.
 
 ## Start the app
 
 Double-click `scripts\start-cardlot.bat`. Two black windows open (leave them open), then the browser opens
 <http://localhost:5173>. If the page is blank, wait a few seconds and refresh. To stop the app, close both windows.
+
+There is no username or password: the sign-in screen is switched off for everyone while we are testing.
 
 Everything Jaren enters stays on his computer, in `CARDLOT-test-data` in his user folder. It never reaches Jesse's
 books, so he can try anything. Use made-up entries, not real records.

@@ -26,7 +26,7 @@ export const PAYMENT_ACCOUNTS: Record<PaymentMethod, string> = {
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   bank: "Business debit",
-  show_cash: "Show cash",
+  show_cash: "Cash",
   paypal: "PayPal",
   venmo: "Venmo business",
   zelle: "Zelle",

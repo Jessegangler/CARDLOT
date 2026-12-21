@@ -1,4 +1,4 @@
-"""The testing-only automatic sign-in (CARDLOT_AUTO_SIGN_IN_USER): off by default, this computer only."""
+"""Sign-in switched off (CARDLOT_SIGN_IN, the default while testing): no password, this computer only."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +8,7 @@ from cardlot.api import create_app
 from cardlot.config import load_settings
 from cardlot.db import session_scope
 from cardlot.models import AuditLog, Role
-from cardlot.services.auth import create_user
+from cardlot.services.auth import DEFAULT_USERNAME, create_user
 
 TEST_PASSWORD = "test-password-123"
 THIS_COMPUTER = ("127.0.0.1", 50000)
@@ -21,33 +21,49 @@ def local_client(app, client=THIS_COMPUTER):
     return TestClient(app, client=client, headers=LOCAL_BROWSER)
 
 
-def make_app(tmp_path, auto_sign_in_user):
-    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", auto_sign_in_user)
+def make_app(tmp_path, sign_in_required=False, role=Role.APPROVER):
+    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", sign_in_required)
     with session_scope(app.state.session_factory) as session:
-        create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
+        create_user(session, "test-user", TEST_PASSWORD, role)
     return app
 
 
-def test_off_unless_the_setting_names_a_user(tmp_path, monkeypatch):
-    monkeypatch.delenv("CARDLOT_AUTO_SIGN_IN_USER", raising=False)
-    assert load_settings().auto_sign_in_user is None
+@pytest.mark.parametrize(("value", "required"), [(None, False), ("off", False), (" On ", True)])
+def test_setting_is_read_from_the_environment(monkeypatch, value, required):
+    monkeypatch.delenv("CARDLOT_SIGN_IN", raising=False)
+    if value is not None:
+        monkeypatch.setenv("CARDLOT_SIGN_IN", value)
+    assert load_settings().sign_in_required is required
 
-    client = local_client(make_app(tmp_path, None))
+
+def test_an_unknown_setting_stops_the_app(monkeypatch):
+    monkeypatch.setenv("CARDLOT_SIGN_IN", "yes please")
+    with pytest.raises(ValueError, match="CARDLOT_SIGN_IN"):
+        load_settings()
+
+
+def test_refused_when_sign_in_is_on(tmp_path):
+    client = local_client(make_app(tmp_path, sign_in_required=True))
     assert client.post("/api/auth/auto-sign-in").status_code == 404
 
 
-def test_setting_is_read_from_the_environment(monkeypatch):
-    monkeypatch.setenv("CARDLOT_AUTO_SIGN_IN_USER", " Jesse ")
-    assert load_settings().auto_sign_in_user == "jesse"
+def test_creates_one_user_without_a_password_when_there_is_no_approver(tmp_path):
+    client = local_client(make_app(tmp_path, role=Role.PARTNER))
+    users = [client.post("/api/auth/auto-sign-in").json()["user"] for _ in range(2)]
+    assert users[0] == users[1]
+    assert users[0]["username"] == DEFAULT_USERNAME
+    assert users[0]["role"] == "approver"
+    refused = client.post("/api/auth/sign-in", json={"username": DEFAULT_USERNAME, "password": ""})
+    assert refused.status_code == 401
 
 
 def test_signs_this_computer_in_and_records_it(tmp_path):
-    app = make_app(tmp_path, "test-approver")
+    app = make_app(tmp_path)
     client = local_client(app)
 
     response = client.post("/api/auth/auto-sign-in")
     assert response.status_code == 200
-    assert response.json()["user"]["username"] == "test-approver"
+    assert response.json()["user"]["username"] == "test-user"
     headers = {"Authorization": f"Bearer {response.json()['token']}"}
     assert client.get("/api/auth/me", headers=headers).json()["role"] == "approver"
     with session_scope(app.state.session_factory) as session:
@@ -56,36 +72,29 @@ def test_signs_this_computer_in_and_records_it(tmp_path):
 
 
 def test_refused_for_other_computers(tmp_path):
-    client = local_client(make_app(tmp_path, "test-approver"), ANOTHER_COMPUTER)
+    client = local_client(make_app(tmp_path), ANOTHER_COMPUTER)
     assert client.post("/api/auth/auto-sign-in").status_code == 404
 
 
 @pytest.mark.parametrize("host", ["localhost:5173", "127.0.0.1:5173", "[::1]:5173"])
 def test_accepts_every_local_address(tmp_path, host):
-    client = local_client(make_app(tmp_path, "test-approver"))
+    client = local_client(make_app(tmp_path))
     assert client.post("/api/auth/auto-sign-in", headers={"Host": host}).status_code == 200
 
 
 def test_refused_when_the_browser_is_on_another_computer(tmp_path):
     """npm run dev -- --host: Vite forwards from this computer, but a phone on the Wi-Fi asked for its LAN address."""
-    client = local_client(make_app(tmp_path, "test-approver"))
+    client = local_client(make_app(tmp_path))
     assert client.post("/api/auth/auto-sign-in", headers={"Host": "192.168.1.20:5173"}).status_code == 404
 
 
 @pytest.mark.parametrize("header", [{"X-Forwarded-For": "203.0.113.7"}, {"Forwarded": "for=203.0.113.7"}])
 def test_refused_through_a_forwarding_proxy(tmp_path, header):
-    client = local_client(make_app(tmp_path, "test-approver"))
+    client = local_client(make_app(tmp_path))
     assert client.post("/api/auth/auto-sign-in", headers=header).status_code == 404
 
 
-def test_unknown_user_is_explained(tmp_path):
-    client = local_client(make_app(tmp_path, "nobody"))
-    response = client.post("/api/auth/auto-sign-in")
-    assert response.status_code == 401
-    assert "nobody" in response.json()["detail"]
-
-
 def test_password_sign_in_still_works(tmp_path):
-    client = local_client(make_app(tmp_path, "test-approver"))
-    response = client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
+    client = local_client(make_app(tmp_path, sign_in_required=True))
+    response = client.post("/api/auth/sign-in", json={"username": "test-user", "password": TEST_PASSWORD})
     assert response.status_code == 200

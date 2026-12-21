@@ -5,7 +5,7 @@
 // BACKEND (issue #49): saving needs PUT /api/inventory/cards/:id. Until then `CARD_EDIT_READY` is off: the lock
 // and the gold check work, and the screen says plainly that the change is not saved yet.
 
-import { useState, type ReactElement } from "react";
+import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
@@ -23,6 +23,7 @@ import {
   type CardRecord,
   type EditableField,
 } from "./cardEditLogic";
+import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { loadCard, saveCard } from "./cardsApi";
 import { STATUS_LABELS } from "./cardTableLogic";
 
@@ -37,9 +38,11 @@ interface Props {
   onClose: () => void;
   /** Tells the table to load again after a save. */
   onSaved: () => void;
+  /** Where the card's row is on screen now, so the screen can open out of it and fly back into it. */
+  spotOf: () => Spot | null;
 }
 
-export function CardDetails({ cardId, onClose, onSaved }: Props) {
+export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
   const loaded = useLoad(() => loadCard(cardId), String(cardId));
   const [shown, setShown] = useState<CardRecord | null>(null);
   const [draft, setDraft] = useState<CardDraft | null>(null);
@@ -48,6 +51,19 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
   const [pickingSport, setPickingSport] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const grown = useRef(false);
+  const ready = loaded.data !== null;
+
+  // Open out of the row once the card has loaded.
+  useLayoutEffect(() => {
+    if (!ready || grown.current) return;
+    grown.current = true;
+    growFrom(cardRef.current, overlayRef.current, spotOf());
+  }, [ready, spotOf]);
+
+  const close = () => flyBack(cardRef.current, overlayRef.current, spotOf(), onClose);
 
   const card = shown ?? loaded.data;
   if (!card) {
@@ -116,8 +132,8 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
   );
 
   return (
-    <div className="purchase-overlay">
-      <div className="card purchase-card">
+    <div className="purchase-overlay" ref={overlayRef} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className="card purchase-card" ref={cardRef}>
         <div className="purchase-head">
           <div>
             <div className="card-table-serial">{card.serial}</div>
@@ -168,7 +184,7 @@ export function CardDetails({ cardId, onClose, onSaved }: Props) {
                 🔒 Edit
               </button>
             )}
-            <button className="btn2" onClick={onClose} aria-label="Close">
+            <button className="btn2" onClick={close} aria-label="Close">
               ✕
             </button>
           </div>

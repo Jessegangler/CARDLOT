@@ -76,8 +76,9 @@ ruff check . && ruff format .
 On Windows, once both are installed, `scripts\start-cardlot.bat` starts the two together and opens the browser.
 
 Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database, uploads and backups, default
-`./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder). `CARDLOT_AUTO_SIGN_IN_USER` is for testing
-only: it signs browsers on the same computer in as that user without a password (unset by default; see
+`./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder). `CARDLOT_SIGN_IN` is `off` by
+default while we are testing: nobody sees the sign-in screen, and the browser on the same computer is signed in as the
+approver. `CARDLOT_SIGN_IN=on` brings the sign-in screen back (do this before go-live; see
 [docs/GO_LIVE.md](docs/GO_LIVE.md)). Sign-in sessions are random tokens stored
 hashed, so there is no secret key to set.
 

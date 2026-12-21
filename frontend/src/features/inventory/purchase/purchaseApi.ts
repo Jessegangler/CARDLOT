@@ -41,12 +41,12 @@ export interface PurchaseForm extends PurchaseInput {
 }
 
 /** Turns the screen's form into the request body. Call it only after the preview says the form can be saved. */
-export function buildPurchaseRequest(form: PurchaseForm): PurchaseRequest {
+export function buildPurchaseRequest(form: PurchaseForm, postNow = false): PurchaseRequest {
   const isPartnerPaid = form.payment === "partner_personal";
   return {
     entry_date: form.entryDate,
     reference: form.reference.trim(),
-    post_now: false,
+    post_now: postNow,
     cards: form.cards.map((card) => ({
       description: card.description.trim(),
       price_cents: parseDollarsToCents(card.price) ?? 0,

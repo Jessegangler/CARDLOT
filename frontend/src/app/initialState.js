@@ -4,7 +4,8 @@
 /** @param {import('./appLogic.js').AppLogic} logic */
 export function appInitialState(logic) {
   return {
-    screen: "login",
+    /** "starting" until the server says whether to show the sign-in screen. */
+    screen: "starting",
     me: "",
     /** Server role (B0): "approver" posts, reverses and locks; "partner" drafts; "accountant" reads. */
     role: "",
