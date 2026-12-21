@@ -16,6 +16,7 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import "../inventory.css";
+import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, postPurchase } from "./purchaseApi";
 import {
   PARTNER_LABELS,
@@ -127,15 +128,13 @@ export function NewPurchaseModal({ v }: ViewProps) {
               <option value="bulk_lot">Bulk lot (one price for many cards)</option>
             </select>
           </label>
-          <label>
-            <span className="lbl">Vendor *</span>
-            <input
-              className="in"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-              placeholder="Pick or add a contact"
-            />
-          </label>
+          <NameBox
+            kind="vendor"
+            label="Vendor *"
+            value={vendor}
+            onChange={setVendor}
+            placeholder="Type a name, or pick one used before"
+          />
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -181,12 +180,12 @@ export function NewPurchaseModal({ v }: ViewProps) {
         <div className="lbl">{isBulk ? "Valuable cards one per row. Group cheap similar cards." : "Cards bought"}</div>
         {cards.map((card, index) => (
           <div key={index} className="purchase-card-row">
-            <input
-              className="in purchase-card-name"
+            <TitleBox
+              className="purchase-card-name"
               value={card.description}
-              onChange={(e) => changeCard(index, { description: e.target.value })}
+              onChange={(description) => changeCard(index, { description })}
               placeholder={isBulk ? "Card, or a group such as 2024 Topps base" : "Year, set, player, number, variation"}
-              aria-label={`Card ${index + 1} name`}
+              ariaLabel={`Card ${index + 1} name`}
             />
             {isBulk ? (
               <input

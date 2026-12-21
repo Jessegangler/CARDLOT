@@ -444,7 +444,7 @@ export const inventoryMethods = {
           bFrom: b.from,
           bPaid: b.paid,
           bSetDate: (e) => setB({ date: e.target.value }),
-          bSetFrom: (e) => setB({ from: e.target.value }),
+          bSetFrom: (from) => setB({ from }),
           bSetPaid: (e) => setB({ paid: e.target.value }),
           bRows: b.rows.map((r, i) => {
             const bad = !r.player.trim() || !money(r.price);
@@ -456,11 +456,8 @@ export const inventoryMethods = {
               bg: bad ? "#fff1f2" : "transparent",
               pBorder: r.player.trim() ? "#cfd4de" : "#d7263d",
               prBorder: money(r.price) ? "#cfd4de" : "#d7263d",
-              setTitle: (e) => {
-                const title = e.target.value;
-                setRow(r.id, { title, player: playerAfterTitleChange(r, title) });
-              },
-              setPlayer: (e) => setRow(r.id, { player: e.target.value }),
+              setTitle: (title) => setRow(r.id, { title, player: playerAfterTitleChange(r, title) }),
+              setPlayer: (player) => setRow(r.id, { player }),
               setPrice: (e) => setRow(r.id, { price: e.target.value }),
               remove: () => setB({ rows: b.rows.filter((x) => x.id !== r.id) }),
             };

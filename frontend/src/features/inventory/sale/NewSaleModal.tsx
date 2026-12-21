@@ -10,6 +10,8 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
+import { CardSerialBox } from "../suggest/CardSerialBox";
+import { NameBox } from "../suggest/FormBoxes";
 import { buildDirectSaleRequest, findCard, postDirectSale } from "./saleApi";
 import { SALE_PAYMENT_LABELS, buildSalePreview, type SaleCard, type SalePayment } from "./saleLogic";
 
@@ -80,15 +82,13 @@ export function NewSaleModal({ v }: ViewProps) {
         </div>
 
         <div className="purchase-grid">
-          <label>
-            <span className="lbl">Buyer *</span>
-            <input
-              className="in"
-              value={buyerName}
-              onChange={(e) => setBuyerName(e.target.value)}
-              placeholder="Name or handle"
-            />
-          </label>
+          <NameBox
+            kind="buyer"
+            label="Buyer *"
+            value={buyerName}
+            onChange={setBuyerName}
+            placeholder="Name or handle"
+          />
           <label>
             <span className="lbl">Buyer's state *</span>
             <input
@@ -106,12 +106,11 @@ export function NewSaleModal({ v }: ViewProps) {
         </div>
 
         <div className="purchase-card-row">
-          <input
-            className="in purchase-card-name"
+          <CardSerialBox
+            className="purchase-card-name"
             value={serial}
-            onChange={(e) => setSerial(e.target.value)}
-            placeholder="Serial, e.g. CL-000412"
-            aria-label="Serial"
+            onChange={setSerial}
+            taken={cards.map((card) => card.serial)}
           />
           <button className="btn2" disabled={serial.trim() === "" || busy} onClick={addCard}>
             Add card

@@ -8,6 +8,7 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { CardSerialBox } from "../suggest/CardSerialBox";
 import { createShow, findCard, fromServer, loadOpenShows, saveResults } from "./whatnotApi";
 import {
   NEXT_STEP_LABELS,
@@ -173,12 +174,11 @@ export function WhatnotShowModal({ v }: ViewProps) {
           <>
             <div className="lbl">Add a card picked for the show</div>
             <div className="purchase-card-row">
-              <input
-                className="in purchase-card-name"
+              <CardSerialBox
+                className="purchase-card-name"
                 value={serial}
-                onChange={(e) => setSerial(e.target.value)}
-                placeholder="Serial, e.g. CL-000412"
-                aria-label="Serial"
+                onChange={setSerial}
+                taken={show.cards.map((card) => card.serial)}
               />
               <input
                 className="in purchase-card-price"

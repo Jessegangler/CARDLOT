@@ -4,6 +4,7 @@
 
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
+import { NameBox, PlayerBox, TitleBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
   return (
@@ -88,15 +89,13 @@ export function BulkAddModal({ v }: ViewProps) {
                   <span className="lbl">Purchase date *</span>
                   <input className="in" type="date" value={v.bDate ?? ""} onChange={v.bSetDate} />
                 </label>{" "}
-                <label>
-                  <span className="lbl">Bought from (Details) *</span>
-                  <input
-                    className="in"
-                    value={v.bFrom ?? ""}
-                    onChange={v.bSetFrom}
-                    placeholder="e.g. Sag Card Show 3"
-                  />
-                </label>{" "}
+                <NameBox
+                  kind="vendor"
+                  label="Bought from (Details) *"
+                  value={v.bFrom ?? ""}
+                  onChange={v.bSetFrom}
+                  placeholder="e.g. Sag Card Show 3"
+                />{" "}
                 <label>
                   <span className="lbl">Total paid *</span>
                   <input className="in" value={v.bPaid ?? ""} onChange={v.bSetPaid} placeholder="$0.00" />
@@ -155,20 +154,20 @@ export function BulkAddModal({ v }: ViewProps) {
                         <tr style={{ background: r.bg }}>
                           <td style={{ color: "var(--muted)" }}>{r.n}</td>
                           <td style={{ minWidth: "260px" }}>
-                            <input
-                              className="in"
+                            <TitleBox
+                              ariaLabel={`Card ${r.n} title`}
                               value={r.title ?? ""}
                               onChange={r.setTitle}
                               placeholder="2025 Topps Chrome - Player #1"
                             />
                           </td>
                           <td style={{ minWidth: "150px" }}>
-                            <input
-                              className="in"
+                            <PlayerBox
+                              ariaLabel={`Card ${r.n} player`}
                               value={r.player ?? ""}
                               onChange={r.setPlayer}
                               placeholder="Required"
-                              style={{ borderColor: r.pBorder }}
+                              inputStyle={{ borderColor: r.pBorder }}
                             />
                           </td>
                           <td>

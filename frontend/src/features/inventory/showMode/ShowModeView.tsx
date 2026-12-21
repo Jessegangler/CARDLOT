@@ -9,6 +9,8 @@ import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
+import { CardSerialBox } from "../suggest/CardSerialBox";
+import { TitleBox } from "../suggest/FormBoxes";
 import { bookBuy, closeShowOnServer, findCard, type FoundCard } from "./showModeApi";
 import {
   SHOW_PAYMENT_LABELS,
@@ -178,12 +180,11 @@ export function ShowModeView({ v }: ViewProps) {
       {panel === "sell" ? (
         <>
           <div className="show-mode-row">
-            <input
-              className="in"
+            <CardSerialBox
+              className="show-mode-serial"
               value={serial}
-              onChange={(e) => setSerial(e.target.value)}
-              placeholder="Serial, e.g. CL-000412"
-              aria-label="Serial"
+              onChange={setSerial}
+              taken={show.sales.map((sale) => sale.serial)}
             />
             <button className="btn2" disabled={serial.trim() === "" || busy} onClick={find}>
               Find
@@ -222,12 +223,11 @@ export function ShowModeView({ v }: ViewProps) {
 
       {panel === "buy" ? (
         <>
-          <input
-            className="in"
+          <TitleBox
             value={buyName}
-            onChange={(e) => setBuyName(e.target.value)}
+            onChange={setBuyName}
             placeholder="Year, set, player, number"
-            aria-label="Card bought"
+            ariaLabel="Card bought"
           />
           <input
             className="in"

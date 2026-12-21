@@ -2,10 +2,16 @@
 // Add one card (7c).
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import type { Item, ViewProps } from "../../app/types";
+import { NameBox, PlayerBox, TitleBox } from "./suggest/FormBoxes";
 
 export function AddCardModal({ v }: ViewProps) {
+  const [vendor, setVendor] = useState("");
+  const [title, setTitle] = useState(
+    "2026 Topps Series 1 - Future Stars Kristian Campbell #125 Green Rainbow Foil /99",
+  );
+  const [player, setPlayer] = useState("Kristian Campbell");
   return (
     <>
       <div
@@ -54,10 +60,13 @@ export function AddCardModal({ v }: ViewProps) {
                   <span className="lbl">Date *</span>
                   <input className="in" defaultValue="12/20/2026" />
                 </label>{" "}
-                <label>
-                  <span className="lbl">Vendor or partner *</span>
-                  <input className="in" placeholder="Pick or add a contact" />
-                </label>{" "}
+                <NameBox
+                  kind="vendor"
+                  label="Vendor or partner *"
+                  value={vendor}
+                  onChange={setVendor}
+                  placeholder="Type a name, or pick one used before"
+                />{" "}
                 <label>
                   <span className="lbl">Payment method *</span>
                   <select className="in">
@@ -118,17 +127,10 @@ export function AddCardModal({ v }: ViewProps) {
                 <div
                   style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}
                 >
-                  <label style={{ gridColumn: "1 / -1" }}>
-                    <span className="lbl">Card title *</span>
-                    <input
-                      className="in"
-                      defaultValue="2026 Topps Series 1 - Future Stars Kristian Campbell #125 Green Rainbow Foil /99"
-                    />
-                  </label>{" "}
-                  <label>
-                    <span className="lbl">Player *</span>
-                    <input className="in" defaultValue="Kristian Campbell" />
-                  </label>{" "}
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <TitleBox label="Card title *" value={title} onChange={setTitle} />
+                  </div>{" "}
+                  <PlayerBox label="Player *" value={player} onChange={setPlayer} />{" "}
                   <label>
                     <span className="lbl">Sport *</span>
                     <select className="in">
