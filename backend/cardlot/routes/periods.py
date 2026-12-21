@@ -5,20 +5,17 @@ Every report takes ``format=csv`` to download the same rows as a CSV file.
 
 from __future__ import annotations
 
-import csv
-import io
 from dataclasses import asdict
 from datetime import date
 from enum import StrEnum
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
 from ..models import Channel
-from ..money import fmt
-from ..services import periods, reports
+from ..services import periods, report_csv, reports, year_end
 from .bookkeeping import EntryOut, entry_detail
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping close and reports"])
@@ -81,6 +78,17 @@ def profit_split(year: int, session: DbSession, user: CurrentUser) -> EntryOut:
     return entry_detail(entry)
 
 
+@router.get("/year-end/{year}/package", response_class=Response)
+def year_end_package(year: int, request: Request, session: DbSession, _user: CurrentUser) -> Response:
+    """B8 C: one zip for the accountant with every report, the general ledger and the year's uploaded files."""
+    content = year_end.year_end_package(session, year, request.app.state.files_dir, date.today())
+    return Response(
+        content=content,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{year_end.package_name(year)}"'},
+    )
+
+
 @router.get("/reports/profit-and-loss", response_model=None)
 def profit_and_loss(
     date_from: date,
@@ -119,34 +127,13 @@ def account_transactions(
     """The drill-down behind any number in a report."""
     opening, rows = reports.account_transactions(session, account_id, date_from, date_to)
     if format == ReportFormat.CSV:
-        table = [["Date", "Reference", "Description", "Debit", "Credit", "Running balance"]]
-        table += [
-            [
-                row.entry_date.isoformat(),
-                row.reference,
-                row.description,
-                fmt(row.debit_cents, blank_zero=True),
-                fmt(row.credit_cents, blank_zero=True),
-                fmt(row.running_balance_cents),
-            ]
-            for row in rows
-        ]
-        return _csv_response(table, f"account-transactions-{account_id}")
+        return _csv_response(report_csv.transactions_table(rows), f"account-transactions-{account_id}")
     return {"account_id": account_id, "opening_balance_cents": opening, "rows": [asdict(row) for row in rows]}
 
 
 def _respond(report: reports.Report, format: ReportFormat) -> dict | Response:
     if format == ReportFormat.CSV:
-        table = [[report.title], ["Code", "Account", "Amount"]]
-        for section in report.sections:
-            table.append([section.title])
-            table += [[row.code or "", row.name, fmt(row.amount_cents)] for row in section.rows]
-            table.append(["", f"Total {section.title}", fmt(section.total_cents)])
-        table += [
-            ["", name.removesuffix("_cents").replace("_", " ").capitalize(), fmt(value)]
-            for name, value in report.totals.items()
-        ]
-        return _csv_response(table, report.key)
+        return _csv_response(report_csv.report_table(report), report.key)
     return {
         "key": report.key,
         "title": report.title,
@@ -160,11 +147,9 @@ def _respond(report: reports.Report, format: ReportFormat) -> dict | Response:
     }
 
 
-def _csv_response(table: list[list[str]], name: str) -> Response:
-    buffer = io.StringIO()
-    csv.writer(buffer).writerows(table)
+def _csv_response(table: report_csv.Table, name: str) -> Response:
     return Response(
-        content=buffer.getvalue(),
+        content=report_csv.csv_text(table),
         media_type=CSV_MEDIA_TYPE,
         headers={"Content-Disposition": f'attachment; filename="{name}.csv"'},
     )

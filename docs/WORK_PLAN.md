@@ -106,5 +106,6 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/tax-quarters/:quarter` (e.g. `2026-Q4`), `POST .../tax-quarters/:quarter/payment` | Month end, sales tax | 5 | **live** |
 | `GET /api/bookkeeping/reports/profit-and-loss?date_from&date_to&channel`, `/balance-sheet?as_of`, `/trial-balance?as_of`, `/account-transactions?account_id&date_from&date_to` (all take `format=csv`) | Reports, drill-down | 5 | **live** |
 | `POST /api/bookkeeping/year-end/:year/profit-split` | Year end (Jesse only) | after 5 | **live** |
+| `GET /api/bookkeeping/year-end/:year/package` (zip: reports, general ledger, COGS by card, unsold inventory, sales tax by quarter, the year's uploads) | Year end, Reports (download button) | after 5 | **live** |
 | `GET /api/inventory/cards?status&search&limit&offset`, `GET /api/inventory/cards/by-serial/:serial` -> `CardOut` | Trade, grading, show mode, inventory pick lists | issue 16 | **live** |
 | `POST /api/bookkeeping/events/show-cash-count` `{entry_date, reference, expected_cash_cents, counted_cash_cents}` -> entry or `null` | Show cash: close a buying show | PR 15 ask | **live** |

@@ -1,12 +1,15 @@
 """Reports (B9 C), month-end close and lock (B8 A), sales tax quarter (B8 B), profit split (B10 F case 8)."""
 
+import csv
+import io
+import zipfile
 from datetime import date
 
 import pytest
 from conftest import account_id, get_user, lines_by_account
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.services import expenses, feeds, partners, periods, purchases, reports, sales
+from cardlot.services import expenses, feeds, partners, periods, purchases, reports, sales, year_end
 from cardlot.services.accounts import Partner, PaymentMethod
 
 BANK = "JLJCARDLOT LLC"
@@ -160,3 +163,44 @@ def test_case_8_year_end_split(session, approver):
     next_year = reports.balance_sheet(session, date(2027, 1, 31))
     capital = {row.code: row.amount_cents for row in next_year.sections[2].rows}
     assert capital["3000"] == 0 and next_year.totals["difference_cents"] == 0
+
+
+def test_year_end_package_holds_every_report_and_the_years_uploads(session, approver, tmp_path):
+    sell_a_card(session, approver)
+    purchases.record_purchase(
+        session,
+        approver,
+        entry_date=date(2026, 12, 2),
+        reference="TEST unsold",
+        cards=[purchases.NewCard("TEST unsold card", 700)],
+        cards_total_cents=700,
+        payment=purchases.Payment(PaymentMethod.BANK),
+        post_now=True,
+    )
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    (uploads / "20261215-120000-TEST-bank.csv").write_text("synthetic")
+    (uploads / "20251215-120000-TEST-old.csv").write_text("last year")
+
+    data = year_end.year_end_package(session, 2026, tmp_path, date(2026, 12, 31))
+
+    package = zipfile.ZipFile(io.BytesIO(data))
+    assert set(package.namelist()) == {
+        "profit-and-loss.csv",
+        "balance-sheet.csv",
+        "trial-balance.csv",
+        "general-ledger.csv",
+        "cost-of-goods-by-card.csv",
+        "unsold-inventory.csv",
+        "sales-tax-by-quarter.csv",
+        "uploads/20261215-120000-TEST-bank.csv",
+    }
+    sold = list(csv.reader(io.StringIO(package.read("cost-of-goods-by-card.csv").decode())))
+    assert sold[1][4:] == ["TEST card", "sold", "40.00", "", "15.00", ""]
+    unsold = list(csv.reader(io.StringIO(package.read("unsold-inventory.csv").decode())))
+    assert unsold[-1] == ["", "Total", "", "", "7.00"]
+    ledger = list(csv.reader(io.StringIO(package.read("general-ledger.csv").decode())))
+    assert sum(1 for row in ledger[1:] if row[2] == "TEST sale") >= 2
+    quarters = list(csv.reader(io.StringIO(package.read("sales-tax-by-quarter.csv").decode())))
+    assert [row[0] for row in quarters[1:]] == ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
+    assert quarters[4][1] == "40.00"

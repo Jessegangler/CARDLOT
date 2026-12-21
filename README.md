@@ -113,7 +113,7 @@ Your first job: the bookkeeping screens are moving first from mock data to the r
 ## Next step
 
 The bookkeeping engine's first five items are built (see [docs/WORK_PLAN.md](docs/WORK_PLAN.md)): ledger, posting
-rules, eBay payout import, bank feed and reconcile, month-end close and core reports. Still to come: the year-end
-package, the remaining reports and PDF/xlsx export, the nightly problems job, the Xero history import, the Whatnot
-import (after its first real files), and PayPal and Venmo statements on first use. Plaid and the eBay API stay behind
+rules, eBay payout import, bank feed and reconcile, month-end close and core reports, plus the Xero history import
+and the year-end package. Still to come: PDF/xlsx export, the nightly problems job, the Whatnot import (after its
+first real files), and PayPal and Venmo statements on first use. Plaid and the eBay API stay behind
 stub interfaces until they are connected.
