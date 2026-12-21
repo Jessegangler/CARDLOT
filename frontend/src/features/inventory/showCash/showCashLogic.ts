@@ -47,7 +47,7 @@ export function describeDifference(differenceCents: number, format: (cents: numb
   if (differenceCents === 0) return "Cash matches.";
   const amount = format(Math.abs(differenceCents));
   const overOrShort = differenceCents > 0 ? "over" : "short";
-  return `${amount} ${overOrShort}. Tell Jesse, it is not saved yet.`;
+  return `${amount} ${overOrShort}. Saving the count flags it for Jesse.`;
 }
 
 /** An amount to move between the bank and cash on hand: blocks Save unless it is a dollar amount above zero. */

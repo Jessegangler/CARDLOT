@@ -1,19 +1,19 @@
 // Trade screen (flowchart page B1, section D: trade-in at a store for credit).
 // Pick our cards going out and the credit given for each, add the new cards coming in, enter any cash paid on top.
 // The rules live in tradeLogic.ts; the request lives in tradeApi.ts.
-// BACKEND (B1 D): POST /api/bookkeeping/events/trade needs each outgoing card's id, and there is no endpoint yet to
-// find a card by its serial number. Until there is, the screen checks the trade but Save stays off.
+// Save looks up each outgoing card by serial, then posts to POST /api/bookkeeping/events/trade as a Draft.
+// BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { buildTradeRequest, lookUpCardIds, postTrade } from "./tradeApi";
 import { buildTradePreview, type TradedCardInput } from "./tradeLogic";
 
 const BLANK_OUT: TradedCardInput = { serial: "", credit: "" };
 const BLANK_IN: PurchaseCardInput = { description: "", price: "" };
-/** Off until the server can look a card up by serial (see the BACKEND note above). */
-const CARD_LOOKUP_READY = false;
 
 /** Today's date on this device, as YYYY-MM-DD. */
 function todayLocal(): string {
@@ -29,9 +29,26 @@ export function TradeModal({ v }: ViewProps) {
   const [cardsOut, setCardsOut] = useState<TradedCardInput[]>([{ ...BLANK_OUT }]);
   const [cardsIn, setCardsIn] = useState<PurchaseCardInput[]>([{ ...BLANK_IN }]);
   const [cashPaid, setCashPaid] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const preview = buildTradePreview({ cardsOut, cardsIn, cashPaid });
   const storeMissing = store.trim() === "";
+
+  const save = async () => {
+    setSaving(true);
+    setServerError(null);
+    try {
+      const ids = await lookUpCardIds(cardsOut.map((card) => card.serial));
+      const form = { cardsOut, cardsIn, cashPaid, entryDate: date, reference: `Trade at ${store.trim()}` };
+      await postTrade(buildTradeRequest(form, ids));
+      v.saveTrade(cardsOut.length, cardsIn.length);
+    } catch (error) {
+      // Keep the screen open; the server's words say which card or amount to fix.
+      setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
+      setSaving(false);
+    }
+  };
 
   const changeOut = (index: number, change: Partial<TradedCardInput>) =>
     setCardsOut(cardsOut.map((card, i) => (i === index ? { ...card, ...change } : card)));
@@ -151,9 +168,9 @@ export function TradeModal({ v }: ViewProps) {
             {problem}
           </div>
         ))}
-        {!CARD_LOOKUP_READY && preview.canSave && !storeMissing ? (
-          <div className="purchase-warning">
-            The trade checks out. Saving needs the server to find our cards by serial number, which is not built yet.
+        {serverError ? (
+          <div role="alert" className="purchase-error">
+            {serverError}
           </div>
         ) : null}
 
@@ -161,8 +178,8 @@ export function TradeModal({ v }: ViewProps) {
           <button className="btn2" onClick={v.closeTrade}>
             Cancel
           </button>
-          <button className="btn" disabled={!CARD_LOOKUP_READY || !preview.canSave || storeMissing}>
-            Save trade
+          <button className="btn" disabled={!preview.canSave || storeMissing || saving} onClick={save}>
+            {saving ? "Saving…" : "Save trade"}
           </button>
         </div>
         {storeMissing ? <div className="lbl purchase-hint">Type the store to save.</div> : null}

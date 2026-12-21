@@ -397,6 +397,10 @@ export const inventoryMethods = {
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),
           closeTrade: () => this.setState({ tradeOpen: false }),
+          saveTrade: (outCount, inCount) => {
+            this.setState({ tradeOpen: false });
+            this.say(`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`);
+          },
           savePurchase: (cardCount, total, warnings = []) => {
             this.setState({ purchaseOpen: false });
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
@@ -410,6 +414,7 @@ export const inventoryMethods = {
             this.setState({ showCashOpen: false });
             this.say(`${what} saved as a draft: ${amount}. Jesse posts it.`);
           },
+          sayShowCash: (message) => this.say(message),
           bDate: b.date,
           bFrom: b.from,
           bPaid: b.paid,
