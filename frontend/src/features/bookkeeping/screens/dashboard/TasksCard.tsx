@@ -1,12 +1,16 @@
 /**
- * The dashboard's Tasks card, like Xero's: what is waiting on Jesse, grouped, each line opening the screen
- * where it gets done. Banking lists each money account with statement lines still to reconcile.
+ * The dashboard's Tasks card, like Xero's: a "New task" button and a box to write a task name, the open tasks
+ * with a tick box each, then what the books are waiting on, in groups that fold away. Banking lists each money
+ * account with statement lines still to reconcile ("Reconcile 13 items, JLJCARDLOT LLC · xxxx1681"); clicking
+ * one opens Reconcile on that account.
  */
 
-import type { DashboardFigures } from "../../api";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { booksApi, type DashboardFigures } from "../../api";
 import { bankAccountLabel } from "../../format";
 import type { GoTo } from "../../navigation";
-import { Card } from "../../ui";
+import { ErrorNote } from "../../ui";
+import { useAction, useLoad } from "../../useLoad";
 
 type ReconcileTask = DashboardFigures["reconcile_tasks"][number];
 
@@ -23,10 +27,59 @@ function countOf(count: number, one: string, many: string): string {
 }
 
 export function TasksCard({ reconcileTasks, payoutsWaiting, draftsToPost, go }: TasksCardProps) {
-  const nothingWaiting = reconcileTasks.length === 0 && payoutsWaiting === 0 && draftsToPost === 0;
+  const tasks = useLoad(() => booksApi.tasks());
+  const [name, setName] = useState("");
+  const nameBox = useRef<HTMLInputElement>(null);
+  const save = useAction();
+  const openTasks = tasks.data ?? [];
+  const nothingWaiting =
+    openTasks.length === 0 && reconcileTasks.length === 0 && payoutsWaiting === 0 && draftsToPost === 0;
+
+  function addTask(event: FormEvent) {
+    event.preventDefault();
+    const typed = name.trim();
+    if (!typed) return;
+    save.run(async () => {
+      await booksApi.addTask(typed);
+      setName("");
+    }, tasks.reload);
+  }
+
   return (
-    <Card title="Tasks" flow="B11">
-      {nothingWaiting ? <p className="bkMuted">Nothing waiting on you.</p> : null}
+    <section className="card bkTasksCard">
+      <div className="bkTasksHead">
+        <b>Tasks</b>
+        <button className="bkSmallButton" onClick={() => nameBox.current?.focus()}>
+          New task
+        </button>
+      </div>
+      <form className="bkTaskForm" onSubmit={addTask}>
+        <input
+          ref={nameBox}
+          className="in"
+          placeholder="Write a task name"
+          aria-label="Task name"
+          maxLength={200}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button type="submit" className="bkRoundButton" aria-label="Add task" disabled={save.busy || !name.trim()}>
+          +
+        </button>
+      </form>
+      <ErrorNote text={save.error || tasks.error} />
+
+      {openTasks.map((task) => (
+        <label key={task.id} className="bkOwnTask">
+          <input
+            type="checkbox"
+            disabled={save.busy}
+            onChange={() => save.run(() => booksApi.completeTask(task.id), tasks.reload)}
+          />
+          {task.name}
+        </label>
+      ))}
+
       {reconcileTasks.length > 0 ? (
         <TaskGroup title="Banking">
           {reconcileTasks.map((task) => (
@@ -57,16 +110,18 @@ export function TasksCard({ reconcileTasks, payoutsWaiting, draftsToPost, go }: 
           />
         </TaskGroup>
       ) : null}
-    </Card>
+      {nothingWaiting && !tasks.loading ? <p className="bkMuted bkTasksEmpty">Nothing waiting on you.</p> : null}
+    </section>
   );
 }
 
-function TaskGroup({ title, children }: { title: string; children: React.ReactNode }) {
+/** A group that folds away, open to start with, like Xero's "⌄ Banking". */
+function TaskGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="bkTaskGroup">
-      <div className="bkTaskGroupTitle">{title}</div>
+    <details className="bkTaskGroup" open>
+      <summary className="bkTaskGroupTitle">{title}</summary>
       {children}
-    </div>
+    </details>
   );
 }
 

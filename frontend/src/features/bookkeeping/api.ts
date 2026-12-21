@@ -247,6 +247,13 @@ export interface DashboardFigures {
   reconcile_tasks: { account_id: number; name: string; bank_account_number: string; lines_to_reconcile: number }[];
 }
 
+/** A to-do typed on the dashboard's Tasks card (backend routes/tasks.py). */
+export interface BookTask {
+  id: number;
+  name: string;
+  created_at: string;
+}
+
 /** How much of each kind of data is in the app, for the Xero set-up steps. */
 export interface SetupStatus {
   accounts: number;
@@ -268,6 +275,9 @@ function query(params: Record<string, string | number | undefined>): string {
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
+  tasks: () => getJson<BookTask[]>(`${BOOKS}/tasks`),
+  addTask: (name: string) => postJson<BookTask>(`${BOOKS}/tasks`, { name }),
+  completeTask: (id: number) => postJson<BookTask>(`${BOOKS}/tasks/${id}/done`, {}),
   setupStatus: () => getJson<SetupStatus>(`${BOOKS}/setup`),
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
   accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),

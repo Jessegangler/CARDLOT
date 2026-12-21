@@ -451,21 +451,79 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-/* Tasks card (screens/dashboard/TasksCard.tsx). */
+/* Tasks card (screens/dashboard/TasksCard.tsx), laid out like Xero's: header with New task, a name box, groups. */
+.bkTasksCard {
+  padding: 0;
+}
+.bkTasksHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.bkSmallButton {
+  border: 1px solid var(--line2, #c9d1db);
+  border-radius: 6px;
+  background: var(--card, #fff);
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bkSmallButton:hover {
+  background: var(--hover, #eef3f8);
+}
+.bkTaskForm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.bkRoundButton {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--muted2, #6b7684);
+  color: #fff;
+  font-size: 16px;
+  line-height: 24px;
+  cursor: pointer;
+}
+.bkRoundButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.bkOwnTask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  cursor: pointer;
+}
+.bkTasksCard > .acctWarn,
+.bkTasksEmpty {
+  margin: 10px 18px;
+}
 .bkTaskGroup {
-  margin-top: 10px;
+  padding: 10px 18px 6px;
 }
 .bkTaskGroupTitle {
   font-weight: 600;
   font-size: 13px;
-  margin-bottom: 4px;
+  cursor: pointer;
 }
 .bkTask {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px 8px 6px 18px;
   border: 0;
   border-radius: 6px;
   background: none;
