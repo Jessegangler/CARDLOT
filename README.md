@@ -96,8 +96,8 @@ How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). W
 
 ## Note to Jaren's Claude
 
-Welcome. Start with [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md): your job, setup on Windows, and how a bug
-Jaren finds becomes a PR or an issue.
+Welcome. Start with [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md): your job as a software engineer here,
+setup on Windows, and how what Jaren finds becomes working code.
 
 ## Note to Lucas's Claude
 
