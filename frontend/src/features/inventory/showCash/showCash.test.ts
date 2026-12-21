@@ -9,7 +9,7 @@ describe("closeShow", () => {
     expect(result.expectedLeftCents).toBe(17950);
     expect(result.differenceCents).toBe(-400);
     expect(describeDifference(result.differenceCents, formatCents)).toBe(
-      "$4.00 short. Tell Jesse, it is not saved yet.",
+      "$4.00 short. Saving the count flags it for Jesse.",
     );
   });
 

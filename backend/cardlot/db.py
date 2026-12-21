@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import Column, create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -30,11 +30,35 @@ def make_engine(url: str) -> Engine:
 
 
 def init_db(engine: Engine) -> None:
-    """Create every table that does not exist yet.
+    """Create every table that does not exist yet, and add new columns to tables that do.
 
-    Schema changes after go-live should move to Alembic migrations (see README, "Next steps").
+    Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
     """
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """Add columns that were added to the models after a database was created (``create_all`` skips them)."""
+    inspector = inspect(engine)
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            existing = {column["name"] for column in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name not in existing:
+                    definition = _new_column_definition(column, engine)
+                    connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
+
+
+def _new_column_definition(column: Column, engine: Engine) -> str:
+    """Rows that already exist need a value: nullable columns start empty, others need a text server_default."""
+    column_type = column.type.compile(dialect=engine.dialect)
+    if column.nullable:
+        return f"{column.name} {column_type}"
+    default = getattr(column.server_default, "arg", None)
+    if not isinstance(default, str) or "'" in default:
+        raise RuntimeError(f"New column {column.table.name}.{column.name} needs a text server_default or a migration.")
+    return f"{column.name} {column_type} NOT NULL DEFAULT '{default}'"
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

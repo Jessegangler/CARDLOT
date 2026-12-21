@@ -7,6 +7,7 @@ Errors come back as {"detail": "<plain-English reason>"} with a 4xx status (docs
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -16,8 +17,8 @@ from . import __version__
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
-from .routes import auth, bookkeeping, contacts, events, feeds, inventory, payouts, periods
-from .services.chart import seed_chart_of_accounts
+from .routes import accounts, auth, bookkeeping, contacts, dashboard, events, feeds, inventory, payouts, periods, setup
+from .services.chart import fill_missing_tax_rates
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
@@ -27,20 +28,31 @@ HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
 ]
 
 
-def create_app(db_url: str, files_dir: Path | None = None) -> FastAPI:
-    """Build the app on a database, creating tables and the chart of accounts if they are missing.
+logger = logging.getLogger(__name__)
 
-    Uploaded files are kept under ``files_dir`` (not kept when it is None, as in some tests)."""
+
+def create_app(db_url: str, files_dir: Path | None = None, auto_sign_in_user: str | None = None) -> FastAPI:
+    """Build the app on a database, creating any missing tables and columns. A new database starts empty:
+    the chart of accounts comes from an import or the recommended chart (B10 D).
+
+    Uploaded files are kept under ``files_dir`` (not kept when it is None, as in some tests).
+    ``auto_sign_in_user`` is the testing-only setting CARDLOT_AUTO_SIGN_IN_USER (see config.py)."""
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
     with session_scope(session_factory) as session:
-        seed_chart_of_accounts(session)
+        fill_missing_tax_rates(session)
 
     app = FastAPI(title="CARDLOT", version=__version__)
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
+    app.state.auto_sign_in_user = auto_sign_in_user
+    if auto_sign_in_user:
+        logger.warning("TESTING: browsers on this computer are signed in as %s automatically.", auto_sign_in_user)
     app.include_router(auth.router)
+    app.include_router(accounts.router)
+    app.include_router(dashboard.router)
+    app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(contacts.router)
     app.include_router(events.router)
@@ -64,4 +76,4 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 
 settings = load_settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
-app = create_app(settings.db_url, settings.files_dir)
+app = create_app(settings.db_url, settings.files_dir, settings.auto_sign_in_user)

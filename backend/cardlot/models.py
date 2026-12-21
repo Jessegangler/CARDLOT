@@ -91,6 +91,11 @@ class Account(Base):
     kind: Mapped[AccountKind] = mapped_column(Enum(AccountKind))
     xero_type: Mapped[str] = mapped_column(String(60), default="")
     description: Mapped[str] = mapped_column(Text, default="")
+    # Xero's tax rate name, e.g. "Tax Exempt (0%)". Shown and exported like Xero; the posting rules work out
+    # Michigan sales tax themselves (B5), so this column does not change any amount.
+    tax_rate: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Bank accounts only: the account number from the bank, as Jesse wants it shown (often the last 4 digits).
+    bank_account_number: Mapped[str] = mapped_column(String(40), default="", server_default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     @property

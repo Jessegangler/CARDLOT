@@ -1,6 +1,6 @@
 /** Small building blocks shared by the bookkeeping screens. */
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { Account } from "./api";
 import { accountLabel } from "./format";
 
@@ -76,5 +76,52 @@ export function AccountSelect({
           </option>
         ))}
     </select>
+  );
+}
+
+/** A dialog over the screen, closed by its own buttons or Escape. `footer` holds the action buttons. */
+export function Modal({
+  title,
+  onClose,
+  footer,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  return (
+    <div className="bkOverlay">
+      <div className="bkModal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="bkModalHead">
+          <h2>{title}</h2>
+          <button className="bkModalClose" aria-label="Close" onClick={onClose}>
+            ✕
+          </button>
+        </div>
+        <div className="bkModalBody">{children}</div>
+        <div className="bkModalFoot">{footer}</div>
+      </div>
+    </div>
+  );
+}
+
+/** A labelled form field: the label above, the input below, as in Xero's forms. */
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="bkField">
+      <span className="bkFieldLabel">{label}</span>
+      {children}
+      {hint ? <span className="bkMuted">{hint}</span> : null}
+    </label>
   );
 }

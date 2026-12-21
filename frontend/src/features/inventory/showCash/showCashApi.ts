@@ -10,6 +10,8 @@ import { parseDollarsToCents } from "../purchase/purchaseLogic";
 
 const ACCOUNTS_PATH = "/api/bookkeeping/accounts";
 const TRANSFER_PATH = "/api/bookkeeping/events/transfer";
+/** Closes a buying show: over or short goes to 9000 Clearing. Answers null when the count matches. */
+const SHOW_CASH_COUNT_PATH = "/api/bookkeeping/events/show-cash-count";
 /** Names the backend uses (backend/cardlot/services/accounts.py: BUSINESS_BANK, CASH_ON_HAND). */
 const BUSINESS_BANK_NAME = "JLJCARDLOT LLC";
 const CASH_ON_HAND_CODE = "1280";
@@ -63,6 +65,18 @@ export function buildTransferRequest(
     amount_cents: parseDollarsToCents(amount) ?? 0,
     post_now: false,
   };
+}
+
+export interface ShowCashCountRequest {
+  entry_date: string;
+  reference: string;
+  expected_cash_cents: number;
+  counted_cash_cents: number;
+  post_now: boolean;
+}
+
+export function postShowCashCount(request: ShowCashCountRequest): Promise<unknown> {
+  return postJson(SHOW_CASH_COUNT_PATH, request);
 }
 
 export function postTransfer(request: TransferRequest): Promise<unknown> {

@@ -48,10 +48,20 @@ cd frontend && npm run dev                                         # the app on 
 
 Sign in, then open **Bookkeeping**.
 
+**Testing only: skip the sign-in screen.** While testing on one computer, start the API with
+`CARDLOT_AUTO_SIGN_IN_USER=jesse` (Windows: `set CARDLOT_AUTO_SIGN_IN_USER=jesse`) and the browser on that
+computer is signed in as that user without a password. Other computers still have to sign in, and each use is
+recorded in the audit log. **Remove this setting before going live.**
+
 ## 4. Bring the history in (once)
 
-Do these in this order on the **Dashboard**, under "Import a file".
+Open the business name at the top left of **Bookkeeping**, then **Bring your data over from Xero**. It shows
+these steps in order, each with its own import button and what is already in.
 
+0. **Chart of accounts.** A new install starts with an empty chart. Import the chart exported from Xero
+   (Accounting > Chart of accounts > Export), or use the recommended chart. After an import, the Chart of
+   accounts screen lists any accounts the app books to that your chart lacks (Venmo, the Whatnot accounts);
+   add them with one click.
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
    today, and export it to Excel. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.

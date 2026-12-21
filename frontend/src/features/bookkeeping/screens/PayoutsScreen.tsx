@@ -4,14 +4,14 @@ import { useState } from "react";
 import { getJson } from "../../../lib/apiClient";
 import { booksApi, type Card as CardRow, type PayoutLine } from "../api";
 import { money, shortDate } from "../format";
-import type { ScreenProps } from "../navigation";
+import { focusedId, type ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState, StatusPill } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 
 export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   const payouts = useLoad(() => booksApi.payouts());
   const list = payouts.data ?? [];
-  const openId = focus ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
+  const openId = focusedId(focus) ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
 
   return (
     <div className="bkGrid" style={{ gridTemplateColumns: "minmax(300px, 1fr) minmax(520px, 2fr)" }}>

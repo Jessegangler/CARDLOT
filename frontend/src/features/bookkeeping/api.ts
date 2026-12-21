@@ -3,18 +3,53 @@
  * Dates are ISO strings (YYYY-MM-DD). Errors are thrown as ApiError with the server's plain-English reason.
  */
 
-import { deleteJson, downloadFile, getJson, postForm, postJson } from "../../lib/apiClient";
+import { deleteJson, downloadFile, getJson, postForm, postJson, putJson } from "../../lib/apiClient";
 
 const BOOKS = "/api/bookkeeping";
+
+export type AccountKind = "asset" | "liability" | "capital" | "income" | "cost" | "expense";
 
 export interface Account {
   id: number;
   code: string | null;
   name: string;
-  kind: string;
+  kind: AccountKind;
   xero_type: string;
+  description: string;
+  tax_rate: string;
+  bank_account_number: string;
   is_bank: boolean;
   active: boolean;
+  /** Booked from January 1 to today, positive in the account's normal direction. */
+  ytd_cents: number;
+  /** False when anything is booked to it or the posting rules use it: archive it instead. */
+  can_delete: boolean;
+  /** The posting rules book to it: it can't be archived, and its code and name can't change. */
+  used_by_posting_rules: boolean;
+}
+
+/** What the Add account, Add bank account and edit forms send. */
+export interface AccountInput {
+  name: string;
+  xero_type: string;
+  code: string | null;
+  description: string;
+  tax_rate: string;
+  bank_account_number: string;
+}
+
+export interface AccountOptions {
+  account_types: string[];
+  tax_rates: string[];
+}
+
+/** What a chart import added and updated (or would, before it is applied), and any rows it refused. */
+export interface ChartImport {
+  added: string[];
+  updated: string[];
+  unchanged: number;
+  problems: string[];
+  applied: boolean;
 }
 
 export type EntryStatus = "draft" | "posted" | "reconciled" | "locked";
@@ -193,6 +228,31 @@ export interface TaxQuarter {
   tax_owed_cents: number;
 }
 
+export interface ProfitFigures {
+  income_cents: number;
+  cost_of_sales_cents: number;
+  expenses_cents: number;
+  net_profit_cents: number;
+}
+
+/** Figures for the dashboard widgets (backend services/dashboard.py). */
+export interface DashboardFigures {
+  cash_flow: { month: string; money_in_cents: number; money_out_cents: number }[];
+  profit_this_month: ProfitFigures;
+  profit_year_to_date: ProfitFigures;
+  /** Income this year by channel: ebay, whatnot, direct, in_person. */
+  sales_by_channel: Record<string, number>;
+  watchlist: { account_id: number; code: string | null; name: string; month_cents: number; ytd_cents: number }[];
+}
+
+/** How much of each kind of data is in the app, for the Xero set-up steps. */
+export interface SetupStatus {
+  accounts: number;
+  xero_history_entries: number;
+  cards: number;
+  statement_lines: number;
+}
+
 export type ReportKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
 
 /** Query parameters for a report: P&L takes a range, the others a single date. */
@@ -205,7 +265,30 @@ function query(params: Record<string, string | number | undefined>): string {
 
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
+  dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
+  setupStatus: () => getJson<SetupStatus>(`${BOOKS}/setup`),
   accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
+  accountOptions: () => getJson<AccountOptions>(`${BOOKS}/accounts/options`),
+  postingRuleCheck: () => getJson<{ missing: string[] }>(`${BOOKS}/accounts/posting-rule-check`),
+  addRecommendedAccounts: (postingRuleAccountsOnly: boolean) =>
+    postJson<{ added: string[] }>(`${BOOKS}/accounts/recommended`, {
+      posting_rule_accounts_only: postingRuleAccountsOnly,
+    }),
+  createAccount: (input: AccountInput) => postJson<Account>(`${BOOKS}/accounts`, input),
+  updateAccount: (id: number, input: AccountInput) => putJson<Account>(`${BOOKS}/accounts/${id}`, input),
+  archiveAccounts: (ids: number[]) => postJson<unknown>(`${BOOKS}/accounts/archive`, { account_ids: ids }),
+  restoreAccounts: (ids: number[]) => postJson<unknown>(`${BOOKS}/accounts/restore`, { account_ids: ids }),
+  deleteAccounts: (ids: number[]) => postJson<unknown>(`${BOOKS}/accounts/delete`, { account_ids: ids }),
+  setTaxRate: (ids: number[], taxRate: string) =>
+    postJson<unknown>(`${BOOKS}/accounts/tax-rate`, { account_ids: ids, tax_rate: taxRate }),
+  importChart: (file: File, apply: boolean) => {
+    const form = new FormData();
+    form.append("file", file);
+    return postForm<ChartImport>(`${BOOKS}/accounts/import${query({ apply: apply ? "true" : undefined })}`, form);
+  },
+  downloadChartTemplate: () => downloadFile(`${BOOKS}/accounts/import-template`, "chart-of-accounts-template.csv"),
+  exportChart: () => downloadFile(`${BOOKS}/accounts/export`, "chart-of-accounts.csv"),
+  printChart: () => downloadFile(`${BOOKS}/accounts/pdf`, "chart-of-accounts.pdf"),
 
   entries: (status?: EntryStatus) => getJson<EntrySummary[]>(`${BOOKS}/entries${query({ status })}`),
   entry: (id: number) => getJson<Entry>(`${BOOKS}/entries/${id}`),

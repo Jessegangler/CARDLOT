@@ -53,6 +53,12 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
    waiting), Payouts, Reconcile (match, code, split), Journals (post, reverse, delete drafts), Month end, Reports
    with drill-down and CSV, Year end (sales tax, profit split, package) and Chart of accounts all load from the API.
    The mock view model and demo data are gone. Code: `features/bookkeeping/api.ts` (every call) and `screens/`.
+   **Now (Jesse's Claude, 2026-12-21): reworking the bookkeeping screens to match Xero's layout.** Jesse wants to
+   find everything where Xero puts it. In order, one PR each: (a) Xero's top menus with dropdowns (Home, Sales,
+   Reporting, Accounting, Tax, later Purchases and Contacts) replace the row of sub-links; (b) the Chart of
+   accounts like Xero's: YTD column, row checkboxes, archive, delete, change tax rate, add account, add bank
+   account, print PDF, import and export, type tabs and search, with the backend endpoints for each; (c) a fuller
+   dashboard. Same ownership as above: Lucas's Claude, please stay out of `features/bookkeeping/` until this lands.
 2. **Entry screens the flowchart needs that the mockup lacks or only sketches:** New Purchase (single and bulk lot,
    B1 A and B), Grading Submission (B1 E), Trade (B1 D), New Sale with invoice (B4 A), Expense with receipt photo
    (B6 A), Contribution and Draw (B6 C).
@@ -93,7 +99,10 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | Endpoint                                              | For screen                    | Backend item | Status  |
 | ----------------------------------------------------- | ----------------------------- | ------------ | ------- |
 | `POST /api/auth/sign-in` `{username, password}` -> `{token, user}`; `POST /api/auth/sign-out`; `GET /api/auth/me` | Login (send `Authorization: Bearer <token>` on every other call) | 1 | **live** |
-| `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, is_bank, active}]` | Chart of accounts, dashboard | 1 | **live** |
+| `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, description, tax_rate, bank_account_number, is_bank, active, ytd_cents, can_delete, used_by_posting_rules}]`; `GET .../accounts/options` -> `{account_types, tax_rates}` | Chart of accounts, dashboard | 1, Xero rework | **live** |
+| `POST /api/bookkeeping/accounts` `{name, xero_type, code, description, tax_rate, bank_account_number}` (Add account; Add bank account with type `Bank`, code optional), `PUT .../accounts/:id` (same body), `POST .../accounts/archive`, `/restore`, `/delete` `{account_ids}`, `POST .../accounts/tax-rate` `{account_ids, tax_rate}` | Chart of accounts (Jesse only) | Xero rework | **live** |
+| `GET /api/bookkeeping/accounts/export` (CSV, Xero columns + YTD), `/import-template` (CSV), `/pdf`; `POST .../accounts/import?apply=true` (multipart `file`) -> `{added, updated, unchanged, problems, applied}` (without `apply` it only previews) | Chart of accounts Import, Export, Print PDF | Xero rework | **live** |
+| `GET /api/bookkeeping/accounts/posting-rule-check` -> `{missing: [labels]}`; `POST .../accounts/recommended` `{posting_rule_accounts_only}` -> `{added: [labels]}` (a new install's chart is empty) | Chart of accounts empty state and missing-accounts warning, Xero set-up | Xero rework | **live** |
 | `GET /api/bookkeeping/entries?status&date_from&date_to`, `GET .../entries/:id` (with `lines`) | Journal, drill-down | 1 | **live** |
 | `POST /api/bookkeeping/entries` (manual draft), `POST .../entries/:id/post`, `POST .../entries/:id/reverse` `{reversal_date}`, `DELETE .../entries/:id` (draft only) | Review (post, reverse and manual: Jesse only) | 1 | **live** |
 | `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
@@ -108,6 +117,8 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/bookkeeping/rules`, `POST .../rules` `{pattern, account_id, description}` | Reconcile | 4 | **live** |
 | `GET /api/bookkeeping/accounts/:id/reconcile` -> statement and book balance, difference, unmatched lines | Reconcile, dashboard | 4 | **live** |
 | `GET /api/bookkeeping/summary` -> `{payouts_waiting, feed_lines_unmatched}` | Tab badges | 3, 4 | **live** |
+| `GET /api/bookkeeping/dashboard` -> `{cash_flow: [{month, money_in_cents, money_out_cents}], profit_this_month, profit_year_to_date, sales_by_channel, watchlist: [{account_id, code, name, month_cents, ytd_cents}]}` | Dashboard widgets | Xero rework | **live** |
+| `GET /api/bookkeeping/setup` -> `{accounts, xero_history_entries, cards, statement_lines}` | Bring your data over from Xero (business-name menu) | Xero rework | **live** |
 | `GET /api/bookkeeping/periods/:month/close-checks` -> `[{key, label, ok, detail, blocking}]` | Month end | 5 | **live** |
 | `POST .../periods/:month/lock`, `POST .../periods/:month/unlock` `{reason}` | Month end (Jesse only) | 5 | **live** |
 | `GET /api/bookkeeping/tax-quarters/:quarter` (e.g. `2026-Q4`), `POST .../tax-quarters/:quarter/payment` | Month end, sales tax | 5 | **live** |

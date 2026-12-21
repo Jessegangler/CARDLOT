@@ -1,25 +1,30 @@
-/** Dashboard (B11): drop files, see each money account and everything waiting on Jesse. */
+/**
+ * Dashboard (B11), like Xero's business overview: what is waiting on Jesse, file import, the bank accounts,
+ * profit and loss, cash in and out, sales by channel, the account watchlist and the payouts to review.
+ */
 
 import { useState } from "react";
 import { booksApi, type UploadResult } from "../api";
-import { accountLabel, money, shortDate } from "../format";
+import { money, shortDate } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { MoneyAccountsTable } from "./BankAccountsScreen";
+import { AccountWatchlist, CashInOutChart, ProfitAndLossTable, SalesByChannel } from "./dashboard/DashboardWidgets";
+import { describeUpload } from "./describeUpload";
+import { useMoneyAccounts } from "./moneyAccounts";
 
 export function DashboardScreen({ go }: ScreenProps) {
   const summary = useLoad(() => booksApi.summary());
   const drafts = useLoad(() => booksApi.entries("draft"));
   const payouts = useLoad(() => booksApi.payouts("draft"));
-  const banks = useLoad(async () => {
-    const accounts = (await booksApi.accounts()).filter((account) => account.is_bank && account.active);
-    return Promise.all(accounts.map(async (account) => ({ account, books: await booksApi.reconcile(account.id) })));
-  });
-  const reloadAll = () => [summary, drafts, payouts, banks].forEach((loaded) => loaded.reload());
+  const banks = useMoneyAccounts();
+  const figures = useLoad(() => booksApi.dashboard());
+  const reloadAll = () => [summary, drafts, payouts, banks, figures].forEach((loaded) => loaded.reload());
+  const f = figures.data;
 
   return (
-    <div className="bkGrid">
-      <UploadCard onImported={reloadAll} />
+    <div className="bkDashGrid">
       <Card title="Waiting on you" flow="B11">
         <LoadState loading={summary.loading} error={summary.error} empty={!summary.data}>
           <ul style={{ margin: "8px 0", paddingLeft: "18px" }}>
@@ -41,36 +46,28 @@ export function DashboardScreen({ go }: ScreenProps) {
           </ul>
         </LoadState>
       </Card>
-      <Card title="Money accounts" flow="B7">
-        <LoadState loading={banks.loading} error={banks.error} empty={banks.data?.length === 0}>
-          <table className="bkTable">
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th className="num">Statement</th>
-                <th className="num">In CARDLOT</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {(banks.data ?? []).map(({ account, books }) => (
-                <tr key={account.id}>
-                  <td>{accountLabel(account)}</td>
-                  <td className="num" title={books.statement_date ? `On ${shortDate(books.statement_date)}` : ""}>
-                    {books.statement_balance_cents === null ? "no statement yet" : money(books.statement_balance_cents)}
-                  </td>
-                  <td className="num">{money(books.book_balance_cents)}</td>
-                  <td>
-                    {books.unmatched_lines.length ? (
-                      <button className="acctLink" onClick={() => go("reconcile", account.id)}>
-                        Reconcile {books.unmatched_lines.length}
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <UploadCard onImported={reloadAll} />
+      <Card title="Bank accounts" flow="B7">
+        <MoneyAccountsTable banks={banks} go={go} />
+      </Card>
+      <Card title="Profit and loss" flow="B9 C">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <ProfitAndLossTable month={f.profit_this_month} yearToDate={f.profit_year_to_date} go={go} /> : null}
+        </LoadState>
+      </Card>
+      <Card title="Cash in and out" flow="B7">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <CashInOutChart months={f.cash_flow} /> : null}
+        </LoadState>
+      </Card>
+      <Card title="Sales by channel, this year" flow="B9 C">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <SalesByChannel sales={f.sales_by_channel} /> : null}
+        </LoadState>
+      </Card>
+      <Card title="Account watchlist" flow="B9 B">
+        <LoadState loading={figures.loading} error={figures.error} empty={!f}>
+          {f ? <AccountWatchlist accounts={f.watchlist} /> : null}
         </LoadState>
       </Card>
       <Card title="Payouts to review" flow="B2">
@@ -136,13 +133,4 @@ function UploadCard({ onImported }: { onImported: () => void }) {
       ))}
     </Card>
   );
-}
-
-function describeUpload(result: UploadResult): string {
-  if (result.summary) return result.summary;
-  if (result.payouts.length) {
-    const waiting = result.payouts.filter((payout) => payout.status === "draft").length;
-    return `${result.payouts.length} payout(s) imported${waiting ? `, ${waiting} waiting for review` : ", posted"}.`;
-  }
-  return `${result.feed_lines_added} statement lines added, ${result.feed_lines_skipped} already imported.`;
 }
