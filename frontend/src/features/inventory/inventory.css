@@ -379,3 +379,10 @@
     background: #f7d77455;
   }
 }
+.card-table td {
+  white-space: nowrap;
+}
+.card-table td:nth-child(4) {
+  white-space: normal;
+  min-width: 260px;
+}
