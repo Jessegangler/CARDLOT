@@ -7,7 +7,7 @@
 // the Venmo or PayPal line); saved by anyone else, it waits as a Draft for Jesse.
 // BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
-// Several cards bought together are a lot named after the vendor (lotName in purchaseLogic.ts), for the lot tracker.
+// Several cards bought together are a lot named after the vendor and numbered (nextLotName in purchaseLogic.ts), for the lot tracker.
 // The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
 // kept (saving again would book it twice) and the message says so.
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
@@ -18,14 +18,13 @@ import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import "../inventory.css";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
-import { buildPurchaseRequest, postPurchase } from "./purchaseApi";
+import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
   PARTNER_LABELS,
   PAYMENT_LABELS,
   buildPurchasePreview,
   countCards,
   formatCents,
-  lotName,
   type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
@@ -89,13 +88,14 @@ export function NewPurchaseModal({ v }: ViewProps) {
     setSaving(true);
     setServerError(null);
     try {
+      const lot = await newLotFor(vendor, countCards(cards));
       const response = await postPurchase(
         buildPurchaseRequest(
           {
             ...form,
             entryDate: date,
             reference: `Purchase from ${vendor.trim()}`,
-            lot: lotName(vendor, countCards(cards)),
+            lot,
           },
           v.role === "approver",
         ),
@@ -110,7 +110,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
       }
       const warnings = [...response.warnings];
       if (receiptProblem) warnings.push(`The receipt did not save: ${receiptProblem}`);
-      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings);
+      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, lot);
     } catch (error) {
       // Keep the screen open so nothing typed is lost. The server's own words say what to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");

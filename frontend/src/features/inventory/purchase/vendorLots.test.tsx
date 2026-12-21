@@ -1,17 +1,19 @@
-// Several cards from one vendor become a lot with the vendor's name, on every screen that adds bought cards.
+// Several cards bought from one vendor become a new numbered lot, on every screen that adds bought cards.
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShowModeView } from "../showMode/ShowModeView";
 import { TradeModal } from "../trade/TradeModal";
 import { NewPurchaseModal } from "./NewPurchaseModal";
-import { countCards, lotName } from "./purchaseLogic";
+import { countCards, isLot, nextLotName } from "./purchaseLogic";
 
 let calls: { path: string; body: Record<string, unknown> }[] = [];
 let failLots = false;
+let lots: string[] = [];
 let nextCardId = 1;
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
+  if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
   if (init?.method === "GET") return new Response(JSON.stringify({ id: 50, serial: "CL-000050" }));
   const body = JSON.parse(String(init?.body));
   calls.push({ path, body });
@@ -30,6 +32,7 @@ const lotChanges = () => calls.filter((call) => call.path.startsWith("/api/inven
 beforeEach(() => {
   calls = [];
   failLots = false;
+  lots = [""];
   nextCardId = 1;
   localStorage.clear();
   vi.stubGlobal("fetch", vi.fn(fakeServer));
@@ -41,9 +44,28 @@ afterEach(() => {
 
 describe("which purchases are a lot", () => {
   it("is several cards, counting the cards in a group", () => {
-    expect(lotName(" TEST Vendor ", 2)).toBe("TEST Vendor");
-    expect(lotName("TEST Vendor", 1)).toBe("");
+    expect([isLot(1), isLot(2)]).toEqual([false, true]);
     expect(countCards([{ description: "TEST base", price: "10", count: "40" }])).toBe(40);
+  });
+});
+
+describe("the name of a new lot", () => {
+  it("numbers a vendor's purchases in order", () => {
+    expect(nextLotName(" Schultz ", ["", "Curveball Purchase 4"])).toBe("Schultz Purchase 1");
+    expect(nextLotName("Schultz", ["Schultz Purchase 1"])).toBe("Schultz Purchase 2");
+    expect(nextLotName("Schultz", ["Schultz Purchase 10", "Schultz Purchase 9"])).toBe("Schultz Purchase 11");
+  });
+
+  it("counts lots from the inventory sheet as earlier purchases", () => {
+    expect(nextLotName("Schultz", ["Schultz, Apr 30"])).toBe("Schultz Purchase 2");
+    expect(nextLotName("Schultz", ["Schultz", "Schultz, Apr 30", "Schultz Purchase 2"])).toBe("Schultz Purchase 4");
+  });
+
+  it("keeps the first spelling, and leaves out vendors that only start the same", () => {
+    expect(nextLotName("SCHULTZ", ["Schultz Purchase 1"])).toBe("Schultz Purchase 2");
+    expect(nextLotName("Sag Card Show", ["Sag Card Show 2, Aug 8", "Sag Card Show 3"])).toBe(
+      "Sag Card Show Purchase 1",
+    );
   });
 });
 
@@ -63,8 +85,9 @@ describe("New purchase", () => {
     return calls[0].body;
   };
 
-  it("names the lot after the vendor", async () => {
-    expect(await buy(2)).toMatchObject({ lot: "TEST Vendor", reference: "Purchase from TEST Vendor" });
+  it("starts the vendor's next lot", async () => {
+    lots = ["TEST Vendor Purchase 1"];
+    expect(await buy(2)).toMatchObject({ lot: "TEST Vendor Purchase 2", reference: "Purchase from TEST Vendor" });
   });
 
   it("keeps the vendor of a single card, without a lot", async () => {
@@ -92,16 +115,20 @@ describe("Trade", () => {
   it("puts the cards that came in in the vendor's lot", async () => {
     await trade();
     expect(lotChanges()).toEqual([
-      { path: "/api/inventory/cards/1", body: { lot: "TEST Vendor" } },
-      { path: "/api/inventory/cards/2", body: { lot: "TEST Vendor" } },
+      { path: "/api/inventory/cards/1", body: { lot: "TEST Vendor Purchase 1" } },
+      { path: "/api/inventory/cards/2", body: { lot: "TEST Vendor Purchase 1" } },
     ]);
-    expect(saveTrade).toHaveBeenCalledWith(1, 2, "");
+    expect(saveTrade).toHaveBeenCalledWith(1, 2, "The new cards are in the lot TEST Vendor Purchase 1.");
   });
 
   it("still counts as saved when only the lot fails", async () => {
     failLots = true;
     await trade();
-    expect(saveTrade).toHaveBeenCalledWith(1, 2, expect.stringContaining("TEST Vendor lot"));
+    expect(saveTrade).toHaveBeenCalledWith(
+      1,
+      2,
+      expect.stringContaining("did not go in the TEST Vendor Purchase 1 lot"),
+    );
   });
 });
 
@@ -122,17 +149,18 @@ describe("Show mode", () => {
     await screen.findByText(new RegExp(`Bought \\(${booked + 1},`));
     await screen.findByRole("button", { name: "Book buy (show cash)" });
   };
-  const lots = () => calls.filter((call) => call.path.endsWith("/purchase")).map((call) => call.body.lot);
+  const lotsSent = () => calls.filter((call) => call.path.endsWith("/purchase")).map((call) => call.body.lot);
 
-  it("makes a lot from the second card on, with the first one in it", async () => {
+  it("puts everything from one vendor in one lot, from the second card on", async () => {
     openShow();
     await buy("TEST card 1", "TEST Vendor");
     expect(lotChanges()).toEqual([]);
     await buy("TEST card 2");
+    lots = ["TEST Vendor Purchase 1"]; // the server has it now
     await buy("TEST card 3", "test vendor");
     await buy("TEST card 4", "Somebody else");
-    expect(lots()).toEqual(["", "TEST Vendor", "TEST Vendor", ""]);
-    expect(lotChanges()).toEqual([{ path: "/api/inventory/cards/1", body: { lot: "TEST Vendor" } }]);
+    expect(lotsSent()).toEqual(["", "TEST Vendor Purchase 1", "TEST Vendor Purchase 1", ""]);
+    expect(lotChanges()).toEqual([{ path: "/api/inventory/cards/1", body: { lot: "TEST Vendor Purchase 1" } }]);
   });
 
   it("tries the first card again with the next one when its lot did not save", async () => {

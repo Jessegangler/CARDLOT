@@ -272,8 +272,8 @@ export function BulkAddModal({ v }: ViewProps) {
                 <div style={{ fontSize: "13px", lineHeight: "1.5", marginTop: "4px" }}>
                   {"Cards get the next serials and status Hold. "}
                   {v.bLot
-                    ? `They are one lot: ${v.bLot}`
-                    : "Several cards from one vendor are a lot with the vendor's name"}
+                    ? `They are one new lot: ${v.bLot} Purchase, with the next number`
+                    : "Several cards from one vendor are a new lot"}
                   {". Bookkeeping gets one purchase of "}
                   {v.bPaidText}.
                 </div>

@@ -32,8 +32,8 @@ export interface ShowBuy {
   /** Missing on buys kept on the phone from before these were recorded. */
   vendor?: string;
   cardId?: number;
-  /** Whether the card is in its vendor's lot yet. */
-  inLot?: boolean;
+  /** The lot the card is in: one for everything bought from a vendor at this show. */
+  lot?: string;
 }
 
 export interface OpenShow {

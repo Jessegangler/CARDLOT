@@ -2,14 +2,15 @@
 // Pick our cards going out and the credit given for each, add the new cards coming in, enter any cash paid on top.
 // The rules live in tradeLogic.ts; the request lives in tradeApi.ts.
 // Save looks up each outgoing card by serial, then posts to POST /api/bookkeeping/events/trade as a Draft.
-// Several cards coming in are a lot named after the vendor, set on the cards once the trade is saved.
+// Several cards coming in are a lot named after the vendor and numbered, set on the cards once the trade is saved.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
-import { countCards, formatCents, lotName, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { newLotFor } from "../purchase/purchaseApi";
+import { countCards, formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
 import { putInLot } from "../cards/cardsApi";
 import { CardSerialBox } from "../suggest/CardSerialBox";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
@@ -45,9 +46,9 @@ export function TradeModal({ v }: ViewProps) {
     try {
       const ids = await lookUpCardIds(cardsOut.map((card) => card.serial));
       const form = { cardsOut, cardsIn, cashPaid, entryDate: date, reference: `Trade at ${store.trim()}` };
+      const lot = await newLotFor(store, countCards(cardsIn));
       const saved = await postTrade(buildTradeRequest(form, ids));
-      const lot = lotName(store, countCards(cardsIn));
-      let warning = "";
+      let note = lot ? `The new cards are in the lot ${lot}.` : "";
       try {
         if (lot)
           await putInLot(
@@ -56,9 +57,9 @@ export function TradeModal({ v }: ViewProps) {
           );
       } catch {
         // The trade itself is saved, so saving again would book it twice.
-        warning = `The new cards did not go in the ${lot} lot: set it in Card details.`;
+        note = `The new cards did not go in the ${lot} lot: set it in Card details.`;
       }
-      v.saveTrade(cardsOut.length, cardsIn.length, warning);
+      v.saveTrade(cardsOut.length, cardsIn.length, note);
     } catch (error) {
       // Keep the screen open; the server's words say which card or amount to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");

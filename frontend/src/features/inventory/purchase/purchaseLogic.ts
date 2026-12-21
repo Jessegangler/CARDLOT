@@ -208,12 +208,29 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
   return { lines, totalPaidCents, cardsTotalCents, problems, warnings, canSave };
 }
 
+/** Several cards bought together are a lot. A single card is not. */
+export function isLot(cardCount: number): boolean {
+  return cardCount > 1;
+}
+
 /**
- * The lot for cards bought together: several cards from one vendor are a lot, named after the vendor. A single card
- * is in no lot (""). `cardCount` counts every card in a group.
+ * The name for a new lot from this vendor: "Schultz Purchase 1", then "Schultz Purchase 2". Lots from before the
+ * numbering count as earlier purchases: the vendor's bare name, or with a date as the inventory sheet and older bulk
+ * adds have it ("Schultz, Apr 30"). The name is spelled the way it was the first time.
  */
-export function lotName(vendor: string, cardCount: number): string {
-  return cardCount > 1 ? vendor.trim() : "";
+export function nextLotName(vendor: string, lots: string[]): string {
+  let name = vendor.trim();
+  const wanted = name.toLowerCase();
+  let earlier = 0;
+  let highest = 0;
+  for (const lot of lots) {
+    const [, lotVendor, number] = /^(.*?)(?: Purchase (\d+)|, [A-Z][a-z]{2} \d{1,2})?$/.exec(lot.trim()) ?? [];
+    if (lotVendor?.toLowerCase() !== wanted) continue;
+    if (earlier === 0) name = lotVendor;
+    earlier += 1;
+    highest = Math.max(highest, Number(number ?? 0));
+  }
+  return `${name} Purchase ${Math.max(earlier, highest) + 1}`;
 }
 
 /** How many cards the rows hold, counting every card in a group. */
