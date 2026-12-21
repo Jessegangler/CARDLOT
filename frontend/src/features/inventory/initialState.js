@@ -16,6 +16,7 @@ export function inventoryInitialState(_logic) {
     ebayF: {},
     listedOv: {},
     bulkOpen: false,
+    purchaseOpen: false,
     added: [],
     bulk: {
       date: "2026-12-14",
