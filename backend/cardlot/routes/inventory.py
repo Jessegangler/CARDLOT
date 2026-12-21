@@ -25,6 +25,7 @@ from ..services.card_search import CardFilters, CardSort, filter_choices, in_ord
 from ..services.cards import sold_in_app
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
+from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
 from .events import CardOut
 
@@ -173,6 +174,9 @@ def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentU
     require_writer(user, "edit cards")
     card = _card(session, card_id)
     new_values = body.model_dump(exclude_unset=True, exclude={"sport_for_player"})
+    lot, bought = new_values.get("lot", card.lot), new_values.get("purchase_date", card.purchase_date)
+    if (lot, bought) != (card.lot, card.purchase_date):
+        check_lot_date(session, lot, bought, card.id)
     _apply(session, user, card, new_values)
     if body.sport_for_player and new_values.get("sport"):
         same_player = select(Card).where(contains_text(body.sport_for_player, Card.description), Card.id != card.id)

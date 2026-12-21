@@ -18,6 +18,7 @@ from .booking import book
 from .card_names import use_one_spelling
 from .cards import cost_per_card_cents, create_card, load_card, load_sellable_card
 from .ledger import LineInput, require_writer
+from .lots import check_lot_date
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,7 @@ def record_purchase(
 ) -> PurchaseResult:
     """B1 A and B: Debit 1290 per card or group, 5300 shipping, 6391 tax; credit the payment account.
     ``channel`` is where the cards were bought (eBay, Whatnot, direct, in person), for the purchases summary. ``lot``
-    groups the cards in the lot tracker."""
+    groups the cards in the lot tracker; it can't be one with cards bought on another date."""
     require_writer(user, "record purchases")
     if not cards:
         raise BookkeepingError("A purchase needs at least one card.")
@@ -72,6 +73,7 @@ def record_purchase(
         raise BookkeepingError(
             f"Card prices add up to {entered_total} cents but the receipt says {cards_total_cents}. Fix before saving."
         )
+    check_lot_date(session, lot, entry_date)
     created = []
     for card in cards:
         new_card = create_card(session, card.description, card.price_cents, card.group_count, entry_date)

@@ -9,7 +9,9 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from ..errors import BookkeepingError
 from ..models import Card, CardStatus, SaleItem, SaleItemOutcome
+from .card_names import same_name
 from .completed_sales import net_cents, sheet_net_cents
 
 IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
@@ -42,6 +44,23 @@ def lot_figures(session: Session) -> list[LotFigures]:
     for card in session.scalars(select(Card).where(Card.lot != "").order_by(Card.id)):
         cards_by_lot[card.lot].append(card)
     return [_figures(lot, cards_by_lot[lot], items_by_card) for lot in sorted(cards_by_lot, key=str.lower)]
+
+
+def check_lot_date(session: Session, lot: str, purchase_date: date | None, card_id: int | None = None) -> None:
+    """A lot is one purchase, so cards bought on different dates are never in the same one. Raises when a card bought
+    on ``purchase_date`` does not belong in ``lot``. ``card_id`` is that card, if it is saved already. Unknown dates
+    are let through. Lots from the inventory sheet can mix dates; they stay as they are until a card in them changes."""
+    if not lot or purchase_date is None:
+        return
+    others = select(Card.lot, Card.purchase_date).where(Card.lot != "", Card.purchase_date != purchase_date).distinct()
+    if card_id is not None:
+        others = others.where(Card.id != card_id)
+    for other_lot, other_date in session.execute(others):
+        if same_name(other_lot, lot):
+            raise BookkeepingError(
+                f'The lot "{other_lot}" has cards bought on {other_date}, and this one was bought on {purchase_date}. '
+                "Cards bought on different dates can't be in the same lot."
+            )
 
 
 def _figures(lot: str, cards: list[Card], items_by_card: dict[int, list[SaleItem]]) -> LotFigures:

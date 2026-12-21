@@ -3,12 +3,13 @@
 from conftest import sign_in
 from sqlalchemy import select
 
-from cardlot.models import AuditLog
+from cardlot.models import AuditLog, Card
 
 
-def bought_card(client, headers, title="TEST Rookie"):
+def bought_card(client, headers, title="TEST Rookie", bought="2026-12-01", lot=""):
     purchase = {
-        "entry_date": "2026-12-01",
+        "entry_date": bought,
+        "lot": lot,
         "reference": "TEST stock",
         "cards": [{"description": title, "price_cents": 1500}],
         "cards_total_cents": 1500,
@@ -127,3 +128,49 @@ def test_a_player_name_too_short_to_be_one_is_refused(client):
     card = bought_card(client, headers)
     body = {"sport": "Hockey", "sport_for_player": " a "}
     assert client.put(f"/api/inventory/cards/{card['id']}", json=body, headers=headers).status_code == 422
+
+
+def test_a_lot_never_mixes_purchase_dates(client):
+    headers = sign_in(client, "test-approver")
+    first = bought_card(client, headers, lot="TEST Purchase 1")
+    same_day = bought_card(client, headers)
+    later = bought_card(client, headers, bought="2026-12-02")
+
+    def change(card, **changes):
+        return client.put(f"/api/inventory/cards/{card['id']}", json=changes, headers=headers)
+
+    assert change(same_day, lot="test purchase 1").json()["lot"] == "TEST Purchase 1"
+    refused = change(later, lot="TEST purchase 1")
+    assert refused.status_code == 400 and "bought on 2026-12-01" in refused.json()["detail"]
+    assert client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json() == later
+    assert change(first, purchase_date="2026-12-02").status_code == 400
+    # Out of the lot, the date can change. A card alone in its lot can change too.
+    assert change(same_day, lot="", purchase_date="2026-12-02").status_code == 200
+    assert change(first, purchase_date="2026-12-02").status_code == 200
+
+
+def test_a_purchase_on_another_date_cannot_go_in_an_existing_lot(client):
+    headers = sign_in(client, "test-approver")
+    bought_card(client, headers, lot="TEST Purchase 1")
+    purchase = {
+        "entry_date": "2026-12-02",
+        "reference": "TEST stock",
+        "cards": [{"description": "TEST late card", "price_cents": 1500}],
+        "cards_total_cents": 1500,
+        "payment": {"method": "bank"},
+        "lot": "TEST Purchase 1",
+    }
+    refused = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers)
+    assert refused.status_code == 400
+    assert len(client.get("/api/inventory/cards", headers=headers).json()) == 1
+
+
+def test_a_sheet_lot_with_mixed_dates_still_allows_other_edits(client):
+    headers = sign_in(client, "test-approver")
+    card, other = bought_card(client, headers), bought_card(client, headers, bought="2026-12-02")
+    with client.app.state.session_factory() as session:
+        for card_id in (card["id"], other["id"]):
+            session.get(Card, card_id).lot = "TEST sheet lot"
+        session.commit()
+    details = {"lot": "TEST sheet lot", "purchase_date": "2026-12-01", "location": "Binder 2"}
+    assert client.put(f"/api/inventory/cards/{card['id']}", json=details, headers=headers).status_code == 200
