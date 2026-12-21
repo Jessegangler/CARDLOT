@@ -61,12 +61,18 @@ def sign_in(session: Session, username: str, password: str) -> tuple[str, User]:
     user = session.scalars(select(User).where(User.username == username)).first()
     if user is None or not verify_password(password, user.password_hash):
         raise NotSignedIn(WRONG_LOGIN_MESSAGE)
-    token = secrets.token_urlsafe(TOKEN_BYTES)
-    session.add(
-        AuthToken(token_hash=_hash_token(token), user_id=user.id, expires_at=datetime.now(UTC) + SESSION_LENGTH)
-    )
     audit.log(session, user, "user.sign_in", "user", user.id)
-    return token, user
+    return _start_session(session, user), user
+
+
+def auto_sign_in(session: Session, username: str) -> tuple[str, User]:
+    """Testing only: a session for ``username`` without a password (config CARDLOT_AUTO_SIGN_IN_USER).
+    The route decides whether this is allowed; the audit log records every use."""
+    user = session.scalars(select(User).where(User.username == username)).first()
+    if user is None:
+        raise NotSignedIn(f"Automatic sign-in is set to {username}, but there is no such user.")
+    audit.log(session, user, "user.auto_sign_in", "user", user.id, "testing setting CARDLOT_AUTO_SIGN_IN_USER")
+    return _start_session(session, user), user
 
 
 def user_for_token(session: Session, token: str) -> User:
@@ -80,6 +86,15 @@ def sign_out(session: Session, token: str) -> None:
     found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).first()
     if found is not None:
         session.delete(found)
+
+
+def _start_session(session: Session, user: User) -> str:
+    """Store a new session token for the user (hashed) and return the token, which is shown only once."""
+    token = secrets.token_urlsafe(TOKEN_BYTES)
+    session.add(
+        AuthToken(token_hash=_hash_token(token), user_id=user.id, expires_at=datetime.now(UTC) + SESSION_LENGTH)
+    )
+    return token
 
 
 def _hash_token(token: str) -> str:

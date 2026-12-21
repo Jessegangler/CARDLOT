@@ -4,14 +4,19 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession, bearer_token
+from ..errors import NotFound
 from ..models import User
 from ..services import auth
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# Automatic sign-in only answers browsers on the same computer. In development Vite forwards /api from the
+# browser, so the API sees Vite's own address, which is also this computer.
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
 
 class SignInRequest(BaseModel):
@@ -38,6 +43,19 @@ class SignInResponse(BaseModel):
 @router.post("/sign-in")
 def sign_in(body: SignInRequest, session: DbSession) -> SignInResponse:
     token, user = auth.sign_in(session, body.username, body.password)
+    session.commit()
+    return SignInResponse(token=token, user=UserOut.of(user))
+
+
+@router.post("/auto-sign-in")
+def auto_sign_in(request: Request, session: DbSession) -> SignInResponse:
+    """Testing only (CARDLOT_AUTO_SIGN_IN_USER): sign this computer's browser in without a password.
+    Answers 404 when the setting is off or the request comes from another computer."""
+    username = request.app.state.auto_sign_in_user
+    client_host = request.client.host if request.client else ""
+    if not username or client_host not in LOOPBACK_HOSTS:
+        raise NotFound("Automatic sign-in is off.")
+    token, user = auth.auto_sign_in(session, username)
     session.commit()
     return SignInResponse(token=token, user=UserOut.of(user))
 

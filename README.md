@@ -74,7 +74,9 @@ ruff check . && ruff format .
 ```
 
 Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database, uploads and backups, default
-`./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder). Sign-in sessions are random tokens stored
+`./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder). `CARDLOT_AUTO_SIGN_IN_USER` is for testing
+only: it signs browsers on the same computer in as that user without a password (unset by default; see
+[docs/GO_LIVE.md](docs/GO_LIVE.md)). Sign-in sessions are random tokens stored
 hashed, so there is no secret key to set.
 
 ## Rules for this repo
