@@ -301,7 +301,14 @@ export interface DashboardFigures {
   sales_by_channel: Record<string, number>;
   watchlist: { account_id: number; code: string | null; name: string; month_cents: number; ytd_cents: number }[];
   /** Money accounts with statement lines still to reconcile, most first. */
-  reconcile_tasks: { account_id: number; name: string; bank_account_number: string; lines_to_reconcile: number }[];
+  reconcile_tasks: {
+    account_id: number;
+    name: string;
+    bank_account_number: string;
+    lines_to_reconcile: number;
+    /** The oldest three lines still to reconcile. */
+    first_lines: { line_date: string; description: string; amount_cents: number }[];
+  }[];
 }
 
 /** A to-do typed on the dashboard's Tasks card (backend routes/tasks.py). */

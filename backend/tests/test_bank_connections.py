@@ -295,7 +295,8 @@ def test_the_whole_flow_over_http(make_client, plaid):
     finish = {"account_id": bank, "link_token": link["link_token"], "start_date": "2026-12-01"}
     connection = client.post(f"{URL}/finish", json=finish).json()["connection"]
     assert connection["institution_name"] == "Test Bank" and not connection["needs_account_choice"]
-    (task,) = client.get("/api/bookkeeping/dashboard").json()["reconcile_tasks"]
+    tasks = client.get("/api/bookkeeping/dashboard").json()["reconcile_tasks"]
+    task = next(task for task in tasks if task["account_id"] == bank)
     assert task["lines_to_reconcile"] == 1
 
     (alert,) = client.get("/api/notifications").json()

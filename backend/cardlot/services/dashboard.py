@@ -23,6 +23,7 @@ from .chart import XERO_BANK_TYPE
 from .reports import BOOKED_STATUSES, CREDIT_NATURE_KINDS, net_by_account
 
 MONTHS_OF_CASH_FLOW = 6
+PREVIEW_LINES = 3  # statement lines shown under each bank account on the Tasks card
 
 # The watchlist, in the order shown. Like Xero's "Show on dashboard watchlist" accounts, chosen for a card business:
 # what the cards on hand cost, what sold, what they cost, and the two biggest selling costs.
@@ -64,11 +65,20 @@ class WatchedAccount:
 
 
 @dataclass(frozen=True)
+class StatementLinePreview:
+    line_date: date
+    description: str
+    amount_cents: int
+
+
+@dataclass(frozen=True)
 class ReconcileTask:
     account_id: int
     name: str
     bank_account_number: str
     lines_to_reconcile: int
+    # The oldest few lines still to reconcile, so the Tasks card can show a taste of a long list.
+    first_lines: list[StatementLinePreview]
 
 
 @dataclass(frozen=True)
@@ -107,7 +117,34 @@ def reconcile_tasks(session: Session) -> list[ReconcileTask]:
         .group_by(Account.id, Account.name, Account.bank_account_number)
         .order_by(func.count(FeedLine.id).desc(), Account.name)
     )
-    return [ReconcileTask(account_id, name, number or "", count) for account_id, name, number, count in rows]
+    first_lines = _first_unmatched_lines(session)
+    return [
+        ReconcileTask(account_id, name, number or "", count, first_lines.get(account_id, []))
+        for account_id, name, number, count in rows
+    ]
+
+
+def _first_unmatched_lines(session: Session) -> dict[int, list[StatementLinePreview]]:
+    """The oldest PREVIEW_LINES unmatched statement lines of each account."""
+    place = (
+        func.row_number()
+        .over(partition_by=FeedLine.account_id, order_by=(FeedLine.line_date, FeedLine.id))
+        .label("place")
+    )
+    ranked = (
+        select(FeedLine.account_id, FeedLine.line_date, FeedLine.description, FeedLine.amount_cents, place)
+        .where(FeedLine.status == FeedLineStatus.UNMATCHED)
+        .subquery()
+    )
+    rows = session.execute(
+        select(ranked.c.account_id, ranked.c.line_date, ranked.c.description, ranked.c.amount_cents)
+        .where(ranked.c.place <= PREVIEW_LINES)
+        .order_by(ranked.c.account_id, ranked.c.place)
+    )
+    lines: dict[int, list[StatementLinePreview]] = {}
+    for account_id, line_date, description, amount_cents in rows:
+        lines.setdefault(account_id, []).append(StatementLinePreview(line_date, description, amount_cents))
+    return lines
 
 
 def cash_flow(session: Session, today: date) -> list[CashMonth]:

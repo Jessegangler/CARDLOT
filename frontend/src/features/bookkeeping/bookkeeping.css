@@ -538,6 +538,24 @@
   color: var(--link);
   font-weight: 600;
 }
+.bkTaskPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.bkTaskPreviewLine {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+}
+.bkTaskPreviewText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bkTotalRow td {
   font-weight: 700;
   border-top: 2px solid var(--line2, #c9d1db);

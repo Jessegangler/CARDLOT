@@ -78,3 +78,14 @@ def test_reconcile_tasks_list_every_money_account(session):
     assert tasks[0].account_id == account_id(session, "JLJCARDLOT LLC")
     others = {task.name: task.lines_to_reconcile for task in tasks[1:]}
     assert others and set(others.values()) == {0}  # PayPal, Venmo, cash: listed with nothing to do
+
+
+def test_reconcile_tasks_preview_the_oldest_three_lines(session):
+    for day in (5, 1, 4, 2, 3):
+        add_line(session, "JLJCARDLOT LLC", date(2026, 12, day), day * 100)
+
+    (task, *others) = dashboard(session, TODAY).reconcile_tasks
+
+    assert task.lines_to_reconcile == 5
+    assert [(line.line_date.day, line.amount_cents) for line in task.first_lines] == [(1, 100), (2, 200), (3, 300)]
+    assert all(other.first_lines == [] for other in others)
