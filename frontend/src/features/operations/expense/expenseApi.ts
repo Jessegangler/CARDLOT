@@ -1,7 +1,7 @@
 /**
  * Sends an expense to the backend: POST /api/bookkeeping/events/expense.
  * Field names follow `ExpenseIn` in backend/cardlot/routes/events.py.
- * BACKEND (B6 A): the receipt photo has no endpoint yet (issue #37), so it is not sent.
+ * The receipt photo is sent after, to the new entry (lib/receiptsApi.ts).
  */
 
 import { postJson } from "../../../lib/apiClient";
@@ -51,6 +51,11 @@ export function buildExpenseRequest(form: ExpenseForm): ExpenseRequest {
   };
 }
 
-export function postExpense(request: ExpenseRequest): Promise<unknown> {
-  return postJson(EXPENSE_PATH, request);
+/** The part of the server's answer the screen uses: the new entry's id, to attach the receipt to. */
+export interface ExpenseResponse {
+  entry: { id: number };
+}
+
+export function postExpense(request: ExpenseRequest): Promise<ExpenseResponse> {
+  return postJson<ExpenseResponse>(EXPENSE_PATH, request);
 }
