@@ -9,7 +9,8 @@ import pytest
 from conftest import account_id, get_user, lines_by_account
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.services import expenses, feeds, partners, periods, purchases, reports, sales, year_end
+from cardlot.models import JournalEntry
+from cardlot.services import expenses, feeds, partners, periods, purchases, receipts, reports, sales, year_end
 from cardlot.services.accounts import Partner, PaymentMethod
 
 BANK = "JLJCARDLOT LLC"
@@ -166,7 +167,9 @@ def test_case_8_year_end_split(session, approver):
 
 
 def test_year_end_package_holds_every_report_and_the_years_uploads(session, approver, tmp_path):
-    sell_a_card(session, approver)
+    sale = sell_a_card(session, approver)
+    entry = session.get(JournalEntry, sale.entry_id)
+    receipts.attach_receipt(session, approver, entry, b"%PDF-1.4 synthetic", "TEST receipt.pdf", tmp_path)
     sell_a_card(session, approver, day=date(2027, 1, 5))  # in stock on Dec 31
     purchases.record_purchase(
         session,
@@ -200,6 +203,10 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
         "cost-of-goods-by-card.csv",
         "unsold-inventory.csv",
         "sales-tax-by-quarter.csv",
+        "READ-ME-FIRST.txt",
+        "partner-shares.csv",
+        "platform-sales.csv",
+        f"receipts/{entry.id}-1-TEST receipt.pdf",
         "uploads/20261215-120000-TEST-bank.csv",
         f"uploads/{january_upload}",
     }
@@ -212,3 +219,17 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     quarters = list(csv.reader(io.StringIO(package.read("sales-tax-by-quarter.csv").decode())))
     assert [row[0] for row in quarters[1:]] == ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
     assert quarters[4][1] == "40.00"
+    shares = list(csv.reader(io.StringIO(package.read("partner-shares.csv").decode())))
+    assert [row[0] for row in shares[1:]] == ["Jesse", "Lucas", "Jaren", "Total"]
+    cover = package.read("READ-ME-FIRST.txt").decode()
+    assert "Net profit:" in cover and all(name in cover for name in year_end.FILE_GUIDE)
+
+
+def test_tax_summary_splits_the_profit_like_the_profit_split(session, approver):
+    sell_a_card(session, approver)  # $40 sale of a $15 card: $25 profit, less nothing else
+
+    summary = year_end.tax_summary(session, 2026)
+
+    assert sum(summary.partner_shares.values()) == summary.net_profit_cents
+    assert max(summary.partner_shares.values()) - min(summary.partner_shares.values()) <= 1
+    assert set(summary.platform_sales) == {"ebay", "whatnot"}

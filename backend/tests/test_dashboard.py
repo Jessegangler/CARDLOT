@@ -2,11 +2,11 @@
 
 from datetime import date
 
-from conftest import account_id, get_user
+from conftest import account_id, get_user, sign_in
 
 from cardlot.models import Channel, EntrySource, FeedLine, FeedLineStatus
 from cardlot.services import ledger
-from cardlot.services.dashboard import dashboard
+from cardlot.services.dashboard import dashboard, sales_by_channel
 
 TODAY = date(2026, 12, 21)
 
@@ -81,3 +81,20 @@ def test_reconcile_tasks_count_open_lines_per_account(session):
 def test_no_reconcile_tasks_when_everything_is_reconciled(session):
     add_line(session, "JLJCARDLOT LLC", date(2026, 12, 3), 300, FeedLineStatus.RECONCILED)
     assert dashboard(session, TODAY).reconcile_tasks == []
+
+
+def test_sales_overview_by_channel_for_any_dates(client):
+    headers = sign_in(client, "test-approver")
+    url = "/api/bookkeeping/sales"
+    sales = client.get(url, params={"date_from": "2026-01-01", "date_to": "2026-12-31"}, headers=headers)
+    assert sales.json()["by_channel"] == {"ebay": 0, "whatnot": 0, "direct": 0, "in_person": 0}
+
+    backwards = client.get(url, params={"date_from": "2026-12-31", "date_to": "2026-01-01"}, headers=headers)
+    assert backwards.status_code == 422
+
+
+def test_sales_by_channel_keeps_to_the_dates(session):
+    post(session, date(2026, 12, 5), "JLJCARDLOT LLC", "4000", 10_000, Channel.EBAY)
+    post(session, date(2026, 11, 2), "JLJCARDLOT LLC", "4000", 4_000, Channel.EBAY)
+
+    assert sales_by_channel(session, date(2026, 12, 1), date(2026, 12, 31))["ebay"] == 10_000

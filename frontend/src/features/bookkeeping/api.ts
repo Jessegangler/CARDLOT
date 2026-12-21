@@ -304,6 +304,21 @@ export interface DashboardFigures {
   reconcile_tasks: { account_id: number; name: string; bank_account_number: string; lines_to_reconcile: number }[];
 }
 
+/** Tax time: each partner's share and the 1099-K check (backend services/year_end.py). */
+export interface YearEndSummary {
+  year: number;
+  net_profit_cents: number;
+  partner_shares: Record<string, number>;
+  platform_sales: Record<string, number>;
+}
+
+/** Sales › Sales overview: income per channel between two dates (backend routes/dashboard.py). */
+export interface SalesOverview {
+  date_from: string;
+  date_to: string;
+  by_channel: Record<string, number>;
+}
+
 /** A to-do typed on the dashboard's Tasks card (backend routes/tasks.py). */
 export interface BookTask {
   id: number;
@@ -332,6 +347,8 @@ function query(params: Record<string, string | number | undefined>): string {
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
+  sales: (dateFrom: string, dateTo: string) =>
+    getJson<SalesOverview>(`${BOOKS}/sales${query({ date_from: dateFrom, date_to: dateTo })}`),
   tasks: () => getJson<BookTask[]>(`${BOOKS}/tasks`),
   addTask: (name: string) => postJson<BookTask>(`${BOOKS}/tasks`, { name }),
   completeTask: (id: number) => postJson<BookTask>(`${BOOKS}/tasks/${id}/done`, {}),
@@ -445,5 +462,6 @@ export const booksApi = {
     ),
 
   profitSplit: (year: number) => postJson<Entry>(`${BOOKS}/year-end/${year}/profit-split`, {}),
+  yearEndSummary: (year: number) => getJson<YearEndSummary>(`${BOOKS}/year-end/${year}/summary`),
   downloadYearEnd: (year: number) => downloadFile(`${BOOKS}/year-end/${year}/package`, `cardlot-year-end-${year}.zip`),
 };

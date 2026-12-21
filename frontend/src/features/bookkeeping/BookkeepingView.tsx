@@ -14,6 +14,7 @@ import { MonthEndScreen } from "./screens/MonthEndScreen";
 import { PayoutsScreen } from "./screens/PayoutsScreen";
 import { ReconcileScreen } from "./screens/ReconcileScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
+import { SalesScreen } from "./screens/SalesScreen";
 import { SalesTaxScreen } from "./screens/SalesTaxScreen";
 import { ImportsExportsScreen } from "./screens/ImportsExportsScreen";
 import { YearEndScreen } from "./screens/YearEndScreen";
@@ -24,6 +25,7 @@ const ORGANISATION_NAME = "JLJCARDLOT LLC";
 
 const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   home: DashboardScreen,
+  sales: SalesScreen,
   payouts: PayoutsScreen,
   reports: ReportsScreen,
   "bank-accounts": BankAccountsScreen,

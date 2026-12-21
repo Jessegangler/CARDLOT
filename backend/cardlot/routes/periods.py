@@ -78,6 +78,12 @@ def profit_split(year: int, session: DbSession, user: CurrentUser) -> EntryOut:
     return entry_detail(entry)
 
 
+@router.get("/year-end/{year}/summary")
+def year_end_summary(year: int, session: DbSession, _user: CurrentUser) -> dict:
+    """``{year, net_profit_cents, partner_shares: {jesse, lucas, jaren}, platform_sales: {ebay, whatnot}}``"""
+    return asdict(year_end.tax_summary(session, year))
+
+
 @router.get("/year-end/{year}/package", response_class=Response)
 def year_end_package(year: int, request: Request, session: DbSession, _user: CurrentUser) -> Response:
     """B8 C: one zip for the accountant with every report, the general ledger and the year's uploaded files."""

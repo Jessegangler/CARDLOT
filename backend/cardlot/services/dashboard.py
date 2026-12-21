@@ -91,7 +91,7 @@ def dashboard(session: Session, today: date) -> Dashboard:
         cash_flow=cash_flow(session, today),
         profit_this_month=_profit(month_net, kinds),
         profit_year_to_date=_profit(year_net, kinds),
-        sales_by_channel=_sales_by_channel(session, year_start, today, kinds),
+        sales_by_channel=sales_by_channel(session, year_start, today, kinds),
         watchlist=_watchlist(session, month_net, year_net),
         reconcile_tasks=reconcile_tasks(session),
     )
@@ -146,9 +146,12 @@ def _profit(net: dict[int, int], kinds: dict[int, AccountKind]) -> ProfitFigures
     return ProfitFigures(income, cost, expenses, income - cost - expenses)
 
 
-def _sales_by_channel(
-    session: Session, date_from: date, date_to: date, kinds: dict[int, AccountKind]
+def sales_by_channel(
+    session: Session, date_from: date, date_to: date, kinds: dict[int, AccountKind] | None = None
 ) -> dict[str, int]:
+    """Income per sales channel (eBay, Whatnot, direct, in person) between the two dates, in cents."""
+    if kinds is None:
+        kinds = {account_id: kind for account_id, kind in session.execute(select(Account.id, Account.kind))}
     sales = {}
     for channel in SALES_CHANNELS:
         net = net_by_account(session, date_from, date_to, channel)
