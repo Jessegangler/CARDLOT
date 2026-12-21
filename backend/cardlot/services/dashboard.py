@@ -4,6 +4,7 @@
 - Profit and loss: income, costs and net profit for this month and the year to date.
 - Sales by channel: this year's income split by where it was sold (eBay, Whatnot, direct, in person).
 - Account watchlist: the accounts Jesse checks most, with this month and the year to date.
+- Reconcile tasks: per money account, how many statement lines still need reconciling (Xero's Tasks card).
 
 Only booked entries (posted, reconciled, locked) count, as in the reports.
 """
@@ -16,7 +17,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Account, AccountKind, Channel, JournalEntry, JournalLine
+from ..models import Account, AccountKind, Channel, FeedLine, FeedLineStatus, JournalEntry, JournalLine
 from . import accounts as acct
 from .chart import XERO_BANK_TYPE
 from .reports import BOOKED_STATUSES, CREDIT_NATURE_KINDS, net_by_account
@@ -63,12 +64,21 @@ class WatchedAccount:
 
 
 @dataclass(frozen=True)
+class ReconcileTask:
+    account_id: int
+    name: str
+    bank_account_number: str
+    lines_to_reconcile: int
+
+
+@dataclass(frozen=True)
 class Dashboard:
     cash_flow: list[CashMonth]
     profit_this_month: ProfitFigures
     profit_year_to_date: ProfitFigures
     sales_by_channel: dict[str, int]
     watchlist: list[WatchedAccount]
+    reconcile_tasks: list[ReconcileTask]
 
 
 def dashboard(session: Session, today: date) -> Dashboard:
@@ -83,7 +93,21 @@ def dashboard(session: Session, today: date) -> Dashboard:
         profit_year_to_date=_profit(year_net, kinds),
         sales_by_channel=_sales_by_channel(session, year_start, today, kinds),
         watchlist=_watchlist(session, month_net, year_net),
+        reconcile_tasks=reconcile_tasks(session),
     )
+
+
+def reconcile_tasks(session: Session) -> list[ReconcileTask]:
+    """The money accounts with statement lines still to reconcile, most lines first; accounts with none are left
+    out, as in Xero's Tasks card."""
+    rows = session.execute(
+        select(Account.id, Account.name, Account.bank_account_number, func.count(FeedLine.id))
+        .join(FeedLine, FeedLine.account_id == Account.id)
+        .where(FeedLine.status == FeedLineStatus.UNMATCHED)
+        .group_by(Account.id, Account.name, Account.bank_account_number)
+        .order_by(func.count(FeedLine.id).desc(), Account.name)
+    )
+    return [ReconcileTask(account_id, name, number or "", count) for account_id, name, number, count in rows]
 
 
 def cash_flow(session: Session, today: date) -> list[CashMonth]:

@@ -417,12 +417,70 @@
   max-height: 160px;
   overflow-y: auto;
 }
-/* Dashboard (screens/DashboardScreen.tsx): two columns of widgets, one on a phone. */
+/* Dashboard (screens/DashboardScreen.tsx): three columns of cards like Xero's, one column on narrow screens. */
 .bkDashGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   align-items: start;
+}
+@media (max-width: 1100px) {
+  .bkDashGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bkDashColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+/* Headline amounts at the top of a dashboard card (Net profit, Cash in, Cash out, Difference). */
+.bkFigures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+.bkFigure {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+.bkFigureValue {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Tasks card (screens/dashboard/TasksCard.tsx). */
+.bkTaskGroup {
+  margin-top: 10px;
+}
+.bkTaskGroupTitle {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.bkTask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.bkTask:hover,
+.bkTask:focus-visible {
+  background: var(--hover, #eef3f8);
+}
+.bkTaskLabel {
+  color: var(--link);
+  font-weight: 600;
 }
 .bkTotalRow td {
   font-weight: 700;
