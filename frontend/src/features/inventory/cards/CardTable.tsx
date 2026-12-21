@@ -17,6 +17,7 @@ import { useCardPeek } from "./CardPeek";
 import { sportIcon } from "./cardEditLogic";
 import { cardsCsv } from "./cardsCsv";
 import { landOn } from "./cardMotion";
+import { CardSearchBox } from "./CardSearchBox";
 import { loadCards, loadFilterChoices, type CardFilters, type CardRow, type Sort, type SortKey } from "./cardsApi";
 import { NO_FILTERS, STATUS_LABELS, VIEWS, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
 
@@ -98,6 +99,12 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
     setSearch(typed);
     setLimit(PAGE);
   }, [typed]);
+  /** A title picked from the suggestions: search for it now, without waiting for the typing pause. */
+  const searchFor = (text: string) => {
+    setTyped(text);
+    setSearch(text);
+    setLimit(PAGE);
+  };
   useEffect(() => {
     if (typed === search) return;
     const timer = setTimeout(runSearch, TYPING_PAUSE_MS);
@@ -116,16 +123,7 @@ export function CardTable({ cardsAdded = 0, openBooks }: { cardsAdded?: number; 
   return (
     <>
       <div className="card card-table-filters">
-        <label className="card-table-search">
-          <span className="lbl">Search</span>
-          <input
-            className="in"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            onKeyDown={(e) => (e.key === "Enter" ? runSearch() : undefined)}
-            placeholder="Title, player, set, lot or serial #"
-          />
-        </label>
+        <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={searchFor} />
         <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
           Filters{filterCount ? ` (${filterCount})` : ""} {showFilters ? "▴" : "▾"}
         </button>
