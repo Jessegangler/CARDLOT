@@ -23,7 +23,7 @@ from ..errors import BookkeepingError
 from ..models import Account, BankConnection, FeedLine, FeedLineStatus, User, utcnow
 from ..money import to_cents
 from ..plaid import CHANGED_WHILE_READING, SIGN_IN_REQUIRED, LinkPage, PlaidClient, PlaidError
-from . import feeds, ledger
+from . import feeds, ledger, notifications
 
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
 DESCRIPTION_MAX_LENGTH = 255
@@ -169,6 +169,8 @@ def sync(session: Session, plaid: PlaidClient, connection: BankConnection) -> li
                 return []
             changes = _read_changes(plaid, token, connection.cursor)
         except PlaidError as error:
+            if error.code in SIGN_IN_AGAIN_CODES and connection.error_code != error.code:
+                notifications.bank_sign_in_needed(session, connection)
             connection.error_code, connection.error_message = error.code, str(error)
             return []
         connection.plaid_account_id = bank_account["account_id"]
@@ -181,6 +183,7 @@ def sync(session: Session, plaid: PlaidClient, connection: BankConnection) -> li
         session.flush()
         if added:
             audit.log(session, None, "feed.live", "account", connection.account_id, f"{len(added)} lines from the bank")
+            notifications.new_bank_lines(session, connection, added)
             feeds.auto_reconcile_payouts(session, None)
         return added
 

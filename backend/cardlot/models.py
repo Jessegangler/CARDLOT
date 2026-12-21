@@ -489,6 +489,29 @@ class BankConnection(Base):
     account: Mapped[Account] = relationship()
 
 
+class Notification(Base):
+    """Something the server noticed that everyone should know, shown under the bell."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    title: Mapped[str] = mapped_column(String(255))
+    body: Mapped[str] = mapped_column(Text, default="")
+    # The bookkeeping screen it opens, on this account: "reconcile" or "bank-accounts".
+    screen: Mapped[str] = mapped_column(String(40))
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+
+
+class NotificationRead(Base):
+    """Each person reads their own notifications. No row means unread."""
+
+    __tablename__ = "notification_reads"
+
+    notification_id: Mapped[int] = mapped_column(ForeignKey("notifications.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+
+
 class FeedMatch(Base):
     """Links a feed line to an entry it confirms. One line can match several entries (B7 C: split a line)."""
 
