@@ -7,6 +7,7 @@ import "./bookkeeping.css";
 import type { ViewProps } from "../../app/types";
 import { menuOf, SCREEN_TITLES, type BooksTab, type Focus, type GoTo, type ScreenProps } from "./navigation";
 import { BankAccountsScreen } from "./screens/BankAccountsScreen";
+import { BankRulesScreen } from "./screens/BankRulesScreen";
 import { ChartOfAccountsScreen } from "./screens/ChartOfAccountsScreen";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { JournalsScreen } from "./screens/JournalsScreen";
@@ -30,6 +31,7 @@ const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   reports: ReportsScreen,
   "bank-accounts": BankAccountsScreen,
   reconcile: ReconcileScreen,
+  "bank-rules": BankRulesScreen,
   coa: ChartOfAccountsScreen,
   journals: JournalsScreen,
   month: MonthEndScreen,

@@ -15,6 +15,7 @@ export type BooksTab =
   | "reports"
   | "bank-accounts"
   | "reconcile"
+  | "bank-rules"
   | "coa"
   | "journals"
   | "month"
@@ -53,6 +54,11 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
     title: "Reconcile",
     subtitle: "Each statement line is matched to the books, or coded to an account.",
     flow: "B7",
+  },
+  "bank-rules": {
+    title: "Bank rules",
+    subtitle: "Text on a statement line and the account it goes to. Reconcile suggests it; nothing books on its own.",
+    flow: "B7 B",
   },
   coa: { title: "Chart of accounts", subtitle: "Every account the books post to.", flow: "B9 B" },
   journals: {
@@ -126,6 +132,7 @@ export const MENUS: Menu[] = [
       [
         { label: "Bank accounts", tab: "bank-accounts" },
         { label: "Reconcile", tab: "reconcile" },
+        { label: "Bank rules", tab: "bank-rules" },
       ],
       [
         { label: "Chart of accounts", tab: "coa" },

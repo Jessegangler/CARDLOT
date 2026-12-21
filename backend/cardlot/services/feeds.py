@@ -311,12 +311,20 @@ def auto_reconcile_payouts(session: Session, user: User | None) -> int:
     return matched
 
 
-def save_rule(session: Session, user: User | None, pattern: str, account_id: int, description: str) -> MatchRule:
-    ledger.require_approver(user, "save rules")
+def _checked_pattern(session: Session, pattern: str, account_id: int) -> str:
+    """A rule's text, upper-cased as statement lines are compared, once its account is known to exist."""
     if session.get(Account, account_id) is None:
         raise BookkeepingError(f"Account {account_id} does not exist.")
+    text = pattern.strip().upper()
+    if not text:
+        raise BookkeepingError("A bank rule needs the text to look for.")
+    return text
+
+
+def save_rule(session: Session, user: User | None, pattern: str, account_id: int, description: str) -> MatchRule:
+    ledger.require_approver(user, "save rules")
     rule = MatchRule(
-        pattern=pattern.strip().upper(),
+        pattern=_checked_pattern(session, pattern, account_id),
         account_id=account_id,
         description=description,
         created_by_id=user.id if user else None,
@@ -324,6 +332,35 @@ def save_rule(session: Session, user: User | None, pattern: str, account_id: int
     session.add(rule)
     session.flush()
     audit.log(session, user, "rule.create", "match_rule", rule.id, f"{rule.pattern} -> {account_id}")
+    return rule
+
+
+def update_rule(
+    session: Session, user: User | None, rule_id: int, pattern: str, account_id: int, description: str
+) -> MatchRule:
+    ledger.require_approver(user, "change rules")
+    rule = _rule(session, rule_id)
+    rule.pattern = _checked_pattern(session, pattern, account_id)
+    rule.account_id = account_id
+    rule.description = description
+    session.flush()
+    audit.log(session, user, "rule.update", "match_rule", rule.id, f"{rule.pattern} -> {account_id}")
+    return rule
+
+
+def delete_rule(session: Session, user: User | None, rule_id: int) -> None:
+    """A rule only suggests; nothing booked points to it, so it can go."""
+    ledger.require_approver(user, "delete rules")
+    rule = _rule(session, rule_id)
+    audit.log(session, user, "rule.delete", "match_rule", rule.id, f"{rule.pattern} -> {rule.account_id}")
+    session.delete(rule)
+    session.flush()
+
+
+def _rule(session: Session, rule_id: int) -> MatchRule:
+    rule = session.get(MatchRule, rule_id)
+    if rule is None:
+        raise BookkeepingError(f"Bank rule {rule_id} does not exist.")
     return rule
 
 

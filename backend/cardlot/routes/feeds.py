@@ -178,6 +178,20 @@ def create_rule(body: RuleIn, session: DbSession, user: CurrentUser) -> RuleOut:
     return _rule_out(rule)
 
 
+@router.put("/rules/{rule_id}")
+def update_rule(rule_id: int, body: RuleIn, session: DbSession, user: CurrentUser) -> RuleOut:
+    rule = feeds.update_rule(session, user, rule_id, body.pattern, body.account_id, body.description)
+    session.commit()
+    return _rule_out(rule)
+
+
+@router.delete("/rules/{rule_id}")
+def delete_rule(rule_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    feeds.delete_rule(session, user, rule_id)
+    session.commit()
+    return {"deleted": True}
+
+
 @router.get("/accounts/{account_id}/reconcile")
 def reconcile(account_id: int, session: DbSession, _user: CurrentUser) -> ReconcileOut:
     summary = feeds.reconcile_summary(session, account_id)

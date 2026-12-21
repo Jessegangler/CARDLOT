@@ -319,6 +319,19 @@ export interface YearEndSummary {
   platform_sales: Record<string, number>;
 }
 
+/** Accounting › Bank rules: "text USPS → 5300 Postage", offered on matching statement lines in Reconcile. */
+export interface BankRuleInput {
+  pattern: string;
+  account_id: number;
+  description: string;
+}
+
+export interface BankRule extends BankRuleInput {
+  id: number;
+  account_code: string | null;
+  account_name: string;
+}
+
 /** Sales › Sales overview: income per channel between two dates (backend routes/dashboard.py). */
 export interface SalesOverview {
   date_from: string;
@@ -386,6 +399,10 @@ export const booksApi = {
   entries: (status?: EntryStatus) => getJson<EntrySummary[]>(`${BOOKS}/entries${query({ status })}`),
   entry: (id: number) => getJson<Entry>(`${BOOKS}/entries/${id}`),
   postEntry: (id: number) => postJson<Entry>(`${BOOKS}/entries/${id}/post`, {}),
+  rules: () => getJson<BankRule[]>(`${BOOKS}/rules`),
+  addRule: (input: BankRuleInput) => postJson<BankRule>(`${BOOKS}/rules`, input),
+  updateRule: (id: number, input: BankRuleInput) => putJson<BankRule>(`${BOOKS}/rules/${id}`, input),
+  deleteRule: (id: number) => deleteJson<unknown>(`${BOOKS}/rules/${id}`),
   deleteDraft: (id: number) => deleteJson<unknown>(`${BOOKS}/entries/${id}`),
   reverseEntry: (id: number, reversalDate: string) =>
     postJson<Entry>(`${BOOKS}/entries/${id}/reverse`, { reversal_date: reversalDate }),
