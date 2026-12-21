@@ -17,6 +17,7 @@ from ..imports import bank_csv, ebay_payout, inventory_sheet, xero_journals
 from ..imports.common import decode
 from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
+from ..money import fmt
 from . import ebay_payouts, feeds, go_live
 
 UPLOADS_FOLDER = "uploads"
@@ -71,8 +72,8 @@ def _import_spreadsheet(
     elif inventory_sheet.looks_like(rows):
         cards = go_live.import_inventory_sheet(session, user, rows)
         summary = (
-            f"{cards.cards} cards; unsold cost {cards.unsold_cost_cents} cents vs 1290 {cards.inventory_account_cents} "
-            f"cents (difference {cards.difference_cents})"
+            f"{cards.cards} cards; unsold cost ${fmt(cards.unsold_cost_cents)} vs 1290 Card Inventory "
+            f"${fmt(cards.inventory_account_cents)} (difference ${fmt(cards.difference_cents)})"
         )
         kind = "inventory_sheet"
     else:

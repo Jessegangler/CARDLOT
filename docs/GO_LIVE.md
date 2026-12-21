@@ -1,0 +1,109 @@
+# Going live: doing CARDLOT's bookkeeping in the app
+
+Step by step, from an empty install to the first locked month. Each step names the screen in
+**Bookkeeping** where it happens. Everything is stored in one data folder: the database, every uploaded
+file and the backups.
+
+## 1. Install once
+
+Backend (Python 3.11+) and frontend (Node 20+), from the repo root:
+
+```
+cd backend
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .
+cd ../frontend
+npm install
+```
+
+Pick a data folder outside the repo, in a place that is backed up (for example a synced cloud folder), and
+use it every time:
+
+```
+export CARDLOT_DATA_DIR=~/CARDLOT-data
+```
+
+## 2. Make the logins
+
+One login per person. Only the approver can post, reverse, reconcile and lock.
+
+```
+cd backend && . .venv/bin/activate
+python -m cardlot.manage add-user jesse approver --name Jesse
+python -m cardlot.manage add-user lucas partner --name Lucas
+python -m cardlot.manage add-user jaren partner --name Jaren
+python -m cardlot.manage add-user accountant accountant     # read-only, for the year-end review
+```
+
+Each command asks for that person's password.
+
+## 3. Start the app
+
+Two terminals, both with `CARDLOT_DATA_DIR` set as above:
+
+```
+cd backend && . .venv/bin/activate && uvicorn cardlot.api:app     # the API on port 8000
+cd frontend && npm run dev                                         # the app on http://localhost:5173
+```
+
+Sign in, then open **Bookkeeping**.
+
+## 4. Bring the history in (once)
+
+Do these in this order on the **Dashboard**, under "Import a file".
+
+1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
+   today, and export it to Excel. Every journal comes in locked, as read-only history. The app refuses
+   unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
+2. **Inventory sheet** (`.xlsx`, the Google Sheet downloaded as Excel). This works only into an empty inventory.
+   The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they
+   differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
+3. **Bank statement CSVs** covering the months already in Xero. In **Reconcile**, lines that agree with a Xero
+   journal show it as the suggestion: click "OK every suggested match", then code anything left.
+
+eBay payout files that Xero already booked are refused with "already in the Xero history". That is expected.
+
+## 5. Every week
+
+1. **Dashboard**: drop the new eBay payout CSVs and bank statement CSVs. You can drop several at once.
+2. **Payouts**: open any payout marked "Needs review". For an order line with no card, click "Pick the card"
+   and choose a suggestion, or type the serial. Then approve. A clean payout imported by the approver posts
+   by itself.
+3. **Reconcile**: click "OK every suggested match". Then, for each line left:
+   - OK its suggestion;
+   - or "Code to an account", optionally saving a rule so the next line like it is suggested;
+   - or "Split", for one line that covers several accounts, such as eBay charging a refund to the bank.
+4. **Journals**: post the drafts that Lucas and Jaren started.
+
+## 6. Every month
+
+**Month end**: pick the month and run the checks. Fix anything marked ✗; each check says what it found.
+Then lock the month. A locked month cannot change. Unlocking needs a reason, which is kept in the history.
+
+## 7. Every quarter
+
+**Year end**, Michigan sales tax: pick the quarter. The return figures are there. After paying, record the
+payment.
+
+## 8. Every year
+
+1. Lock December.
+2. **Year end**: "Split the profit" books the year's profit in equal thirds to the partners' capital accounts
+   and closes their draws.
+3. **Year end**: "Download the package" saves one zip for the accountant. It holds the P&L, balance sheet,
+   trial balance, general ledger, cost of goods by card, unsold inventory on Dec 31, sales tax by quarter and
+   every file behind them.
+
+## Backups
+
+```
+cd backend && . .venv/bin/activate && python -m cardlot.manage backup
+```
+
+This saves a copy of the database in `$CARDLOT_DATA_DIR/backups/`. Run it daily, and before any big import.
+To restore, stop the API and copy a backup over `$CARDLOT_DATA_DIR/cardlot.db`.
+
+## Never in git
+
+The data folder holds real bank lines, payouts and buyer details. It stays out of the repo (`data/` is
+ignored). Never commit or paste real exports.

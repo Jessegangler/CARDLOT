@@ -38,7 +38,8 @@ its view in `features/<name>/`; to change what it shows or does, edit that featu
 
 The view-model files are still plain JavaScript (`allowJs`, not type-checked) because they came straight from the
 mockup. Convert a feature to TypeScript when you start real work on it: rename `viewModel.js` to `.ts`, add types
-for its state slice, and fix what `tsc` reports. Bookkeeping goes first, as it gets wired to the API.
+for its state slice, and fix what `tsc` reports. Bookkeeping is already on the API and is the pattern to follow:
+`features/bookkeeping/api.ts` holds the typed calls and each screen in `screens/` loads its own data.
 
 ### How a screen gets real data
 
@@ -113,8 +114,8 @@ Your first job: the bookkeeping screens are moving first from mock data to the r
 
 ## Next step
 
-The bookkeeping engine's first five items are built (see [docs/WORK_PLAN.md](docs/WORK_PLAN.md)): ledger, posting
-rules, eBay payout import, bank feed and reconcile, month-end close and core reports, plus the Xero history import
-and the year-end package. Still to come: PDF/xlsx export, the nightly problems job, the Whatnot import (after its
-first real files), and PayPal and Venmo statements on first use. Plaid and the eBay API stay behind
-stub interfaces until they are connected.
+Bookkeeping works end to end: ledger, posting rules, eBay payouts, bank reconcile, month-end close, reports, sales
+tax, year end, the Xero history import and backups, with every bookkeeping screen on the API.
+[docs/GO_LIVE.md](docs/GO_LIVE.md) walks through going live. Still to come: PDF/xlsx export, the nightly problems
+job, the Whatnot import (after its first real files), and PayPal and Venmo statements on first use. Plaid and the
+eBay API come later, when they are connected.
