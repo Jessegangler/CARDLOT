@@ -16,9 +16,10 @@ function card(id: number, change: Partial<PlannedCard> = {}): PlannedCard {
 }
 
 describe("Whatnot after-show", () => {
-  it("splits a 2-for-1 by listed price and keeps every cent", () => {
+  it("splits a 2-for-1 by listed price like the server: leftover cents to the highest listed", () => {
     expect(splitByListed(1000, [3000, 1000])).toEqual([750, 250]);
-    expect(splitByListed(1001, [1, 1, 1])).toEqual([334, 334, 333]);
+    expect(splitByListed(1001, [1, 1, 1])).toEqual([335, 333, 333]);
+    expect(splitByListed(1001, [1000, 3000])).toEqual([250, 751]);
   });
 
   it("follows the no-bid path: back of the pile, then 2-for-1, then the bundle box", () => {

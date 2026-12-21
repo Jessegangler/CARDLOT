@@ -26,13 +26,18 @@ export interface WhatnotShow {
   cards: PlannedCard[];
 }
 
-/** Splits a price across cards in proportion to their listed prices; the last card takes the rounding cents. */
+/**
+ * Splits a price across cards in proportion to their listed prices, the same way the server does (money.py
+ * `split_proportional`, page B10): each share rounded down, leftover cents to the highest listed (first on a tie).
+ */
 export function splitByListed(totalCents: number, listedCents: number[]): number[] {
-  const listedTotal = listedCents.reduce((sum, each) => sum + each, 0);
-  if (listedTotal === 0) return listedCents.map((_, index) => (index === 0 ? totalCents : 0));
-  const parts = listedCents.map((each) => Math.round((totalCents * each) / listedTotal));
-  const used = parts.slice(0, -1).reduce((sum, each) => sum + each, 0);
-  parts[parts.length - 1] = totalCents - used;
+  if (listedCents.length === 0) return [];
+  const weights = listedCents.every((each) => each === 0) ? listedCents.map(() => 1) : listedCents;
+  const weightTotal = weights.reduce((sum, each) => sum + each, 0);
+  const parts = weights.map((each) => Math.floor((totalCents * each) / weightTotal));
+  const leftover = totalCents - parts.reduce((sum, each) => sum + each, 0);
+  const top = weights.indexOf(Math.max(...weights));
+  parts[top] += leftover;
   return parts;
 }
 
