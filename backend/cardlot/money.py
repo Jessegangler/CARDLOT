@@ -58,6 +58,12 @@ def fmt(cents: Cents | None, *, blank_zero: bool = False) -> str:
     return f"{sign}{whole:,}.{part:02d}"
 
 
+def dollars(cents: Cents) -> str:
+    """Format cents for a sentence: $1,234.56, or -$35.05."""
+    amount = fmt(abs(cents))
+    return f"-${amount}" if cents < 0 else f"${amount}"
+
+
 def split_proportional(total: Cents, weights: Sequence[int]) -> list[Cents]:
     """Split ``total`` across items in proportion to ``weights``.
 

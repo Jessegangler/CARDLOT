@@ -242,6 +242,21 @@ class JournalLine(Base):
     account: Mapped[Account] = relationship()
 
 
+class Receipt(Base):
+    """A receipt photo or PDF kept with an entry (B1 A, B6 A). The file lives under files/receipts/."""
+
+    __tablename__ = "receipts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"), index=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    stored_name: Mapped[str] = mapped_column(String(255), unique=True)
+    content_type: Mapped[str] = mapped_column(String(40))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Sale(Base):
     """One sale to one buyer, on any channel (B9 A). Its entry holds the money; this keeps the sale facts."""
 
