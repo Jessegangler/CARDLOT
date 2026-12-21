@@ -67,10 +67,12 @@ export function loadCard(cardId: number): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/${cardId}`);
 }
 
-/**
- * Saves the changed fields. BACKEND (issue #49): PUT /api/inventory/cards/:id does not exist yet, so the screen
- * does not call it until `CARD_EDIT_READY` in CardDetails.tsx is turned on.
- */
+/** How many cards have this player's name in the title, whatever their status. */
+export async function countPlayerCards(player: string): Promise<number | null> {
+  return (await loadCards({ statuses: [], search: player, limit: 1 })).total;
+}
+
+/** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */
 export function saveCard(cardId: number, body: Record<string, string | number | null>): Promise<CardRecord> {
   return putJson<CardRecord>(`/api/inventory/cards/${cardId}`, body);
 }

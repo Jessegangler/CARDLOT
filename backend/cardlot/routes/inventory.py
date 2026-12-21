@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Card, CardStatus
+from ..models import Card, CardStatus, User
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from .events import CardOut
@@ -29,6 +29,8 @@ router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
 MAX_TITLE_SUGGESTIONS = 8
+# Anything shorter would match far too many titles.
+SHORTEST_PLAYER_NAME = 3
 TOTAL_COUNT_HEADER = "X-Total-Count"
 
 
@@ -105,6 +107,12 @@ class CardChanges(BaseModel):
     location: str = Field(default="", max_length=60)
 
 
+class CardEdit(CardChanges):
+    """``sport_for_player``: a player's name. Every other card with that name in its title gets the new sport too."""
+
+    sport_for_player: str | None = Field(default=None, min_length=SHORTEST_PLAYER_NAME, max_length=120)
+
+
 @router.get("/cards/{card_id}")
 def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardOut:
     """One card, for the card details screen."""
@@ -112,20 +120,31 @@ def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardOut:
 
 
 @router.put("/cards/{card_id}")
-def update_card(card_id: int, body: CardChanges, session: DbSession, user: CurrentUser) -> CardOut:
-    """Save the card details screen. Each change is written to the audit log with its old and new value."""
+def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentUser) -> CardOut:
+    """Save the card details screen, and a new sport on the player's other cards when ``sport_for_player`` is sent.
+    Each change is written to the audit log with its old and new value."""
     require_writer(user, "edit cards")
     card = _card(session, card_id)
+    new_values = body.model_dump(exclude_unset=True, exclude={"sport_for_player"})
+    _apply(session, user, card, new_values)
+    if body.sport_for_player and new_values.get("sport"):
+        same_player = select(Card).where(contains_text(body.sport_for_player, Card.description), Card.id != card.id)
+        for other in session.scalars(same_player):
+            _apply(session, user, other, {"sport": new_values["sport"]})
+    session.commit()
+    return CardOut.of(card)
+
+
+def _apply(session: Session, user: User, card: Card, new_values: dict[str, object]) -> None:
+    """Set the fields that really change, with one audit log entry for the card."""
     changes = []
-    for field, value in body.model_dump(exclude_unset=True).items():
+    for field, value in new_values.items():
         old = getattr(card, field)
         if value != old:
             setattr(card, field, value)
             changes.append(f"{field}: {_shown(old)} -> {_shown(value)}")
     if changes:
         audit.log(session, user, "card.edit", "card", card.id, f"{card.serial}; " + "; ".join(changes))
-        session.commit()
-    return CardOut.of(card)
 
 
 def _card(session: Session, card_id: int) -> Card:
