@@ -1,0 +1,214 @@
+/** Payouts (B2): the app fills each payout in from its file; Jesse picks any card it could not match, then approves. */
+
+import { useState } from "react";
+import { getJson } from "../../../lib/apiClient";
+import { booksApi, type Card as CardRow, type PayoutLine } from "../api";
+import { money, shortDate } from "../format";
+import type { ScreenProps } from "../navigation";
+import { Card, ErrorNote, LoadState, StatusPill } from "../ui";
+import { useAction, useLoad } from "../useLoad";
+
+export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
+  const payouts = useLoad(() => booksApi.payouts());
+  const list = payouts.data ?? [];
+  const openId = focus ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
+
+  return (
+    <div className="bkGrid" style={{ gridTemplateColumns: "minmax(300px, 1fr) minmax(520px, 2fr)" }}>
+      <Card title="All payouts" flow="B2">
+        <LoadState
+          loading={payouts.loading}
+          error={payouts.error}
+          empty={payouts.data?.length === 0}
+          emptyText="No payouts yet. Drop an eBay payout CSV on the dashboard."
+        >
+          <table className="bkTable">
+            <tbody>
+              {(payouts.data ?? []).map((payout) => (
+                <tr
+                  key={payout.id}
+                  onClick={() => go("payouts", payout.id)}
+                  style={{ cursor: "pointer", background: payout.id === openId ? "var(--sel)" : undefined }}
+                >
+                  <td>{payout.payout_ref}</td>
+                  <td>{shortDate(payout.deposit_date)}</td>
+                  <td>
+                    <StatusPill status={payout.needs_review ? "needs review" : payout.status} />
+                  </td>
+                  <td className="num">{money(payout.net_cents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </LoadState>
+      </Card>
+      {openId === undefined ? null : (
+        <PayoutCard key={openId} payoutId={openId} isApprover={isApprover} onChanged={payouts.reload} />
+      )}
+    </div>
+  );
+}
+
+function PayoutCard({
+  payoutId,
+  isApprover,
+  onChanged,
+}: {
+  payoutId: number;
+  isApprover: boolean;
+  onChanged: () => void;
+}) {
+  const payout = useLoad(() => booksApi.payout(payoutId), String(payoutId));
+  const approve = useAction();
+  const p = payout.data;
+  const changed = () => {
+    payout.reload();
+    onChanged();
+  };
+
+  return (
+    <Card title={p ? `${p.channel} payout ${p.payout_ref}` : "Payout"} flow={p?.file_name}>
+      <LoadState loading={payout.loading} error={payout.error} empty={!p}>
+        {p ? (
+          <>
+            <div className="bkRow" style={{ margin: "6px 0" }}>
+              <StatusPill status={p.status} />
+              <span>Deposit {shortDate(p.deposit_date)}</span>
+              <b>{money(p.net_cents)}</b>
+              {p.file_amount_cents !== null && p.file_amount_cents !== p.net_cents ? (
+                <span className="bkBad">File says {money(p.file_amount_cents)}</span>
+              ) : null}
+            </div>
+            {p.failed_checks.map((check) => (
+              <div key={check} className="acctWarn" style={{ margin: "4px 0" }}>
+                {check}
+              </div>
+            ))}
+            <table className="bkTable">
+              <thead>
+                <tr>
+                  <th>Line</th>
+                  <th>Card</th>
+                  <th className="num">Net</th>
+                  <th className="num">Profit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.lines.map((line) => (
+                  <tr key={line.id}>
+                    <td>
+                      {line.raw_type} {line.order_number}
+                      <div className="bkMuted">{line.title || line.description}</div>
+                    </td>
+                    <td>
+                      {line.card ? (
+                        <>
+                          {line.card.serial}
+                          <div className="bkMuted">{line.card.description}</div>
+                        </>
+                      ) : null}
+                      {line.review_reason ? (
+                        <LineFix payoutId={p.id} line={line} canFix={p.status === "draft"} onFixed={changed} />
+                      ) : null}
+                    </td>
+                    <td className="num">{money(line.net_cents)}</td>
+                    <td className="num">{money(line.profit_cents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ErrorNote text={approve.error} />
+            {p.status === "draft" ? (
+              <div className="bkRow" style={{ marginTop: "10px" }}>
+                {isApprover ? (
+                  <button
+                    className="btn"
+                    disabled={approve.busy || p.failed_checks.length > 0}
+                    onClick={() => approve.run(() => booksApi.approvePayout(p.id), changed)}
+                  >
+                    Approve: post the sales and cost of goods
+                  </button>
+                ) : (
+                  <span className="bkMuted">Jesse approves payouts.</span>
+                )}
+                {p.failed_checks.length ? <span className="bkMuted">Fix the failed checks first.</span> : null}
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </LoadState>
+    </Card>
+  );
+}
+
+/** A line the app could not place: show why, and for a sale let Jesse pick the card. */
+function LineFix({
+  payoutId,
+  line,
+  canFix,
+  onFixed,
+}: {
+  payoutId: number;
+  line: PayoutLine;
+  canFix: boolean;
+  onFixed: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [serial, setSerial] = useState("");
+  const [suggestions, setSuggestions] = useState<CardRow[] | null>(null);
+  const action = useAction();
+  const pick = (cardId: number) => action.run(() => booksApi.matchPayoutLine(payoutId, line.id, cardId), onFixed);
+  const isSale = line.kind === "order";
+
+  return (
+    <div style={{ marginTop: "4px" }}>
+      <div className="bkBad">{line.review_reason}</div>
+      {canFix && isSale && !open ? (
+        <button
+          className="acctLink"
+          onClick={() => {
+            setOpen(true);
+            action.run(async () => setSuggestions(await booksApi.cardSuggestions(payoutId, line.id)));
+          }}
+        >
+          Pick the card
+        </button>
+      ) : null}
+      {open ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "4px" }}>
+          {(suggestions ?? []).map((card) => (
+            <button key={card.id} className="acctLink" disabled={action.busy} onClick={() => pick(card.id)}>
+              {card.serial} · {card.description} · cost {money(card.cost_cents)}
+            </button>
+          ))}
+          {suggestions?.length === 0 ? <span className="bkMuted">No card with a similar title.</span> : null}
+          <div className="bkRow">
+            <input
+              className="in"
+              placeholder="Serial, e.g. CL-000412"
+              aria-label="Card serial"
+              value={serial}
+              onChange={(e) => setSerial(e.target.value)}
+              style={{ width: "160px" }}
+            />
+            <button
+              className="btn2"
+              disabled={action.busy || !serial.trim()}
+              onClick={() =>
+                action.run(async () => {
+                  const card = await getJson<CardRow>(
+                    `/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim())}`,
+                  );
+                  await booksApi.matchPayoutLine(payoutId, line.id, card.id);
+                }, onFixed)
+              }
+            >
+              Use this serial
+            </button>
+          </div>
+          <ErrorNote text={action.error} />
+        </div>
+      ) : null}
+    </div>
+  );
+}

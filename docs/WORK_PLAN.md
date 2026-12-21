@@ -49,9 +49,10 @@ that is done: `frontend/src/app/session.ts`, `frontend/src/app/LoginView.tsx`, t
 `frontend/src/app/appLogic.js`, and everything under `frontend/src/features/bookkeeping/`. Items 1 and 9 below move
 to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
 
-1. **Bookkeeping, wired to the real API (Jesse's Claude).** Convert `features/bookkeeping/viewModel.js` to TypeScript, add one API
-   client module for the feature, and switch each screen from mock data to the endpoints in section 3 as they land:
-   dashboard, payout review, reconcile, chart of accounts, month end, reports. Add loading, empty and error states.
+1. **Bookkeeping, wired to the real API (Jesse's Claude): done.** Dashboard (file drop, money accounts, what is
+   waiting), Payouts, Reconcile (match, code, split), Journals (post, reverse, delete drafts), Month end, Reports
+   with drill-down and CSV, Year end (sales tax, profit split, package) and Chart of accounts all load from the API.
+   The mock view model and demo data are gone. Code: `features/bookkeeping/api.ts` (every call) and `screens/`.
 2. **Entry screens the flowchart needs that the mockup lacks or only sketches:** New Purchase (single and bulk lot,
    B1 A and B), Grading Submission (B1 E), Trade (B1 D), New Sale with invoice (B4 A), Expense with receipt photo
    (B6 A), Contribution and Draw (B6 C).

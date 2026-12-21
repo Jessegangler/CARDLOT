@@ -1,110 +1,84 @@
-// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// Bookkeeping hub (flowchart pages B0 to B11), Xero-style menu.
-// The view only renders; every value and handler comes from the view model (v).
+// Bookkeeping hub (flowchart pages B0 to B11), on the real API.
+// Each screen loads its own data from /api/bookkeeping (see api.ts); the app shell only passes who is signed in
+// and which screen to open (other areas can open a screen, e.g. Sabo opens Payouts).
 
-import { Fragment } from "react";
 import "./bookkeeping.css";
-import type { Item, ViewProps } from "../../app/types";
-import { BooksDashboard } from "./BooksDashboard";
-import { ChartOfAccountsView } from "./ChartOfAccountsView";
-import { ConnectBankFeedModal } from "./ConnectBankFeedModal";
-import { MonthEndView } from "./MonthEndView";
-import { PayoutReview } from "./PayoutReview";
-import { ReconcileView } from "./ReconcileView";
-import { ReportsView } from "./ReportsView";
-import { XeroImportView } from "./XeroImportView";
-import { YearEndView } from "./YearEndView";
+import type { ViewProps } from "../../app/types";
+import { BOOKS_TABS, type BooksTab, type GoTo, type ScreenProps } from "./navigation";
+import { ChartOfAccountsScreen } from "./screens/ChartOfAccountsScreen";
+import { DashboardScreen } from "./screens/DashboardScreen";
+import { JournalsScreen } from "./screens/JournalsScreen";
+import { MonthEndScreen } from "./screens/MonthEndScreen";
+import { PayoutsScreen } from "./screens/PayoutsScreen";
+import { ReconcileScreen } from "./screens/ReconcileScreen";
+import { ReportsScreen } from "./screens/ReportsScreen";
+import { YearEndScreen } from "./screens/YearEndScreen";
+
+const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
+  home: DashboardScreen,
+  payouts: PayoutsScreen,
+  reconcile: ReconcileScreen,
+  journals: JournalsScreen,
+  month: MonthEndScreen,
+  reports: ReportsScreen,
+  year: YearEndScreen,
+  coa: ChartOfAccountsScreen,
+};
 
 export function BookkeepingView({ v }: ViewProps) {
+  const tab: BooksTab = v.bkTab;
+  const focus: number | undefined = v.bkFocus;
+  const go: GoTo = v.bkGo;
+  const isApprover = v.role === "approver";
+  const current = BOOKS_TABS.find((item) => item.tab === tab) ?? BOOKS_TABS[0];
+  const Screen = SCREENS[current.tab];
+
   return (
-    <>
-      <div className="acct" style={{ flex: "1", display: "flex", flexDirection: "column", minWidth: "0" }}>
-        {/* BACKEND: tab badges = GET /books/summary -> { payoutsWaiting, feedLinesUnmatched } */}
-        <nav className="xNav">
-          <button className="xBack" onClick={v.goHome}>
-            ‹ CARDLOT
+    <div className="acct" style={{ flex: "1", display: "flex", flexDirection: "column", minWidth: "0" }}>
+      <nav className="xNav">
+        <button className="xBack" onClick={v.goHome}>
+          ‹ CARDLOT
+        </button>
+        <span className="xOrg">JLJCARDLOT LLC</span>
+        {BOOKS_TABS.map((item) => (
+          <button
+            key={item.tab}
+            className={item.tab === current.tab ? "xMenu xMenuOn" : "xMenu"}
+            onClick={() => go(item.tab)}
+          >
+            {item.label}
           </button>
-          <span className="xOrg">JLJCARDLOT LLC</span>
-          {(v.bkMenus ?? []).map((m: Item, mIndex: number) => (
-            <Fragment key={mIndex}>
-              <span style={{ position: "relative" }}>
-                <button className={m.cls} onClick={m.go}>
-                  {m.l}
-                  {m.n ? (
-                    <>
-                      <span className="acctBadge">{m.n}</span>
-                    </>
-                  ) : null}
-                </button>
-                {m.open ? (
-                  <>
-                    <div className="xDrop">
-                      {(m.items ?? []).map((i: Item, iIndex: number) => (
-                        <Fragment key={iIndex}>
-                          <button onClick={i.go}>
-                            <span>{i.l}</span>
-                            {i.n ? (
-                              <>
-                                <span className="acctBadge">{i.n}</span>
-                              </>
-                            ) : null}
-                          </button>
-                        </Fragment>
-                      ))}
-                    </div>
-                  </>
-                ) : null}
-              </span>
-            </Fragment>
-          ))}
-          <span style={{ flex: "1" }}></span>
-          <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
-            {v.me}
-            {v.bkRole}
-          </span>
-        </nav>
-        <main
-          style={{
-            flex: "1",
-            minWidth: "0",
-            padding: "18px 24px 30px",
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-            gap: "14px",
-            maxWidth: "1240px",
-            width: "100%",
-            margin: "0 auto",
-          }}
-        >
-          <div>
-            <div className="acctCrumb">
-              {"Accounting › "}
-              {v.bkTitle} <span className="fc">{v.bkTabFc}</span>
-            </div>
-            <h1 className="acctH1">{v.bkTitle}</h1>
-            <div style={{ fontSize: "12px", color: "var(--muted)" }}>{v.bkSub}</div>
+        ))}
+        <span style={{ flex: "1" }}></span>
+        <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
+          {v.me}
+          {isApprover ? " · you approve and lock" : " · you can look, upload and start drafts. Jesse approves."}
+        </span>
+      </nav>
+      <main
+        style={{
+          flex: "1",
+          minWidth: "0",
+          padding: "18px 24px 30px",
+          boxSizing: "border-box",
+          display: "flex",
+          flexDirection: "column",
+          gap: "14px",
+          maxWidth: "1240px",
+          width: "100%",
+          margin: "0 auto",
+        }}
+      >
+        <div>
+          <div className="acctCrumb">
+            {"Accounting › "}
+            {current.title} <span className="fc">{current.flow}</span>
           </div>
-          {/* ---------- DASHBOARD ---------- */}
-          {v.bkHome ? <BooksDashboard v={v} /> : null}
-          {/* ---------- PAYOUT (review and approve) ---------- */}
-          {v.bkReview ? <PayoutReview v={v} /> : null}
-          {/* ---------- RECONCILE (bank account) ---------- */}
-          {v.bkFeeds ? <ReconcileView v={v} /> : null}
-          {/* ---------- MONTH END ---------- */}
-          {v.bkMonth ? <MonthEndView v={v} /> : null}
-          {/* ---------- REPORTS ---------- */}
-          {v.bkReports ? <ReportsView v={v} /> : null}
-          {/* ---------- YEAR END ---------- */}
-          {v.bkYear ? <YearEndView v={v} /> : null}
-          {/* ---------- CHART OF ACCOUNTS (laid out like Xero's) ---------- */}
-          {v.bkCoa ? <ChartOfAccountsView v={v} /> : null}
-          {/* ---------- IMPORT FROM XERO ---------- */}
-          {v.bkXero ? <XeroImportView v={v} /> : null}
-        </main>
-        {/* Connect bank feed (aggregator Link flow, mocked). BACKEND: see "Live bank feed" notes in booksVals(). */}
-        {v.bkFeedModal ? <ConnectBankFeedModal v={v} /> : null}
-      </div>
-    </>
+          <h1 className="acctH1">{current.title}</h1>
+          <div style={{ fontSize: "12px", color: "var(--muted)" }}>{current.subtitle}</div>
+        </div>
+        <Screen key={`${current.tab}:${focus ?? ""}`} isApprover={isApprover} go={go} focus={focus} />
+      </main>
+    </div>
   );
 }

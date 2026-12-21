@@ -160,6 +160,7 @@ export class AppLogic {
     return {
       nav,
       me: s.me,
+      role: s.role,
       meInitial: s.me ? s.me[0] : "",
       toast: s.toast,
       isLogin: s.screen === "login",
