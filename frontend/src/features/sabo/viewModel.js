@@ -403,8 +403,7 @@ export const saboMethods = {
         const sellN = rows.filter((r) => r.kind === "list" || r.kind === "raise" || r.kind === "drop").length,
           dealN = deals.filter((d) => d.good).length,
           shipN = SHIP.filter((x) => !sb.shipped[x[0]]).length;
-        const goBk = (tab) => () =>
-          this.setState({ screen: "bookkeeping", bk: Object.assign({}, this.state.bk, { tab }) });
+        const goBk = (tab) => () => this.setState({ screen: "bookkeeping", bk: { tab, focus: undefined } });
         const P = [
           [
             "S",
@@ -437,7 +436,7 @@ export const saboMethods = {
             "ready for Jesse",
             "Fills payouts, COGS and bank matches in the books. Everything it fills is marked Sabo for review.",
             "Open the books",
-            goBk(payN ? "review" : "feeds"),
+            goBk(payN ? "payouts" : "reconcile"),
           ],
           [
             "O",

@@ -1,0 +1,264 @@
+/**
+ * Every bookkeeping call to the backend (backend/cardlot/routes/*.py). Money is whole cents (`*_cents`).
+ * Dates are ISO strings (YYYY-MM-DD). Errors are thrown as ApiError with the server's plain-English reason.
+ */
+
+import { deleteJson, downloadFile, getJson, postForm, postJson } from "../../lib/apiClient";
+
+const BOOKS = "/api/bookkeeping";
+
+export interface Account {
+  id: number;
+  code: string | null;
+  name: string;
+  kind: string;
+  xero_type: string;
+  is_bank: boolean;
+  active: boolean;
+}
+
+export type EntryStatus = "draft" | "posted" | "reconciled" | "locked";
+
+export interface EntrySummary {
+  id: number;
+  entry_date: string;
+  reference: string;
+  source: string;
+  channel: string;
+  status: EntryStatus;
+  total_cents: number;
+  reverses_entry_id: number | null;
+  reversed_by_entry_id: number | null;
+}
+
+export interface EntryLine {
+  id: number;
+  account_id: number;
+  account_code: string | null;
+  account_name: string;
+  debit_cents: number;
+  credit_cents: number;
+  description: string;
+}
+
+export interface Entry extends EntrySummary {
+  lines: EntryLine[];
+}
+
+export interface BooksSummary {
+  payouts_waiting: number;
+  feed_lines_unmatched: number;
+}
+
+export interface UploadResult {
+  file_name: string;
+  kind: string;
+  payouts: PayoutSummary[];
+  feed_lines_added: number;
+  feed_lines_skipped: number;
+  summary: string;
+}
+
+export interface PayoutSummary {
+  id: number;
+  channel: string;
+  payout_ref: string;
+  payout_date: string | null;
+  deposit_date: string;
+  net_cents: number;
+  status: string;
+  needs_review: boolean;
+}
+
+export interface Card {
+  id: number;
+  serial: string;
+  description: string;
+  status: string;
+  cost_cents: number;
+  group_count: number;
+}
+
+export interface PayoutLine {
+  id: number;
+  row_number: number;
+  kind: string;
+  raw_type: string;
+  order_number: string;
+  title: string;
+  description: string;
+  item_cents: number;
+  shipping_cents: number;
+  fees_cents: Record<string, number>;
+  net_cents: number;
+  card: Card | null;
+  match_method: string | null;
+  net_after_fees_cents: number | null;
+  profit_cents: number | null;
+  review_reason: string;
+}
+
+export interface Payout extends PayoutSummary {
+  file_name: string;
+  file_amount_cents: number | null;
+  entry_id: number | null;
+  cogs_entry_id: number | null;
+  failed_checks: string[];
+  lines: PayoutLine[];
+}
+
+export interface Suggestion {
+  kind: string;
+  label: string;
+  entry_ids: number[];
+  rule_id: number | null;
+  account_id: number | null;
+}
+
+export interface FeedLine {
+  id: number;
+  account_id: number;
+  account_name: string;
+  line_date: string;
+  description: string;
+  amount_cents: number;
+  balance_cents: number | null;
+  status: string;
+  matched_entry_ids: number[];
+  suggestion: Suggestion | null;
+}
+
+export interface Reconcile {
+  account_id: number;
+  statement_balance_cents: number | null;
+  statement_date: string | null;
+  book_balance_cents: number;
+  difference_cents: number | null;
+  unmatched_lines: FeedLine[];
+}
+
+export interface Split {
+  account_id: number;
+  amount_cents: number;
+  description: string;
+}
+
+export interface CloseCheck {
+  key: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+  blocking: boolean;
+}
+
+export interface ReportRow {
+  account_id: number;
+  code: string | null;
+  name: string;
+  kind: string;
+  amount_cents: number;
+}
+
+export interface Report {
+  key: string;
+  title: string;
+  date_from: string | null;
+  date_to: string;
+  sections: { title: string; total_cents: number; rows: ReportRow[] }[];
+  totals: Record<string, number>;
+}
+
+export interface TransactionRow {
+  entry_id: number;
+  entry_date: string;
+  reference: string;
+  description: string;
+  debit_cents: number;
+  credit_cents: number;
+  running_balance_cents: number;
+}
+
+export interface AccountTransactions {
+  account_id: number;
+  opening_balance_cents: number;
+  rows: TransactionRow[];
+}
+
+export interface TaxQuarter {
+  quarter: string;
+  michigan_taxable_cents: number;
+  out_of_state_cents: number;
+  shipping_left_out_cents: number;
+  tax_collected_cents: number;
+  tax_owed_cents: number;
+}
+
+export type ReportKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
+
+/** Query parameters for a report: P&L takes a range, the others a single date. */
+export type ReportRange = { date_from: string; date_to: string } | { as_of: string };
+
+function query(params: Record<string, string | number | undefined>): string {
+  const pairs = Object.entries(params).filter(([, value]) => value !== undefined && value !== "");
+  return pairs.length ? "?" + new URLSearchParams(pairs.map(([k, v]) => [k, String(v)])).toString() : "";
+}
+
+export const booksApi = {
+  summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
+  accounts: () => getJson<Account[]>(`${BOOKS}/accounts`),
+
+  entries: (status?: EntryStatus) => getJson<EntrySummary[]>(`${BOOKS}/entries${query({ status })}`),
+  entry: (id: number) => getJson<Entry>(`${BOOKS}/entries/${id}`),
+  postEntry: (id: number) => postJson<Entry>(`${BOOKS}/entries/${id}/post`, {}),
+  deleteDraft: (id: number) => deleteJson<unknown>(`${BOOKS}/entries/${id}`),
+  reverseEntry: (id: number, reversalDate: string) =>
+    postJson<Entry>(`${BOOKS}/entries/${id}/reverse`, { reversal_date: reversalDate }),
+
+  upload: (files: File[]) => {
+    const form = new FormData();
+    for (const file of files) form.append("files", file);
+    return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
+  },
+
+  payouts: (status?: string) => getJson<PayoutSummary[]>(`${BOOKS}/payouts${query({ status })}`),
+  payout: (id: number) => getJson<Payout>(`${BOOKS}/payouts/${id}`),
+  cardSuggestions: (payoutId: number, lineId: number) =>
+    getJson<Card[]>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/suggestions`),
+  matchPayoutLine: (payoutId: number, lineId: number, cardId: number) =>
+    postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { card_id: cardId }),
+  approvePayout: (id: number) => postJson<Payout>(`${BOOKS}/payouts/${id}/approve`, {}),
+
+  reconcile: (accountId: number) => getJson<Reconcile>(`${BOOKS}/accounts/${accountId}/reconcile`),
+  matchFeedLine: (lineId: number, entryIds: number[]) =>
+    postJson<FeedLine>(`${BOOKS}/feed-lines/${lineId}/match`, { entry_ids: entryIds }),
+  createFromFeedLine: (lineId: number, accountId: number, description: string, saveRulePattern: string) =>
+    postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create`, {
+      account_id: accountId,
+      description,
+      save_rule_pattern: saveRulePattern,
+    }),
+  splitFeedLine: (lineId: number, splits: Split[]) =>
+    postJson<Entry>(`${BOOKS}/feed-lines/${lineId}/create-split`, { splits }),
+  approveMatched: (accountId: number) =>
+    postJson<{ confirmed: number }>(`${BOOKS}/feed-lines/approve-matched${query({ account_id: accountId })}`, {}),
+
+  closeChecks: (month: string) => getJson<CloseCheck[]>(`${BOOKS}/periods/${month}/close-checks`),
+  lockMonth: (month: string) => postJson<{ month: string; status: string }>(`${BOOKS}/periods/${month}/lock`, {}),
+  unlockMonth: (month: string, reason: string) =>
+    postJson<{ month: string; status: string }>(`${BOOKS}/periods/${month}/unlock`, { reason }),
+
+  taxQuarter: (quarter: string) => getJson<TaxQuarter>(`${BOOKS}/tax-quarters/${quarter}`),
+  payTax: (quarter: string, entryDate: string, amountCents: number) =>
+    postJson<Entry>(`${BOOKS}/tax-quarters/${quarter}/payment`, { entry_date: entryDate, amount_cents: amountCents }),
+
+  report: (key: ReportKey, range: ReportRange) => getJson<Report>(`${BOOKS}/reports/${key}${query(range)}`),
+  downloadReport: (key: ReportKey, range: ReportRange) =>
+    downloadFile(`${BOOKS}/reports/${key}${query({ ...range, format: "csv" })}`, `${key}.csv`),
+  accountTransactions: (accountId: number, dateFrom: string, dateTo: string) =>
+    getJson<AccountTransactions>(
+      `${BOOKS}/reports/account-transactions${query({ account_id: accountId, date_from: dateFrom, date_to: dateTo })}`,
+    ),
+
+  profitSplit: (year: number) => postJson<Entry>(`${BOOKS}/year-end/${year}/profit-split`, {}),
+  downloadYearEnd: (year: number) => downloadFile(`${BOOKS}/year-end/${year}/package`, `cardlot-year-end-${year}.zip`),
+};

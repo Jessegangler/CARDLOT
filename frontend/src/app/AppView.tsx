@@ -53,9 +53,8 @@ export function AppView({ v }: ViewProps) {
   BOOKKEEPING (screen 'bookkeeping')  ·  flowchart pages B0 to B11 in "CARDLOT Future App Blueprint v5.drawio"
   LOOK AND FLOW: plain accounting-software layout on purpose (Jesse is used to Xero's flow):
   Dashboard -> bank account panel -> "Reconcile N items" -> statement line left, match right, OK in the middle. Reports in standard layouts.
-  BACKEND: everything here is mock data from bkData(). Replace with API calls listed in each BACKEND note.
-  Tables (B9 A): payouts, payout_lines, sales, cards, journal_entries, journal_lines, feed_lines, rules, periods, audit_log.
-  Permission (B0): only role=Jesse may POST/approve, reverse, lock. Others may upload and create drafts.
+  On the real API: each screen in features/bookkeeping/screens loads its own data (features/bookkeeping/api.ts).
+  Permission (B0): only the approver posts, reverses and locks; the server enforces it.
 ====================================================================== */}
         {v.isBooks ? <BookkeepingView v={v} /> : null}
         {/* BACKEND (Performance): all numbers come from posted sales + journal_lines + cards (cost) for the period. Filters (lot, channel, sport) are query params on GET /analytics/summary?from&to&lot&channel&sport. Replace perfData() with that API. Calculations noted next to each block. */}

@@ -38,9 +38,10 @@ export async function signIn(username: string, password: string): Promise<Signed
 export async function signOut(): Promise<void> {
   try {
     if (getAuthToken()) await postJson("/api/auth/sign-out", {});
-  } finally {
-    setAuthToken(null);
+  } catch {
+    // The server could not be reached or the session had already ended: signing out here is enough.
   }
+  setAuthToken(null);
 }
 
 /** The user for a token kept from earlier in this tab, or null when there is none or it has expired. */

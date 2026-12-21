@@ -48,8 +48,10 @@ async function errorMessage(response: Response): Promise<string> {
   return `The server answered ${response.status}. Try again, or tell Jesse.`;
 }
 
-async function send<Response_>(path: string, init: RequestInit): Promise<Response_> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+/** Sends the request with the signed-in user's token. JSON bodies get their content type; form data sets its own. */
+async function request(path: string, init: RequestInit): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (typeof init.body === "string") headers["Content-Type"] = "application/json";
   const token = getAuthToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -60,6 +62,11 @@ async function send<Response_>(path: string, init: RequestInit): Promise<Respons
     throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
   }
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
+  return response;
+}
+
+async function send<Response_>(path: string, init: RequestInit): Promise<Response_> {
+  const response = await request(path, init);
   return (await response.json()) as Response_;
 }
 
@@ -69,4 +76,30 @@ export function getJson<Response_>(path: string): Promise<Response_> {
 
 export function postJson<Response_>(path: string, body: unknown): Promise<Response_> {
   return send<Response_>(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function putJson<Response_>(path: string, body: unknown): Promise<Response_> {
+  return send<Response_>(path, { method: "PUT", body: JSON.stringify(body) });
+}
+
+export function deleteJson<Response_>(path: string): Promise<Response_> {
+  return send<Response_>(path, { method: "DELETE" });
+}
+
+/** Multipart upload, e.g. files dropped on the bookkeeping dashboard. */
+export function postForm<Response_>(path: string, form: FormData): Promise<Response_> {
+  return send<Response_>(path, { method: "POST", body: form });
+}
+
+/** Downloads a file (CSV report, year-end zip) with the token, and hands it to the browser to save. */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const response = await request(path, { method: "GET" });
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
 }
