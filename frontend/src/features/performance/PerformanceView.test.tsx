@@ -107,7 +107,7 @@ describe("performance", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /\$10$/ }).at(-1)!);
     expect(screen.getByText("TEST card 1")).toBeInTheDocument();
     expect(screen.queryByText("TEST card 2")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open inventory" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open inventory" }));
     expect(openInventory).toHaveBeenCalledWith("db");
   });
 

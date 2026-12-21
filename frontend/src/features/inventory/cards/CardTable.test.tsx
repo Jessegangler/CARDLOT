@@ -28,10 +28,12 @@ describe("card table", () => {
     requested = [];
     vi.stubGlobal("fetch", async (path: string) => {
       if (path.endsWith("/filter-choices")) return new Response(JSON.stringify(CHOICES));
+      if (path.includes("/title-suggestions")) return new Response("[]");
+      if (path.endsWith("/contents")) return new Response(JSON.stringify({ cards: 1, sold_in_app: 0 }));
       requested.push(new URL(path, "http://test").searchParams);
       return new Response(JSON.stringify([CARD]), { headers: { "X-Total-Count": "1" } });
     });
-    render(<CardTable openBooks={vi.fn()} />);
+    render(<CardTable onImported={vi.fn()} />);
     await screen.findByText("TEST Rookie");
   });
   afterEach(() => {

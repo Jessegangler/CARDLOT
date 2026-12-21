@@ -11,16 +11,14 @@ from __future__ import annotations
 
 import argparse
 import getpass
-import sqlite3
-from datetime import UTC, datetime
 from pathlib import Path
 
 from .config import Settings, load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
+from .errors import BookkeepingError
 from .models import Role
 from .services.auth import create_user
-
-SQLITE_URL_PREFIX = "sqlite:///"
+from .services.backups import save_backup
 
 
 def main() -> None:
@@ -47,15 +45,10 @@ def main() -> None:
 
 
 def backup_database(settings: Settings) -> Path:
-    """Copy the live SQLite database with SQLite's own backup API, so a backup taken mid-write is still whole."""
-    if not settings.db_url.startswith(SQLITE_URL_PREFIX):
-        raise SystemExit("backup works for the SQLite database; back up PostgreSQL with pg_dump.")
-    source_path = settings.db_url.removeprefix(SQLITE_URL_PREFIX)
-    settings.backups_dir.mkdir(parents=True, exist_ok=True)
-    target = settings.backups_dir / f"cardlot-{datetime.now(UTC):%Y%m%d-%H%M%S}.db"
-    with sqlite3.connect(source_path) as source, sqlite3.connect(target) as copy:
-        source.backup(copy)
-    return target
+    try:
+        return save_backup(settings.db_url, settings.backups_dir)
+    except BookkeepingError as refused:
+        raise SystemExit(str(refused)) from refused
 
 
 if __name__ == "__main__":

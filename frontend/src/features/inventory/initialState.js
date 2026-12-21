@@ -14,7 +14,7 @@ export function inventoryInitialState(_logic) {
     showModeOpen: false,
     whatnotOpen: false,
     showCashOpen: false,
-    /** Goes up with each saved purchase, so the card table loads again. */
+    /** Goes up when cards are added or cleared outside the card table, so it loads again. */
     cardsAdded: 0,
     bulk: emptyBatch(),
   };

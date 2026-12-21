@@ -28,12 +28,17 @@ def use_one_spelling(session: Session, user: User | None = None) -> None:
 
 
 def _spellings(session: Session, column: InstrumentedAttribute[str]) -> list[tuple[str, list[str]]]:
-    """Each name that is written in more than one way: the spelling to keep, and the others."""
+    """Each name: the spelling to keep, without extra spaces, and the others in use."""
     # On a tie the spelling that was there first stays.
     most_used_first = (
         select(column).where(column != "").group_by(column).order_by(func.count().desc(), func.min(Card.id))
     )
     by_name: dict[str, list[str]] = defaultdict(list)
     for spelling in session.scalars(most_used_first):
-        by_name[" ".join(spelling.split()).casefold()].append(spelling)
-    return [(spellings[0], spellings[1:]) for spellings in by_name.values() if len(spellings) > 1]
+        by_name[_tidy(spelling).casefold()].append(spelling)
+    kept_and_all = [(_tidy(spellings[0]), spellings) for spellings in by_name.values()]
+    return [(kept, [other for other in spellings if other != kept]) for kept, spellings in kept_and_all]
+
+
+def _tidy(name: str) -> str:
+    return " ".join(name.split())

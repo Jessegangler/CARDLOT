@@ -4,6 +4,7 @@
 
 import type { ViewProps } from "../../app/types";
 import { CardTable } from "./cards/CardTable";
+import { ClearInventoryButton } from "./testing/ClearInventoryButton";
 
 export function InventoryDatabase({ v }: ViewProps) {
   return (
@@ -76,9 +77,11 @@ export function InventoryDatabase({ v }: ViewProps) {
           >
             + Add new inventory
           </button>
+          {/* For testing only: remove before go-live (issue 92). */}
+          <ClearInventoryButton onCleared={v.inventoryChanged} />
         </div>
       </div>
-      <CardTable cardsAdded={v.cardsAdded} openBooks={v.openBooks} />
+      <CardTable cardsAdded={v.cardsAdded} onImported={v.inventoryChanged} />
     </>
   );
 }
