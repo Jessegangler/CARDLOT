@@ -146,3 +146,27 @@ def test_direct_sale_and_refund_over_http(client):
     }
     refund = client.post(f"/api/bookkeeping/events/sales/{sale['sale_id']}/refund", json=refund_body, headers=headers)
     assert refund.status_code == 200
+
+
+def test_expense_and_mileage_over_http(client):
+    headers = sign_in(client, "test-approver")
+    expense = {
+        "entry_date": "2026-12-15",
+        "reference": "TEST supplies",
+        "category": "shipping_supplies",
+        "amount_cents": 2000,
+        "payment": {"method": "bank"},
+    }
+    assert (
+        client.post("/api/bookkeeping/events/expense", json=expense, headers=headers).json()["entry"]["total_cents"]
+        == 2000
+    )
+    mileage = {
+        "entry_date": "2026-12-31",
+        "partner": "lucas",
+        "trips": [{"trip_date": "2026-12-10", "miles": "10", "rate_cents_per_mile": "72.5"}],
+    }
+    assert (
+        client.post("/api/bookkeeping/events/mileage", json=mileage, headers=headers).json()["entry"]["total_cents"]
+        == 725
+    )

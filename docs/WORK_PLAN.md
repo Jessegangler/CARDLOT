@@ -91,7 +91,7 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST /api/bookkeeping/entries` (manual draft), `POST .../entries/:id/post`, `POST .../entries/:id/reverse` `{reversal_date}`, `DELETE .../entries/:id` (draft only) | Review (post, reverse and manual: Jesse only) | 1 | **live** |
 | `POST /api/bookkeeping/events/purchase`, `/trade`, `/grading`, `/grading/:card_id/received` -> `{entry, cards, warnings}` | New Purchase, Trade, Grading Submission | 2 | **live** |
 | `POST /api/bookkeeping/events/direct-sale` -> `{sale_id, tax_cents, entry, sale_item_ids}`, `/show-sales`, `/sales/:id/cancel`, `/sales/:id/refund`, `/sale-items/:id/return-received`, `/write-off` | New Sale, show mode, sale Problem button, write-off | 2 | **live** |
-| `POST /api/bookkeeping/events/:type`                  | Purchase, sale, expense, etc. | 2            | planned |
+| `POST /api/bookkeeping/events/expense`, `/mileage`, `/other-income`, `/contribution`, `/contribution-cards`, `/draw`, `/pay-back`, `/transfer` | Expense, Mileage, Partner money, Cash withdrawal and deposit | 2 | **live** |
 | `POST /api/bookkeeping/uploads`                       | Dashboard drop zone           | 3, 4         | planned |
 | `GET /api/bookkeeping/payouts`, `GET .../payouts/:id` | Dashboard, payout review      | 3            | planned |
 | `POST /api/bookkeeping/payouts/:id/approve`           | Payout review (Jesse only)    | 3            | planned |

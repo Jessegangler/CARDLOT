@@ -7,6 +7,7 @@ Set ``post_now`` to post at once (Jesse only); otherwise the entry waits as a Dr
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ from pydantic import BaseModel
 from ..deps import CurrentUser, DbSession
 from ..models import Card, JournalEntry
 from ..services import accounts as acct
-from ..services import problems, purchases, sales
+from ..services import expenses, partners, problems, purchases, sales
 from .bookkeeping import EntryOut, entry_detail
 
 router = APIRouter(prefix="/api/bookkeeping/events", tags=["bookkeeping events"])
@@ -318,3 +319,165 @@ def write_off(body: WriteOffIn, session: DbSession, user: CurrentUser) -> EventO
 
 def _entry(session: DbSession, entry_id: int | None) -> JournalEntry:
     return session.get(JournalEntry, entry_id)
+
+
+class ExpenseIn(EventIn):
+    category: expenses.ExpenseCategory
+    amount_cents: int
+    payment: PaymentIn
+    sales_tax_cents: int = 0
+    vendor_id: int | None = None
+    description: str = ""
+
+
+class TripIn(BaseModel):
+    trip_date: date
+    miles: Decimal
+    rate_cents_per_mile: Decimal
+    parking_cents: int = 0
+    tolls_cents: int = 0
+    purpose: str = ""
+
+
+class MileageIn(BaseModel):
+    entry_date: date
+    partner: acct.Partner
+    trips: list[TripIn]
+    post_now: bool = False
+
+
+class OtherIncomeIn(EventIn):
+    kind: expenses.OtherIncomeKind
+    amount_cents: int
+    received_by: acct.PaymentMethod = acct.PaymentMethod.BANK
+
+
+class ContributionIn(BaseModel):
+    entry_date: date
+    partner: acct.Partner
+    contribution_type: partners.ContributionType
+    value_cents: int
+    how_valued: str
+    post_now: bool = False
+
+
+class CardContributionIn(BaseModel):
+    entry_date: date
+    partner: acct.Partner
+    cards: list[NewCardIn]
+    how_valued: str
+    post_now: bool = False
+
+
+class DrawIn(BaseModel):
+    entry_date: date
+    partner: acct.Partner
+    amount_cents: int
+    agreement_note: str
+
+
+class PayBackIn(BaseModel):
+    entry_date: date
+    partner: acct.Partner
+    amount_cents: int
+    post_now: bool = False
+
+
+class TransferIn(BaseModel):
+    entry_date: date
+    from_account_id: int
+    to_account_id: int
+    amount_cents: int
+    post_now: bool = False
+
+
+@router.post("/expense")
+def expense(body: ExpenseIn, session: DbSession, user: CurrentUser) -> EventOut:
+    """B6 A: the category picks the account; unknown goes to 9000."""
+    entry = expenses.record_expense(
+        session,
+        user,
+        entry_date=body.entry_date,
+        reference=body.reference,
+        category=body.category,
+        amount_cents=body.amount_cents,
+        payment_method=body.payment.method,
+        partner=body.payment.partner,
+        personal_choice=body.payment.personal_choice,
+        sales_tax_cents=body.sales_tax_cents,
+        vendor_id=body.vendor_id,
+        description=body.description,
+        post_now=body.post_now,
+    )
+    return _done(session, entry)
+
+
+@router.post("/mileage")
+def mileage(body: MileageIn, session: DbSession, user: CurrentUser) -> EventOut:
+    """B6 B: post one partner's trips for the month, owed to them in 2220."""
+    trips = [expenses.Trip(**trip.model_dump()) for trip in body.trips]
+    entry = expenses.post_monthly_mileage(
+        session, user, entry_date=body.entry_date, partner=body.partner, trips=trips, post_now=body.post_now
+    )
+    return _done(session, entry)
+
+
+@router.post("/other-income")
+def other_income(body: OtherIncomeIn, session: DbSession, user: CurrentUser) -> EventOut:
+    entry = expenses.record_other_income(
+        session,
+        user,
+        entry_date=body.entry_date,
+        reference=body.reference,
+        kind=body.kind,
+        amount_cents=body.amount_cents,
+        received_by=body.received_by,
+        post_now=body.post_now,
+    )
+    return _done(session, entry)
+
+
+@router.post("/contribution")
+def contribution(body: ContributionIn, session: DbSession, user: CurrentUser) -> EventOut:
+    """B6 C: cash, equipment, computer or services put in by a partner."""
+    entry = partners.record_contribution(session, user, **body.model_dump())
+    return _done(session, entry)
+
+
+@router.post("/contribution-cards")
+def contribution_cards(body: CardContributionIn, session: DbSession, user: CurrentUser) -> EventOut:
+    entry = partners.contribute_cards(
+        session,
+        user,
+        entry_date=body.entry_date,
+        partner=body.partner,
+        cards=[card.to_service() for card in body.cards],
+        how_valued=body.how_valued,
+        post_now=body.post_now,
+    )
+    return _done(session, entry)
+
+
+@router.post("/draw")
+def draw(body: DrawIn, session: DbSession, user: CurrentUser) -> EventOut:
+    """B6 C: Jesse only, posted at once, with a note that all three agreed."""
+    entry = partners.record_draw(session, user, **body.model_dump())
+    return _done(session, entry)
+
+
+@router.post("/pay-back")
+def pay_back(body: PayBackIn, session: DbSession, user: CurrentUser) -> EventOut:
+    entry = partners.pay_back_partner(session, user, **body.model_dump())
+    return _done(session, entry)
+
+
+@router.post("/transfer")
+def transfer(body: TransferIn, session: DbSession, user: CurrentUser) -> EventOut:
+    """B7 C, B1 C: between bank, PayPal, Venmo and cash on hand."""
+    entry = partners.record_transfer(session, user, **body.model_dump())
+    return _done(session, entry)
+
+
+def _done(session: DbSession, entry: JournalEntry) -> EventOut:
+    session.commit()
+    return EventOut(entry=entry_detail(entry))
