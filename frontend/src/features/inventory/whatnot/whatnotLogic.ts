@@ -21,6 +21,8 @@ export interface PlannedCard {
 }
 
 export interface WhatnotShow {
+  /** The server's id once the card list is saved; null while the show is still being planned. */
+  id: number | null;
   name: string;
   date: string;
   cards: PlannedCard[];
@@ -69,6 +71,7 @@ export interface CardOutcome {
   soldCents: number;
   timesShown: number;
   nextStep: NextStep;
+  bundle: number | null;
 }
 
 export interface ShowSummary {
@@ -109,6 +112,7 @@ export function summariseShow(show: WhatnotShow): ShowSummary {
     soldCents: shares.get(card.cardId) ?? 0,
     timesShown: card.timesShownBefore + (card.result === "cancelled" ? 0 : 1),
     nextStep: nextStep(card),
+    bundle: card.bundle,
   }));
   const sold = outcomes.filter((outcome) => outcome.result === "sold");
   const unique = [...new Set(problems)];
@@ -128,7 +132,7 @@ export function loadWhatnotShow(): WhatnotShow | null {
     const text = localStorage.getItem(STORAGE_KEY);
     if (!text) return null;
     const show = JSON.parse(text) as WhatnotShow;
-    return Array.isArray(show.cards) ? show : null;
+    return Array.isArray(show.cards) ? { ...show, id: show.id ?? null } : null;
   } catch {
     return null;
   }
