@@ -53,10 +53,13 @@ export class AppLogic {
     this.resumeSession();
   }
 
-  /** A token from earlier in this tab signs the user straight back in. */
+  /** Signs the user straight in if the server allows it (see session.ts), or else shows the sign-in screen. */
   async resumeSession() {
     const user = await restoreSession();
-    if (!user) return;
+    if (!user) {
+      this.setState({ screen: "login" });
+      return;
+    }
     this.setState({ screen: "home", me: displayName(user), role: user.role });
     this.startServerNotifications();
   }
@@ -79,7 +82,8 @@ export class AppLogic {
   async signOut() {
     this.stopServerNotifications();
     await signOut();
-    this.setState({ screen: "login", menu: false, me: "", role: "", loginPassword: "" });
+    this.setState({ screen: "starting", menu: false, me: "", role: "", loginPassword: "" });
+    await this.resumeSession();
   }
 
   /** Merge a partial state, like React's class setState. */
@@ -168,7 +172,8 @@ export class AppLogic {
       meInitial: s.me ? s.me[0] : "",
       toast: s.toast,
       isLogin: s.screen === "login",
-      showChrome: s.screen !== "login",
+      isStarting: s.screen === "starting",
+      showChrome: s.screen !== "login" && s.screen !== "starting",
       toggleMenu: () => this.setState({ menu: !s.menu, bell: false, themePick: false }),
       menuOpen: s.menu,
       themeCls: "th-" + (s.themes[s.me] || "light"),

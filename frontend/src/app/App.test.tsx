@@ -24,9 +24,15 @@ function fakeServer(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
   return Promise.resolve(jsonResponse({ detail: "Not in this test." }, 404));
 }
 
+function serverWithSignInOff(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return String(input) === "/api/auth/auto-sign-in"
+    ? Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: TEST_USER }))
+    : fakeServer(input, init);
+}
+
 async function signIn(password = "test-password") {
   render(<App />);
-  fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "test-approver" } });
+  fireEvent.change(await screen.findByLabelText(/username/i), { target: { value: "test-approver" } });
   fireEvent.change(screen.getByLabelText(/password/i), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
 }
@@ -53,17 +59,20 @@ describe("App", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Wrong username or password.");
   });
 
-  it("skips the sign-in screen when the server's testing auto sign-in is on", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
-        String(input) === "/api/auth/auto-sign-in"
-          ? Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: TEST_USER }))
-          : fakeServer(input, init),
-      ),
-    );
+  it("skips the sign-in screen when sign-in is off on the server", async () => {
+    vi.stubGlobal("fetch", vi.fn(serverWithSignInOff));
     render(<App />);
     expect((await screen.findAllByRole("button", { name: "Bookkeeping" })).length).toBeGreaterThan(0);
+  });
+
+  it("waits for a server that is still starting instead of showing the sign-in screen", async () => {
+    const fetchMock = vi.fn(serverWithSignInOff);
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    expect(screen.getByRole("status")).toHaveTextContent("Starting CARDLOT");
+    const buttons = await screen.findAllByRole("button", { name: "Bookkeeping" }, { timeout: 3000 });
+    expect(buttons.length).toBeGreaterThan(0);
   });
 
   it("opens every main area without crashing", async () => {

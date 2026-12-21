@@ -5,7 +5,7 @@
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
 import { DocumentsTab } from "./DocumentsTab";
-import { MileageTab } from "./MileageTab";
+import { MileageLog } from "./mileage/MileageLog";
 
 export function OperationsView({ v }: ViewProps) {
   return (
@@ -40,7 +40,7 @@ export function OperationsView({ v }: ViewProps) {
           ))}
         </div>
         {v.opsDocs ? <DocumentsTab v={v} /> : null}
-        {v.opsMiles ? <MileageTab v={v} /> : null}
+        {v.opsMiles ? <MileageLog v={v} /> : null}
       </main>
     </>
   );

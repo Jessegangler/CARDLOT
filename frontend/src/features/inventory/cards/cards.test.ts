@@ -1,11 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { cardsPath, type CardRow } from "./cardsApi";
-import { costLabel, nextSort, sortCards } from "./cardTableLogic";
+import { costLabel, daysInStock, nextSort, sortCards } from "./cardTableLogic";
 
+const blank = {
+  lot: "",
+  purchase_date: null,
+  listed_price_cents: null,
+  listed_date: null,
+  sport: "",
+  assigned_to: "",
+  location: "",
+  times_shown: 0,
+};
 const rows: CardRow[] = [
-  { id: 1, serial: "CL-000003", description: "Wemby", status: "listed", cost_cents: 500, group_count: 1 },
-  { id: 2, serial: "CL-000001", description: "Skenes", status: "hold", cost_cents: 2500, group_count: 1 },
-  { id: 3, serial: "CL-000002", description: "Base commons", status: "hold", cost_cents: 1000, group_count: 40 },
+  { ...blank, id: 1, serial: "CL-000003", description: "Wemby", status: "listed", cost_cents: 500, group_count: 1 },
+  { ...blank, id: 2, serial: "CL-000001", description: "Skenes", status: "hold", cost_cents: 2500, group_count: 1 },
+  {
+    ...blank,
+    id: 3,
+    serial: "CL-000002",
+    description: "Base commons",
+    status: "hold",
+    cost_cents: 1000,
+    group_count: 40,
+    purchase_date: "2026-12-01",
+    listed_price_cents: 2000,
+  },
 ];
 
 describe("card database", () => {
@@ -30,5 +50,19 @@ describe("card database", () => {
   it("shows a group's card count with its cost", () => {
     expect(costLabel(rows[2], (cents) => `$${cents / 100}`)).toBe("$10 (40 cards)");
     expect(costLabel(rows[0], (cents) => `$${cents / 100}`)).toBe("$5");
+  });
+
+  it("counts days in stock for cards on hand only", () => {
+    const today = new Date(2026, 11, 21);
+    expect(daysInStock(rows[2], today)).toBe(20);
+    expect(daysInStock({ ...rows[2], status: "sold" }, today)).toBeNull();
+    expect(daysInStock(rows[0], today)).toBeNull();
+  });
+
+  it("puts blanks last whichever way a column is sorted", () => {
+    const up = sortCards(rows, { key: "listed_price_cents", ascending: true }).map((row) => row.id);
+    const down = sortCards(rows, { key: "listed_price_cents", ascending: false }).map((row) => row.id);
+    expect(up).toEqual([3, 2, 1]);
+    expect(down).toEqual([3, 2, 1]);
   });
 });

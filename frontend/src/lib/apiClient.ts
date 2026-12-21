@@ -74,6 +74,13 @@ export function getJson<Response_>(path: string): Promise<Response_> {
   return send<Response_>(path, { method: "GET" });
 }
 
+/** A page of a list, with the total from the server's `X-Total-Count` header (null if it didn't send one). */
+export async function getPage<Item>(path: string): Promise<{ items: Item[]; total: number | null }> {
+  const response = await request(path, { method: "GET" });
+  const header = response.headers.get("X-Total-Count");
+  return { items: (await response.json()) as Item[], total: header === null ? null : Number(header) };
+}
+
 export function postJson<Response_>(path: string, body: unknown): Promise<Response_> {
   return send<Response_>(path, { method: "POST", body: JSON.stringify(body) });
 }

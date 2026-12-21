@@ -3,7 +3,9 @@
  * The token is kept by apiClient for the browser tab; the server ends sessions after 12 hours.
  */
 
-import { getAuthToken, getJson, postJson, setAuthToken } from "../lib/apiClient";
+import { ApiError, getAuthToken, getJson, postJson, setAuthToken } from "../lib/apiClient";
+
+const SERVER_RETRY_MS = 1000;
 
 export type Role = "approver" | "partner" | "accountant";
 
@@ -45,8 +47,8 @@ export async function signOut(): Promise<void> {
 }
 
 /**
- * The user for a token kept from earlier in this tab. Without one, the testing-only automatic sign-in is tried
- * (CARDLOT_AUTO_SIGN_IN_USER on the server); it answers 404 when that setting is off. Null means: show sign-in.
+ * The user for a token kept from earlier in this tab. Without one, the server signs the browser in by itself while
+ * sign-in is off (CARDLOT_SIGN_IN on the server). Null means sign-in is on: show the sign-in screen.
  */
 export async function restoreSession(): Promise<SignedInUser | null> {
   if (!getAuthToken()) return autoSignIn();
@@ -59,11 +61,20 @@ export async function restoreSession(): Promise<SignedInUser | null> {
 }
 
 async function autoSignIn(): Promise<SignedInUser | null> {
-  try {
-    const { token, user } = await postJson<SignInResponse>("/api/auth/auto-sign-in", {});
-    setAuthToken(token);
-    return user;
-  } catch {
-    return null;
+  for (;;) {
+    try {
+      const { token, user } = await postJson<SignInResponse>("/api/auth/auto-sign-in", {});
+      setAuthToken(token);
+      return user;
+    } catch (error) {
+      if (!isServerDown(error)) return null;
+      // The browser often opens before the server is up. Only the server knows if sign-in is on, so wait for it.
+      await new Promise((resolve) => setTimeout(resolve, SERVER_RETRY_MS));
+    }
   }
+}
+
+/** Not reachable at all (status 0), or Vite answering 5xx for a backend that is not running yet. */
+function isServerDown(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
 }

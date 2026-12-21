@@ -48,10 +48,10 @@ cd frontend && npm run dev                                         # the app on 
 
 Sign in, then open **Bookkeeping**.
 
-**Testing only: skip the sign-in screen.** While testing on one computer, start the API with
-`CARDLOT_AUTO_SIGN_IN_USER=jesse` (Windows: `set CARDLOT_AUTO_SIGN_IN_USER=jesse`) and the browser on that
-computer is signed in as that user without a password. Other computers still have to sign in, and each use is
-recorded in the audit log. **Remove this setting before going live.**
+**Sign-in is off while we are testing.** By default nobody sees the sign-in screen: the browser on the same computer
+is signed in as the approver, and the audit log records each use. Other computers still have to sign in.
+**Before going live, turn it on:** set `CARDLOT_SIGN_IN=on` (Windows: `set CARDLOT_SIGN_IN=on`) before starting the
+API, every time, and restart it. Everyone then needs a login from step 2.
 
 ## 4. Bring the history in (once)
 
