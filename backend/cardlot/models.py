@@ -403,3 +403,14 @@ class MatchRule(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     account: Mapped[Account] = relationship()
+
+
+class PeriodLock(Base):
+    """A closed month (B8 A). While a row exists, nothing dated in that month can be added or changed."""
+
+    __tablename__ = "period_locks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), unique=True)
+    locked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    locked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

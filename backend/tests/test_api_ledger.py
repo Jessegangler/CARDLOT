@@ -219,3 +219,19 @@ def test_bank_upload_and_reconcile_over_http(client):
     assert client.get("/api/bookkeeping/rules", headers=headers).json()[0]["pattern"] == "USPS"
     reconcile = client.get(f"/api/bookkeeping/accounts/{line['account_id']}/reconcile", headers=headers).json()
     assert reconcile["book_balance_cents"] == -600 and reconcile["unmatched_lines"] == []
+
+
+def test_reports_and_close_over_http(client):
+    headers = sign_in(client, "test-approver")
+    params = {"date_from": "2026-12-01", "date_to": "2026-12-31"}
+    pnl = client.get("/api/bookkeeping/reports/profit-and-loss", params=params, headers=headers)
+    assert pnl.status_code == 200 and pnl.json()["totals"]["net_profit_cents"] == 0
+    csv_report = client.get(
+        "/api/bookkeeping/reports/trial-balance", params={"as_of": "2026-12-31", "format": "csv"}, headers=headers
+    )
+    assert csv_report.headers["content-type"].startswith("text/csv") and "Trial Balance" in csv_report.text
+    checks = client.get("/api/bookkeeping/periods/2026-12/close-checks", headers=headers).json()
+    assert {check["key"] for check in checks} >= {"feeds_matched", "clearing_empty"}
+    assert client.post("/api/bookkeeping/periods/2026-12/lock", headers=headers).json()["status"] == "locked"
+    assert client.get("/api/bookkeeping/tax-quarters/2026-Q4", headers=headers).json()["tax_owed_cents"] == 0
+    assert client.get("/api/bookkeeping/periods/2026-13/close-checks", headers=headers).status_code == 400

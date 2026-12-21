@@ -1,0 +1,284 @@
+"""Month-end close, Michigan sales tax quarters and the year-end profit split (flowchart B8).
+
+The app runs the checks; Jesse closes. A locked month cannot change (see ledger.require_open_period).
+"""
+
+from __future__ import annotations
+
+import calendar
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..errors import BookkeepingError
+from ..models import (
+    Card,
+    CardStatus,
+    Channel,
+    EntrySource,
+    EntryStatus,
+    FeedLine,
+    FeedLineStatus,
+    JournalEntry,
+    JournalLine,
+    Payout,
+    PayoutStatus,
+    PeriodLock,
+    Sale,
+    User,
+)
+from ..money import split_even
+from . import accounts as acct
+from . import ledger, reports
+from .booking import book
+from .ledger import LineInput
+from .sales import MICHIGAN
+
+UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
+MONTHS_PER_QUARTER = 3
+# Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
+TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND)
+PARTNERS_IN_SPLIT = (acct.Partner.JESSE, acct.Partner.LUCAS, acct.Partner.JAREN)
+
+
+@dataclass(frozen=True)
+class CloseCheck:
+    key: str
+    label: str
+    ok: bool
+    detail: str
+    blocking: bool = True
+
+
+def month_bounds(month: str) -> tuple[date, date]:
+    """'2026-12' -> (Dec 1, Dec 31)."""
+    try:
+        year, month_number = (int(part) for part in month.split("-"))
+        last_day = calendar.monthrange(year, month_number)[1]
+    except (ValueError, calendar.IllegalMonthError) as exc:
+        raise BookkeepingError(f"'{month}' is not a month. Use YYYY-MM.") from exc
+    return date(year, month_number, 1), date(year, month_number, last_day)
+
+
+def close_checks(session: Session, month: str) -> list[CloseCheck]:
+    """B8 A, computed live. Every blocking check must be green before the month can be locked."""
+    first, last = month_bounds(month)
+    unmatched = session.scalar(
+        select(func.count(FeedLine.id)).where(
+            FeedLine.status == FeedLineStatus.UNMATCHED, FeedLine.line_date.between(first, last)
+        )
+    )
+    drafts = session.scalar(
+        select(func.count(JournalEntry.id)).where(
+            JournalEntry.status == EntryStatus.DRAFT, JournalEntry.entry_date.between(first, last)
+        )
+    )
+    open_payouts = session.scalars(
+        select(Payout.payout_ref).where(
+            Payout.deposit_date.between(first, last), Payout.status != PayoutStatus.RECONCILED
+        )
+    ).all()
+    clearing = reports.net_by_account(session, None, last).get(acct.account_id(session, acct.CLEARING), 0)
+    inventory_books = reports.net_by_account(session, None, last).get(acct.account_id(session, acct.CARD_INVENTORY), 0)
+    inventory_cards = session.scalar(
+        select(func.coalesce(func.sum(Card.cost_cents), 0)).where(Card.status.in_(UNSOLD_STATUSES))
+    )
+    bank_difference = _bank_difference_at(session, last)
+    holds = {
+        code: reports.net_by_account(session, None, last).get(acct.account_id(session, code), 0)
+        for code in (acct.EBAY_HOLDS, acct.WHATNOT_HOLDS)
+    }
+    owed = -reports.net_by_account(session, None, last).get(acct.account_id(session, acct.DUE_TO_MEMBER), 0)
+    return [
+        CloseCheck(
+            "feeds_matched", "Every feed line in the month is matched", unmatched == 0, f"{unmatched} unmatched"
+        ),
+        CloseCheck(
+            "bank_reconciled",
+            "Bank statement = books at month end",
+            bank_difference in (None, 0),
+            "no statement balance yet" if bank_difference is None else f"difference {bank_difference} cents",
+        ),
+        CloseCheck("no_drafts", "No drafts dated in the month", drafts == 0, f"{drafts} drafts"),
+        CloseCheck(
+            "payouts_reconciled",
+            "Every payout is booked and matched to its deposit",
+            not open_payouts,
+            ", ".join(open_payouts) or "all matched",
+        ),
+        CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{clearing} cents in 9000"),
+        CloseCheck(
+            "inventory_matches",
+            "1290 = cost of unsold cards",
+            inventory_books == inventory_cards,
+            f"books {inventory_books}, cards {inventory_cards} cents",
+        ),
+        CloseCheck("holds", "6045 / 6046 holds reviewed", True, f"{holds} cents still held", blocking=False),
+        CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{owed} cents owed", blocking=False),
+    ]
+
+
+def lock_month(session: Session, user: User | None, month: str) -> PeriodLock:
+    ledger.require_approver(user, "lock a month")
+    failing = [check.label for check in close_checks(session, month) if check.blocking and not check.ok]
+    if failing:
+        raise BookkeepingError("Cannot lock: " + "; ".join(failing))
+    if session.scalars(select(PeriodLock).where(PeriodLock.month == month)).first():
+        raise BookkeepingError(f"{month} is already locked.")
+    lock = PeriodLock(month=month, locked_by_id=user.id)
+    session.add(lock)
+    session.flush()
+    audit.log(session, user, "period.lock", "period", month)
+    return lock
+
+
+def unlock_month(session: Session, user: User | None, month: str, reason: str) -> None:
+    """B8 A: only Jesse unlocks, with a reason in the audit log."""
+    ledger.require_approver(user, "unlock a month")
+    if not reason.strip():
+        raise BookkeepingError("Unlocking needs a reason.")
+    lock = session.scalars(select(PeriodLock).where(PeriodLock.month == month)).first()
+    if lock is None:
+        raise BookkeepingError(f"{month} is not locked.")
+    session.delete(lock)
+    session.flush()
+    audit.log(session, user, "period.unlock", "period", month, reason.strip())
+
+
+@dataclass(frozen=True)
+class SalesTaxQuarter:
+    quarter: str
+    michigan_taxable_cents: int
+    out_of_state_cents: int
+    shipping_left_out_cents: int
+    tax_collected_cents: int
+    tax_owed_cents: int
+
+
+def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
+    """B8 B: figures for the Michigan return. eBay and Whatnot are left out (the marketplace collects)."""
+    first, last = _quarter_bounds(quarter)
+    sales = session.scalars(
+        select(Sale).where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+    ).all()
+    michigan = out_of_state = shipping = 0
+    for sale in sales:
+        kept_price = sum(item.price_cents - item.refunded_cents for item in sale.items)
+        shipping += sale.shipping_cents
+        if sale.buyer_state == MICHIGAN:
+            michigan += kept_price
+        else:
+            out_of_state += kept_price
+    tax_account = acct.account_id(session, acct.SALES_TAX)
+    collected = -_net_from(session, tax_account, first, last, sources=TAX_COLLECTING_SOURCES)
+    owed = -reports.net_by_account(session, None, last).get(tax_account, 0)
+    return SalesTaxQuarter(quarter, michigan, out_of_state, shipping, collected, owed)
+
+
+def pay_sales_tax(
+    session: Session, user: User | None, *, entry_date: date, quarter: str, amount_cents: int
+) -> JournalEntry:
+    """B8 B: Jesse pays the Treasury. Debit 2230, credit the bank; matched in the feed."""
+    ledger.require_approver(user, "pay sales tax")
+    if amount_cents <= 0:
+        raise BookkeepingError("The payment must be above zero.")
+    description = f"Michigan sales tax {quarter}"
+    lines = [
+        LineInput(acct.account_id(session, acct.SALES_TAX), debit_cents=amount_cents, description=description),
+        LineInput(acct.account_id(session, acct.BUSINESS_BANK), credit_cents=amount_cents, description=description),
+    ]
+    return book(
+        session,
+        user,
+        entry_date=entry_date,
+        reference=description,
+        source=EntrySource.EXPENSE,
+        lines=lines,
+        post_now=True,
+    )
+
+
+def split_year_profit(session: Session, user: User | None, year: int) -> JournalEntry:
+    """B6 C / B8 C: the year's profit or loss in equal thirds to 3100, 3110 and 3120 (via 3000 Retained Earnings),
+    and each partner's draws closed into their capital. Dated Dec 31."""
+    ledger.require_approver(user, "split the year's profit")
+    year_end = date(year, 12, 31)
+    profit = reports.net_profit_cents(session, date(year, 1, 1), year_end)
+    retained_id = acct.account_id(session, reports.RETAINED_EARNINGS)
+    lines = [
+        LineInput(retained_id, debit_cents=max(profit, 0), credit_cents=max(-profit, 0), description=f"{year} profit")
+    ]
+    year_totals = reports.net_by_account(session, None, year_end)
+    for partner, share in zip(PARTNERS_IN_SPLIT, split_even(profit, len(PARTNERS_IN_SPLIT)), strict=True):
+        capital_id = acct.account_id(session, acct.CAPITAL_ACCOUNT_BY_PARTNER[partner])
+        lines.append(
+            LineInput(
+                capital_id,
+                credit_cents=max(share, 0),
+                debit_cents=max(-share, 0),
+                description=f"{year} profit share {partner.value}",
+            )
+        )
+        draws_id = acct.account_id(session, acct.DRAWS_ACCOUNT_BY_PARTNER[partner])
+        draws = year_totals.get(draws_id, 0)
+        if draws > 0:
+            lines += [
+                LineInput(capital_id, debit_cents=draws, description=f"{year} draws closed {partner.value}"),
+                LineInput(draws_id, credit_cents=draws, description=f"{year} draws closed {partner.value}"),
+            ]
+    return book(
+        session,
+        user,
+        entry_date=year_end,
+        reference=f"Profit split {year}",
+        source=EntrySource.PARTNER,
+        lines=lines,
+        post_now=True,
+    )
+
+
+def _quarter_bounds(quarter: str) -> tuple[date, date]:
+    """'2026-Q4' -> (Oct 1, Dec 31)."""
+    try:
+        year_text, quarter_text = quarter.upper().split("-Q")
+        year, number = int(year_text), int(quarter_text)
+        if number not in (1, 2, 3, 4):
+            raise ValueError(quarter)
+    except ValueError as exc:
+        raise BookkeepingError(f"'{quarter}' is not a quarter. Use YYYY-Q1 to YYYY-Q4.") from exc
+    first_month = (number - 1) * MONTHS_PER_QUARTER + 1
+    first, _ = month_bounds(f"{year}-{first_month:02d}")
+    _, last = month_bounds(f"{year}-{first_month + MONTHS_PER_QUARTER - 1:02d}")
+    return first, last
+
+
+def _net_from(session: Session, account_id: int, first: date, last: date, sources: tuple[EntrySource, ...]) -> int:
+    total = session.scalar(
+        select(func.coalesce(func.sum(JournalLine.debit_cents - JournalLine.credit_cents), 0))
+        .join(JournalEntry)
+        .where(
+            JournalLine.account_id == account_id,
+            JournalEntry.status.in_(reports.BOOKED_STATUSES),
+            JournalEntry.entry_date.between(first, last),
+            JournalEntry.source.in_(sources),
+        )
+    )
+    return int(total)
+
+
+def _bank_difference_at(session: Session, last: date) -> int | None:
+    """Statement balance on the last bank line up to month end, minus the book balance at month end."""
+    bank_id = acct.account_id(session, acct.BUSINESS_BANK)
+    line = session.scalars(
+        select(FeedLine)
+        .where(FeedLine.account_id == bank_id, FeedLine.balance_cents.is_not(None), FeedLine.line_date <= last)
+        .order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
+    ).first()
+    if line is None:
+        return None
+    books = reports.net_by_account(session, None, last).get(bank_id, 0)
+    return line.balance_cents - books
