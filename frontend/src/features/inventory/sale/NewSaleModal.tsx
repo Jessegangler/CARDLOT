@@ -1,4 +1,4 @@
-// New Sale screen (flowchart B4 A: a buyer agrees in a DM). Buyer, cards by serial with a price each, shipping.
+// Sell cards (flowchart B4 A): a buyer agrees in a DM and pays by PayPal, Venmo or Zelle, or pays cash in person. Buyer, cards by serial with a price each, shipping.
 // Shows the invoice (price, shipping and Michigan tax on separate lines) to print or save as a PDF and send with the
 // business payment link. Once the buyer has paid, "Paid: save the sale" books it as a Draft for Jesse.
 // The rules live in saleLogic.ts; the requests in saleApi.ts (BACKEND notes there).
@@ -11,7 +11,7 @@ import { formatCents } from "../purchase/purchaseLogic";
 import { buildDirectSaleRequest, findCard, postDirectSale } from "./saleApi";
 import { SALE_PAYMENT_LABELS, buildSalePreview, type SaleCard, type SalePayment } from "./saleLogic";
 
-const PAYMENTS: SalePayment[] = ["paypal", "venmo", "zelle"];
+const PAYMENTS: SalePayment[] = ["show_cash", "paypal", "venmo", "zelle"];
 
 function todayLocal(): string {
   const now = new Date();
@@ -63,7 +63,7 @@ export function NewSaleModal({ v }: ViewProps) {
 
   const save = () =>
     run(async () => {
-      await postDirectSale(buildDirectSaleRequest(input, payment, date));
+      await postDirectSale(buildDirectSaleRequest(input, payment, date, v.role === "approver"));
       v.saveSale(buyerName.trim(), formatCents(preview.totalCents));
     });
 
@@ -71,7 +71,7 @@ export function NewSaleModal({ v }: ViewProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">New sale</h2>
+          <h2 className="h2">Sell cards</h2>
           <button className="btn2" onClick={v.closeSale} aria-label="Close">
             ✕
           </button>
@@ -179,7 +179,9 @@ export function NewSaleModal({ v }: ViewProps) {
             </tbody>
           </table>
           <div className="sale-invoice-note">
-            Pay with {SALE_PAYMENT_LABELS[payment]}, using the business payment link only.
+            {payment === "show_cash"
+              ? "Paid in cash."
+              : `Pay with ${SALE_PAYMENT_LABELS[payment]}, using the business payment link only.`}
           </div>
         </div>
 

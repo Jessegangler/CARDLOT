@@ -3,7 +3,8 @@
 // Keeps its own form state because it is new work, not part of the ported mockup. The view model only opens and
 // closes it. The rules (totals must match, journal lines) live in purchaseLogic.ts; the request to the server
 // lives in purchaseApi.ts.
-// Save posts to POST /api/bookkeeping/events/purchase. The entry is saved as a Draft: only Jesse can post it.
+// Save posts to POST /api/bookkeeping/events/purchase. Saved by Jesse, it is posted at once (so Reconcile can match
+// the Venmo or PayPal line); saved by anyone else, it waits as a Draft for Jesse.
 // BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
 // The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
@@ -85,7 +86,10 @@ export function NewPurchaseModal({ v }: ViewProps) {
     setServerError(null);
     try {
       const response = await postPurchase(
-        buildPurchaseRequest({ ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}` }),
+        buildPurchaseRequest(
+          { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}` },
+          v.role === "approver",
+        ),
       );
       let receiptProblem: string | null = null;
       if (receipt) {
@@ -109,7 +113,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">{isBulk ? "New purchase: bulk lot" : "New purchase"}</h2>
+          <h2 className="h2">{isBulk ? "Buy cards: a collection or bulk lot" : "Buy cards"}</h2>
           <button className="btn2" onClick={v.closePurchase} aria-label="Close">
             ✕
           </button>

@@ -7,8 +7,8 @@ from conftest import account_id, get_user, lines_by_account
 from test_ebay_payouts import CASE_1, stock_card
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import Contact, EntryStatus, FeedLineStatus, PayoutStatus
-from cardlot.services import ebay_payouts, expenses, feeds
+from cardlot.models import Contact, EntryStatus, FeedLine, FeedLineStatus, JournalEntry, PayoutStatus
+from cardlot.services import ebay_payouts, expenses, feeds, purchases, sales
 from cardlot.services.accounts import PaymentMethod
 
 BANK = "JLJCARDLOT LLC"
@@ -218,3 +218,61 @@ def test_bank_rules_are_edited_and_deleted_by_the_approver_only(session, approve
     feeds.delete_rule(session, approver, rule.id)
     with pytest.raises(BookkeepingError, match="does not exist"):
         feeds.delete_rule(session, approver, rule.id)
+
+
+def test_a_venmo_sale_and_a_venmo_buy_match_their_statement_lines_in_one_click(session, approver):
+
+    card = stock_card(session, approver)
+    sales.record_direct_sale(
+        session,
+        approver,
+        entry_date=date(2026, 12, 10),
+        reference="TEST DM sale",
+        cards=[sales.SoldCard(card.id, 4000)],
+        payment_method=PaymentMethod.VENMO,
+        buyer_state="OH",
+        shipping_cents=0,
+        post_now=True,
+    )
+    purchases.record_purchase(
+        session,
+        approver,
+        entry_date=date(2026, 12, 11),
+        reference="TEST collection",
+        cards=[purchases.NewCard("TEST lot", 80000)],
+        cards_total_cents=80000,
+        payment=purchases.Payment(PaymentMethod.VENMO),
+        post_now=True,
+    )
+    venmo = account_id(session, "Venmo")
+    for day, cents in ((11, 4000), (12, -80000)):
+        session.add(
+            FeedLine(
+                account_id=venmo,
+                line_date=date(2026, 12, day),
+                description="TEST Venmo",
+                amount_cents=cents,
+                dedup_key=f"TEST venmo {day}",
+            )
+        )
+    session.flush()
+
+    assert feeds.approve_suggested_matches(session, approver, venmo) == 2
+    assert feeds.unmatched_lines(session, venmo) == []
+
+
+def test_a_cash_sale_in_person_books_to_cash_on_hand(session, approver):
+    card = stock_card(session, approver)
+    sale = sales.record_direct_sale(
+        session,
+        approver,
+        entry_date=date(2026, 12, 10),
+        reference="TEST cash sale",
+        cards=[sales.SoldCard(card.id, 2500)],
+        payment_method=PaymentMethod.SHOW_CASH,
+        buyer_state="MI",
+        shipping_cents=0,
+        post_now=True,
+    )
+    entry = session.get(JournalEntry, sale.entry_id)
+    assert lines_by_account(entry)["1280"] == 2650  # 1280 Cash-on-Hand: $25 plus 6% Michigan tax

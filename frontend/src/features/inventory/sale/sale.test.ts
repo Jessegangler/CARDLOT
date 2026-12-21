@@ -41,5 +41,13 @@ describe("direct sale", () => {
     expect(request.buyer_state).toBe("MI");
     expect(request.shipping_cents).toBe(500);
     expect(request.payment_method).toBe("venmo");
+    expect(request.post_now).toBe(false);
+  });
+
+  it("books a cash sale in person, posted at once when Jesse saves it", () => {
+    const request = buildDirectSaleRequest(sale, "show_cash", "2026-12-21", true);
+    expect(request.payment_method).toBe("show_cash");
+    expect(request.reference.startsWith("Cash sale to ")).toBe(true);
+    expect(request.post_now).toBe(true);
   });
 });

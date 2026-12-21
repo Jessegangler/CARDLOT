@@ -48,11 +48,19 @@ export function InventoryDatabase({ v }: ViewProps) {
           >
             + Add bulk inventory
           </button>
-          <button className="btn2" onClick={v.openPurchase}>
-            + New purchase
+          <button
+            className="btn2"
+            onClick={v.openPurchase}
+            title="Cards or a whole collection, paid by cash, Venmo, PayPal, Zelle or bank"
+          >
+            + Buy cards
           </button>
-          <button className="btn2" onClick={v.openSale}>
-            + New sale
+          <button
+            className="btn2"
+            onClick={v.openSale}
+            title="A DM or in-person sale, paid by cash, PayPal, Venmo or Zelle"
+          >
+            + Sell cards
           </button>
           <button className="btn2" onClick={v.openTrade}>
             Trade
