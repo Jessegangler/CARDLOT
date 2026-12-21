@@ -11,6 +11,7 @@ Both are all or nothing, and both refuse to run twice.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -47,6 +48,8 @@ class XeroImportResult:
     journals: int
     lines: int
     added_accounts: list[str]
+    first_date: date | None = None
+    last_date: date | None = None
 
 
 @dataclass(frozen=True)
@@ -60,15 +63,25 @@ class CardImportResult:
         return self.inventory_account_cents - self.unsold_cost_cents
 
 
-def import_xero_journals(session: Session, user: User | None, rows: list[list[object]]) -> XeroImportResult:
+def import_xero_journals(
+    session: Session, user: User | None, rows: list[list[object]], covering: tuple[date, date] | None = None
+) -> XeroImportResult:
+    """Bring the Journal Report in as locked history. ``covering`` is the date range Jesse said the file covers
+    (Imports and exports); a journal outside it means the wrong file, so nothing is imported."""
     ledger.require_approver(user, "import Xero history")
     if not session.scalar(select(func.count()).select_from(Account)):
         # Every account would otherwise come in as "deleted in Xero", and uncoded bank lines would not match.
         raise ImportRefused(
             "The chart of accounts is empty. Import your chart from Xero or use the recommended chart first "
-            "(Bring your data over from Xero, step 1), then import the Journal Report."
+            "(Accounting › Imports and exports), then import the Journal Report."
         )
     journals = xero_journals.parse(rows)
+    dates = sorted(journal.journal_date for journal in journals if journal.journal_date)
+    if covering and dates and (dates[0] < covering[0] or dates[-1] > covering[1]):
+        raise ImportRefused(
+            f"The file has journals from {dates[0]:%b %d, %Y} to {dates[-1]:%b %d, %Y}, outside the dates you gave "
+            f"({covering[0]:%b %d, %Y} to {covering[1]:%b %d, %Y}). Nothing was imported."
+        )
     _refuse_already_imported(session, [journal.journal_id for journal in journals])
     unbalanced = [
         str(journal.journal_id)
@@ -103,7 +116,13 @@ def import_xero_journals(session: Session, user: User | None, rows: list[list[ob
         line_count += len(entry.lines)
     session.flush()
     audit.log(session, user, "xero.import", "journal_entry", "", f"{len(journals)} journals, {line_count} lines")
-    return XeroImportResult(journals=len(journals), lines=line_count, added_accounts=added_accounts)
+    return XeroImportResult(
+        journals=len(journals),
+        lines=line_count,
+        added_accounts=added_accounts,
+        first_date=dates[0] if dates else None,
+        last_date=dates[-1] if dates else None,
+    )
 
 
 def import_inventory_sheet(session: Session, user: User | None, rows: list[list[object]]) -> CardImportResult:

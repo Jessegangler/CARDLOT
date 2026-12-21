@@ -94,6 +94,9 @@ export interface UploadResult {
   summary: string;
 }
 
+/** The kinds of file the upload endpoint knows (backend services/uploads.py KIND_NAMES). */
+export type UploadKind = "xero_journal_report" | "inventory_sheet" | "bank_statement" | "ebay_payout";
+
 export interface PayoutSummary {
   id: number;
   channel: string;
@@ -342,9 +345,17 @@ export const booksApi = {
     form.append("file", file);
     return postForm<{ reconciled: boolean; payout: PayoutSummary }>(`${BOOKS}/feed-lines/${lineId}/payout-file`, form);
   },
-  upload: (files: File[]) => {
+  /** `expected` comes from the Imports and exports form: the server refuses any other kind of file. */
+  upload: (files: File[], expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string }) => {
     const form = new FormData();
     for (const file of files) form.append("files", file);
+    if (expected) {
+      form.append("expected_kind", expected.kind);
+      if (expected.dateFrom && expected.dateTo) {
+        form.append("date_from", expected.dateFrom);
+        form.append("date_to", expected.dateTo);
+      }
+    }
     return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
   },
 

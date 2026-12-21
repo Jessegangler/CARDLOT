@@ -171,6 +171,19 @@ def test_upload_ebay_payout_over_http(client, tmp_path):
     assert other.status_code == 400
 
 
+def test_upload_form_refuses_a_file_of_another_kind(client):
+    from test_ebay_payouts import CASE_1
+
+    headers = sign_in(client, "test-approver")
+    files = [("files", ("TEST payout.csv", CASE_1.encode(), "text/csv"))]
+    response = client.post(
+        "/api/bookkeeping/uploads", files=files, data={"expected_kind": "bank_statement"}, headers=headers
+    )
+    assert response.status_code == 400
+    assert "is an eBay payout CSV, not a bank statement CSV" in response.json()["detail"]
+    assert client.get("/api/bookkeeping/payouts", headers=headers).json() == []
+
+
 def test_bank_upload_and_reconcile_over_http(client):
     headers = sign_in(client, "test-approver")
     bank = '"Date","Description","Comments","Check Number","Amount","Balance"\n"12/16/2026","USPS TEST","","","-$6.00","$994.00"\n'

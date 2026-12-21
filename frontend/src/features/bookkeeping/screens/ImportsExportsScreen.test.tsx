@@ -1,0 +1,52 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { booksApi } from "../api";
+import { ImportsExportsScreen } from "./ImportsExportsScreen";
+
+describe("Imports and exports", () => {
+  beforeEach(() => {
+    vi.spyOn(booksApi, "setupStatus").mockResolvedValue({
+      accounts: 129,
+      xero_history_entries: 0,
+      cards: 0,
+      statement_lines: 0,
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("sends the Journal Report with what it is and the dates it covers", async () => {
+    const upload = vi.spyOn(booksApi, "upload").mockResolvedValue([]);
+    render(<ImportsExportsScreen isApprover go={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2025-01-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-31" } });
+    const file = new File(["x"], "Journal Report.xlsx");
+    fireEvent.change(screen.getByLabelText("File"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+    await waitFor(() =>
+      expect(upload).toHaveBeenCalledWith([file], {
+        kind: "xero_journal_report",
+        dateFrom: "2025-01-01",
+        dateTo: "2026-12-31",
+      }),
+    );
+    expect(await screen.findByText(/129 accounts in the app/)).toBeTruthy();
+  });
+
+  it("sends a bank statement without dates", async () => {
+    const upload = vi.spyOn(booksApi, "upload").mockResolvedValue([]);
+    render(<ImportsExportsScreen isApprover go={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("What are you importing?"), { target: { value: "bank_statement" } });
+    expect(screen.queryByLabelText("From")).toBeNull();
+    const file = new File(["x"], "statement.csv");
+    fireEvent.change(screen.getByLabelText("File"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+    await waitFor(() => expect(upload).toHaveBeenCalledWith([file], { kind: "bank_statement" }));
+  });
+});

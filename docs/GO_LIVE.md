@@ -55,15 +55,16 @@ recorded in the audit log. **Remove this setting before going live.**
 
 ## 4. Bring the history in (once)
 
-Open the business name at the top left of **Bookkeeping**, then **Bring your data over from Xero**. It shows
-these steps in order, each with its own import button and what is already in.
+Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
+"Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
+file of another kind. Beside it, the go-live steps below show what is already in. Do them in this order.
 
 0. **Chart of accounts.** A new install starts with an empty chart. Import the chart exported from Xero
-   (Accounting > Chart of accounts > Export), or use the recommended chart. After an import, the Chart of
+   (Accounting > Chart of accounts > Export), or use the recommended chart on the Chart of accounts screen. After an import, the Chart of
    accounts screen lists any accounts the app books to that your chart lacks (Venmo, the Whatnot accounts);
    add them with one click.
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
-   today, and export it to Excel. Every journal comes in locked, as read-only history. The app refuses
+   today, and export it to Excel. Give the same dates in the form; a journal outside them refuses the file. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
 2. **Inventory sheet** (`.xlsx`, the Google Sheet downloaded as Excel). This works only into an empty inventory.
    The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they

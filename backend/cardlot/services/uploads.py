@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -31,55 +31,84 @@ class UploadResult:
     feed_lines_added: int = 0
     feed_lines_skipped: int = 0
     summary: str = ""
+    stored_name: str = ""
 
 
-def import_upload(
-    session: Session, user: User | None, data: bytes, file_name: str, files_dir: Path | None
-) -> UploadResult:
+# What each kind of file is called in messages, and what the Imports and exports form can ask for.
+KIND_NAMES = {
+    "ebay_payout": "an eBay payout CSV",
+    "bank_statement": "a bank statement CSV",
+    "xero_journal_report": "a Xero Journal Report",
+    "inventory_sheet": "the inventory sheet",
+}
+
+
+def detect_kind(data: bytes) -> str:
+    """Which known file this is, from its header row; ImportRefused when it is none of them."""
     if is_xlsx(data):
-        return _import_spreadsheet(session, user, data, file_name, files_dir)
-    text = decode(data)
-    if ebay_payout.looks_like(text):
-        stored_name = _stored_name(file_name)
-        payouts = ebay_payouts.import_ebay_file(session, user, text, stored_name)
-        _keep_copy(data, stored_name, files_dir)
-        feeds.auto_reconcile_payouts(session, user)
-        return UploadResult(kind="ebay_payout", payouts=payouts)
-    if bank_csv.looks_like(text):
-        stored_name = _stored_name(file_name)
-        result = feeds.import_bank_file(session, user, text, stored_name)
-        _keep_copy(data, stored_name, files_dir)
-        return UploadResult(
-            kind="bank_statement", feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates
-        )
+        rows = xlsx_rows(data)
+        if xero_journals.looks_like(rows):
+            return "xero_journal_report"
+        if inventory_sheet.looks_like(rows):
+            return "inventory_sheet"
+    else:
+        text = decode(data)
+        if ebay_payout.looks_like(text):
+            return "ebay_payout"
+        if bank_csv.looks_like(text):
+            return "bank_statement"
     raise ImportRefused(
-        f"{file_name}: not a file the app knows (eBay payout CSV, bank CSV, Xero Journal Report or inventory sheet). "
+        "Not a file the app knows (eBay payout CSV, bank CSV, Xero Journal Report or inventory sheet). "
         "Nothing was imported."
     )
 
 
-def _import_spreadsheet(
-    session: Session, user: User | None, data: bytes, file_name: str, files_dir: Path | None
+def import_upload(
+    session: Session,
+    user: User | None,
+    data: bytes,
+    file_name: str,
+    files_dir: Path | None,
+    expected_kind: str | None = None,
+    covering: tuple[date, date] | None = None,
 ) -> UploadResult:
-    """Go-live files (B10 D): Xero's Journal Report and the inventory sheet, both exported to Excel."""
+    """Import one file. ``expected_kind`` is what the Imports and exports form said it is: another kind of file
+    is refused before anything is read in. ``covering`` is the Journal Report's date range from the same form."""
+    try:
+        kind = detect_kind(data)
+    except ImportRefused as refused:
+        raise ImportRefused(f"{file_name}: {refused}") from refused
+    if expected_kind and kind != expected_kind:
+        raise ImportRefused(
+            f"{file_name} is {KIND_NAMES[kind]}, not {KIND_NAMES.get(expected_kind, expected_kind)}. "
+            "Nothing was imported."
+        )
+    stored_name = _stored_name(file_name)
+    if kind == "ebay_payout":
+        payouts = ebay_payouts.import_ebay_file(session, user, decode(data), stored_name)
+        keep_copy(data, stored_name, files_dir)
+        feeds.auto_reconcile_payouts(session, user)
+        return UploadResult(kind=kind, payouts=payouts, stored_name=stored_name)
+    if kind == "bank_statement":
+        result = feeds.import_bank_file(session, user, decode(data), stored_name)
+        keep_copy(data, stored_name, files_dir)
+        return UploadResult(kind=kind, feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates)
     rows = xlsx_rows(data)
-    if xero_journals.looks_like(rows):
-        result = go_live.import_xero_journals(session, user, rows)
-        summary = f"{result.journals} Xero journals, {result.lines} lines"
-        if result.added_accounts:
-            summary += f"; added inactive accounts deleted in Xero: {', '.join(result.added_accounts)}"
-        kind = "xero_journal_report"
-    elif inventory_sheet.looks_like(rows):
+    if kind == "xero_journal_report":
+        journals = go_live.import_xero_journals(session, user, rows, covering)
+        summary = f"{journals.journals} Xero journals, {journals.lines} lines"
+        if journals.first_date and journals.last_date:
+            summary += f", {journals.first_date:%b %d, %Y} to {journals.last_date:%b %d, %Y}"
+        if journals.added_accounts:
+            summary += f"; added inactive accounts deleted in Xero: {', '.join(journals.added_accounts)}"
+    else:
         cards = go_live.import_inventory_sheet(session, user, rows)
         summary = (
             f"{cards.cards} cards; unsold cost {dollars(cards.unsold_cost_cents)} vs 1290 Card Inventory "
             f"{dollars(cards.inventory_account_cents)} (difference {dollars(cards.difference_cents)})"
         )
-        kind = "inventory_sheet"
-    else:
-        raise ImportRefused(f"{file_name}: an Excel file the app does not know. Nothing was imported.")
-    _keep_copy(data, _stored_name(file_name), files_dir)
-    return UploadResult(kind=kind, summary=summary)
+    keep_copy(data, stored_name, files_dir)
+    return UploadResult(kind=kind, summary=summary, stored_name=stored_name)
 
 
 def _stored_name(file_name: str) -> str:
@@ -87,8 +116,9 @@ def _stored_name(file_name: str) -> str:
     return f"{stamp}-{SAFE_NAME_PATTERN.sub('_', Path(file_name).name) or 'upload.csv'}"
 
 
-def _keep_copy(data: bytes, stored_name: str, files_dir: Path | None) -> None:
-    """Store the original file once it imported (B2 B: the file is stored on the payout)."""
+def keep_copy(data: bytes, stored_name: str, files_dir: Path | None) -> None:
+    """Store the original file once it imported, under ``stored_name`` from UploadResult (B2 B: the file is
+    stored on the payout)."""
     if files_dir is None:
         return
     folder = files_dir / UPLOADS_FOLDER
