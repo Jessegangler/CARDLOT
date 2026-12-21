@@ -7,14 +7,11 @@ pending one can still change its amount or disappear.
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import threading
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -23,7 +20,7 @@ from ..errors import BookkeepingError
 from ..models import Account, BankConnection, FeedLine, FeedLineStatus, User, utcnow
 from ..money import to_cents
 from ..plaid import CHANGED_WHILE_READING, SIGN_IN_REQUIRED, LinkPage, PlaidClient, PlaidError
-from . import feeds, ledger, notifications
+from . import feeds, ledger, notifications, token_cipher
 
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
 DESCRIPTION_MAX_LENGTH = 255
@@ -317,15 +314,8 @@ def _save_balance(connection: BankConnection, bank_account: dict[str, Any]) -> N
         connection.balance_date = date.today()
 
 
-def _cipher(plaid: PlaidClient) -> Fernet:
-    """The key comes from PLAID_SECRET, which is only in the environment: a copied database or backup alone cannot
-    reach the bank, and there is no second secret to look after."""
-    digest = hashlib.sha256(TOKEN_KEY_PURPOSE + plaid.secret.encode()).digest()
-    return Fernet(base64.urlsafe_b64encode(digest))
-
-
 def _encrypt(plaid: PlaidClient, access_token: str) -> str:
-    return _cipher(plaid).encrypt(access_token.encode()).decode()
+    return token_cipher.encrypt(TOKEN_KEY_PURPOSE, plaid.secret, access_token)
 
 
 def _access_token(plaid: PlaidClient, connection: BankConnection) -> str:
@@ -335,8 +325,8 @@ def _access_token(plaid: PlaidClient, connection: BankConnection) -> str:
             f"{plaid.environment}. Switch PLAID_ENV back to use or remove it."
         )
     try:
-        return _cipher(plaid).decrypt(connection.access_token_encrypted.encode()).decode()
-    except InvalidToken as error:
+        return token_cipher.decrypt(TOKEN_KEY_PURPOSE, plaid.secret, connection.access_token_encrypted)
+    except token_cipher.InvalidToken as error:
         raise PlaidError(
             UNREADABLE_TOKEN, "PLAID_SECRET changed since this bank was connected. Disconnect it and connect again."
         ) from error

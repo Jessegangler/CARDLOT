@@ -20,6 +20,7 @@ from . import __version__
 from .bank_polling import poll_banks
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
+from .ebay import EbayClient
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
 from .plaid import PlaidClient
 from .routes import (
@@ -37,6 +38,7 @@ from .routes import (
     performance,
     periods,
     receipts,
+    sabo,
     setup,
     tasks,
     whatnot,
@@ -59,13 +61,15 @@ def create_app(
     files_dir: Path | None = None,
     sign_in_required: bool = True,
     plaid: PlaidClient | None = None,
+    ebay: EbayClient | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
 
     Uploaded files are kept under ``files_dir`` (not kept when it is None, as in some tests).
     ``sign_in_required`` is the setting CARDLOT_SIGN_IN (see config.py).
-    ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs."""
+    ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs.
+    ``ebay`` lets Sabo look up prices on eBay and list cards there."""
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -85,6 +89,7 @@ def create_app(
     app.state.files_dir = files_dir
     app.state.sign_in_required = sign_in_required
     app.state.plaid = plaid
+    app.state.ebay = ebay
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
@@ -104,6 +109,7 @@ def create_app(
     app.include_router(notifications.router)
     app.include_router(inventory.router)
     app.include_router(performance.router)
+    app.include_router(sabo.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")
@@ -120,4 +126,4 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 
 settings = load_settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
-app = create_app(settings.db_url, settings.files_dir, settings.sign_in_required, settings.plaid)
+app = create_app(settings.db_url, settings.files_dir, settings.sign_in_required, settings.plaid, settings.ebay)

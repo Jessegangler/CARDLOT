@@ -1,0 +1,176 @@
+"""Sabo's eBay selling assistant: /api/sabo. Check a batch of cards against eBay, then list one with a click.
+
+Sabo recommends and a person decides: nothing goes on eBay without POST /api/sabo/listings.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import date
+
+from fastapi import APIRouter, Request, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from ..deps import CurrentUser, DbSession
+from ..ebay import EbayClient
+from ..errors import BookkeepingError, NotFound
+from ..models import Card, CardPhoto, PhotoSide
+from ..services import card_photos, ebay_account, ebay_listing, price_check
+from ..services.ledger import require_writer
+
+router = APIRouter(prefix="/api/sabo", tags=["sabo"])
+
+
+class EbayStatusOut(BaseModel):
+    """``environment`` is empty until the eBay keys are set on the server."""
+
+    environment: str
+    connected: bool
+    ready_to_list: bool
+
+
+class SignInOut(BaseModel):
+    url: str
+
+
+class FinishSignInIn(BaseModel):
+    address: str = Field(max_length=8000)
+
+
+class ListingSettingsIn(BaseModel):
+    payment_policy_id: str = Field(min_length=1, max_length=40)
+    return_policy_id: str = Field(min_length=1, max_length=40)
+    shipping_policy_id: str = Field(min_length=1, max_length=40)
+    zip_code: str = ""
+
+
+class PriceCheckIn(BaseModel):
+    card_ids: list[int] = Field(min_length=1, max_length=price_check.MAX_CARDS_PER_CHECK)
+
+
+class SeenSoldIn(BaseModel):
+    """``price_cents`` null clears it."""
+
+    price_cents: int | None = Field(default=None, gt=0)
+
+
+class ListingIn(BaseModel):
+    card_id: int
+    price_cents: int
+    condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
+
+
+@router.get("/ebay")
+def ebay_status(request: Request, session: DbSession, _user: CurrentUser) -> EbayStatusOut:
+    ebay = request.app.state.ebay
+    connected = ebay_account.connection(session, ebay) if ebay else None
+    return EbayStatusOut(
+        environment=ebay.environment if ebay else "",
+        connected=connected is not None,
+        ready_to_list=ebay_account.is_ready(connected),
+    )
+
+
+@router.post("/ebay/sign-in")
+def start_sign_in(request: Request, user: CurrentUser) -> SignInOut:
+    """eBay's page to open. Jesse only."""
+    return SignInOut(url=ebay_account.sign_in_url(_ebay(request), user))
+
+
+@router.post("/ebay/finish")
+def finish_sign_in(body: FinishSignInIn, request: Request, session: DbSession, user: CurrentUser) -> EbayStatusOut:
+    ebay_account.finish_sign_in(session, _ebay(request), user, body.address)
+    session.commit()
+    return ebay_status(request, session, user)
+
+
+@router.get("/ebay/listing-choices")
+def listing_choices(request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """The policies saved on eBay: ``{payment, returns, shipping: [{id, name}], has_location}``."""
+    return asdict(ebay_account.listing_choices(session, _ebay(request)))
+
+
+@router.put("/ebay/listing-settings")
+def save_listing_settings(
+    body: ListingSettingsIn, request: Request, session: DbSession, user: CurrentUser
+) -> EbayStatusOut:
+    ebay_account.save_listing_settings(
+        session,
+        _ebay(request),
+        user,
+        payment=body.payment_policy_id,
+        returns=body.return_policy_id,
+        shipping=body.shipping_policy_id,
+        zip_code=body.zip_code.strip(),
+    )
+    session.commit()
+    return ebay_status(request, session, user)
+
+
+@router.post("/price-checks")
+def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """What each card goes for on eBay and whether to sell it. See services/price_check.py for the fields; each
+    check also says which ``photos`` the card has."""
+    found = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_(body.card_ids)))}
+    cards = [found[card_id] for card_id in dict.fromkeys(body.card_ids) if card_id in found]
+    results = asdict(price_check.check_prices(request.app.state.ebay, cards))
+    photos = session.execute(select(CardPhoto.card_id, CardPhoto.side).where(CardPhoto.card_id.in_(found))).all()
+    for check in results["checks"]:
+        check["photos"] = [side for card_id, side in photos if card_id == check["card_id"]]
+    return results
+
+
+@router.put("/cards/{card_id}/seen-sold")
+def save_seen_sold(card_id: int, body: SeenSoldIn, session: DbSession, user: CurrentUser) -> dict:
+    """The sold price a person looked up on eBay. Check the card again to see the advice change."""
+    require_writer(user, "save sold prices")
+    card = _card(session, card_id)
+    card.seen_sold_price_cents = body.price_cents
+    card.seen_sold_on = date.today() if body.price_cents else None
+    session.commit()
+    return {"card_id": card.id, "price_cents": card.seen_sold_price_cents}
+
+
+@router.put("/cards/{card_id}/photos/{side}")
+async def save_photo(
+    card_id: int, side: PhotoSide, file: UploadFile, request: Request, session: DbSession, user: CurrentUser
+) -> dict:
+    """The front or back picture: JPEG, PNG or WebP, up to 12 MB. A new one replaces the old one."""
+    data = await file.read(card_photos.MAX_PHOTO_BYTES + 1)
+    card_photos.save_photo(session, user, _card(session, card_id), side, data, request.app.state.files_dir)
+    session.commit()
+    return {"card_id": card_id, "side": side}
+
+
+@router.get("/cards/{card_id}/photos/{side}")
+def get_photo(card_id: int, side: PhotoSide, request: Request, session: DbSession, _user: CurrentUser) -> FileResponse:
+    photo = card_photos.photos_of(session, card_id).get(side)
+    if photo is None:
+        raise NotFound(f"Card {card_id} has no {side.value} photo.")
+    return FileResponse(card_photos.photo_path(photo, request.app.state.files_dir), media_type=photo.content_type)
+
+
+@router.post("/listings", status_code=201)
+def list_card(body: ListingIn, request: Request, session: DbSession, user: CurrentUser) -> dict:
+    """Put the card up for sale on eBay now: ``{listing_id, url, price_cents, is_test}``. The card becomes Listed."""
+    card = _card(session, body.card_id)
+    files_dir = request.app.state.files_dir
+    return asdict(
+        ebay_listing.list_card(session, _ebay(request), user, card, body.price_cents, body.condition, files_dir)
+    )
+
+
+def _ebay(request: Request) -> EbayClient:
+    ebay = request.app.state.ebay
+    if ebay is None:
+        raise BookkeepingError("eBay is not set up on the server yet (docs/GO_LIVE.md, Sabo and eBay).")
+    return ebay
+
+
+def _card(session: DbSession, card_id: int) -> Card:
+    card = session.get(Card, card_id)
+    if card is None:
+        raise NotFound(f"No card {card_id}.")
+    return card

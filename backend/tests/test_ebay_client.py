@@ -1,0 +1,116 @@
+"""EbayClient over real HTTP, against a small local server that answers like eBay."""
+
+import json
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
+
+from cardlot.ebay import CONNECTION_FAILED, NOT_APPROVED, SCOPE_SOLD_PRICES, EbayAddresses, EbayClient, EbayError
+
+TOKEN = {"access_token": "TEST-token", "expires_in": 7200, "refresh_token": "TEST-refresh"}
+
+
+@pytest.fixture
+def server():
+    """``server.answers`` maps a path to (status, body); ``server.asked`` lists the (method, path, headers, body)."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def answer(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            self.server.asked.append((self.command, self.path, self.headers, body))
+            status, answer = self.server.answers.get(urllib.parse.urlsplit(self.path).path, (204, None))
+            self.send_response(status)
+            self.end_headers()
+            if answer is not None:
+                self.wfile.write(json.dumps(answer).encode())
+
+        do_GET = do_POST = do_PUT = answer
+
+        def log_message(self, *_args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server.asked = []
+    server.answers = {"/identity/v1/oauth2/token": (200, TOKEN)}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def client(server):
+    base = f"http://127.0.0.1:{server.server_port}"
+    addresses = EbayAddresses(api=base, media=base, sign_in="https://ebay.test/authorize", listing="https://ebay.test/")
+    return EbayClient("TEST-id", "TEST-secret", "TEST-redirect", "sandbox", addresses)
+
+
+def test_searches_share_one_token(client, server):
+    server.answers["/buy/browse/v1/item_summary/search"] = (200, {"itemSummaries": [{"title": "TEST"}]})
+    assert client.listed_now("2025 sam testman") == [{"title": "TEST"}]
+    client.listed_now("another")
+    tokens = [path for _, path, _, _ in server.asked if path.endswith("/token")]
+    assert len(tokens) == 1
+    _, path, headers, _ = server.asked[1]
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+    assert query["q"] == ["2025 sam testman"] and query["category_ids"] == ["261328"]
+    assert headers["Authorization"] == "Bearer TEST-token"
+
+
+@pytest.mark.parametrize("path", ["/identity/v1/oauth2/token", "/buy/marketplace_insights/v1_beta/item_sales/search"])
+def test_sold_prices_not_approved(client, server, path):
+    """eBay may refuse either the token or the search itself."""
+    refusal = (
+        (400, {"error": "invalid_scope"}) if "token" in path else (403, {"errors": [{"errorId": 1100, "message": "x"}]})
+    )
+    server.answers[path] = refusal
+    with pytest.raises(EbayError) as refused:
+        client.recently_sold("anything")
+    assert refused.value.code == NOT_APPROVED
+    form = urllib.parse.parse_qs(server.asked[0][3].decode())
+    assert form["scope"] == [SCOPE_SOLD_PRICES]
+
+
+def test_signing_in(client, server):
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(client.sign_in_url("TEST-state")).query)
+    assert query["redirect_uri"] == ["TEST-redirect"] and query["state"] == ["TEST-state"]
+    assert client.exchange_code("v^1.1#TEST") == "TEST-refresh"
+    assert urllib.parse.parse_qs(server.asked[0][3].decode())["code"] == ["v^1.1#TEST"]
+
+
+def test_a_photo_is_sent_whole(client, server):
+    server.answers["/commerce/media/v1_beta/image/create_image_from_file"] = (201, {"imageUrl": "https://i.test/1"})
+    assert client.upload_image("TEST-token", b"\xff\xd8\xffTEST\r\n", "image/jpeg") == "https://i.test/1"
+    _, _, headers, body = server.asked[0]
+    assert headers["Content-Type"].startswith("multipart/form-data; boundary=")
+    assert b'name="image"' in body and b"\r\n\r\n\xff\xd8\xffTEST\r\n\r\n--" in body
+
+
+def test_empty_answers_and_no_offers_are_fine(client, server):
+    client.save_item("TEST-token", "CL-000001", {"condition": "LIKE_NEW"})
+    server.answers["/sell/inventory/v1/offer"] = (404, {"errors": [{"errorId": 25713, "message": "Not found"}]})
+    assert client.offers_for("TEST-token", "CL-000001") == []
+
+
+def test_refusals_say_why(client, server):
+    server.answers["/sell/inventory/v1/offer/1/publish"] = (
+        400,
+        {"errors": [{"errorId": 25002, "message": "The item specific Sport is missing."}]},
+    )
+    with pytest.raises(EbayError, match="Sport is missing"):
+        client.publish_offer("TEST-token", "1")
+
+
+def test_no_connection():
+    nowhere = "http://127.0.0.1:1"
+    client = EbayClient("a", "b", "c", "sandbox", EbayAddresses(nowhere, nowhere, nowhere, nowhere))
+    with pytest.raises(EbayError) as failed:
+        client.listed_now("anything")
+    assert failed.value.code == CONNECTION_FAILED
+
+
+def test_the_environment_must_be_known():
+    with pytest.raises(ValueError, match="EBAY_ENV"):
+        EbayClient("a", "b", "c", "live")

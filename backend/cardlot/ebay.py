@@ -1,0 +1,255 @@
+"""The few eBay calls Sabo's selling assistant needs (https://developer.ebay.com/docs). No business rules live here.
+
+Prices are read with the app's own keys. Listing a card also needs the seller's consent: Jesse signs in on eBay's
+page and CARDLOT receives a token, never the eBay password.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from typing import Any
+
+from .errors import BookkeepingError
+
+MARKETPLACE = "EBAY_US"
+LANGUAGE = "en-US"
+SPORTS_CARD_SINGLES_CATEGORY = "261328"
+
+SCOPE_PUBLIC = "https://api.ebay.com/oauth/api_scope"
+SCOPE_SOLD_PRICES = "https://api.ebay.com/oauth/api_scope/buy.marketplace.insights"
+SELLER_SCOPES = (
+    "https://api.ebay.com/oauth/api_scope/sell.inventory",
+    "https://api.ebay.com/oauth/api_scope/sell.account.readonly",
+)
+
+REQUEST_TIMEOUT_SECONDS = 30
+RESULTS_PER_SEARCH = 200
+# Fetch a new token a little early, so it cannot run out in the middle of a request.
+TOKEN_SAFETY_SECONDS = 60
+
+CONNECTION_FAILED = "CONNECTION_FAILED"
+NOT_APPROVED = "invalid_scope"
+SIGN_IN_AGAIN = "invalid_grant"
+HTTP_FORBIDDEN = 403
+
+
+@dataclass(frozen=True)
+class EbayAddresses:
+    api: str
+    media: str
+    sign_in: str
+    listing: str
+
+
+ADDRESSES_BY_ENVIRONMENT = {
+    "sandbox": EbayAddresses(
+        api="https://api.sandbox.ebay.com",
+        media="https://apim.sandbox.ebay.com",
+        sign_in="https://auth.sandbox.ebay.com/oauth2/authorize",
+        listing="https://www.sandbox.ebay.com/itm/",
+    ),
+    "production": EbayAddresses(
+        api="https://api.ebay.com",
+        media="https://apim.ebay.com",
+        sign_in="https://auth.ebay.com/oauth2/authorize",
+        listing="https://www.ebay.com/itm/",
+    ),
+}
+
+
+class EbayError(BookkeepingError):
+    """eBay refused a request or could not be reached. ``code`` is eBay's error id, or one of the names above."""
+
+    def __init__(self, code: str, message: str, status: int = 0) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+class EbayClient:
+    def __init__(
+        self,
+        client_id: str,
+        client_secret: str,
+        redirect_name: str,
+        environment: str,
+        addresses: EbayAddresses | None = None,
+    ) -> None:
+        """``redirect_name`` is eBay's RuName: the name it gives to the page people return to after signing in."""
+        if environment not in ADDRESSES_BY_ENVIRONMENT:
+            raise ValueError(f"EBAY_ENV must be one of {', '.join(ADDRESSES_BY_ENVIRONMENT)}, not {environment!r}.")
+        self.environment = environment
+        self.client_secret = client_secret
+        self._client_id = client_id
+        self._redirect_name = redirect_name
+        self._addresses = addresses or ADDRESSES_BY_ENVIRONMENT[environment]
+        self._app_tokens: dict[str, tuple[str, float]] = {}
+        self._app_token_lock = threading.Lock()
+
+    # Signing in
+
+    def sign_in_url(self, state: str) -> str:
+        """eBay's page where the seller allows CARDLOT to list for them. eBay hands ``state`` back unchanged."""
+        query = {
+            "client_id": self._client_id,
+            "redirect_uri": self._redirect_name,
+            "response_type": "code",
+            "scope": " ".join(SELLER_SCOPES),
+            "state": state,
+        }
+        return f"{self._addresses.sign_in}?{urllib.parse.urlencode(query)}"
+
+    def exchange_code(self, code: str) -> str:
+        """The long-lived refresh token for the one-time ``code`` of a finished sign-in."""
+        form = {"grant_type": "authorization_code", "code": code, "redirect_uri": self._redirect_name}
+        return self._token(form)["refresh_token"]
+
+    def seller_token(self, refresh_token: str) -> str:
+        form = {"grant_type": "refresh_token", "refresh_token": refresh_token, "scope": " ".join(SELLER_SCOPES)}
+        return self._token(form)["access_token"]
+
+    # Prices
+
+    def recently_sold(self, words: str) -> list[dict[str, Any]]:
+        """Sold in the last 90 days (Marketplace Insights). eBay opens this only to apps it has approved: the
+        others get an EbayError with the code NOT_APPROVED."""
+        return self._search("/buy/marketplace_insights/v1_beta/item_sales/search", SCOPE_SOLD_PRICES, words).get(
+            "itemSales", []
+        )
+
+    def listed_now(self, words: str) -> list[dict[str, Any]]:
+        """Fixed-price listings live now (Browse), cheapest first."""
+        only = {"filter": "buyingOptions:{FIXED_PRICE},itemLocationCountry:US", "sort": "price"}
+        return self._search("/buy/browse/v1/item_summary/search", SCOPE_PUBLIC, words, only).get("itemSummaries", [])
+
+    # Listing a card
+
+    def policies(self, token: str, kind: str) -> list[dict[str, Any]]:
+        """The seller's saved policies. ``kind`` is payment, return or fulfillment (shipping)."""
+        path = f"/sell/account/v1/{kind}_policy?marketplace_id={MARKETPLACE}"
+        return self._seller_call("GET", path, token).get(f"{kind}Policies", [])
+
+    def locations(self, token: str) -> list[dict[str, Any]]:
+        return self._seller_call("GET", "/sell/inventory/v1/location", token).get("locations", [])
+
+    def create_location(self, token: str, key: str, postal_code: str) -> None:
+        body = {"location": {"address": {"postalCode": postal_code, "country": "US"}}, "locationTypes": ["WAREHOUSE"]}
+        self._seller_call("POST", f"/sell/inventory/v1/location/{key}", token, body)
+
+    def upload_image(self, token: str, data: bytes, content_type: str) -> str:
+        """Put a photo on eBay's picture server and return its address there."""
+        boundary = secrets.token_hex(16)
+        head = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="card"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        )
+        answer = self._send(
+            "POST",
+            f"{self._addresses.media}/commerce/media/v1_beta/image/create_image_from_file",
+            {"Authorization": f"Bearer {token}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+            head.encode() + data + f"\r\n--{boundary}--\r\n".encode(),
+        )
+        if not answer.get("imageUrl"):
+            raise EbayError("NO_IMAGE_URL", "eBay took the photo but did not say where it put it. Try again.")
+        return answer["imageUrl"]
+
+    def save_item(self, token: str, sku: str, item: dict[str, Any]) -> None:
+        self._seller_call("PUT", f"/sell/inventory/v1/inventory_item/{urllib.parse.quote(sku)}", token, item)
+
+    def offers_for(self, token: str, sku: str) -> list[dict[str, Any]]:
+        """The offers already made for this SKU, live ones too. eBay answers 404 when there are none."""
+        path = f"/sell/inventory/v1/offer?{urllib.parse.urlencode({'sku': sku, 'marketplace_id': MARKETPLACE})}"
+        try:
+            return self._seller_call("GET", path, token).get("offers", [])
+        except EbayError as error:
+            if error.status == 404:
+                return []
+            raise
+
+    def create_offer(self, token: str, offer: dict[str, Any]) -> str:
+        return self._seller_call("POST", "/sell/inventory/v1/offer", token, offer)["offerId"]
+
+    def update_offer(self, token: str, offer_id: str, offer: dict[str, Any]) -> None:
+        self._seller_call("PUT", f"/sell/inventory/v1/offer/{offer_id}", token, offer)
+
+    def publish_offer(self, token: str, offer_id: str) -> str:
+        """Make the listing live and return its eBay item number."""
+        return self._seller_call("POST", f"/sell/inventory/v1/offer/{offer_id}/publish", token)["listingId"]
+
+    def listing_url(self, listing_id: str) -> str:
+        return self._addresses.listing + listing_id
+
+    # Requests
+
+    def _search(self, path: str, scope: str, words: str, extra: dict[str, str] | None = None) -> dict[str, Any]:
+        query = {
+            "q": words,
+            "category_ids": SPORTS_CARD_SINGLES_CATEGORY,
+            "limit": str(RESULTS_PER_SEARCH),
+            **(extra or {}),
+        }
+        headers = {"Authorization": f"Bearer {self._app_token(scope)}", "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE}
+        try:
+            return self._send("GET", f"{self._addresses.api}{path}?{urllib.parse.urlencode(query)}", headers)
+        except EbayError as error:
+            if error.status == HTTP_FORBIDDEN:
+                raise EbayError(NOT_APPROVED, str(error), error.status) from error
+            raise
+
+    def _app_token(self, scope: str) -> str:
+        with self._app_token_lock:
+            token, expires_at = self._app_tokens.get(scope, ("", 0.0))
+            if time.monotonic() >= expires_at:
+                answer = self._token({"grant_type": "client_credentials", "scope": scope})
+                token = answer["access_token"]
+                self._app_tokens[scope] = (token, time.monotonic() + answer["expires_in"] - TOKEN_SAFETY_SECONDS)
+            return token
+
+    def _token(self, form: dict[str, str]) -> dict[str, Any]:
+        keys = base64.b64encode(f"{self._client_id}:{self.client_secret}".encode()).decode()
+        headers = {"Authorization": f"Basic {keys}", "Content-Type": "application/x-www-form-urlencoded"}
+        url = f"{self._addresses.api}/identity/v1/oauth2/token"
+        return self._send("POST", url, headers, urllib.parse.urlencode(form).encode())
+
+    def _seller_call(self, method: str, path: str, token: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "Content-Language": LANGUAGE,
+            "Accept-Language": LANGUAGE,
+        }
+        data = None if body is None else json.dumps(body).encode()
+        return self._send(method, self._addresses.api + path, headers, data)
+
+    def _send(self, method: str, url: str, headers: dict[str, str], data: bytes | None = None) -> dict[str, Any]:
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                # Saving an item or a location answers with an empty body.
+                return json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as error:
+            raise _refusal(error) from error
+        except (OSError, ValueError) as error:
+            raise EbayError(CONNECTION_FAILED, "Could not reach eBay. Check the internet and try again.") from error
+
+
+def _refusal(error: urllib.error.HTTPError) -> EbayError:
+    """eBay's sign-in answers {error, error_description}; its other calls answer {errors: [{errorId, message}]}."""
+    try:
+        details = json.load(error)
+    except ValueError:
+        details = {}
+    first = (details.get("errors") or [{}])[0]
+    code = str(details.get("error") or first.get("errorId") or f"HTTP_{error.code}")
+    if code == SIGN_IN_AGAIN:
+        return EbayError(code, "eBay wants you to sign in again. Connect eBay once more.", error.code)
+    reason = details.get("error_description") or first.get("longMessage") or first.get("message") or "no reason given"
+    return EbayError(code, f"eBay refused: {reason} ({code})", error.code)

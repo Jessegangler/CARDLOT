@@ -98,6 +98,16 @@ export function postForm<Response_>(path: string, form: FormData): Promise<Respo
   return send<Response_>(path, { method: "POST", body: form });
 }
 
+/** Multipart upload that replaces what is there, e.g. a card's front photo. */
+export function putForm<Response_>(path: string, form: FormData): Promise<Response_> {
+  return send<Response_>(path, { method: "PUT", body: form });
+}
+
+/** A file to show on screen, e.g. a card photo: an <img> cannot send the sign-in token itself. */
+export async function fetchBlob(path: string): Promise<Blob> {
+  return (await request(path, { method: "GET" })).blob();
+}
+
 /** Downloads a file (CSV report, year-end zip) with the token, and hands it to the browser to save. */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
   const response = await request(path, { method: "GET" });

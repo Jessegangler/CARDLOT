@@ -1,0 +1,168 @@
+// Sabo's selling assistant: her button at the bottom of the inventory menu, and the box it opens. Pick cards (she
+// starts with the ones on Hold assigned to eBay), have her check them against eBay, and list the good ones.
+// RULE: Sabo recommends, a partner decides. Nothing goes on eBay without a click on that card.
+
+import { useCallback, useState } from "react";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import "../../sabo/sabo.css";
+import "../inventory.css";
+import { CardFilterPanel } from "../cards/CardFilterPanel";
+import { loadCards, loadFilterChoices } from "../cards/cardsApi";
+import { EbaySetup } from "./EbaySetup";
+import { SellerCard } from "./SellerCard";
+import { checkPrices, loadEbayStatus, type CheckResults, type PriceCheck } from "./saboSellerApi";
+import { BATCH_SIZE, EBAY_CARDS, bestFirst, sourceNotes, withEbay } from "./saboSellerLogic";
+import "./saboSeller.css";
+
+export function SaboSellerButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="saboSeller-button" onClick={() => setOpen(true)}>
+        <span className="sbAv sbAvL" />
+        <span>
+          <b>Sabo</b>
+          <br />
+          eBay seller assistant
+        </span>
+      </button>
+      {open ? <SaboSeller onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function SaboSeller({ onClose }: { onClose: () => void }) {
+  const [filters, setFilters] = useState(EBAY_CARDS);
+  const [showFilters, setShowFilters] = useState(true);
+  const [search, setSearch] = useState("");
+  const [batches, setBatches] = useState(1);
+  const [results, setResults] = useState<CheckResults | null>(null);
+  const { busy, error, run } = useAction();
+
+  const status = useLoad(loadEbayStatus);
+  const choices = useLoad(loadFilterChoices);
+  const query = {
+    statuses: ["hold" as const],
+    search,
+    filters,
+    sort: { key: "cost_cents" as const, ascending: false },
+    limit: batches * BATCH_SIZE,
+  };
+  const cards = useLoad(() => loadCards(query), JSON.stringify(query));
+  const total = cards.data?.total ?? 0;
+  const batch = (cards.data?.items ?? []).slice((batches - 1) * BATCH_SIZE);
+  const checks = new Map<number, PriceCheck>(results?.checks.map((check) => [check.card_id, check]));
+
+  const pickOthers = (change: () => void) => {
+    change();
+    setBatches(1);
+    setResults(null);
+  };
+  const checkBatch = () => run(async () => setResults(await checkPrices(batch.map((card) => card.id))));
+  const recheck = useCallback(
+    (cardId: number) =>
+      run(async () => {
+        const [fresh] = (await checkPrices([cardId])).checks;
+        setResults(
+          (current) =>
+            current && {
+              ...current,
+              checks: current.checks.map((check) => (check.card_id === cardId ? fresh : check)),
+            },
+        );
+      }),
+    [run],
+  );
+
+  const sellCount = results?.checks.filter((check) => check.sell).length ?? 0;
+  const greeting = results
+    ? `I looked at ${results.checks.length} card${results.checks.length === 1 ? "" : "s"}. ${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
+    : "Howdy! Pick your cards and I'll check what they go for on eBay.";
+
+  return (
+    <div className="purchase-overlay">
+      <div className="card purchase-card saboSeller" role="dialog" aria-label="Sabo's eBay seller assistant">
+        <div className="purchase-head">
+          <div className="saboSeller-hello">
+            <span className="sbAv sbAvL" />
+            <div>
+              <h1 className="h2">Sabo&apos;s eBay seller assistant</h1>
+              <div>{greeting}</div>
+            </div>
+          </div>
+          <button className="btn2" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+
+        {status.data ? <EbaySetup status={status.data} onChanged={status.reload} /> : null}
+
+        <div className="saboSeller-pick">
+          <input
+            className="in"
+            aria-label="Search cards"
+            placeholder="Title, player, set, lot or serial #"
+            value={search}
+            onChange={(e) => pickOthers(() => setSearch(e.target.value))}
+          />
+          <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+            Filters {showFilters ? "▴" : "▾"}
+          </button>
+          <button className="btn" disabled={busy || cards.loading || batch.length === 0} onClick={checkBatch}>
+            {busy ? "Checking eBay…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
+          </button>
+        </div>
+        {showFilters ? (
+          <CardFilterPanel
+            filters={filters}
+            choices={withEbay(choices.data)}
+            change={(changed) => pickOthers(() => setFilters(changed))}
+          />
+        ) : null}
+
+        {[error, cards.error, status.error].filter(Boolean).map((problem) => (
+          <div key={problem} role="alert" className="purchase-error">
+            {problem}
+          </div>
+        ))}
+        {results
+          ? sourceNotes(results).map((note) => (
+              <div key={note} className="purchase-warning">
+                {note}
+              </div>
+            ))
+          : null}
+
+        {!cards.loading && total === 0 && !cards.error ? (
+          <p>
+            No cards on Hold match. Set a card&apos;s &quot;Assigned to&quot; to eBay in its details, or change the
+            filters here.
+          </p>
+        ) : null}
+        <ul className="saboSeller-cards">
+          {bestFirst(batch, checks).map((card) => (
+            <SellerCard
+              key={card.id}
+              card={card}
+              check={checks.get(card.id)}
+              status={status.data}
+              recheck={() => recheck(card.id)}
+            />
+          ))}
+        </ul>
+        {total > batches * BATCH_SIZE ? (
+          <button
+            className="btn2"
+            disabled={busy}
+            onClick={() => {
+              setBatches(batches + 1);
+              setResults(null);
+            }}
+          >
+            Next {Math.min(BATCH_SIZE, total - batches * BATCH_SIZE)} of {total} cards
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}

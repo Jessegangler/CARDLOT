@@ -1,0 +1,248 @@
+"""Puts one card up for sale on eBay, filled in from the database (B2 A: eBay's Custom Label is the card's serial)."""
+
+from __future__ import annotations
+
+import enum
+import html
+import re
+import threading
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient
+from ..errors import BookkeepingError
+from ..models import Card, CardStatus, EbayConnection, PhotoSide, User
+from ..money import dollars, fmt, to_cents
+from . import card_photos, ebay_account
+from .card_match import CARD_NUMBER, REFERENCE_NUMBER, Grade, read_title
+from .ledger import require_writer
+from .price_check import LOWEST_PRICE_CENTS
+
+MAX_TITLE_LENGTH = 80
+REAL_SITE = "production"
+
+# eBay's ids for trading card conditions (developer.ebay.com, "Condition descriptor IDs for trading cards").
+GRADER_DESCRIPTOR = "27501"
+GRADE_DESCRIPTOR = "27502"
+CARD_CONDITION_DESCRIPTOR = "40001"
+GRADER_IDS = {
+    "PSA": "275010",
+    "BVG": "275012",
+    "BGS": "275013",
+    "CSG": "275014",
+    "CGC": "275015",
+    "SGC": "275016",
+    "HGA": "275019",
+    "TAG": "2750115",
+}
+GRADE_IDS = {
+    "10": "275020",
+    "9.5": "275021",
+    "9": "275022",
+    "8.5": "275023",
+    "8": "275024",
+    "7.5": "275025",
+    "7": "275026",
+    "6.5": "275027",
+    "6": "275028",
+    "5.5": "275029",
+    "5": "2750210",
+    "4.5": "2750211",
+    "4": "2750212",
+    "3.5": "2750213",
+    "3": "2750214",
+    "2.5": "2750215",
+    "2": "2750216",
+    "1.5": "2750217",
+    "1": "2750218",
+}
+
+# Our sport names that eBay calls something else. "" is left out: eBay has no single name for it.
+EBAY_SPORTS = {"Racing": "Auto Racing", "Boxing / MMA": "", "Multi-sport": ""}
+# "2025 Topps Chrome - Ben Rice #139": two words between the dash and the number are the player.
+PLAYER = re.compile(r" - ([^\W\d_][\w.'’-]*\s[^\W\d_][\w.'’-]*)\s#")
+ROOKIE = re.compile(r"\b(RC|rookie)\b", re.IGNORECASE)
+
+# Two clicks at the same moment must not make two listings.
+_one_at_a_time = threading.Lock()
+
+
+class Condition(enum.StrEnum):
+    """An ungraded card's condition, in eBay's words."""
+
+    NEAR_MINT = "near_mint_or_better"
+    EXCELLENT = "excellent"
+    VERY_GOOD = "very_good"
+    POOR = "poor"
+
+
+CONDITION_IDS = {
+    Condition.NEAR_MINT: "400010",
+    Condition.EXCELLENT: "400011",
+    Condition.VERY_GOOD: "400012",
+    Condition.POOR: "400013",
+}
+
+
+@dataclass(frozen=True)
+class Listed:
+    listing_id: str
+    url: str
+    price_cents: int
+    is_test: bool  # on eBay's pretend site: the card itself is left as it was
+
+
+def list_card(
+    session: Session,
+    ebay: EbayClient,
+    user: User,
+    card: Card,
+    price_cents: int,
+    condition: Condition,
+    files_dir: Path | None,
+) -> Listed:
+    require_writer(user, "list cards on eBay")
+    if price_cents < LOWEST_PRICE_CENTS:
+        raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
+    with _one_at_a_time:
+        session.refresh(card)
+        _require_listable(card)
+        connected = ebay_account.connection(session, ebay)
+        if connected is None or not ebay_account.is_ready(connected):
+            raise BookkeepingError("Finish connecting eBay first.")
+        photos = _photo_files(session, card, files_dir)
+        token = ebay_account.seller_token(session, ebay)
+        listing_id, live_price_cents = _publish(ebay, token, connected, card, price_cents, condition, photos)
+        is_test = ebay.environment != REAL_SITE
+        if not is_test:
+            _mark_listed(card, listing_id, live_price_cents)
+        detail = f"{card.serial} at {dollars(live_price_cents)}, {ebay.environment} item {listing_id}"
+        audit.log(session, user, "card.list_ebay", "card", card.id, detail)
+        # Saved before the next click can get in: the listing is already live.
+        session.commit()
+    return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test)
+
+
+def _require_listable(card: Card) -> None:
+    if card.status != CardStatus.HOLD:
+        raise BookkeepingError(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
+    if card.group_count > 1:
+        raise BookkeepingError(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
+
+
+def _photo_files(session: Session, card: Card, files_dir: Path | None) -> list[card_photos.PhotoFile]:
+    photos = card_photos.photos_of(session, card.id)
+    if PhotoSide.FRONT not in photos:
+        raise BookkeepingError("Add a photo of the front first: eBay needs at least one.")
+    return [card_photos.read_photo(photos[side], files_dir) for side in PhotoSide if side in photos]
+
+
+def _publish(
+    ebay: EbayClient,
+    token: str,
+    connected: EbayConnection,
+    card: Card,
+    price_cents: int,
+    condition: Condition,
+    photos: list[card_photos.PhotoFile],
+) -> tuple[str, int]:
+    """The listing's eBay item number and price. When an earlier try stopped halfway, this carries on from where it
+    got to; a listing that did go live is taken over as it is, instead of made twice."""
+    offers = ebay.offers_for(token, card.serial)
+    live = next((offer for offer in offers if _is_live(offer)), None)
+    if live:
+        return live["listing"]["listingId"], to_cents(live["pricingSummary"]["price"]["value"])
+    image_urls = [ebay.upload_image(token, photo.data, photo.content_type) for photo in photos]
+    ebay.save_item(token, card.serial, item_details(card, condition, image_urls))
+    offer = offer_details(connected, card, price_cents)
+    if offers:
+        offer_id = offers[0]["offerId"]
+        ebay.update_offer(token, offer_id, offer)
+    else:
+        offer_id = ebay.create_offer(token, offer)
+    return ebay.publish_offer(token, offer_id), price_cents
+
+
+def _is_live(offer: dict[str, Any]) -> bool:
+    listing = offer.get("listing") or {}
+    return offer.get("status") == "PUBLISHED" and listing.get("listingStatus") == "ACTIVE"
+
+
+def _mark_listed(card: Card, listing_id: str, price_cents: int) -> None:
+    card.status = CardStatus.LISTED
+    card.ebay_item_id = listing_id
+    card.listed_price_cents = price_cents
+    card.listed_date = date.today()
+
+
+def offer_details(connected: EbayConnection, card: Card, price_cents: int) -> dict[str, Any]:
+    return {
+        "sku": card.serial,
+        "marketplaceId": MARKETPLACE,
+        "format": "FIXED_PRICE",
+        "availableQuantity": 1,
+        "categoryId": SPORTS_CARD_SINGLES_CATEGORY,
+        "listingDuration": "GTC",
+        "listingPolicies": {
+            "paymentPolicyId": connected.payment_policy_id,
+            "returnPolicyId": connected.return_policy_id,
+            "fulfillmentPolicyId": connected.fulfillment_policy_id,
+        },
+        "merchantLocationKey": connected.location_key,
+        "pricingSummary": {"price": {"currency": "USD", "value": fmt(price_cents).replace(",", "")}},
+    }
+
+
+def item_details(card: Card, condition: Condition, image_urls: list[str]) -> dict[str, Any]:
+    title = listing_title(card.description)
+    grade = read_title(card.description).grade
+    return {
+        "availability": {"shipToLocationAvailability": {"quantity": 1}},
+        # In the card category eBay reads these two as Graded and Ungraded.
+        "condition": "LIKE_NEW" if grade else "USED_VERY_GOOD",
+        "conditionDescriptors": _condition_descriptors(grade, condition),
+        "product": {
+            "title": title,
+            "description": f"<p>{html.escape(title)}</p><p>The photos show the exact card you will receive.</p>",
+            "aspects": item_specifics(card),
+            "imageUrls": image_urls,
+        },
+    }
+
+
+def listing_title(description: str) -> str:
+    """The card's title without our own reference number, cut at a word to eBay's length."""
+    title = " ".join(REFERENCE_NUMBER.sub(" ", description).split())
+    if len(title) <= MAX_TITLE_LENGTH:
+        return title
+    return title[: MAX_TITLE_LENGTH + 1].rsplit(" ", 1)[0][:MAX_TITLE_LENGTH]
+
+
+def item_specifics(card: Card) -> dict[str, list[str]]:
+    """Only what the database really says. Anything eBay still wants, it names when it refuses the listing."""
+    facts = read_title(card.description)
+    number, player = CARD_NUMBER.search(card.description), PLAYER.search(card.description)
+    found = {
+        "Sport": EBAY_SPORTS.get(card.sport, card.sport),
+        "Player/Athlete": player.group(1) if player else "",
+        "Year Manufactured": facts.year,
+        "Card Number": number.group(1) if number else "",
+        "Features": "Rookie" if ROOKIE.search(card.description) else "",
+        "Autographed": "Yes" if "auto" in facts.words else "",
+        "Graded": "Yes" if facts.grade else "No",
+    }
+    return {name: [value] for name, value in found.items() if value}
+
+
+def _condition_descriptors(grade: Grade | None, condition: Condition) -> list[dict[str, Any]]:
+    if grade is None:
+        return [{"name": CARD_CONDITION_DESCRIPTOR, "values": [CONDITION_IDS[condition]]}]
+    return [
+        {"name": GRADER_DESCRIPTOR, "values": [GRADER_IDS[grade.company]]},
+        {"name": GRADE_DESCRIPTOR, "values": [GRADE_IDS[grade.grade]]},
+    ]

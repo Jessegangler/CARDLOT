@@ -11,6 +11,11 @@ PLAID_CLIENT_ID, PLAID_SECRET
                     commit them. PLAID_SECRET also encrypts the saved bank tokens, so changing it means connecting
                     the bank again.
 PLAID_ENV           "sandbox" (the default: Plaid's pretend banks) or "production" (the real bank)
+EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_REDIRECT_NAME
+                    keys for Sabo's selling assistant, from developer.ebay.com (the App ID, Cert ID and RuName).
+                    Unset (the default) turns its eBay part off. Never commit them. EBAY_CLIENT_SECRET also encrypts
+                    the saved eBay sign-in, so changing it means connecting eBay again.
+EBAY_ENV            "sandbox" (the default: eBay's pretend site) or "production" (real listings)
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .ebay import EbayClient
 from .plaid import PlaidClient
 
 # The business name shown at the top of the bookkeeping screens and on printed reports.
@@ -31,6 +37,7 @@ class Settings:
     db_url: str
     sign_in_required: bool = False
     plaid: PlaidClient | None = None
+    ebay: EbayClient | None = None
 
     @property
     def files_dir(self) -> Path:
@@ -49,6 +56,7 @@ def load_settings() -> Settings:
         db_url=db_url,
         sign_in_required=_load_sign_in_required(),
         plaid=_load_plaid(),
+        ebay=_load_ebay(),
     )
 
 
@@ -66,3 +74,12 @@ def _load_plaid() -> PlaidClient | None:
     if not client_id or not secret:
         return None
     return PlaidClient(client_id, secret, os.environ.get("PLAID_ENV", "").strip().lower() or "sandbox")
+
+
+def _load_ebay() -> EbayClient | None:
+    client_id = os.environ.get("EBAY_CLIENT_ID", "").strip()
+    secret = os.environ.get("EBAY_CLIENT_SECRET", "").strip()
+    redirect_name = os.environ.get("EBAY_REDIRECT_NAME", "").strip()
+    if not client_id or not secret:
+        return None
+    return EbayClient(client_id, secret, redirect_name, os.environ.get("EBAY_ENV", "").strip().lower() or "sandbox")

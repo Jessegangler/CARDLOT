@@ -105,6 +105,25 @@ transactions come in. A line that is also in a statement CSV is kept once.
 `PLAID_ENV=sandbox` uses Plaid's pretend banks. Try it only with a separate test `CARDLOT_DATA_DIR`, because the
 pretend transactions land in the books like real ones.
 
+### Sabo and eBay (optional)
+
+Sabo's selling assistant (Inventory, bottom of the left menu) compares cards with eBay and lists them there.
+
+1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
+   keys on after you subscribe to its account deletion notices or apply for the exemption, under Application Keys.
+2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
+   (RuName).
+3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
+   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. The eBay sign-in is stored encrypted with
+   `EBAY_CLIENT_SECRET`: if it changes, connect eBay again.
+4. On eBay, save a payment, a return and a shipping policy (Business policies).
+5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
+
+Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
+Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
+
+`EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
+
 ## 6. Every month
 
 **Month end**: pick the month and run the checks. Fix anything marked ✗; each check says what it found.
