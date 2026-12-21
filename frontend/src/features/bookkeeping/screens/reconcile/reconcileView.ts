@@ -44,3 +44,8 @@ export function matchShortfall(line: FeedLine, candidates: MatchCandidate[], pic
     .reduce((sum, candidate) => sum + candidate.amount_cents, 0);
   return line.amount_cents - total;
 }
+
+/** Money in whose bank text names eBay or Whatnot: Sabo can take the payout file for it. */
+export function looksLikePayout(line: FeedLine): boolean {
+  return line.amount_cents > 0 && /\b(ebay|whatnot)\b/i.test(line.description);
+}

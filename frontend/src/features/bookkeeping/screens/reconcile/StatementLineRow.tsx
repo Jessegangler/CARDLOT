@@ -2,7 +2,8 @@
  * One statement line on Reconcile, laid out like Xero's: the bank's line on the left (date, description, Spent
  * and Received), the OK button in the middle, and on the right what it is in the books, under four tabs:
  *
- * - Match: confirm entries already booked (the app's suggestion is ticked; Find & Match lists the rest).
+ * - Match: confirm entries already booked (the app's suggestion is ticked; Find & Match lists the rest). On an
+ *   eBay or Whatnot deposit, Sabo takes the payout CSV and books and matches it in one go.
  * - Create: code the line to an account, with who it was and why, or split it into parts.
  * - Transfer: money moved to or from another of the business's money accounts.
  * - Discuss: a note on the line, kept until it is reconciled.
@@ -15,7 +16,15 @@ import { booksApi, type Account, type Contact, type FeedLine } from "../../api";
 import { accountLabel, money, shortDate } from "../../format";
 import { AccountSelect, ErrorNote } from "../../ui";
 import { useAction, useLoad } from "../../useLoad";
-import { LINE_TABS, matchShortfall, openingTab, spentAndReceived, type LineTab } from "./reconcileView";
+import {
+  LINE_TABS,
+  looksLikePayout,
+  matchShortfall,
+  openingTab,
+  spentAndReceived,
+  type LineTab,
+} from "./reconcileView";
+import { SaboPayoutDrop } from "./SaboPayoutDrop";
 import { SplitForm } from "./SplitForm";
 
 interface StatementLineRowProps {
@@ -27,6 +36,8 @@ interface StatementLineRowProps {
   contacts: Contact[];
   isApprover: boolean;
   onReconciled: () => void;
+  /** Opens a payout in Payouts, for one Sabo could not book on its own. */
+  onOpenPayout: (payoutId: number) => void;
 }
 
 interface CreateDraft {
@@ -43,6 +54,7 @@ export function StatementLineRow({
   contacts,
   isApprover,
   onReconciled,
+  onOpenPayout,
 }: StatementLineRowProps) {
   const [tab, setTab] = useState<LineTab>(openingTab(line));
   const [picked, setPicked] = useState<number[]>(line.suggestion?.entry_ids ?? []);
@@ -149,6 +161,9 @@ export function StatementLineRow({
           ))}
         </div>
         <div className="recPanelBody">
+          {tab === "match" && isApprover && looksLikePayout(line) ? (
+            <SaboPayoutDrop line={line} onReconciled={onReconciled} onOpenPayout={onOpenPayout} />
+          ) : null}
           {tab === "match" ? (
             <MatchPanel
               line={line}

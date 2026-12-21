@@ -10,8 +10,8 @@ from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Payout, PayoutLine, PayoutStatus, SaleItem
-from ..services import ebay_payouts, uploads
+from ..models import FeedLine, Payout, PayoutLine, PayoutStatus, SaleItem
+from ..services import ebay_payouts, payout_reconcile, uploads
 from .events import CardOut
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping payouts"])
@@ -72,6 +72,11 @@ class MatchIn(BaseModel):
     card_id: int
 
 
+class PayoutReconcileOut(BaseModel):
+    reconciled: bool
+    payout: PayoutSummaryOut
+
+
 @router.post("/uploads")
 async def upload_files(
     files: list[UploadFile], request: Request, session: DbSession, user: CurrentUser
@@ -93,6 +98,22 @@ async def upload_files(
         )
     session.commit()
     return results
+
+
+@router.post("/feed-lines/{line_id}/payout-file")
+async def reconcile_with_payout_file(
+    line_id: int, file: UploadFile, request: Request, session: DbSession, user: CurrentUser
+) -> PayoutReconcileOut:
+    """Sabo in Reconcile: the eBay payout CSV for this bank line. Imported, booked and matched to the line when
+    the payout is clean; otherwise it waits in Payouts for review (``reconciled`` false). Jesse only."""
+    line = session.get(FeedLine, line_id)
+    if line is None:
+        raise NotFound(f"Feed line {line_id} does not exist.")
+    result = payout_reconcile.reconcile_with_payout_file(
+        session, user, line, await file.read(), file.filename or "", request.app.state.files_dir
+    )
+    session.commit()
+    return PayoutReconcileOut(reconciled=result.reconciled, payout=_summary(result.payout))
 
 
 @router.get("/payouts")

@@ -130,6 +130,7 @@ export function ReconcileScreen({ isApprover, focus, go }: ScreenProps) {
                     books.reload();
                     contacts.reload();
                   }}
+                  onOpenPayout={(payoutId) => go("payouts", payoutId)}
                 />
               ))}
             </LoadState>
