@@ -1,6 +1,7 @@
 // Mileage (flowchart B6 B) in Operations: log each one-way leg, see the year's totals, and once a month post each
 // partner's legs to the books (POST /api/bookkeeping/events/mileage, a Draft for Jesse). After a leg is saved the
-// way back is filled in, ready to save. The rules live in mileageLogic.ts.
+// way back is filled in, ready to save, and a route logged before fills in the rest of
+// the form. The rules live in mileageLogic.ts.
 // BACKEND (issue to follow): the server keeps posted trips only as journal lines, so legs are kept on this device
 // until a legs table exists (GET/POST/DELETE /api/mileage/legs) and all three partners can see each other's.
 
@@ -11,6 +12,8 @@ import "../../inventory/inventory.css";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
 import {
+  fillFromRepeat,
+  findRepeatLeg,
   groupByMonth,
   legCents,
   legFromDraft,
@@ -20,6 +23,7 @@ import {
   milesLabel,
   rateLabel,
   returnLeg,
+  untypedFields,
   type Leg,
   type LegDraft,
   type MonthGroup,
@@ -117,6 +121,8 @@ export function MileageLog({ v }: ViewProps) {
     .toLowerCase() as PartnerName;
   const [legs, setLegs] = useState<Leg[]>(loadLegs);
   const [draft, setDraft] = useState<LegDraft>(() => blankDraft(PARTNERS.includes(me) ? me : "lucas"));
+  /** Fields the user typed in for this leg: a repeat trip never overwrites them. */
+  const [typed, setTyped] = useState<ReadonlySet<keyof LegDraft>>(new Set());
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,17 +133,47 @@ export function MileageLog({ v }: ViewProps) {
   const groups = groupByMonth(legs);
   const unpostedCents = legs.filter((leg) => leg.postedEntryId === null).reduce((sum, leg) => sum + legCents(leg), 0);
   const routes = [...new Map(legs.map((leg) => [`${leg.from}→${leg.to}`, leg])).values()].slice(-6).reverse();
+  const places = [...new Set(legs.flatMap((leg) => [leg.from, leg.to]))].sort();
 
   const update = (next: Leg[]) => {
     setLegs(next);
     storeLegs(next);
   };
-  const change = (field: keyof LegDraft, value: string) => setDraft({ ...draft, [field]: value });
+  const change = (field: keyof LegDraft, value: string) => {
+    setDraft({ ...draft, [field]: value });
+    setTyped(new Set([...typed, field]));
+  };
+
+  const fillRoute = (next: LegDraft, repeat: Leg | null, typedFields: ReadonlySet<keyof LegDraft>) => {
+    const fields = untypedFields(next, typedFields);
+    setDraft(fillFromRepeat(next, fields, repeat, blankDraft(next.driver)));
+    setNote(
+      repeat !== null && fields.length > 0
+        ? `You've logged this trip before, so the rest is filled in from ${repeat.date}. Check the miles, and add any parking or tolls.`
+        : null,
+    );
+  };
+  const changePlace = (field: "from" | "to", value: string) => {
+    const next = { ...draft, [field]: value };
+    fillRoute(next, findRepeatLeg(legs, next.from, next.to), typed);
+  };
+  const pickRoute = (leg: Leg) => {
+    // The button shows the miles, so picking it replaces miles typed earlier.
+    const stillTyped = new Set([...typed].filter((field) => field !== "miles"));
+    setTyped(stillTyped);
+    fillRoute({ ...draft, from: leg.from, to: leg.to }, leg, stillTyped);
+  };
+  const clear = () => {
+    setDraft(blankDraft(draft.driver));
+    setTyped(new Set());
+    setNote(null);
+  };
 
   const save = () => {
     if (problems.length > 0) return;
     update([...legs, legFromDraft(draft, `leg-${Date.now()}`)]);
     setDraft(returnLeg(draft));
+    setTyped(new Set());
     setNote("Saved. The way back is filled in below: save it too, or change it.");
   };
 
@@ -197,16 +233,17 @@ export function MileageLog({ v }: ViewProps) {
           <div className="mileage-routes">
             <span className="lbl">Saved routes</span>
             {routes.map((leg) => (
-              <button
-                key={leg.id}
-                className="chip card-table-view"
-                onClick={() => setDraft({ ...draft, from: leg.from, to: leg.to, miles: milesLabel(leg.tenths) })}
-              >
+              <button key={leg.id} className="chip card-table-view" onClick={() => pickRoute(leg)}>
                 {leg.from} → {leg.to} · {milesLabel(leg.tenths)} mi
               </button>
             ))}
           </div>
         ) : null}
+        <datalist id="mileage-places">
+          {places.map((place) => (
+            <option key={place} value={place} />
+          ))}
+        </datalist>
         <div className="purchase-grid">
           <label>
             <span className="lbl">Date *</span>
@@ -241,14 +278,20 @@ export function MileageLog({ v }: ViewProps) {
           </label>
           <label>
             <span className="lbl">From *</span>
-            <input className="in" value={draft.from} onChange={(e) => change("from", e.target.value)} />
+            <input
+              className="in"
+              list="mileage-places"
+              value={draft.from}
+              onChange={(e) => changePlace("from", e.target.value)}
+            />
           </label>
           <label>
             <span className="lbl">To *</span>
             <input
               className="in"
+              list="mileage-places"
               value={draft.to}
-              onChange={(e) => change("to", e.target.value)}
+              onChange={(e) => changePlace("to", e.target.value)}
               placeholder="Saginaw Civic Center"
             />
           </label>
@@ -302,7 +345,7 @@ export function MileageLog({ v }: ViewProps) {
         ) : null}
         {note ? <div className="purchase-warning">{note}</div> : null}
         <div className="purchase-actions">
-          <button className="btn2" onClick={() => setDraft(blankDraft(draft.driver))}>
+          <button className="btn2" onClick={clear}>
             Clear
           </button>
           <button className="btn" disabled={problems.length > 0} onClick={save}>

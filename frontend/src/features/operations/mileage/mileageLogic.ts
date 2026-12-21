@@ -117,6 +117,46 @@ export function returnLeg(draft: LegDraft): LegDraft {
   return { ...draft, from: draft.to, to: draft.from, parking: "", tolls: "" };
 }
 
+/** What a repeat trip fills in. Parking and tolls are left out: they are real money paid that day, not a habit. */
+const REPEAT_FIELDS = ["category", "event", "miles", "milesSource", "purpose"] as const;
+export type RepeatField = (typeof REPEAT_FIELDS)[number];
+
+/** Place names compare without regard to capitals or extra spaces. */
+function placeKey(place: string): string {
+  return place.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * The newest logged leg on this route, or null. A leg in the same direction wins, because the drive back can be a
+ * different distance; otherwise the newest leg the other way is used.
+ */
+export function findRepeatLeg(legs: Leg[], from: string, to: string): Leg | null {
+  const start = placeKey(from);
+  const end = placeKey(to);
+  if (start === "" || end === "") return null;
+  const newest = (legFrom: string, legTo: string) =>
+    legs
+      .filter((leg) => placeKey(leg.from) === legFrom && placeKey(leg.to) === legTo)
+      .reduce<Leg | null>((best, leg) => (best === null || leg.date >= best.date ? leg : best), null);
+  return newest(start, end) ?? newest(end, start);
+}
+
+/** The repeat fields the user hasn't typed in, so they can follow the route. An emptied field counts as untyped. */
+export function untypedFields(draft: LegDraft, typed: ReadonlySet<keyof LegDraft>): RepeatField[] {
+  return REPEAT_FIELDS.filter((field) => !typed.has(field) || draft[field].trim() === "");
+}
+
+/**
+ * Fill `fields` from the repeat leg. On a new route they go back to `blank`, so the last route's miles are never
+ * saved against a different one.
+ */
+export function fillFromRepeat(draft: LegDraft, fields: RepeatField[], repeat: Leg | null, blank: LegDraft): LegDraft {
+  const source = repeat === null ? blank : { ...repeat, miles: milesLabel(repeat.tenths) };
+  const next = { ...draft };
+  for (const field of fields) next[field] = source[field];
+  return next;
+}
+
 export interface MonthGroup {
   month: string;
   driver: PartnerName;
