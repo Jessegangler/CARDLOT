@@ -1,26 +1,58 @@
-// The card database on the real server: search, status views, sorting, and Load more.
-// Replaces the mockup's made-up table. Clicking a row opens Card details. What the server does not send yet
-// is listed in the BACKEND note below.
-// BACKEND (inventory): CardOut has id, serial, description, status, cost_cents, group_count. The mockup's other
-// columns need: purchase_date, listed_price_cents, location, assigned_to, days_in_stock (or listed_date),
-// times_shown, sport. Those columns come back when the server sends them.
+// The card database on the real server: search, status views, sorting, and Load more, with the count of matching
+// cards from the server. Clicking a row opens Card details.
+// BACKEND (inventory, issue #49): sorting is on the loaded page only; with more than one page, a server-side
+// `sort` would order the whole list. Days in stock is for cards on hand (the server has no sold date yet).
 
 import { useCallback, useRef, useState } from "react";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { CardDetails } from "./CardDetails";
+import { useCardPeek } from "./CardPeek";
+import { sportIcon } from "./cardEditLogic";
 import { landOn } from "./cardMotion";
-import { loadCards } from "./cardsApi";
-import { STATUS_LABELS, VIEWS, costLabel, nextSort, sortCards, type Sort, type SortKey } from "./cardTableLogic";
+import { loadCards, type CardRow } from "./cardsApi";
+import {
+  STATUS_LABELS,
+  VIEWS,
+  costLabel,
+  daysInStock,
+  nextSort,
+  sortCards,
+  type Sort,
+  type SortKey,
+} from "./cardTableLogic";
 
 const PAGE = 100;
-const COLUMNS: { key: SortKey; label: string }[] = [
-  { key: "status", label: "Status" },
-  { key: "serial", label: "Serial #" },
-  { key: "description", label: "Card title" },
-  { key: "cost_cents", label: "Total cost" },
+const dash = (text: string | null | undefined) => text || "—";
+
+/** The columns of the card table, in order: what each shows and what it sorts by. */
+const COLUMNS: { key: SortKey; label: string; cell: (card: CardRow) => string; className?: string }[] = [
+  { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status] },
+  { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial" },
+  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "") },
+  { key: "description", label: "Card title", cell: (card) => card.description },
+  { key: "assigned_to", label: "Assigned to", cell: (card) => dash(card.assigned_to) },
+  { key: "purchase_date", label: "Purchase date", cell: (card) => dash(card.purchase_date) },
+  { key: "cost_cents", label: "Total cost", cell: (card) => costLabel(card, formatCents) },
+  {
+    key: "listed_price_cents",
+    label: "Listed price",
+    cell: (card) => (card.listed_price_cents === null ? "—" : formatCents(card.listed_price_cents)),
+  },
+  { key: "days_in_stock", label: "Days in stock", cell: (card) => dash(daysLabel(daysInStock(card))) },
+  { key: "location", label: "Location", cell: (card) => dash(card.location) },
 ];
+
+/** "Showing 100 of 431 cards", or "431 cards" when they're all here. */
+function countLabel(shown: number, total: number | null): string {
+  if (total === null || total === shown) return `${shown} card${shown === 1 ? "" : "s"}`;
+  return `Showing ${shown} of ${total} cards`;
+}
+
+function daysLabel(days: number | null): string {
+  return days === null ? "" : `${days} d`;
+}
 
 export function CardTable() {
   const [viewKey, setViewKey] = useState("in_stock");
@@ -29,6 +61,7 @@ export function CardTable() {
   const [limit, setLimit] = useState(PAGE);
   const [sort, setSort] = useState<Sort>({ key: "serial", ascending: true });
   const [openId, setOpenId] = useState<number | null>(null);
+  const peek = useCardPeek();
   const rowRefs = useRef(new Map<number, HTMLTableRowElement>());
   const spotOf = useCallback(
     () => (openId === null ? null : (rowRefs.current.get(openId)?.getBoundingClientRect() ?? null)),
@@ -42,8 +75,10 @@ export function CardTable() {
   const statuses = VIEWS.find((view) => view.key === viewKey)?.statuses ?? [];
   const query = { statuses, search, limit };
   const cards = useLoad(() => loadCards(query), JSON.stringify(query));
-  const rows = sortCards(cards.data ?? [], sort);
-  const mightHaveMore = (cards.data?.length ?? 0) >= limit;
+  const loadedRows = cards.data?.items ?? [];
+  const total = cards.data?.total ?? null;
+  const rows = sortCards(loadedRows, sort);
+  const mightHaveMore = total === null ? loadedRows.length >= limit : loadedRows.length < total;
 
   const changeView = (key: string) => {
     setViewKey(key);
@@ -84,9 +119,7 @@ export function CardTable() {
       </div>
 
       <div className="card card-table">
-        <div className="card-table-count">
-          {cards.loading ? "Loading…" : `${rows.length}${mightHaveMore ? "+" : ""} cards`}
-        </div>
+        <div className="card-table-count">{cards.loading ? "Loading…" : countLabel(rows.length, total)}</div>
         {cards.error ? (
           <div role="alert" className="purchase-error card-table-count">
             {cards.error}
@@ -115,13 +148,19 @@ export function CardTable() {
                 }}
                 className="tr"
                 onClick={() => setOpenId(card.id)}
+                {...peek.on({ title: card.description, sport: card.sport })}
               >
-                <td>
-                  <span className={`chip card-status card-status-${card.status}`}>{STATUS_LABELS[card.status]}</span>
-                </td>
-                <td className="card-table-serial">{card.serial}</td>
-                <td>{card.description}</td>
-                <td>{costLabel(card, formatCents)}</td>
+                {COLUMNS.map((column) =>
+                  column.key === "status" ? (
+                    <td key={column.key}>
+                      <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
+                    </td>
+                  ) : (
+                    <td key={column.key} className={column.className}>
+                      {column.cell(card)}
+                    </td>
+                  ),
+                )}
               </tr>
             ))}
           </tbody>
@@ -135,6 +174,7 @@ export function CardTable() {
           </button>
         ) : null}
       </div>
+      {openId === null ? peek.picture : null}
       {openId !== null ? (
         <CardDetails cardId={openId} onClose={closeDetails} onSaved={cards.reload} spotOf={spotOf} />
       ) : null}

@@ -1,13 +1,15 @@
 /**
  * The card list: GET /api/inventory/cards?status&search&limit&offset (backend/cardlot/routes/inventory.py).
  * `status` repeats (?status=hold&status=listed); `search` matches the serial or the description, ignoring case.
+ * The `X-Total-Count` header says how many cards match in all.
  */
 
-import { getJson, putJson } from "../../../lib/apiClient";
+import { getJson, getPage, putJson } from "../../../lib/apiClient";
 import type { CardRecord } from "./cardEditLogic";
 
 export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
 
+/** One row of the card table: everything `CardOut` sends. */
 export interface CardRow {
   id: number;
   serial: string;
@@ -15,6 +17,14 @@ export interface CardRow {
   status: CardStatus;
   cost_cents: number;
   group_count: number;
+  lot: string;
+  purchase_date: string | null;
+  listed_price_cents: number | null;
+  listed_date: string | null;
+  sport: string;
+  assigned_to: string;
+  location: string;
+  times_shown: number;
 }
 
 export interface CardQuery {
@@ -31,8 +41,9 @@ export function cardsPath(query: CardQuery): string {
   return `/api/inventory/cards?${params.toString()}`;
 }
 
-export function loadCards(query: CardQuery): Promise<CardRow[]> {
-  return getJson<CardRow[]>(cardsPath(query));
+/** A page of cards and how many match in all (for "Showing 100 of 431"). */
+export function loadCards(query: CardQuery): Promise<{ items: CardRow[]; total: number | null }> {
+  return getPage<CardRow>(cardsPath(query));
 }
 
 export function loadCard(cardId: number): Promise<CardRecord> {
