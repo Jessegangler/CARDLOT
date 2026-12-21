@@ -32,6 +32,7 @@ function renderRow(onReconciled = vi.fn(), isApprover = true) {
       contacts={[{ id: 3, name: "Uline", kind: "vendor", state: "", accepts_resale_certificate: false }]}
       isApprover={isApprover}
       onReconciled={onReconciled}
+      onOpenPayout={vi.fn()}
     />,
   );
   return onReconciled;
@@ -93,5 +94,28 @@ describe("statement line on Reconcile", () => {
   it("keeps OK off for anyone but the approver", () => {
     renderRow(vi.fn(), false);
     expect((screen.getByRole("button", { name: "OK" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("lets Sabo book an eBay deposit from its payout CSV", async () => {
+    const send = vi
+      .spyOn(booksApi, "reconcileWithPayoutFile")
+      .mockResolvedValue({ reconciled: true, payout: {} as never });
+    const onReconciled = vi.fn();
+    render(
+      <StatementLineRow
+        line={{ ...LINE, description: "EBAY COM PAYMENTS", amount_cents: 4103 }}
+        accounts={ACCOUNTS}
+        otherBanks={OTHER_BANKS}
+        contacts={[]}
+        isApprover
+        onReconciled={onReconciled}
+        onOpenPayout={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Match" }));
+    const file = new File(["csv"], "payout.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByLabelText("Payout CSV for this deposit"), { target: { files: [file] } });
+    await waitFor(() => expect(onReconciled).toHaveBeenCalled());
+    expect(send).toHaveBeenCalledWith(5, file);
   });
 });

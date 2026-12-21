@@ -842,3 +842,25 @@
   opacity: 0.4;
   cursor: default;
 }
+/* Sabo's payout drop on an eBay or Whatnot deposit (screens/reconcile/SaboPayoutDrop.tsx). */
+.recSabo {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--hover, #eef3f8);
+}
+.recSaboDrop {
+  display: block;
+  cursor: pointer;
+  color: var(--link);
+  font-weight: 600;
+}
+.recSaboDrop input {
+  display: block;
+  margin-top: 6px;
+  font-weight: 400;
+  color: var(--text);
+}
