@@ -3,6 +3,7 @@
 // The view only renders; every value and handler comes from the view model (v).
 
 import type { ViewProps } from "./types";
+import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
 import { AddCardModal } from "../features/inventory/AddCardModal";
 import { AppHeader } from "./AppHeader";
 import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
@@ -66,6 +67,7 @@ export function AppView({ v }: ViewProps) {
         {v.showCard ? <CardDetailsModal v={v} /> : null}
         {/* BACKEND (add one card, 7c): same as bulk add with one row. */}
         {v.showAdd ? <AddCardModal v={v} /> : null}
+        {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
       </div>
     </>
   );

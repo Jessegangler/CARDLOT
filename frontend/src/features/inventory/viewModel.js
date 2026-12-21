@@ -391,6 +391,15 @@ export const inventoryMethods = {
           bulkName: (b.from || "New batch") + ", " + nice(b.date),
           openBulk: () => this.setState({ bulkOpen: true }),
           closeBulk: () => this.setState({ bulkOpen: false }),
+          showPurchase: s.purchaseOpen,
+          openPurchase: () => this.setState({ purchaseOpen: true }),
+          closePurchase: () => this.setState({ purchaseOpen: false }),
+          savePurchase: (cardCount, total, warnings = []) => {
+            this.setState({ purchaseOpen: false });
+            const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
+            const note = warnings.length ? " " + warnings.join(" ") : "";
+            this.say(`Purchase saved as a draft: ${cards}, ${total}. Jesse posts it.${note}`);
+          },
           bDate: b.date,
           bFrom: b.from,
           bPaid: b.paid,

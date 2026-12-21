@@ -1,0 +1,182 @@
+/**
+ * Rules for the New Purchase screen (flowchart page B1, section A).
+ *
+ * Pure functions with no React, so the rules can be tested on their own. The backend will repeat these checks
+ * when the purchase is posted (the server is the one that decides); this file lets the screen show the same
+ * result before Save, so nobody finds out about a mistake only after pressing it.
+ *
+ * Money is whole cents everywhere in this file.
+ */
+
+/** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
+export type PaymentMethod = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
+export type PartnerName = "jesse" | "lucas" | "jaren";
+/** When a partner paid personally, Jesse picks each time. `null` means he has not decided yet (B1 A). */
+export type PersonalPaymentChoice = "pay_back" | "add_to_capital" | null;
+
+/** The account each payment method is paid from, as the flowchart names them (B1 A, "App posts the purchase"). */
+export const PAYMENT_ACCOUNTS: Record<PaymentMethod, string> = {
+  bank: "Business bank account",
+  show_cash: "1280 Cash-on-Hand",
+  paypal: "PayPal",
+  venmo: "Venmo",
+  zelle: "Business bank account",
+  partner_personal: "2220 Due to Member",
+};
+
+export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  bank: "Business debit",
+  show_cash: "Show cash",
+  paypal: "PayPal",
+  venmo: "Venmo business",
+  zelle: "Zelle",
+  partner_personal: "Partner paid personally",
+};
+
+export const PARTNER_LABELS: Record<PartnerName, string> = { jesse: "Jesse", lucas: "Lucas", jaren: "Jaren" };
+
+/** The capital account for each partner, used when a personal payment is added to capital. */
+const CAPITAL_ACCOUNTS: Record<PartnerName, string> = {
+  jesse: "3100 Capital Account - Jesse Gangler",
+  lucas: "3110 Capital Account - Lucas Shook",
+  jaren: "3120 Capital Account - Jaren Sposato",
+};
+
+export const ACCOUNT_CARD_INVENTORY = "1290 Card Inventory";
+export const ACCOUNT_SHIPPING = "5300 Shipping and Postage";
+export const ACCOUNT_SALES_TAX_PAID = "6391 Sales Tax Paid on Purchase";
+
+export interface PurchaseCardInput {
+  /** Card name as it will appear on the journal line and in inventory, e.g. "2025 Topps Chrome - Jackson Holliday". */
+  description: string;
+  /** Price paid for this card, as typed ("$6.00" or "6"). */
+  price: string;
+}
+
+export interface PurchaseInput {
+  cards: PurchaseCardInput[];
+  /** The card total printed on the receipt. The card prices must add up to this (B1 A, "Check, then save"). */
+  receiptCardTotal: string;
+  shippingPaid: string;
+  salesTaxPaid: string;
+  payment: PaymentMethod;
+  /** Which partner paid. Only used when `payment` is "partner_personal". */
+  partner: PartnerName;
+  /** Only used when `payment` is "partner_personal". */
+  personalChoice: PersonalPaymentChoice;
+  /** Does this vendor accept our Michigan resale certificate (Form 3372)? Recorded on the vendor contact. */
+  vendorAcceptsResaleCertificate: boolean;
+}
+
+export interface JournalLinePreview {
+  account: string;
+  /** What the line is for, e.g. the card name. */
+  memo: string;
+  debitCents: number;
+  creditCents: number;
+}
+
+export interface PurchasePreview {
+  lines: JournalLinePreview[];
+  totalPaidCents: number;
+  cardsTotalCents: number;
+  /** Reasons Save is blocked. Empty when the purchase can be saved. */
+  problems: string[];
+  /** Things worth a second look that do not block Save. */
+  warnings: string[];
+  canSave: boolean;
+}
+
+/**
+ * Turns what a person typed into whole cents.
+ * Empty text counts as zero. Anything that is not a plain dollar amount returns null.
+ */
+export function parseDollarsToCents(text: string): number | null {
+  const cleaned = text.trim().replace(/^\$/, "").replace(/,/g, "");
+  if (cleaned === "") return 0;
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const [dollars, cents = ""] = cleaned.split(".");
+  return Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
+}
+
+export function formatCents(cents: number): string {
+  const dollars = Math.floor(cents / 100);
+  const remainder = String(cents % 100).padStart(2, "0");
+  return `$${dollars.toLocaleString("en-US")}.${remainder}`;
+}
+
+/** The account that is credited for the money paid out. A partner's own payment is either owed back or capital. */
+function creditAccount(input: PurchaseInput): string {
+  if (input.payment === "partner_personal" && input.personalChoice === "add_to_capital") {
+    return CAPITAL_ACCOUNTS[input.partner];
+  }
+  return PAYMENT_ACCOUNTS[input.payment];
+}
+
+/** Works out the journal entry the app will post and every reason Save should be blocked. */
+export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
+  const problems: string[] = [];
+  const warnings: string[] = [];
+  const lines: JournalLinePreview[] = [];
+
+  const shippingCents = parseDollarsToCents(input.shippingPaid);
+  const salesTaxCents = parseDollarsToCents(input.salesTaxPaid);
+  const receiptCardTotalCents = parseDollarsToCents(input.receiptCardTotal);
+  if (shippingCents === null) problems.push("Shipping paid is not a dollar amount.");
+  if (salesTaxCents === null) problems.push("Sales tax paid is not a dollar amount.");
+  if (receiptCardTotalCents === null) problems.push("The receipt card total is not a dollar amount.");
+
+  let cardsTotalCents = 0;
+  if (input.cards.length === 0) problems.push("Add at least one card.");
+  input.cards.forEach((card, index) => {
+    const position = `Card ${index + 1}`;
+    const priceCents = parseDollarsToCents(card.price);
+    if (card.description.trim() === "") problems.push(`${position} needs a name.`);
+    if (priceCents === null || priceCents <= 0) {
+      problems.push(`${position} needs a price paid.`);
+      return;
+    }
+    cardsTotalCents += priceCents;
+    lines.push({
+      account: ACCOUNT_CARD_INVENTORY,
+      memo: card.description.trim() || position,
+      debitCents: priceCents,
+      creditCents: 0,
+    });
+  });
+
+  if (receiptCardTotalCents !== null && cardsTotalCents !== receiptCardTotalCents) {
+    problems.push(
+      `Card prices add up to ${formatCents(cardsTotalCents)} but the receipt says ${formatCents(receiptCardTotalCents)}.`,
+    );
+  }
+
+  if (shippingCents) {
+    lines.push({ account: ACCOUNT_SHIPPING, memo: "Shipping paid", debitCents: shippingCents, creditCents: 0 });
+  }
+  if (salesTaxCents) {
+    lines.push({
+      account: ACCOUNT_SALES_TAX_PAID,
+      memo: "Sales tax paid",
+      debitCents: salesTaxCents,
+      creditCents: 0,
+    });
+    if (input.vendorAcceptsResaleCertificate) {
+      warnings.push("This vendor accepts our resale certificate (Form 3372). Ask for the sales tax back.");
+    }
+  }
+
+  const totalPaidCents = cardsTotalCents + (shippingCents ?? 0) + (salesTaxCents ?? 0);
+  lines.push({
+    account: creditAccount(input),
+    memo: "Paid",
+    debitCents: 0,
+    creditCents: totalPaidCents,
+  });
+  if (input.payment === "partner_personal") {
+    warnings.push("A partner paid personally. Jesse will be asked: pay them back, or add it to their capital.");
+  }
+
+  const canSave = problems.length === 0;
+  return { lines, totalPaidCents, cardsTotalCents, problems, warnings, canSave };
+}
