@@ -8,6 +8,7 @@ import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { CardDetails } from "./CardDetails";
+import { useCardPeek } from "./CardPeek";
 import { sportIcon } from "./cardEditLogic";
 import { landOn } from "./cardMotion";
 import { loadCards, type CardRow } from "./cardsApi";
@@ -60,6 +61,7 @@ export function CardTable() {
   const [limit, setLimit] = useState(PAGE);
   const [sort, setSort] = useState<Sort>({ key: "serial", ascending: true });
   const [openId, setOpenId] = useState<number | null>(null);
+  const peek = useCardPeek();
   const rowRefs = useRef(new Map<number, HTMLTableRowElement>());
   const spotOf = useCallback(
     () => (openId === null ? null : (rowRefs.current.get(openId)?.getBoundingClientRect() ?? null)),
@@ -146,6 +148,7 @@ export function CardTable() {
                 }}
                 className="tr"
                 onClick={() => setOpenId(card.id)}
+                {...peek.on({ title: card.description, sport: card.sport })}
               >
                 {COLUMNS.map((column) =>
                   column.key === "status" ? (
@@ -171,6 +174,7 @@ export function CardTable() {
           </button>
         ) : null}
       </div>
+      {openId === null ? peek.picture : null}
       {openId !== null ? (
         <CardDetails cardId={openId} onClose={closeDetails} onSaved={cards.reload} spotOf={spotOf} />
       ) : null}

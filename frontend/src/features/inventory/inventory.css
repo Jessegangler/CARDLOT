@@ -386,3 +386,61 @@
   white-space: normal;
   min-width: 260px;
 }
+/* The card picture that follows the mouse (cards/CardPeek.tsx). */
+.card-peek {
+  position: fixed;
+  z-index: 40;
+  width: 150px;
+  aspect-ratio: 5 / 7;
+  padding: 5px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #e9edf5, #b9c2d3 45%, #f4f6fa 60%, #9aa5ba);
+  box-shadow: 0 8px 22px rgba(10, 31, 68, 0.35);
+  pointer-events: none;
+  animation: card-peek-in 0.12s ease-out;
+}
+@keyframes card-peek-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+.card-peek-face {
+  height: 100%;
+  border-radius: 6px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #fff;
+  overflow: hidden;
+}
+.card-peek-top {
+  display: flex;
+  justify-content: space-between;
+  font: 800 10px Inter, sans-serif;
+  letter-spacing: 0.06em;
+}
+.card-peek-rc {
+  background: #fff;
+  color: #0a1f44;
+  border-radius: 3px;
+  padding: 0 4px;
+}
+.card-peek-ball {
+  text-align: center;
+  font-size: 46px;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35));
+}
+.card-peek-name {
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+  padding: 4px 5px;
+  font: 400 15px "Bebas Neue", Impact, sans-serif;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
