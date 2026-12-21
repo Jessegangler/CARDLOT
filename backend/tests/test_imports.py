@@ -34,6 +34,6 @@ def test_ebay_payout_reads_amount_fees_and_net():
     assert f.file_amount == 4103
     (row,) = f.rows
     assert row.kind == "order"
-    assert (row.item, row.shipping, row.fee_total, row.net) == (5000, 563, -819, 4103)
+    assert (row.item, row.shipping, sum(row.fees.values()), row.net) == (5000, 563, -819, 4103)
     assert row.custom_label == "TEST-SERIAL-1"
     assert f.payout_ids == ["TEST-PAYOUT-1"]

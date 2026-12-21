@@ -98,10 +98,6 @@ class EbayRow:
     reference_id: str
     description: str
 
-    @property
-    def fee_total(self) -> int:
-        return sum(self.fees.values())
-
 
 @dataclass
 class EbayFile:

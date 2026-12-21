@@ -47,7 +47,7 @@ def to_cents(value: object) -> Cents:
     return -cents if negative else cents
 
 
-def fmt(cents: Cents | None, *, blank_zero: bool = False, dollar: bool = False) -> str:
+def fmt(cents: Cents | None, *, blank_zero: bool = False) -> str:
     """Format cents as 1,234.56 (negative as -1,234.56)."""
     if cents is None:
         return ""
@@ -55,11 +55,7 @@ def fmt(cents: Cents | None, *, blank_zero: bool = False, dollar: bool = False) 
         return ""
     sign = "-" if cents < 0 else ""
     whole, part = divmod(abs(cents), 100)
-    return f"{sign}{'$' if dollar else ''}{whole:,}.{part:02d}"
-
-
-def to_decimal(cents: Cents) -> Decimal:
-    return (Decimal(cents) / 100).quantize(Decimal("0.01"))
+    return f"{sign}{whole:,}.{part:02d}"
 
 
 def split_proportional(total: Cents, weights: Sequence[int]) -> list[Cents]:

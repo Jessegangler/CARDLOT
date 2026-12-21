@@ -81,7 +81,7 @@ def profit_split(year: int, session: DbSession, user: CurrentUser) -> EntryOut:
 @router.get("/year-end/{year}/package", response_class=Response)
 def year_end_package(year: int, request: Request, session: DbSession, _user: CurrentUser) -> Response:
     """B8 C: one zip for the accountant with every report, the general ledger and the year's uploaded files."""
-    content = year_end.year_end_package(session, year, request.app.state.files_dir, date.today())
+    content = year_end.year_end_package(session, year, request.app.state.files_dir)
     return Response(
         content=content,
         media_type="application/zip",

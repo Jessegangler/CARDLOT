@@ -3,8 +3,6 @@
 CARDLOT_DATA_DIR    folder for the SQLite database, uploaded files and backups (default ./data)
 CARDLOT_DB_URL      SQLAlchemy URL; defaults to SQLite inside the data folder.
                     PostgreSQL works too, e.g. postgresql+psycopg://user:pass@host/cardlot
-CARDLOT_SECRET_KEY  signs the login session cookie. MUST be set in production.
-CARDLOT_COMPANY     company name printed on reports (Xero layout)
 """
 
 from __future__ import annotations
@@ -18,8 +16,6 @@ from pathlib import Path
 class Settings:
     data_dir: Path
     db_url: str
-    secret_key: str
-    company_name: str
 
     @property
     def files_dir(self) -> Path:
@@ -36,6 +32,4 @@ def load_settings() -> Settings:
     return Settings(
         data_dir=data_dir,
         db_url=db_url,
-        secret_key=os.environ.get("CARDLOT_SECRET_KEY", "dev-only-change-me"),
-        company_name=os.environ.get("CARDLOT_COMPANY", "JLJCARDLOT LLC"),
     )
