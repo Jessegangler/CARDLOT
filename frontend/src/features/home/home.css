@@ -287,15 +287,44 @@
   margin-top: 30px;
   padding: 0 4px 24px;
 }
-/* The pictures overlap a little, like a small pile on a table. */
-.side-decor > * {
-  flex: 0 0 auto;
-  margin-left: -26px;
+/* Left column (tall and empty): pack and cards stacked down the column. */
+.side-decor-left {
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
 }
-.side-decor > :first-child {
+.side-decor-left .showcase-card {
+  width: 128px;
+}
+.side-decor-left .showcase-pack {
+  width: 104px;
+  height: 160px;
+}
+/* Right column (short gap): a small pile, overlapping a little. */
+.side-decor-right > * {
+  flex: 0 0 auto;
+  margin-left: -12px;
+}
+.side-decor-right > :first-child {
   margin-left: 0;
 }
-.side-decor .showcase-card {
+.side-decor-right .showcase-card {
+  width: 84px;
+}
+.side-decor-right .showcase-ball {
+  font-size: 30px;
+}
+.side-decor-right .showcase-name {
+  font-size: 12px;
+}
+.side-decor-right .showcase-pack {
+  width: 70px;
+  height: 110px;
+}
+.side-decor-right .showcase-pack-brand {
+  font-size: 15px;
+}
+.showcase-card {
   width: 92px;
 }
 .side-decor .showcase-ball {
