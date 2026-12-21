@@ -453,9 +453,40 @@ class FeedLine(Base):
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     # Reconcile's Discuss tab: a note about a line not yet reconciled (a question for the accountant, a reminder).
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Plaid's transaction id, once the live bank feed has seen this line (services/bank_connections.py).
+    external_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
+
+
+class BankConnection(Base):
+    """A live feed from the bank through Plaid (B7 A). One per money account."""
+
+    __tablename__ = "bank_connections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), unique=True)
+    # Plaid's sandbox (pretend banks) or production. A token only works in the one it was made in.
+    environment: Mapped[str] = mapped_column(String(20))
+    institution_name: Mapped[str] = mapped_column(String(160))
+    access_token_encrypted: Mapped[str] = mapped_column(Text)
+    # Which account at the bank feeds this one; empty until it is known.
+    plaid_account_id: Mapped[str] = mapped_column(String(120), default="")
+    bank_account_mask: Mapped[str] = mapped_column(String(10), default="")
+    # Older transactions are left out: they came in by statement file or are already in the Xero history.
+    start_date: Mapped[date] = mapped_column(Date)
+    # Plaid's bookmark: the next check asks only for what changed since.
+    cursor: Mapped[str] = mapped_column(Text, default="")
+    balance_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    balance_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_code: Mapped[str] = mapped_column(String(80), default="")
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    account: Mapped[Account] = relationship()
 
 
 class FeedMatch(Base):
