@@ -286,6 +286,8 @@
   align-items: flex-end;
   margin-top: 30px;
   padding: 0 4px 24px;
+  /* The pictures never make the column wider. */
+  contain: inline-size;
 }
 /* Left column (tall and empty): pack and cards stacked down the column. */
 .side-decor-left {
