@@ -8,7 +8,8 @@ import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { RecentSales } from "./RecentSales";
-import { GameDayBanner, SideDecor } from "./SideDecor";
+import { ListingsBox, SalesBox } from "./HomeStats";
+import { SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
 
@@ -115,72 +116,8 @@ export function HomeView({ v }: ViewProps) {
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "18px" }}>
-            <section className="card">
-              <div className="lbl">Current listings</div>
-              <div style={{ display: "flex", gap: "24px", marginTop: "12px" }}>
-                <div>
-                  <div
-                    style={{
-                      font: "400 44px 'Bebas Neue', Impact, sans-serif",
-                      lineHeight: "1",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    25
-                  </div>
-                  <div style={{ fontSize: "13px", color: "var(--muted)" }}>on eBay</div>
-                </div>
-                <div>
-                  <div
-                    style={{
-                      font: "400 44px 'Bebas Neue', Impact, sans-serif",
-                      lineHeight: "1",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    31
-                  </div>
-                  <div style={{ fontSize: "13px", color: "var(--muted)" }}>for Whatnot</div>
-                </div>
-              </div>
-              <div className="lbl" style={{ marginTop: "16px" }}>
-                Impressions, last 90 days
-              </div>
-              <div style={{ fontSize: "14px", marginTop: "6px", lineHeight: "1.7" }}>
-                eBay 240,000
-                <br />
-                Whatnot 120,000
-                <br />
-                YouTube 2,590
-              </div>
-            </section>
-            <section className="card">
-              <div className="lbl">Total sales, 90 days</div>
-              <div
-                style={{
-                  font: "400 44px 'Bebas Neue', Impact, sans-serif",
-                  lineHeight: "1",
-                  color: "var(--accent)",
-                  marginTop: "10px",
-                }}
-              >
-                $3,250
-              </div>
-              <div style={{ fontSize: "14px", lineHeight: "1.7", marginTop: "6px" }}>
-                eBay $2,140
-                <br />
-                Whatnot $780
-                <br />
-                Direct and shows $330
-              </div>
-              <div className="lbl" style={{ marginTop: "14px" }}>
-                December goal
-              </div>
-              <div style={{ background: "var(--track)", borderRadius: "4px", height: "10px", marginTop: "6px" }}>
-                <div style={{ background: "#16a34a", height: "10px", width: "100%", borderRadius: "4px" }}></div>
-              </div>
-              <div style={{ fontSize: "13px", marginTop: "4px" }}>$1,240 of $1,000 · goal hit</div>
-            </section>
+            <ListingsBox />
+            <SalesBox />
           </div>
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <div style={{ containerType: "inline-size" }}>
@@ -372,7 +309,7 @@ export function HomeView({ v }: ViewProps) {
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteCount}</span>
                     </div>
-                    <div className="board" data-board={m.name}>
+                    <div className="board" data-board={m.name} style={css(m.boardStyle)}>
                       {(m.notes ?? []).map((n: Item, nIndex: number) => (
                         <Fragment key={nIndex}>
                           <div
@@ -420,9 +357,8 @@ export function HomeView({ v }: ViewProps) {
               ))}
             </div>
           </div>
-          <GameDayBanner />
+          <TrashCan bump={Number(v.trashBump ?? 0)} />
         </main>
-        <TrashCan bump={Number(v.trashBump ?? 0)} />
         <aside
           style={{
             flex: "1 1 260px",

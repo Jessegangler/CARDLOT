@@ -291,93 +291,23 @@
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* Sports gear at the bottom of the side columns (SideDecor.tsx, art/Gear.tsx). Still pictures. */
+/* Action shots at the bottom of the side columns (SideDecor.tsx, art/Action.tsx). Still pictures. */
 .side-decor {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 18px;
   margin-top: 26px;
   padding-bottom: 24px;
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
-.scene {
-  line-height: 0;
-  filter: drop-shadow(0 8px 12px rgba(10, 31, 68, 0.2));
+.side-decor svg {
+  filter: drop-shadow(0 8px 14px rgba(10, 31, 68, 0.25));
 }
-.game-day {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-.game-day-row {
-  display: flex;
-  justify-content: space-around;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-.game-day-banner {
-  line-height: 0;
-  border-radius: 14px;
-  overflow: hidden;
-  box-shadow: 0 10px 24px rgba(10, 31, 68, 0.25);
-}
-.gear-scene {
-  position: relative;
-  width: 190px;
-  height: 200px;
-}
-.gear-scene.short {
-  height: 120px;
-}
-.gear {
-  position: absolute;
-  line-height: 0;
-  filter: drop-shadow(0 8px 10px rgba(10, 31, 68, 0.25));
-}
-.gear.bat {
-  left: 70px;
-  top: 0;
-  transform: rotate(28deg);
-}
-.gear.bat-ball {
-  left: 22px;
-  top: 128px;
-}
-.gear.soccer {
-  left: 43px;
-  top: 6px;
-}
-.gear.racket {
-  left: 40px;
-  top: 6px;
-  transform: rotate(-24deg);
-}
-.gear.tennis-ball {
-  left: 118px;
-  top: 140px;
-}
-.gear.stick {
-  left: 60px;
-  top: 0;
-  transform: rotate(-20deg);
-}
-.gear.puck {
-  left: 124px;
-  top: 176px;
-}
-.gear.hoop-ball {
-  left: 4px;
-  top: 112px;
-}
-/* The metal trash can, bottom right: drop a done sticky note on it. */
+/* The metal trash can, under the sticky notes at the bottom of the page: drop a done note on it. */
 .trash-can {
-  position: fixed;
-  right: 24px;
-  bottom: 40px;
-  z-index: 15;
+  align-self: flex-end;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -447,4 +377,121 @@
   border-radius: 999px;
   padding: 2px 8px;
   box-shadow: 0 1px 3px rgba(10, 31, 68, 0.2);
+}
+/* The listings and sales boxes (HomeStats.tsx). */
+.home-stat {
+  display: flex;
+  flex-direction: column;
+}
+.home-stat-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+.home-stat-top .home-bars {
+  flex: 1;
+  min-width: 0;
+}
+.home-stat-sub {
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+.home-ring {
+  flex: none;
+  width: 116px;
+  height: 116px;
+}
+.home-ring-number {
+  font-family: "Bebas Neue", Impact, sans-serif;
+  fill: var(--ink);
+}
+.home-ring-under {
+  font:
+    600 10px Inter,
+    sans-serif;
+  fill: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.home-bars {
+  display: grid;
+  gap: 7px;
+}
+.home-bar {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.home-bar-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.home-bar-label i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.home-bar-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+.home-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+}
+.home-bar b {
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.home-weeks {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 54px;
+}
+.home-week {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: #b9c6e8;
+}
+.home-week.now {
+  background: var(--accent);
+}
+.home-goal {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+.home-goal span {
+  display: block;
+  height: 100%;
+  background: #16a34a;
+}
+.home-goal-text {
+  font-size: 13px;
+  margin-top: 4px;
+}
+/* Sticky notes stack down the board; the one under the pointer comes to the front. */
+.board {
+  height: auto;
+  transition: height 0.2s;
+}
+.sticky {
+  width: calc(100% - 44px);
+  max-width: 260px;
+}
+.sticky:hover,
+.sticky.lift {
+  z-index: 50 !important;
 }

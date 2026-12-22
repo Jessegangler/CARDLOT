@@ -2,6 +2,9 @@
 // Ported from the clickable mockup; every "BACKEND" note says which API call replaces the mock data.
 // Methods run with `this` = the AppLogic instance (state, setState, log, say).
 
+/** How far each stacked sticky note sits below the one before it, in pixels. */
+const NOTE_STEP = 44;
+
 export const homeMethods = {
   drag(e, kind, owner, id) {
     if (e.button !== undefined && e.button !== 0) return;
@@ -119,13 +122,10 @@ export const homeMethods = {
         return;
       }
       if (tb === board) {
-        el.style.left = nx + "px";
-        el.style.top = ny + "px";
-        this.setState({
-          notes: s.notes
-            .filter((n) => n.id !== id)
-            .concat([Object.assign({}, note, { x: nx, y: ny, rot: Math.round(Math.random() * 8 - 4) })]),
-        });
+        // Dropped back on its own board: it goes on top of the stack.
+        el.style.left = x0 + "px";
+        el.style.top = y0 + "px";
+        this.setState({ notes: s.notes.filter((n) => n.id !== id).concat([note]) });
         return;
       }
       el.style.left = x0 + "px";
@@ -253,11 +253,11 @@ export const homeMethods = {
             },
           };
         });
+        // The notes stack down the board, each one tucked a little under the next, newest on top.
         const notes = s.notes
           .filter((n) => n.to === who)
-          .map((n) => {
+          .map((n, i) => {
             const L = n.text.length,
-              w = n.editing ? 200 : Math.max(130, Math.min(240, 110 + L * 1.4)),
               fs = L < 50 ? 15 : L < 120 ? 13 : 11.5;
             return {
               id: n.id,
@@ -268,16 +268,16 @@ export const homeMethods = {
               cls: n.fresh ? "dayPop" : "",
               style:
                 "left: " +
-                n.x +
+                (12 + (i % 2) * 10) +
                 "px; top: " +
-                n.y +
-                "px; width: " +
-                w +
-                "px; font-size: " +
+                (12 + i * NOTE_STEP) +
+                "px; z-index: " +
+                (i + 1) +
+                "; font-size: " +
                 fs +
                 "px; transform: rotate(" +
-                (n.rot || 0) +
-                "deg); transform-origin: bottom right",
+                (i % 2 ? 1.5 : -1.5) +
+                "deg)",
               down: (e) => this.drag(e, "note", who, n.id),
               setText: (e) =>
                 this.setState({
@@ -323,6 +323,7 @@ export const homeMethods = {
           count: tasks.filter((t) => !t.isDone).length,
           tasks,
           notes,
+          boardStyle: "height: " + Math.max(170, 12 + notes.length * NOTE_STEP + 130) + "px",
           noteCount: notes.length
             ? notes.length +
               (notes.length === 1 ? " note" : " notes") +

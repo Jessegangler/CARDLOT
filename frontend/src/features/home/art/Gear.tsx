@@ -1,6 +1,6 @@
-// Drawn sports gear (SVG) for the empty bottom of the home page's side columns: soccer ball, tennis ball, hockey
-// puck, baseball bat, hockey stick and tennis racket. Shaded so they read as objects. Ids are prefixed so several
-// can sit on one page. The baseball, basketball and football are in Balls.tsx.
+// Drawn sports gear (SVG) used in the home page's action shots (Action.tsx): soccer ball, tennis ball, baseball bat
+// and tennis racket. Shaded so they read as objects. Ids are prefixed so several can sit on one page. The baseball,
+// basketball and football are in Balls.tsx.
 
 interface GearProps {
   size?: number;
@@ -77,26 +77,6 @@ export function TennisBall({ size = 48, id }: GearProps) {
   );
 }
 
-/** Hockey puck: black rubber, seen at an angle. */
-export function HockeyPuck({ size = 56, id }: GearProps) {
-  return (
-    <svg width={size} height={size * 0.6} viewBox="0 0 100 60" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}-side`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#0b0d12" />
-          <stop offset="45%" stopColor="#3a3f4b" />
-          <stop offset="100%" stopColor="#0b0d12" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="52" cy="54" rx="40" ry="5" fill="rgba(10,31,68,.18)" />
-      <path d="M8 22 V36 A42 14 0 0 0 92 36 V22 Z" fill={`url(#${id}-side)`} />
-      <ellipse cx="50" cy="22" rx="42" ry="14" fill="#23262e" />
-      <ellipse cx="50" cy="22" rx="30" ry="9" fill="none" stroke="#3a3f4b" strokeWidth="1.5" />
-      <ellipse cx="40" cy="17" rx="16" ry="3.5" fill="#fff" opacity=".12" />
-    </svg>
-  );
-}
-
 /** Baseball bat: ash wood, knob, taped handle. Drawn upright; rotate it with CSS. */
 export function BaseballBat({ size = 200, id }: GearProps) {
   return (
@@ -116,28 +96,6 @@ export function BaseballBat({ size = 200, id }: GearProps) {
       ))}
       <ellipse cx="16" cy="174" rx="8" ry="5" fill="#7a4f25" />
       <rect x="10" y="20" width="12" height="3" fill="#1b1f2a" opacity=".55" rx="1" />
-    </svg>
-  );
-}
-
-/** Hockey stick: shaft, taped blade. Drawn upright; rotate it with CSS. */
-export function HockeyStick({ size = 200, id }: GearProps) {
-  return (
-    <svg width={size * 0.4} height={size} viewBox="0 0 80 200" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}-shaft`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#0a1f44" />
-          <stop offset="50%" stopColor="#1f4fd1" />
-          <stop offset="100%" stopColor="#0a1f44" />
-        </linearGradient>
-      </defs>
-      <rect x="44" y="2" width="9" height="168" rx="3" fill={`url(#${id}-shaft)`} />
-      <rect x="44" y="2" width="9" height="26" rx="3" fill="#f4f6fa" />
-      {[6, 12, 18, 24].map((y) => (
-        <line key={y} x1="44" y1={y} x2="53" y2={y + 3} stroke="#c3cad6" strokeWidth="1" />
-      ))}
-      <path d="M44 162 L53 162 L56 188 Q50 196 8 194 Q2 192 4 184 Q10 182 44 178 Z" fill="#111827" />
-      <path d="M14 184 L44 180 L46 190 L12 192 Z" fill="#f4f6fa" opacity=".85" />
     </svg>
   );
 }
