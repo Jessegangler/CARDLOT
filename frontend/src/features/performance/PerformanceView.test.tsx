@@ -167,30 +167,6 @@ describe("performance", () => {
     expect(screen.getByText("Which prices earn")).toBeInTheDocument();
   });
 
-  it("keeps every box on Fees and expenses before anything is booked", async () => {
-    sales = [];
-    check = { ...CHECK, recorded_sales: 0, booked_expenses: 0 };
-    await open();
-    openPage("Fees and expenses");
-    const figure = async (label: string) => (await screen.findByText(label)).parentElement;
-    expect(await figure("Booked")).toHaveTextContent("$0");
-    expect(await figure("Out of every $1 sold")).toHaveTextContent("—");
-    expect(await figure("Per card sold")).toHaveTextContent("—");
-    expect(await figure("Period before")).toHaveTextContent("$0");
-    expect(screen.getByText("Fees and expenses, Last 90 days")).toBeInTheDocument();
-    expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
-    expect(screen.getByText("Nothing booked in either period.")).toBeInTheDocument();
-  });
-
-  it("has nothing to compare all time with on Fees and expenses", async () => {
-    await open();
-    openPage("Fees and expenses");
-    fireEvent.click(screen.getByRole("button", { name: /Last 90 days/ }));
-    fireEvent.click(screen.getByRole("button", { name: "All time" }));
-    expect(await screen.findByText("All time has nothing before it to compare with.")).toBeInTheDocument();
-    expect(screen.getByText("Period before").parentElement).toHaveTextContent("—");
-  });
-
   it("sets every sheet sale's channel on Channels with one press", async () => {
     sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
     await open();
@@ -218,6 +194,30 @@ describe("performance", () => {
     expect(await figure("Cards given away")).toHaveTextContent("60");
     expect(await figure("What they cost")).toHaveTextContent("$6.00");
     expect(await figure("Streams")).toHaveTextContent("1");
+  });
+
+  it("keeps every box on Fees and expenses before anything is booked", async () => {
+    sales = [];
+    check = { ...CHECK, recorded_sales: 0, booked_expenses: 0 };
+    await open();
+    openPage("Fees and expenses");
+    const figure = async (label: string) => (await screen.findByText(label)).parentElement;
+    expect(await figure("Booked")).toHaveTextContent("$0");
+    expect(await figure("Out of every $1 sold")).toHaveTextContent("—");
+    expect(await figure("Per card sold")).toHaveTextContent("—");
+    expect(await figure("Period before")).toHaveTextContent("$0");
+    expect(screen.getByText("Fees and expenses, Last 90 days")).toBeInTheDocument();
+    expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
+    expect(screen.getByText("Nothing booked in either period.")).toBeInTheDocument();
+  });
+
+  it("has nothing to compare all time with on Fees and expenses", async () => {
+    await open();
+    openPage("Fees and expenses");
+    fireEvent.click(screen.getByRole("button", { name: /Last 90 days/ }));
+    fireEvent.click(screen.getByRole("button", { name: "All time" }));
+    expect(await screen.findByText("All time has nothing before it to compare with.")).toBeInTheDocument();
+    expect(screen.getByText("Period before").parentElement).toHaveTextContent("—");
   });
 
   it("saves a goal in cents on Goals", async () => {
