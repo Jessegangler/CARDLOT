@@ -40,7 +40,7 @@ export function SheetDrop({ onImported }: { onImported: (message: string) => voi
       <p>
         {upload.busy
           ? "Bringing your cards in…"
-          : "Drag your inventory spreadsheet here. In Google Sheets: File, Download, Microsoft Excel (.xlsx)."}
+          : "Drag your inventory spreadsheet here. In Google Sheets: File, Download, Microsoft Excel (.xlsx) or CSV."}
       </p>
       <button className="btn" disabled={upload.busy} onClick={() => picker.current?.click()}>
         Choose the file
@@ -48,7 +48,7 @@ export function SheetDrop({ onImported }: { onImported: (message: string) => voi
       <input
         ref={picker}
         type="file"
-        accept=".xlsx"
+        accept=".xlsx,.csv"
         hidden
         aria-label="Inventory spreadsheet"
         onChange={(event) => {

@@ -35,8 +35,8 @@ const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: 
   {
     kind: "inventory_sheet",
     label: "Inventory sheet",
-    accept: ".xlsx",
-    how: "The Google Sheet, downloaded as Excel. If the cards are already in, it only fills in missing sales and prices.",
+    accept: ".xlsx,.csv",
+    how: "The Google Sheet, downloaded as Excel or CSV. If the cards are already in, it only fills in what is blank.",
   },
   {
     kind: "bank_statement",
