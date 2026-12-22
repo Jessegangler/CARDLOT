@@ -1,7 +1,7 @@
 /**
  * Notifications from the server (backend routes/notifications.py), shown in the bell and inbox. Today these are
- * the live bank feed's, backups that fail, and Sabo's news (kinds starting "sabo_", issue 202). The app adds its own, such as a sticky note left for a partner, which
- * are not saved yet.
+ * the live bank feed's, backups that fail, Sabo's news (kinds starting "sabo_", issue 202), calendar reminders, and
+ * Home's sticky notes and overdue to-dos (#149). The server sends each person only the ones meant for them.
  */
 
 import { getJson, postJson } from "../../lib/apiClient";
@@ -20,8 +20,9 @@ const LINK_LABELS: Record<string, string> = {
   journals: "Open Bookkeeping",
   inventory: "Open Inventory",
   sabo: "Open Sabo",
-  mileage: "Open the Mileage log",
   calendar: "Open Calendar",
+  home: "Open Home",
+  mileage: "Open the Mileage log",
 };
 
 interface ServerNotification {
@@ -44,7 +45,7 @@ export interface InboxItem {
   serverId: number;
   for: "all";
   icon: string;
-  cat: "Bookkeeping" | "Sabo";
+  cat: "Bookkeeping" | "Sabo" | "Tasks";
   /** Whole days ago: 0 is today. */
   when: number;
   time: string;
@@ -56,8 +57,9 @@ export interface InboxItem {
     | { screen: "settings"; settingsTab: SettingsTab }
     | { screen: "inventory"; tab: string }
     | { screen: "events" }
-    | { screen: "ops"; ops: string }
     | { screen: "calendar" }
+    | { screen: "home" }
+    | { screen: "ops"; ops: string }
     | { screen: "sabo"; sabo: string };
   linkLabel: string;
 }
@@ -76,12 +78,13 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   const when = Math.round((startOfDay(now) - startOfDay(created)) / MS_PER_DAY);
   const isBackup = notification.screen === "backups";
   const fromSabo = (notification.kind ?? "").startsWith("sabo_");
+  const fromHome = notification.screen === "home";
   return {
     id: `server-${notification.id}`,
     serverId: notification.id,
     for: "all",
-    icon: fromSabo ? "🤠" : isBackup ? "💾" : "🏦",
-    cat: fromSabo ? "Sabo" : "Bookkeeping",
+    icon: fromHome ? "📝" : fromSabo ? "🤠" : isBackup ? "💾" : "🏦",
+    cat: fromHome ? "Tasks" : fromSabo ? "Sabo" : "Bookkeeping",
     when,
     time:
       when === 0
@@ -104,6 +107,7 @@ function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
   if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
   if (notification.screen === "calendar") return { screen: "calendar" };
+  if (notification.screen === "home") return { screen: "home" };
   return { screen: "bookkeeping", books: { tab: notification.screen, focus: notification.account_id } };
 }
 

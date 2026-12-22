@@ -14,7 +14,8 @@ from datetime import UTC, datetime
 from sqlalchemy import ColumnElement, Integer, Select, and_, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import AuditLog, EntrySource, JournalEntry, User
+from ..models import AuditLog, CardShow, EntrySource, JournalEntry, User
+from . import show_posting
 
 BOOKKEEPING, INVENTORY, SYSTEM = "Bookkeeping", "Inventory", "System"
 LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS = "Listings", "Performance", "Purchases", "Sales", "Tasks"
@@ -118,6 +119,8 @@ WORDINGS = {
     "card_show.plan": Wording(SALES, "Planned the card show"),
     "card_show.drop_plan": Wording(SALES, "Deleted the planned card show"),
     "card_show.change": Wording(SALES, "Changed at the card show"),
+    "card_show.table_fee": Wording(SALES, "Linked the table fee of the card show"),
+    "card_show.no_table_fee": Wording(SALES, "Took away the table fee of the card show"),
     "card_show.no_drive": Wording("Mileage", "Said there was no drive to log for the card show"),
     "card_show.drive": Wording("Mileage", "Said there is a drive to log after all for the card show"),
     "card_show.open": Wording(SALES, "Opened the card show"),
@@ -181,6 +184,7 @@ class HistoryEvent:
     area: str
     text: str
     card_show_id: int | None  # the card show it is about, if any
+    recap: bool  # the line that plays the recap of that card show
 
 
 @dataclass(frozen=True)
@@ -224,13 +228,22 @@ def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | N
         .where(*page)
         .order_by(AuditLog.id.desc())
         .limit(limit)
-    )
+    ).all()
+    wraps = _wraps(session, [row for row, *_ in rows])
     counts = {
         area: count for area, count in session.execute(_joined(select(AREA, func.count())).where(*found).group_by(AREA))
     }
     return HistoryPage(
         events=[
-            HistoryEvent(row.id, row.at, who, area, _sentence(row, reference or ""), _card_show_id(row))
+            HistoryEvent(
+                id=row.id,
+                at=row.at,
+                who=who,
+                area=area,
+                text=_sentence(row, reference or "") + (". It's a wrap!" if row.id in wraps else ""),
+                card_show_id=_card_show_id(row),
+                recap=row.id in wraps,
+            )
             for row, who, area, reference in rows
         ],
         total=counts.get(wanted.area, 0) if wanted.area else sum(counts.values()),
@@ -241,6 +254,21 @@ def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | N
 
 def _card_show_id(row: AuditLog) -> int | None:
     return int(row.object_id) if row.object_type == "card_show" and row.object_id else None
+
+
+def _wraps(session: Session, rows: Sequence[AuditLog]) -> set[int]:
+    """The lines that closed a card show for good: since then it got the final OK, so its recap is ready (#235). A show
+    that was opened again has several, and only the last one counts."""
+    closed = {row.object_id for row in rows if row.action == "card_show.close"}
+    if not closed:
+        return set()
+    booked = {
+        str(show.id)
+        for show in session.scalars(select(CardShow).where(CardShow.id.in_(map(int, closed))))
+        if show_posting.is_booked(session, show)
+    }
+    last = select(func.max(AuditLog.id)).where(AuditLog.action == "card_show.close", AuditLog.object_id.in_(booked))
+    return set(session.scalars(last.group_by(AuditLog.object_id)))
 
 
 def _joined(query: Select) -> Select:

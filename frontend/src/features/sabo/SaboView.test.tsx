@@ -20,6 +20,7 @@ function server(held: object[], drafts: object[]) {
     if (path.startsWith("/api/inventory/cards?")) return reply(held, { "X-Total-Count": String(held.length) });
     if (path === "/api/bookkeeping/payouts?status=draft") return reply(drafts);
     if (path === "/api/sabo/still-live") return reply([]);
+    if (path === "/api/sabo/sat-too-long") return reply([]);
     return Promise.resolve(new Response(JSON.stringify({ detail: "Not in this test." }), { status: 404 }));
   });
 }

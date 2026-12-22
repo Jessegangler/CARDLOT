@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..deps import CurrentUser, DbSession
@@ -119,27 +119,34 @@ def delete_todo(todo_id: int, session: DbSession, user: CurrentUser) -> dict[str
     return {"deleted": True}
 
 
+def _signed_in(request: Request) -> bool:
+    """Real sign-in (CARDLOT_SIGN_IN): only then does each partner have their own login to check notes against."""
+    return bool(request.app.state.sign_in_required)
+
+
 @router.get("/notes")
 def list_notes(session: DbSession, _user: CurrentUser) -> list[NoteOut]:
     return [NoteOut.of(note) for note in todos.notes(session)]
 
 
 @router.post("/notes", status_code=201)
-def add_note(body: NoteIn, session: DbSession, user: CurrentUser) -> NoteOut:
-    note = todos.add_note(session, user, body.to_name, body.from_name, body.text, body.x, body.y, body.rot)
+def add_note(body: NoteIn, request: Request, session: DbSession, user: CurrentUser) -> NoteOut:
+    note = todos.add_note(
+        session, user, body.to_name, body.from_name, body.text, body.x, body.y, body.rot, _signed_in(request)
+    )
     session.commit()
     return NoteOut.of(note)
 
 
 @router.patch("/notes/{note_id}")
-def change_note(note_id: int, body: NoteChange, session: DbSession, user: CurrentUser) -> NoteOut:
-    note = todos.change_note(session, user, note_id, body.model_dump(exclude_unset=True))
+def change_note(note_id: int, body: NoteChange, request: Request, session: DbSession, user: CurrentUser) -> NoteOut:
+    note = todos.change_note(session, user, note_id, body.model_dump(exclude_unset=True), _signed_in(request))
     session.commit()
     return NoteOut.of(note)
 
 
 @router.delete("/notes/{note_id}")
-def delete_note(note_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    todos.delete_note(session, user, note_id)
+def delete_note(note_id: int, request: Request, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    todos.delete_note(session, user, note_id, _signed_in(request))
     session.commit()
     return {"deleted": True}
