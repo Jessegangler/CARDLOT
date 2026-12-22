@@ -1121,6 +1121,17 @@ class StickyNote(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class WeekReelSetting(Base):
+    """How "This week" on Home is set for the whole business (#202, part 4): which areas of History it shows (empty
+    for all but System) and how many days back. One row."""
+
+    __tablename__ = "week_reel_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    areas: Mapped[list[str]] = mapped_column(JSON, default=list)
+    days: Mapped[int] = mapped_column(Integer, default=7)
+
+
 class SportSeason(Base):
     """A sport's usual season, by month and day, for "sat too long" (#264). A person can change it. A season whose
     start comes after its end runs over New Year. Sports not here have no season."""

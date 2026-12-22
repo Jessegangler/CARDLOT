@@ -126,6 +126,7 @@ WORDINGS = {
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
     "task.add": Wording(TASKS, "Added the task"),
     "task.done": Wording(TASKS, "Crossed off"),
+    "week_reel.change": Wording(TASKS, 'Changed what "This week" shows:'),
     "sabo.season": Wording(SYSTEM, "Changed a sport's season:"),
     "calendar.add": Wording(TASKS, "Added the calendar event"),
     "calendar.change": Wording(TASKS, "Changed the calendar event"),
