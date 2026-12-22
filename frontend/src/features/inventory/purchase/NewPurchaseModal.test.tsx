@@ -64,7 +64,7 @@ describe("scanning a card on New purchase", () => {
     fireEvent.change(screen.getByLabelText("Card total on the receipt *"), { target: { value: "5" } });
     fireEvent.change(screen.getByLabelText("Vendor *"), { target: { value: "TEST show" } });
     fireEvent.click(screen.getByRole("button", { name: "Save purchase" }));
-    await waitFor(() => expect(savePurchase).toHaveBeenCalledWith(1, "$5.00", []));
+    await waitFor(() => expect(savePurchase).toHaveBeenCalledWith(1, "$5.00", [], ""));
 
     const purchase = calls.find(({ path }) => path.endsWith("/purchase"));
     expect(JSON.parse(String(purchase?.init?.body)).cards).toMatchObject([

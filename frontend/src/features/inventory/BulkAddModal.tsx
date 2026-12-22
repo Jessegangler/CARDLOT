@@ -92,13 +92,8 @@ export function BulkAddModal({ v }: ViewProps) {
                   <input className="in" type="date" value={v.bDate ?? ""} onChange={v.bSetDate} />
                 </label>{" "}
                 <label>
-                  <span className="lbl">Bought from (Details) *</span>
-                  <input
-                    className="in"
-                    value={v.bFrom ?? ""}
-                    onChange={v.bSetFrom}
-                    placeholder="e.g. Sag Card Show 3"
-                  />
+                  <span className="lbl">Vendor *</span>
+                  <input className="in" value={v.bFrom ?? ""} onChange={v.bSetFrom} placeholder="Who we bought from" />
                 </label>{" "}
                 <label>
                   <span className="lbl">Paid for the cards *</span>
@@ -219,8 +214,10 @@ export function BulkAddModal({ v }: ViewProps) {
               <div style={{ background: "var(--soft)", borderRadius: "10px", padding: "12px" }}>
                 <div className="lbl">When you publish</div>
                 <div style={{ fontSize: "13px", lineHeight: "1.5", marginTop: "4px" }}>
-                  {"Cards get the next serials, status Hold (Listed if you gave a listed date), and the lot "}
-                  {v.bLot || "named after where it was bought"}
+                  {"Cards get the next serials, and status Hold (Listed if you gave a listed date). "}
+                  {v.bLot
+                    ? `They are one new lot: ${v.bLot} Purchase, with the next number`
+                    : "Several cards from one vendor are a new lot"}
                   {". Bookkeeping gets one purchase of "}
                   {v.bTotalText}.
                 </div>
