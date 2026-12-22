@@ -66,33 +66,45 @@ export function useSharedPlan(): PlanState {
     }
   }, [took]);
 
-  const open = useCallback(async () => {
-    stopped.current = false;
-    try {
-      const plan = await loadPlan();
-      setChangedMeanwhile(""); // only after the answer, so opening never sets state in the same breath
-      const here = loadDraft();
-      if (plan) {
-        took(plan);
-        setDraft(plan.draft);
-        setOlderHere(here && hasContent(here) ? here : null);
-        if (!here || !hasContent(here)) storeDraft(null);
-      } else if (here && hasContent(here)) {
-        // Brought over once from this browser, then forgotten here.
-        version.current = null;
-        const saved = await savePlan(here, null);
-        took(saved);
-        setDraft(saved.draft);
-        storeDraft(null);
-      } else {
-        version.current = null;
-        setDraft(NEW_PLAN());
+  /** Shows the plan the server gave, or brings this browser's over. Runs only once the answer has come. */
+  const opened = useCallback(
+    async (plan: Awaited<ReturnType<typeof loadPlan>>) => {
+      try {
+        setChangedMeanwhile("");
+        const here = loadDraft();
+        if (plan) {
+          took(plan);
+          setDraft(plan.draft);
+          setOlderHere(here && hasContent(here) ? here : null);
+          if (!here || !hasContent(here)) storeDraft(null);
+        } else if (here && hasContent(here)) {
+          // Brought over once from this browser, then forgotten here.
+          version.current = null;
+          const saved = await savePlan(here, null);
+          took(saved);
+          setDraft(saved.draft);
+          storeDraft(null);
+        } else {
+          version.current = null;
+          setDraft(NEW_PLAN());
+        }
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "The plan could not be loaded.");
+        setDraft((shown) => shown ?? loadDraft() ?? NEW_PLAN());
       }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "The plan could not be loaded.");
-      setDraft((shown) => shown ?? loadDraft() ?? NEW_PLAN());
-    }
-  }, [took]);
+    },
+    [took],
+  );
+
+  const failedOpen = useCallback((reason: unknown) => {
+    setError(reason instanceof Error ? reason.message : "The plan could not be loaded.");
+    setDraft((shown) => shown ?? loadDraft() ?? NEW_PLAN());
+  }, []);
+
+  const open = useCallback(() => {
+    stopped.current = false;
+    return loadPlan().then(opened, failedOpen);
+  }, [opened, failedOpen]);
 
   useEffect(() => {
     void open();
