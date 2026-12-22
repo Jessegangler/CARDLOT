@@ -3,11 +3,11 @@
    - State is split by feature: app/initialState.js plus features/<name>/initialState.js.
    - Handlers and per-feature view values live in features/<name>/viewModel.js and are mixed in below.
    - renderVals() builds the view model (v) every view reads; useAppLogic() re-renders on setState().
-   - Every number and list is still mock data. The BACKEND comments next to each view (indexed in
-     docs/backend-notes.md) name the API call that replaces it; keep the field names so views keep working.
+   - Never show made-up data: what isn't connected yet shows lib/NotConnected.tsx. The BACKEND comments (indexed
+     in docs/backend-notes.md) name the API call it waits for.
    - Roles (B0): Jesse posts, reverses and locks the books; Lucas and Jaren upload, enter and start drafts.
      Enforce on the server, not only in the UI.
-   - Never store account, card or ID numbers in code or fixtures. Mock IDs here are fake (MOCK-...).
+   - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
 import { appInitialState } from "./initialState.js";
