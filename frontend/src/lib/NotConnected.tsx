@@ -4,28 +4,11 @@
 // - "build": nobody can connect it yet. Says so, and links the plan on GitHub.
 // Use it anywhere something isn't hooked up, so every such note looks the same. Never fill the gap with made-up data.
 
-import { goTo, type AppLink } from "./goTo";
+import { CONNECT, type Connection } from "./connections";
+import { goTo } from "./goTo";
 import "./notConnected.css";
 
 const ISSUES = "https://github.com/Jessegangler/CARDLOT/issues/";
-
-/** Where each connection is made today. The keys go on the PC that runs CARDLOT first (docs/GO_LIVE.md). */
-export const CONNECT = {
-  ebay: {
-    how: "Jesse signs in to eBay under Sabo › Sell on eBay, once CARDLOT's eBay keys are on the PC (#91)",
-    link: { screen: "sabo", tab: "sell" },
-  },
-  whatnot: {
-    how: "a read-only Whatnot key goes on the PC that runs CARDLOT (docs/GO_LIVE.md, “Outside analytics”)",
-    link: null,
-  },
-  youtube: {
-    how: "a YouTube API key goes on the PC that runs CARDLOT (docs/GO_LIVE.md, “Outside analytics”)",
-    link: null,
-  },
-} satisfies Record<string, { how: string; link: AppLink | null }>;
-
-export type Connection = keyof typeof CONNECT;
 
 type NotConnectedProps =
   | {

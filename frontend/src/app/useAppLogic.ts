@@ -12,7 +12,9 @@ export function useAppLogic(): ViewModel {
   const [logic] = useState(() => new AppLogic(() => rerender()));
   useEffect(() => logic.followBrowser(), [logic]);
   useEffect(() => {
-    const follow = (event: Event) => logic.goToLink((event as CustomEvent<AppLink>).detail);
+    // goToLink comes from the home view model, mixed into AppLogic (features/home/viewModel.js).
+    const app = logic as unknown as { goToLink: (link: AppLink) => void };
+    const follow = (event: Event) => app.goToLink((event as CustomEvent<AppLink>).detail);
     window.addEventListener(GO_EVENT, follow);
     return () => window.removeEventListener(GO_EVENT, follow);
   }, [logic]);
