@@ -35,6 +35,10 @@ export function LostCards({ onSaved }: LostCardsProps) {
           </button>
         </div>
         <div className="low-value-intro">
+          For cards we sold that never reached the buyer. One that got lost or damaged while we still had it is a
+          write-off, at the top of this page.
+        </div>
+        <div className="low-value-intro">
           A card sent by eBay standard envelope is covered up to $20: file from 30 to 90 days after shipping. Have ready
           the tracking number, the item number, and screenshots of the order details and the buyer's message.{" "}
           <a href={CLAIM_HELP} target="_blank" rel="noreferrer">
@@ -117,7 +121,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       </div>
       <div className="returns-buttons">
         {card.came_back_on ? null : (
-          <button className="btn" disabled={busy} onClick={() => setAsking(true)}>
+          <button className="btn2" disabled={busy} onClick={() => setAsking(true)}>
             This card was returned
           </button>
         )}
@@ -149,7 +153,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       </div>
       {asking ? (
         <div className="returns-confirm">
-          <span>Do we have {card.serial} again? It goes back in stock and its old sale no longer counts.</span>
+          <span>Do we have {card.description || card.serial} again? It goes back in stock.</span>
           <button className="btn" disabled={busy} onClick={putBack}>
             {busy ? "Saving…" : "Yes, we have it"}
           </button>
