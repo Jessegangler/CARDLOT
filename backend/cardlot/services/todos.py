@@ -13,7 +13,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, NotFound
+from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import Notification, StickyNote, Todo, User, utcnow
 from .ledger import require_writer
 from .notifications import STICKY_NOTE, TODO_OVERDUE
@@ -105,13 +105,33 @@ def _place(value: int) -> int:
     return value
 
 
+def _signed_name(user: User) -> str:
+    return (user.display_name or user.username).strip()
+
+
+def _only_on_own_board(session: Session, user: User, note: StickyNote, action: str) -> None:
+    """With real sign-in, only the partner a note is for may move, take on or throw away the notes on their board
+    (Jaren's rules on #149). While sign-in is off one login stands for everyone, so nothing is checked."""
+    if username_for(session, note.to_name) != user.username:
+        raise PermissionDenied(f"Only {note.to_name} can {action} the notes on their board.")
+
+
 def add_note(
-    session: Session, user: User, to_name: str, from_name: str, text: str, x: int, y: int, rot: int
+    session: Session,
+    user: User,
+    to_name: str,
+    from_name: str,
+    text: str,
+    x: int,
+    y: int,
+    rot: int,
+    signed_in: bool = False,
 ) -> StickyNote:
+    """Anyone can leave anyone a note. With real sign-in it is from the signed-in partner, whatever the request says."""
     require_writer(user, "write sticky notes")
     note = StickyNote(
         to_name=_name(to_name, "who the note is for"),
-        from_name=from_name.strip(),
+        from_name=_signed_name(user) if signed_in else from_name.strip(),
         text=text.strip(),
         x=_place(x),
         y=_place(y),
@@ -174,10 +194,12 @@ def announce_overdue(session: Session, today: date) -> int:
     return told
 
 
-def change_note(session: Session, user: User, note_id: int, changes: dict) -> StickyNote:
+def change_note(session: Session, user: User, note_id: int, changes: dict, signed_in: bool = False) -> StickyNote:
     """``changes`` may hold text, and x, y and rot for where it sits."""
     require_writer(user, "change sticky notes")
     note = _note(session, note_id)
+    if signed_in:
+        _only_on_own_board(session, user, note, "change")
     if "text" in changes:
         note.text = str(changes["text"]).strip()
         audit.log(session, user, "note.change", "sticky_note", note.id, f"for {note.to_name}: {note.text}")
@@ -191,10 +213,12 @@ def change_note(session: Session, user: User, note_id: int, changes: dict) -> St
     return note
 
 
-def delete_note(session: Session, user: User, note_id: int) -> None:
-    """Thrown away: only by the partner it is for or the one who wrote it, as Home says."""
+def delete_note(session: Session, user: User, note_id: int, signed_in: bool = False) -> None:
+    """Thrown away, or taken on as a to-do: with real sign-in only by the partner it is for."""
     require_writer(user, "throw sticky notes away")
     note = _note(session, note_id)
+    if signed_in:
+        _only_on_own_board(session, user, note, "throw away or take on")
     note.deleted_at = utcnow()
     audit.log(session, user, "note.delete", "sticky_note", note.id, f"for {note.to_name}: {note.text}")
     session.flush()
