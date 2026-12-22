@@ -34,6 +34,7 @@ export function SellPanel({ sales }: { sales: Sales }) {
           picked={usedUp([draft, ...sales.waiting.map((sale) => sale.draft)])}
           onPick={(card) => setDraft({ cards: [...draft.cards, saleCard(card)] })}
           enterPicks
+          hideCosts={hideCosts}
           onDone={() => total.current?.focus()}
         />
       </div>

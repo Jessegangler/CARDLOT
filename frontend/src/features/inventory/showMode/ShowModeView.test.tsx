@@ -213,3 +213,15 @@ it("brings along a show that was open in this browser", async () => {
   expect(calls[0]).toMatchObject({ path: "/api/card-shows", body: { name: "TEST show", start_cash_cents: 10000 } });
   expect(localStorage.getItem("cardlot_open_show")).toBeNull();
 });
+
+it("keeps the costs hidden in the search results too", async () => {
+  render(<ShowModeView v={{}} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  type("Find a card", "judge");
+  await screen.findByRole("option", { name: /cost \$10.00/ });
+  await add("judge", "TEST Judge");
+  press("Hide costs");
+  type("Find a card", "trout");
+  await screen.findByRole("option", { name: /TEST Trout/ });
+  expect(screen.queryByText(/cost \$/)).toBeNull();
+});
