@@ -1121,6 +1121,27 @@ class StickyNote(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class WaitingSale(Base):
+    """A DM or in-person sale whose invoice went out, waiting for the buyer to pay (#272, part 4). It books nothing and
+    the cards aren't sold: "Paid" books it as a direct sale, once (``paid_sale_id``). ``cards`` is
+    [{"card_id", "price_cents"}]. ``version`` goes up with every save, so two partners can't overwrite each other."""
+
+    __tablename__ = "waiting_sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    buyer_name: Mapped[str] = mapped_column(String(120))
+    buyer_state: Mapped[str] = mapped_column(String(2), default="MI")
+    payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
+    shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
+    cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"), nullable=True)
+
+
 class WeekReelSetting(Base):
     """How "This week" on Home is set for the whole business (#202, part 4): which areas of History it shows (empty
     for all but System) and how many days back. One row."""
