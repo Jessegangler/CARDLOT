@@ -18,7 +18,7 @@ from .lot_history import CameFrom, came_from
 from .lot_shares import LotShare, lot_shares
 from .trades import TradedOut, traded_out
 
-IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 WRITTEN_OFF = (CardStatus.LOST, CardStatus.GIVEN_AWAY)
 # The cost of these cards went out with the sale; cancelled and returned ones are back in stock.
 GONE_OUTCOMES = (SaleItemOutcome.SOLD, SaleItemOutcome.LOST_OR_REFUNDED)
@@ -57,7 +57,8 @@ def lot_figures(session: Session) -> list[LotFigures]:
         trades_by_card[out.card.id].append(out)
     cards_by_lot: dict[str, list[Card]] = defaultdict(list)
     for card in session.scalars(select(Card).where(Card.lot != "").order_by(Card.id)):
-        cards_by_lot[card.lot].append(card)
+        if not card.is_someone_elses:
+            cards_by_lot[card.lot].append(card)
     shares = lot_shares(session)
     grading = _grading_by_card(session)
     origins, months = came_from(session), pile_prices.sold_by_month(session)

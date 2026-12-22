@@ -30,7 +30,7 @@ from ..models import (
     WhatnotShowCard,
 )
 from . import accounts as acct
-from . import ledger
+from . import consigned_sales, ledger
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, load_card, put_back, sold_in_app
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
@@ -71,6 +71,8 @@ def _undo_cards(session: Session, entry: JournalEntry) -> None:
         _undo_sales(session, entry)
     elif entry.source in CARD_MOVING_SOURCES:
         _undo_card_lines(session, entry)
+    elif entry.source == EntrySource.CONSIGNMENT:
+        consigned_sales.undo_lost(session, entry)
 
 
 def _undo_sales(session: Session, entry: JournalEntry) -> None:
@@ -83,6 +85,7 @@ def _undo_sales(session: Session, entry: JournalEntry) -> None:
             raise BookkeepingError(f"'{entry.reference}' has a refund or a cancellation, so it can't be undone here.")
         for item in sale.items:
             put_back(item.card, item.cost_cents)
+            consigned_sales.sale_undone(item)
             item.outcome, item.refunded_cents = SaleItemOutcome.CANCELLED, item.price_cents
         for item in sale.pile_items:  # the cards go back by themselves: their move goes with the entry
             item.returned, item.refunded_cents = item.count, item.price_cents

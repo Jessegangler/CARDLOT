@@ -40,6 +40,10 @@
 .purchase-card-name {
   flex: 3 1 280px;
 }
+.sale-owner {
+  display: block;
+  color: var(--muted);
+}
 .dashboard-show {
   display: flex;
   flex-wrap: wrap;
@@ -391,6 +395,10 @@
   color: var(--link);
 }
 .card-status-at_grader {
+  background: var(--soft);
+  color: var(--accent);
+}
+.card-status-with_seller {
   background: var(--soft);
   color: var(--accent);
 }

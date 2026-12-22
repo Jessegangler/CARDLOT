@@ -36,7 +36,7 @@ from .booking import book
 from .ledger import LineInput
 from .sales import MICHIGAN
 
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
 # Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.

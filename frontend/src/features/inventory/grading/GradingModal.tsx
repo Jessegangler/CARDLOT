@@ -73,6 +73,7 @@ export function GradingModal({ v }: ViewProps) {
 
         <CardPicker
           label="Cards to send *"
+          ownOnly
           picked={cards.map((card) => card.cardId)}
           onPick={({ id, serial, description }) => setCards([...cards, { cardId: id, serial, description }])}
         />

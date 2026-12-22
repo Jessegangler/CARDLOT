@@ -29,6 +29,7 @@ ENTRY_AREAS = {
     EntrySource.SALE: SALES,
     EntrySource.REFUND: SALES,
     EntrySource.WRITE_OFF: INVENTORY,
+    EntrySource.CONSIGNMENT: SALES,
     EntrySource.MILEAGE: "Mileage",
 }
 
@@ -104,6 +105,10 @@ WORDINGS = {
     "card.written_off": Wording(INVENTORY, "Wrote off a lost or damaged card:"),
     "card.given_away": Wording(INVENTORY, "Gave away a card:"),
     "card.lost": Wording(INVENTORY, "Marked a sold card as lost or damaged:"),
+    "consignment.in": Wording(INVENTORY, "Took in cards to sell for someone:"),
+    "consignment.out": Wording(INVENTORY, "Handed over cards to be sold for us:"),
+    "consignment.change": Wording(INVENTORY, "Changed a consignment:"),
+    "consignment.end": Wording(INVENTORY, "Ended a consignment:"),
     "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
     "card_show.close": Wording(SALES, "Closed the card show"),

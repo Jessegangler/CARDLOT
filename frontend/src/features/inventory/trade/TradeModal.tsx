@@ -156,6 +156,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
 
         <CardPicker
           label="Our cards going out *"
+          ownOnly
           hideCosts={atShow?.hideCosts}
           picked={cardsOut.map(({ card }) => card.id)}
           onPick={(card) => setCardsOut([...cardsOut, { card, credit: "" }])}

@@ -102,7 +102,7 @@ export function findStockCard(serial: string): Promise<CardRow> {
 }
 
 export interface WrittenOff {
-  /** Serials. `left_out` are sold, already gone, at the grader, or have no cost. `listed` may still be on eBay. */
+  /** Serials. `left_out` are sold, already gone, at the grader, with a seller, or have no cost. `listed` may still be on eBay. */
   cards: string[];
   cost_cents: number;
   left_out: string[];

@@ -5,6 +5,7 @@
  * 2230 tax, and moves each card's cost to 5000. Pure functions in whole cents.
  */
 
+import type { CardRow } from "../cards/cardsApi";
 import { parseCards } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 
@@ -16,7 +17,7 @@ export const SALE_PAYMENT_LABELS: Record<SalePayment, string> = {
   zelle: "Zelle",
 };
 
-export interface SaleCard {
+export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   cardId: number;
   serial: string;
   description: string;

@@ -43,7 +43,9 @@ class Profit:
 def profit(session: Session, show: CardShow) -> Profit:
     sales = standing_sales(show)
     entry_ids = [sale.entry_id for sale in sales if sale.entry_id is not None]
-    costs = select(Sale.entry_id, func.sum(SaleItem.cost_cents)).join(SaleItem, SaleItem.sale_id == Sale.id)
+    costs = select(Sale.entry_id, func.sum(SaleItem.cost_cents + SaleItem.owner_cents)).join(
+        SaleItem, SaleItem.sale_id == Sale.id
+    )
     costs = costs.where(Sale.entry_id.in_(entry_ids)).group_by(Sale.entry_id)
     card_costs = {entry_id: cost for entry_id, cost in session.execute(costs)}
     moves = select(LowValueMove.entry_id, func.sum(LowValueMove.cards), func.sum(LowValueMove.cost_cents))
@@ -238,7 +240,7 @@ def _best_sale(session: Session, sales: list[CardShowSale]) -> BestSale | None:
     if best is None:
         return None
     card, price = best.card, best.price_cents
-    return BestSale(card.description, card.serial, price, price - best.cost_cents)
+    return BestSale(card.description, card.serial, price, price - best.cost_cents - best.owner_cents)
 
 
 def _best_pickup(rows: list[CardShowBuy]) -> BestPickup | None:

@@ -11,12 +11,13 @@ The figures, worked out by hand in dollars. Michigan sales tax is 6%, inside the
     Cap             20 + 25 grade =  45.00     106.00 in a trade, 6.00 tax = 100.00     55.00
     Dug             from the pile =   5.00     20.00, then returned                      0
     Elm             106 - 26 cash =  80.00     120.00 to Ohio, no tax                   40.00
-    Fox             bought there  =  30.00     still here
+    Fox             bought there  =  30.00     60.00, the shop keeps 12.00  =  48.00     18.00
+    Gil             not ours                   100.00, the owner gets 80.00 =  20.00     20.00
     5 small cards   5 x 0.10      =   0.50     10.60, 0.60 tax             =  10.00      9.50
     Shipping of the lot, an expense when it is paid                                   - 12.00
     10 small cards given away, as advertising                                          - 1.00
                                                                                        ------
-                                                                                       141.50
+                                                                                       179.50
 """
 
 import pytest
@@ -49,41 +50,45 @@ def test_two_weeks_at_cardlot(client, ask):
     ace, bat, cap, dug = buy_a_lot_and_log_its_cards(ask)
     elm, fox = work_a_card_show(client, ask, ace, bat, cap, dug)
     take_dug_back_and_sell_elm(ask, dug, elm)
+    sell_on_consignment_both_ways(ask, fox)
 
-    # The cards: Dug and Fox are here, the other four are gone, and 200 - 5 - 10 small ones are left.
+    # The cards: Dug is here, the other five are gone, and 200 - 5 - 10 small ones are left.
     status = {card: ask("GET", f"/api/inventory/cards/{card}")["status"] for card in (ace, bat, cap, dug, elm, fox)}
-    assert [card for card, now in status.items() if now == "sold"] == [ace, bat, cap, elm]
-    assert (status[dug], status[fox]) == ("hold", "hold")
+    assert [card for card, now in status.items() if now == "sold"] == [ace, bat, cap, elm, fox]
+    assert status[dug] == "hold"
     pile = ask("GET", PILE)
     assert (pile["cards"], pile["cost_cents"]) == (185, 1850)
     assert pile["books"]["difference_cents"] == 0  # the books hold exactly what the cards here cost
 
     # The money, account by account. Income and what we owe are negative.
     assert balances(client) == {
-        "JLJCARDLOT LLC": 100000 - 13200 - 2500 - 2500 - 10000,  # put in, the lot, the pile, grading, the cash box
+        # Put in, less the lot, the small cards, grading and the cash box, plus what the shop paid.
+        "JLJCARDLOT LLC": 100000 - 13200 - 2500 - 2500 - 10000 + 4800,
         "Cash-on-Hand": 26060,  # what was counted: 5.00 short
         "PayPal": 12000,
-        "Card Inventory": 500 + 3000 + 1850,  # Dug, Fox and the pile
-        "Sales Tax": -(900 + 60 + 600),  # Dug's 1.20 went back to the buyer
+        "Venmo": 10600 - 8000,  # Gil, less the owner's part
+        "Card Inventory": 500 + 1850,  # Dug and the pile
+        "Sales Tax": -(900 + 60 + 600 + 600),  # Dug's 1.20 went back to the buyer
         "Capital Account - Jesse Gangler": -100000,
-        "Sale of Goods": -38000,
-        "Cost of Goods Sold": 10000 + 4500 + 8000 + 50,
+        "Sale of Goods": -(38000 + 6000),
+        "Consignment Fees Earned": -2000,
+        "Cost of Goods Sold": 10000 + 4500 + 8000 + 50 + 3000,
+        "Commissions Paid": 1200,
         "Shipping & Postage Expense": 1200,
         "Advertising": 100,
         "Clearing Account": 500,
     }
     quarter = ask("GET", "/api/bookkeeping/tax-quarters/2026-Q4")
-    assert (quarter["michigan_taxable_cents"], quarter["out_of_state_cents"]) == (26000, 12000)
-    assert quarter["tax_owed_cents"] == 1560
+    assert (quarter["michigan_taxable_cents"], quarter["out_of_state_cents"]) == (36000, 12000)
+    assert quarter["tax_owed_cents"] == 2160
 
     # The lot: 120 for the logged cards, 25 for the small ones and 25 for grading.
     [lot] = [each for each in ask("GET", "/api/performance/lots") if each["lot"] == LOT]
     assert (lot["cost_cents"], lot["cards_in_stock"]) == (12000 + 2500 + 2500, 1)
-    # Ace, Bat and Cap brought in 150 and 100. Performance counts those, and Elm.
+    # Ace, Bat and Cap brought in 150 and 100. Performance has the profit on every card in the table above.
     assert (lot["cards_sold"], lot["received_cents"], lot["sales_missing"]) == (3, 25000, 0)
-    sales = ask("GET", "/api/performance/sales", date_from=BOUGHT, date_to=AFTER)
-    assert {sale["card_id"] for sale in sales} == {ace, bat, cap, elm}
-    assert sum(sale["profit_cents"] for sale in sales) == 14500
+    sales = ask("GET", "/api/performance/sales", date_from=BOUGHT, date_to="2026-12-31")
+    assert sum(sale["profit_cents"] for sale in sales) == 5000 + 5500 + 4000 + 1800 + 2000
 
 
 def buy_a_lot_and_log_its_cards(ask):
@@ -159,3 +164,24 @@ def take_dug_back_and_sell_elm(ask, dug, elm):
     message = {"entry_date": AFTER, "reference": "TEST DM", "cards": [{"card_id": elm, "price_cents": 12000}]}
     ask("POST", f"{EVENTS}/direct-sale", message | {"payment_method": "paypal", "buyer_state": "OH", "post_now": True})
     ask("POST", f"{PILE}/giveaways", {"move_date": AFTER, "cards": 10, "post_now": True})
+
+
+def sell_on_consignment_both_ways(ask, fox):
+    """A shop sells Fox for us and pays us. We sell Gil for its owner, and pay them."""
+    twenty_percent = {"start_date": AFTER, "fee_basis_points": 2000}
+    out = ask("POST", "/api/consignments/out", twenty_percent | {"name": "TEST Shop", "cards": [{"card_id": fox}]})
+    deal = out["consignment"]
+    sold = {"card_id": fox, "sale_date": AFTER, "price_cents": 6000, "post_now": True}
+    ask("POST", f"/api/consignments/{deal['id']}/sold", sold)
+    settle = {"paid_date": AFTER, "post_now": True}
+    shop = {"contact_id": deal["contact_id"], "direction": "out", "amount_cents": 4800, "payment_method": "bank"}
+    ask("POST", "/api/consignments/payments", settle | shop)
+
+    cards = [{"description": "TEST Gil"}]
+    deal = ask("POST", "/api/consignments/in", twenty_percent | {"name": "TEST Owner", "cards": cards})["consignment"]
+    message = {"entry_date": AFTER, "reference": "TEST Gil", "payment_method": "venmo", "buyer_state": "MI"}
+    gil = [{"card_id": deal["cards"][0]["card_id"], "price_cents": 10000}]
+    ask("POST", f"{EVENTS}/direct-sale", message | {"cards": gil, "post_now": True})
+    owner = {"contact_id": deal["contact_id"], "direction": "in", "amount_cents": 8000, "payment_method": "venmo"}
+    ask("POST", "/api/consignments/payments", settle | owner)
+    assert all(each["open_cents"] == 0 for each in ask("GET", "/api/consignments")["balances"])

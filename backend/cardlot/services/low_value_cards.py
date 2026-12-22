@@ -33,6 +33,7 @@ from ..models import (
     CardPhoto,
     CardStatus,
     Channel,
+    ConsignmentCard,
     EntrySource,
     EntryStatus,
     JournalEntry,
@@ -55,7 +56,7 @@ from .purchases import NewCard, Payment, create_new_card
 
 BINDER_LOT = "Low-value binders"
 POOL_DESCRIPTION = "Low-value cards"
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 
 
 @dataclass(frozen=True)
@@ -448,12 +449,13 @@ def _put_card_back(session: Session, move: LowValueMove) -> None:
     in_use = (
         made.status != CardStatus.HOLD
         or session.scalar(select(WhatnotShowCard.id).where(WhatnotShowCard.card_id == card_id).limit(1))
+        or session.scalar(select(ConsignmentCard.id).where(ConsignmentCard.card_id == card_id).limit(1))
         or session.scalar(select(JournalLine.id).where(JournalLine.card_id == card_id).limit(1))
         or session.scalar(select(Card.id).where(Card.id == card_id, Card.id.in_(sold_in_app())))
     )
     if in_use:
         why = "cannot be taken apart" if move.kind == LowValueMoveKind.BINDER else "can't go back in the pile"
-        raise BookkeepingError(f"{made.serial} is listed, or was sold or in a Whatnot show, so it {why}.")
+        raise BookkeepingError(f"{made.serial} is listed, or was sold, consigned or in a Whatnot show, so it {why}.")
     session.execute(delete(CardPhoto).where(CardPhoto.card_id == card_id))
     session.delete(made)
     session.flush()

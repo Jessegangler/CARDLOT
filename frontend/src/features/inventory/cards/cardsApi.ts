@@ -11,7 +11,15 @@ import type { CardChanges, CardRecord } from "./cardEditLogic";
 import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
 import { NO_FILTERS } from "./cardTableLogic";
 
-export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost" | "given_away";
+export type CardStatus = "hold" | "listed" | "at_grader" | "with_seller" | "sold" | "lost" | "given_away";
+
+/** Someone else's card that we sell ("in"), or one of ours that someone else sells ("out"), with the fee agreed. */
+export interface CardConsignment {
+  direction: "in" | "out";
+  name: string;
+  fee_basis_points: number | null;
+  fee_per_card_cents: number | null;
+}
 
 /** One row of the card table: everything `CardOut` sends. */
 export interface CardRow extends Partial<CardFacts> {
@@ -24,6 +32,9 @@ export interface CardRow extends Partial<CardFacts> {
   lot: string;
   purchase_date: string | null;
   listed_price_cents: number | null;
+  consignment?: CardConsignment | null;
+  /** The least its owner takes for it. */
+  lowest_price_cents?: number | null;
   /** What a person saw it last sell for, typed in for Sabo. */
   seen_sold_price_cents?: number | null;
   listed_date: string | null;

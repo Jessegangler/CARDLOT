@@ -8,11 +8,12 @@
  */
 
 import { getJson, postJson } from "../../../lib/apiClient";
+import type { CardRow } from "../cards/cardsApi";
 import { parseCards } from "../lowValue/lowValueLogic";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { SaleInput, SalePayment } from "./saleLogic";
 
-export interface FoundCard {
+export interface FoundCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   id: number;
   serial: string;
   description: string;
