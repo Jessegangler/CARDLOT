@@ -258,7 +258,7 @@ def write_off_cards(
     cards = [card for card in chosen if card.status in SELLABLE_STATUSES and card.cost_cents]
     if not cards:
         raise BookkeepingError(
-            "No card here can be written off: they are sold, lost, at the grader, with a seller, or cost nothing."
+            "None of these cards can be written off: they are sold, lost, away, or have no cost in the books."
         )
     listed = card_leaving(session, cards, Channel.NONE)
     what = "Given away" if given_away else "Written off"
