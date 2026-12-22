@@ -27,6 +27,8 @@ export interface BackupList {
   /** OneDrive, Google Drive and plugged-in drives found on the computer CARDLOT runs on. */
   places: Place[];
   backups: Backup[];
+  /** The backup ZIPs, with everything in them (#256). */
+  zips?: { name: string; size_bytes: number; in_second_folder: boolean }[];
 }
 
 export interface Place {

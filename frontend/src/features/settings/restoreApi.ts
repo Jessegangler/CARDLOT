@@ -1,0 +1,53 @@
+/** Restoring from the screen (#263): backend routes/backups.py. Approver only, on the PC itself; the server checks. */
+
+import { deleteJson, getJson, postForm, postJson } from "../../lib/apiClient";
+
+const BACKUPS = "/api/backups";
+
+export interface Snapshot {
+  counts: Record<string, number>;
+  last_entry_date: string | null;
+  made_at: string | null;
+  cardlot_version: string | null;
+  files: number | null;
+}
+
+export interface Checked {
+  backup: Snapshot;
+  now: Snapshot;
+  /** In plain words: "42 cards and 18 entries were added after this backup." */
+  lost: string[];
+  notes: string[];
+}
+
+export interface RestoreStatus {
+  /** The backup that goes back at the next start. */
+  pending: string | null;
+  last: { ok: boolean; backup: string; saved_first: string; reason: string; at: string } | null;
+  ebay_on_hold: boolean;
+}
+
+export interface ZipName {
+  name: string;
+}
+
+export const loadRestoreStatus = () => getJson<RestoreStatus>(`${BACKUPS}/restore`);
+
+export const checkListed = (name: string) => getJson<Checked>(`${BACKUPS}/${encodeURIComponent(name)}/check`);
+
+/** A dropped file: checked, and kept for the restore. */
+export function checkDropped(file: File): Promise<Checked> {
+  const form = new FormData();
+  form.append("file", file);
+  return postForm<Checked>(`${BACKUPS}/restore/check`, form);
+}
+
+/** `name` empty: the file dropped last. Today is saved first; the swap happens at the next start. */
+export const askToRestore = (name: string, confirm: string) =>
+  postJson<RestoreStatus>(`${BACKUPS}/restore`, { name, confirm });
+
+export const undoRestore = (confirm: string) => postJson<RestoreStatus>(`${BACKUPS}/restore/undo`, { confirm });
+
+export const cancelRestore = () => deleteJson<RestoreStatus>(`${BACKUPS}/restore`);
+
+export const liftEbayHold = () => deleteJson<RestoreStatus>(`${BACKUPS}/restore/ebay-hold`);
