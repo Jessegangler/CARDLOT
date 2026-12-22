@@ -126,9 +126,11 @@ def suggest(session: Session, line: FeedLine) -> Suggestion | None:
     payout = _payout_named_in(session, line)
     if payout is not None and payout.entry_id is not None:
         return Suggestion("payout", f"eBay Payout {payout.payout_ref}", entry_ids=(payout.entry_id,))
-    entry = _same_amount_entry(session, line)
-    if entry is not None:
-        return Suggestion("entry", entry.reference, entry_ids=(entry.id,))
+    entries = _same_amount_entries(session, line)
+    if entries:
+        others = len(entries) - 1
+        also = f" ({others} {'other fits' if others == 1 else 'others fit'} too: check Find & Match)" if others else ""
+        return Suggestion("entry", entries[0].reference + also, entry_ids=(entries[0].id,))
     rule = _matching_rule(session, line)
     if rule is not None:
         code = rule.account.code or rule.account.name
@@ -497,7 +499,8 @@ def _payout_named_in(session: Session, line: FeedLine) -> Payout | None:
     return next((payout for payout in payouts if payout.payout_ref.upper() in text), None)
 
 
-def _same_amount_entry(session: Session, line: FeedLine) -> JournalEntry | None:
+def _same_amount_entries(session: Session, line: FeedLine) -> list[JournalEntry]:
+    """The nearest date first."""
     candidates = session.scalars(
         select(JournalEntry)
         .join(JournalLine)
@@ -514,7 +517,7 @@ def _same_amount_entry(session: Session, line: FeedLine) -> JournalEntry | None:
         if _is_matchable(session, entry) and _amount_on_account(entry, line.account_id) == line.amount_cents
     ]
     matching.sort(key=lambda entry: abs((entry.entry_date - line.line_date).days))
-    return matching[0] if matching else None
+    return matching
 
 
 def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:

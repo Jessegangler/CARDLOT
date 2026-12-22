@@ -361,6 +361,9 @@ class CardShow(Base):
     client_id: Mapped[str] = mapped_column(String(60), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     show_date: Mapped[date] = mapped_column(Date)
+    place: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Made ahead of time. Nothing can be sold or bought until it is started, on the day.
+    planned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     start_cash_cents: Mapped[int] = mapped_column(Integer)
     counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -381,11 +384,15 @@ class CardShowSale(Base):
     show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
     client_id: Mapped[str] = mapped_column(String(60), unique=True)
     payment_method: Mapped[str] = mapped_column(String(30))
+    buyer: Mapped[str] = mapped_column(String(120), default="", server_default="")  # only if someone typed it
     # The sales tax that was inside what the buyer paid. None on a sale logged before #233: its tax comes on top.
     tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The sale's own entry. None on a sale logged before #233: closing the show books it.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    # When it was sold. A changed sale is a new row that keeps the time of the first one.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # What it was before each change, as JSON (services/show_changes.py).
+    changes: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
 
     show: Mapped[CardShow] = relationship(back_populates="sales")
     lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
@@ -426,10 +433,18 @@ class CardShowBuy(Base):
     price_cents: Mapped[int] = mapped_column(Integer)
     received_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # cash they paid us in a trade
     payment_method: Mapped[str] = mapped_column(String(30))
+    # Who paid when a partner did, and whether to pay them back, so a correction starts with the right ones.
+    partner: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    personal_choice: Mapped[str] = mapped_column(String(20), default="", server_default="")
     # The serials of our traded cards that were Listed, so they may still be on eBay. With a space between them.
     listed_out: Mapped[str] = mapped_column(Text, default="", server_default="")
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    # Small cards bought by count, straight into the low-value pile. Then there is no ``card``.
+    pile_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+    # As on a sale. The time is empty on a buy saved before it was kept: then its entry has it.
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=True)
+    changes: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
 
     show: Mapped[CardShow] = relationship(back_populates="buys")
     card: Mapped[Card | None] = relationship()
