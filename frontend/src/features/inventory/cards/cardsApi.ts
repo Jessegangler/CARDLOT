@@ -11,7 +11,7 @@ import type { CardChanges, CardRecord } from "./cardEditLogic";
 import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
 import { NO_FILTERS } from "./cardTableLogic";
 
-export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
+export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost" | "given_away";
 
 /** One row of the card table: everything `CardOut` sends. */
 export interface CardRow extends Partial<CardFacts> {
