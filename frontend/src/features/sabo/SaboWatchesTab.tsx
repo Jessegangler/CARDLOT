@@ -1,5 +1,5 @@
-// "What Sabo watches" (issue 202, part 2): every watch, grouped by job, with on or off, its number, and where its
-// figures come from. Shared by the business: any partner can change it, the accountant's login only reads, and each
+// "What Sabo watches" (issue 202, parts 2 and 3): every watch, grouped by job, with on or off, its number, whether
+// it rings the bell (a notice once when first found), and where its figures come from. Shared by the business: any partner can change it, the accountant's login only reads, and each
 // change shows in History. Only what Sabo can really watch has a switch; what it can't yet is listed below.
 
 import { useState } from "react";
@@ -121,6 +121,15 @@ function WatchRow({ watch, busy, change, open }: RowProps) {
           <span>{watch.number_words}</span>
         </label>
       ) : null}
+      <label className="sabo-watch-bell" title="A notice under the bell when Sabo first finds it">
+        <input
+          type="checkbox"
+          checked={watch.bell}
+          disabled={busy || !watch.active}
+          onChange={() => change({ bell: !watch.bell })}
+        />
+        Bell
+      </label>
     </div>
   );
 }

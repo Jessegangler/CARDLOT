@@ -26,6 +26,7 @@ from ..models import (
     FeedLine,
     FeedLineStatus,
     JournalEntry,
+    Notification,
     Payout,
     PayoutStatus,
     PeriodLock,
@@ -375,8 +376,10 @@ class Found:
 
 
 def run_checks(session: Session, today: date, now: datetime | None = None) -> list[SaboFinding]:
-    """Look once at everything Sabo watches and save what changed. Returns the findings that are new this time
-    (part 3 rings the bell for those). Only reads the books: it adds or closes rows in sabo_findings, nothing else."""
+    """Look once at everything Sabo watches and save what changed. Returns the findings that are new this time.
+    Only reads the books: it adds or closes rows in sabo_findings, and adds a notice for a new finding whose watch
+    rings the bell. A finding that stays gets no second notice; one that is sorted out and comes back gets a new one.
+    So even the first look at a full inventory sends at most one notice per watch."""
     now = now or utcnow()
     still_open = select(SaboFinding).where(SaboFinding.resolved_at.is_(None))
     open_rows = {row.watch: row for row in session.scalars(still_open)}
@@ -388,6 +391,8 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
             row = SaboFinding(watch=state.watch.key, count=count, first_seen_at=now, last_seen_at=now)
             session.add(row)
             new.append(row)
+            if state.bell:
+                session.add(_notice(state, count))
         elif count and row is not None:
             row.count, row.last_seen_at = count, now
         elif row is not None:
@@ -395,6 +400,22 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
     session.add(SaboCheck(checked_at=now))
     session.flush()
     return new
+
+
+def _notice(state: WatchState, count: int) -> Notification:
+    """One notice under the bell, of the watch's job's kind, so each person can switch Sabo's news off by job."""
+    watch = state.watch
+    return Notification(
+        title=f"Sabo: {watch.say(count, state.number)}",
+        body=f"Sabo found this on its check ({watch.source}). Change what Sabo watches on Sabo's page.",
+        screen=notice_screen(watch.link),
+        kind=f"sabo_{watch.job}",
+    )
+
+
+def notice_screen(link: dict[str, str]) -> str:
+    """Where the notice opens, in the one word notifications keep: a Bookkeeping screen, "inventory" or "sabo"."""
+    return link.get("books") or link["screen"]
 
 
 def suggestions(session: Session, today: date) -> list[Found]:
