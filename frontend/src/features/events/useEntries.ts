@@ -4,12 +4,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../lib/apiClient";
-import { putInLot } from "../inventory/cards/cardsApi";
-import { buyToSend, emptyBuy } from "../inventory/showMode/buyLogic";
+import { buyToSend, emptyBuy, lotFor, spelledBefore } from "../inventory/showMode/buyLogic";
 import { emptyDraft, toSend } from "../inventory/showMode/saleLogic";
 import { bookBuy, bookSale, bookTrade } from "../inventory/showMode/showModeApi";
 import { hasSaved, type OpenShow, type UnfinishedEntry } from "../inventory/showMode/showModeLogic";
-import { vendorLot } from "../inventory/showMode/vendorLot";
 import { tradedCards } from "../inventory/trade/tradeApi";
 import type { Update } from "./CardShowPage";
 import {
@@ -45,8 +43,6 @@ export interface Entries {
   fix: (entry: WaitingEntry) => void;
   /** Goes on here with one that was started on another device. */
   takeOver: (entry: UnfinishedEntry) => Promise<void>;
-  /** Something went wrong after the entry was booked. */
-  notice: string;
 }
 
 /** The next one after `kind` is done. The vendor stays, ready for the next cards from the same table. */
@@ -59,7 +55,6 @@ function next(kind: EntryKind, drafts: Drafts): Drafts {
 export function useEntries(show: OpenShow, update: Update): Entries {
   const showId = show.id;
   const [kept, setKept] = useState<KeptEntries>(() => keptEntries(showId));
-  const [notice, setNotice] = useState("");
   useEffect(() => keepEntries(kept), [kept]);
   const { drafts, hideCosts } = kept;
   const waiting = useMemo(() => stillWaiting(kept.waiting, show), [kept.waiting, show]);
@@ -81,9 +76,7 @@ export function useEntries(show: OpenShow, update: Update): Entries {
       for (const entry of entries) {
         const { id } = entry.draft;
         try {
-          const sent = await book(now, entry, update);
-          now = sent.show;
-          setNotice(sent.notice);
+          now = await book(now, entry, update);
           setWaiting((all) => all.filter((each) => each.draft.id !== id));
         } catch (error) {
           if (error instanceof ApiError && isLost(error.status)) break;
@@ -98,6 +91,8 @@ export function useEntries(show: OpenShow, update: Update): Entries {
   useEffect(() => {
     // Also after every look at the show, which works again once the connection is back.
     const ready = waiting.filter((entry) => !entry.problem);
+    // It only sets state after the server answered, which this rule does not see.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (ready.length) void sendAll(ready);
   }, [waiting, sendAll]);
 
@@ -149,7 +144,6 @@ export function useEntries(show: OpenShow, update: Update): Entries {
       });
       setDrafts((now) => ({ ...now, ...opened }));
     },
-    notice,
   };
 }
 
@@ -178,26 +172,10 @@ function useSavedDraft(kind: EntryKind, drafts: Drafts, show: OpenShow, onSaved:
   }, [kind, draft.id, content, showId, show, onSaved]);
 }
 
-/** Books one entry. Everything from one vendor at this show is one purchase, so several cards are a lot. */
-async function book(show: OpenShow, entry: WaitingEntry, update: Update): Promise<{ show: OpenShow; notice: string }> {
-  if (entry.kind === "sale") return { show: await update(() => bookSale(show.id, toSend(entry.draft))), notice: "" };
-  const { draft } = entry;
-  const count = entry.kind === "buy" ? buyToSend(entry.draft, "", "").cards.length : entry.draft.trade.cardsIn.length;
-  const { vendor, lot, loose } = await vendorLot(show, draft.vendor, count);
-  const booked = await update(() =>
-    entry.kind === "buy"
-      ? bookBuy(show.id, buyToSend(entry.draft, vendor, lot))
-      : bookTrade(show.id, { client_id: draft.id, vendor, lot, ...tradedCards(entry.draft.trade) }),
-  );
-  if (loose.length === 0) return { show: booked, notice: "" };
-  try {
-    await putInLot(
-      loose.map((card) => card.card_id),
-      lot,
-    );
-  } catch {
-    // Tried again with the next cards from this vendor.
-    return { show: booked, notice: `It is booked, but an earlier card is not in the ${lot} lot yet.` };
-  }
-  return { show: await update(() => loadShow(show.id)).catch(() => booked), notice: "" };
+async function book(show: OpenShow, entry: WaitingEntry, update: Update): Promise<OpenShow> {
+  if (entry.kind === "sale") return update(() => bookSale(show.id, toSend(entry.draft)));
+  if (entry.kind === "buy") return update(() => bookBuy(show.id, buyToSend(entry.draft, show)));
+  const { id, vendor, trade } = entry.draft;
+  const from = { vendor: spelledBefore(show, vendor), lot: lotFor(show, vendor) };
+  return update(() => bookTrade(show.id, { client_id: id, ...from, ...tradedCards(trade) }));
 }

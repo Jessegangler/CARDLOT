@@ -427,6 +427,8 @@ class CardShow(Base):
     # Made ahead of time. Nothing can be sold or bought until it is started, on the day.
     planned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     start_cash_cents: Mapped[int] = mapped_column(Integer)
+    # False on a shopping trip: nobody counts any cash, so nothing is over or short.
+    has_cash_box: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The entry made at closing. None when nothing was sold and the cash was right.

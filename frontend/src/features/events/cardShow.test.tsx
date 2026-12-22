@@ -16,6 +16,8 @@ const show = {
   show_date: "2026-12-22",
   counted_cash_cents: null as number | null,
   start_cash_cents: 10000,
+  has_cash_box: true,
+  lot: "TEST show",
   expected_cash_cents: 10000,
   sales: [] as unknown[],
   buys: [] as unknown[],
@@ -176,7 +178,8 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
         ],
       };
   } else if (path.endsWith("/start")) {
-    open = { ...show, start_cash_cents: Number(body.start_cash_cents) };
+    const cash = body.start_cash_cents;
+    open = { ...show, start_cash_cents: Number(cash), has_cash_box: cash !== null };
   } else if (path.endsWith("/sales")) {
     open = { ...open, sales: [...open.sales, savedSale(body)] };
   } else if (path.endsWith("/buys")) {
@@ -581,7 +584,7 @@ it("buys several cards from one person for one price, paid any way", async () =>
       { description: "TEST other", price_cents: null },
     ],
     payment: { method: "venmo", partner: null, personal_choice: null },
-    lot: "TEST Dealer Purchase 2",
+    lot: "TEST show",
   });
   // The vendor stays for the next cards from the same table.
   expect(screen.getByLabelText<HTMLInputElement>("Vendor").value).toBe("TEST Dealer");
@@ -608,7 +611,7 @@ it("asks which partner paid, and what for, before it books their own money", asy
   await screen.findByText(/^Everything so far \(1\)/);
   expect(calls[0].body).toMatchObject({
     payment: { method: "partner_personal", partner: "jaren", personal_choice: "pay_back" },
-    lot: "",
+    lot: "TEST show",
   });
 });
 
@@ -637,7 +640,7 @@ it("trades cards at the show, with the cash on top from the box", async () => {
       cards_in: [{ description: "TEST theirs", price_cents: 3000 }],
       cash_paid_cents: 500,
       cash_received_cents: 0,
-      lot: "",
+      lot: "TEST show",
     },
   });
   expect(screen.queryByRole("heading", { name: "Trade at TEST show" })).toBeNull();
@@ -775,4 +778,19 @@ it("reminds of a show that isn't in the books, but not of the one that is on tod
   press("Finish it");
   expect(openEvents).toHaveBeenLastCalledWith("shows", 4);
   expect(screen.queryByText("TEST today")).toBeNull();
+});
+
+it("starts a shopping trip that buys, and finishes without counting any cash", async () => {
+  open = { ...show, state: "planned", has_cash_box: false };
+  render(<CardShowPage v={{}} showId={4} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Just shopping, no cash box" }));
+  await screen.findByLabelText("Card bought 1"); // it opens ready to buy
+  expect(calls).toEqual([{ path: "/api/card-shows/4/start", body: { start_cash_cents: null } }]);
+  expect(screen.queryByText("Should be in the box")).toBeNull();
+  press("Finish event");
+  expect(screen.queryByLabelText("Cash counted")).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "Finish event" }).at(-1) as HTMLElement);
+  await waitFor(() =>
+    expect(calls.at(-1)).toEqual({ path: "/api/card-shows/4/close", body: { counted_cash_cents: null } }),
+  );
 });
