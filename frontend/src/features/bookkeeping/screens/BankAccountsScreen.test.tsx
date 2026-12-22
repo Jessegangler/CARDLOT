@@ -51,12 +51,16 @@ describe("BankAccountsScreen", () => {
     expect(screen.queryByRole("region", { name: "Sales" })).toBeNull();
   });
 
-  it("shows why a statement was refused", async () => {
-    vi.spyOn(booksApi, "upload").mockRejectedValue(new Error("notes.csv is not a bank statement CSV."));
+  it("asks which account a statement is for, and shows why it was refused", async () => {
+    const upload = vi.spyOn(booksApi, "upload").mockRejectedValue(new Error("notes.csv is not a bank statement CSV."));
     render(<BankAccountsScreen isApprover={true} go={vi.fn()} />);
-    fireEvent.change(await screen.findByLabelText("Import a bank statement"), {
-      target: { files: [new File(["x"], "notes.csv")] },
-    });
+    await screen.findByRole("region", { name: "Test Bank" });
+    fireEvent.click(screen.getByRole("button", { name: "Import a bank statement" }));
+    expect(screen.queryByLabelText("Choose the statement CSV")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Which account is this for?"), { target: { value: "Test Wallet" } });
+    const file = new File(["x"], "notes.csv");
+    fireEvent.change(screen.getByLabelText("Choose the statement CSV"), { target: { files: [file] } });
+    expect(upload).toHaveBeenCalledWith([file], { kind: "bank_statement", accountName: "Test Wallet" });
     expect(await screen.findByText("notes.csv is not a bank statement CSV.")).toBeTruthy();
   });
 
