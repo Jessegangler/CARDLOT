@@ -353,6 +353,8 @@ class CardShowSaleLine(Base):
     count: Mapped[int] = mapped_column(Integer, default=1)
     price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax
     was_listed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # maybe still on eBay
+    # What the buyer paid for this card, tax included, when the seller set it. "Fix" fills it in again.
+    paid_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     card: Mapped[Card | None] = relationship()
 

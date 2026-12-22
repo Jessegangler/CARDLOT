@@ -180,6 +180,67 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
+.show-mode-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.show-mode-between {
+  align-items: center;
+  justify-content: space-between;
+}
+.show-mode-between > .in {
+  flex: 1;
+  min-width: 0;
+}
+.show-mode-what {
+  flex: 1;
+  min-width: 0;
+}
+.show-mode-line small {
+  display: block;
+  color: var(--muted);
+}
+.show-mode-paid {
+  text-align: right;
+}
+.show-mode-failed,
+.show-mode-failed small,
+.show-mode-line .show-mode-loss {
+  color: var(--danger);
+}
+.show-mode-big:disabled {
+  opacity: 0.45;
+}
+.show-mode .show-mode-total {
+  font-size: 28px;
+  font-weight: 700;
+}
+.show-mode .show-mode-price {
+  width: 110px;
+  flex: none;
+  text-align: right;
+}
+.show-mode-change {
+  min-width: 130px;
+  text-align: right;
+  font-size: 20px;
+}
+/* A laptop at the booth: the sale on the left, what is sold and bought on the right. */
+@media (min-width: 900px) {
+  .show-mode-open {
+    max-width: 1180px;
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    align-content: start;
+    gap: 16px 28px;
+    box-shadow: 0 0 0 100vmax var(--page); /* covers the page beside it */
+  }
+  .show-mode-open > .show-mode-top {
+    grid-column: 1 / -1;
+  }
+}
 .sale-invoice {
   border: 1px solid var(--line);
   border-radius: 10px;

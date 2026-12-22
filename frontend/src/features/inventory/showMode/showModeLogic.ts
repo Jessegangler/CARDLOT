@@ -25,6 +25,8 @@ export interface ShowSaleLine {
   price_cents: number;
   /** It was Listed when it was sold, so it may still be on eBay. */
   was_listed: boolean;
+  /** What the buyer paid for this one, when the seller set it. */
+  paid_cents: number | null;
 }
 
 export interface ShowSale {

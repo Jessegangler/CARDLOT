@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { CardRow } from "../cards/cardsApi";
+import { checkSale, emptyDraft, isBelowCost, keepSales, keptSales, saleCard, splitByWeight, usedUp } from "./saleLogic";
+
+const card = (more: Partial<CardRow>) =>
+  saleCard({
+    id: 1,
+    serial: "TEST",
+    description: "TEST",
+    status: "hold",
+    group_count: 1,
+    cost_cents: 0,
+    ...more,
+  } as CardRow);
+const draft = (total: string, ...paid: string[]) => ({
+  ...emptyDraft(),
+  total,
+  cards: paid.map((one, index) => ({ ...card({ id: index + 1, listed_price_cents: 300 }), paid: one })),
+});
+
+afterEach(() => localStorage.clear());
+
+it("weighs cards and splits a price like the server (tests/test_show_prices.py)", () => {
+  const weights = [6000, 1200, 800].map((listed_price_cents) => card({ listed_price_cents }).weight);
+  expect(splitByWeight(5660, [...weights, 200])).toEqual([4142, 690, 690, 138]);
+  expect(card({ seen_sold_price_cents: 5000, cost_cents: 9000 }).weight).toBe(3000);
+  expect(card({ cost_cents: 2000, group_count: 10 })).toMatchObject({ weight: 300, cost_cents: 200 });
+  expect(splitByWeight(3, [0, 0])).toEqual([2, 1]);
+});
+
+describe("the price of a sale", () => {
+  it("is shared by the cards without their own price", () => {
+    expect(checkSale(draft("30", "10", "", ""))).toEqual({ totalCents: 3000, shares: [1000, 1000, 1000], problem: "" });
+  });
+
+  it("adds up by itself when every card has one", () => {
+    expect(checkSale(draft("", "10", "5"))).toEqual({ totalCents: 1500, shares: [1000, 500], problem: "" });
+  });
+
+  it("says what is in the way", () => {
+    const problem = (total: string, ...paid: string[]) => checkSale(draft(total, ...paid)).problem;
+    expect(problem("15")).toMatch(/Add a card/);
+    expect(problem("", "", "")).toMatch(/what the buyer pays/);
+    expect(problem("abc", "")).toMatch(/like 15/);
+    expect(problem("20", "10", "5")).toBe("The cards add up to $15.00, not $20.00.");
+    expect(problem("5", "10", "")).toMatch(/add up to \$10.00/);
+  });
+
+  it("counts the tax before calling it a loss", () => {
+    expect(isBelowCost(card({ cost_cents: 950 }), 1000)).toBe(true);
+    expect(isBelowCost(card({ cost_cents: 943 }), 1000)).toBe(false);
+  });
+});
+
+it("offers a group until all its cards are in a sale", () => {
+  const pair = card({ id: 5, group_count: 2 });
+  expect(usedUp([{ ...emptyDraft(), cards: [pair] }])).toEqual([]);
+  expect(
+    usedUp([
+      { ...emptyDraft(), cards: [pair] },
+      { ...emptyDraft(), cards: [pair] },
+    ]),
+  ).toEqual([5]);
+});
+
+it("keeps what is typed for this show only", () => {
+  const kept = { showId: 4, draft: draft("15", ""), waiting: [], hideCosts: true };
+  keepSales(kept);
+  expect(keptSales(4)).toEqual(kept);
+  expect(keptSales(5).draft.cards).toEqual([]);
+});

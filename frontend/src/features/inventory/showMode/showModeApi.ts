@@ -5,23 +5,18 @@
  */
 
 import { deleteJson, getJson, postJson } from "../../../lib/apiClient";
+import type { CardRow } from "../cards/cardsApi";
 import type { OpenShow, ShowPayment } from "./showModeLogic";
 
 const SHOWS = "/api/card-shows";
-
-export interface FoundCard {
-  id: number;
-  serial: string;
-  description: string;
-  status: string;
-}
 
 export interface SaleIn {
   client_id: string;
   payment_method: ShowPayment;
   /** What the buyer hands over. The server takes the tax out and splits the rest over the cards. */
   total_cents: number;
-  cards: { card_id: number }[];
+  /** `paid_cents` is what the buyer pays for that card, when the seller set it. */
+  cards: { card_id: number; paid_cents: number | null }[];
 }
 
 /** A sale an older CARDLOT kept in the browser, with the tax on top of its price. */
@@ -50,8 +45,8 @@ export interface ShowIn {
   buys?: (Omit<BuyIn, "lot"> & { entry_id: number; card_id: number | null })[];
 }
 
-export function findCard(serial: string): Promise<FoundCard> {
-  return getJson<FoundCard>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim().toUpperCase())}`);
+export function findCard(serial: string): Promise<CardRow> {
+  return getJson<CardRow>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim().toUpperCase())}`);
 }
 
 /** The show that is open now, on any device, or null. */
