@@ -18,6 +18,11 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def as_utc(moment: datetime) -> datetime:
+    """SQLite gives times back without a zone; every time in the database is UTC."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -438,6 +443,7 @@ class Sale(Base):
     buyer_state: Mapped[str] = mapped_column(String(2), default="")
     payment_method: Mapped[str] = mapped_column(String(30), default="")
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
+    shipping_refunded_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
@@ -598,6 +604,9 @@ class BankConnection(Base):
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error_code: Mapped[str] = mapped_column(String(80), default="")
     error_message: Mapped[str] = mapped_column(Text, default="")
+    # When everyone was last told that this feed has stopped, and why; empty while it works.
+    warned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    warned_code: Mapped[str] = mapped_column(String(80), default="", server_default="")
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

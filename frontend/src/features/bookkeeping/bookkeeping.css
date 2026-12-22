@@ -8,11 +8,11 @@
 }
 .acct .card {
   border-radius: 4px;
-  box-shadow: none;
   padding: 14px;
   backdrop-filter: none;
 }
 .acct .btn {
+  --raised-button-edge: #114684;
   background: #1b6ac9;
   text-transform: none;
   letter-spacing: 0;

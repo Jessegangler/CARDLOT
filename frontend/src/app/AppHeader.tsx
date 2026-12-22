@@ -5,11 +5,13 @@
 import { Fragment } from "react";
 import type { Item, ViewProps } from "./types";
 import { css } from "../lib/css";
+import { SETTINGS_TABS } from "../features/settings/SettingsView";
 import { useClickAway } from "../lib/useClickAway";
 
 export function AppHeader({ v }: ViewProps) {
   const waffleMenu = useClickAway(v.menuOpen, v.closeMenu);
   const bellMenu = useClickAway(v.bellOpen, v.closeBell);
+  const settingsMenu = useClickAway(!!v.settingsMenuOpen, v.closeSettingsMenu);
   return (
     <>
       <header
@@ -250,6 +252,7 @@ export function AppHeader({ v }: ViewProps) {
                               gap: "8px",
                               alignItems: "center",
                               border: "1px solid var(--line)",
+                              boxShadow: "var(--raised-small)",
                               background: "var(--card)",
                               color: "var(--text)",
                               borderRadius: "10px",
@@ -347,7 +350,13 @@ export function AppHeader({ v }: ViewProps) {
             </>
           ) : null}
         </div>
-        <button className="nb" aria-label="Settings">
+        <button
+          className="nb"
+          aria-label="Settings"
+          aria-expanded={!!v.settingsMenuOpen}
+          ref={settingsMenu}
+          onClick={v.toggleSettingsMenu}
+        >
           {" "}
           <svg
             width="20"
@@ -370,7 +379,7 @@ export function AppHeader({ v }: ViewProps) {
         >
           {v.meInitial}
         </button>
-        {/* BACKEND (waffle): theme = PATCH /users/me {theme}; loaded at sign-in so each partner gets their own theme. Settings pages are not designed yet. */}
+        {/* BACKEND (gear): theme = PATCH /users/me {theme}; loaded at sign-in so each partner gets their own theme. */}
         {v.menuOpen ? (
           <>
             <div
@@ -392,6 +401,33 @@ export function AppHeader({ v }: ViewProps) {
               <button className="sp" onClick={v.goCal}>
                 Business calendar
               </button>{" "}
+              <button className="sp" onClick={() => v.goOps("docs")}>
+                Documents
+              </button>
+              <button className="sp" onClick={() => v.goOps("miles")}>
+                Mileage log
+              </button>
+            </div>
+          </>
+        ) : null}
+        {v.settingsMenuOpen ? (
+          <>
+            <div
+              ref={settingsMenu}
+              className="card"
+              style={{
+                position: "absolute",
+                right: "20px",
+                top: "62px",
+                width: "280px",
+                padding: "10px",
+                zIndex: "20",
+                boxShadow: "0 10px 30px rgba(0,0,0,.25)",
+              }}
+            >
+              <div className="lbl" style={{ padding: "6px 14px" }}>
+                Settings
+              </div>
               <button
                 className="sp"
                 onClick={v.toggleThemePick}
@@ -435,8 +471,11 @@ export function AppHeader({ v }: ViewProps) {
                   </div>
                 </>
               ) : null}
-              <button className="sp">Notification settings</button> <button className="sp">Account and password</button>{" "}
-              <button className="sp">Users and roles</button> <button className="sp">Backups</button>
+              {SETTINGS_TABS.map(([key, label]) => (
+                <button key={key} className="sp" onClick={() => v.openSettings(key)}>
+                  {label}
+                </button>
+              ))}
             </div>
           </>
         ) : null}

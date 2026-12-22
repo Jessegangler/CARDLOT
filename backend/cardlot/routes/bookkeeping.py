@@ -14,7 +14,7 @@ from sqlalchemy import select
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import EntryStatus, JournalEntry, JournalLine
-from ..services import ledger, manual_journals
+from ..services import entry_undo, ledger, manual_journals
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping"])
 
@@ -111,14 +111,14 @@ def post_entry(entry_id: int, session: DbSession, user: CurrentUser) -> EntryOut
 @router.post("/entries/{entry_id}/reverse")
 def reverse_entry(entry_id: int, body: ReverseIn, session: DbSession, user: CurrentUser) -> EntryOut:
     """Returns the new reversal entry."""
-    reversal = ledger.reverse_entry(session, user, load_entry(session, entry_id), body.reversal_date)
+    reversal = entry_undo.reverse_entry(session, user, load_entry(session, entry_id), body.reversal_date)
     session.commit()
     return entry_detail(reversal)
 
 
 @router.delete("/entries/{entry_id}")
 def delete_draft(entry_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    ledger.delete_draft(session, user, load_entry(session, entry_id))
+    entry_undo.delete_draft(session, user, load_entry(session, entry_id))
     session.commit()
     return {"deleted": True}
 

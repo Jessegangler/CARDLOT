@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotSignedIn
-from ..models import AuthToken, Role, User
+from ..models import AuthToken, Role, User, as_utc
 
 SESSION_LENGTH = timedelta(hours=12)
 PASSWORD_HASH_NAME = "sha256"
@@ -89,7 +89,7 @@ def _create_default_user(session: Session) -> User:
 
 def user_for_token(session: Session, token: str) -> User:
     found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).first()
-    if found is None or _as_utc(found.expires_at) < datetime.now(UTC):
+    if found is None or as_utc(found.expires_at) < datetime.now(UTC):
         raise NotSignedIn("Please sign in again.")
     return session.get(User, found.user_id)
 
@@ -111,8 +111,3 @@ def _start_session(session: Session, user: User) -> str:
 
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
-
-
-def _as_utc(moment: datetime) -> datetime:
-    """SQLite drops the time zone; every time we store is UTC."""
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)

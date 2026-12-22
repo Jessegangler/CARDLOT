@@ -384,16 +384,7 @@ export function HomeView({ v }: ViewProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {currentHighlights(v.highlights ?? [], outside).map((h, hIndex) => (
               <Fragment key={hIndex}>
-                <div
-                  style={{
-                    border: "1px solid var(--line)",
-                    borderRadius: "10px",
-                    padding: "12px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
-                  }}
-                >
+                <div className="home-highlight">
                   <div style={{ fontSize: "14px", lineHeight: "1.4" }}>{h.text}</div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span style={{ fontSize: "12px", color: "var(--muted)" }}>

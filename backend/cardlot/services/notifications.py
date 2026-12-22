@@ -26,11 +26,11 @@ def new_bank_lines(session: Session, connection: BankConnection, lines: list[Fee
     session.add(Notification(title=title, body=body, screen="reconcile", account_id=connection.account_id))
 
 
-def bank_sign_in_needed(session: Session, connection: BankConnection) -> None:
+def bank_feed_stopped(session: Session, connection: BankConnection, title: str, what_to_do: str) -> None:
     session.add(
         Notification(
-            title=f"{connection.institution_name} needs you to sign in again",
-            body="New bank transactions are not coming in until then. Open Bank accounts and click Sign in again.",
+            title=title,
+            body=f"{connection.account.name}: new bank transactions are not coming in. {what_to_do}",
             screen="bank-accounts",
             account_id=connection.account_id,
         )

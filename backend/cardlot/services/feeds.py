@@ -390,7 +390,7 @@ class ReconcileSummary:
 
 def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
     """B7 C: statement balance, balance in the books, lines not yet matched. The difference must be zero."""
-    latest = _closing_line(session, account_id)
+    latest = _closing_line(session, account_id, date.max)
     balance_cents = latest.balance_cents if latest else None
     balance_date = latest.line_date if latest else None
     live = session.scalars(select(BankConnection).where(BankConnection.account_id == account_id)).first()
@@ -405,13 +405,27 @@ def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
     )
 
 
-def _closing_line(session: Session, account_id: int) -> FeedLine | None:
-    """The statement line whose balance closes the last day with a balance.
+def bank_balance_at(session: Session, account_id: int, day: date) -> int | None:
+    """What the bank says the account held at the end of ``day``; None when no statement or live feed tells.
+
+    A live feed gives only the balance of now, so the lines that came in after ``day`` are taken off it."""
+    live = session.scalars(select(BankConnection).where(BankConnection.account_id == account_id)).first()
+    if live is not None and live.balance_date and live.start_date <= day <= live.balance_date:
+        later = select(func.coalesce(func.sum(FeedLine.amount_cents), 0)).where(
+            FeedLine.account_id == account_id, FeedLine.line_date > day
+        )
+        return live.balance_cents - session.scalar(later)
+    line = _closing_line(session, account_id, day)
+    return line.balance_cents if line else None
+
+
+def _closing_line(session: Session, account_id: int, up_to: date) -> FeedLine | None:
+    """The statement line whose balance closes the last day with a balance, no later than ``up_to``.
 
     Several lines can share that day. The closing one is the line no other line follows: for a line M that came
     after L, M's balance minus M's amount is L's balance. When the balances cannot tell (none given, or a tie),
     the lowest id wins, because bank CSVs list the newest line first and are imported in file order."""
-    with_balance = (FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None))
+    with_balance = (FeedLine.account_id == account_id, FeedLine.balance_cents.is_not(None), FeedLine.line_date <= up_to)
     last_day = session.scalar(select(func.max(FeedLine.line_date)).where(*with_balance))
     if last_day is None:
         return None

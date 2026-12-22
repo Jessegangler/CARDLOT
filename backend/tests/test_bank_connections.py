@@ -1,6 +1,6 @@
 """Live bank feed (B7 A) against a stand-in for Plaid: connecting, syncing, no doubles, broken sign-ins."""
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from conftest import TEST_PASSWORD, account_id, account_ids, get_user, sign_in
@@ -12,8 +12,8 @@ from cardlot.api import create_app
 from cardlot.config import load_settings
 from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import AuditLog, BankConnection, FeedLine, Notification, Role
-from cardlot.plaid import CHANGED_WHILE_READING, SIGN_IN_REQUIRED, LinkPage, PlaidError
+from cardlot.models import AuditLog, FeedLine, Notification, Role
+from cardlot.plaid import CHANGED_WHILE_READING, CONNECTION_FAILED, SIGN_IN_REQUIRED, LinkPage, PlaidError
 from cardlot.services import bank_connections, feeds
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
@@ -55,6 +55,7 @@ class FakePlaid:
         self.cursors_asked = []
         self.link_tokens_given = []
         self.removed = []
+        self.bank_read_at = datetime.now(UTC)
 
     def will_send(self, added=(), modified=(), removed=(), more=False):
         self.pages.append(
@@ -79,6 +80,9 @@ class FakePlaid:
 
     def accounts(self, _access_token):
         return self.shared
+
+    def bank_last_read_at(self, _access_token):
+        return self.bank_read_at
 
     def transactions_page(self, access_token, cursor):
         assert access_token == "TEST-access-token"
@@ -322,9 +326,76 @@ def test_without_keys_the_screen_is_told_so(make_client):
     assert answer.status_code == 400 and "not set up" in answer.json()["detail"]
 
 
-def test_the_background_check_leaves_the_other_environment_alone(session, plaid, connect):
+def warnings(session):
+    return [note.title for note in session.scalars(select(Notification).order_by(Notification.id))]
+
+
+def test_pretend_banks_are_left_alone_when_the_app_runs_on_real_ones(session, plaid, connect):
     connect()
-    session.scalars(select(BankConnection)).one().environment = "production"
     asked = len(plaid.cursors_asked)
-    bank_connections.sync_all(session, plaid)
+    plaid.environment = "production"
+    bank_connections.check_all(session, plaid)
+    assert len(plaid.cursors_asked) == asked and warnings(session) == []
+
+
+def test_a_real_bank_nobody_can_check_is_reported(session, connect):
+    connect().environment = "production"
+    bank_connections.check_all(session, None)  # started without the Plaid keys
+    assert warnings(session) == ["The live feed from Test Bank has stopped"]
+
+
+def test_a_bank_that_wants_a_new_sign_in_is_not_asked_again_but_brought_up_every_day(session, plaid, connect):
+    connection = connect()
+    plaid.pages.append(PlaidError(SIGN_IN_REQUIRED, "TEST"))
+    bank_connections.check_all(session, plaid)
+    asked = len(plaid.cursors_asked)
+
+    bank_connections.check_all(session, plaid)
     assert len(plaid.cursors_asked) == asked
+    assert warnings(session) == ["Test Bank needs you to sign in again"]
+
+    connection.warned_at -= timedelta(days=1)
+    bank_connections.check_all(session, plaid)
+    assert len(warnings(session)) == 2
+
+    connect()  # signed in again
+    bank_connections.check_all(session, plaid)
+    assert connection.warned_at is None and len(warnings(session)) == 2
+
+
+def test_plaid_losing_the_bank_is_noticed_although_it_answers_normally(session, plaid, connect):
+    connection = connect()
+    plaid.bank_read_at = datetime.now(UTC) - timedelta(days=2)
+    bank_connections.check_all(session, plaid)
+    assert connection.error_code == bank_connections.BANK_NOT_READ
+    assert warnings(session) == ["The live feed from Test Bank has stopped"]
+
+    plaid.bank_read_at = datetime.now(UTC)
+    bank_connections.check_all(session, plaid)
+    assert connection.error_code == "" and connection.warned_at is None
+
+
+def test_a_short_loss_of_internet_is_not_reported_but_a_long_one_is(session, plaid, connect):
+    connection = connect()
+    plaid.pages += [PlaidError(CONNECTION_FAILED, "TEST"), PlaidError(CONNECTION_FAILED, "TEST")]
+    bank_connections.check_all(session, plaid)
+    assert warnings(session) == []
+    connection.last_synced_at = datetime.now(UTC) - timedelta(days=2)
+    bank_connections.check_all(session, plaid)
+    assert warnings(session) == ["The live feed from Test Bank has stopped"]
+
+
+def test_an_answer_the_app_cannot_handle_is_reported(session, plaid, connect):
+    connection = connect()
+    session.commit()
+    plaid.pages.append({"unexpected": "TEST"})
+    bank_connections.check_all(session, plaid)
+    assert connection.error_code == bank_connections.CHECK_CRASHED
+    assert warnings(session) == ["The live feed from Test Bank has stopped"]
+
+
+def test_an_account_nobody_chose_is_brought_up(session, plaid, connect):
+    plaid.shared = [CHECKING, SAVINGS]
+    connect()
+    bank_connections.check_all(session, plaid)
+    assert warnings(session) == ["Choose the account at Test Bank"]
