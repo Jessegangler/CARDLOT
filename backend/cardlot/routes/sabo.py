@@ -19,6 +19,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide
 from ..services import card_photos, ebay_account, ebay_listing, price_check
 from ..services.ledger import require_writer
+from .events import CardOut
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
 
@@ -179,6 +180,20 @@ def listing_preview(card_id: int, request: Request, session: DbSession, _user: C
     preview = ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id))
     session.commit()  # keeps eBay's list of required details for a day
     return asdict(preview)
+
+
+class ListedByHandIn(BaseModel):
+    link: str = Field(max_length=500)
+    price_cents: int
+
+
+@router.post("/cards/{card_id}/listed-by-hand")
+def listed_by_hand(card_id: int, body: ListedByHandIn, session: DbSession, user: CurrentUser) -> CardOut:
+    """For a card listed on eBay's own site without CARDLOT (#228), as when eBay isn't connected: the finished
+    listing's link marks it Listed, with its price, date and item number."""
+    card = ebay_listing.listed_by_hand(session, user, _card(session, card_id), body.link, body.price_cents)
+    session.commit()
+    return CardOut.of(card)
 
 
 def _ebay(request: Request) -> EbayClient:

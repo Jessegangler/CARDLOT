@@ -49,6 +49,10 @@ class NewCardIn(CardFacts):
         return purchases.NewCard(**self.model_dump(include=own_fields), details=self.model_dump(exclude=own_fields))
 
 
+# eBay's page for a live listing. Cards listed on eBay's pretend site are never marked Listed, so this is the real one.
+EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
+
+
 class CardOut(CardFacts):
     id: int
     serial: str
@@ -66,6 +70,9 @@ class CardOut(CardFacts):
     assigned_to: str
     location: str
     times_shown: int
+    # The eBay listing, kept for good once a card is listed (#228): its item number and the page to see it on.
+    ebay_item_id: str = ""
+    ebay_url: str = ""
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -86,6 +93,8 @@ class CardOut(CardFacts):
             assigned_to=card.assigned_to,
             location=card.location,
             times_shown=card.times_shown,
+            ebay_item_id=card.ebay_item_id,
+            ebay_url=f"{EBAY_ITEM_PAGE}{card.ebay_item_id}" if card.ebay_item_id else "",
             **{name: getattr(card, name) for name in CardFacts.model_fields},
         )
 
