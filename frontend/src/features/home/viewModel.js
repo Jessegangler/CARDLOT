@@ -3,6 +3,8 @@
 
 import { addDays, todayLocal } from "../performance/dateRange";
 
+import { addDays, todayLocal } from "../performance/dateRange";
+
 export const homeMethods = {
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
   goToLink(link) {
