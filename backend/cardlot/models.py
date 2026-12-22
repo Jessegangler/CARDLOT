@@ -120,15 +120,18 @@ class Channel(enum.StrEnum):
     DIRECT = "direct"
     IN_PERSON = "in_person"
     TRADE = "trade"
+    CONSIGNMENT = "consignment"  # our card, sold by someone else for a fee (#294)
     NONE = "none"
 
 
 class CardStatus(enum.StrEnum):
-    """B1: Hold, Listed, At grader, Sold, Lost / gone. The bundle box is Hold with location 'Bundle box'."""
+    """B1: Hold, Listed, At grader, With a seller (#294), Sold, Lost / gone. The bundle box is Hold with location
+    'Bundle box'. A card of someone else that we gave back is Lost / gone too."""
 
     HOLD = "hold"
     LISTED = "listed"
     AT_GRADER = "at_grader"
+    WITH_SELLER = "with_seller"
     SOLD = "sold"
     LOST = "lost"
 
@@ -191,6 +194,80 @@ class Card(Base):
     # What a person saw this card last sell for on eBay, typed in for Sabo when eBay does not share sold prices.
     seen_sold_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     seen_sold_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The consignment it is in (#294): someone else's card for good, ours only while a seller has it.
+    consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
+    # The lowest price its owner takes, or the lowest one the seller may take for ours.
+    lowest_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    consignment: Mapped[Consignment | None] = relationship()
+
+    @property
+    def is_someone_elses(self) -> bool:
+        """We only sell it for its owner: it has no cost and stays out of every figure about our own cards."""
+        return self.consignment is not None and self.consignment.direction == ConsignmentDirection.IN
+
+
+class ConsignmentDirection(enum.StrEnum):
+    IN = "in"  # we sell someone else's cards and keep a fee
+    OUT = "out"  # someone else sells our cards and keeps a fee
+
+
+class Consignment(Base):
+    """Cards handed over together to be sold for a fee (#294, services/consignments.py), and the deal for them. The fee
+    is a share of the price or a fixed amount per card: exactly one of the two is filled in."""
+
+    __tablename__ = "consignments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    direction: Mapped[ConsignmentDirection] = mapped_column(Enum(ConsignmentDirection))
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id"))
+    start_date: Mapped[date] = mapped_column(Date)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    fee_basis_points: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 2000 is 20%
+    fee_per_card_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    contact: Mapped[Contact] = relationship()
+    cards: Mapped[list[ConsignmentCard]] = relationship(
+        back_populates="consignment", order_by="ConsignmentCard.id", passive_deletes=True
+    )
+
+
+class ConsignmentCard(Base):
+    """One card in a consignment. ``ended_date`` is when it went back unsold, or was lost."""
+
+    __tablename__ = "consignment_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    consignment_id: Mapped[int] = mapped_column(ForeignKey("consignments.id", ondelete="CASCADE"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"))
+    ended_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Someone else's card that we lost: what we owe its owner for it, and the entry that booked it.
+    lost_owed_cents: Mapped[int] = mapped_column(Integer, default=0)
+    lost_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
+
+    consignment: Mapped[Consignment] = relationship(back_populates="cards")
+    card: Mapped[Card] = relationship()
+
+
+class ConsignmentPayment(Base):
+    """Money that settled consignment sales: we paid an owner (in), or a seller paid us (out). It goes with its draft
+    entry, and stops counting when a posted one is reversed."""
+
+    __tablename__ = "consignment_payments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id"))
+    direction: Mapped[ConsignmentDirection] = mapped_column(Enum(ConsignmentDirection))
+    paid_date: Mapped[date] = mapped_column(Date)
+    amount_cents: Mapped[int] = mapped_column(Integer)
+    payment_method: Mapped[str] = mapped_column(String(30))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+
+    entry: Mapped[JournalEntry] = relationship()
 
 
 class PhotoSide(enum.StrEnum):
@@ -560,6 +637,8 @@ class Contact(Base):
     kind: Mapped[ContactKind] = mapped_column(Enum(ContactKind), default=ContactKind.OTHER)
     state: Mapped[str] = mapped_column(String(2), default="")
     accepts_resale_certificate: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A phone number, email or handle, for the people we consign with (#294).
+    reach: Mapped[str] = mapped_column(String(160), default="", server_default="")
 
 
 class EntryStatus(enum.StrEnum):
@@ -587,6 +666,7 @@ class EntrySource(enum.StrEnum):
     OPENING = "opening"
     XERO_HISTORY = "xero_history"
     MANUAL = "manual"
+    CONSIGNMENT = "consignment"  # settling up with an owner or a seller, not the sale itself (#294)
     BANK = "bank"  # a statement line coded to an account in Reconcile (Xero's spend and receive money)
     REVERSAL = "reversal"
 
@@ -703,6 +783,11 @@ class SaleItem(Base):
     # B2 C: item price + shipping charged - that order's fees - its labels. Profit = this - cost_cents.
     net_after_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     outcome: Mapped[SaleItemOutcome] = mapped_column(Enum(SaleItemOutcome), default=SaleItemOutcome.SOLD)
+    # Sold on consignment (#294), either way.
+    consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
+    # Someone else's card: the owner's part of the price as agreed, and what is left of it after refunds.
+    owner_share_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    owner_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     sale: Mapped[Sale] = relationship(back_populates="items")
     card: Mapped[Card] = relationship()
