@@ -307,3 +307,7 @@ td:nth-child(3) {
   letter-spacing: 0.02em;
   line-height: 1;
 }
+/* Around a table that can be wider than a phone: the table slides sideways, the page stays put. */
+.wide-table {
+  overflow-x: auto;
+}

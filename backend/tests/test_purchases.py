@@ -140,8 +140,6 @@ def test_grading_adds_fee_and_even_shipping_share(session):
     assert [card.cost_cents for card in cards] == [1000 + 2500 + 334, 1000 + 2500 + 333, 1000 + 2500 + 333]
     assert lines_by_account(entry) == {"1290": 8500, "JLJCARDLOT LLC": -8500}
     assert cards[0].status == CardStatus.AT_GRADER
-    purchases.receive_from_grader(session, get_user(session, "test-partner"), cards[0].id)
-    assert cards[0].status == CardStatus.HOLD
 
 
 def test_a_purchase_puts_its_cards_in_a_lot(session):

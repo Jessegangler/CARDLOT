@@ -17,18 +17,15 @@ export interface OutsideSource {
   key: OutsideSourceKey;
   name: string;
   /** How to connect it, for the note that opens. */
-  how: string;
   figures: OutsideFigure[];
 }
 
 const NO_FIGURE = "—";
-const KEYS_NOTE = "Setting it up takes a few steps outside the app (docs/GO_LIVE.md, Outside analytics).";
 
 export const OUTSIDE_SOURCES: OutsideSource[] = [
   {
     key: "ebay",
     name: "eBay",
-    how: "Requires connecting your eBay seller account to the app, which is done in Sabo.",
     figures: [
       { key: "impressions", label: "Impressions", hint: "last 30 days", none: "no impressions yet" },
       {
@@ -43,7 +40,6 @@ export const OUTSIDE_SOURCES: OutsideSource[] = [
   {
     key: "whatnot",
     name: "Whatnot",
-    how: `Requires a read-only key from your Whatnot account. ${KEYS_NOTE}`,
     figures: [
       {
         key: "viewers",
@@ -56,7 +52,6 @@ export const OUTSIDE_SOURCES: OutsideSource[] = [
   {
     key: "youtube",
     name: "YouTube",
-    how: `Requires a Google key and the channel's name. ${KEYS_NOTE}`,
     figures: [
       { key: "views", label: "Views", hint: "all videos, all time", none: "no views yet" },
       {

@@ -12,10 +12,7 @@ export function BuyCheckTab() {
       <div className="sbWhat">
         Tell Sabo the card and what they are asking. She will say buy, pass, or what to offer instead.
       </div>
-      <NotConnected
-        what="Buy, counter or pass will show here for any card."
-        connection="eBay sold prices, and the card scanner"
-      />
+      <NotConnected kind="build" what="Buy, counter or pass will show here for any card." plan={153} />
     </div>
   );
 }

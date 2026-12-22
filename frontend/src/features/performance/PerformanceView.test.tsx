@@ -1,8 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import type { ViewModel } from "../../app/types";
 import { PerformanceView } from "./PerformanceView";
 import { addDays, todayLocal } from "./dateRange";
 import { periodBefore, periodOf } from "./periods";
+
+/** The view with the app's part: which of its pages is open. */
+function Performance({ v }: { v: ViewModel }) {
+  const [perfPage, openPerfPage] = useState(v.recapToOpen ? "goals" : "overview");
+  return <PerformanceView v={{ ...v, perfPage, openPerfPage }} />;
+}
 
 const today = todayLocal();
 const sale = (card_id: number, days_ago: number, lot: string) => ({
@@ -70,7 +78,7 @@ describe("performance", () => {
       if (!url.pathname.endsWith("/performance/sales")) return new Response("[]");
       return new Response(JSON.stringify(sales.filter((one) => one.sold_date >= from && one.sold_date <= to)));
     });
-    render(<PerformanceView v={{ openInventory, openBooks, ...more }} />);
+    render(<Performance v={{ openInventory, openBooks, ...more }} />);
     if (!("recapToOpen" in more)) await screen.findByText("Transactions", { selector: ".perf-tile-label" });
   };
   beforeEach(() => {
@@ -135,7 +143,7 @@ describe("performance", () => {
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     expect(screen.getByText("Requires purchases booked in the app")).toBeInTheDocument();
     openPage("Marketing");
-    expect(await screen.findAllByText("Requires eBay hookup")).toHaveLength(2);
+    expect(await screen.findByText(/Figures from eBay will show here/)).toBeInTheDocument();
     openPage("Goals");
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     openPage("Sales and profit");
@@ -159,15 +167,24 @@ describe("performance", () => {
     expect(screen.getByText("Which prices earn")).toBeInTheDocument();
   });
 
-  it("sets the channel of sheet sales on Channels", async () => {
+  it("sets every sheet sale's channel on Channels with one press", async () => {
     sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
     await open();
     openPage("Channels");
+    fireEvent.click(screen.getByRole("button", { name: "Set 2 to eBay" }));
+    await waitFor(() => expect(sent).toEqual([{ card_ids: [2, 1], channel: "ebay" }]));
+  });
+
+  it("leaves out the sheet sales that are unticked on Channels", async () => {
+    sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
+    await open();
+    openPage("Channels");
+    fireEvent.click(screen.getByLabelText("Tick all"));
+    expect(screen.getByRole("button", { name: "Tick some cards" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Pick TEST card 1"));
     fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "whatnot" } });
     fireEvent.click(screen.getByRole("button", { name: "Set 1 to Whatnot" }));
     await waitFor(() => expect(sent).toEqual([{ card_ids: [1], channel: "whatnot" }]));
-    expect(await screen.findByRole("button", { name: "Tick some cards" })).toBeDisabled();
   });
 
   it("adds up the giveaways on Marketing", async () => {

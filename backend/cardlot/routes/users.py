@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Role, User
-from ..services import auth, notifications, profile_pictures
+from ..services import auth, notifications, profile_pictures, view_settings
 from ..services.card_photos import MAX_PHOTO_BYTES
 from .auth import UserOut
 
@@ -52,6 +52,20 @@ class NotificationSettingsIn(BaseModel):
 def list_users(session: DbSession, _user: CurrentUser) -> list[UserOut]:
     """Everyone with a login, for Settings › Users and roles. Never a password hash."""
     return [UserOut.of(person) for person in session.scalars(select(User).order_by(User.username))]
+
+
+@router.get("/me/views/{view}")
+def get_view_settings(view: str, user: CurrentUser, session: DbSession) -> dict:
+    """How this person set up a screen, or ``{}`` when they never changed it."""
+    return view_settings.load(session, user, view)
+
+
+@router.put("/me/views/{view}")
+def save_view_settings(view: str, body: dict, user: CurrentUser, session: DbSession) -> dict:
+    """Replaces this person's own settings for a screen. Everyone may, the accountant too: no business data."""
+    view_settings.save(session, user, view, body)
+    session.commit()
+    return body
 
 
 @router.patch("/me")

@@ -12,12 +12,7 @@ export interface Highlight {
   down: boolean;
 }
 
-/** What each service still needs before its figures can show. */
-const CONNECTIONS: Record<OutsideSourceKey, { name: string; connection: string }> = {
-  ebay: { name: "eBay", connection: "Jesse's eBay sign-in" },
-  whatnot: { name: "Whatnot", connection: "a Whatnot key" },
-  youtube: { name: "YouTube", connection: "a YouTube API key" },
-};
+const NAMES: Record<OutsideSourceKey, string> = { ebay: "eBay", whatnot: "Whatnot", youtube: "YouTube" };
 
 /** eBay's report can run a few days behind, so a small drop or rise is not news. */
 const EBAY_NEWS_SHARE = 0.1;
@@ -25,16 +20,12 @@ const MILESTONE_STEPS = [5, 2, 1];
 
 const count = (value: number) => value.toLocaleString("en-US");
 
-/** The services nobody has connected yet, ready for a NotConnected note; null when all are. */
-export function notConnected(now: OutsideNow): { names: string; connection: string } | null {
-  const missing = (Object.keys(CONNECTIONS) as OutsideSourceKey[])
-    .filter((source) => now[source]?.state === "not_connected")
-    .map((source) => CONNECTIONS[source]);
-  if (missing.length === 0) return null;
-  return {
-    names: inWords(missing.map(({ name }) => name)),
-    connection: inWords(missing.map(({ connection }) => connection)),
-  };
+/** The services nobody has connected yet, ready for a NotConnected note (each says where to connect it); null
+ * when all are. */
+export function notConnected(now: OutsideNow): { names: string; needs: OutsideSourceKey[] } | null {
+  const needs = (Object.keys(NAMES) as OutsideSourceKey[]).filter((source) => now[source]?.state === "not_connected");
+  if (needs.length === 0) return null;
+  return { names: inWords(needs.map((source) => NAMES[source])), needs };
 }
 
 function inWords(words: string[]): string {

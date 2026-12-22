@@ -160,70 +160,74 @@ export function JournalsScreen({ isApprover, focus }: ScreenProps) {
           empty={journals.data === null ? undefined : rows.length === 0}
           emptyText={all.length ? "No journals match." : "No manual journals yet."}
         >
-          <table className="bkTable">
-            <thead>
-              <tr>
-                {canTick ? (
-                  <th className="bkTick">
-                    <input
-                      type="checkbox"
-                      aria-label="Tick every journal shown"
-                      disabled={!tickable.length}
-                      checked={tickable.length > 0 && tickedIds.length === tickable.length}
-                      onChange={(e) =>
-                        setTicked(new Set(e.target.checked ? tickable.map((journal) => journal.id) : []))
+          <div className="wide-table">
+            <table className="bkTable">
+              <thead>
+                <tr>
+                  {canTick ? (
+                    <th className="bkTick">
+                      <input
+                        type="checkbox"
+                        aria-label="Tick every journal shown"
+                        disabled={!tickable.length}
+                        checked={tickable.length > 0 && tickedIds.length === tickable.length}
+                        onChange={(e) =>
+                          setTicked(new Set(e.target.checked ? tickable.map((journal) => journal.id) : []))
+                        }
+                      />
+                    </th>
+                  ) : null}
+                  {COLUMNS.map((item) => (
+                    <th
+                      key={item.label}
+                      className={item.numeric ? "num" : undefined}
+                      aria-sort={
+                        sort.column === item.column ? (sort.ascending ? "ascending" : "descending") : undefined
+                      }
+                    >
+                      <button className="bkSortHead" onClick={() => setSort(nextJournalSort(sort, item.column))}>
+                        {item.label}
+                        {sort.column === item.column ? (sort.ascending ? " ▲" : " ▼") : ""}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((journal) => (
+                  <Fragment key={journal.id}>
+                    <JournalRow
+                      journal={journal}
+                      open={journal.id === openId}
+                      onToggle={() => setOpenId(journal.id === openId ? null : journal.id)}
+                      tick={
+                        canTick
+                          ? {
+                              on: ticked.has(journal.id),
+                              disabled: !tickable.includes(journal),
+                              onChange: () => toggle(journal.id),
+                            }
+                          : undefined
                       }
                     />
-                  </th>
-                ) : null}
-                {COLUMNS.map((item) => (
-                  <th
-                    key={item.label}
-                    className={item.numeric ? "num" : undefined}
-                    aria-sort={sort.column === item.column ? (sort.ascending ? "ascending" : "descending") : undefined}
-                  >
-                    <button className="bkSortHead" onClick={() => setSort(nextJournalSort(sort, item.column))}>
-                      {item.label}
-                      {sort.column === item.column ? (sort.ascending ? " ▲" : " ▼") : ""}
-                    </button>
-                  </th>
+                    {journal.id === openId ? (
+                      <tr>
+                        <td colSpan={COLUMNS.length + (canTick ? 1 : 0)} className="jrnOpen">
+                          <JournalDetail
+                            journal={journal}
+                            isApprover={isApprover}
+                            onEdit={() => setForm({ kind: "edit", journal })}
+                            onCopy={() => setForm({ kind: "copy", journal })}
+                            onChanged={reload}
+                          />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((journal) => (
-                <Fragment key={journal.id}>
-                  <JournalRow
-                    journal={journal}
-                    open={journal.id === openId}
-                    onToggle={() => setOpenId(journal.id === openId ? null : journal.id)}
-                    tick={
-                      canTick
-                        ? {
-                            on: ticked.has(journal.id),
-                            disabled: !tickable.includes(journal),
-                            onChange: () => toggle(journal.id),
-                          }
-                        : undefined
-                    }
-                  />
-                  {journal.id === openId ? (
-                    <tr>
-                      <td colSpan={COLUMNS.length + (canTick ? 1 : 0)} className="jrnOpen">
-                        <JournalDetail
-                          journal={journal}
-                          isApprover={isApprover}
-                          onEdit={() => setForm({ kind: "edit", journal })}
-                          onCopy={() => setForm({ kind: "copy", journal })}
-                          onChanged={reload}
-                        />
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
           <div className="bkRow jrnPager">
             <label className="bkRow">
               Items per page

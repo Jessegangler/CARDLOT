@@ -38,6 +38,7 @@ export function LowValueTab({ v }: ViewProps) {
       {pool.data ? (
         <>
           <PoolFigures pool={pool.data} />
+          {pool.data.moves.length === 0 && form === null ? <FirstSteps /> : null}
           <div className="low-value-buttons">
             <button className="btn2" onClick={() => setForm("binder")} disabled={pool.data.cards === 0}>
               Make a binder to sell
@@ -73,6 +74,20 @@ export function LowValueTab({ v }: ViewProps) {
   );
 }
 
+/** Shown until the first cards are in: what to have ready, and what happens after Save. */
+function FirstSteps() {
+  return (
+    <section className="card">
+      <div className="lbl">Nothing here yet. Start with “Add cards”</div>
+      <ol className="low-value-steps">
+        <li>Have two numbers ready: how many low-value cards you have, and what they cost in total.</li>
+        <li>Say whether that cost is in the books already, for example from Xero, so it is not counted twice.</li>
+        <li>Save. After that, take cards out by count: into a binder to sell, or as a giveaway.</li>
+      </ol>
+    </section>
+  );
+}
+
 function PoolFigures({ pool }: { pool: LowValueCards }) {
   const figures = [
     { label: "Cards left", value: pool.cards.toLocaleString("en-US") },
@@ -94,7 +109,7 @@ function PoolFigures({ pool }: { pool: LowValueCards }) {
 function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => void }) {
   const [asking, setAsking] = useState<number | null>(null);
   const { busy, error, run } = useAction();
-  if (moves.length === 0) return <div className="card-table-count">No low-value cards added yet.</div>;
+  if (moves.length === 0) return null;
   return (
     <section className="card">
       <div className="lbl">History</div>
@@ -103,37 +118,43 @@ function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => v
           {error}
         </div>
       ) : null}
-      <table className="purchase-lines">
-        <tbody>
-          {moves.map((move) => (
-            <tr key={move.id}>
-              <td className="memo">{move.move_date}</td>
-              <td>
-                {describeMove(move)}
-                {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
-              </td>
-              <td className="amount">{signedCards(move.cards)}</td>
-              <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
-              <td className="amount">
-                {asking === move.id ? (
-                  <>
-                    <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
-                      Yes, undo
-                    </button>{" "}
-                    <button className="btn2" onClick={() => setAsking(null)}>
-                      Keep
+      <div className="wide-table">
+        <table className="purchase-lines">
+          <tbody>
+            {moves.map((move) => (
+              <tr key={move.id}>
+                <td className="memo">{move.move_date}</td>
+                <td className="low-value-move">
+                  {describeMove(move)}
+                  {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
+                </td>
+                <td className="amount">{signedCards(move.cards)}</td>
+                <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
+                <td className="amount">
+                  {asking === move.id ? (
+                    <>
+                      <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
+                        Yes, undo
+                      </button>{" "}
+                      <button className="btn2" onClick={() => setAsking(null)}>
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn2"
+                      aria-label={`Undo ${describeMove(move)}`}
+                      onClick={() => setAsking(move.id)}
+                    >
+                      Undo
                     </button>
-                  </>
-                ) : (
-                  <button className="btn2" aria-label={`Undo ${describeMove(move)}`} onClick={() => setAsking(move.id)}>
-                    Undo
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

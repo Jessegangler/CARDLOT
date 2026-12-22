@@ -39,6 +39,30 @@ export interface GradingPreview {
   canSave: boolean;
 }
 
+/** Whole days from one YYYY-MM-DD day to another. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+export type DueLook = "late" | "soon" | "later" | "none";
+const SOON_DAYS = 7;
+
+/** When a submission is due, in words, and how much it should stand out. */
+export function dueNote(expectedReturn: string | null, today: string): { text: string; look: DueLook } {
+  if (!expectedReturn) return { text: "No return date", look: "none" };
+  const days = daysBetween(today, expectedReturn);
+  if (days < 0) return { text: `${countDays(-days)} late`, look: "late" };
+  if (days === 0) return { text: "Due today", look: "soon" };
+  return { text: `Due in ${countDays(days)}`, look: days <= SOON_DAYS ? "soon" : "later" };
+}
+
+export const countDays = (days: number) => `${days} day${days === 1 ? "" : "s"}`;
+
+/** The grader an old entry's words name ("Grading: PSA"), to start its details with. */
+export function graderIn(reference: string): Grader {
+  return GRADERS.find((grader) => reference.toLowerCase().includes(grader.toLowerCase())) ?? "PSA";
+}
+
 /** Even split; leftover cents go to the first card (backend money.py `split_even`). */
 export function splitEven(totalCents: number, count: number): number[] {
   if (count === 0) return [];

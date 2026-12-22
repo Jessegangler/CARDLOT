@@ -1,9 +1,9 @@
 // Show mode (flowchart B1 C and B4 B): a full-screen view for a phone at a card show.
 // Open a show, then log each sale (find the card by serial, price, how they paid) and each buy (booked at once, paid
 // from show cash). Close: count the cash; sales and the count go to the server in one entry, as Drafts for Jesse.
-// The open show is kept on the phone (showModeLogic.ts), so closing the browser loses nothing.
+// The open show is on the server, so closing the browser loses nothing and another device can pick it up.
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -13,20 +13,31 @@ import { newLotFor } from "../purchase/purchaseApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
-import { bookBuy, closeShowOnServer, findCard, type FoundCard } from "./showModeApi";
+import {
+  bookBuy,
+  closeShow,
+  findCard,
+  loadOpenShow,
+  logSale,
+  openShow,
+  removeSale,
+  type FoundCard,
+} from "./showModeApi";
 import {
   SHOW_PAYMENT_LABELS,
-  alreadySold,
+  browserShow,
   buysFrom,
-  loadShow,
+  forgetBrowserShow,
+  hasSaved,
   michiganTaxCents,
-  showTotals,
-  storeShow,
+  newClientId,
+  salesCents,
   type OpenShow,
   type ShowPayment,
 } from "./showModeLogic";
 
 type Panel = "sell" | "buy" | "close";
+const LOOK_AGAIN_MS = 5000;
 const PAYMENTS: ShowPayment[] = ["show_cash", "venmo", "paypal", "zelle"];
 
 function todayLocal(): string {
@@ -40,9 +51,24 @@ function messageOf(error: unknown): string {
   return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
 }
 
+/** The open show, on whichever device it was opened. One still kept in this browser goes to the server first. */
+async function findShow(): Promise<OpenShow | null> {
+  const found = await loadOpenShow();
+  const kept = browserShow();
+  if (!kept || (found && found.client_id !== kept.client_id)) return found; // It waits until the other show is closed.
+  const brought = await openShow(kept);
+  forgetBrowserShow();
+  return brought.closed ? null : brought;
+}
+
 export function ShowModeView({ v }: ViewProps) {
   useEscapeToClose(v.closeShowMode);
-  const [show, setShow] = useState<OpenShow | null>(loadShow);
+  const [show, setShow] = useState<OpenShow | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  // The id of the show, sale or buy being typed. It changes once that one is saved, so trying again is safe.
+  const clientId = useRef("");
+  // Counts our own changes, so an answer asked for before one doesn't put the old show back.
+  const changes = useRef(0);
   const [panel, setPanel] = useState<Panel>("sell");
   const [name, setName] = useState("");
   const [date, setDate] = useState(todayLocal);
@@ -56,10 +82,40 @@ export function ShowModeView({ v }: ViewProps) {
   const [counted, setCounted] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const update = (next: OpenShow | null) => {
-    setShow(next);
-    storeShow(next);
+  /** Shows the show as the server has it. What is being typed may have been saved although its answer got lost: then the
+   * form is emptied. The vendor stays, ready for the next card from the same table. */
+  const accept = useCallback((found: OpenShow | null) => {
+    setShow(found);
+    if (clientId.current && !(found && hasSaved(found, clientId.current))) return;
+    clientId.current = newClientId();
+    setCard(null);
+    setSerial("");
+    setPrice("");
+    setBuyName("");
+    setError(null);
+  }, []);
+  const look = useCallback(() => {
+    const asked = changes.current;
+    return findShow().then((found) => {
+      if (asked === changes.current) accept(found);
+      setLoaded(true);
+    });
+  }, [accept]);
+  useEffect(() => {
+    // Shown only while there is nothing on screen: later misses are made up for by the next look.
+    look().catch((problem: unknown) => setLoadError(messageOf(problem)));
+    const timer = setInterval(() => document.hidden || look().catch(() => undefined), LOOK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [look]);
+
+  /** Sends a change and shows the server's answer. */
+  const update = async (send: () => Promise<OpenShow>): Promise<void> => {
+    changes.current += 1;
+    const saved = await send();
+    changes.current += 1;
+    accept(saved);
   };
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -71,6 +127,22 @@ export function ShowModeView({ v }: ViewProps) {
     }
     setBusy(false);
   };
+
+  if (!loaded) {
+    return (
+      <div className="show-mode">
+        <div className="show-mode-top">
+          <h2 className="h2">Show mode</h2>
+          <button className="btn2" onClick={v.closeShowMode} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        <div role={loadError ? "alert" : undefined} className={loadError ? "purchase-error" : "lbl"}>
+          {loadError ?? "Looking for an open show…"}
+        </div>
+      </div>
+    );
+  }
 
   if (!show) {
     const startCents = parseDollarsToCents(startCash);
@@ -104,16 +176,25 @@ export function ShowModeView({ v }: ViewProps) {
         <div className="lbl">Take the cash out of the bank first, with Show cash.</div>
         <button
           className="btn show-mode-big"
-          disabled={!canOpen}
-          onClick={() => update({ name: name.trim(), date, startCashCents: startCents ?? 0, sales: [], buys: [] })}
+          disabled={!canOpen || busy}
+          onClick={() =>
+            run(async () => {
+              const start = { name: name.trim(), show_date: date, start_cash_cents: startCents ?? 0 };
+              await update(() => openShow({ client_id: clientId.current, ...start }));
+            })
+          }
         >
           Open the show
         </button>
+        {error ? (
+          <div role="alert" className="purchase-error">
+            {error}
+          </div>
+        ) : null}
       </div>
     );
   }
 
-  const totals = showTotals(show);
   const priceCents = parseDollarsToCents(price);
   const taxCents = priceCents ? michiganTaxCents(priceCents) : 0;
   const countedCents = parseDollarsToCents(counted);
@@ -121,19 +202,15 @@ export function ShowModeView({ v }: ViewProps) {
   const find = () =>
     run(async () => {
       setCard(null);
-      const found = await findCard(serial);
-      if (alreadySold(show, found.id)) throw new ApiError(`${found.serial} is already sold at this show.`, 0);
-      setCard(found);
+      setCard(await findCard(serial));
     });
 
-  const addSale = () => {
-    if (!card || !priceCents) return;
-    const sale = { cardId: card.id, serial: card.serial, description: card.description, priceCents, taxCents, payment };
-    update({ ...show, sales: [...show.sales, sale] });
-    setCard(null);
-    setSerial("");
-    setPrice("");
-  };
+  const addSale = () =>
+    run(async () => {
+      if (!card || !priceCents) return;
+      const cards = [{ card_id: card.id, price_cents: priceCents }];
+      await update(() => logSale(show.id, { client_id: clientId.current, payment_method: payment, cards }));
+    });
 
   const addBuy = () =>
     run(async () => {
@@ -143,31 +220,31 @@ export function ShowModeView({ v }: ViewProps) {
       const earlier = buysFrom(show, vendor);
       const vendorName = earlier[0]?.vendor ?? vendor.trim();
       const lot = earlier.find((one) => one.lot)?.lot ?? (await newLotFor(vendorName, earlier.length + 1));
-      const buy = { description: buyName.trim(), priceCents, vendor: vendorName };
-      const booked = await bookBuy(show, { ...buy, lot });
-      const next = { ...show, buys: [...show.buys, { ...buy, ...booked, lot }] };
-      update(next);
-      // The vendor stays, ready for the next card from the same table.
-      setBuyName("");
-      setPrice("");
+      const buy = {
+        client_id: clientId.current,
+        description: buyName.trim(),
+        price_cents: priceCents,
+        vendor: vendorName,
+        lot,
+      };
+      await update(() => bookBuy(show.id, buy));
       const loose = earlier.filter((one) => !one.lot);
       if (loose.length === 0) return;
       try {
         await putInLot(
-          loose.flatMap((one) => one.cardId ?? []),
+          loose.flatMap((one) => one.card_id ?? []),
           lot,
         );
       } catch {
         // Tried again with the next card from this vendor.
         throw new ApiError(`The card is booked, but an earlier card is not in the ${lot} lot yet.`, 0);
       }
-      update({ ...next, buys: next.buys.map((one) => (loose.includes(one) ? { ...one, lot } : one)) });
+      await look().catch(() => undefined); // Only to show the lot sooner.
     });
 
   const close = () =>
     run(async () => {
-      await closeShowOnServer(show, countedCents ?? 0);
-      update(null);
+      await closeShow(show.id, countedCents ?? 0);
       v.closeShowMode();
       v.sayShowMode(`Show closed: ${show.sales.length} sold, ${show.buys.length} bought. Drafts for Jesse.`);
     });
@@ -178,7 +255,7 @@ export function ShowModeView({ v }: ViewProps) {
         <div>
           <h2 className="h2">{show.name}</h2>
           <div className="lbl">
-            Cash in the box should be {formatCents(totals.expectedCashCents)} · Sold {formatCents(totals.salesCents)}
+            Cash in the box should be {formatCents(show.expected_cash_cents)} · Sold {formatCents(salesCents(show))}
           </div>
         </div>
         <button className="btn2" onClick={v.closeShowMode} aria-label="Hide show mode">
@@ -239,8 +316,8 @@ export function ShowModeView({ v }: ViewProps) {
                   Plus {formatCents(taxCents)} Michigan tax. Collect {formatCents(priceCents + taxCents)}.
                 </div>
               ) : null}
-              <button className="btn show-mode-big" disabled={!priceCents} onClick={addSale}>
-                Add sale
+              <button className="btn show-mode-big" disabled={!priceCents || busy} onClick={addSale}>
+                {busy ? "Saving…" : "Add sale"}
               </button>
             </>
           ) : null}
@@ -282,7 +359,7 @@ export function ShowModeView({ v }: ViewProps) {
 
       {panel === "close" ? (
         <>
-          <div className="lbl">Should be in the box: {formatCents(totals.expectedCashCents)}</div>
+          <div className="lbl">Should be in the box: {formatCents(show.expected_cash_cents)}</div>
           <input
             className="in"
             value={counted}
@@ -292,7 +369,7 @@ export function ShowModeView({ v }: ViewProps) {
             aria-label="Cash counted"
           />
           {countedCents !== null && counted.trim() !== "" ? (
-            <div className="lbl">{describeDifference(countedCents - totals.expectedCashCents, formatCents)}</div>
+            <div className="lbl">{describeDifference(countedCents - show.expected_cash_cents, formatCents)}</div>
           ) : null}
           <button
             className="btn show-mode-big"
@@ -311,31 +388,38 @@ export function ShowModeView({ v }: ViewProps) {
       ) : null}
 
       <div className="lbl show-mode-list-head">Sold ({show.sales.length})</div>
-      {show.sales.map((sale, index) => (
-        <div key={sale.cardId} className="show-mode-line">
-          <span>
-            {sale.serial} {sale.description}
-          </span>
-          <span>
-            {formatCents(sale.priceCents)} {SHOW_PAYMENT_LABELS[sale.payment]}
-          </span>
-          <button
-            className="btn2"
-            aria-label={`Remove sale ${sale.serial}`}
-            onClick={() => update({ ...show, sales: show.sales.filter((_, i) => i !== index) })}
-          >
-            ✕
-          </button>
-        </div>
-      ))}
+      {show.sales.map((sale) => {
+        const what = sale.lines.map((line) => `${line.serial} ${line.description}`.trim()).join(", ");
+        const cents = sale.lines.reduce((sum, line) => sum + line.price_cents, 0);
+        return (
+          <div key={sale.client_id} className="show-mode-line">
+            <span>{what}</span>
+            <span>
+              {formatCents(cents)} {SHOW_PAYMENT_LABELS[sale.payment_method]}
+            </span>
+            <button
+              className="btn2"
+              aria-label={`Remove sale ${sale.lines[0]?.serial ?? what}`}
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await update(() => removeSale(show.id, sale.client_id));
+                })
+              }
+            >
+              ✕
+            </button>
+          </div>
+        );
+      })}
       <div className="lbl show-mode-list-head">Bought ({show.buys.length}, booked as drafts)</div>
       {show.buys.map((buy) => (
-        <div key={buy.entryId} className="show-mode-line">
+        <div key={buy.client_id} className="show-mode-line">
           <span>
             {buy.description}
             {buy.vendor ? ` · ${buy.lot || buy.vendor}` : ""}
           </span>
-          <span>{formatCents(buy.priceCents)}</span>
+          <span>{formatCents(buy.price_cents)}</span>
         </div>
       ))}
     </div>
