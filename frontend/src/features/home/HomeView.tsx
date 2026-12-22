@@ -71,10 +71,7 @@ export function HomeView({ v }: ViewProps) {
           </a>
           <div style={{ fontSize: "13px", color: "var(--muted)", marginBottom: "8px" }}>Coming up</div>
           {(v.upcoming ?? []).length ? null : (
-            <>
-              <p style={{ margin: "0 0 8px", fontSize: "14px" }}>Nothing in the next 2 weeks.</p>
-              <NotConnected kind="build" what="Saved events will show here." plan={150} />
-            </>
+            <p style={{ margin: "0 0 8px", fontSize: "14px" }}>Nothing in the next 2 weeks.</p>
           )}
           {(v.upcoming ?? []).map((e: Item, eIndex: number) => (
             <Fragment key={eIndex}>
@@ -150,13 +147,7 @@ export function HomeView({ v }: ViewProps) {
             openBooks={(tab: string) => v.goTo({ screen: "bookkeeping", books: { tab } })}
           />
           <SaboBanner me={String(v.meName ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
-          {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
-          <NotConnected
-            kind="build"
-            what="To-dos and sticky notes are not saved yet: they are gone when you refresh, and your partners don't see them."
-            plan={149}
-          />
           <div className="home-work">
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
