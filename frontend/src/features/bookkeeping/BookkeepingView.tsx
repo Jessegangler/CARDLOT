@@ -57,7 +57,7 @@ export function BookkeepingView({ v }: ViewProps) {
         <TopMenu organisation={ORGANISATION_NAME} current={tab} go={go} onSignOut={v.goLogin} />
         <span style={{ flex: "1" }}></span>
         <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
-          {v.me}
+          {v.meName}
           {isApprover ? " · you approve and lock" : " · you can look, upload and start drafts. Jesse approves."}
         </span>
       </nav>

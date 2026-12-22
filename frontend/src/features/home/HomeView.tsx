@@ -119,7 +119,7 @@ export function HomeView({ v }: ViewProps) {
             <div>
               <h1 className="h2" style={{ fontSize: "28px" }}>
                 {"Game day, "}
-                {v.me}
+                {v.meName}
               </h1>
               <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "6px", flexWrap: "wrap" }}>
                 <span className="lbl">Mockup only, signed in as:</span>

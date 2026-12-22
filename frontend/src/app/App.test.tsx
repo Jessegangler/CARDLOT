@@ -127,6 +127,40 @@ describe("App", () => {
     expect(buttons.length).toBeGreaterThan(0);
   });
 
+  it("keeps your theme and to-dos yours after you change the name shown", async () => {
+    const jesse = { id: 2, username: "jesse", display_name: "", role: "approver" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        if (path === "/api/auth/sign-in") return Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: jesse }));
+        if (path === "/api/users/me" && init?.method === "PATCH") {
+          const { display_name } = JSON.parse(String(init.body));
+          return Promise.resolve(jsonResponse({ ...jesse, display_name }));
+        }
+        return fakeServer(input, init);
+      }),
+    );
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/username/i), { target: { value: "jesse" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "test-password" } });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByText("Theme"));
+    fireEvent.click(screen.getByRole("button", { name: "Night game" }));
+    expect(document.querySelector(".th-night")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Account and password" }));
+    fireEvent.change(screen.getByLabelText("Name shown in the app"), { target: { value: "Jesse G" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByText("Name saved.")).toBeInTheDocument();
+
+    expect(document.querySelector(".th-night")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "CardLot home" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Game day, Jesse G");
+    expect(screen.getByText("(you)")).toBeInTheDocument();
+  });
+
   it("opens every main area without crashing", async () => {
     await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {

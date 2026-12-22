@@ -44,7 +44,7 @@ export function SettingsView({ v }: ViewProps) {
       </div>
 
       {tab === "notifications" ? <NotificationsTab say={say} /> : null}
-      {tab === "account" ? <AccountTab me={String(v.me ?? "")} say={say} renamed={v.setMeName} /> : null}
+      {tab === "account" ? <AccountTab me={String(v.meName ?? "")} say={say} renamed={v.setMeName} /> : null}
       {tab === "users" ? <UsersTab isApprover={isApprover} /> : null}
 
       {tab === "backups" ? <BackupsTab say={say} /> : null}
