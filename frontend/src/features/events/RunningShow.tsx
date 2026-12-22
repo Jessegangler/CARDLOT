@@ -1,133 +1,82 @@
-// A card show that is on (#233): book each buyer's sale, each buy and each trade as it happens, and see all of it in one
-// list. "Finish event" counts the cash and leaves only the difference to book.
+// A card show that is on (#233): enter each buyer's sale, each buy and each trade as it happens, and see all of it in one
+// list. "Finish event" counts the cash. Nothing is in the books until the OK after that (BookkeepingPage.tsx).
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ViewProps } from "../../app/types";
-import { ApiError } from "../../lib/apiClient";
 import { useAction } from "../bookkeeping/useLoad";
-import { putInLot } from "../inventory/cards/cardsApi";
-import {
-  buyToSend,
-  checkBuy,
-  emptyBuy,
-  isTyped,
-  keepBuy,
-  keptBuy,
-  type BuyDraft,
-} from "../inventory/showMode/buyLogic";
+import { checkBuy, lotFor } from "../inventory/showMode/buyLogic";
 import { BuyPanel } from "../inventory/showMode/BuyPanel";
+import { checkSale } from "../inventory/showMode/saleLogic";
 import { SellPanel } from "../inventory/showMode/SellPanel";
-import { bookBuy, bookTrade, closeShow } from "../inventory/showMode/showModeApi";
-import { hasSaved, newClientId, type OpenShow } from "../inventory/showMode/showModeLogic";
+import { closeShow } from "../inventory/showMode/showModeApi";
+import type { OpenShow } from "../inventory/showMode/showModeLogic";
 import { TotalsBar } from "../inventory/showMode/TotalsBar";
-import { useSales } from "../inventory/showMode/useSales";
-import { vendorLot } from "../inventory/showMode/vendorLot";
 import { WrapUpPanel } from "../inventory/showMode/WrapUpPanel";
-import { tradedCards } from "../inventory/trade/tradeApi";
-import type { TradeInput } from "../inventory/trade/tradeLogic";
 import { TradeModal } from "../inventory/trade/TradeModal";
 import type { Update } from "./CardShowPage";
+import { isStarted, KINDS, type EntryKind } from "./entries";
 import { RunningList } from "./RunningList";
-import { WaitingSales } from "./WaitingSales";
+import { UnbookedEntries } from "./UnbookedEntries";
+import { useEntries } from "./useEntries";
 
-type Panel = "sell" | "buy" | "close";
-const TABS = { sell: "Sell", buy: "Buy", trade: "Trade" };
+type Panel = "sale" | "buy" | "close";
+const TABS: Record<EntryKind, string> = { sale: "Sell", buy: "Buy", trade: "Trade" };
+const count = (many: number, one: string, more: string) => `${many} ${many === 1 ? one : more}`;
 
 interface RunningShowProps extends ViewProps {
   show: OpenShow;
   update: Update;
-  look: () => Promise<void>;
+  offline: boolean;
 }
 
-export function RunningShow({ v, show, update, look }: RunningShowProps) {
-  const [panel, setPanel] = useState<Panel>("sell");
-  const [buy, setBuy] = useState(() => keptBuy(show.id));
-  useEffect(() => keepBuy(show.id, buy), [show.id, buy]);
-  // The id of the trade being typed, so sending it twice books it once. Null while the trade screen is closed.
-  const [tradeId, setTradeId] = useState<string | null>(null);
+export function RunningShow({ v, show, update, offline }: RunningShowProps) {
+  const [panel, setPanel] = useState<Panel>(show.has_cash_box ? "sale" : "buy");
+  const [trading, setTrading] = useState(false);
   const { busy, error, run, clearError } = useAction();
-  const sales = useSales(show, update);
+  const entries = useEntries(show, update);
+  const { drafts, waiting } = entries;
+  // What is typed or waiting here is on this screen already.
+  const ours = [...KINDS.map((kind) => drafts[kind].id), ...waiting.map((entry) => entry.draft.id)];
+  const elsewhere = show.drafts.filter((each) => !ours.includes(each.client_id));
 
-  // The buy was saved although its answer got lost.
-  if (hasSaved(show, buy.id) && !busy) {
-    setBuy(emptyBuy(buy.vendor));
+  /** A trade has a screen of its own, over this one. */
+  const open = (kind: EntryKind) => {
     clearError();
-  }
-
-  const unsaved = sales.waiting.length;
+    if (kind === "trade") setTrading(true);
+    else setPanel(kind);
+  };
   const unfinished = [
-    unsaved > 0 && {
-      what: unsaved === 1 ? "1 sale isn't saved yet." : `${unsaved} sales aren't saved yet.`,
+    waiting.length > 0 && {
+      what: `${count(waiting.length, "entry isn't", "entries aren't")} saved yet.`,
       button: "Try again",
-      go: () => sales.waiting.filter((sale) => sale.problem).forEach(sales.tryAgain),
+      go: () => waiting.filter((entry) => entry.problem).forEach(entries.tryAgain),
     },
-    sales.draft.cards.length > 0 && {
-      what: "A sale is half filled in. Finish it, or take its cards out.",
-      button: "Go to the sale",
-      go: () => setPanel("sell"),
-    },
-    isTyped(buy) && {
-      what: "A buy is half filled in. Finish it, or empty its boxes.",
-      button: "Go to the buy",
-      go: () => setPanel("buy"),
-    },
+    ...KINDS.filter((kind) => isStarted(kind, drafts)).map((kind) => ({
+      what: `A ${kind} is half filled in. Finish it, or clear it.`,
+      button: `Go to the ${kind}`,
+      go: () => open(kind),
+    })),
   ].filter((one) => one !== false);
-
-  /** Books what came from a vendor, together with what came from them before (vendorLot.ts). */
-  const bookFrom = async (typed: string, count: number, book: (vendor: string, lot: string) => Promise<OpenShow>) => {
-    const { vendor, lot, loose } = await vendorLot(show, typed, count);
-    await update(() => book(vendor, lot));
-    return { lot, loose };
-  };
-  const joinLot = async ({ lot, loose }: Awaited<ReturnType<typeof bookFrom>>) => {
-    if (loose.length === 0) return;
-    try {
-      await putInLot(
-        loose.map((card) => card.card_id),
-        lot,
-      );
-    } catch {
-      // Tried again with the next cards from this vendor.
-      throw new ApiError(`It is booked, but an earlier card is not in the ${lot} lot yet.`, 0);
-    }
-    await look().catch(() => undefined); // Only to show the lot sooner.
-  };
-
-  const addBuy = () =>
-    void run(async () => {
-      if (checkBuy(buy).problem) return;
-      const count = buyToSend(buy, "", "").cards.length;
-      const booked = await bookFrom(buy.vendor, count, (vendor, lot) => bookBuy(show.id, buyToSend(buy, vendor, lot)));
-      setBuy(emptyBuy(buy.vendor.trim()));
-      await joinLot(booked);
-    });
-
-  const saveTrade = async (typed: string, trade: TradeInput) => {
-    const booked = await bookFrom(typed, trade.cardsIn.length, (vendor, lot) =>
-      bookTrade(show.id, { client_id: tradeId ?? "", vendor, lot, ...tradedCards(trade) }),
-    );
-    setTradeId(null);
-    await run(() => joinLot(booked));
-  };
 
   return (
     <>
+      {offline ? (
+        <div role="alert" className="events-offline">
+          No connection. {waiting.length ? `${count(waiting.length, "entry", "entries")} waiting to be sent. ` : ""}
+          Keep going: it is kept on this device, and sent by itself when the connection is back.
+        </div>
+      ) : null}
       <TotalsBar show={show} />
 
       <div className="show-mode-side">
         <div className="show-mode-tabs">
-          {(Object.keys(TABS) as (keyof typeof TABS)[]).map((each) => (
+          {KINDS.map((kind) => (
             <button
-              key={each}
-              className={panel === each ? "btn show-mode-big" : "btn2 show-mode-big"}
-              onClick={() => {
-                clearError();
-                // A trade has a screen of its own, over this one.
-                if (each === "trade") setTradeId(newClientId());
-                else setPanel(each);
-              }}
+              key={kind}
+              className={panel === kind ? "btn show-mode-big" : "btn2 show-mode-big"}
+              onClick={() => open(kind)}
             >
-              {TABS[each]}
+              {TABS[kind]}
             </button>
           ))}
           <button
@@ -138,33 +87,48 @@ export function RunningShow({ v, show, update, look }: RunningShowProps) {
           </button>
         </div>
 
-        {panel === "sell" ? (
+        {panel === "sale" ? (
           <SellPanel
-            draft={sales.draft}
-            setDraft={sales.setDraft}
-            onTheirWay={sales.waiting.map((sale) => sale.draft)}
-            hideCosts={sales.hideCosts}
-            setHideCosts={sales.setHideCosts}
-            onSell={sales.sell}
+            draft={drafts.sale}
+            setDraft={(part) => entries.change("sale", part)}
+            onTheirWay={waiting.flatMap((entry) => (entry.kind === "sale" ? entry.draft : []))}
+            hideCosts={entries.hideCosts}
+            setHideCosts={entries.setHideCosts}
+            onSell={() => (checkSale(drafts.sale).problem ? undefined : entries.finish("sale"))}
           />
         ) : null}
 
         {panel === "buy" ? (
           <BuyPanel
-            draft={buy}
-            setDraft={(change: Partial<BuyDraft>) => setBuy((now) => ({ ...now, ...change }))}
-            busy={busy}
-            onBook={addBuy}
+            draft={drafts.buy}
+            setDraft={(part) => entries.change("buy", part)}
+            suggestedLot={lotFor(show, drafts.buy.vendor)}
+            busy={false}
+            onBook={() => (checkBuy(drafts.buy).problem ? undefined : entries.finish("buy"))}
           />
         ) : null}
 
+        {panel !== "close" && isStarted(panel, drafts) ? (
+          <button className="btn2" onClick={() => entries.clear(panel)}>
+            Clear this {panel}
+          </button>
+        ) : null}
+
         {panel === "close" ? (
-          <WrapUpPanel
-            expectedCents={show.expected_cash_cents}
-            unfinished={unfinished}
-            busy={busy}
-            onClose={(countedCents) => void run(() => update(() => closeShow(show.id, countedCents)))}
-          />
+          <>
+            {elsewhere.length ? (
+              <div role="status">
+                {count(elsewhere.length, "entry is", "entries are")} still half typed on another device. You can finish
+                without {elsewhere.length === 1 ? "it" : "them"}.
+              </div>
+            ) : null}
+            <WrapUpPanel
+              expectedCents={show.has_cash_box ? show.expected_cash_cents : null}
+              unfinished={unfinished}
+              busy={busy}
+              onClose={(countedCents) => void run(() => update(() => closeShow(show.id, countedCents)))}
+            />
+          </>
         ) : null}
 
         {error ? (
@@ -174,17 +138,27 @@ export function RunningShow({ v, show, update, look }: RunningShowProps) {
         ) : null}
       </div>
       <div className="show-mode-side">
-        <WaitingSales sales={sales} busy={busy} run={run} onFix={() => setPanel("sell")} />
-        <RunningList v={v} show={show} update={update} hideCosts={sales.hideCosts} />
+        <UnbookedEntries entries={entries} elsewhere={elsewhere} busy={busy} offline={offline} run={run} open={open} />
+        <RunningList v={v} show={show} update={update} hideCosts={entries.hideCosts} />
       </div>
-      {tradeId ? (
+      {trading ? (
         <TradeModal
+          key={drafts.trade.id}
           v={v}
           atShow={{
             name: show.name,
-            hideCosts: sales.hideCosts,
-            close: () => setTradeId(null),
-            save: saveTrade,
+            hideCosts: entries.hideCosts,
+            close: () => setTrading(false),
+            save: (vendor, trade) => {
+              entries.finish("trade", { vendor, trade });
+              setTrading(false);
+            },
+            start: drafts.trade,
+            onTyped: (vendor, trade) => entries.change("trade", { vendor, trade }),
+            clear: () => {
+              entries.clear("trade");
+              setTrading(false);
+            },
           }}
         />
       ) : null}

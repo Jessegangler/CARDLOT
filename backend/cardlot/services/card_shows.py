@@ -1,9 +1,9 @@
 """The open card show, kept on the server so any device can pick it up (#220, flowchart B1 C and B4 B).
 
-Each buy and each sale is booked at once (#233): posted when Jesse is signed in, a draft for him otherwise. The price a
-buyer pays has the sales tax in it. Closing the show books the cash count, and any sale that was logged before sales
-were booked one by one: those have their tax on top and no entry yet. Every show, sale and buy has an id made on the
-device, so the same one sent twice counts once.
+Each buy and each sale gets its entry at once, as a draft, whoever is signed in: the cards leave or enter the inventory,
+but the books wait for one OK after the show (show_booking.py, #273). The price a buyer pays has the sales tax in it.
+Closing the show drafts the cash count too, and any sale that was logged before sales had an entry of their own: those
+have their tax on top. Every show, sale and buy has an id made on the device, so the same one sent twice counts once.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, NotFound, PermissionDenied
+from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
     CardShow,
@@ -27,15 +27,15 @@ from ..models import (
     EntryStatus,
     JournalEntry,
     JournalLine,
-    Role,
     User,
     utcnow,
 )
 from ..money import split_proportional
 from . import entry_undo, low_value_cards, notifications, sales, show_posting, show_prices
-from .accounts import CARD_INVENTORY, CASH_ON_HAND, SALE_OF_GOODS, SALES_TAX, PaymentMethod
+from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import card_leaving, load_sellable_card
-from .ledger import require_writer
+from .ledger import post_entry, require_writer
+from .lots import check_lot_date
 from .purchases import NewCard, Payment, TradedCard, record_purchase, record_trade
 
 PILE = "Low-value cards"
@@ -192,12 +192,14 @@ def change_plan(
     session.flush()
 
 
-def start_show(session: Session, user: User | None, show: CardShow, start_cash_cents: int) -> None:
+def start_show(session: Session, user: User | None, show: CardShow, start_cash_cents: int | None) -> None:
+    """Without ``start_cash_cents`` it has no cash box: we only go there to shop."""
     require_writer(user, "open card shows")
     if not show.planned:
         return  # Already started, maybe on another device.
-    _check_can_start(session, start_cash_cents)
-    show.planned, show.start_cash_cents = False, start_cash_cents
+    _check_can_start(session, start_cash_cents or 0)
+    show.planned, show.start_cash_cents = False, start_cash_cents or 0
+    show.has_cash_box = start_cash_cents is not None
     audit.log(session, user, "card_show.open", "card_show", show.id, show.name)
     session.flush()
 
@@ -229,7 +231,7 @@ def _check_can_start(session: Session, start_cash_cents: int) -> None:
 
 
 def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, correcting: bool = False) -> None:
-    """Book one buyer's sale at once and mark its cards sold. Only Jesse posts, so for anyone else it is a draft.
+    """Draft the entry of one buyer's sale and mark its cards sold.
     ``correcting``: it takes the place of another one (show_changes.py), which a closed show allows too."""
     require_writer(user, "log show sales")
     if session.scalars(select(CardShowSale).where(CardShowSale.client_id == sale.client_id)).first():
@@ -281,7 +283,6 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         ],
         tax_cents=tax_cents,
         payment_method=sale.payment_method,
-        post_now=_may_post(user),
     )
     for count, cost in taken:
         if count:
@@ -307,13 +308,14 @@ def undo_sale(session: Session, user: User | None, show: CardShow, client_id: st
     sale = next((each for each in standing_sales(show) if each.client_id == client_id), None)
     if sale is None:
         return  # Already undone, maybe on another device.
+    booked = show_posting.is_booked(session, show)
     take_back_sale(session, user, show, sale)
-    count_again(session, user, show)
+    count_again(session, user, show, booked=booked)
 
 
 def take_back_sale(session: Session, user: User | None, show: CardShow, sale: CardShowSale) -> None:
     require_writer(user, "undo show sales")
-    _check_can_take_back(show, sale.entry, user)
+    _check_can_take_back(show, sale.entry)
     listed = [line.card for line in sale.lines if line.was_listed and line.card is not None]
     if sale.entry is None:
         session.delete(sale)
@@ -324,8 +326,19 @@ def take_back_sale(session: Session, user: User | None, show: CardShow, sale: Ca
     session.expire(show, ["sales"])
 
 
+def lot_name(session: Session, show: CardShow) -> str:
+    """The lot for what we buy here, unless someone types another one: the show's name. A lot is one purchase date, so
+    when an earlier show had the same name, this one gets its date too."""
+    try:
+        check_lot_date(session, show.name, show.show_date)
+    except BookkeepingError:
+        day = show.show_date
+        return f"{show.name}, {day:%b} {day.day}, {day.year}"
+    return show.name
+
+
 def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, correcting: bool = False) -> None:
-    """Book everything bought from one person at once, for one price. Like a sale, only Jesse's own is posted."""
+    """Draft the entry of everything bought from one person, for one price. The cards are in stock at once."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
     if not correcting:
@@ -352,7 +365,6 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, cor
             note=show.name,
             payment=new.payment,
             reference=reference,
-            post_now=_may_post(user),
         )
         row.description, row.pile_count, row.entry = PILE, new.pile_count, added.entry
         show.buys.append(row)
@@ -368,7 +380,6 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, cor
         cards_total_cents=new.total_cents,
         payment=new.payment,
         lot=new.lot.strip(),
-        post_now=_may_post(user),
     )
     row.description = names[0] if len(names) == 1 else f"{len(names)} cards"
     row.card, row.entry = bought.cards[0], bought.entry
@@ -377,7 +388,7 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, cor
 
 
 def trade(session: Session, user: User | None, show: CardShow, new: NewTrade, *, correcting: bool = False) -> None:
-    """Book a trade at once, as Trade does outside a show. The cash part comes out of the box, or goes into it.
+    """Draft the entry of a trade, as Trade does outside a show. The cash part comes out of the box, or goes into it.
     Everyone at a show counts as a collector, so every trade has the sales tax in it."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
@@ -400,7 +411,6 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade, *,
         cash_received_cents=new.cash_received_cents,
         cash_method=PaymentMethod.SHOW_CASH,
         lot=new.lot.strip(),
-        post_now=_may_post(user),
     )
     count = len(new.cards_in)
     show.buys.append(
@@ -424,14 +434,15 @@ def undo_buy(session: Session, user: User | None, show: CardShow, client_id: str
     found = next((each for each in standing_buys(show) if each.client_id == client_id), None)
     if found is None:
         return  # Already undone, maybe on another device.
+    booked = show_posting.is_booked(session, show)
     take_back_buy(session, user, show, found)
     low_value_cards.require_possible_pool(session)
-    count_again(session, user, show)
+    count_again(session, user, show, booked=booked)
 
 
 def take_back_buy(session: Session, user: User | None, show: CardShow, found: CardShowBuy) -> None:
     require_writer(user, "undo show buys")
-    _check_can_take_back(show, found.entry, user)
+    _check_can_take_back(show, found.entry)
     listed = [card for card in traded_cards(found) if card.serial in found.listed_out.split()]
     _undo_entry(session, user, found.entry, show)
     _list_again(listed)
@@ -491,11 +502,16 @@ def expected_cash_cents(show: CardShow) -> int:
     return show.start_cash_cents + sum(taken) - sum(spent)
 
 
-def close(session: Session, user: User | None, show: CardShow, counted_cash_cents: int) -> JournalEntry | None:
-    """Book the cash count, together with any sale that isn't in the books yet. Once."""
+def close(session: Session, user: User | None, show: CardShow, counted_cash_cents: int | None) -> JournalEntry | None:
+    """Draft the entry of the cash count, together with any sale that has no entry yet. Once. Nothing is counted when
+    the show has no cash box."""
     require_writer(user, "close card shows")
     _require_open(show)
-    if counted_cash_cents < 0:
+    if show.has_cash_box and counted_cash_cents is None:
+        raise BookkeepingError("Count the cash in the box first.")
+    if not show.has_cash_box:
+        counted_cash_cents = None
+    if counted_cash_cents is not None and counted_cash_cents < 0:
         raise BookkeepingError("The cash counted can't be negative.")
     to_book = [
         sales.ShowSale(line.card_id, line.price_cents, PaymentMethod(sale.payment_method))
@@ -505,41 +521,49 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     ]
     if any(sale.card_id is None for sale in to_book):
         raise BookkeepingError("A card in this show's sales is no longer in CARDLOT. Remove that sale first.")
+    expected = expected_cash_cents(show)
     count = {
         "show_date": show.show_date,
         "reference": f"Show: {show.name}",
-        "expected_cash_cents": expected_cash_cents(show),
-        "counted_cash_cents": counted_cash_cents,
+        "expected_cash_cents": expected,
+        "counted_cash_cents": expected if counted_cash_cents is None else counted_cash_cents,
     }
     if to_book:
         entry = sales.record_show_sales(session, user, sales=to_book, **count)
     else:
-        entry = sales.record_show_cash_count(session, user, **count, post_now=_may_post(user))
+        entry = sales.record_show_cash_count(session, user, **count)
     show.entry_id = entry.id if entry else None
     show.counted_cash_cents, show.closed_at = counted_cash_cents, utcnow()
     audit.log(session, user, "card_show.close", "card_show", show.id, f"{show.name}, {len(standing_sales(show))} sales")
     session.flush()
-    if to_post := len(show_posting.waiting(session, show)):
-        notifications.show_entries_waiting(session, show.name, to_post)
+    if show_posting.waiting(session, show):
+        notifications.show_waits_for_ok(session, show.name)
     return entry
 
 
-def count_again(session: Session, user: User | None, show: CardShow) -> None:
+def count_again(session: Session, user: User | None, show: CardShow, *, booked: bool) -> None:
     """After a change in a closed show: the cash stays as it was counted, but what it should have been may be another
-    amount now. Then what was over or short is booked again."""
+    amount now. Then what was over or short is worked out again. ``booked``: the show was in the books before the
+    change, so this goes there too."""
     if show.closed_at is None or show.counted_cash_cents is None:
         return
     difference = show.counted_cash_cents - expected_cash_cents(show)
     entry = session.get(JournalEntry, show.entry_id) if show.entry_id else None
     if entry is not None and entry.reversed_by_entry_id is not None:
         entry = None
-    lines = [line for line in entry.lines if line.account.code == CASH_ON_HAND] if entry else []
-    booked = sum(line.debit_cents - line.credit_cents for line in lines)
-    if difference == booked:
+    # Read from 9000: in an entry that also has sales, the cash lines are theirs too.
+    lines = [line for line in entry.lines if line.account.code == CLEARING] if entry else []
+    if difference == sum(line.credit_cents - line.debit_cents for line in lines):
         return
+    if entry is not None and any(line.account.code == SALE_OF_GOODS for line in entry.lines):
+        # Sales logged by an older CARDLOT share this entry (record_show_sales), so taking it back would lose them.
+        raise BookkeepingError(
+            "Some of this show's sales were booked together with its cash count. Open the show again, change this one, "
+            "and finish it again."
+        )
     show.entry_id = None
     if entry is not None:
-        _check_may_undo(entry, user)
+        _check_may_undo(entry)
         _undo_entry(session, user, entry, show)
     counted = sales.record_show_cash_count(
         session,
@@ -548,24 +572,23 @@ def count_again(session: Session, user: User | None, show: CardShow) -> None:
         reference=f"Show: {show.name}",
         expected_cash_cents=expected_cash_cents(show),
         counted_cash_cents=show.counted_cash_cents,
-        post_now=_may_post(user),
     )
+    if counted and booked:
+        post_entry(session, user, counted, at_show=True)
     show.entry_id = counted.id if counted else None
     session.flush()
 
 
-def _check_can_take_back(show: CardShow, entry: JournalEntry | None, user: User | None) -> None:
+def _check_can_take_back(show: CardShow, entry: JournalEntry | None) -> None:
     if entry is None:
         _require_open(show)  # Logged by an older CARDLOT: closing the show booked it together with the others.
         return
-    _check_may_undo(entry, user)
+    _check_may_undo(entry)
 
 
-def _check_may_undo(entry: JournalEntry, user: User | None) -> None:
+def _check_may_undo(entry: JournalEntry) -> None:
     if entry.status == EntryStatus.DRAFT:
         return
-    if not _may_post(user):
-        raise PermissionDenied("This one is posted, so only Jesse can change it.")
     if entry.status == EntryStatus.RECONCILED:
         raise BookkeepingError("This one is already matched to a line from the bank, so it can't be changed here.")
 
@@ -585,10 +608,6 @@ def _sale_reference(show: CardShow, lines: list[CardShowSaleLine], buyer: str) -
     return f"{start}{what[:room]}{more}{to[: PERSON_LENGTH // 2]}"
 
 
-def _may_post(user: User | None) -> bool:
-    return user is not None and user.role == Role.APPROVER
-
-
 def _list_again(cards: list[Card]) -> None:
     """The cards of something undone that were Listed before it."""
     for card in cards:
@@ -601,7 +620,7 @@ def _undo_entry(session: Session, user: User | None, entry: JournalEntry, show: 
     if entry.status == EntryStatus.DRAFT:
         entry_undo.delete_draft(session, user, entry)
     else:
-        entry_undo.reverse_entry(session, user, entry, show.show_date)
+        entry_undo.reverse_entry(session, user, entry, show.show_date, at_show=True)
 
 
 def last_show(session: Session) -> CardShow | None:

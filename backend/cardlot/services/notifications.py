@@ -28,7 +28,7 @@ KINDS = {
     BANK_FEED_STOPPED: "The bank feed stopped",
     BACKUP_FAILED: "A backup failed",
     LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
-    SHOW_ENTRIES: "A card show has entries for Jesse to post",
+    SHOW_ENTRIES: "A card show waits for your OK",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -90,11 +90,11 @@ def low_value_pile_short(session: Session, sold: int, had: int) -> None:
     )
 
 
-def show_entries_waiting(session: Session, show_name: str, entries: int) -> None:
+def show_waits_for_ok(session: Session, show_name: str) -> None:
     session.add(
         Notification(
-            title=f"{show_name}: {entries} {'entry waits' if entries == 1 else 'entries wait'} for Jesse",
-            body="The show is closed. Post all of it with one button, in Events.",
+            title=f"{show_name}: check the bookkeeping and say OK",
+            body="The event is finished, but nothing of it is in the books until one of you says OK, in Events.",
             screen="inventory",
             kind=SHOW_ENTRIES,
         )

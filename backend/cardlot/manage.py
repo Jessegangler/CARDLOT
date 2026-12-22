@@ -79,7 +79,13 @@ def restore_backup(settings: Settings, backup: Path) -> str:
 
 
 def _backup_plan(settings: Settings) -> BackupPlan:
-    return BackupPlan(settings.db_url, settings.files_dir, settings.backups_dir, settings.second_backup_dir)
+    return BackupPlan(
+        settings.db_url,
+        settings.files_dir,
+        settings.backups_dir,
+        settings.second_backup_dir,
+        choice_allowed=not settings.practice_copy,  # the practice copy never uses the folder picked in Settings
+    )
 
 
 if __name__ == "__main__":

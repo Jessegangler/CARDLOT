@@ -8,7 +8,7 @@ import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
 import type { CardRow } from "../cards/cardsApi";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { tradedCards } from "../trade/tradeApi";
-import type { OpenShow, ShowPayment, WaitingShow } from "./showModeLogic";
+import type { OpenShow, ShowPayment } from "./showModeLogic";
 
 const SHOWS = "/api/card-shows";
 
@@ -80,16 +80,6 @@ export function loadOpenShow(): Promise<OpenShow | null> {
   return getJson<OpenShow | null>(`${SHOWS}/open`);
 }
 
-/** The closed shows with entries that wait for Jesse. */
-export function loadWaiting(): Promise<WaitingShow[]> {
-  return getJson<WaitingShow[]>(`${SHOWS}/waiting`);
-}
-
-/** Posts everything of one show that waits. Answers with the shows that still have something. Only Jesse may. */
-export function postAll(showId: number): Promise<WaitingShow[]> {
-  return postJson<WaitingShow[]>(`${SHOWS}/${showId}/post-all`, {});
-}
-
 /** For a sale someone forgot. The cash is counted again at the next closing. */
 export function openAgain(showId: number): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/open-again`, {});
@@ -140,6 +130,6 @@ export function undoBuy(showId: number, clientId: string): Promise<OpenShow> {
 }
 
 /** Books the cash count. The sales are in the books already. */
-export function closeShow(showId: number, countedCashCents: number): Promise<OpenShow> {
+export function closeShow(showId: number, countedCashCents: number | null): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/close`, { counted_cash_cents: countedCashCents });
 }

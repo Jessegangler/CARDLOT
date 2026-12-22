@@ -231,6 +231,8 @@ export interface Suggestion {
   entry_ids: number[];
   rule_id: number | null;
   account_id: number | null;
+  /** The payment was logged at this card show, which is not in the books yet. `label` is its name. */
+  show_id?: number | null;
 }
 
 export interface FeedLine {

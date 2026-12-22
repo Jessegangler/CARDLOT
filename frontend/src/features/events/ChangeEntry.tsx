@@ -1,4 +1,4 @@
-// Changing a sale, a buy or a trade that is in the books: the same boxes, filled in, on a screen of their own. The old
+// Changing a sale, a buy or a trade that was entered: the same boxes, filled in, on a screen of their own. The old
 // one stays until the correct one is saved in its place, so nothing is lost by closing this.
 
 import { useState } from "react";
@@ -7,7 +7,14 @@ import { useEscapeToClose } from "../../lib/useEscape";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadLowValueCards } from "../inventory/lowValue/lowValueApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
-import { buyToSend, checkBuy, draftOfBuy, vendorName, type BuyDraft } from "../inventory/showMode/buyLogic";
+import {
+  buyToSend,
+  checkBuy,
+  draftOfBuy,
+  spelledBefore,
+  vendorName,
+  type BuyDraft,
+} from "../inventory/showMode/buyLogic";
 import { BuyPanel } from "../inventory/showMode/BuyPanel";
 import {
   checkSale,
@@ -28,7 +35,6 @@ import {
   type ShowBuy,
   type ShowSale,
 } from "../inventory/showMode/showModeLogic";
-import { lotAfterChange } from "../inventory/showMode/vendorLot";
 import { tradedCards } from "../inventory/trade/tradeApi";
 import type { TradeInput } from "../inventory/trade/tradeLogic";
 import { TradeModal } from "../inventory/trade/TradeModal";
@@ -140,9 +146,7 @@ function ChangeBuy({ show, entry, update, close }: ChangeProps<ShowBuy>) {
   const { busy, error, run } = useAction();
   const { totalCents, problem } = checkBuy(draft);
   const save = async () => {
-    const count = buyToSend(draft, "", "").cards.length;
-    const { vendor, lot } = await lotAfterChange(show, entry, draft.vendor, count);
-    await update(() => changeBuy(show.id, entry.client_id, buyToSend(draft, vendor, lot)));
+    await update(() => changeBuy(show.id, entry.client_id, buyToSend(draft, show)));
   };
   return (
     <ChangeWindow title="Change the buy" close={close}>
@@ -150,6 +154,7 @@ function ChangeBuy({ show, entry, update, close }: ChangeProps<ShowBuy>) {
         draft={draft}
         setDraft={(change) => setDraft((now) => ({ ...now, ...change }))}
         busy={busy}
+        suggestedLot={entry.lot}
         onBook={() => void run(save, close)}
         changing
       />
@@ -181,8 +186,8 @@ function ChangeTrade({ v, show, entry, hideCosts, update, close }: ChangeProps<S
     toReseller: false,
   };
   const save = async (typed: string, changed: TradeInput) => {
-    const { vendor, lot } = await lotAfterChange(show, entry, typed, changed.cardsIn.length);
-    const body = { client_id: clientId, vendor, lot, ...tradedCards(changed) };
+    const from = { vendor: spelledBefore(show, typed), lot: entry.lot };
+    const body = { client_id: clientId, ...from, ...tradedCards(changed) };
     await update(() => changeTrade(show.id, entry.client_id, body));
     close();
   };
@@ -194,9 +199,8 @@ function ChangeTrade({ v, show, entry, hideCosts, update, close }: ChangeProps<S
         hideCosts,
         close,
         save,
+        start: { vendor: vendorName(entry), trade },
         changing: {
-          vendor: vendorName(entry),
-          trade,
           note: (cashNow) => <CountNote show={show} entry={entry} newCash={-cashNow} />,
         },
       }}
