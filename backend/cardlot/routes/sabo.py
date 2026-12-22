@@ -162,6 +162,13 @@ def list_card(body: ListingIn, request: Request, session: DbSession, user: Curre
     )
 
 
+@router.get("/cards/{card_id}/listing-preview")
+def listing_preview(card_id: int, request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """What would go to eBay for this card, and ``missing``: what to fix first (#227). Sends nothing to eBay, so it
+    works before eBay is connected, for listing by hand."""
+    return asdict(ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id)))
+
+
 def _ebay(request: Request) -> EbayClient:
     ebay = request.app.state.ebay
     if ebay is None:

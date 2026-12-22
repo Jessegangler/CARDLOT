@@ -18,7 +18,7 @@ from ..errors import BookkeepingError
 from ..models import Card, CardStatus, EbayConnection, PhotoSide, User
 from ..money import dollars, fmt, to_cents
 from . import card_photos, ebay_account
-from .card_details import GradeNotClear, listing_facts
+from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .ledger import require_writer
 from .price_check import LOWEST_PRICE_CENTS
@@ -110,10 +110,11 @@ def list_card(
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
     with _one_at_a_time:
         session.refresh(card)
-        _require_listable(card)
+        missing = what_is_missing(session, ebay, card)
+        if missing:
+            raise BookkeepingError(" ".join(missing))
         connected = ebay_account.connection(session, ebay)
-        if connected is None or not ebay_account.is_ready(connected):
-            raise BookkeepingError("Finish connecting eBay first.")
+        assert connected is not None  # what_is_missing checked it
         photos = _photo_files(session, card, files_dir)
         token = ebay_account.seller_token(session, ebay)
         listing_id, live_price_cents = _publish(ebay, token, connected, card, price_cents, condition, photos)
@@ -127,21 +128,62 @@ def list_card(
     return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test)
 
 
-def _require_listable(card: Card) -> None:
+@dataclass(frozen=True)
+class Preview:
+    """What would go to eBay for one card (#227), and what stops it. Nothing is sent to eBay to make it."""
+
+    title: str
+    title_was_cut: bool  # longer than eBay's 80 characters, so cut at a word
+    category_id: str
+    graded: bool
+    grader: str  # as eBay is told it, such as "BGS" for Beckett; "" when ungraded
+    grade: str
+    cert_number: str
+    details: dict[str, str]  # eBay's item specifics
+    photos: list[str]  # the sides that have a photo, front first
+    missing: list[str]  # each thing to fix before it can be listed; listing is refused with the same words
+
+
+def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Preview:
+    facts = listing_facts(card, unclear_grade_ok=True)
+    title = listing_title(card.description)
+    photos = card_photos.photos_of(session, card.id)
+    return Preview(
+        title=title,
+        title_was_cut=title != " ".join(REFERENCE_NUMBER.sub(" ", card.description).split()),
+        category_id=SPORTS_CARD_SINGLES_CATEGORY,
+        graded=facts.grade is not None,
+        grader=facts.grade.company if facts.grade else "",
+        grade=facts.grade.grade if facts.grade else "",
+        cert_number=facts.cert_number,
+        details={name: values[0] for name, values in _specifics(card, facts).items()},
+        photos=[side.value for side in PhotoSide if side in photos],
+        missing=what_is_missing(session, ebay, card),
+    )
+
+
+def what_is_missing(session: Session, ebay: EbayClient | None, card: Card) -> list[str]:
+    """Everything that stops the card being listed now, in plain words. Empty when it can be listed."""
+    missing = []
     if card.status != CardStatus.HOLD:
-        raise BookkeepingError(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
+        missing.append(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
     if card.group_count > 1:
-        raise BookkeepingError(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
+        missing.append(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
     try:
         listing_facts(card)
     except GradeNotClear as unclear:
-        raise BookkeepingError(str(unclear)) from None
+        missing.append(str(unclear))
+    if ebay is None:
+        missing.append("eBay is not set up on the server yet (docs/GO_LIVE.md, Sabo and eBay).")
+    elif not ebay_account.is_ready(ebay_account.connection(session, ebay)):
+        missing.append("Finish connecting eBay first.")
+    if PhotoSide.FRONT not in card_photos.photos_of(session, card.id):
+        missing.append("Add a photo of the front first: eBay needs at least one.")
+    return missing
 
 
 def _photo_files(session: Session, card: Card, files_dir: Path | None) -> list[card_photos.PhotoFile]:
     photos = card_photos.photos_of(session, card.id)
-    if PhotoSide.FRONT not in photos:
-        raise BookkeepingError("Add a photo of the front first: eBay needs at least one.")
     return [card_photos.read_photo(photos[side], files_dir) for side in PhotoSide if side in photos]
 
 
@@ -229,7 +271,10 @@ def listing_title(description: str) -> str:
 def item_specifics(card: Card) -> dict[str, list[str]]:
     """Only what the database really says: the card's saved details, or its title where they are blank. Anything
     eBay still wants, it names when it refuses the listing."""
-    facts = listing_facts(card)
+    return _specifics(card, listing_facts(card))
+
+
+def _specifics(card: Card, facts: ListingFacts) -> dict[str, list[str]]:
     found = {
         "Sport": EBAY_SPORTS.get(card.sport, card.sport),
         "Player/Athlete": facts.player,

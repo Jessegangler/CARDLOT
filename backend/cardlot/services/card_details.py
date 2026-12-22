@@ -38,12 +38,18 @@ class ListingFacts:
     cert_number: str
 
 
-def listing_facts(card: Card) -> ListingFacts:
-    """Raises ``GradeNotClear`` for a grade that eBay could not be told."""
+def listing_facts(card: Card, *, unclear_grade_ok: bool = False) -> ListingFacts:
+    """Raises ``GradeNotClear`` for a grade that eBay could not be told, unless ``unclear_grade_ok``: then the
+    title's grade is used, as for a preview that lists the problem instead."""
     title = read_title(card.description)
     player = TITLE_PLAYER.search(card.description)
     number = CARD_NUMBER.search(card.description)
-    grade = saved_grade(card)
+    try:
+        grade = saved_grade(card)
+    except GradeNotClear:
+        if not unclear_grade_ok:
+            raise
+        grade = None
     return ListingFacts(
         player=card.player.strip() or (player.group(1) if player else ""),
         year=card.year.strip() or title.year,

@@ -163,3 +163,40 @@ def test_a_card_with_a_vague_title_but_saved_details_gets_a_price_check(client, 
     card_id = add_card(client, "Sam Testman", year="2025", card_number="139")
     [result] = check(client, card_id)["checks"]
     assert not result["title_too_vague"] and result["sold"]["price_cents"] == 2000
+
+
+def preview(client, card_id):
+    response = client.get(f"/api/sabo/cards/{card_id}/listing-preview")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_preview_shows_what_would_go_to_ebay_and_sends_nothing(client, ebay):
+    card_id = add_card(client, "2025 TEST Chrome - Sam Testman #139 (128000000000)", grader="Beckett", grade="9.5")
+    shown = preview(client, card_id)
+    assert shown["title"] == "2025 TEST Chrome - Sam Testman #139" and not shown["title_was_cut"]
+    assert (shown["graded"], shown["grader"], shown["grade"]) == (True, "BGS", "9.5")
+    assert shown["details"]["Player/Athlete"] == "Sam Testman" and shown["details"]["Graded"] == "Yes"
+    assert shown["category_id"] == "261328" and shown["photos"] == []
+    assert shown["missing"] == [
+        "Finish connecting eBay first.",
+        "Add a photo of the front first: eBay needs at least one.",
+    ]
+    assert ebay.items == {} and ebay.offers == []
+
+
+def test_the_preview_and_the_listing_name_the_same_problems(client):
+    connect(client)
+    card_id = add_card(client, grader="Other", grade="10")
+    add_photo(client, card_id)
+    [problem] = preview(client, card_id)["missing"]
+    assert "grading company" in problem
+    assert list_it(client, card_id).json()["detail"] == problem
+
+
+def test_a_ready_card_has_nothing_missing(client):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    assert preview(client, card_id)["missing"] == []
+    assert preview(client, card_id)["photos"] == ["front"]
