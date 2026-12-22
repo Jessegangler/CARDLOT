@@ -242,6 +242,7 @@ export function CardDetailsModal({ v }: ViewProps) {
                 style={{
                   marginTop: "14px",
                   border: "1px solid var(--line2)",
+                  boxShadow: "var(--raised-small)",
                   borderRadius: "12px",
                   padding: "16px",
                   display: "grid",

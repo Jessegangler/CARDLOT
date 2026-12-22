@@ -57,6 +57,7 @@ export function BuyCheckTab({ v }: ViewProps) {
                 style={{
                   background: v.sbVerdictBg,
                   color: v.sbVerdictFg,
+                  boxShadow: "var(--raised-small)",
                   borderRadius: "12px",
                   padding: "18px",
                   textAlign: "center",

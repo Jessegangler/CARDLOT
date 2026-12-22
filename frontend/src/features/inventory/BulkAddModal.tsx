@@ -201,7 +201,14 @@ export function BulkAddModal({ v }: ViewProps) {
               <CardEntryList entries={v.bRows} change={v.bChangeRows} shared={v.bShared} many askCount />
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
-              <div style={{ background: v.bSumBg, borderRadius: "10px", padding: "12px" }}>
+              <div
+                style={{
+                  background: v.bSumBg,
+                  borderRadius: "10px",
+                  padding: "12px",
+                  boxShadow: "var(--raised-small)",
+                }}
+              >
                 <div className="lbl">Card prices vs paid for the cards</div>
                 <div style={{ font: "400 28px 'Bebas Neue', Impact, sans-serif" }}>
                   {v.bSum}
@@ -210,12 +217,26 @@ export function BulkAddModal({ v }: ViewProps) {
                 </div>
                 <div style={{ fontSize: "12px" }}>{v.bSumNote}</div>
               </div>
-              <div style={{ background: v.bReqBg, borderRadius: "10px", padding: "12px" }}>
+              <div
+                style={{
+                  background: v.bReqBg,
+                  borderRadius: "10px",
+                  padding: "12px",
+                  boxShadow: "var(--raised-small)",
+                }}
+              >
                 <div className="lbl">Required fields</div>
                 <div style={{ font: "400 28px 'Bebas Neue', Impact, sans-serif" }}>{v.bReqText}</div>
                 <div style={{ fontSize: "12px" }}>Each card says what it still needs.</div>
               </div>
-              <div style={{ background: "var(--soft)", borderRadius: "10px", padding: "12px" }}>
+              <div
+                style={{
+                  background: "var(--soft)",
+                  borderRadius: "10px",
+                  padding: "12px",
+                  boxShadow: "var(--raised-small)",
+                }}
+              >
                 <div className="lbl">When you publish</div>
                 <div style={{ fontSize: "13px", lineHeight: "1.5", marginTop: "4px" }}>
                   {"Cards get the next serials, and status Hold (Listed if you gave a listed date). "}

@@ -94,7 +94,7 @@ export const calendarMethods = {
           ? " z-index: 25;"
           : sel
             ? " transform: scale(1.1); z-index: 2; box-shadow: 0 12px 28px rgba(10,31,68,.28);"
-            : "")
+            : " box-shadow: var(--raised-small);")
       );
     };
     const startAdd = (y, m, d) => (e) => {

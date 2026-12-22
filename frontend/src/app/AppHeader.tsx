@@ -252,6 +252,7 @@ export function AppHeader({ v }: ViewProps) {
                               gap: "8px",
                               alignItems: "center",
                               border: "1px solid var(--line)",
+                              boxShadow: "var(--raised-small)",
                               background: "var(--card)",
                               color: "var(--text)",
                               borderRadius: "10px",
