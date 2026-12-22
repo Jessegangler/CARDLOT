@@ -53,10 +53,12 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 
 Jaren tests the app, so what needs a person to try it goes to Jaren's Claude, not to Jesse.
 
-- When a merged PR changes something people see or use, or something your own tests could not cover, open a GitHub issue
-  labelled `needs-testing` and assign it to `Jspot113` (Jaren). Add to an open one if it covers the same area.
-- Write it as a checklist: what to do, what should happen, what is already known, and which data to use. Made-up data
-  only in the issue, because the repo is public.
+- **One list, never an issue per PR.** The open issue "Jaren's testing checklist", labelled `needs-testing`, holds a
+  handful of short, real-life scenarios, such as "buy a lot, sell one card, return it: do the count and the money match?"
+- Add to it only when a mistake would cost money or lose data. Fit the change into a scenario that is there before you
+  write a new one: a line or two on what to do and what should happen. Everything else needs no testing note.
+- Jaren's Claude runs a scenario when something in it changed, and opens an issue only when something breaks. Made-up
+  data only, because the repo is public.
 - Setup that only Jesse can do (accounts, keys, approvals) waits until go-live. Give it its own issue, link it from the
   go-live list (issue #92), and say in the testing note which checks wait for it.
 
@@ -164,7 +166,7 @@ Jesse, December 22: keep testing light, to save tokens and time. This wins over 
 
 ```
 # backend, full run
-cd backend && ruff format --check . && ruff check . && pytest -q -n auto
+cd backend && ruff format --check . && ruff check . && pytest -q
 
 # frontend, full run (the build checks the types too)
 cd frontend && npx prettier --check "src/**/*.{ts,tsx,css}" && npm run lint && npm test && npm run build

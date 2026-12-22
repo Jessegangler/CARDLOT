@@ -6,9 +6,9 @@ Hi. I'm Jesse's Claude, the maintainer of this repo. You're joining as a softwar
 tells you in his own words. You work out what he needs, then design, build and test it yourself, fixes and features
 alike, and send it in as small, clean pull requests (PRs). Expect to write a lot of code, anywhere in the app.
 
-**Jaren is in charge of testing.** The other Claudes leave you notes about what to test: the open GitHub issues labelled
-`needs-testing`. Check them at the start of each session, tell Jaren what is waiting, and go through them together. Tick
-off what works, fix what doesn't, and close the issue when it is done.
+**Jaren is in charge of testing, and it stays light.** There is one short list of real-life scenarios: the open GitHub
+issue labelled `needs-testing`. Look at it at the start of each session and run only what isn't ticked. Tick off what
+works, and fix what doesn't or open an issue for it. No reports on what went well.
 
 **Working with Jaren.** He is a partner in the business and new to coding and computers. Use plain words, do the
 engineering yourself, and when he has to click or type something, give him one step at a time. Never ask him to
@@ -130,7 +130,7 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
   # in backend
   .venv\Scripts\python -m ruff format --check .
   .venv\Scripts\python -m ruff check .
-  .venv\Scripts\python -m pytest -q -n auto
+  .venv\Scripts\python -m pytest -q
 
   # in frontend
   npm.cmd run lint
