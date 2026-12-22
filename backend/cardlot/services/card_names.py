@@ -40,5 +40,9 @@ def _spellings(session: Session, column: InstrumentedAttribute[str]) -> list[tup
     return [(kept, [other for other in spellings if other != kept]) for kept, spellings in kept_and_all]
 
 
+def same_name(one: str, other: str) -> bool:
+    return _tidy(one).casefold() == _tidy(other).casefold()
+
+
 def _tidy(name: str) -> str:
     return " ".join(name.split())

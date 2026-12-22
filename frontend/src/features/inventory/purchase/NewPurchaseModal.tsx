@@ -7,6 +7,8 @@
 // the Venmo or PayPal line); saved by anyone else, it waits as a Draft for Jesse.
 // BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
+// Several cards bought together are a lot named after the vendor and numbered (nextLotName in purchaseLogic.ts), for
+// the lot tracker.
 // The card boxes and scanning are in ../addCards. Card pictures are saved after the purchase, like the receipt.
 // The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
 // kept (saving again would book it twice) and the message says so.
@@ -20,12 +22,14 @@ import "../inventory.css";
 import { CardEntryList } from "../addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../addCards/cardEntryLogic";
 import { savePictures } from "../addCards/cardScanApi";
-import { buildPurchaseRequest, postPurchase } from "./purchaseApi";
+import { NameBox } from "../suggest/FormBoxes";
+import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
   PARTNER_LABELS,
   PAYMENT_LABELS,
   PURCHASE_CHANNELS,
   buildPurchasePreview,
+  countCards,
   formatCents,
   type PartnerName,
   type PaymentMethod,
@@ -48,7 +52,6 @@ function todayLocal(): string {
 export function NewPurchaseModal({ v }: ViewProps) {
   const [purchaseType, setPurchaseType] = useState<PurchaseType>("cards");
   const [vendor, setVendor] = useState("");
-  const [lot, setLot] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [payment, setPayment] = useState<PaymentMethod>("bank");
   const [partner, setPartner] = useState<PartnerName>("lucas");
@@ -90,6 +93,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     setSaving(true);
     setServerError(null);
     try {
+      const lot = await newLotFor(vendor, countCards(form.cards));
       const response = await postPurchase(
         buildPurchaseRequest(
           { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot, channel },
@@ -106,7 +110,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
       }
       const warnings = [...response.warnings, ...(await savePictures(entries, response.cards))];
       if (receiptProblem) warnings.push(`The receipt did not save: ${receiptProblem}`);
-      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings);
+      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, lot);
     } catch (error) {
       // Keep the screen open so nothing typed is lost. The server's own words say what to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -132,15 +136,13 @@ export function NewPurchaseModal({ v }: ViewProps) {
               <option value="bulk_lot">Bulk lot (one price for many cards)</option>
             </select>
           </label>
-          <label>
-            <span className="lbl">Vendor *</span>
-            <input
-              className="in"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-              placeholder="Pick or add a contact"
-            />
-          </label>
+          <NameBox
+            kind="vendor"
+            label="Vendor *"
+            value={vendor}
+            onChange={setVendor}
+            placeholder="Who we bought from"
+          />
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -154,15 +156,6 @@ export function NewPurchaseModal({ v }: ViewProps) {
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            <span className="lbl">Lot name</span>
-            <input
-              className="in"
-              value={lot}
-              onChange={(e) => setLot(e.target.value)}
-              placeholder="Optional: follows it in the lot tracker"
-            />
           </label>
           <label>
             <span className="lbl">Payment method *</span>

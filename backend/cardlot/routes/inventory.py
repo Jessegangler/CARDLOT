@@ -26,6 +26,7 @@ from ..services.cards import sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
+from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
 from .card_facts import CardFacts
 from .events import CardOut
@@ -33,7 +34,8 @@ from .events import CardOut
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 MAX_CARDS_PER_PAGE = 500
-MAX_TITLE_SUGGESTIONS = 8
+SUGGESTIONS_SHOWN = 8
+MAX_TITLE_SUGGESTIONS = 100
 # Anything shorter would match far too many titles.
 SHORTEST_PLAYER_NAME = 3
 TOTAL_COUNT_HEADER = "X-Total-Count"
@@ -110,6 +112,7 @@ def suggest_titles(
     _user: CurrentUser,
     search: str = "",
     status: Annotated[list[CardStatus] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_TITLE_SUGGESTIONS)] = SUGGESTIONS_SHOWN,
 ) -> list[TitleSuggestion]:
     """The card titles that best match what has been typed so far. A match at the start of the title or of a word
     comes before one inside a word; then the title with the most cards comes first."""
@@ -121,7 +124,7 @@ def suggest_titles(
     if status:
         titles = titles.where(Card.status.in_(status))
     best_first = titles.order_by(match_rank(text, Card.description), cards.desc(), Card.description)
-    rows = session.execute(best_first.limit(MAX_TITLE_SUGGESTIONS))
+    rows = session.execute(best_first.limit(limit))
     return [TitleSuggestion(title=title, cards=count) for title, count in rows]
 
 
@@ -194,6 +197,9 @@ def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentU
     require_writer(user, "edit cards")
     card = _card(session, card_id)
     new_values = body.model_dump(exclude_unset=True, exclude={"sport_for_player"})
+    lot, bought = new_values.get("lot", card.lot), new_values.get("purchase_date", card.purchase_date)
+    if (lot, bought) != (card.lot, card.purchase_date):
+        check_lot_date(session, lot, bought, card.id)
     _apply(session, user, card, new_values)
     if body.sport_for_player and new_values.get("sport"):
         same_player = select(Card).where(contains_text(body.sport_for_player, Card.description), Card.id != card.id)

@@ -908,3 +908,99 @@
   align-items: center;
   gap: 8px;
 }
+
+/* Manual journals (screens/JournalsScreen.tsx and screens/journals/), laid out like Xero's. */
+.jrnRow {
+  cursor: pointer;
+}
+.jrnRow:hover td {
+  background: var(--hover, #eef3f8);
+}
+.acct .jrnStatus-posted {
+  color: #1d7a3a;
+  background: #e8f5ec;
+  border-color: #b9dfc5;
+}
+.acct .jrnStatus-voided {
+  color: #8a4b00;
+  background: #fdf0df;
+  border-color: #efcf9f;
+}
+.acct .jrnOpen {
+  padding: 0;
+  background: var(--soft);
+}
+.jrnDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px 18px;
+}
+.jrnLines {
+  background: var(--card, #fff);
+  border: 1px solid var(--line);
+}
+.jrnPanels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px 28px;
+}
+.jrnList {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.acct .jrnNote {
+  flex: 1;
+  min-width: 160px;
+}
+.jrnPager {
+  padding-top: 10px;
+}
+.acct .jrnPager .in {
+  width: auto;
+}
+.jrnFormHead {
+  align-items: flex-start;
+  margin: 10px 0;
+}
+.jrnFormHead .bkField:first-child {
+  flex: 1;
+  min-width: 260px;
+}
+.jrnGrid {
+  margin-top: 12px;
+}
+.jrnGrid .in {
+  width: 100%;
+  box-sizing: border-box;
+}
+.jrnGrid th:first-child {
+  width: 32%;
+}
+.jrnGrid th.num {
+  width: 120px;
+}
+.jrnRowButtons {
+  white-space: nowrap;
+}
+.jrnRowButtons .acctLink {
+  padding: 8px 6px;
+}
+.jrnRowButtons .acctLink:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.jrnClear {
+  margin-left: 12px;
+}
+.jrnOutBy {
+  text-align: right;
+  margin: 6px 0;
+}
+.jrnFormFoot {
+  margin-top: 14px;
+}

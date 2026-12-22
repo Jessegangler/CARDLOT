@@ -1,172 +1,329 @@
-/** Journals (B0): drafts wait for Jesse to post; posted entries are reversed, never deleted. */
+/**
+ * Manual journals (B0), laid out like Xero's: a tab per status, search, dates, and a list where a click opens the
+ * journal's debits and credits in place. The cost of goods sold journals the app writes for payouts are here too.
+ */
 
-import { useState } from "react";
-import { booksApi, type EntryStatus } from "../api";
-import { money, shortDate, todayIso } from "../format";
-import type { ScreenProps } from "../navigation";
-import { Card, ErrorNote, LoadState, StatusPill } from "../ui";
+import { Fragment, useState } from "react";
+import { booksApi, type Entry, type Journal } from "../api";
+import { money, shortDate } from "../format";
+import { focusedId, type ScreenProps } from "../navigation";
+import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { JournalDetail } from "./journals/JournalDetail";
+import { JournalForm, type JournalFormMode } from "./journals/JournalForm";
+import {
+  canEdit,
+  DEFAULT_JOURNAL_SORT,
+  DEFAULT_PAGE_SIZE,
+  JOURNAL_TABS,
+  journalCounts,
+  nextJournalSort,
+  PAGE_SIZES,
+  visibleJournals,
+  type JournalColumn,
+  type JournalFilter,
+  type JournalSort,
+  type JournalTab,
+} from "./journals/journalView";
 
-const FILTERS: { value: EntryStatus | ""; label: string }[] = [
-  { value: "draft", label: "Drafts" },
-  { value: "posted", label: "Posted" },
-  { value: "reconciled", label: "Reconciled" },
-  { value: "locked", label: "Locked" },
-  { value: "", label: "All" },
+const NO_FILTER: JournalFilter = { tab: "all", search: "", dateFrom: "", dateTo: "" };
+
+/** Debit and Credit are always equal, so both sort by the journal's total. */
+const COLUMNS: { label: string; column: JournalColumn; numeric?: boolean }[] = [
+  { label: "Title", column: "narration" },
+  { label: "Status", column: "status" },
+  { label: "Date", column: "entry_date" },
+  { label: "Debit", column: "total_cents", numeric: true },
+  { label: "Credit", column: "total_cents", numeric: true },
+  { label: "Files", column: "files", numeric: true },
 ];
 
-export function JournalsScreen({ isApprover }: ScreenProps) {
-  const [status, setStatus] = useState<EntryStatus | "">("draft");
-  const [openId, setOpenId] = useState<number | null>(null);
-  const entries = useLoad(() => booksApi.entries(status || undefined), status);
+export function JournalsScreen({ isApprover, focus }: ScreenProps) {
+  const journals = useLoad(booksApi.journals);
+  const accounts = useLoad(() => booksApi.accounts());
+  const [filter, setFilter] = useState<JournalFilter>(NO_FILTER);
+  const [sort, setSort] = useState<JournalSort>(DEFAULT_JOURNAL_SORT);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [openId, setOpenId] = useState<number | null>(focusedId(focus) ?? null);
+  const [ticked, setTicked] = useState<Set<number>>(new Set());
+  const [form, setForm] = useState<JournalFormMode | null>(null);
+  const action = useAction();
+
+  const all = journals.data ?? [];
+  const counts = journalCounts(all);
+  const found = visibleJournals(all, filter, sort);
+  const lastPage = Math.max(0, Math.ceil(found.length / pageSize) - 1);
+  const shownPage = Math.min(page, lastPage);
+  const rows = found.slice(shownPage * pageSize, (shownPage + 1) * pageSize);
+
+  // As in Xero, only Draft and Posted have tick boxes: nothing can be done to voided journals together.
+  const canTick = isApprover && (filter.tab === "draft" || filter.tab === "posted");
+  const tickable = rows.filter((journal) => journal.status === "draft" || canEdit(journal));
+  const tickedIds = tickable.filter((journal) => ticked.has(journal.id)).map((journal) => journal.id);
+
+  function changeFilter(patch: Partial<JournalFilter>) {
+    setFilter({ ...filter, ...patch });
+    setPage(0);
+    setTicked(new Set());
+  }
+
+  function toggle(id: number) {
+    const next = new Set(ticked);
+    if (!next.delete(id)) next.add(id);
+    setTicked(next);
+  }
+
+  function reload() {
+    setTicked(new Set());
+    journals.reload();
+  }
+
+  /** Shows the saved journal open in the list, whatever tab or search was on. */
+  function afterSave(saved: Entry, keepOpen: boolean) {
+    reload();
+    if (keepOpen) return;
+    setForm(null);
+    setFilter(NO_FILTER);
+    setPage(0);
+    setOpenId(saved.id);
+  }
+
+  const bulk = (kind: "post" | "delete" | "void") => action.run(() => booksApi.changeJournals(kind, tickedIds), reload);
+
+  if (form) {
+    return <JournalForm mode={form} accounts={accounts.data ?? []} onClose={() => setForm(null)} onSaved={afterSave} />;
+  }
 
   return (
-    <div className="bkGrid" style={{ gridTemplateColumns: "minmax(380px, 1fr) minmax(380px, 1fr)" }}>
-      <Card title="Entries" flow="B0">
-        <div className="bkRow" style={{ margin: "8px 0" }}>
-          {FILTERS.map((filter) => (
+    <>
+      {isApprover ? (
+        <div className="bkRow bkActionBar">
+          <button className="btn" onClick={() => setForm({ kind: "new" })}>
+            New manual journal
+          </button>
+        </div>
+      ) : null}
+      <Card title="Manual journal entries" flow="B0">
+        <div className="bkTabs" role="tablist">
+          {JOURNAL_TABS.map((item) => (
             <button
-              key={filter.label}
-              className={status === filter.value ? "acctTab acctTabOn" : "acctTab"}
-              onClick={() => {
-                setStatus(filter.value);
-                setOpenId(null);
-              }}
+              key={item.tab}
+              role="tab"
+              aria-selected={item.tab === filter.tab}
+              className={item.tab === filter.tab ? "acctTab acctTabOn" : "acctTab"}
+              onClick={() => changeFilter({ tab: item.tab as JournalTab })}
             >
-              {filter.label}
+              {item.label} <span className="bkMuted">({counts[item.tab]})</span>
             </button>
           ))}
         </div>
+
+        <div className="bkRow bkToolbar">
+          <input
+            className="in bkSearch"
+            type="search"
+            placeholder="Search title, account or amount"
+            aria-label="Search journals"
+            value={filter.search}
+            onChange={(e) => changeFilter({ search: e.target.value })}
+          />
+          <DateBox label="Start date" value={filter.dateFrom} onChange={(dateFrom) => changeFilter({ dateFrom })} />
+          <DateBox label="End date" value={filter.dateTo} onChange={(dateTo) => changeFilter({ dateTo })} />
+          <span style={{ flex: "1" }}></span>
+          {canTick ? (
+            <>
+              <span className="bkMuted">{tickedIds.length ? `${tickedIds.length} selected` : ""}</span>
+              {filter.tab === "draft" ? (
+                <>
+                  <button className="btn2" disabled={!tickedIds.length || action.busy} onClick={() => bulk("delete")}>
+                    Delete
+                  </button>
+                  <button className="btn" disabled={!tickedIds.length || action.busy} onClick={() => bulk("post")}>
+                    Post
+                  </button>
+                </>
+              ) : (
+                <button className="btn2" disabled={!tickedIds.length || action.busy} onClick={() => bulk("void")}>
+                  Void
+                </button>
+              )}
+            </>
+          ) : null}
+        </div>
+        <ErrorNote text={action.error} />
+
         <LoadState
-          loading={entries.loading}
-          error={entries.error}
-          empty={entries.data?.length === 0}
-          emptyText="No entries."
+          loading={journals.loading}
+          error={journals.error}
+          empty={journals.data === null ? undefined : rows.length === 0}
+          emptyText={all.length ? "No journals match." : "No manual journals yet."}
         >
           <table className="bkTable">
+            <thead>
+              <tr>
+                {canTick ? (
+                  <th className="bkTick">
+                    <input
+                      type="checkbox"
+                      aria-label="Tick every journal shown"
+                      disabled={!tickable.length}
+                      checked={tickable.length > 0 && tickedIds.length === tickable.length}
+                      onChange={(e) =>
+                        setTicked(new Set(e.target.checked ? tickable.map((journal) => journal.id) : []))
+                      }
+                    />
+                  </th>
+                ) : null}
+                {COLUMNS.map((item) => (
+                  <th
+                    key={item.label}
+                    className={item.numeric ? "num" : undefined}
+                    aria-sort={sort.column === item.column ? (sort.ascending ? "ascending" : "descending") : undefined}
+                  >
+                    <button className="bkSortHead" onClick={() => setSort(nextJournalSort(sort, item.column))}>
+                      {item.label}
+                      {sort.column === item.column ? (sort.ascending ? " ▲" : " ▼") : ""}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
             <tbody>
-              {(entries.data ?? []).map((entry) => (
-                <tr
-                  key={entry.id}
-                  onClick={() => setOpenId(entry.id)}
-                  style={{ cursor: "pointer", background: entry.id === openId ? "var(--sel)" : undefined }}
-                >
-                  <td>{shortDate(entry.entry_date)}</td>
-                  <td>{entry.reference}</td>
-                  <td>
-                    <StatusPill status={entry.status} />
-                  </td>
-                  <td className="num">{money(entry.total_cents)}</td>
-                </tr>
+              {rows.map((journal) => (
+                <Fragment key={journal.id}>
+                  <JournalRow
+                    journal={journal}
+                    open={journal.id === openId}
+                    onToggle={() => setOpenId(journal.id === openId ? null : journal.id)}
+                    tick={
+                      canTick
+                        ? {
+                            on: ticked.has(journal.id),
+                            disabled: !tickable.includes(journal),
+                            onChange: () => toggle(journal.id),
+                          }
+                        : undefined
+                    }
+                  />
+                  {journal.id === openId ? (
+                    <tr>
+                      <td colSpan={COLUMNS.length + (canTick ? 1 : 0)} className="jrnOpen">
+                        <JournalDetail
+                          journal={journal}
+                          isApprover={isApprover}
+                          onEdit={() => setForm({ kind: "edit", journal })}
+                          onCopy={() => setForm({ kind: "copy", journal })}
+                          onChanged={reload}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>
+          <div className="bkRow jrnPager">
+            <label className="bkRow">
+              Items per page
+              <select
+                className="in"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+              >
+                {PAGE_SIZES.map((size) => (
+                  <option key={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+            <span className="bkMuted">
+              Showing {shownPage * pageSize + 1} to {shownPage * pageSize + rows.length} of {found.length}
+            </span>
+            <span style={{ flex: "1" }}></span>
+            {lastPage > 0 ? (
+              <>
+                <button className="btn2" disabled={shownPage === 0} onClick={() => setPage(shownPage - 1)}>
+                  Previous
+                </button>
+                <button className="btn2" disabled={shownPage === lastPage} onClick={() => setPage(shownPage + 1)}>
+                  Next
+                </button>
+              </>
+            ) : null}
+          </div>
         </LoadState>
       </Card>
-      {openId === null ? null : (
-        <EntryCard key={openId} entryId={openId} isApprover={isApprover} onChanged={entries.reload} />
-      )}
-    </div>
+    </>
   );
 }
 
-/** One entry with its lines, and what the signed-in user may do with it. */
-export function EntryCard({
-  entryId,
-  isApprover,
-  onChanged,
+function JournalRow({
+  journal,
+  open,
+  onToggle,
+  tick,
 }: {
-  entryId: number;
-  isApprover: boolean;
-  onChanged: () => void;
+  journal: Journal;
+  open: boolean;
+  onToggle: () => void;
+  tick?: { on: boolean; disabled: boolean; onChange: () => void };
 }) {
-  const entry = useLoad(() => booksApi.entry(entryId), String(entryId));
-  const action = useAction();
-  const [reversalDate, setReversalDate] = useState(todayIso());
-  const done = () => {
-    entry.reload();
-    onChanged();
-  };
-  const e = entry.data;
-  const canReverse = e && isApprover && e.source !== "xero_history" && !e.reversed_by_entry_id && !e.reverses_entry_id;
-
   return (
-    <Card title={e ? `${e.reference}` : "Entry"} flow={e ? `#${e.id} · ${e.source}` : undefined}>
-      <LoadState loading={entry.loading} error={entry.error} empty={!e}>
-        {e ? (
-          <>
-            <div className="bkRow" style={{ margin: "6px 0" }}>
-              <span>{shortDate(e.entry_date)}</span>
-              <StatusPill status={e.status} />
-              {e.reverses_entry_id ? <span className="bkMuted">reverses #{e.reverses_entry_id}</span> : null}
-              {e.reversed_by_entry_id ? <span className="bkMuted">reversed by #{e.reversed_by_entry_id}</span> : null}
-            </div>
-            <table className="bkTable">
-              <thead>
-                <tr>
-                  <th>Account</th>
-                  <th>Description</th>
-                  <th className="num">Debit</th>
-                  <th className="num">Credit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {e.lines.map((line) => (
-                  <tr key={line.id}>
-                    <td>
-                      {line.account_code} {line.account_name}
-                    </td>
-                    <td>{line.description}</td>
-                    <td className="num">{line.debit_cents ? money(line.debit_cents) : ""}</td>
-                    <td className="num">{line.credit_cents ? money(line.credit_cents) : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <ErrorNote text={action.error} />
-            <div className="bkRow" style={{ marginTop: "10px" }}>
-              {e.status === "draft" && isApprover ? (
-                <button
-                  className="btn"
-                  disabled={action.busy}
-                  onClick={() => action.run(() => booksApi.postEntry(e.id), done)}
-                >
-                  Post
-                </button>
-              ) : null}
-              {e.status === "draft" ? (
-                <button
-                  className="btn2"
-                  disabled={action.busy}
-                  onClick={() => action.run(() => booksApi.deleteDraft(e.id), onChanged)}
-                >
-                  Delete draft
-                </button>
-              ) : null}
-              {e.status !== "draft" && canReverse ? (
-                <>
-                  <input
-                    className="in"
-                    type="date"
-                    aria-label="Reversal date"
-                    value={reversalDate}
-                    onChange={(event) => setReversalDate(event.target.value)}
-                    style={{ width: "auto" }}
-                  />
-                  <button
-                    className="btn2"
-                    disabled={action.busy}
-                    onClick={() => action.run(() => booksApi.reverseEntry(e.id, reversalDate), done)}
-                  >
-                    Reverse
-                  </button>
-                </>
-              ) : null}
-              {e.status === "draft" && !isApprover ? <span className="bkMuted">Jesse posts drafts.</span> : null}
-            </div>
-          </>
-        ) : null}
-      </LoadState>
-    </Card>
+    <tr className={tick?.on ? "jrnRow bkRowTicked" : "jrnRow"} onClick={onToggle}>
+      {tick ? (
+        <td className="bkTick" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            aria-label={`Tick ${journal.narration}`}
+            title={tick.disabled ? "Only journals written by hand here can be voided" : undefined}
+            checked={tick.on}
+            disabled={tick.disabled}
+            onChange={tick.onChange}
+          />
+        </td>
+      ) : null}
+      <td>
+        <button
+          className="acctLink"
+          aria-expanded={open}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle();
+          }}
+        >
+          <span aria-hidden="true">{open ? "▾" : "▸"}</span> {journal.narration}
+        </button>
+      </td>
+      <td>
+        <JournalStatusPill status={journal.status} />
+      </td>
+      <td style={{ whiteSpace: "nowrap" }}>{shortDate(journal.entry_date)}</td>
+      <td className="num">{money(journal.total_cents)}</td>
+      <td className="num">{money(journal.total_cents)}</td>
+      <td className="num">{journal.files || ""}</td>
+    </tr>
+  );
+}
+
+function JournalStatusPill({ status }: { status: Journal["status"] }) {
+  const label = JOURNAL_TABS.find((item) => item.tab === status)?.label;
+  return <span className={`acctStatus jrnStatus-${status}`}>{label}</span>;
+}
+
+function DateBox({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="bkRow bkMuted">
+      {label}
+      <input
+        className="in"
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ width: "auto" }}
+      />
+    </label>
   );
 }

@@ -29,6 +29,11 @@ export interface ShowBuy {
   priceCents: number;
   /** The draft entry the purchase was booked as. */
   entryId: number;
+  /** Missing on buys kept on the phone from before these were recorded. */
+  vendor?: string;
+  cardId?: number;
+  /** The lot the card is in: one for everything bought from a vendor at this show. */
+  lot?: string;
 }
 
 export interface OpenShow {
@@ -96,4 +101,10 @@ export function storeShow(show: OpenShow | null): void {
   } catch {
     // Storage blocked: the show still works until the page is closed.
   }
+}
+
+/** This show's buys from the vendor, however the name was capitalised. */
+export function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
+  const name = vendor.trim().toLowerCase();
+  return show.buys.filter((buy) => buy.vendor?.toLowerCase() === name);
 }

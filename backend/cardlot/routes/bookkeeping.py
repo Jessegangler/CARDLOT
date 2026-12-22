@@ -13,8 +13,8 @@ from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import EntrySource, EntryStatus, JournalEntry
-from ..services import ledger
+from ..models import EntryStatus, JournalEntry, JournalLine
+from ..services import ledger, manual_journals
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping"])
 
@@ -32,12 +32,14 @@ class LineOut(LineIn):
     id: int
     account_code: str | None
     account_name: str
+    tax_rate: str
 
 
 class ManualEntryIn(BaseModel):
     entry_date: date
     reference: str
     lines: list[LineIn]
+    post_now: bool = False
 
 
 class EntrySummaryOut(BaseModel):
@@ -80,28 +82,28 @@ def list_entries(
 
 @router.get("/entries/{entry_id}")
 def get_entry(entry_id: int, session: DbSession, _user: CurrentUser) -> EntryOut:
-    return entry_detail(_load_entry(session, entry_id))
+    return entry_detail(load_entry(session, entry_id))
 
 
 @router.post("/entries")
 def create_manual_entry(body: ManualEntryIn, session: DbSession, user: CurrentUser) -> EntryOut:
-    """A manual journal, saved as Draft. B7 A2: manual journals are the approver's only."""
-    ledger.require_approver(user, "make manual journals")
-    entry = ledger.create_draft(
-        session,
-        user,
-        entry_date=body.entry_date,
-        reference=body.reference,
-        source=EntrySource.MANUAL,
-        lines=[ledger.LineInput(**line.model_dump()) for line in body.lines],
-    )
+    """A manual journal, saved as Draft or posted at once."""
+    entry = manual_journals.create_journal(session, user, **_manual_fields(body))
+    session.commit()
+    return entry_detail(entry)
+
+
+@router.put("/entries/{entry_id}")
+def edit_manual_entry(entry_id: int, body: ManualEntryIn, session: DbSession, user: CurrentUser) -> EntryOut:
+    """Returns the journal that holds the changes: a new entry when the old one was already posted."""
+    entry = manual_journals.edit_journal(session, user, load_entry(session, entry_id), **_manual_fields(body))
     session.commit()
     return entry_detail(entry)
 
 
 @router.post("/entries/{entry_id}/post")
 def post_entry(entry_id: int, session: DbSession, user: CurrentUser) -> EntryOut:
-    entry = ledger.post_entry(session, user, _load_entry(session, entry_id))
+    entry = ledger.post_entry(session, user, load_entry(session, entry_id))
     session.commit()
     return entry_detail(entry)
 
@@ -109,19 +111,26 @@ def post_entry(entry_id: int, session: DbSession, user: CurrentUser) -> EntryOut
 @router.post("/entries/{entry_id}/reverse")
 def reverse_entry(entry_id: int, body: ReverseIn, session: DbSession, user: CurrentUser) -> EntryOut:
     """Returns the new reversal entry."""
-    reversal = ledger.reverse_entry(session, user, _load_entry(session, entry_id), body.reversal_date)
+    reversal = ledger.reverse_entry(session, user, load_entry(session, entry_id), body.reversal_date)
     session.commit()
     return entry_detail(reversal)
 
 
 @router.delete("/entries/{entry_id}")
 def delete_draft(entry_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    ledger.delete_draft(session, user, _load_entry(session, entry_id))
+    ledger.delete_draft(session, user, load_entry(session, entry_id))
     session.commit()
     return {"deleted": True}
 
 
-def _load_entry(session: DbSession, entry_id: int) -> JournalEntry:
+def _manual_fields(body: ManualEntryIn) -> dict[str, object]:
+    return {
+        **body.model_dump(exclude={"lines"}),
+        "lines": [ledger.LineInput(**line.model_dump()) for line in body.lines],
+    }
+
+
+def load_entry(session: DbSession, entry_id: int) -> JournalEntry:
     entry = session.get(JournalEntry, entry_id)
     if entry is None:
         raise NotFound(f"Entry {entry_id} does not exist.")
@@ -143,18 +152,19 @@ def _summary(entry: JournalEntry) -> EntrySummaryOut:
 
 
 def entry_detail(entry: JournalEntry) -> EntryOut:
-    lines = [
-        LineOut(
-            id=line.id,
-            account_id=line.account_id,
-            account_code=line.account.code,
-            account_name=line.account.name,
-            debit_cents=line.debit_cents,
-            credit_cents=line.credit_cents,
-            description=line.description,
-            card_id=line.card_id,
-            contact_id=line.contact_id,
-        )
-        for line in entry.lines
-    ]
-    return EntryOut(**_summary(entry).model_dump(), lines=lines)
+    return EntryOut(**_summary(entry).model_dump(), lines=[line_out(line) for line in entry.lines])
+
+
+def line_out(line: JournalLine) -> LineOut:
+    return LineOut(
+        id=line.id,
+        account_id=line.account_id,
+        account_code=line.account.code,
+        account_name=line.account.name,
+        tax_rate=line.account.tax_rate,
+        debit_cents=line.debit_cents,
+        credit_cents=line.credit_cents,
+        description=line.description,
+        card_id=line.card_id,
+        contact_id=line.contact_id,
+    )

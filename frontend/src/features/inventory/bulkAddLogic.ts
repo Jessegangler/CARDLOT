@@ -1,4 +1,4 @@
-/** Bulk add: many cards bought together, one price each, saved as one purchase in one lot. Pure functions. */
+/** Bulk add: many cards bought together, one price each, saved as one purchase. Pure functions. */
 
 import { todayLocal } from "../performance/dateRange";
 import {
@@ -55,14 +55,6 @@ export function emptyBatch(): Batch {
   };
 }
 
-/** The lot the cards go in, named the way the inventory sheet does: "Sag Card Show 3, Dec 14". "" until it's filled. */
-export function lotName({ from, date }: Batch): string {
-  if (!from.trim() || !date) return "";
-  const [year, month, day] = date.split("-").map(Number);
-  const label = new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${from.trim()}, ${label}`;
-}
-
 /** Changes what the batch has in common, on the cards that had nothing there or the old answer. */
 export function shareWithRows(batch: Batch, field: keyof SharedFields, value: string): Batch {
   const old = batch.shared[field];
@@ -105,7 +97,7 @@ export function checkBatch(batch: Batch): BatchCheck {
     if (!batch.rows.length) return "Add at least one card first.";
     if (batch.rows.some((row) => row.scan === "reading")) return "Still reading a card. Try again in a moment.";
     if (missing) return "Fill in the required boxes on the cards marked red first.";
-    if (!lotName(batch)) return "Add the purchase date and where it was bought.";
+    if (!batch.from.trim() || !batch.date) return "Add the vendor and the purchase date.";
     if (parseDollarsToCents(batch.paid) === null) return "Total paid is not a dollar amount.";
     if (shippingCents === null) return "Shipping paid is not a dollar amount.";
     if (salesTaxCents === null) return "Sales tax paid is not a dollar amount.";
@@ -126,12 +118,12 @@ function sumNote(sumCents: number, paidCents: number): string {
     : `${formatCents(sumCents - paidCents)} more than was paid.`;
 }
 
-export function batchRequest(batch: Batch, postNow: boolean): PurchaseRequest {
+export function batchRequest(batch: Batch, lot: string, postNow: boolean): PurchaseRequest {
   return buildPurchaseRequest(
     {
       entryDate: batch.date,
       reference: `Purchase from ${batch.from.trim()}`,
-      lot: lotName(batch),
+      lot,
       cards: batch.rows.map(purchaseCard),
       receiptCardTotal: batch.paid,
       channel: batch.channel,

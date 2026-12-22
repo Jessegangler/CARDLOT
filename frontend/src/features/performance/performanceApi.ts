@@ -89,3 +89,20 @@ export function loadGoals(): Promise<Goals> {
 export function saveGoal(metric: GoalMetric, target: number | null): Promise<Goals> {
   return putJson<Goals>("/api/performance/goals", { [metric]: target });
 }
+
+export type OutsideSourceKey = "ebay" | "whatnot" | "youtube";
+
+/** What one outside service counts (backend/cardlot/services/outside_analytics.py). */
+export interface OutsideFigures {
+  state: "not_connected" | "ready" | "error";
+  error: string;
+  /** null when the service does not give that figure. */
+  figures: Record<string, number | null>;
+  /** The Whatnot show that was counted; empty for the others. */
+  show_title: string;
+  show_date: string;
+}
+
+export function loadOutsideFigures(source: OutsideSourceKey): Promise<OutsideFigures> {
+  return getJson<OutsideFigures>(`/api/performance/outside-analytics/${source}`);
+}

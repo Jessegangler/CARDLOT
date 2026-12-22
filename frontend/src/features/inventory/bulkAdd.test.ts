@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changeTitle, newEntry, type CardEntry } from "./addCards/cardEntryLogic";
-import { batchRequest, checkBatch, emptyBatch, lotName, shareWithRows, type Batch } from "./bulkAddLogic";
+import { batchRequest, checkBatch, emptyBatch, shareWithRows, type Batch } from "./bulkAddLogic";
 
 function entry(title: string, price: string, more: Partial<CardEntry> = {}): CardEntry {
   return { ...changeTitle(newEntry(), title), price, sport: "Hockey", ...more };
@@ -22,13 +22,12 @@ describe("bulk add", () => {
     expect(emptyBatch().rows).toEqual([]);
   });
 
-  it("sends one purchase, with every card in one lot named like the sheet's", () => {
-    expect(lotName(batch)).toBe("TEST show, Dec 14");
+  it("sends one purchase, with every card in the lot", () => {
     expect(checkBatch(batch).problem).toBeNull();
-    expect(batchRequest(batch, false)).toMatchObject({
+    expect(batchRequest(batch, "TEST show Purchase 1", false)).toMatchObject({
       entry_date: "2026-12-14",
       reference: "Purchase from TEST show",
-      lot: "TEST show, Dec 14",
+      lot: "TEST show Purchase 1",
       post_now: false,
       cards_total_cents: 2800,
       cards: [
@@ -44,7 +43,7 @@ describe("bulk add", () => {
     expect(problem({ rows: [...batch.rows, newEntry()] })).toMatch(/marked red/);
     expect(problem({ rows: [{ ...batch.rows[0], scan: "reading" }] })).toMatch(/Still reading/);
     expect(problem({ shipping: "lots" })).toMatch(/Shipping paid/);
-    expect(problem({ from: "" })).toMatch(/where it was bought/);
+    expect(problem({ from: "" })).toMatch(/Add the vendor/);
     expect(problem({ paid: "$30.00" })).toMatch(/\$28\.00\) must add up to the total paid \(\$30\.00/);
     expect(problem({ method: "partner_personal" })).toMatch(/pay back or add to capital/);
   });
@@ -52,7 +51,7 @@ describe("bulk add", () => {
   it("books shipping and sales tax next to the cards", () => {
     const shipped = { ...batch, shipping: "4.50", salesTax: "1.68", channel: "ebay" as const };
     expect(checkBatch(shipped)).toMatchObject({ problem: null, paidCents: 2800, totalCents: 3418 });
-    expect(batchRequest(shipped, false)).toMatchObject({
+    expect(batchRequest(shipped, "", false)).toMatchObject({
       cards_total_cents: 2800,
       shipping_cents: 450,
       sales_tax_cents: 168,

@@ -1,4 +1,5 @@
-"""The few eBay calls Sabo's selling assistant needs (https://developer.ebay.com/docs). No business rules live here.
+"""The few eBay calls Sabo's selling assistant and the Marketing page need (https://developer.ebay.com/docs). No
+business rules live here.
 
 Prices are read with the app's own keys. Listing a card also needs the seller's consent: Jesse signs in on eBay's
 page and CARDLOT receives a token, never the eBay password.
@@ -14,7 +15,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from .errors import BookkeepingError
@@ -29,6 +32,10 @@ SELLER_SCOPES = (
     "https://api.ebay.com/oauth/api_scope/sell.inventory",
     "https://api.ebay.com/oauth/api_scope/sell.account.readonly",
 )
+SCOPE_ANALYTICS = "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly"
+# Everything the seller agrees to when signing in. Each token then asks only for what it needs, so a sign-in from
+# before the analytics scope was added can still list cards.
+SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
 
 REQUEST_TIMEOUT_SECONDS = 30
 RESULTS_PER_SEARCH = 200
@@ -102,7 +109,7 @@ class EbayClient:
             "client_id": self._client_id,
             "redirect_uri": self._redirect_name,
             "response_type": "code",
-            "scope": " ".join(SELLER_SCOPES),
+            "scope": " ".join(SIGN_IN_SCOPES),
             "state": state,
         }
         return f"{self._addresses.sign_in}?{urllib.parse.urlencode(query)}"
@@ -112,8 +119,8 @@ class EbayClient:
         form = {"grant_type": "authorization_code", "code": code, "redirect_uri": self._redirect_name}
         return self._token(form)["refresh_token"]
 
-    def seller_token(self, refresh_token: str) -> str:
-        form = {"grant_type": "refresh_token", "refresh_token": refresh_token, "scope": " ".join(SELLER_SCOPES)}
+    def seller_token(self, refresh_token: str, scopes: Sequence[str] = SELLER_SCOPES) -> str:
+        form = {"grant_type": "refresh_token", "refresh_token": refresh_token, "scope": " ".join(scopes)}
         return self._token(form)["access_token"]
 
     # Prices
@@ -186,6 +193,24 @@ class EbayClient:
 
     def listing_url(self, listing_id: str) -> str:
         return self._addresses.listing + listing_id
+
+    # Analytics
+
+    def traffic_totals(self, token: str, start: date, end: date, metrics: Sequence[str]) -> dict[str, int]:
+        """Each metric of the traffic report, added up over the days (at most 90). ``token`` needs SCOPE_ANALYTICS."""
+        query = {
+            "dimension": "DAY",
+            "metric": ",".join(metrics),
+            "filter": f"marketplace_ids:{{{MARKETPLACE}}},date_range:[{start:%Y%m%d}..{end:%Y%m%d}]",
+        }
+        report = self._seller_call("GET", f"/sell/analytics/v1/traffic_report?{urllib.parse.urlencode(query)}", token)
+        totals = dict.fromkeys(metrics, 0)
+        keys = [metric["key"] for metric in report.get("header", {}).get("metrics", [])]
+        for day in report.get("records", []):
+            for key, figure in zip(keys, day["metricValues"], strict=True):
+                if figure.get("applicable") and key in totals:
+                    totals[key] += int(figure["value"])
+        return totals
 
     # Requests
 
