@@ -23,10 +23,10 @@ const LINE: FeedLine = {
 const ACCOUNTS = [account(1, "Test Bank", true), account(5300, "Shipping")];
 const OTHER_BANKS = [account(2, "Test PayPal", true)];
 
-function renderRow(onReconciled = vi.fn(), isApprover = true) {
+function renderRow(onReconciled = vi.fn(), isApprover = true, line = LINE) {
   render(
     <StatementLineRow
-      line={LINE}
+      line={line}
       accounts={ACCOUNTS}
       otherBanks={OTHER_BANKS}
       contacts={[{ id: 3, name: "Uline", kind: "vendor", state: "", accepts_resale_certificate: false }]}
@@ -53,6 +53,15 @@ describe("statement line on Reconcile", () => {
     renderRow();
     expect(screen.getByText("$25.00")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Create" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("asks to wrap up the card show a payment belongs to, instead of booking it again", () => {
+    const show = { kind: "show", label: "TEST show", entry_ids: [], rule_id: null, account_id: null, show_id: 4 };
+    renderRow(vi.fn(), true, { ...LINE, suggestion: show });
+    expect(screen.getByText(/payment at TEST show/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Wrap up that event" })).toHaveAttribute("href", "#/events/shows/4");
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Match", "Discuss"]);
+    expect(screen.getByRole("button", { name: "OK" })).toBeDisabled();
   });
 
   it("codes the line to an account with a known contact", async () => {

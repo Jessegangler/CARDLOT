@@ -47,7 +47,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
           {results.error || error}
         </div>
       ) : null}
-      {made ? <Stats made={made} /> : null}
+      {made ? <Stats made={made} hasCashBox={show.has_cash_box} /> : null}
       {made ? (
         <div className="events-wrap-up">
           <span>
@@ -73,7 +73,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
   );
 }
 
-function Stats({ made }: { made: ShowResults }) {
+function Stats({ made, hasCashBox }: { made: ShowResults; hasCashBox: boolean }) {
   const { sales, buys, trades, cash, best_sale, best_pickup, best_hour, money_to_arrive } = made;
   return (
     <section className="events-stats" aria-label="What the show made">
@@ -103,13 +103,15 @@ function Stats({ made }: { made: ShowResults }) {
             <Line label="Sales tax in it" value={formatCents(trades.tax_cents)} />
           </Box>
         ) : null}
-        <Box title="Cash box" amount={cash.counted_cents === null ? "Not counted" : formatCents(cash.counted_cents)}>
-          <Line label="At the start" value={formatCents(cash.start_cents)} />
-          <Line label="Should have been" value={signedCents(cash.expected_cents)} />
-          {cash.difference_cents === null ? null : (
-            <Line label="Over or short" value={difference(cash.difference_cents)} />
-          )}
-        </Box>
+        {hasCashBox ? (
+          <Box title="Cash box" amount={cash.counted_cents === null ? "Not counted" : formatCents(cash.counted_cents)}>
+            <Line label="At the start" value={formatCents(cash.start_cents)} />
+            <Line label="Should have been" value={signedCents(cash.expected_cents)} />
+            {cash.difference_cents === null ? null : (
+              <Line label="Over or short" value={difference(cash.difference_cents)} />
+            )}
+          </Box>
+        ) : null}
         {best_sale || best_pickup || best_hour ? (
           <Box title="Best of the day" amount="">
             {best_sale ? (

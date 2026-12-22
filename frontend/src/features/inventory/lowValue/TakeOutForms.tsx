@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
+import type { Lot } from "../../performance/performanceApi";
 import { Field, FormCard } from "./FormCard";
+import { LotSelect } from "./LotSelect";
 import { giveAway, makeBinder, type LowValueCards } from "./lowValueApi";
-import { parseCards, takeOutNote } from "./lowValueLogic";
+import { parseCards, takeOutNote, withLowValue } from "./lowValueLogic";
 
 interface TakeOutProps {
   pool: LowValueCards;
@@ -13,7 +15,8 @@ interface TakeOutProps {
   onClose: () => void;
 }
 
-export function BinderForm({ pool, onSaved, onClose }: TakeOutProps) {
+export function BinderForm({ pool, lots, onSaved, onClose }: TakeOutProps & { lots: Lot[] }) {
+  const [lot, setLot] = useState("");
   const [count, setCount] = useState("");
   const [name, setName] = useState("");
   const [date, setDate] = useState(todayLocal);
@@ -22,7 +25,7 @@ export function BinderForm({ pool, onSaved, onClose }: TakeOutProps) {
   const note = takeOutNote(pool, cards);
   const save = () =>
     run(async () => {
-      const move = await makeBinder(date, cards!, name.trim());
+      const move = await makeBinder(date, cards!, name.trim(), lot);
       onSaved(`${move.binder_serial} is in the inventory, ready to sell.`);
     });
   return (
@@ -36,11 +39,13 @@ export function BinderForm({ pool, onSaved, onClose }: TakeOutProps) {
       <div className="purchase-grid">
         <Field label="Cards in it *" value={count} onChange={setCount} placeholder="500" />
         <Field label="Name *" value={name} onChange={setName} placeholder="Binder: 500 baseball commons" />
+        <LotSelect label="Lot" none="Mixed, from several lots" lots={withLowValue(lots)} value={lot} onPick={setLot} />
         <Field label="Date *" type="date" value={date} onChange={setDate} />
       </div>
       <div className={note.ok ? "low-value-intro" : "purchase-error"}>{note.text}</div>
       <div className="low-value-intro">
         The binder becomes one card in the inventory. Sell it like any other: New sale, a card show, Whatnot or eBay.
+        With a lot picked, what it sells for counts as money back for that lot.
       </div>
     </FormCard>
   );

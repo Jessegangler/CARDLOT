@@ -11,6 +11,7 @@ import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -71,6 +72,7 @@ from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
+from .services.updates import UpdateChecker
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
@@ -96,6 +98,7 @@ def create_app(
     youtube_api: YouTubeClient | None = None,
     practice_copy: bool = False,
     second_backup_dir: Path | None = None,
+    update_checker: UpdateChecker | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -180,6 +183,14 @@ def create_app(
     app.include_router(xero_comparison.router)
     app.include_router(search.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+
+    app.state.update_checker = update_checker or UpdateChecker()
+
+    @app.get("/api/version")
+    def version() -> dict:
+        """The version running, by date, and whether a newer one is ready, with what changed (#257). Offline, the
+        newest is null and nothing is said."""
+        return asdict(app.state.update_checker.news())
 
     @app.get("/api/health")
     def health() -> dict[str, str | bool]:

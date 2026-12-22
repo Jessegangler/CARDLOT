@@ -136,6 +136,14 @@ function PlannedShow({ v, show, update }: ViewProps & { show: OpenShow; update: 
         <button className="btn show-mode-big" disabled={busy || cents === null || cents < 0}>
           Start the show
         </button>
+        <button
+          type="button"
+          className="btn2 show-mode-big"
+          disabled={busy}
+          onClick={() => void run(() => update(() => startShow(show.id, null)))}
+        >
+          Just shopping, no cash box
+        </button>
       </form>
       <div className="show-mode-row">
         <button className="btn2" onClick={() => setEditing(true)}>

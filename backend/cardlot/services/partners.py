@@ -17,7 +17,8 @@ from .purchases import NewCard, create_new_card
 
 
 class ContributionType(enum.StrEnum):
-    CASH = "cash"
+    CASH = "cash"  # into the bank
+    CASH_ON_HAND = "cash_on_hand"  # bills, for example to buy cards with at a show
     EQUIPMENT = "equipment"
     COMPUTER = "computer"
     SERVICES = "services"
@@ -26,6 +27,7 @@ class ContributionType(enum.StrEnum):
 # B6 C: what the partner put in is debited here; the partner's capital account is credited.
 DEBIT_ACCOUNT_BY_CONTRIBUTION = {
     ContributionType.CASH: acct.BUSINESS_BANK,
+    ContributionType.CASH_ON_HAND: acct.CASH_ON_HAND,
     ContributionType.EQUIPMENT: acct.EQUIPMENT_AND_TOOLS,
     ContributionType.COMPUTER: "1510",
     ContributionType.SERVICES: acct.SWEAT_EQUITY,

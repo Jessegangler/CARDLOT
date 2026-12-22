@@ -4,7 +4,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
 import { useAction } from "../bookkeeping/useLoad";
-import { checkBuy } from "../inventory/showMode/buyLogic";
+import { checkBuy, lotFor } from "../inventory/showMode/buyLogic";
 import { BuyPanel } from "../inventory/showMode/BuyPanel";
 import { checkSale } from "../inventory/showMode/saleLogic";
 import { SellPanel } from "../inventory/showMode/SellPanel";
@@ -30,7 +30,7 @@ interface RunningShowProps extends ViewProps {
 }
 
 export function RunningShow({ v, show, update, offline }: RunningShowProps) {
-  const [panel, setPanel] = useState<Panel>("sale");
+  const [panel, setPanel] = useState<Panel>(show.has_cash_box ? "sale" : "buy");
   const [trading, setTrading] = useState(false);
   const { busy, error, run, clearError } = useAction();
   const entries = useEntries(show, update);
@@ -102,6 +102,7 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
           <BuyPanel
             draft={drafts.buy}
             setDraft={(part) => entries.change("buy", part)}
+            suggestedLot={lotFor(show, drafts.buy.vendor)}
             busy={false}
             onBook={() => (checkBuy(drafts.buy).problem ? undefined : entries.finish("buy"))}
           />
@@ -122,7 +123,7 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
               </div>
             ) : null}
             <WrapUpPanel
-              expectedCents={show.expected_cash_cents}
+              expectedCents={show.has_cash_box ? show.expected_cash_cents : null}
               unfinished={unfinished}
               busy={busy}
               onClose={(countedCents) => void run(() => update(() => closeShow(show.id, countedCents)))}
@@ -130,9 +131,9 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
           </>
         ) : null}
 
-        {error || entries.notice ? (
+        {error ? (
           <div role="alert" className="purchase-error">
-            {error || entries.notice}
+            {error}
           </div>
         ) : null}
       </div>

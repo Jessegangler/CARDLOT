@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowDraft, CardShowSale, User, as_utc
@@ -99,7 +99,9 @@ class NewPlanIn(PlanIn):
 
 
 class StartIn(BaseModel):
-    start_cash_cents: int
+    """``start_cash_cents`` left out: a shopping trip, without a cash box to count."""
+
+    start_cash_cents: int | None = None
 
 
 class BoughtCardIn(BaseModel):
@@ -152,7 +154,9 @@ class TradeIn(BaseModel):
 
 
 class CloseIn(BaseModel):
-    counted_cash_cents: int
+    """Left out when the show has no cash box."""
+
+    counted_cash_cents: int | None = None
 
 
 class ChangeOut(BaseModel):
@@ -327,6 +331,8 @@ class ShowOut(BaseModel):
     place: str
     state: show_events.EventState
     start_cash_cents: int
+    has_cash_box: bool
+    lot: str  # filled in on every buy, unless someone types another one
     expected_cash_cents: int
     closed: bool
     counted_cash_cents: int | None
@@ -345,6 +351,8 @@ class ShowOut(BaseModel):
             place=show.place,
             state=show_events.state_of(show),
             start_cash_cents=show.start_cash_cents,
+            has_cash_box=show.has_cash_box,
+            lot=card_shows.lot_name(object_session(show), show),
             expected_cash_cents=card_shows.expected_cash_cents(show),
             closed=show.closed_at is not None,
             counted_cash_cents=show.counted_cash_cents,
