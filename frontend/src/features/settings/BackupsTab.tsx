@@ -213,7 +213,8 @@ export function BackupsTab({ say }: { say: (text: string) => void }) {
 
 function LastOutsideCopy({ list }: { list: BackupList }) {
   const last = list.second_copy_last_worked;
-  const fresh = last && Date.now() - serverTime(last).getTime() < 2 * 24 * 60 * 60 * 1000;
+  const [now] = useState(() => Date.now());
+  const fresh = last && now - serverTime(last).getTime() < 2 * 24 * 60 * 60 * 1000;
   return (
     <>
       <div className={fresh ? "set-about" : "set-warning"}>
