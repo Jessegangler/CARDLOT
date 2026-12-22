@@ -230,3 +230,39 @@ def test_the_screens_calls(client):
     assert client.delete(f"{base}/moves/{given['id']}", headers=headers).json() == {"undone": True}
     assert client.delete(f"{base}/moves/{given['id']}", headers=headers).status_code == 404
     assert client.get(base, headers=headers).json()["cards"] == 900
+
+
+def change(session, user, move, cards, cost_cents, **more):
+    return low_value_cards.change_added(
+        session, user, move.id, move_date=BOUGHT, cards=cards, cost_cents=cost_cents, **more
+    )
+
+
+def test_added_cards_can_be_corrected_later_also_when_some_have_left(session, approver):
+    bought = buy_pool(session, approver)
+    give_away(session, approver, 100)  # $10.00 of the $100.00
+    change(session, approver, bought, 900, 12_000, lot="TEST lot")
+    assert low_value_cards.pool(session) == Pool(800, 11_000)
+    assert (bought.lot, lines_by_account(bought.entry)) == ("TEST lot", {"1290": 12_000, BANK: -12_000})
+    assert low_value_cards.compare_with_books(session, TODAY).difference_cents == 0
+    with pytest.raises(BookkeepingError, match="already went into"), session.begin_nested():
+        change(session, approver, bought, 99, 12_000)
+    # Paid with show cash after all, and then: it was in the books all along.
+    show_cash = purchases.Payment(PaymentMethod.SHOW_CASH)
+    change(session, approver, bought, 900, 12_000, keep_payment=False, payment=show_cash)
+    assert lines_by_account(bought.entry) == {"1290": 12_000, "1280": -12_000}
+    change(session, approver, bought, 900, 12_000, keep_payment=False)
+    assert bought.entry is None
+    assert low_value_cards.compare_with_books(session, TODAY).inventory_account_cents == -1_000  # the giveaway
+
+
+def test_a_draft_that_is_corrected_stays_one_draft(session):
+    partner = get_user(session, "test-partner")
+    bought = buy_pool(session, partner, post_now=False)
+    entry = bought.entry
+    change(session, partner, bought, 500, 7_000)
+    assert (bought.entry, entry.status) == (entry, EntryStatus.DRAFT)
+    assert lines_by_account(entry) == {"1290": 7_000, BANK: -7_000}
+    change(session, partner, bought, 500, 7_000, keep_payment=False)
+    assert low_value_cards.pool(session) == Pool(500, 7_000)
+    assert session.query(JournalEntry).count() == 0
