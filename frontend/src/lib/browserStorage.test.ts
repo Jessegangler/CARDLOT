@@ -13,10 +13,8 @@ const ALLOWED: Record<string, string> = {
   "src/features/inventory/whatnot/whatnotLogic.ts":
     "only reads an older browser copy of a Whatnot plan or its marks once, to bring them to the server (#220, #262)",
   "src/features/inventory/showMode/showModeLogic.ts": "which card show this screen has open, and its device id (#220)",
-  "src/features/inventory/showMode/saleLogic.ts":
-    "a card show sale still being typed, kept while the signal is gone until it can be saved (#233)",
-  "src/features/inventory/showMode/buyLogic.ts":
-    "a buy at a card show still being typed, kept while the signal is gone until it can be saved (#233)",
+  "src/features/events/entries.ts":
+    "a sale or buy at a card show still being typed, kept while the signal is gone until it can be saved, and this device's id (#233)",
   "src/features/operations/mileage/MileageLog.tsx":
     "legs kept in this browser before the log was on the server (#76), read once to bring them over",
 };

@@ -142,24 +142,3 @@ export function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
   const name = vendor.trim().toLowerCase();
   return show.buys.filter((buy) => buy.vendor.toLowerCase() === name);
 }
-
-const STORAGE_KEY = "cardlot_show_buy";
-
-/** Keeps what is typed, so a refresh in the middle loses nothing. */
-export function keepBuy(showId: number, draft: BuyDraft): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ showId, draft }));
-  } catch {
-    // Storage blocked: it is still on the screen.
-  }
-}
-
-export function keptBuy(showId: number): BuyDraft {
-  try {
-    const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as { showId: number; draft: BuyDraft } | null;
-    if (kept?.showId === showId && Array.isArray(kept.draft?.cards)) return { ...emptyBuy(), ...kept.draft };
-  } catch {
-    // Storage blocked or holding junk.
-  }
-  return emptyBuy();
-}

@@ -31,6 +31,8 @@ export interface CardRow extends Partial<CardFacts> {
   assigned_to: string;
   location: string;
   times_shown: number;
+  /** The card show it came in or went out at, while that show isn't in the books yet. */
+  show_to_wrap_up?: string;
 }
 
 /** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */

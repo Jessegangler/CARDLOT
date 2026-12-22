@@ -1,41 +1,44 @@
-// The stats page of a finished card show (#273, Part 5): what it made, then everything that happened, still open to
-// changes. The figures come from the books each time, so they follow every correction.
+// A finished card show (#273). First its stats: what it made, then everything that happened, still open to changes. The
+// next page is the bookkeeping, with the final OK. The figures are added up each time, so they follow every correction.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ViewProps } from "../../app/types";
 import { serverTime } from "../../lib/serverTime";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { signedCents } from "../inventory/dashboard/summaryLogic";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { BUY_PAYMENT_LABELS } from "../inventory/showMode/buyLogic";
-import { keptSales } from "../inventory/showMode/saleLogic";
-import { openAgain, postAll } from "../inventory/showMode/showModeApi";
-import { hasSaved, type OpenShow } from "../inventory/showMode/showModeLogic";
+import { openAgain } from "../inventory/showMode/showModeApi";
+import type { OpenShow } from "../inventory/showMode/showModeLogic";
+import { BookkeepingPage } from "./BookkeepingPage";
 import type { Update } from "./CardShowPage";
+import { keptEntries, stillWaiting } from "./entries";
 import { loadResults, type Paid, type ShowResults } from "./eventsApi";
 import { RunningList } from "./RunningList";
+import { showVersion } from "./runningListLogic";
 
 const cards = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "card" : "cards"}`;
 
 export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; update: Update }) {
   // Added up again after every change, also one made on another device.
-  const results = useLoad(
-    () => loadResults(show.id),
-    [
-      show.expected_cash_cents,
-      ...show.sales.map((one) => one.client_id),
-      ...show.buys.map((one) => one.client_id),
-    ].join(),
-  );
+  const results = useLoad(() => loadResults(show.id), showVersion(show));
+  const [onBooks, setOnBooks] = useState(false);
   const { busy, error, run } = useAction();
   const made = results.data;
-  // Another device finished the show while sales on this one hadn't been saved.
-  const unsaved = keptSales(show.id).waiting.filter((sale) => !hasSaved(show, sale.draft.id)).length;
+  // Another device finished the show while entries on this one hadn't been saved.
+  const unsaved = stillWaiting(keptEntries(show.id).waiting, show).length;
+  if (onBooks) {
+    const back = () => {
+      results.reload();
+      setOnBooks(false);
+    };
+    return <BookkeepingPage v={v} show={show} update={update} back={back} />;
+  }
   return (
     <>
       {unsaved > 0 ? (
         <div role="alert" className="purchase-error">
-          {unsaved === 1 ? "1 sale on this device isn't" : `${unsaved} sales on this device aren't`} saved. Open the
+          {unsaved === 1 ? "1 entry on this device isn't" : `${unsaved} entries on this device aren't`} saved. Open the
           show again to save {unsaved === 1 ? "it" : "them"}, before you start another show.
         </div>
       ) : null}
@@ -45,17 +48,16 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
         </div>
       ) : null}
       {made ? <Stats made={made} /> : null}
-      {made && made.waiting_entries > 0 ? (
-        <div className="show-mode-row show-mode-between show-waiting">
+      {made ? (
+        <div className="events-wrap-up">
           <span>
-            {made.waiting_entries === 1 ? "1 entry waits" : `${made.waiting_entries} entries wait`} for{" "}
-            {v.role === "approver" ? "you" : "Jesse"} to post.
+            {made.waiting_entries > 0
+              ? "Nothing of this event is in the books yet. Check the bookkeeping and say OK."
+              : "This event is in the books."}
           </span>
-          {v.role === "approver" ? (
-            <button className="btn" disabled={busy} onClick={() => void run(() => postAll(show.id), results.reload)}>
-              Post {made.waiting_entries === 1 ? "it" : "all"}
-            </button>
-          ) : null}
+          <button className={made.waiting_entries > 0 ? "btn" : "btn2"} onClick={() => setOnBooks(true)}>
+            {made.waiting_entries > 0 ? "Next: bookkeeping" : "See the bookkeeping"}
+          </button>
         </div>
       ) : null}
       <RunningList v={v} show={show} update={update} hideCosts={false} />

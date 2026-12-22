@@ -96,6 +96,7 @@ WORDINGS = {
     "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
     "card_show.close": Wording(SALES, "Closed the card show"),
+    "card_show.book": Wording(SALES, "Said OK to the bookkeeping of the card show"),
     "card_show.open_again": Wording(SALES, "Opened the card show again"),
     "card_show.plan": Wording(SALES, "Planned the card show"),
     "card_show.drop_plan": Wording(SALES, "Deleted the planned card show"),

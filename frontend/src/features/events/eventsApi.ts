@@ -8,6 +8,7 @@ import {
   type EventState,
   type OpenShow,
   type ShowPayment,
+  type UnfinishedEntry,
 } from "../inventory/showMode/showModeLogic";
 import type { PaymentMethod } from "../inventory/purchase/purchaseLogic";
 
@@ -72,7 +73,7 @@ export interface ShowResults {
   best_pickup: { description: string; serial: string; cost_cents: number } | null;
   best_hour: { starts_at: string; sales: number; total_cents: number } | null;
   cash: { start_cents: number; expected_cents: number; counted_cents: number | null; difference_cents: number | null };
-  /** Drafts that Jesse still has to post. */
+  /** Entries that wait for the final OK. At 0, a finished show is in the books. */
   waiting_entries: number;
   money_to_arrive: Paid[];
   can_open_again: boolean;
@@ -114,4 +115,57 @@ export function loadShow(showId: number): Promise<OpenShow> {
 
 export function loadResults(showId: number): Promise<ShowResults> {
   return getJson<ShowResults>(`${SHOWS}/${showId}/results`);
+}
+
+/** What one entry, or the whole show, adds to an account, by a plain name. Below zero it takes away. */
+export interface BookingPart {
+  label: string;
+  cents: number;
+}
+
+/** What a show puts in the books (backend/cardlot/services/show_booking.py). */
+export interface Booking {
+  /** `client_id` is that of the sale, buy or trade. The cash count has none. */
+  entries: { client_id: string; what: string; parts: BookingPart[] }[];
+  totals: BookingPart[];
+  booked: boolean;
+  /** Sent back with the OK, so it only counts for what was on the screen. */
+  version: string;
+}
+
+export function loadBooking(showId: number): Promise<Booking> {
+  return getJson<Booking>(`${SHOWS}/${showId}/booking`);
+}
+
+/** The final OK: everything goes into the books, or nothing. */
+export function bookShow(showId: number, version: string): Promise<Booking> {
+  return postJson<Booking>(`${SHOWS}/${showId}/book`, { version });
+}
+
+/** The show that is on, and the `finished` ones that wait for the final OK. */
+export function loadShowsToWrapUp(): Promise<
+  { show_id: number; name: string; show_date: string; finished: boolean }[]
+> {
+  return getJson(`${SHOWS}/to-wrap-up`);
+}
+
+/** What is typed so far. Refused once another device took it over, unless this one takes it over. */
+export function saveDraft(
+  showId: number,
+  clientId: string,
+  {
+    kind,
+    content,
+    device_id,
+    device,
+    take_over = false,
+  }: Omit<UnfinishedEntry, "client_id" | "by"> & { take_over?: boolean },
+): Promise<unknown> {
+  const body = { kind, content, device_id, device, take_over };
+  return putJson(`${SHOWS}/${showId}/drafts/${encodeURIComponent(clientId)}`, body);
+}
+
+export function dropDraft(showId: number, clientId: string, deviceId: string): Promise<unknown> {
+  const device = encodeURIComponent(deviceId);
+  return deleteJson(`${SHOWS}/${showId}/drafts/${encodeURIComponent(clientId)}?device_id=${device}`);
 }
