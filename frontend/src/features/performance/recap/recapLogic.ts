@@ -35,6 +35,7 @@ export interface RecapSlide {
     // Only in the recap of a card show (features/events/showSlides.ts).
     | "bestHour"
     | "brought"
+    | "cost"
     | "profit"
     | "compared";
   icon: string;

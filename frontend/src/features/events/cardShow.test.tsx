@@ -84,6 +84,7 @@ const results = {
   show_date: "2026-12-22",
   place: "",
   previous_show_id: null,
+  table_fee: null,
   people: 3,
   sales: { count: 2, cards: 50, from_inventory: 2, from_pile: 48, total_cents: 7420, tax_cents: 420, net_cents: 7000 },
   buys: { count: 1, cards: 2, total_cents: 3000, paid: [{ payment_method: "zelle", count: 1, cents: 3000 }] },

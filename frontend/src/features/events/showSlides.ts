@@ -17,6 +17,7 @@ export function buildShowRecap(made: ShowResults, before: ShowResults | null): R
     openingSlide(made),
     ...(made.sales.count ? [cardsSlide(made), moneySlide(made), starSlide(made), bestHourSlide(made)] : [quietSlide()]),
     broughtSlide(made),
+    costSlide(made),
     made.sales.count || made.trades.count ? profitSlide(made) : null,
     before ? comparedSlide(made, before) : null,
     finaleSlide(made),
@@ -117,21 +118,36 @@ function broughtSlide({ buys, trades, best_pickup }: ShowResults): RecapSlide | 
   };
 }
 
+function costSlide({ table_fee }: ShowResults): RecapSlide | null {
+  if (!table_fee) return null;
+  return {
+    key: "cost",
+    icon: "🎟️",
+    kicker: "What the show cost",
+    headline: exact(table_fee.cents),
+    text: "That was the table fee.",
+  };
+}
+
 function profitSlide(made: ShowResults): RecapSlide {
-  const { profit_cents, cards_without_cost, buys, trades } = made;
+  const { cards_without_cost, buys, trades, table_fee } = made;
+  const profit = made.profit_cents - (table_fee?.cents ?? 0);
+  const from = trades.count ? "Sales and trades" : "Sales";
   const notes = [
-    `${trades.count ? "Sales and trades" : "Sales"}, less what the cards cost, before the table fee.`,
+    table_fee
+      ? `${from}, less what the cards cost and the table fee.`
+      : `${from}, less what the cards cost, before the table fee.`,
     buys.count ? "What we bought is stock now, so it doesn't count against it." : "",
     cards_without_cost ? `${count(cards_without_cost, "card")} without a known cost aren't in it.` : "",
-    profit_cents < 0 ? "Not every show pays for itself. The next one starts at zero." : "",
+    profit < 0 ? "Not every show pays for itself. The next one starts at zero." : "",
   ];
   return {
     key: "profit",
-    icon: profit_cents > 0 ? "🏆" : "🌱",
+    icon: profit > 0 ? "🏆" : "🌱",
     kicker: "Profit",
-    headline: exact(profit_cents),
+    headline: exact(profit),
     text: notes.filter(Boolean).join(" "),
-    confetti: profit_cents > 0,
+    confetti: profit > 0,
   };
 }
 

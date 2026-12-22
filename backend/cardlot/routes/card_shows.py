@@ -15,7 +15,16 @@ from sqlalchemy.orm import Session, object_session
 from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowDraft, CardShowSale, User, as_utc
 from ..services import accounts as acct
-from ..services import card_shows, show_booking, show_changes, show_drafts, show_events, show_posting, show_results
+from ..services import (
+    card_shows,
+    show_booking,
+    show_changes,
+    show_drafts,
+    show_events,
+    show_posting,
+    show_results,
+    show_table_fee,
+)
 from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
 from .events import NewCardIn, PaymentIn, TradedCardIn
@@ -489,6 +498,24 @@ def results(show_id: int, session: DbSession, _user: CurrentUser) -> ShowResults
         can_open_again=card_shows.last_show(session) is show,
         **vars(show_results.results(session, show)),
     )
+
+
+@router.get("/{show_id}/table-fees")
+def table_fees(show_id: int, session: DbSession, _user: CurrentUser) -> list[show_table_fee.TableFee]:
+    """The expenses that may be this show's table fee, the nearest by date first."""
+    return show_table_fee.suggestions(session, card_shows.load_show(session, show_id))
+
+
+class TableFeeIn(BaseModel):
+    entry_id: int | None
+
+
+@router.put("/{show_id}/table-fee")
+def link_table_fee(show_id: int, body: TableFeeIn, session: DbSession, user: CurrentUser) -> ShowResultsOut:
+    """Links an expense that is in the books, or with null takes the link away."""
+    show_table_fee.link(session, user, card_shows.load_show(session, show_id), body.entry_id)
+    session.commit()
+    return results(show_id, session, user)
 
 
 def _save(

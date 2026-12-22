@@ -146,6 +146,14 @@ button.events-row:hover {
   text-align: right;
   white-space: nowrap;
 }
+.events-fee {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+}
 .show-mode:has(.events-stats) {
   max-width: 1000px;
 }

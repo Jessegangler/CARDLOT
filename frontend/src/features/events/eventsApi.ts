@@ -40,6 +40,14 @@ export interface Paid<Method = ShowPayment> {
   cents: number;
 }
 
+/** An expense in the books that paid for the table (backend/cardlot/services/show_table_fee.py). */
+export interface TableFee {
+  entry_id: number;
+  entry_date: string;
+  reference: string;
+  cents: number;
+}
+
 /** What a show made (backend/cardlot/services/show_results.py). The recap (#235) reads the same figures. */
 export interface ShowResults {
   show_id: number;
@@ -70,8 +78,10 @@ export interface ShowResults {
     value_out_cents: number;
     tax_cents: number;
   };
-  /** After tax, minus what the cards cost, without `cards_without_cost`. */
+  /** After tax, minus what the cards cost, without `cards_without_cost`. Before the table fee. */
   profit_cents: number;
+  /** Once someone linked it. */
+  table_fee: TableFee | null;
   cards_without_cost: number;
   best_sale: { description: string; serial: string; price_cents: number; profit_cents: number } | null;
   best_pickup: { description: string; serial: string; cost_cents: number } | null;
@@ -122,6 +132,16 @@ export function loadShow(showId: number): Promise<OpenShow> {
 
 export function loadResults(showId: number): Promise<ShowResults> {
   return getJson<ShowResults>(`${SHOWS}/${showId}/results`);
+}
+
+/** The expenses that may be the show's table fee, the nearest by date first. */
+export function loadTableFees(showId: number): Promise<TableFee[]> {
+  return getJson<TableFee[]>(`${SHOWS}/${showId}/table-fees`);
+}
+
+/** Null takes the link away. The expense itself stays as it is. */
+export function linkTableFee(showId: number, entryId: number | null): Promise<ShowResults> {
+  return putJson<ShowResults>(`${SHOWS}/${showId}/table-fee`, { entry_id: entryId });
 }
 
 /** What one entry, or the whole show, adds to an account, by a plain name. Below zero it takes away. */

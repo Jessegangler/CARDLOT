@@ -109,6 +109,8 @@ WORDINGS = {
     "card_show.plan": Wording(SALES, "Planned the card show"),
     "card_show.drop_plan": Wording(SALES, "Deleted the planned card show"),
     "card_show.change": Wording(SALES, "Changed at the card show"),
+    "card_show.table_fee": Wording(SALES, "Linked the table fee of the card show"),
+    "card_show.no_table_fee": Wording(SALES, "Took away the table fee of the card show"),
     "card_show.open": Wording(SALES, "Opened the card show"),
     "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
     "whatnot.show_created": Wording(SALES, "Created the Whatnot show"),
