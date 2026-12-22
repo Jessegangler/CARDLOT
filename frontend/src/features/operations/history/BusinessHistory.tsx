@@ -1,12 +1,14 @@
 // Operations › History: everything that has happened in the business, newest first, grouped by day. Who did it,
 // what, and an Open button that goes to the page it happened on. Filters by partner, by area and by words.
+// One person repeating one step within the hour (listing 10 cards, approving 6 bank matches) is one line that
+// opens to show each step (historyLogic.ts groupEvents).
 // Reads the same log as Notifications › History (state.hist); every this.log() call lands here too.
 // BACKEND (business history): GET /api/audit-log?who=&area=&q=&before= (paged), append-only.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { areaInfo, linkFor, type AppLink } from "./historyLinks";
-import { byDay, dayHeading, filterHistory, timeLabel, type HistoryEvent } from "./historyLogic";
+import { byDay, dayHeading, filterHistory, groupEvents, timeLabel, type HistoryEvent } from "./historyLogic";
 import "./history.css";
 
 const PEOPLE = ["All", "Jesse", "Lucas", "Jaren", "CARDLOT"];
@@ -26,6 +28,7 @@ export function BusinessHistory({ v }: ViewProps) {
   const [area, setArea] = useState("All");
   const [q, setQ] = useState("");
   const [more, setMore] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
 
   const found = filterHistory(events, { who, area, q });
   const days = byDay(more ? found : found.slice(0, SHOWN));
@@ -89,8 +92,9 @@ export function BusinessHistory({ v }: ViewProps) {
       {days.map(({ day, events: list }) => (
         <section key={day} className="card biz-day">
           <h3>{dayHeading(day)}</h3>
-          {list.map((event) => {
+          {groupEvents(list).map((event) => {
             const info = areaInfo(event.cat);
+            const several = event.events.length > 1;
             return (
               <div key={event.id} className="biz-event">
                 <span className="biz-time">{timeLabel(event.ts)}</span>
@@ -102,6 +106,20 @@ export function BusinessHistory({ v }: ViewProps) {
                     {event.who === "CARDLOT" ? "CARDLOT" : event.who}
                   </b>{" "}
                   {asSentence(event.text)}
+                  {several ? (
+                    <button className="biz-more" onClick={() => setOpened(opened === event.id ? null : event.id)}>
+                      {opened === event.id ? "Hide" : `See all ${event.events.length}`}
+                    </button>
+                  ) : null}
+                  {several && opened === event.id ? (
+                    <ul className="biz-steps">
+                      {event.events.map((step) => (
+                        <li key={step.id}>
+                          <span className="biz-time">{timeLabel(step.ts)}</span> {step.text}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </div>
                 <button className="biz-open" onClick={() => goTo(linkFor(event.cat, event.text))}>
                   {info.opens} ›

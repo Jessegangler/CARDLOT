@@ -106,3 +106,22 @@
     justify-self: start;
   }
 }
+.biz-more {
+  margin-left: 8px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font:
+    600 12px Inter,
+    sans-serif;
+  color: var(--link);
+  cursor: pointer;
+}
+.biz-steps {
+  margin: 6px 0 0;
+  padding-left: 14px;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--muted);
+}
