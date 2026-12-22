@@ -12,8 +12,10 @@ const OLD_DAYS = 90;
 const LOTS_SHOWN = 8;
 const TOP_UNLISTED = 6;
 
-const IN_STOCK = new Set(["hold", "listed", "at_grader"]);
-export const inStock = (cards: CardRow[]) => cards.filter((card) => IN_STOCK.has(card.status));
+const IN_STOCK = new Set(["hold", "listed", "at_grader", "with_seller"]);
+/** Someone else's cards are here to be sold, but they aren't our stock. */
+export const inStock = (cards: CardRow[]) =>
+  cards.filter((card) => IN_STOCK.has(card.status) && card.consignment?.direction !== "in");
 
 /** A bulk group is one row that holds many cards. */
 export const countCards = (cards: CardRow[]) => cards.reduce((total, card) => total + card.group_count, 0);

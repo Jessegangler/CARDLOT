@@ -109,10 +109,11 @@ class InventorySummary:
 
 def inventory_summary(session: Session, today: date) -> InventorySummary:
     cards = list(session.scalars(select(Card).order_by(Card.id)))
-    stock = [card for card in cards if card.status in IN_STOCK_STATUSES]
+    stock = [card for card in cards if card.status in IN_STOCK_STATUSES and not card.is_someone_elses]
     listed = [card for card in stock if card.status == CardStatus.LISTED]
     ids_with_sale = set(session.scalars(select(SaleItem.card_id).where(SaleItem.outcome.in_(GONE_OUTCOMES))))
     recent_sales = completed_sales(session, today - timedelta(days=RECENT_SALES_DAYS), today)
+    own_sales = [sale for sale in recent_sales if not sale.consigned]
     in_stock = _count(stock)
     low_value = pool(session)
     return InventorySummary(
@@ -123,7 +124,7 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
         listed_value_cents=sum(card.listed_price_cents or 0 for card in listed),
         listed_without_price=_count([card for card in listed if card.listed_price_cents is None]),
         sold_this_month=_sold_figures(completed_sales(session, today.replace(day=1), today)),
-        sell_through_percent=_percent(len(recent_sales), len(recent_sales) + in_stock),
+        sell_through_percent=_percent(len(own_sales), len(own_sales) + in_stock),
         average_days_to_sell=_average_days_to_sell(recent_sales),
         attention=_attention(cards, ids_with_sale, today),
         stock_by_age=_stock_by_age(stock, today),

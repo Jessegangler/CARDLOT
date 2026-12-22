@@ -15,7 +15,7 @@ from .card_names import name_key, same_name
 from .completed_sales import net_cents, sheet_net_cents
 from .lot_shares import LotShare, lot_shares
 
-IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 # The cost of these cards went out with the sale; cancelled and returned ones are back in stock.
 GONE_OUTCOMES = (SaleItemOutcome.SOLD, SaleItemOutcome.LOST_OR_REFUNDED)
 
@@ -46,7 +46,8 @@ def lot_figures(session: Session) -> list[LotFigures]:
         items_by_card[item.card_id].append(item)
     cards_by_lot: dict[str, list[Card]] = defaultdict(list)
     for card in session.scalars(select(Card).where(Card.lot != "").order_by(Card.id)):
-        cards_by_lot[card.lot].append(card)
+        if not card.is_someone_elses:
+            cards_by_lot[card.lot].append(card)
     shares = lot_shares(session)
     grading = _grading_by_card(session)
     with_cards = {name_key(lot) for lot in cards_by_lot}
