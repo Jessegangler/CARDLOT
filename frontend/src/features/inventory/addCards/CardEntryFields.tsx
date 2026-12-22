@@ -1,7 +1,7 @@
 // Every box for one card on the add-inventory forms. `CardBasics` holds the required ones; `CardMore` holds the rest,
 // in groups that fold away. Boxes the scan was not sure about are marked until someone changes them.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ASSIGNED_TO, SPORTS } from "../cards/cardEditLogic";
 import {
   FLAG_FIELDS,
@@ -14,6 +14,7 @@ import {
 import "./addCards.css";
 import {
   LONGEST_TITLE,
+  PICTURE_TYPES,
   changeFact,
   changeSport,
   changeTitle,
@@ -176,6 +177,13 @@ export function ScanNote({ entry }: { entry: CardEntry }) {
       </div>
     );
   }
+  if (entry.scan === "kept") {
+    return (
+      <div role="status" className="entry-note">
+        Picture added. Fill in the boxes.
+      </div>
+    );
+  }
   const read = entry.unsure.length
     ? "Filled in from the picture. Check the yellow boxes."
     : "Filled in from the picture. Give it a quick check.";
@@ -267,7 +275,7 @@ function CardPictureBoxes({ entry, name, change }: Props) {
           {entry[side] ? <Picture file={entry[side]} name={`${name} ${side}`} /> : <span>+ {side}</span>}
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={PICTURE_TYPES}
             aria-label={`${name} ${side} picture`}
             onChange={(event) => {
               add(side, event.target.files?.[0]);
@@ -283,12 +291,15 @@ function CardPictureBoxes({ entry, name, change }: Props) {
 /** The picture itself. Its address only works in this tab, and is let go when the picture changes. */
 function Picture({ file, name }: { file: File; name: string }) {
   const image = useRef<HTMLImageElement>(null);
+  const [unshowable, setUnshowable] = useState<File | null>(null);
   useEffect(() => {
     const url = URL.createObjectURL(file);
     if (image.current) image.current.src = url;
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  return <img ref={image} alt={name} />;
+  // Chrome and Edge can't show iPhone photos before the server has made them JPEGs.
+  if (unshowable === file) return <span className="entry-picture-name">✓ {file.name}</span>;
+  return <img ref={image} alt={name} onError={() => setUnshowable(file)} />;
 }
 
 function Group(props: { title: string; filled: number; of: number; startOpen: boolean; children: ReactNode }) {

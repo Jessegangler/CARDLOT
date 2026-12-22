@@ -10,6 +10,9 @@
   border-radius: 10px;
   background: var(--soft);
 }
+.scan-bar.over {
+  border: 2px dashed var(--danger);
+}
 .scan-bar-note {
   flex: 1 1 240px;
   font-size: 13px;
@@ -90,6 +93,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.entry-picture-name {
+  padding: 4px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 .entry-picture input {
   position: absolute;

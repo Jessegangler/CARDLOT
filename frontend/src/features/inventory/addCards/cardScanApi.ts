@@ -4,10 +4,7 @@ import { ApiError, postForm } from "../../../lib/apiClient";
 import { savePhoto } from "../saboSeller/saboSellerApi";
 import { applyReading, readingFailed, type CardEntry, type CardPictures, type CardReading } from "./cardEntryLogic";
 
-/** Long enough to read the small print on the back, and small enough to send quickly. */
-const LONGEST_SIDE_PIXELS = 2000;
-const JPEG_QUALITY = 0.9;
-/** A stack of cards arrives at once; the reader slows everyone down when asked about all of them together. */
+/** A stack of cards can arrive at once. */
 const MOST_READS_AT_ONCE = 4;
 
 let reading = 0;
@@ -32,29 +29,12 @@ export async function readIntoEntry(
   }
 }
 
-async function readCardScan({ front, back }: CardPictures): Promise<CardReading> {
+/** Null while no card reader is connected to the server (backend/cardlot/card_reader.py). */
+async function readCardScan({ front, back }: CardPictures): Promise<CardReading | null> {
   const form = new FormData();
-  form.append("front", await shrink(front), "front");
-  if (back) form.append("back", await shrink(back), "back");
-  return postForm<CardReading>("/api/inventory/card-scans", form);
-}
-
-/** A smaller copy for reading. The full picture is the one that is kept with the card. */
-async function shrink(picture: File): Promise<Blob> {
-  if (typeof createImageBitmap !== "function") return picture;
-  let image: ImageBitmap;
-  try {
-    image = await createImageBitmap(picture);
-  } catch {
-    return picture; // not a picture this browser knows: the server says so in plain words
-  }
-  const scale = Math.min(1, LONGEST_SIDE_PIXELS / Math.max(image.width, image.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(image.width * scale);
-  canvas.height = Math.round(image.height * scale);
-  canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-  image.close();
-  return new Promise((done) => canvas.toBlob((small) => done(small ?? picture), "image/jpeg", JPEG_QUALITY));
+  form.append("front", front);
+  if (back) form.append("back", back);
+  return postForm<CardReading | null>("/api/inventory/card-scans", form);
 }
 
 /**

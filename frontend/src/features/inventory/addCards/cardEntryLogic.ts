@@ -22,7 +22,11 @@ export const LONGEST_TITLE = 255;
 /** What the server read from a scan (`CardReading` in backend/cardlot/card_reader.py). */
 export type CardReading = Omit<CardFacts, "condition" | "notes"> & { sport: string; unsure: string[] };
 
-export type ScanState = "none" | "reading" | "read" | "failed";
+/** "kept": the picture is on the card, but nothing read it, so a person fills in the boxes. */
+export type ScanState = "none" | "reading" | "read" | "kept" | "failed";
+
+/** What a card picture may be. The server turns iPhone photos (HEIC) into JPEGs. */
+export const PICTURE_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
 export interface CardEntry {
   id: string;
@@ -125,6 +129,11 @@ export interface CardPictures {
   back: File | null;
 }
 
+/** The order they were taken in: phones and scanners number their pictures. */
+export function inPictureOrder(files: File[]): File[] {
+  return [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
 /** Two-sided scans arrive front, back, front, back. An odd one out is a front whose back is missing or still coming. */
 export function pairSides(files: File[], twoSided: boolean): CardPictures[] {
   if (!twoSided) return files.map((front) => ({ front, back: null }));
@@ -157,9 +166,10 @@ export function readingFailed(entry: CardEntry, pictures: CardPictures, scanErro
   return isLatestScan(entry, pictures) ? { ...entry, scan: "failed", scanError } : entry;
 }
 
-/** Fills in what the scan shows. A field a person typed in is never replaced. */
-export function applyReading(entry: CardEntry, pictures: CardPictures, reading: CardReading): CardEntry {
+/** Fills in what the scan shows, or nothing when no card reader is connected (`reading` is null). A field a person typed in is never replaced. */
+export function applyReading(entry: CardEntry, pictures: CardPictures, reading: CardReading | null): CardEntry {
   if (!isLatestScan(entry, pictures)) return entry;
+  if (!reading) return { ...entry, scan: "kept" };
   const last = entry.reading;
   const facts = { ...entry.facts };
   const filled: string[] = [];

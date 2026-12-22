@@ -34,7 +34,7 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
 }
 
 function scanTwoSides() {
-  const files = ["front.jpg", "back.jpg"].map((name) => new File([name], name, { type: "image/jpeg" }));
+  const files = ["1-front.jpg", "2-back.jpg"].map((name) => new File([name], name, { type: "image/jpeg" }));
   fireEvent.change(screen.getByLabelText("Card pictures"), { target: { files } });
 }
 
@@ -75,10 +75,18 @@ describe("scanning a card on New purchase", () => {
   });
 
   it("keeps the picture and says why when the scan can't be read", async () => {
-    scanAnswer = () =>
-      new Response(JSON.stringify({ detail: "Reading scans is not switched on yet." }), { status: 400 });
+    scanAnswer = () => new Response(JSON.stringify({ detail: "Too blurry. Take the photo again." }), { status: 400 });
     scanTwoSides();
-    expect(await screen.findByText("Reading scans is not switched on yet.")).toHaveAttribute("role", "alert");
+    expect(await screen.findByText("Too blurry. Take the photo again.")).toHaveAttribute("role", "alert");
     expect(screen.getByAltText("Card 1 front")).toBeInTheDocument();
+  });
+
+  it("takes dropped photos, and asks for the boxes when nothing can read them", async () => {
+    scanAnswer = () => new Response("null");
+    const files = [new File(["TEST"], "IMG_1.HEIC")];
+    fireEvent.drop(screen.getByRole("button", { name: /Scan card/ }), { dataTransfer: { files } });
+    expect(await screen.findByText("Picture added. Fill in the boxes.")).toBeInTheDocument();
+    fireEvent.error(screen.getByAltText("Card 1 front"));
+    expect(screen.getByText("✓ IMG_1.HEIC")).toBeInTheDocument();
   });
 });

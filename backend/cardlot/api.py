@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 
 from . import __version__
 from .bank_polling import poll_banks
-from .card_reader import CardReader
+from .card_reader import CardReader, load_card_reader
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .ebay import EbayClient
@@ -76,7 +76,7 @@ def create_app(
     ``sign_in_required`` is the setting CARDLOT_SIGN_IN (see config.py).
     ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs.
     ``ebay`` lets Sabo look up prices on eBay and list cards there.
-    ``card_reader`` lets "Scan card" fill in the form from the picture.
+    ``card_reader`` fills in the add-inventory form from a card's pictures.
     ``backups_dir`` is where the database is copied before the inventory is emptied for testing."""
     engine = make_engine(db_url)
     init_db(engine)
@@ -145,6 +145,6 @@ app = create_app(
     settings.sign_in_required,
     settings.plaid,
     settings.ebay,
-    settings.card_reader,
+    load_card_reader(),
     settings.backups_dir,
 )

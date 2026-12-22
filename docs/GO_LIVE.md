@@ -129,18 +129,15 @@ Application Growth Check. Until then Sabo uses the cheapest matching card listed
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
-### Scan card (optional)
+### Card pictures and scanning
 
-**Scan card**, on "Add new inventory" and "Add bulk inventory", keeps the card's pictures. With a Claude API key it also
-reads them and fills in the card.
+**Scan card / add photos**, on "Add new inventory" and "Add bulk inventory", puts pictures on the cards: take them with
+a phone, pick many at once, or drop them on the form. iPhone photos (HEIC) are kept as JPEGs.
 
-1. Make an API key at [platform.claude.com](https://platform.claude.com) and add credit. Reading a card, front and back,
-   costs a few cents. Set a monthly spend limit there. The pictures go to Anthropic to be read, and the model used needs
-   Anthropic's standard 30-day data retention.
-2. Start the API with `ANTHROPIC_API_KEY` set. Keep it out of the repo and out of chats.
-3. Set the scanner's own software to save **JPEG** pictures, one file per side, in one folder.
-4. In Chrome or Edge, press **Connect card scanner** and pick that folder. Every card put through the scanner then lands
-   on the form. Connect it again each time the form is opened. On a phone, Scan card uses the camera.
+- **A card scanner:** set its software to save JPEG pictures, one file per side, in one folder. In Chrome or Edge, press
+  **Connect card scanner** and pick that folder. Connect it again each time the form is opened.
+- **Filling in the card from its picture** waits for the image recognition program that is being written separately. It
+  plugs in at `backend/cardlot/card_reader.py`, which says how. Until then a person fills in the boxes.
 
 ## 6. Every month
 

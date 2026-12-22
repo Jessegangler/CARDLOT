@@ -1,15 +1,24 @@
-// "Scan card" on the add-inventory forms: take or choose pictures, or connect the folder a card scanner saves to and
-// every card put through it lands on the form by itself.
+// "Scan card" on the add-inventory forms: take pictures, choose them, or drop them here. Or connect the folder a card
+// scanner saves to, and every card put through it lands on the form by itself.
 
-import { useRef, useState } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import "./addCards.css";
-import { pairSides, type CardPictures } from "./cardEntryLogic";
+import { PICTURE_TYPES, inPictureOrder, pairSides, type CardPictures } from "./cardEntryLogic";
 import { useScannerFolder } from "./scannerFolder";
 
 export function ScanBar({ onScans }: { onScans: (cards: CardPictures[]) => void }) {
   const [twoSided, setTwoSided] = useState(true);
+  const [over, setOver] = useState(false);
   const [front, setFront] = useState<File | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+
+  const addPictures = (files: File[]) => {
+    if (files.length) onScans(pairSides(inPictureOrder(files), twoSided));
+  };
+  const hover = (event: DragEvent) => {
+    event.preventDefault(); // without this the browser opens the picture instead
+    setOver(true);
+  };
 
   const fromScanner = (files: File[]) => {
     const sides = front ? [front, ...files] : files;
@@ -30,21 +39,31 @@ export function ScanBar({ onScans }: { onScans: (cards: CardPictures[]) => void 
   };
 
   return (
-    <div className="scan-bar">
+    <div
+      className={over ? "scan-bar over" : "scan-bar"}
+      onDragEnter={hover}
+      onDragOver={hover}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        addPictures([...event.dataTransfer.files]);
+      }}
+    >
       <button className="btn" onClick={() => picker.current?.click()}>
-        📷 Scan card
+        📷 Scan card / add photos
       </button>
       <input
         ref={picker}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={PICTURE_TYPES}
         multiple
         hidden
         aria-label="Card pictures"
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = ""; // so the same picture can be chosen again
-          if (files.length) onScans(pairSides(files, twoSided));
+          addPictures(files);
         }}
       />
       {scanner.available ? (
@@ -69,7 +88,7 @@ export function ScanBar({ onScans }: { onScans: (cards: CardPictures[]) => void 
             `Scanner on, watching "${scanner.name}". Put a card through.`
           )
         ) : (
-          "The picture fills in the card. You check it and add the price."
+          "Take photos with your phone, or drop them here. Pick many at once: front, back, front, back."
         )}
       </div>
       {scanner.error ? (

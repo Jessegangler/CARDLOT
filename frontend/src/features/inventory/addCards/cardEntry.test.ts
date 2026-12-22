@@ -6,6 +6,7 @@ import {
   changeTitle,
   entryProblems,
   newEntry,
+  inPictureOrder,
   pairSides,
   placeScans,
   purchaseCard,
@@ -70,6 +71,16 @@ describe("filling a card in from its scan", () => {
     const second = applyReading(first, pictures, { ...reading, player: "Pat Example", is_rookie: false });
     expect(second.facts).toMatchObject({ variation: "Gold", player: "Pat Example", is_rookie: false });
     expect(second.unsure).toEqual([]);
+  });
+
+  it("keeps the picture and fills in nothing when no card reader is connected", () => {
+    const kept = applyReading(startReading(newEntry(), pictures), pictures, null);
+    expect([kept.scan, kept.front, kept.facts]).toEqual(["kept", pictures.front, BLANK_FACTS]);
+  });
+
+  it("puts picked photos in the order they were taken", () => {
+    const names = inPictureOrder([picture("IMG_10.HEIC"), picture("IMG_9.HEIC")]).map((file) => file.name);
+    expect(names).toEqual(["IMG_9.HEIC", "IMG_10.HEIC"]);
   });
 
   it("ignores a late answer about a picture that was replaced", () => {
