@@ -16,7 +16,7 @@ export const SALE_PAYMENT_LABELS: Record<SalePayment, string> = {
   zelle: "Zelle",
 };
 
-export interface SaleCard {
+export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   cardId: number;
   serial: string;
   description: string;
@@ -35,6 +35,8 @@ export function saleCardOf(card: CardRow): SaleCard {
     description: card.description,
     price: card.listed_price_cents ? formatCents(card.listed_price_cents).replace("$", "") : "",
     costCents: Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
+    consignment: card.consignment,
+    lowest_price_cents: card.lowest_price_cents,
   };
 }
 

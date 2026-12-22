@@ -1,38 +1,43 @@
 // Plan a Whatnot show (flowchart B3 A): pick the cards with a listed price, and how many low-value cards to give away.
-// The plan stays in this browser until "Save the show"; then the stream is run from the Whatnot stream page.
+// The plan is kept on the server as it's made, shared by the partners (#262, useSharedPlan.ts). "Save the show"
+// makes it a show; then the stream is run from the Whatnot stream page.
 
-import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
-import { todayLocal } from "../../performance/dateRange";
 import { CardPicker } from "../cards/CardPicker";
 import "../inventory.css";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { takeOutNote } from "../lowValue/lowValueLogic";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import { createShow } from "./whatnotApi";
-import { loadDraft, storeDraft, type ShowDraft } from "./whatnotLogic";
+import { useSharedPlan, type PlanState } from "./useSharedPlan";
+import type { ShowDraft } from "./whatnotLogic";
 
 export function WhatnotShowModal({ v }: ViewProps) {
   useEscapeToClose(v.closeWhatnot);
-  const [draft, setDraft] = useState<ShowDraft>(
-    () => loadDraft() ?? { name: "", date: todayLocal(), cards: [], giveawayCards: 0 },
-  );
+  const plan = useSharedPlan();
+  if (!plan.draft) {
+    return (
+      <div className="purchase-overlay">
+        <div className="card purchase-card">{plan.error || "Loading the plan…"}</div>
+      </div>
+    );
+  }
+  return <PlanForm v={v} plan={plan} draft={plan.draft} />;
+}
+
+function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draft: ShowDraft }) {
   const { busy, error, run } = useAction();
   const pool = useLoad(loadLowValueCards).data;
   const giveaways = pool ? takeOutNote(pool, draft.giveawayCards || null) : null;
   const unpriced = draft.cards.filter((card) => !parseDollarsToCents(card.listed));
-
-  const update = (changed: Partial<ShowDraft>) => {
-    const next = { ...draft, ...changed };
-    setDraft(next);
-    storeDraft(next);
-  };
+  const goneCards = draft.cards.filter((card) => plan.gone[card.cardId]);
+  const { update } = plan;
   const save = () =>
     run(async () => {
       await createShow(draft);
-      storeDraft(null);
+      await plan.finish();
       v.closeWhatnot();
       v.openInventory("whatnot");
       v.inventoryChanged(`${draft.name.trim()} is saved. Run it from here when you go live.`);
@@ -47,6 +52,30 @@ export function WhatnotShowModal({ v }: ViewProps) {
             ✕
           </button>
         </div>
+        {plan.changedMeanwhile ? (
+          <div role="alert" className="purchase-error">
+            {plan.changedMeanwhile}{" "}
+            <button className="btn2" onClick={plan.loadLatest}>
+              Load the latest
+            </button>
+          </div>
+        ) : null}
+        {plan.olderHere ? (
+          <div className="trade-section">
+            <div>
+              This computer also has a plan from before plans were shared: {plan.olderHere.name || "no name"}, with{" "}
+              {plan.olderHere.cards.length} card{plan.olderHere.cards.length === 1 ? "" : "s"}. Which one should stay?
+            </div>
+            <div className="purchase-actions">
+              <button className="btn2" onClick={plan.keepShared}>
+                Keep the shared plan
+              </button>
+              <button className="btn2" onClick={plan.takeOlderHere}>
+                Use this computer&apos;s plan
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="purchase-grid">
           <label>
             <span className="lbl">Show *</span>
@@ -81,6 +110,12 @@ export function WhatnotShowModal({ v }: ViewProps) {
             <span className="purchase-card-name">
               {card.description}
               <span className="picked-card-note">{card.serial}</span>
+              {plan.gone[card.cardId] ? (
+                <span className="purchase-error">
+                  {" "}
+                  {goneWords(plan.gone[card.cardId])} since it was picked: remove it
+                </span>
+              ) : null}
             </span>
             <input
               className="in purchase-card-price"
@@ -127,9 +162,9 @@ export function WhatnotShowModal({ v }: ViewProps) {
         {unpriced.length ? (
           <div className="lbl">Type a listed price for {unpriced.map((card) => card.serial).join(", ")}.</div>
         ) : null}
-        {error ? (
+        {error || plan.error ? (
           <div role="alert" className="purchase-error">
-            {error}
+            {error || plan.error}
           </div>
         ) : null}
         <div className="purchase-actions">
@@ -138,7 +173,15 @@ export function WhatnotShowModal({ v }: ViewProps) {
           </button>
           <button
             className="btn"
-            disabled={!draft.name.trim() || !draft.date || !draft.cards.length || unpriced.length > 0 || busy}
+            disabled={
+              !draft.name.trim() ||
+              !draft.date ||
+              !draft.cards.length ||
+              unpriced.length > 0 ||
+              goneCards.length > 0 ||
+              Boolean(plan.changedMeanwhile) ||
+              busy
+            }
             onClick={save}
           >
             {busy ? "Saving…" : "Save the show"}
@@ -147,4 +190,15 @@ export function WhatnotShowModal({ v }: ViewProps) {
       </div>
     </div>
   );
+}
+
+const GONE_WORDS: Record<string, string> = {
+  sold: "Sold",
+  at_grader: "At the grader",
+  lost: "Lost",
+  Deleted: "Deleted",
+};
+
+function goneWords(status: string): string {
+  return GONE_WORDS[status] ?? status;
 }

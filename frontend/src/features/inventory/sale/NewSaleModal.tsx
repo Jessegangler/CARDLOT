@@ -9,8 +9,9 @@ import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
+import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
-import { formatCents } from "../purchase/purchaseLogic";
+import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { CardPicker } from "../cards/CardPicker";
 import type { CardRow } from "../cards/cardsApi";
@@ -122,6 +123,9 @@ export function NewSaleModal({ v }: ViewProps) {
             <span className="purchase-card-name">
               {card.serial} {card.description}
               {card.costCents !== undefined ? <span className="lbl"> · cost {formatCents(card.costCents)}</span> : null}
+              {card.consignment ? (
+                <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
+              ) : null}
             </span>
             <input
               className="in purchase-card-price"
