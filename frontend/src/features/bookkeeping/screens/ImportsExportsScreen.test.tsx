@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { booksApi } from "../api";
+import { booksApi, type Account } from "../api";
 import { ImportsExportsScreen } from "./ImportsExportsScreen";
 
 describe("Imports and exports", () => {
@@ -11,6 +11,10 @@ describe("Imports and exports", () => {
       cards: 0,
       statement_lines: 0,
     });
+    vi.spyOn(booksApi, "accounts").mockResolvedValue([
+      { id: 1, name: "Test Bank", is_bank: true, active: true },
+      { id: 2, name: "Sales", is_bank: false, active: true },
+    ] as Account[]);
   });
   afterEach(() => {
     cleanup();
@@ -37,7 +41,7 @@ describe("Imports and exports", () => {
     expect(await screen.findByText(/129 accounts in the app/)).toBeTruthy();
   });
 
-  it("sends a bank statement without dates", async () => {
+  it("sends a bank statement with its account, and without dates", async () => {
     const upload = vi.spyOn(booksApi, "upload").mockResolvedValue([]);
     render(<ImportsExportsScreen isApprover go={vi.fn()} />);
 
@@ -45,8 +49,15 @@ describe("Imports and exports", () => {
     expect(screen.queryByLabelText("From")).toBeNull();
     const file = new File(["x"], "statement.csv");
     fireEvent.change(screen.getByLabelText("File"), { target: { files: [file] } });
-    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await screen.findByRole("option", { name: "Test Bank" });
+    expect(screen.queryByRole("option", { name: "Sales" })).toBeNull();
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "Import" });
+    expect(send.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Which account is this for?"), { target: { value: "Test Bank" } });
+    fireEvent.click(send);
 
-    await waitFor(() => expect(upload).toHaveBeenCalledWith([file], { kind: "bank_statement" }));
+    await waitFor(() =>
+      expect(upload).toHaveBeenCalledWith([file], { kind: "bank_statement", accountName: "Test Bank" }),
+    );
   });
 });

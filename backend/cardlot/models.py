@@ -410,6 +410,8 @@ class JournalLine(Base):
     description: Mapped[str] = mapped_column(String(255), default="")
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True)
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
+    # A grading fee added to its card's cost. Empty only on lines saved before this column, until ``init_db`` fills it.
+    is_grading: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship()

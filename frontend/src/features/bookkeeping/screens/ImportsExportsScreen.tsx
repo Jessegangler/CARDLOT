@@ -1,8 +1,8 @@
 /**
  * Imports and exports: the one place for bringing past data in and taking the books out (B10 D, B8 C).
  *
- * - Import a file: a form that asks what the file is (and, for the Journal Report, the dates it covers), so the
- *   server puts it where it belongs and refuses a file of another kind. Payout CSVs are dropped in Reconcile,
+ * - Import a file: a form that asks what the file is (and the dates a Journal Report covers, or the account a
+ *   statement is for), so the server puts it where it belongs and refuses a file of another kind. Payout CSVs are dropped in Reconcile,
  *   on the deposit they paid.
  * - Bringing the books over from Xero: the go-live steps in order, each showing what is already in the app.
  * - Exports: the chart, this year's reports as CSV, and the year-end package for the accountant.
@@ -16,6 +16,7 @@ import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 import { ImportChartModal } from "./chart/ImportChartModal";
 import { describeUpload } from "./describeUpload";
+import { StatementAccountField } from "./StatementAccountField";
 
 type ImportChoice = UploadKind | "chart";
 
@@ -42,7 +43,7 @@ const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: 
     kind: "bank_statement",
     label: "Bank statement",
     accept: ".csv",
-    how: "CSV statements for the bank, PayPal or Venmo. The lines then wait in Reconcile.",
+    how: "The business bank's CSV statement. PayPal and Venmo can't be imported yet. The lines then wait in Reconcile.",
   },
 ];
 
@@ -88,18 +89,23 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
   const [kind, setKind] = useState<ImportChoice>("xero_journal_report");
   const [dateFrom, setDateFrom] = useState(`${year}-01-01`);
   const [dateTo, setDateTo] = useState(todayIso());
+  const [accountName, setAccountName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [results, setResults] = useState<UploadResult[]>([]);
   const [chartOpen, setChartOpen] = useState(false);
   const upload = useAction();
+  const accounts = useLoad(() => booksApi.accounts());
+  const moneyAccounts = (accounts.data ?? []).filter((account) => account.is_bank && account.active);
   const choice = IMPORT_CHOICES.find((item) => item.kind === kind) ?? IMPORT_CHOICES[0];
   const isJournalReport = kind === "xero_journal_report";
+  const isStatement = kind === "bank_statement";
+  const isReady = kind === "chart" || (files.length > 0 && (!isStatement || accountName !== ""));
 
   function send() {
     if (kind === "chart") return setChartOpen(true);
-    const dates = isJournalReport ? { dateFrom, dateTo } : {};
+    const details = isJournalReport ? { dateFrom, dateTo } : isStatement ? { accountName } : {};
     upload.run(async () => {
-      setResults(await booksApi.upload(files, { kind, ...dates }));
+      setResults(await booksApi.upload(files, { kind, ...details }));
       setFiles([]);
     }, onImported);
   }
@@ -137,24 +143,27 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
             </label>
           </>
         ) : null}
+        {isStatement ? (
+          <StatementAccountField accounts={moneyAccounts} value={accountName} onChange={setAccountName} />
+        ) : null}
         {kind !== "chart" ? (
           <label className="recField recFieldWide">
             <span>File</span>
             <input
               type="file"
               accept={choice.accept}
-              multiple={kind === "bank_statement"}
+              multiple={isStatement}
               onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
             />
           </label>
         ) : null}
       </div>
       <div className="bkRow" style={{ marginTop: "10px" }}>
-        <button className="btn" disabled={upload.busy || (kind !== "chart" && files.length === 0)} onClick={send}>
+        <button className="btn" disabled={upload.busy || !isReady} onClick={send}>
           {upload.busy ? "Importing…" : kind === "chart" ? "Open the chart import" : "Import"}
         </button>
       </div>
-      <ErrorNote text={upload.error} />
+      <ErrorNote text={upload.error || (isStatement ? accounts.error : "")} />
       {results.map((result) => (
         <div key={result.file_name} className="bkOk">
           <b>{result.file_name}</b>: {describeUpload(result)}

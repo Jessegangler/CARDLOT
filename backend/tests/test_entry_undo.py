@@ -4,9 +4,11 @@ from datetime import date
 
 import pytest
 from conftest import account_id, get_user, sign_in
+from sqlalchemy import select, update
 
+from cardlot.db import init_db
 from cardlot.errors import BookkeepingError
-from cardlot.models import Card, CardStatus, JournalEntry, Sale
+from cardlot.models import Card, CardStatus, JournalEntry, JournalLine, Sale
 from cardlot.services import entry_undo, low_value_cards, periods, problems, purchases, reports, sales
 from cardlot.services.accounts import PaymentMethod
 
@@ -34,6 +36,24 @@ def buy(session, approver):
         )
 
     return purchase
+
+
+@pytest.fixture
+def send_to_grading(session, approver):
+    def grading(card):
+        return purchases.send_to_grader(
+            session,
+            approver,
+            entry_date=DAY,
+            reference="TEST grading",
+            card_ids=[card.id],
+            fee_per_card_cents=2500,
+            shipping_and_insurance_cents=0,
+            payment=BANK_PAYMENT,
+            post_now=True,
+        )
+
+    return grading
 
 
 @pytest.fixture
@@ -136,21 +156,42 @@ def test_reversing_a_trade_swaps_the_cards_back(session, approver, buy, books_ma
     assert cards_left(session) == 1 and books_match_cards()
 
 
-def test_reversing_a_grading_keeps_the_card_at_its_old_cost(session, approver, buy, books_match_cards):
+def test_reversing_a_grading_keeps_the_card_whatever_its_line_says(
+    session, approver, buy, send_to_grading, books_match_cards
+):
     card = buy().cards[0]
-    grading = purchases.send_to_grader(
-        session,
-        approver,
-        entry_date=DAY,
-        reference="TEST grading",
-        card_ids=[card.id],
-        fee_per_card_cents=2500,
-        shipping_and_insurance_cents=0,
-        payment=BANK_PAYMENT,
-        post_now=True,
-    )
+    grading = send_to_grading(card)
+    next(line for line in grading.lines if line.card_id).description = "TEST other words"
+    session.flush()
     entry_undo.reverse_entry(session, approver, grading, DAY)
     assert (card.status, card.cost_cents) == (CardStatus.HOLD, 1000) and books_match_cards()
+
+
+def test_entries_saved_before_the_grading_marker_can_still_be_undone(
+    session, approver, buy, send_to_grading, books_match_cards
+):
+    kept, removed = buy().cards[0], buy()
+    grading = send_to_grading(kept)
+    session.execute(update(JournalLine).values(is_grading=None))
+    session.commit()
+    init_db(session.get_bind())  # what every start does
+    session.expire_all()
+    marked = session.scalars(select(JournalLine).where(JournalLine.is_grading)).all()
+    assert [line.entry_id for line in marked] == [grading.id]
+    assert not session.scalars(select(JournalLine).where(JournalLine.is_grading.is_(None))).all()
+    entry_undo.reverse_entry(session, approver, grading, DAY)
+    entry_undo.reverse_entry(session, approver, removed.entry, DAY)
+    assert (kept.status, kept.cost_cents) == (CardStatus.HOLD, 1000)
+    assert cards_left(session) == 1 and books_match_cards()
+
+
+def test_a_bought_card_named_like_a_grading_line_is_not_marked_by_a_later_start(session, buy):
+    buy().cards[0].description = "Grading: TEST"
+    session.scalars(select(JournalLine).where(JournalLine.card_id.is_not(None))).one().description = "Grading: TEST"
+    session.commit()
+    init_db(session.get_bind())
+    session.expire_all()
+    assert not session.scalars(select(JournalLine).where(JournalLine.is_grading)).all()
 
 
 def test_reversing_a_write_off_puts_the_card_back(session, approver, buy, books_match_cards):

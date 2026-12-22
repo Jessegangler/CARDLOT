@@ -74,6 +74,11 @@ export function presets(today: string): DateRange[] {
   ];
 }
 
+/** What Performance and Home show until other dates are chosen. */
+export function firstRange(today: string): DateRange {
+  return presets(today).find((preset) => preset.label === "Last 90 days") as DateRange;
+}
+
 /** The four quarters of a year. One that has not started yet has nothing to show. */
 export function quarters(year: number, today: string): (DateRange & { started: boolean })[] {
   return [0, 1, 2, 3].map((quarter) => {
