@@ -99,7 +99,9 @@ class FilterChoices:
 
 def matching_cards(filters: CardFilters) -> Select[tuple[Card]]:
     # Each word may be anywhere, so "topps judge" finds "2025 Topps Heritage - Aaron Judge".
-    conditions = [contains_text(word, Card.serial, Card.description, Card.lot) for word in filters.search.split()]
+    conditions = [
+        contains_text(word, Card.serial, Card.description, Card.lot, Card.player) for word in filters.search.split()
+    ]
     if filters.statuses:
         conditions.append(Card.status.in_(filters.statuses))
     for name, values in filters.values.items():

@@ -1,10 +1,11 @@
 /**
  * Trade rules (flowchart page B1, section D: trade-in at a store for credit).
  * Our cards go out at the credit the store gives; new cards come in at credit plus any cash paid on top.
- * The app posts one entry: credit 4000 for the credit, move each card's cost 1290 -> 5000, debit 1290 for the new
+ * The app books one entry: credit 4000 for the credit, move each card's cost 1290 -> 5000, debit 1290 for the new
  * cards, credit the bank for the cash part. Pure functions in whole cents.
  */
 
+import type { CardRow } from "../cards/cardsApi";
 import {
   ACCOUNT_CARD_INVENTORY,
   formatCents,
@@ -15,11 +16,11 @@ import {
 } from "../purchase/purchaseLogic";
 
 export const ACCOUNT_SALE_OF_GOODS = "4000 Sale of Goods";
+export const ACCOUNT_COST_OF_GOODS = "5000 Cost of Goods Sold";
 export const ACCOUNT_BUSINESS_BANK = "Business bank account";
 
 export interface TradedCardInput {
-  /** Our card's serial number, e.g. "CL-000412". */
-  serial: string;
+  card: Pick<CardRow, "id" | "serial" | "description" | "cost_cents" | "group_count" | "listed_price_cents">;
   /** Credit the store gave for it, as typed. */
   credit: string;
 }
@@ -40,10 +41,17 @@ export interface TradePreview {
   canSave: boolean;
 }
 
-const SERIAL_PATTERN = /^CL-\d{6}$/;
+/** What leaves inventory: one card out of a group takes its even share (backend cards.py `cost_per_card_cents`). */
+export function costLeavingCents({ cost_cents, group_count }: TradedCardInput["card"]): number {
+  return group_count > 1 ? Math.floor(cost_cents / group_count) : cost_cents;
+}
 
-export function normaliseSerial(text: string): string {
-  return text.trim().toUpperCase();
+/** One new card is worth everything we gave, so its value needs no typing. Several cards need their own. */
+export function withKnownValue({ cardsOut, cardsIn, cashPaid }: TradeInput): PurchaseCardInput[] {
+  if (cardsIn.length !== 1 || cardsIn[0].price.trim()) return cardsIn;
+  const given = [cashPaid, ...cardsOut.map(({ credit }) => credit)].map((text) => parseDollarsToCents(text) ?? 0);
+  const total = given.reduce((sum, cents) => sum + cents, 0);
+  return total > 0 ? [{ ...cardsIn[0], price: (total / 100).toFixed(2) }] : cardsIn;
 }
 
 export function buildTradePreview(input: TradeInput): TradePreview {
@@ -54,23 +62,21 @@ export function buildTradePreview(input: TradeInput): TradePreview {
 
   let creditTotalCents = 0;
   if (input.cardsOut.length === 0) problems.push("Add at least one of our cards going out.");
-  const seen = new Set<string>();
-  input.cardsOut.forEach((card, index) => {
-    const position = `Our card ${index + 1}`;
-    const serial = normaliseSerial(card.serial);
-    const credit = parseDollarsToCents(card.credit);
-    if (!SERIAL_PATTERN.test(serial)) problems.push(`${position} needs a serial number like CL-000412.`);
-    else if (seen.has(serial)) problems.push(`${serial} is listed twice.`);
-    seen.add(serial);
+  for (const { card, credit: typed } of input.cardsOut) {
+    const credit = parseDollarsToCents(typed);
     if (credit === null || credit <= 0) {
-      problems.push(`${position} needs the credit given.`);
-      return;
+      problems.push(`${card.serial} needs the credit given.`);
+      continue;
     }
     creditTotalCents += credit;
-    const name = serial || position;
-    // The card's cost also moves from 1290 to 5000. The server knows the cost; the screen says so in a note.
-    lines.push({ account: ACCOUNT_SALE_OF_GOODS, memo: `${name}, credit given`, debitCents: 0, creditCents: credit });
-  });
+    const cost = costLeavingCents(card);
+    const memo = `${card.serial}, its cost`;
+    lines.push(
+      { account: ACCOUNT_SALE_OF_GOODS, memo: `${card.serial}, credit given`, debitCents: 0, creditCents: credit },
+      { account: ACCOUNT_COST_OF_GOODS, memo, debitCents: cost, creditCents: 0 },
+      { account: ACCOUNT_CARD_INVENTORY, memo, debitCents: 0, creditCents: cost },
+    );
+  }
 
   let newCardsTotalCents = 0;
   if (input.cardsIn.length === 0) problems.push("Add at least one new card coming in.");

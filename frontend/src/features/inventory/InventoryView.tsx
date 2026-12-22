@@ -7,6 +7,7 @@ import type { Item, ViewProps } from "../../app/types";
 import { InventoryAnalytics } from "./analytics/InventoryAnalytics";
 import { InventoryDashboard } from "./dashboard/InventoryDashboard";
 import { InventoryDatabase } from "./InventoryDatabase";
+import { GradingTab } from "./grading/GradingTab";
 import { LotTracker } from "./LotTracker";
 import { LowValueTab } from "./lowValue/LowValueTab";
 import { ReturnsTab } from "./returns/ReturnsTab";
@@ -56,6 +57,7 @@ export function InventoryView({ v }: ViewProps) {
           {v.tDb ? <InventoryDatabase v={v} /> : null}
           {v.tAn ? <InventoryAnalytics v={v} /> : null}
           {v.tLots ? <LotTracker v={v} /> : null}
+          {v.tGrading ? <GradingTab v={v} /> : null}
           {v.tLow ? <LowValueTab v={v} /> : null}
           {v.tSales ? <SalesTab openBooks={v.openBooks} /> : null}
           {v.tReturns ? <ReturnsTab v={v} /> : null}

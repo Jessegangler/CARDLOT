@@ -40,6 +40,12 @@
 .purchase-card-name {
   flex: 3 1 280px;
 }
+/* Under a picked card's title: its serial number, cost and listed price. */
+.picked-card-note {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
 .purchase-card-price {
   flex: 1 1 110px;
 }

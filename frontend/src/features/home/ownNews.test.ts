@@ -27,6 +27,16 @@ describe("Home's own news", () => {
     expect(ownHighlights({ ...figures, soldCents: 99999 }, TODAY)).toHaveLength(2);
   });
 
+  it("says when the next graded cards are due, and when they are late", () => {
+    const due = (expected_return: string) => {
+      const next_grading_return = { grader: "PSA", expected_return, cards: 3 };
+      const [news] = ownHighlights({ ...EMPTY, inventory: { ...inventory(0), next_grading_return } }, TODAY);
+      return [news.text, news.date, news.down];
+    };
+    expect(due("2027-01-15")).toEqual(["3 cards due back from PSA.", "Jan 15", false]);
+    expect(due("2026-12-20")).toEqual(["3 cards should have been back from PSA by now.", "Dec 20", true]);
+  });
+
   it("gives tips on the lot closest to paid back and on slow listings", () => {
     const lots = [lot("TEST far", 1000), lot("TEST close", 6000), lot("TEST done", 12000, "2026-12-14")];
     expect(saboTips({ lots, inventory: inventory(3, 1) }).map((tip) => tip.text)).toEqual([

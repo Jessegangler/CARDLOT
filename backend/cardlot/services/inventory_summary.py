@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Card, CardStatus, Channel, SaleItem
 from .completed_sales import CompletedSale, completed_sales
+from .grading import cards_out, open_submissions
 from .lots import GONE_OUTCOMES, IN_STOCK_STATUSES, LotFigures, lot_figures
 from .low_value_cards import Pool, pool
 
@@ -40,6 +41,15 @@ class Attention:
     hold_unassigned: int
     at_grader: int
     whatnot_awaiting_payout: int
+
+
+@dataclass(frozen=True)
+class GradingReturn:
+    """The next cards due back from a grader, late or not."""
+
+    grader: str
+    expected_return: date
+    cards: int
 
 
 @dataclass(frozen=True)
@@ -83,6 +93,7 @@ class InventorySummary:
     stock_by_sport: list[SportStock]
     recently_added: list[AddedCard]
     lot_returns: list[LotReturn]
+    next_grading_return: GradingReturn | None
 
 
 def inventory_summary(session: Session, today: date) -> InventorySummary:
@@ -110,7 +121,16 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
             AddedCard(card.id, card.serial, card.description) for card in cards[: -RECENTLY_ADDED - 1 : -1]
         ],
         lot_returns=_lot_returns(lot_figures(session)),
+        next_grading_return=_next_grading_return(session),
     )
+
+
+def _next_grading_return(session: Session) -> GradingReturn | None:
+    for submission in open_submissions(session):  # the first one due comes first
+        if submission.expected_return:
+            cards = _count([sent.card for sent in cards_out(submission)])
+            return GradingReturn(submission.grader, submission.expected_return, cards)
+    return None
 
 
 def _sold_figures(sales: list[CompletedSale]) -> SoldFigures:
