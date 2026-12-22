@@ -6,6 +6,7 @@ import { Fragment } from "react";
 import type { Item, ViewProps } from "./types";
 import { useClickAway } from "../lib/useClickAway";
 import { AccountMenu } from "./AccountMenu";
+import { ThemePicker } from "./ThemePicker";
 
 export function AppHeader({ v }: ViewProps) {
   const waffleMenu = useClickAway(v.menuOpen, v.closeMenu);
@@ -373,7 +374,8 @@ export function AppHeader({ v }: ViewProps) {
               </div>
               <button className="sp" onClick={v.goCal}>
                 Business calendar
-              </button>{" "}
+              </button>
+              <ThemePicker v={v} />
               <button className="sp" onClick={() => v.goOps("docs")}>
                 Documents
               </button>

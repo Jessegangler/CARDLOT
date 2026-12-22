@@ -1,11 +1,11 @@
 // The round account button at the top right and its menu (#177): who is signed in, their picture, the theme and the
 // Settings pages. It took over the gear's menu. Log out shows only while sign-in is on.
 
-import { Fragment, useRef } from "react";
-import type { Item, ViewProps } from "./types";
-import { css } from "../lib/css";
+import { useRef } from "react";
+import type { ViewProps } from "./types";
 import { Avatar } from "../lib/Avatar";
 import { useClickAway } from "../lib/useClickAway";
+import { ThemePicker } from "./ThemePicker";
 import "./accountMenu.css";
 
 const PICTURE_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
@@ -65,31 +65,7 @@ export function AccountMenu({ v }: ViewProps) {
           <button role="menuitem" className="sp" onClick={go("notifications")}>
             Notification settings
           </button>
-          <button
-            role="menuitem"
-            className="sp"
-            aria-expanded={!!v.themePickOpen}
-            onClick={v.toggleThemePick}
-            style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-          >
-            <span>Theme</span>
-            <span style={{ display: "flex", gap: "8px", alignItems: "center", color: "var(--muted)" }}>
-              <span className="acctSwatch" style={{ background: v.curSwatch }}></span>
-              {v.curThemeName} {v.themeArrow}
-            </span>
-          </button>
-          {v.themePickOpen ? (
-            <div className="fadeIn acctThemes">
-              {(v.themeOpts ?? []).map((t: Item, tIndex: number) => (
-                <Fragment key={tIndex}>
-                  <button onClick={t.go} aria-pressed={t.on} style={css(t.style)}>
-                    <span className="acctThemeSwatch" style={{ background: t.swatch }}></span>
-                    <span style={{ display: "block", font: "700 12px Inter", marginTop: "6px" }}>{t.l}</span>
-                  </button>
-                </Fragment>
-              ))}
-            </div>
-          ) : null}
+          <ThemePicker v={v} role="menuitem" />
           {isApprover ? (
             <>
               <button role="menuitem" className="sp" onClick={go("users")}>

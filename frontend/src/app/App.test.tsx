@@ -187,6 +187,22 @@ describe("App", () => {
     }
   });
 
+  it("switches between the four themes from the waffle menu", async () => {
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Extra tools" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Theme/ }));
+    for (const [name, themeClass] of [
+      ["Lights out", ".th-lights"],
+      ["Dim", ".th-dim"],
+      ["Night game", ".th-night"],
+      ["Light", ".th-light"],
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(document.querySelector(themeClass)).not.toBeNull();
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    }
+  });
+
   describe.each([
     { menu: "waffle menu", button: "Extra tools", inside: "Mileage log" },
     { menu: "account menu", button: /^Account menu/, inside: "Backups" },
