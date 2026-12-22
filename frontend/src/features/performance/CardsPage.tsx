@@ -70,9 +70,8 @@ export function CardsPage({ sales, check, range, openBooks }: PageProps) {
         </div>
         {found[0] ? (
           <p className="perf-note">
-            Top {label.toLowerCase()}: <b>{found[0].label}</b>, {found[0].cards} sold for{" "}
-            {money(found[0].profitCents)} profit, {show("margin", found[0].margin)} margin,{" "}
-            {show("days", found[0].days)} to sell.
+            Top {label.toLowerCase()}: <b>{found[0].label}</b>, {found[0].cards} sold for {money(found[0].profitCents)}{" "}
+            profit, {show("margin", found[0].margin)} margin, {show("days", found[0].days)} to sell.
           </p>
         ) : null}
         <BreakdownTable

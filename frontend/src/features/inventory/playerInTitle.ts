@@ -36,7 +36,9 @@ const CARD_WORDS = [
     ", ",
   ),
   ..."field level, mezzanine, die cut, image variation, variation, short print, ssp".split(", "),
-  ..."levitation, rare, common, mystical, anniversary, rookie debut, debut, magnitude, brilliance, fanatical".split(", "),
+  ..."levitation, rare, common, mystical, anniversary, rookie debut, debut, magnitude, brilliance, fanatical".split(
+    ", ",
+  ),
   ..."fanaticals, fortune, serenity, sensational, supernatural, mirrors, mirror, first, vip, metallized, tc, rwb".split(
     ", ",
   ),
