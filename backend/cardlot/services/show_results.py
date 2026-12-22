@@ -43,7 +43,9 @@ class Profit:
 def profit(session: Session, show: CardShow) -> Profit:
     sales = standing_sales(show)
     entry_ids = [sale.entry_id for sale in sales if sale.entry_id is not None]
-    costs = select(Sale.entry_id, func.sum(SaleItem.cost_cents)).join(SaleItem, SaleItem.sale_id == Sale.id)
+    costs = select(Sale.entry_id, func.sum(SaleItem.cost_cents + SaleItem.owner_cents)).join(
+        SaleItem, SaleItem.sale_id == Sale.id
+    )
     costs = costs.where(Sale.entry_id.in_(entry_ids)).group_by(Sale.entry_id)
     card_costs = {entry_id: cost for entry_id, cost in session.execute(costs)}
     moves = select(LowValueMove.entry_id, func.sum(LowValueMove.cards), func.sum(LowValueMove.cost_cents))
@@ -183,7 +185,9 @@ def results(session: Session, show: CardShow) -> Results:
         best_hour=_best_hour(sold),
         cash=CashCount(show.start_cash_cents, expected, counted, None if counted is None else counted - expected),
         waiting_entries=len(show_posting.waiting(session, show)),
-        money_to_arrive=_money_to_arrive(session, sold),
+        money_to_arrive=_by_way_of_paying(
+            (sale.payment_method, sale_total_cents(sale)) for sale in unconfirmed_sales(session, sold)
+        ),
         previous_show_id=_previous_show_id(session, show),
     )
 
@@ -236,7 +240,7 @@ def _best_sale(session: Session, sales: list[CardShowSale]) -> BestSale | None:
     if best is None:
         return None
     card, price = best.card, best.price_cents
-    return BestSale(card.description, card.serial, price, price - best.cost_cents)
+    return BestSale(card.description, card.serial, price, price - best.cost_cents - best.owner_cents)
 
 
 def _best_pickup(rows: list[CardShowBuy]) -> BestPickup | None:
@@ -256,14 +260,10 @@ def _best_hour(sales: list[CardShowSale]) -> BestHour | None:
     return best and BestHour(best, counts[best], cents[best])
 
 
-def _money_to_arrive(session: Session, sales: list[CardShowSale]) -> list[Paid]:
-    """What no line from the bank or a statement has confirmed yet."""
+def unconfirmed_sales(session: Session, sales: list[CardShowSale]) -> list[CardShowSale]:
+    """Paid by Venmo, Zelle or PayPal, and not matched to a line from the bank or a statement yet."""
     seen = set(session.scalars(select(FeedMatch.entry_id).where(FeedMatch.entry_id.in_([s.entry_id for s in sales]))))
-    return _by_way_of_paying(
-        (sale.payment_method, sale_total_cents(sale))
-        for sale in sales
-        if sale.payment_method in ARRIVES_LATER and sale.entry_id not in seen
-    )
+    return [sale for sale in sales if sale.payment_method in ARRIVES_LATER and sale.entry_id not in seen]
 
 
 def _previous_show_id(session: Session, show: CardShow) -> int | None:

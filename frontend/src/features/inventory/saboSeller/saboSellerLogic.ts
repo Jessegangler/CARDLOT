@@ -26,21 +26,15 @@ export const CONDITIONS: { value: Condition; label: string }[] = [
   { value: "poor", label: "Poor" },
 ];
 
-const BASIS_LABELS: Record<PriceCheck["basis"], string> = {
-  sold: "last sold for",
-  seen: "last sold for",
-  listed: "is listed now from",
-  none: "",
-};
-
-/** Sabo's advice for one card, in a sentence. */
+/** Sabo's advice for one card, in a sentence. Only from our own sales away from eBay (#265). */
 export function advice(check: PriceCheck): string {
   if (check.market_cents === null || check.paid_percent_less === null) {
     return check.title_too_vague
-      ? "The title needs a year and a name before I can find it on eBay."
-      : "No price found yet. Look it up and type in what it sold for.";
+      ? "The title needs a year and a name before I can match it to a sale."
+      : "I have no sale to go by. What do you want to ask for it? See this card on eBay to decide.";
   }
-  const goesFor = `It ${BASIS_LABELS[check.basis]} ${formatCents(check.market_cents)}`;
+  const where = check.own_sale ? ` ${check.own_sale.where}` : "";
+  const goesFor = `We sold it for ${formatCents(check.market_cents)}${where}`;
   const paid =
     check.paid_percent_less >= 0
       ? `we paid ${check.paid_percent_less}% less`
@@ -59,6 +53,7 @@ const SOURCE_NOTES: Record<SourceState, ((source: string) => string) | null> = {
   not_connected: null, // the eBay set-up box says it already
   not_approved: (source) => `eBay has not approved CARDLOT for ${source} yet.`,
   failed: (source) => `eBay did not answer for some of the ${source}.`,
+  not_used: null,
 };
 
 /** What to know about the sources behind these prices. */
@@ -67,8 +62,11 @@ export function sourceNotes(results: CheckResults): string[] {
     SOURCE_NOTES[results.sold_state]?.("sold prices"),
     SOURCE_NOTES[results.listed_state]?.("prices of cards listed now"),
   ].filter((note) => note !== undefined);
-  if (results.sold_state === "not_approved" && results.listed_state === "ready") {
-    notes.push("Without a sold price I go by the cheapest one listed now, which is an asking price, not a sale.");
+  if (results.sold_state === "not_used") {
+    notes.push(
+      "I don't use eBay's prices to suggest one: eBay's rules don't allow it. I go by our own sales on Whatnot, by DM " +
+        "and in person. Look at eBay's pages yourself to decide.",
+    );
   }
   return results.error ? [...notes, results.error] : notes;
 }
