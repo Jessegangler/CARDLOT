@@ -85,3 +85,17 @@ def test_a_deleted_draft_frees_its_legs(client):
 def test_posting_without_legs_works_as_before(client):
     headers = sign_in(client, "test-approver")
     assert post_month(client, headers, []).json()["entry"]["total_cents"] == 2462 + 500
+
+
+def test_a_leg_brought_over_from_a_browser_keeps_the_entry_that_paid_it(client):
+    headers = sign_in(client, "test-approver")
+    entry_id = post_month(client, headers, []).json()["entry"]["id"]
+    brought = client.post(LEGS, json=leg(entry_id=entry_id), headers=headers)
+    assert brought.status_code == 201, brought.text
+    assert brought.json()["entry_id"] == entry_id
+    again = post_month(client, headers, [brought.json()["id"]])
+    assert again.status_code == 400 and "already posted" in again.json()["detail"]
+
+    jarens = client.post(LEGS, json=leg(driver="jaren", entry_id=entry_id), headers=headers)
+    assert jarens.status_code == 400 and "isn't jaren's mileage" in jarens.json()["detail"]
+    assert client.post(LEGS, json=leg(entry_id=99999), headers=headers).status_code == 400
