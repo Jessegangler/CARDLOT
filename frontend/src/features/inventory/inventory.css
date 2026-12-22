@@ -560,3 +560,124 @@
   max-width: 520px;
   line-height: 1.5;
 }
+
+/* Changing many cards at once (#147). */
+.card-table-tick {
+  width: 34px;
+  text-align: center;
+}
+.card-table-tick input {
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+}
+.card-row-picked td {
+  background: color-mix(in srgb, #1f4fd1 10%, transparent);
+}
+.card-row-cursor td {
+  box-shadow: inset 0 2px 0 #1f4fd1, inset 0 -2px 0 #1f4fd1;
+}
+.card-table:focus-visible {
+  outline: 2px solid #1f4fd1;
+  outline-offset: 2px;
+}
+.card-table-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.card-table-keys {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+.bulk-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 18px;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.bulk-keys div {
+  display: flex;
+  gap: 10px;
+}
+.bulk-keys dt {
+  min-width: 82px;
+  font-weight: 700;
+}
+.bulk-keys dd {
+  margin: 0;
+  color: var(--muted);
+}
+.bulk-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.bulk-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bulk-bar {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.bulk-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+.bulk-bar-hint,
+.bulk-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+.bulk-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+.bulk-fields label {
+  display: grid;
+  gap: 4px;
+}
+.bulk-price {
+  grid-column: span 2;
+}
+.bulk-price-row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 6px;
+}
+.bulk-check {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--track);
+  font-size: 13px;
+}
+.bulk-check ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.bulk-actions {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .bulk-price {
+    grid-column: auto;
+  }
+}
