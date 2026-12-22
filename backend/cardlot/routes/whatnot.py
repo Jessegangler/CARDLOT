@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import ShowResult, ShowStatus, WhatnotShow
-from ..services import whatnot
+from ..services import whatnot, whatnot_plan
 from .events import CardOut
 
 router = APIRouter(prefix="/api/whatnot", tags=["whatnot"])
@@ -159,3 +160,47 @@ def save_results(show_id: int, body: ResultsIn, session: DbSession, user: Curren
     whatnot.record_results(session, user, show, results, body.giveaway_cards, body.post_now)
     session.commit()
     return ShowOut.of(show)
+
+
+# The show still being planned (#262)
+
+
+class PlannedCardIn(BaseModel):
+    card_id: int
+    listed: str = Field(default="", max_length=20)  # the price as typed
+
+
+class PlanIn(BaseModel):
+    """``version``: the plan's version the screen last loaded, or null when there was none."""
+
+    name: str = Field(default="", max_length=120)
+    show_date: str = Field(default="", max_length=10)
+    giveaway_cards: int = Field(default=0, ge=0)
+    cards: list[PlannedCardIn] = Field(default=[], max_length=whatnot_plan.MAX_CARDS)
+    version: int | None = None
+
+
+@router.get("/plan")
+def get_plan(session: DbSession, _user: CurrentUser) -> dict | None:
+    """The Whatnot show being planned, shared by all partners, or null. Each card says if it's ``gone`` (sold, at
+    the grader...) since it was picked."""
+    plan = whatnot_plan.current_plan(session)
+    return asdict(plan) if plan else None
+
+
+@router.put("/plan")
+def save_plan(body: PlanIn, session: DbSession, user: CurrentUser) -> dict:
+    """Saves the whole plan. 409 when someone else saved since ``version``: nothing is saved then."""
+    new = whatnot_plan.NewPlan(
+        body.name, body.show_date, body.giveaway_cards, [(card.card_id, card.listed) for card in body.cards]
+    )
+    plan = whatnot_plan.save_plan(session, user, new, body.version)
+    session.commit()
+    return asdict(plan)
+
+
+@router.delete("/plan", status_code=204)
+def drop_plan(version: int, session: DbSession, user: CurrentUser) -> None:
+    """Once the show is saved, or to throw the plan away."""
+    whatnot_plan.drop_plan(session, user, version)
+    session.commit()

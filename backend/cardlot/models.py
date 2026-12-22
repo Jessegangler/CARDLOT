@@ -289,6 +289,24 @@ class WhatnotShow(Base):
     )
 
 
+class WhatnotShowPlan(Base):
+    """The Whatnot show still being planned (#262), one shared by all partners, saved as it is made. It is not a show:
+    nothing reads it as an open show, and it changes no card. It goes when the show is saved or the plan thrown
+    away. ``cards`` is [{"card_id", "listed"}], the price as typed. ``version`` goes up with every save, so two
+    people saving at once can't silently lose one's work."""
+
+    __tablename__ = "whatnot_show_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    show_date: Mapped[str] = mapped_column(String(10), default="")  # as picked, "" until a date is chosen
+    giveaway_cards: Mapped[int] = mapped_column(Integer, default=0)
+    cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
 class WhatnotShowCard(Base):
     """A card in a show. A sold card waits here for the Whatnot payout (B3 B matches orders by show and card)."""
 

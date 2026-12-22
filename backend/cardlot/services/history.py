@@ -99,6 +99,8 @@ WORDINGS = {
     "card_show.open": Wording(SALES, "Opened the card show"),
     "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
     "whatnot.show_created": Wording(SALES, "Created the Whatnot show"),
+    "whatnot.plan": Wording(SALES, "Started planning a Whatnot show:"),
+    "whatnot.plan_drop": Wording(SALES, "Took away the Whatnot plan:"),
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
     "task.add": Wording(TASKS, "Added the task"),
     "task.done": Wording(TASKS, "Crossed off"),
