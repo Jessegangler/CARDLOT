@@ -154,7 +154,7 @@ The sign-in asks for every permission CARDLOT will use, all at once, so it only 
 policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and cancelling
 orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`) and messaging buyers
 (`commerce.message`). Check under Application Keys, "OAuth Scopes", that the keyset has all of them. If eBay refuses the
-sign-in because one is missing, Sabo offers "Connect with listing only": listing works, and orders, payouts and
+sign-in because one is missing, add it to the keyset, or sign in with listing only (the server takes `{"basic": true}` on `POST /api/sabo/ebay/sign-in`; its button comes with the inventory screen work): listing works, and orders, payouts and
 messages stay by hand until the keyset has them. eBay names no scope for cancelling through its Post-Order API, so
 whether `sell.fulfillment` is enough is only known once the first cancellation is tried (#231).
 

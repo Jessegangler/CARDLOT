@@ -261,7 +261,7 @@ def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_list
     refused = client.post(
         "/api/sabo/ebay/finish", json={"address": f"https://ebay.test/?state={state}&error=invalid_scope"}
     )
-    assert refused.status_code == 400 and "Connect with listing only" in refused.json()["detail"]
+    assert refused.status_code == 400 and "connect with listing only" in refused.json()["detail"]
 
 
 def test_the_sign_in_is_stored_encrypted(client):
