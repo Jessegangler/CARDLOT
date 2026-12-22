@@ -1251,6 +1251,24 @@ class SatTooLongRung(Base):
     rang_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class RestoreNote(Base):
+    """A restore done from the screen (#263). ``serial_floor``: the highest serial used before it, so new cards never
+    take a number again that eBay may know. ``ebay_hold``: nothing goes to eBay until someone has caught up and lifts
+    it. Lives in the restored database, written right after the swap."""
+
+    __tablename__ = "restore_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    restored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    backup_name: Mapped[str] = mapped_column(String(255))
+    saved_first: Mapped[str] = mapped_column(String(500), default="")
+    asked_by: Mapped[str] = mapped_column(String(80), default="")
+    serial_floor: Mapped[str] = mapped_column(String(20), default="")
+    ebay_hold: Mapped[bool] = mapped_column(Boolean, default=True)
+    hold_lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hold_lifted_by: Mapped[str] = mapped_column(String(80), default="")
+
+
 class SaboWatchSetting(Base):
     """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
     No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""
