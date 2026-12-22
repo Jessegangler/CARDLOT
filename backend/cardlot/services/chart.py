@@ -42,6 +42,8 @@ KIND_BY_XERO_TYPE: dict[str, AccountKind] = {
 VENMO_ACCOUNT_NAME = "Venmo"
 NEW_ACCOUNTS: list[tuple[str | None, str, str]] = [
     (None, VENMO_ACCOUNT_NAME, XERO_BANK_TYPE),
+    ("2240", "Owed to Consignors", "Current Liability"),
+    ("4010", "Consignment Fees Earned", "Revenue"),
     ("4111", "Whatnot Shipping Income", "Revenue"),
     ("6042", "Whatnot Selling Fees", "Expense"),
     ("6046", "Whatnot Holds & Reserves", "Expense"),

@@ -17,7 +17,7 @@ from ..money import dollars, split_even, split_proportional
 from . import accounts as acct
 from .booking import book
 from .card_names import use_one_spelling
-from .cards import card_leaving, create_card, load_sellable_card, take_one_sold
+from .cards import card_leaving, create_card, load_own_card, take_one_sold
 from .grading import save_submission
 from .ledger import LineInput, require_writer
 from .lots import check_lot_date
@@ -173,7 +173,7 @@ def record_trade(
     sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     lines: list[LineInput] = []
     for traded, card_price in zip(cards_out, prices, strict=True):
-        card = load_sellable_card(session, traded.card_id)
+        card = load_own_card(session, traded.card_id)
         card_leaving(session, [card], Channel.TRADE)
         cost = take_one_sold(card, Channel.TRADE)
         lines += [
@@ -243,7 +243,7 @@ def send_to_grader(
     require_writer(user, "record grading submissions")
     if not card_ids:
         raise BookkeepingError("Pick at least one card to send for grading.")
-    cards = [load_sellable_card(session, card_id) for card_id in card_ids]
+    cards = [load_own_card(session, card_id) for card_id in card_ids]
     card_leaving(session, cards, Channel.NONE)
     shares = split_even(shipping_and_insurance_cents, len(cards))
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)

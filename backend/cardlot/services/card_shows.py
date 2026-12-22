@@ -27,6 +27,7 @@ from ..models import (
     EntryStatus,
     JournalEntry,
     JournalLine,
+    LowValueMove,
     User,
     utcnow,
 )
@@ -337,6 +338,13 @@ def lot_name(session: Session, show: CardShow) -> str:
     return show.name
 
 
+def lot_of(session: Session, buy: CardShowBuy) -> str:
+    """The lot its cards went in. Small cards have theirs on their move into the low-value pile."""
+    if buy.pile_count:
+        return session.scalar(select(LowValueMove.lot).where(LowValueMove.entry_id == buy.entry_id)) or ""
+    return buy.card.lot if buy.card else ""
+
+
 def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, correcting: bool = False) -> None:
     """Draft the entry of everything bought from one person, for one price. The cards are in stock at once."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
@@ -356,6 +364,7 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, cor
     if new.payment.method == PaymentMethod.PARTNER_PERSONAL:
         row.partner, row.personal_choice = new.payment.partner or "", new.payment.personal_choice or ""
     if new.pile_count:
+        check_lot_date(session, new.lot.strip(), show.show_date)
         added = low_value_cards.add_cards(
             session,
             user,
@@ -365,6 +374,7 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, cor
             note=show.name,
             payment=new.payment,
             reference=reference,
+            lot=new.lot,
         )
         row.description, row.pile_count, row.entry = PILE, new.pile_count, added.entry
         show.buys.append(row)
