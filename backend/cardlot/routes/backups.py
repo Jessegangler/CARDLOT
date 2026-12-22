@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated
 
@@ -9,10 +10,11 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from ..backup_schedule import back_up_now
-from ..deps import CurrentUser
+from .. import audit
+from ..backup_schedule import back_up_now, copy_to_second_folder_now
+from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..services import backups
+from ..services import backup_places, backups
 from ..services.backups import BackupPlan
 from ..services.ledger import require_approver
 
@@ -27,10 +29,27 @@ class BackupOut(BaseModel):
     in_second_folder: bool
 
 
+class PlaceOut(BaseModel):
+    name: str
+    kind: str
+    path: str
+
+
 class BackupsOut(BaseModel):
+    """``second_folder_from``: "settings" when picked in Settings › Backups, "windows" when set with CARDLOT_BACKUP_DIR,
+    or null with no second folder. ``second_copy_last_worked``: when the newest backup last reached it."""
+
     second_folder: str | None
     second_folder_found: bool
+    second_folder_from: str | None = None
+    second_copy_last_worked: datetime | None = None
+    can_choose_folder: bool = True
+    places: list[PlaceOut] = []
     backups: list[BackupOut]
+
+
+class SecondFolderIn(BaseModel):
+    folder: str
 
 
 class BackedUpOut(BackupsOut):
@@ -50,11 +69,38 @@ ApproversPlan = Annotated[BackupPlan, Depends(approvers_plan)]
 
 @router.get("")
 def list_backups(plan: ApproversPlan) -> BackupsOut:
+    second = plan.second_folder
     return BackupsOut(
-        second_folder=str(plan.second_dir) if plan.second_dir else None,
-        second_folder_found=plan.second_dir is not None and plan.second_dir.is_dir(),
+        second_folder=str(second) if second else None,
+        second_folder_found=second is not None and second.is_dir(),
+        second_folder_from="settings" if plan.chosen_dir else "windows" if plan.second_dir else None,
+        second_copy_last_worked=backups.second_copy_last_worked(plan) if second else None,
+        can_choose_folder=plan.choice_allowed,
+        places=[PlaceOut(**asdict(place)) for place in backup_places.places()] if plan.choice_allowed else [],
         backups=_listed(plan),
     )
+
+
+@router.put("/second-folder")
+def choose_second_folder(
+    body: SecondFolderIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
+) -> BackedUpOut:
+    """Pick where the second copy goes (#256). The newest backup is copied there straight away; ``problems`` says
+    what went wrong, if anything did. No restart is needed."""
+    folder = backup_places.choose(plan, body.folder)
+    audit.log(session, user, "backups.second_folder", "backups", "", str(folder))
+    session.commit()
+    problem = copy_to_second_folder_now(plan, request.app.state.session_factory)
+    return BackedUpOut(**list_backups(plan).model_dump(), problems=[problem] if problem else [])
+
+
+@router.delete("/second-folder")
+def forget_second_folder(plan: ApproversPlan, session: DbSession, user: CurrentUser) -> BackupsOut:
+    """Stop using the folder picked in Settings. A folder set with CARDLOT_BACKUP_DIR is used again."""
+    backup_places.forget(plan)
+    audit.log(session, user, "backups.second_folder", "backups", "", "none picked")
+    session.commit()
+    return list_backups(plan)
 
 
 @router.post("")
@@ -74,7 +120,8 @@ def download(name: str, plan: ApproversPlan) -> FileResponse:
 
 
 def _listed(plan: BackupPlan) -> list[BackupOut]:
-    in_second = {backup.path.name for backup in backups.good_backups(plan.second_dir)} if plan.second_dir else set()
+    second = plan.second_folder
+    in_second = {backup.path.name for backup in backups.good_backups(second)} if second and second.is_dir() else set()
     return [
         BackupOut(
             name=backup.path.name,

@@ -18,9 +18,11 @@ def headers(client):
 
 
 def test_back_up_now_shows_in_the_list_and_downloads(client, headers, tmp_path):
-    assert client.get("/api/backups", headers=headers).json() == {
+    listed = client.get("/api/backups", headers=headers).json()
+    assert {key: listed[key] for key in ("second_folder", "second_folder_found", "second_folder_from", "backups")} == {
         "second_folder": None,
         "second_folder_found": False,
+        "second_folder_from": None,
         "backups": [],
     }
 
@@ -81,3 +83,44 @@ def test_only_the_approver_sees_makes_or_downloads_backups(client, headers):
         assert client.post("/api/backups", headers=other).status_code == 403
         assert client.get(f"/api/backups/{name}/download", headers=other).status_code == 403
     assert client.get("/api/backups").status_code == 401
+
+
+def test_a_second_folder_picked_in_settings_gets_a_copy_at_once_and_wins_over_windows(
+    client, headers, tmp_path, tmp_path_factory
+):
+    windows = tmp_path / "TEST windows folder"
+    windows.mkdir()
+    client.app.state.backup_plan = replace(client.app.state.backup_plan, second_dir=windows)
+    client.post("/api/backups", headers=headers)
+    drive = tmp_path_factory.mktemp("TEST drive")  # outside CARDLOT's data folder, like a real drive
+
+    picked = client.put("/api/backups/second-folder", json={"folder": str(drive)}, headers=headers).json()
+    assert picked["problems"] == []
+    assert (picked["second_folder"], picked["second_folder_from"]) == (
+        str((drive / "CARDLOT-backups").resolve()),
+        "settings",
+    )
+    assert picked["backups"][0]["in_second_folder"] and picked["second_copy_last_worked"]
+    assert list((drive / "CARDLOT-backups").glob("cardlot-checked-*.db"))
+
+    forgot = client.delete("/api/backups/second-folder", headers=headers).json()
+    assert (forgot["second_folder"], forgot["second_folder_from"]) == (str(windows), "windows")
+
+
+def test_a_second_folder_must_be_real_and_outside_cardlots_own_folders(client, headers, tmp_path):
+    put = lambda folder: client.put("/api/backups/second-folder", json={"folder": folder}, headers=headers)  # noqa: E731
+    assert "can't be found" in put(str(tmp_path / "TEST unplugged")).json()["detail"]
+    assert "whole folder" in put("TEST relative").json()["detail"]
+    assert "data folder" in put(str(tmp_path)).json()["detail"]
+    accountant = sign_in(client, "test-accountant")
+    refused = client.put("/api/backups/second-folder", json={"folder": str(tmp_path)}, headers=accountant)
+    assert refused.status_code == 403
+
+
+def test_the_practice_copy_never_uses_a_second_folder(client, headers, tmp_path_factory):
+    drive = tmp_path_factory.mktemp("TEST drive")
+    client.put("/api/backups/second-folder", json={"folder": str(drive)}, headers=headers)
+    client.app.state.backup_plan = replace(client.app.state.backup_plan, choice_allowed=False)
+    listed = client.get("/api/backups", headers=headers).json()
+    assert (listed["second_folder"], listed["can_choose_folder"], listed["places"]) == (None, False, [])
+    assert client.put("/api/backups/second-folder", json={"folder": str(drive)}, headers=headers).status_code == 400
