@@ -360,19 +360,60 @@
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* Action shots at the bottom of the side columns (SideDecor.tsx, art/Action.tsx). Still pictures. */
-.side-decor {
+/* Sports scenes stacked in the space left under the side columns (SideDecor.tsx). Still pictures. */
+.home-side {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  margin-top: 26px;
-  padding-bottom: 24px;
+}
+/* Takes the space that is left and no more. A scene that doesn't fit wraps to a second row of scenes, which the edge
+   hides, so none is cut in half. There is always room for one. */
+.side-decor {
+  flex: 1 1 0;
+  min-height: 262px;
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  gap: 14px;
+  margin-top: 18px;
+  overflow: hidden;
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
-.side-decor svg {
-  filter: drop-shadow(0 8px 14px rgba(10, 31, 68, 0.25));
+.sports-scene {
+  flex: none;
+  width: 100%;
+  max-width: 260px;
+  margin: 0 max(0px, (100% - 260px) / 2);
+}
+/* The 2.5D effect: a slow loop in which each scene turns a little and its layers slide by their own depth. */
+@media (prefers-reduced-motion: no-preference) {
+  .sports-scene {
+    animation: scene-turn 4.5s ease-in-out infinite alternate;
+  }
+  .sports-layer {
+    animation: scene-slide 4.5s ease-in-out infinite alternate;
+  }
+  /* Every other scene goes the opposite way, so the stack doesn't sway as one. */
+  .sports-scene:nth-child(even),
+  .sports-scene:nth-child(even) .sports-layer {
+    animation-direction: alternate-reverse;
+  }
+}
+@keyframes scene-turn {
+  from {
+    transform: perspective(700px) rotateY(-5deg) scale(0.98);
+  }
+  to {
+    transform: perspective(700px) rotateY(5deg) scale(0.98);
+  }
+}
+@keyframes scene-slide {
+  from {
+    transform: translate(calc(var(--depth) * -1), calc(var(--depth) * 0.25));
+  }
+  to {
+    transform: translate(var(--depth), calc(var(--depth) * -0.25));
+  }
 }
 /* The metal trash can, under the sticky notes at the bottom of the page: drop a done note on it. */
 .trash-can {

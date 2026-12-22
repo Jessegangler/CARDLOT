@@ -1,23 +1,29 @@
-// Action shots for the empty spots at the bottom of the side columns (art/Action.tsx). Just for the look; hidden
-// from screen readers.
+// Sports scenes stacked down the empty space under the side columns (art/SportsScenes.tsx). Just for the look; hidden
+// from screen readers. Only the scenes that fit show, so they never make the page longer (home.css).
 
 import "./home.css";
-import { HomeRunSwing, HoopSwish, TennisSmash, TopCornerStrike } from "./art/Action";
+import {
+  Crossover,
+  DivingCatch,
+  Dunk,
+  HomeRun,
+  ThreePointer,
+  TouchdownCatch,
+  TouchdownPass,
+  TouchdownRun,
+} from "./art/SportsScenes";
+
+const SCENES = {
+  left: [HomeRun, Dunk, TouchdownPass, Crossover],
+  right: [ThreePointer, TouchdownCatch, TouchdownRun, DivingCatch],
+};
 
 export function SideDecor({ side }: { side: "left" | "right" }) {
   return (
-    <div className={`side-decor side-decor-${side}`} aria-hidden="true">
-      {side === "left" ? (
-        <>
-          <HomeRunSwing id="deco-swing" size={180} />
-          <TopCornerStrike id="deco-strike" size={180} />
-        </>
-      ) : (
-        <>
-          <HoopSwish id="deco-swish" size={180} />
-          <TennisSmash id="deco-smash" size={180} />
-        </>
-      )}
+    <div className="side-decor" aria-hidden="true">
+      {SCENES[side].map((Scene) => (
+        <Scene key={Scene.name} />
+      ))}
     </div>
   );
 }
