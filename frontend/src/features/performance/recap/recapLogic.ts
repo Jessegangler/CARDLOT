@@ -187,10 +187,10 @@ function favouriteSlide(sales: Sale[]): RecapSlide | null {
   };
 }
 
-/** The group with the most cards. null when groups tie for first, or when it is a single card: that is no favorite. */
+/** The group with the most cards. null when groups tie for first, or when there is only one: that beat nothing. */
 function favourite(split: Split, sales: Sale[]): Slice | null {
   const [first, second] = slices(sales, split, "cards");
-  if (!first || first.value < 2 || first.value === second?.value) return null;
+  if (!second || first.value === second.value) return null;
   return first;
 }
 

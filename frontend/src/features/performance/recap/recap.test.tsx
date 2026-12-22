@@ -103,7 +103,7 @@ describe("recap", () => {
     const favourite = (sales: Sale[]) => slide(buildRecap(november, sales, NO_GOALS), "favourite");
     const tie = [sold("Hockey", "ebay"), sold("Football", "whatnot")];
     expect(favourite(tie)).toBeUndefined();
-    expect(favourite([sold("Hockey", "ebay")])).toBeUndefined();
+    expect(favourite([sold("Hockey", "ebay"), sold("Hockey", "ebay")])).toBeUndefined();
     expect(favourite([...tie, sold("Hockey", "whatnot")])?.text).toBe("2 of the 3 cards sold were Hockey.");
     expect(favourite([...tie, sold("Baseball", "ebay")])?.text).toBe("2 of the 3 cards sold went through eBay.");
   });
