@@ -9,14 +9,67 @@
   font-weight: 800;
   cursor: pointer;
 }
+/* The to-do lists stack, one partner under the next; "Who's keeping up" and the trash can sit beside them. */
+.home-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  container-type: inline-size;
+}
+@media (min-width: 900px) {
+  .home-work {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+}
+.home-work-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.home-work-side .trash-can {
+  margin-top: auto;
+  align-self: center;
+}
 .todoGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
-@container (min-width: 840px) {
-  .todoGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+/* Each partner's card: the to-do list on the left, their sticky notes on the right. */
+.todoCard {
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.todoList {
+  padding: 14px 16px 10px;
+}
+.todoNotesHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #fbf6e8;
+  border-top: 1px solid #eadfc2;
+}
+@container (min-width: 620px) {
+  .todoCard {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+  .todoList {
+    grid-row: 1 / 4;
+  }
+  .todoNotesHead {
+    border-top: 0;
+    border-left: 1px solid #eadfc2;
+  }
+  .todoCard .board {
+    border-left: 1px solid #eadfc2;
+    height: auto;
+    min-height: 190px;
   }
 }
 .board {
@@ -291,93 +344,23 @@
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* Sports gear at the bottom of the side columns (SideDecor.tsx, art/Gear.tsx). Still pictures. */
+/* Action shots at the bottom of the side columns (SideDecor.tsx, art/Action.tsx). Still pictures. */
 .side-decor {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 18px;
   margin-top: 26px;
   padding-bottom: 24px;
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
-.scene {
-  line-height: 0;
-  filter: drop-shadow(0 8px 12px rgba(10, 31, 68, 0.2));
+.side-decor svg {
+  filter: drop-shadow(0 8px 14px rgba(10, 31, 68, 0.25));
 }
-.game-day {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-.game-day-row {
-  display: flex;
-  justify-content: space-around;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-.game-day-banner {
-  line-height: 0;
-  border-radius: 14px;
-  overflow: hidden;
-  box-shadow: 0 10px 24px rgba(10, 31, 68, 0.25);
-}
-.gear-scene {
-  position: relative;
-  width: 190px;
-  height: 200px;
-}
-.gear-scene.short {
-  height: 120px;
-}
-.gear {
-  position: absolute;
-  line-height: 0;
-  filter: drop-shadow(0 8px 10px rgba(10, 31, 68, 0.25));
-}
-.gear.bat {
-  left: 70px;
-  top: 0;
-  transform: rotate(28deg);
-}
-.gear.bat-ball {
-  left: 22px;
-  top: 128px;
-}
-.gear.soccer {
-  left: 43px;
-  top: 6px;
-}
-.gear.racket {
-  left: 40px;
-  top: 6px;
-  transform: rotate(-24deg);
-}
-.gear.tennis-ball {
-  left: 118px;
-  top: 140px;
-}
-.gear.stick {
-  left: 60px;
-  top: 0;
-  transform: rotate(-20deg);
-}
-.gear.puck {
-  left: 124px;
-  top: 176px;
-}
-.gear.hoop-ball {
-  left: 4px;
-  top: 112px;
-}
-/* The metal trash can, bottom right: drop a done sticky note on it. */
+/* The metal trash can, under the sticky notes at the bottom of the page: drop a done note on it. */
 .trash-can {
-  position: fixed;
-  right: 24px;
-  bottom: 40px;
-  z-index: 15;
+  align-self: flex-end;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -447,4 +430,442 @@
   border-radius: 999px;
   padding: 2px 8px;
   box-shadow: 0 1px 3px rgba(10, 31, 68, 0.2);
+}
+/* The listings and sales boxes (HomeStats.tsx). */
+.home-stat {
+  display: flex;
+  flex-direction: column;
+}
+.home-stat-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+.home-stat-top .home-bars {
+  flex: 1;
+  min-width: 0;
+}
+.home-stat-sub {
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+.home-ring {
+  flex: none;
+  width: 116px;
+  height: 116px;
+}
+.home-ring-number {
+  font-family: "Bebas Neue", Impact, sans-serif;
+  fill: var(--ink);
+}
+.home-ring-under {
+  font:
+    600 10px Inter,
+    sans-serif;
+  fill: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.home-bars {
+  display: grid;
+  gap: 7px;
+}
+.home-bar {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.home-bar-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.home-bar-label i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.home-bar-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+.home-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+}
+.home-bar b {
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.home-weeks {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 54px;
+}
+.home-week {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: #b9c6e8;
+}
+.home-week.now {
+  background: var(--accent);
+}
+.home-goal {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+.home-goal span {
+  display: block;
+  height: 100%;
+  background: #16a34a;
+}
+.home-goal-text {
+  font-size: 13px;
+  margin-top: 4px;
+}
+/* Who's keeping up (KeepingUp.tsx). */
+.keeping-up {
+  display: grid;
+  gap: 12px;
+}
+.keeping-up-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.keeping-up-place {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font:
+    800 13px Inter,
+    sans-serif;
+  background: var(--track);
+  color: var(--muted2, var(--muted));
+}
+.keeping-up-place.first {
+  background: linear-gradient(135deg, #ffe17a, #c9a227);
+  color: #3b2f00;
+}
+.keeping-up-main {
+  flex: 1;
+  min-width: 0;
+}
+.keeping-up-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+}
+.keeping-up-name span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.keeping-up-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 6px 0 4px;
+  background: var(--track);
+}
+.keeping-up-counts {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.keeping-up-streak {
+  display: inline-block;
+  margin-left: 6px;
+  font-weight: 700;
+  color: #b4530a;
+}
+.keeping-up-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.keeping-up-key i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.ku-early {
+  background: #16a34a;
+}
+.ku-on-time {
+  background: #60a5fa;
+}
+.ku-late {
+  background: #f2b705;
+}
+.ku-missed {
+  background: #d7263d;
+}
+.keeping-up-note {
+  font-size: 11px;
+  color: var(--muted);
+  font-style: italic;
+}
+/* This week (WeekReel.tsx): a slideshow of the week's activity. */
+.week-reel {
+  display: grid;
+  gap: 10px;
+}
+.week-reel-slide {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 190px;
+  padding: 16px;
+  border-radius: 10px;
+  border-left: 5px solid;
+  background: var(--soft, #f4f6fb);
+  animation: week-reel-in 0.45s ease-out;
+}
+@keyframes week-reel-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+.week-reel-icon {
+  font-size: 34px;
+  line-height: 1;
+}
+.week-reel-line {
+  font-size: 14px;
+}
+.week-reel-what {
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.week-reel-extra {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.week-reel-slide:hover {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.week-reel-open {
+  display: block;
+  margin-top: 4px;
+  font-weight: 700;
+  color: var(--link);
+}
+.week-reel-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.week-reel-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--track);
+  cursor: pointer;
+}
+.week-reel-dot.on {
+  background: var(--accent);
+  width: 20px;
+  border-radius: 5px;
+}
+.week-reel-arrow {
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .week-reel-slide {
+    animation: none;
+  }
+}
+/* Sabo and her pony between the charts and the to-do lists (SaboBanner.tsx): a Western look, with weathered
+   barn-wood planks, a rope border, brass stars at the corners and a "wanted poster" parchment for her words. */
+.sabo-banner {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 20px;
+  padding: 18px;
+  border: 0;
+  border-radius: 16px;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.14) 0 2px, transparent 2px 36px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 9px),
+    linear-gradient(135deg, #8a5527, #6b3a1c 55%, #5a2f14);
+  box-shadow:
+    inset 0 0 0 4px #c8945a,
+    inset 0 0 0 7px #6b3a1c,
+    0 12px 28px rgba(60, 30, 5, 0.35);
+}
+.sabo-banner::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 3px dashed rgba(240, 210, 160, 0.7);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.sabo-banner-art {
+  flex: 1 1 360px;
+  min-width: 0;
+  line-height: 0;
+}
+.sabo-banner-art svg {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 4px solid #3b2412;
+}
+.sabo-banner-talk {
+  flex: 1 1 260px;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 6px;
+  color: #3b2412;
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.5), transparent 40%),
+    radial-gradient(circle at 85% 90%, rgba(150, 90, 30, 0.18), transparent 45%), #f4e3bd;
+  box-shadow:
+    inset 0 0 18px rgba(120, 70, 20, 0.35),
+    0 4px 10px rgba(0, 0, 0, 0.3);
+}
+.sabo-banner-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font:
+    400 40px Rye,
+    "Bebas Neue",
+    serif;
+  color: #7a2a1a;
+  line-height: 1;
+  text-shadow: 1px 1px 0 #fff3d6;
+}
+.sabo-banner-sub {
+  text-align: center;
+  font:
+    700 11px Inter,
+    sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #8a5527;
+  border-top: 2px solid #c8945a;
+  border-bottom: 2px solid #c8945a;
+  padding: 4px 0;
+}
+.sabo-bubble {
+  position: relative;
+  background: #fffaf0;
+  border: 2px solid #c8945a;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #3b2412;
+}
+.sabo-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sabo-btn {
+  background: #7a2a1a;
+  border-color: #7a2a1a;
+}
+.sabo-btn2 {
+  background: #fffaf0;
+  border-color: #c8945a;
+  color: #6b3a1c;
+}
+.sabo-banner-note {
+  font-size: 11px;
+  font-style: italic;
+  color: #8a5527;
+}
+/* Sporty boxes: a scoreboard header bar with a red stripe, then the figures. */
+.home-box {
+  padding-top: 0;
+  overflow: hidden;
+  border: 0;
+  box-shadow:
+    0 1px 0 rgba(10, 31, 68, 0.06),
+    0 10px 24px rgba(10, 31, 68, 0.1);
+}
+.home-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -18px 12px;
+  padding: 10px 18px 9px;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 6px, transparent 6px 12px),
+    linear-gradient(180deg, #13306b, #0a1f44);
+  border-bottom: 4px solid var(--accent, #d7263d);
+  box-shadow: inset 0 -7px 0 -5px rgba(255, 255, 255, 0.5);
+  color: #fff;
+  font:
+    400 22px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+.home-box-tag {
+  font:
+    800 10px Inter,
+    sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: #ffd84a;
+  color: #3b2f00;
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+.home-stat .home-stat-top {
+  margin-top: 0;
 }

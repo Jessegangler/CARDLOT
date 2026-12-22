@@ -259,9 +259,13 @@ export const operationsMethods = {
       isOps: s.screen === "ops",
       opsDocs: o.tab === "docs",
       opsMiles: o.tab === "miles",
+      opsHistory: o.tab === "history",
+      // Operations › History reads the same log as Notifications › History. BACKEND: GET /api/audit-log.
+      bizHist: s.hist,
       opsTabs: [
         ["miles", "Mileage log"],
         ["docs", "Documents"],
+        ["history", "History"],
       ].map(([k, l]) => ({ l, cls: o.tab === k ? "acctTab acctTabOn" : "acctTab", go: () => setO({ tab: k }) })),
       opsFolders: [["All", "🗂️"]].concat(FOLDERS).map(([l, i]) => ({
         l,

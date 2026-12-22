@@ -10,13 +10,17 @@ import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
+import { KeepingUp } from "./KeepingUp";
 import { OutsideImpressions } from "./OutsideImpressions";
 import { currentHighlights } from "./outsideNews";
 import { RecentSales } from "./RecentSales";
-import { GameDayBanner, SideDecor } from "./SideDecor";
+import { ListingsBox, SalesBox } from "./HomeStats";
+import { SaboBanner } from "./SaboBanner";
+import { SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
 import { useOutsideNow } from "./useOutsideNow";
+import { WeekReel } from "./WeekReel";
 
 export function HomeView({ v }: ViewProps) {
   const outside = useOutsideNow();
@@ -125,84 +129,18 @@ export function HomeView({ v }: ViewProps) {
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "18px" }}>
-            <section className="card">
-              <div className="lbl">Current listings</div>
-              <div style={{ display: "flex", gap: "24px", marginTop: "12px" }}>
-                <div>
-                  <div
-                    style={{
-                      font: "400 44px 'Bebas Neue', Impact, sans-serif",
-                      lineHeight: "1",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    25
-                  </div>
-                  <div style={{ fontSize: "13px", color: "var(--muted)" }}>on eBay</div>
-                </div>
-                <div>
-                  <div
-                    style={{
-                      font: "400 44px 'Bebas Neue', Impact, sans-serif",
-                      lineHeight: "1",
-                      color: "var(--accent)",
-                    }}
-                  >
-                    31
-                  </div>
-                  <div style={{ fontSize: "13px", color: "var(--muted)" }}>for Whatnot</div>
-                </div>
-              </div>
-              <div className="lbl" style={{ marginTop: "16px" }}>
-                Impressions, last 90 days
-              </div>
-              <OutsideImpressions now={outside} />
-            </section>
-            <section className="card">
-              <div className="lbl">Total sales, 90 days</div>
-              <div
-                style={{
-                  font: "400 44px 'Bebas Neue', Impact, sans-serif",
-                  lineHeight: "1",
-                  color: "var(--accent)",
-                  marginTop: "10px",
-                }}
-              >
-                $3,250
-              </div>
-              <div style={{ fontSize: "14px", lineHeight: "1.7", marginTop: "6px" }}>
-                eBay $2,140
-                <br />
-                Whatnot $780
-                <br />
-                Direct and shows $330
-              </div>
-              <div className="lbl" style={{ marginTop: "14px" }}>
-                December goal
-              </div>
-              <div style={{ background: "var(--track)", borderRadius: "4px", height: "10px", marginTop: "6px" }}>
-                <div style={{ background: "#16a34a", height: "10px", width: "100%", borderRadius: "4px" }}></div>
-              </div>
-              <div style={{ fontSize: "13px", marginTop: "4px" }}>$1,240 of $1,000 · goal hit</div>
-            </section>
+            <ListingsBox impressions={<OutsideImpressions now={outside} />} />
+            <SalesBox />
           </div>
+          <SaboBanner me={String(v.me ?? "")} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
-          <div style={{ containerType: "inline-size" }}>
+          <div className="home-work">
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
                 <Fragment key={mIndex}>
-                  <section
-                    className="card"
-                    style={{
-                      padding: "0",
-                      overflow: "hidden",
-                      display: "flex",
-                      flexDirection: "column",
-                      borderTop: `5px solid ${m.color}`,
-                    }}
-                  >
-                    <div data-todo={m.name} style={{ padding: "14px 16px 10px", minHeight: "150px" }}>
+                  <section className="card todoCard" style={{ borderTop: `5px solid ${m.color}` }}>
+                    <div className="todoList" data-todo={m.name}>
                       <div
                         style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}
                       >
@@ -361,16 +299,7 @@ export function HomeView({ v }: ViewProps) {
                       ))}
                       <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "6px" }}>{m.dropHint}</div>
                     </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "8px 16px",
-                        background: "#fbf6e8",
-                        borderTop: "1px solid #eadfc2",
-                      }}
-                    >
+                    <div className="todoNotesHead">
                       <span className="lbl" style={{ color: "#8a6d1a" }}>
                         {"Sticky notes for "}
                         {m.name}
@@ -429,10 +358,13 @@ export function HomeView({ v }: ViewProps) {
                 </Fragment>
               ))}
             </div>
+            <div className="home-work-side">
+              <KeepingUp />
+              <WeekReel events={v.bizHist ?? []} goTo={v.goTo} />
+              <TrashCan bump={Number(v.trashBump ?? 0)} />
+            </div>
           </div>
-          <GameDayBanner />
         </main>
-        <TrashCan bump={Number(v.trashBump ?? 0)} />
         <aside
           style={{
             flex: "1 1 260px",
