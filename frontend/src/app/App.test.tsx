@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { App } from "./App";
 import { setAuthToken } from "../lib/apiClient";
 
@@ -80,5 +80,56 @@ describe("App", () => {
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {
       fireEvent.click((await screen.findAllByRole("button", { name: area }))[0]);
     }
+  });
+
+  describe.each([
+    { menu: "waffle menu", button: "Extra tools", inside: "Theme" },
+    { menu: "notifications", button: /notifications/i, inside: "History" },
+  ])("$menu", ({ button, inside }) => {
+    async function openMenu() {
+      await signIn();
+      const menuButton = await screen.findByRole("button", { name: button });
+      fireEvent.click(menuButton);
+      return { menuButton, panelText: screen.getByText(inside) };
+    }
+
+    it("closes on a click anywhere else on the page", async () => {
+      const { panelText } = await openMenu();
+      fireEvent.mouseDown(document.body);
+      expect(panelText).not.toBeInTheDocument();
+    });
+
+    it("closes on Escape", async () => {
+      const { panelText } = await openMenu();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(panelText).not.toBeInTheDocument();
+    });
+
+    it("stays open on a click inside it, and its button still closes it", async () => {
+      const { menuButton, panelText } = await openMenu();
+      fireEvent.mouseDown(panelText);
+      expect(panelText).toBeInTheDocument();
+      fireEvent.mouseDown(menuButton);
+      fireEvent.click(menuButton);
+      expect(panelText).not.toBeInTheDocument();
+    });
+  });
+
+  it("closes the calendar's day and Add event form on a click elsewhere, keeping what was typed", async () => {
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Extra tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Business calendar" }));
+    const openDay = async () => {
+      fireEvent.doubleClick(screen.getByRole("button", { name: "December 9" }));
+      return screen.findByRole("dialog", { name: "Add event" });
+    };
+    const form = await openDay();
+    fireEvent.change(within(form).getAllByRole("textbox")[0], { target: { value: "Test show" } });
+    fireEvent.mouseDown(form);
+    expect(form).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(form).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close day" })).not.toBeInTheDocument();
+    expect(within(await openDay()).getByDisplayValue("Test show")).toBeInTheDocument();
   });
 });
