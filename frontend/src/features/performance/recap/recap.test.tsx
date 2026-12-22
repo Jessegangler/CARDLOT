@@ -115,6 +115,49 @@ describe("recap", () => {
     expect(slide(buildRecap(periodOf("quarter", "2026-11-01"), sales, NO_GOALS), "bestMonth")).toBeUndefined();
   });
 
+  it("gives only a year its extra slides", () => {
+    const sales = [
+      sale("2026-03-14", 90000, { description: "TEST priciest", profit_cents: -500, lot: "TEST lot A" }),
+      sale("2026-10-05", 60000, { description: "TEST flip", profit_cents: 20000, days_to_sell: 2, lot: "TEST lot B" }),
+      sale("2026-10-06", 50000, { days_to_sell: 1, profit_cents: -100 }),
+    ];
+    const extras = ["priciest", "fastestFlip", "bestLot"];
+    const year = buildRecap(periodOf("year", "2026-01-01"), sales, NO_GOALS);
+    expect(slide(year, "priciest")).toMatchObject({ headline: "$900" });
+    expect(slide(year, "priciest")?.text).toContain("TEST priciest, sold on Mar 14");
+    expect(slide(year, "fastestFlip")?.headline).toBe("2 days");
+    expect(slide(year, "bestLot")?.headline).toBe("TEST lot B");
+    expect(slide(year, "bestMonth")).toMatchObject({ headline: "October 2026" });
+    expect(slide(year, "bestMonth")?.text).toContain("$1,100 in sales from 2 cards");
+    expect(slide(year, "bestMonth")?.months?.map((month) => month.cents)).toEqual([
+      0, 0, 90000, 0, 0, 0, 0, 0, 0, 110000, 0, 0,
+    ]);
+    for (const length of ["month", "quarter"] as const) {
+      const slides = buildRecap(periodOf(length, "2026-10-05"), sales, NO_GOALS);
+      expect(slides.filter((one) => extras.includes(one.key) || one.months)).toEqual([]);
+    }
+  });
+
+  it("leaves out the year's slides it has nothing to tell on, and tells a lone month", () => {
+    const slides = buildRecap(periodOf("year", "2026-01-01"), [sale("2026-11-02", 9000)], NO_GOALS);
+    expect(slide(slides, "fastestFlip")).toBeUndefined();
+    expect(slide(slides, "bestLot")).toBeUndefined();
+    expect(slide(slides, "bestMonth")?.headline).toBe("November 2026");
+  });
+
+  it("draws the months of a year", () => {
+    const sales = [sale("2026-10-05", 1000), sale("2026-11-05", 5000)];
+    const year = periodOf("year", "2026-01-01");
+    render(<RecapStory period={year} sales={sales} goals={NO_GOALS} close={vi.fn()} watched={vi.fn()} />);
+    while (!screen.queryByRole("heading", { name: "November 2026" })) {
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    }
+    const months = within(screen.getByRole("list", { name: "Sales by month" }));
+    expect(months.getAllByRole("listitem")).toHaveLength(12);
+    expect(months.getByTitle("Nov 2026: $50")).toHaveClass("best");
+    cleanup();
+  });
+
   it("never rounds a goal just missed up to 100%", () => {
     expect(goalResults([sale("2026-11-02", 9999)], { ...NO_GOALS, sales: 10000 })[0]).toMatchObject({
       percent: 99,

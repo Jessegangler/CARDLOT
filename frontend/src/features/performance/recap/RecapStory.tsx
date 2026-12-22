@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Goals, Sale } from "../performanceApi";
 import type { Period } from "../periods";
+import { money } from "../salesLogic";
 import { buildRecap, periodName, type GoalResult } from "./recapLogic";
+import type { MonthBar } from "./yearSlides";
 import "./recap.css";
 
 const CONFETTI_PIECES = 36;
@@ -63,7 +65,11 @@ export function RecapStory({ period, sales, goals, close, watched }: RecapStoryP
             ×
           </button>
         </div>
-        <div key={slide.key} className="recap-slide" aria-live="polite">
+        <div
+          key={slide.key}
+          className={slide.months ? "recap-slide recap-year-months" : "recap-slide"}
+          aria-live="polite"
+        >
           <div className="recap-icon" aria-hidden="true">
             {slide.icon}
           </div>
@@ -82,6 +88,7 @@ export function RecapStory({ period, sales, goals, close, watched }: RecapStoryP
           {slide.goals?.map((goal) => (
             <GoalBar key={goal.label} goal={goal} />
           ))}
+          {slide.months ? <MonthBars months={slide.months} /> : null}
           <p>{slide.text}</p>
         </div>
         <div className="recap-buttons">
@@ -113,6 +120,23 @@ function GoalBar({ goal }: { goal: GoalResult }) {
         <span className={goal.reached ? "reached" : ""} style={{ width: `${Math.min(100, goal.percent)}%` }} />
       </div>
     </div>
+  );
+}
+
+/** One bar a month, against the best one. Pointing at a bar tells its figure. */
+function MonthBars({ months }: { months: MonthBar[] }) {
+  const most = Math.max(...months.map((month) => month.cents));
+  return (
+    <ol className="recap-months" aria-label="Sales by month">
+      {months.map(({ label, cents, best }) => (
+        <li key={label} className={best ? "best" : ""} title={`${label}: ${money(cents)}`}>
+          <span className="recap-month-bar" aria-hidden="true">
+            <span style={{ height: `${(100 * cents) / most}%` }} />
+          </span>
+          <span aria-label={`${label}: ${money(cents)}`}>{label.slice(0, 3)}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

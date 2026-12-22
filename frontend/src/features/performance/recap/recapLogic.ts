@@ -7,6 +7,7 @@ import type { Goals, Sale } from "../performanceApi";
 import { periodBefore, periodOf, type Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
 import { money, salesBetween, show, slices, total, type Slice, type Split } from "../salesLogic";
+import { monthBars, yearSlides, type MonthBar } from "./yearSlides";
 
 export interface GoalResult {
   label: string;
@@ -17,7 +18,20 @@ export interface GoalResult {
 }
 
 export interface RecapSlide {
-  key: "opening" | "quiet" | "cards" | "money" | "star" | "bestDay" | "bestMonth" | "favourite" | "goals" | "finale";
+  key:
+    | "opening"
+    | "quiet"
+    | "cards"
+    | "money"
+    | "star"
+    | "priciest"
+    | "fastestFlip"
+    | "bestLot"
+    | "bestDay"
+    | "bestMonth"
+    | "favourite"
+    | "goals"
+    | "finale";
   icon: string;
   /** The small line on top. */
   kicker: string;
@@ -27,6 +41,7 @@ export interface RecapSlide {
   confetti?: boolean;
   goals?: GoalResult[];
   figures?: { label: string; value: string }[];
+  months?: MonthBar[];
 }
 
 const MONTH_NAMES = [
@@ -62,6 +77,7 @@ export function buildRecap(period: Period, allSales: Sale[], goals: Goals): Reca
         cardsSlide(period, sales),
         moneySlide(period, sales, salesBetween(allSales, periodBefore(period))),
         starSlide(sales),
+        ...(period.length === "year" ? yearSlides(sales) : []),
         bestDaySlide(sales),
         bestMonthSlide(period, sales),
         favouriteSlide(sales),
@@ -155,14 +171,30 @@ function bestMonthSlide(period: Period, sales: Sale[]): RecapSlide | null {
     byMonth.set(month, (byMonth.get(month) ?? 0) + sale.price_cents);
   }
   const [first, second] = [...byMonth].sort((a, b) => b[1] - a[1]);
-  if (!second || first[1] === second[1]) return null;
+  if (first[1] === second?.[1]) return null;
   const [month, sold] = first;
+  if (period.length === "year") return bestMonthOfYearSlide(period, sales, month);
+  if (!second) return null;
   return {
     key: "bestMonth",
     icon: "🏆",
     kicker: "Biggest month",
     headline: periodName(periodOf("month", `${month}-01`)),
     text: `${money(sold)} in sales, more than any other month of the ${period.length}.`,
+  };
+}
+
+/** A year shows all its months, so its best one is told even when it is the only month with sales. */
+function bestMonthOfYearSlide(year: Period, sales: Sale[], month: string): RecapSlide {
+  const best = periodOf("month", `${month}-01`);
+  const sold = salesBetween(sales, best);
+  return {
+    key: "bestMonth",
+    icon: "🏆",
+    kicker: "Best month of the year",
+    headline: periodName(best),
+    text: `${money(total(sold, "sales"))} in sales from ${cardsText(sold.length)}. That one goes on the wall!`,
+    months: monthBars(year, sales, month),
   };
 }
 
