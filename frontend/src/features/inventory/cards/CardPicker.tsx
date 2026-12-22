@@ -20,11 +20,13 @@ interface CardPickerProps {
   onPick: (card: CardRow) => void;
   /** Enter adds the best match, for picking many cards fast. */
   enterPicks?: boolean;
+  /** A buyer can see the screen. */
+  hideCosts?: boolean;
   /** Enter while nothing is typed. */
   onDone?: () => void;
 }
 
-export function CardPicker({ label, picked, onPick, enterPicks, onDone }: CardPickerProps) {
+export function CardPicker({ label, picked, onPick, enterPicks, hideCosts, onDone }: CardPickerProps) {
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState("");
   /** Enter came before the list did, as from a barcode scanner. */
@@ -57,8 +59,8 @@ export function CardPicker({ label, picked, onPick, enterPicks, onDone }: CardPi
           setTyped("");
           onPick(card);
         }}
-        load={(text) => findCards(text, picked)}
-        loadKey={picked.join()}
+        load={(text) => findCards(text, picked, hideCosts)}
+        loadKey={`${picked.join()} ${hideCosts}`}
       />
       {problem ? (
         <div role="alert" className="purchase-error">
@@ -69,7 +71,7 @@ export function CardPicker({ label, picked, onPick, enterPicks, onDone }: CardPi
   );
 }
 
-async function findCards(search: string, picked: number[]): Promise<CardSuggestion[]> {
+async function findCards(search: string, picked: number[], hideCosts = false): Promise<CardSuggestion[]> {
   const { items } = await loadCards({
     statuses: ["hold", "listed"],
     search,
@@ -83,7 +85,7 @@ async function findCards(search: string, picked: number[]): Promise<CardSuggesti
     .map((card) => ({
       card,
       title: card.description,
-      note: [card.serial, `cost ${formatCents(card.cost_cents)}`].join(" · "),
+      note: hideCosts ? card.serial : `${card.serial} · cost ${formatCents(card.cost_cents)}`,
       matchText: [card.description, card.serial, card.lot, card.player].join(" "),
     }));
 }
