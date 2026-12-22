@@ -7,6 +7,7 @@ import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { NotConnected } from "../../lib/NotConnected";
 import { css } from "../../lib/css";
+import { todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
@@ -27,6 +28,7 @@ import { WeekReel } from "./WeekReel";
 
 export function HomeView({ v }: ViewProps) {
   const outside = useOutsideNow();
+  const today = todayLocal();
   const own = useOwnFigures(today);
   const unconnected = notConnected(outside);
   const highlights = [...(own.data ? ownHighlights(own.data, today) : []), ...outsideHighlights(outside)];
