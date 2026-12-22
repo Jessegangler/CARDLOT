@@ -42,7 +42,7 @@ export function MonthEndScreen({ isApprover, go }: ScreenProps) {
                   <td className={check.ok ? "bkOk" : check.blocking ? "bkBad" : "bkMuted"}>
                     {check.ok ? "✓" : check.blocking ? "✗" : "!"}
                   </td>
-                  <td>
+                  <td className="bkCheckText">
                     {check.label}
                     {check.blocking ? null : <span className="bkMuted"> (does not block the lock)</span>}
                     {check.detail ? <div className="bkMuted">{check.detail}</div> : null}
