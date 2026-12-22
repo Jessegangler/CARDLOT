@@ -164,3 +164,8 @@ export async function countPlayerCards(player: string): Promise<number | null> {
 export function saveCard(cardId: number, body: CardChanges): Promise<CardRecord> {
   return putJson<CardRecord>(`/api/inventory/cards/${cardId}`, body);
 }
+
+/** Puts cards that are already saved in a lot. */
+export async function putInLot(cardIds: number[], lot: string): Promise<void> {
+  for (const cardId of cardIds) await saveCard(cardId, { lot });
+}
