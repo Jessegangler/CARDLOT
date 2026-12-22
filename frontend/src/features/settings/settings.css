@@ -114,6 +114,10 @@
 .set-toggle.on {
   background: #16a34a;
 }
+.set-toggle:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
 .set-toggle.on span {
   transform: translateX(18px);
 }
