@@ -2,6 +2,7 @@
 // Grading and a card show use it.
 
 import { useState } from "react";
+import { ownerNote } from "../consignment/consignmentLogic";
 import { formatCents } from "../purchase/purchaseLogic";
 import { SuggestBox, type Suggestion } from "../suggest/SuggestBox";
 import { loadCards, type CardRow } from "./cardsApi";
@@ -20,13 +21,15 @@ interface CardPickerProps {
   onPick: (card: CardRow) => void;
   /** Enter adds the best match, for picking many cards fast. */
   enterPicks?: boolean;
+  /** Leaves out cards we sell for someone else, which can only be sold or given back. */
+  ownOnly?: boolean;
   /** A buyer can see the screen. */
   hideCosts?: boolean;
   /** Enter while nothing is typed. */
   onDone?: () => void;
 }
 
-export function CardPicker({ label, picked, onPick, enterPicks, hideCosts, onDone }: CardPickerProps) {
+export function CardPicker({ label, picked, onPick, enterPicks, ownOnly, hideCosts, onDone }: CardPickerProps) {
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState("");
   /** Enter came before the list did, as from a barcode scanner. */
@@ -34,7 +37,7 @@ export function CardPicker({ label, picked, onPick, enterPicks, hideCosts, onDon
     const text = typed.trim();
     if (!text) return onDone?.();
     if (!enterPicks) return;
-    const found = await findCards(text, picked).catch(() => null);
+    const found = await findCards(text, picked, ownOnly).catch(() => null);
     if (found?.length === 1) {
       setTyped("");
       onPick(found[0].card);
@@ -59,7 +62,7 @@ export function CardPicker({ label, picked, onPick, enterPicks, hideCosts, onDon
           setTyped("");
           onPick(card);
         }}
-        load={(text) => findCards(text, picked, hideCosts)}
+        load={(text) => findCards(text, picked, ownOnly, hideCosts)}
         loadKey={`${picked.join()} ${hideCosts}`}
       />
       {problem ? (
@@ -71,7 +74,12 @@ export function CardPicker({ label, picked, onPick, enterPicks, hideCosts, onDon
   );
 }
 
-async function findCards(search: string, picked: number[], hideCosts = false): Promise<CardSuggestion[]> {
+async function findCards(
+  search: string,
+  picked: number[],
+  ownOnly = false,
+  hideCosts = false,
+): Promise<CardSuggestion[]> {
   const { items } = await loadCards({
     statuses: ["hold", "listed"],
     search,
@@ -80,12 +88,12 @@ async function findCards(search: string, picked: number[], hideCosts = false): P
     limit: CARDS_OFFERED + picked.length,
   });
   return items
-    .filter((card) => !picked.includes(card.id))
+    .filter((card) => !picked.includes(card.id) && !(ownOnly && ownerNote(card)))
     .slice(0, CARDS_OFFERED)
     .map((card) => ({
       card,
       title: card.description,
-      note: hideCosts ? card.serial : `${card.serial} · cost ${formatCents(card.cost_cents)}`,
+      note: hideCosts ? card.serial : `${card.serial} · ${ownerNote(card) || `cost ${formatCents(card.cost_cents)}`}`,
       matchText: [card.description, card.serial, card.lot, card.player].join(" "),
     }));
 }

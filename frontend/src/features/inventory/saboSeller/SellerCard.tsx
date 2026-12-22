@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
+import { ownerNote } from "../consignment/consignmentLogic";
 import type { CardRow } from "../cards/cardsApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
@@ -33,7 +34,7 @@ export function SellerCard({ card, check, status, recheck }: SellerCardProps) {
       <div className="saboSeller-title">
         <span className="card-table-serial">{card.serial}</span>
         <b>{card.description}</b>
-        <span>Paid {costLabel(card, formatCents)}</span>
+        <span>{ownerNote(card) || `Paid ${costLabel(card, formatCents)}`}</span>
       </div>
       {check ? (
         <>
@@ -73,7 +74,8 @@ function Found({ label, found }: { label: string; found: EbayPrice | null }) {
   );
 }
 
-/** For when eBay doesn't share the sold price: open eBay's sold page, then type in what it says. */
+/** eBay's own pages for this card, for a person to look at, and a sold price to note down. Sabo never uses that
+ * price for advice: eBay's rules don't allow it (#265). */
 function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; onSaved: () => void }) {
   const [typed, setTyped] = useState(asPrice(check.seen_sold_price_cents));
   const { busy, error, run } = useAction();
@@ -81,8 +83,11 @@ function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; 
   const save = () => run(() => saveSeenSold(card.id, cents || null), onSaved);
   return (
     <div>
+      <a href={check.listed_search_url} target="_blank" rel="noreferrer">
+        See this card on eBay ↗
+      </a>{" "}
       <a href={check.sold_search_url} target="_blank" rel="noreferrer">
-        See sold ones on eBay ↗
+        Sold ones ↗
       </a>
       <span className="saboSeller-typed">
         <input
