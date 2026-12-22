@@ -17,7 +17,7 @@ from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide
-from ..services import card_photos, ebay_account, ebay_listing, price_check, sat_too_long, still_live
+from ..services import card_photos, ebay_account, ebay_listing, price_check, sabo_watches, sat_too_long, still_live
 from ..services.ledger import require_writer
 from .events import CardOut
 
@@ -204,12 +204,24 @@ class SeasonIO(BaseModel):
     end_day: int
 
 
+class SatCardOut(BaseModel):
+    id: int
+    serial: str
+    description: str
+    status: str
+    price_cents: int
+    owned: str
+    suggestion: str
+
+
 class SatTooLongOut(BaseModel):
     purchase_date: date
     lot: str
     card_ids: list[int]
     cards: int
     cheap: bool
+    words: str = ""  # "31 of the 50 cards from TEST show (August 2025) haven't sold"
+    rows: list[SatCardOut] = []
 
 
 @router.get("/seasons")
@@ -229,8 +241,20 @@ def set_season(body: SeasonIO, session: DbSession, user: CurrentUser) -> list[Se
 
 @router.get("/sat-too-long")
 def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLongOut]:
-    """Purchases with cards that have sat unsold too long (#264), one per purchase. Sabo only points them out."""
-    return [SatTooLongOut(**vars(each)) for each in sat_too_long.sat_too_long(session, date.today())]
+    """Purchases with cards that have sat unsold too long (#264), one per purchase, each with its cards and a
+    suggestion for each. Uses the days and the cheap line as set on Sabo's watches. Sabo only points them out."""
+    today = date.today()
+    days = sabo_watches.number_of(session, "sat_too_long")
+    dollars = sabo_watches.number_of(session, "sat_too_long_cheap")
+    found = sat_too_long.sat_too_long(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    return [
+        SatTooLongOut(
+            **vars(each),
+            words=sabo_watches.purchase_words(session, each),
+            rows=[SatCardOut(**vars(row)) for row in sat_too_long.card_rows(session, each.card_ids, today, days)],
+        )
+        for each in found
+    ]
 
 
 class StillLiveOut(BaseModel):

@@ -27,14 +27,9 @@ export const OUTSIDE_SOURCES: OutsideSource[] = [
     key: "ebay",
     name: "eBay",
     figures: [
+      // No click-through: eBay's agreement wants written permission for figures we work out about sellers (#275).
       { key: "impressions", label: "Impressions", hint: "last 30 days", none: "no impressions yet" },
-      {
-        key: "click_through_percent",
-        label: "Click-through",
-        percent: true,
-        hint: "of the times seen in eBay search, last 30 days",
-        none: "not seen in eBay search yet",
-      },
+      { key: "impressions_before", label: "The 30 days before", hint: "to compare with", none: "no impressions yet" },
     ],
   },
   {
@@ -77,4 +72,10 @@ export function outsideHint(figure: OutsideFigure, loaded: OutsideFigures): stri
     ? serverTime(loaded.show_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })
     : "";
   return [figure.hint, loaded.show_title, day].filter(Boolean).join(" · ");
+}
+
+/** When the figures were read from the service, for the line under eBay's box: "Read at 2:15 PM". */
+export function readAtText(loaded: OutsideFigures | null): string {
+  if (!loaded?.read_at) return "";
+  return `Read at ${serverTime(loaded.read_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 }

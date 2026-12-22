@@ -454,6 +454,12 @@ class CardShow(Base):
     money_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The entry made at closing. None when nothing was sold and the cash was right.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    # The expense that paid for the table, once someone linked it (services/show_table_fee.py).
+    table_fee_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
+    # Someone said there was no drive to log (services/show_drives.py). Empty again when that is undone.
+    no_drive_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
@@ -798,6 +804,13 @@ class Sale(Base):
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
+    # before fees. Booked once: with the sale, or later by ``sales.add_fee``.
+    fee_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The fee's own entry when it was added later, so undoing that entry takes the fee off the sale again.
+    fee_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
 
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
     pile_items: Mapped[list[SalePileItem]] = relationship(order_by="SalePileItem.id", cascade="all, delete-orphan")
@@ -1002,6 +1015,8 @@ class Notification(Base):
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
     # Empty or unknown kinds are always shown.
     kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Who it is for: a username, or empty for everyone (#150). A calendar reminder can be for one partner only.
+    for_username: Mapped[str] = mapped_column(String(80), default="", server_default="")
 
 
 class NotificationSetting(Base):
@@ -1097,6 +1112,8 @@ class Todo(Base):
     due: Mapped[date | None] = mapped_column(Date, nullable=True)
     from_name: Mapped[str] = mapped_column(String(40), default="")  # who it came from, for one from a sticky note
     from_note: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The due date it was overdue on when the bell said so, so it says it once; a new due date can say it again.
+    overdue_told_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -1207,6 +1224,31 @@ class EventReminder(Base):
     minutes_before: Mapped[int] = mapped_column(Integer)
 
     event: Mapped[CalendarEvent] = relationship(back_populates="reminders")
+
+
+class ReminderSent(Base):
+    """A reminder already put in the bell for one day of its event, so a restart or a repeat never says it twice."""
+
+    __tablename__ = "calendar_reminders_sent"
+    __table_args__ = (UniqueConstraint("reminder_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reminder_id: Mapped[int] = mapped_column(ForeignKey("event_reminders.id"))
+    day: Mapped[date] = mapped_column(Date)
+
+
+class SatTooLongRung(Base):
+    """What the "sat too long" watches already said in the bell (#264): each purchase once ("purchase", its date and
+    lot), and the Monday summary of cheap cards once a week ("weekly", that Monday)."""
+
+    __tablename__ = "sat_too_long_rung"
+    __table_args__ = (UniqueConstraint("kind", "purchase_date", "lot"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    purchase_date: Mapped[date] = mapped_column(Date)
+    lot: Mapped[str] = mapped_column(String(120), default="")
+    rang_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class SaboWatchSetting(Base):

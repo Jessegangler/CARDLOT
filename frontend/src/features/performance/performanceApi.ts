@@ -144,6 +144,8 @@ export interface OutsideFigures {
   /** The Whatnot show that was counted; empty for the others. */
   show_title: string;
   show_date: string;
+  /** When the server read the figures from the service. */
+  read_at?: string;
 }
 
 export function loadOutsideFigures(source: OutsideSourceKey): Promise<OutsideFigures> {

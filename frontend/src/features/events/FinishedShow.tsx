@@ -10,10 +10,13 @@ import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { BUY_PAYMENT_LABELS } from "../inventory/showMode/buyLogic";
 import { openAgain } from "../inventory/showMode/showModeApi";
 import type { OpenShow } from "../inventory/showMode/showModeLogic";
+import { LogTheDrive } from "../operations/mileage/LogTheDrive";
 import { BookkeepingPage } from "./BookkeepingPage";
 import type { Update } from "./CardShowPage";
 import { keptEntries, stillWaiting } from "./entries";
 import { loadResults, type Paid, type ShowResults } from "./eventsApi";
+import { PlayRecap } from "./PlayRecap";
+import { TableFeeBox } from "./TableFeeBox";
 import { RunningList } from "./RunningList";
 import { showVersion } from "./runningListLogic";
 
@@ -47,7 +50,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
           {results.error || error}
         </div>
       ) : null}
-      {made ? <Stats made={made} hasCashBox={show.has_cash_box} /> : null}
+      {made ? <Stats made={made} hasCashBox={show.has_cash_box} reload={results.reload} /> : null}
       {made ? (
         <div className="events-wrap-up">
           <span>
@@ -55,11 +58,13 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
               ? "Nothing of this event is in the books yet. Check the bookkeeping and say OK."
               : "This event is in the books."}
           </span>
+          {made.waiting_entries > 0 ? null : <PlayRecap showId={show.id} viewer={v.me} />}
           <button className={made.waiting_entries > 0 ? "btn" : "btn2"} onClick={() => setOnBooks(true)}>
             {made.waiting_entries > 0 ? "Next: bookkeeping" : "See the bookkeeping"}
           </button>
         </div>
       ) : null}
+      <LogTheDrive show={show} />
       <RunningList v={v} show={show} update={update} hideCosts={false} />
       {made?.can_open_again ? (
         <div className="show-mode-row show-mode-between">
@@ -73,7 +78,13 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
   );
 }
 
-function Stats({ made, hasCashBox }: { made: ShowResults; hasCashBox: boolean }) {
+interface StatsProps {
+  made: ShowResults;
+  hasCashBox: boolean;
+  reload: () => void;
+}
+
+function Stats({ made, hasCashBox, reload }: StatsProps) {
   const { sales, buys, trades, cash, best_sale, best_pickup, best_hour, money_to_arrive } = made;
   return (
     <section className="events-stats" aria-label="What the show made">
@@ -81,6 +92,7 @@ function Stats({ made, hasCashBox }: { made: ShowResults; hasCashBox: boolean })
         {signedCents(made.profit_cents)}
         <small>
           {made.profit_cents < 0 ? "loss" : "profit"} on what we sold{trades.count ? " and traded away" : ""}, after tax
+          {made.table_fee ? ", before the table fee" : ""}
           {made.cards_without_cost > 0 ? `, without ${cards(made.cards_without_cost)} whose cost we don't know` : ""}
         </small>
       </div>
@@ -130,6 +142,7 @@ function Stats({ made, hasCashBox }: { made: ShowResults; hasCashBox: boolean })
             <PaidLines paid={money_to_arrive} />
           </Box>
         ) : null}
+        <TableFeeBox made={made} changed={reload} />
       </div>
     </section>
   );

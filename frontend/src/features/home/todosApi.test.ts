@@ -47,7 +47,9 @@ describe("Home's to-dos and notes on the server", () => {
     server({ "/api/tasks": [todo], "/api/notes": [note] });
     const board = await loadBoard();
     expect(board.tasks.Lucas).toHaveLength(1);
-    expect(board.notes).toEqual([{ id: 2, to: "Jesse", from: "Lucas", text: "Call TEST", x: 40, y: 50, rot: 2 }]);
+    expect(board.notes).toEqual([
+      { id: 2, board: "Jesse", to: "Jesse", from: "Lucas", text: "Call TEST", x: 40, y: 50, rot: 2 },
+    ]);
   });
 
   it("sends whole pixels for a note's place", async () => {

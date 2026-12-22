@@ -84,6 +84,7 @@ export function InventoryDatabase({ v }: ViewProps) {
         initialSearch={v.cardsSearch?.text ?? ""}
         canPost={v.role === "approver"}
         openLowValue={() => v.openInventory("low")}
+        onSell={v.openSale}
       />
     </div>
   );
