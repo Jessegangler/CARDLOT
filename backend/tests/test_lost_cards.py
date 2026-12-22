@@ -8,9 +8,10 @@ from sqlalchemy import func, select
 from test_sale_lookup import ebay_sale
 
 from cardlot.db import session_scope
+from cardlot.development.clear_inventory import clear_inventory
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Card, CardStatus, Channel, JournalEntry, LostCard, LostCardClaim
-from cardlot.services import clear_inventory, problems
+from cardlot.services import problems
 from cardlot.services.completed_sales import completed_sales
 from cardlot.services.lost_cards import came_back, lost_cards, mark_lost, update_claim
 
@@ -113,7 +114,7 @@ def test_emptying_the_inventory_takes_the_claims_along(session, approver):
     session.add(sold_card())
     session.flush()
     mark_lost(session, approver, "CL-000001", SHIPPED)
-    clear_inventory.clear_inventory(session, approver)
+    clear_inventory(session, approver)
     assert session.scalars(select(LostCard)).all() == []
 
 

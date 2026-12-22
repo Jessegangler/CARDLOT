@@ -94,7 +94,7 @@ describe("lost cards on the screen", () => {
   it("puts up a sticky note only for a claim to file, and opens the lost cards from it", async () => {
     const opened = vi.fn();
     window.addEventListener(GO_EVENT, opened);
-    render(<ClaimNotes />);
+    render(<ClaimNotes canOpen />);
     const note = await screen.findByRole("button");
     expect(note).toHaveTextContent("TEST lost card");
     expect(note).toHaveTextContent("File it now, by Jan 30");
