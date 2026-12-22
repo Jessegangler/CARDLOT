@@ -1,7 +1,7 @@
 /** What Sabo says about a card, and what still stands in the way of listing it. Pure functions. */
 
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { NO_FILTERS } from "../cards/cardTableLogic";
+import { NO_CHOICES, NO_FILTERS } from "../cards/cardTableLogic";
 import type { CardFilters, CardRow, FilterChoices } from "../cards/cardsApi";
 import type { CheckResults, Condition, EbayStatus, PriceCheck, SourceState } from "./saboSellerApi";
 
@@ -11,11 +11,11 @@ const EBAY = "eBay";
 const LOWEST_EBAY_PRICE_CENTS = 99;
 
 /** The assistant opens on the cards assigned to eBay. */
-export const EBAY_CARDS: CardFilters = { ...NO_FILTERS, assigned_to: EBAY };
+export const EBAY_CARDS: CardFilters = { ...NO_FILTERS, assigned_to: [EBAY] };
 
 /** eBay is always offered, also before any card is assigned to it. */
 export function withEbay(choices: FilterChoices | null): FilterChoices {
-  const known = choices ?? { sports: [], lots: [], assigned_to: [], locations: [] };
+  const known = choices ?? NO_CHOICES;
   return { ...known, assigned_to: [...new Set([...known.assigned_to, EBAY])] };
 }
 

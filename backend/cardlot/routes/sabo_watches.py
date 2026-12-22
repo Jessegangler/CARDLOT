@@ -1,0 +1,126 @@
+"""What Sabo watches and what it found: /api/sabo/watches and /api/sabo/suggestions (issue 202)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from ..deps import CurrentUser, DbSession
+from ..services import sabo_watches
+from ..services.ledger import require_writer
+
+router = APIRouter(prefix="/api/sabo", tags=["sabo"])
+
+
+class WatchOut(BaseModel):
+    """``number`` is None for a watch with no number; ``number_words`` says what it means ("days")."""
+
+    key: str
+    job: str
+    about: str
+    active: bool
+    number: int | None
+    number_words: str
+    number_min: int
+    number_max: int
+    bell: bool
+    source: str
+    link: dict[str, str]
+
+
+class WatchIn(BaseModel):
+    """Only what is sent changes."""
+
+    active: bool | None = None
+    number: int | None = Field(default=None, ge=0, le=1000)
+    bell: bool | None = None
+
+
+class SuggestionOut(BaseModel):
+    id: int
+    watch: str
+    job: str
+    text: str
+    count: int
+    first_seen_at: datetime
+    link: dict[str, str]
+
+
+class SuggestionsOut(BaseModel):
+    """``last_checked`` is None before Sabo's first look."""
+
+    suggestions: list[SuggestionOut]
+    last_checked: datetime | None
+
+
+def _watch_out(state: sabo_watches.WatchState) -> WatchOut:
+    watch = state.watch
+    return WatchOut(
+        key=watch.key,
+        job=watch.job,
+        about=watch.about,
+        active=state.active,
+        number=state.number,
+        number_words=watch.number_words,
+        number_min=watch.number_range[0],
+        number_max=watch.number_range[1],
+        bell=state.bell,
+        source=watch.source,
+        link=watch.link,
+    )
+
+
+def _suggestions_out(session: DbSession) -> SuggestionsOut:
+    found = sabo_watches.suggestions(session, date.today())
+    return SuggestionsOut(
+        suggestions=[
+            SuggestionOut(
+                id=item.finding.id,
+                watch=item.watch.key,
+                job=item.watch.job,
+                text=item.text,
+                count=item.finding.count,
+                first_seen_at=item.finding.first_seen_at,
+                link=item.watch.link,
+            )
+            for item in found
+        ],
+        last_checked=sabo_watches.last_checked(session),
+    )
+
+
+@router.get("/watches")
+def list_watches(session: DbSession, _user: CurrentUser) -> list[WatchOut]:
+    return [_watch_out(state) for state in sabo_watches.watch_states(session)]
+
+
+@router.patch("/watches/{key}")
+def change_watch(key: str, body: WatchIn, session: DbSession, user: CurrentUser) -> WatchOut:
+    """Any partner; the accountant's login is read-only. Sabo looks again at once, so the box matches."""
+    state = sabo_watches.change_watch(session, user, key, active=body.active, number=body.number, bell=body.bell)
+    sabo_watches.run_checks(session, date.today())
+    session.commit()
+    return _watch_out(state)
+
+
+@router.get("/suggestions")
+def list_suggestions(session: DbSession, _user: CurrentUser) -> SuggestionsOut:
+    return _suggestions_out(session)
+
+
+@router.post("/suggestions/check")
+def check_now(session: DbSession, user: CurrentUser) -> SuggestionsOut:
+    """Look now instead of waiting for the hourly check. Sabo only reads, but the accountant can't start it."""
+    require_writer(user, "ask Sabo to look again")
+    sabo_watches.run_checks(session, date.today())
+    session.commit()
+    return _suggestions_out(session)
+
+
+@router.post("/suggestions/{finding_id}/not-now")
+def not_now(finding_id: int, session: DbSession, user: CurrentUser) -> SuggestionsOut:
+    sabo_watches.not_now(session, user, finding_id, date.today())
+    session.commit()
+    return _suggestions_out(session)

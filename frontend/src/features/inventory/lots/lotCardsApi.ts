@@ -12,7 +12,7 @@ export async function loadLotCards(lot: string): Promise<LotCard[]> {
     loadCards({
       statuses: [],
       search: "",
-      filters: { ...NO_FILTERS, lot },
+      filters: { ...NO_FILTERS, lot: [lot] },
       sort: { key: "status", ascending: true },
       limit: Infinity,
     }),

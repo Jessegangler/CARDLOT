@@ -1,29 +1,45 @@
 // The bar for changing many cards at once (#147). Fill in only what should change, check the summary, then save.
 // All the cards change or none; the server names any card it refuses. Undo is offered right after saving.
 
-import { useState, type FormEvent } from "react";
-import { bulkEdit, type BulkResult, type CardRow } from "./cardsApi";
-import { EMPTY_FORM, changesFrom, describe, preview, refused, type BulkChanges, type BulkForm } from "./bulkEditLogic";
+import { useId, useState, type FormEvent } from "react";
+import {
+  BULK_TEXTS,
+  EMPTY_FORM,
+  changesFrom,
+  describe,
+  preview,
+  refused,
+  writtenOver,
+  type BulkChanges,
+  type BulkForm,
+} from "./bulkEditLogic";
+import { SPORTS } from "./cardEditLogic";
+import { FLAG_FIELDS } from "./cardFacts";
+import { bulkEdit, type BulkResult, type CardRow, type FilterChoices } from "./cardsApi";
 
 /** How many cards the check shows old and new values for. */
 const PREVIEWED = 4;
 
 interface BulkEditBarProps {
   cards: CardRow[];
+  /** What cards have now, offered while typing so a name is spelled the same everywhere. */
+  choices: FilterChoices | null;
   close: () => void;
   saved: (result: BulkResult, summary: string) => void;
 }
 
-export function BulkEditBar({ cards, close, saved }: BulkEditBarProps) {
+export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) {
   const [form, setForm] = useState<BulkForm>(EMPTY_FORM);
   const [checking, setChecking] = useState<BulkChanges | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (field: keyof BulkForm) => (value: string) => {
-    setForm({ ...form, [field]: value });
+  const update = (changed: Partial<BulkForm>) => {
+    setForm({ ...form, ...changed });
     setChecking(null);
     setProblem(null);
   };
+  const set = (field: Exclude<keyof BulkForm, "texts" | "flags">) => (value: string) => update({ [field]: value });
+  const replacing = checking ? writtenOver(cards, checking) : [];
   const count = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
 
   /** The first Enter: read the form and show what will change, or why it can't. */
@@ -113,10 +129,14 @@ export function BulkEditBar({ cards, close, saved }: BulkEditBarProps) {
           </span>
         </label>
         <Field label="Listed date" type="date" value={form.listedDate} change={set("listedDate")} />
-        <Field label="Location" value={form.location} change={set("location")} />
-        <Field label="Assigned to" value={form.assignedTo} change={set("assignedTo")} />
-        <Field label="Lot" value={form.lot} change={set("lot")} />
-        <Field label="Sport" value={form.sport} change={set("sport")} />
+        <Field label="Location" value={form.location} change={set("location")} suggestions={choices?.locations} />
+        <Field
+          label="Assigned to"
+          value={form.assignedTo}
+          change={set("assignedTo")}
+          suggestions={choices?.assigned_to}
+        />
+        <Field label="Lot" value={form.lot} change={set("lot")} suggestions={choices?.lots} />
         <label>
           <span className="lbl">Status</span>
           <select className="in" value={form.status} onChange={(e) => set("status")(e.target.value)}>
@@ -125,6 +145,42 @@ export function BulkEditBar({ cards, close, saved }: BulkEditBarProps) {
             <option value="listed">Listed</option>
           </select>
         </label>
+      </div>
+      <div className="lbl">What is on the card</div>
+      <div className="bulk-fields">
+        <Pick
+          label="Sport"
+          value={form.sport}
+          change={set("sport")}
+          options={SPORTS.filter(({ name }) => name).map(({ name }) => [name, name])}
+        />
+        {BULK_TEXTS.map(({ name, label, suggest, choices: options }) => {
+          const value = form.texts[name] ?? "";
+          const change = (text: string) => update({ texts: { ...form.texts, [name]: text } });
+          return options ? (
+            <Pick
+              key={name}
+              label={label}
+              value={value}
+              change={change}
+              options={options.filter(Boolean).map((option) => [option, option])}
+            />
+          ) : (
+            <Field key={name} label={label} value={value} change={change} suggestions={suggest && choices?.[suggest]} />
+          );
+        })}
+        {FLAG_FIELDS.map(({ name, label }) => (
+          <Pick
+            key={name}
+            label={label}
+            value={form.flags[name] ?? ""}
+            change={(flag) => update({ flags: { ...form.flags, [name]: flag as "" | "yes" | "no" } })}
+            options={[
+              ["yes", "Yes"],
+              ["no", "No"],
+            ]}
+          />
+        ))}
       </div>
       <div className="bulk-note">
         Sold, At grader and Lost go through their own screens, which book them. Cost and purchase date never change
@@ -142,6 +198,7 @@ export function BulkEditBar({ cards, close, saved }: BulkEditBarProps) {
                 <span className="card-table-serial">{card.serial}</span> {preview(card, checking).join("; ")}
               </li>
             ))}
+            {replacing.length ? <li>Replaces the {replacing.join(", ")}</li> : null}
             {cards.length > PREVIEWED ? <li>and {cards.length - PREVIEWED} more</li> : null}
           </ul>
         </div>
@@ -168,13 +225,52 @@ interface FieldProps {
   value: string;
   change: (value: string) => void;
   type?: string;
+  suggestions?: string[];
 }
 
-function Field({ label, value, change, type = "text" }: FieldProps) {
+function Field({ label, value, change, type = "text", suggestions }: FieldProps) {
+  const listId = useId();
   return (
     <label>
       <span className="lbl">{label}</span>
-      <input className="in" type={type} value={value} onChange={(e) => change(e.target.value)} />
+      <input
+        className="in"
+        type={type}
+        list={suggestions ? listId : undefined}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      />
+      {suggestions ? (
+        <datalist id={listId}>
+          {suggestions.filter(Boolean).map((suggestion) => (
+            <option key={suggestion} value={suggestion} />
+          ))}
+        </datalist>
+      ) : null}
+    </label>
+  );
+}
+
+interface PickProps {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+  /** Each value and its words. */
+  options: [string, string][];
+}
+
+function Pick({ label, value, change, options }: PickProps) {
+  return (
+    <label>
+      <span className="lbl">{label}</span>
+      <select className="in" value={value} onChange={(e) => change(e.target.value)}>
+        <option value="">Leave it</option>
+        {options.map(([option, words]) => (
+          <option key={option} value={option}>
+            {words}
+          </option>
+        ))}
+      </select>
     </label>
   );
 }

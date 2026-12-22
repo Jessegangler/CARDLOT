@@ -103,6 +103,15 @@ describe("low-value cards tab", () => {
     await waitFor(() => expect(sent[0]?.body).toMatchObject({ cards: 25, post_now: false }));
   });
 
+  it("says what to do first while it is empty", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ ...POOL, cards: 0, cost_cents: 0, moves: [] })));
+    render(<LowValueTab v={{ role: "approver", inventoryChanged }} />);
+    expect(await screen.findByText(/Nothing here yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add cards" }));
+    expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+    expect(screen.getByLabelText(/How many cards/)).toBeInTheDocument();
+  });
+
   it("asks before it undoes a change", async () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Undo Added: TEST collection" }));

@@ -24,6 +24,11 @@ KINDS = {
     BANK_LINES: "New bank transactions to match",
     BANK_FEED_STOPPED: "The bank feed stopped",
     BACKUP_FAILED: "A backup failed",
+    # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
+    "sabo_sales": "Sabo: sales",
+    "sabo_acquisitions": "Sabo: acquisitions",
+    "sabo_bookkeeping": "Sabo: bookkeeping",
+    "sabo_operations": "Sabo: operations",
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
 LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED})

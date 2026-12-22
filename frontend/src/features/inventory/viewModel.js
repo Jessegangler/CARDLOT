@@ -17,6 +17,8 @@ export const inventoryMethods = {
       ["db", "Inventory database"],
       ["an", "Inventory analytics"],
       ["lots", "Lot tracker"],
+      ["grading", "At grader"],
+      ["whatnot", "Whatnot stream"],
       ["low", "Low-value cards"],
       ["sales", "Sales"],
       ["returns", "Returns and lost cards"],
@@ -45,12 +47,11 @@ export const inventoryMethods = {
           showWhatnot: s.whatnotOpen,
           openWhatnot: () => this.setState({ whatnotOpen: true }),
           closeWhatnot: () => this.setState({ whatnotOpen: false }),
-          sayWhatnot: (message) => this.say(message),
           showGrading: s.gradingOpen,
           openGrading: () => this.setState({ gradingOpen: true }),
           closeGrading: () => this.setState({ gradingOpen: false }),
           saveGrading: (count, grader, total) => {
-            this.setState({ gradingOpen: false });
+            this.setState({ gradingOpen: false, cardsAdded: this.state.cardsAdded + 1 });
             const cards = `${count} card${count === 1 ? "" : "s"}`;
             this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for Jesse.`);
           },
@@ -64,10 +65,15 @@ export const inventoryMethods = {
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),
           closeTrade: () => this.setState({ tradeOpen: false }),
-          saveTrade: (outCount, inCount, note) => {
-            this.setState({ tradeOpen: false });
+          saveTrade: (outCount, inCount, posted, note) => {
+            this.setState({ tradeOpen: false, cardsAdded: this.state.cardsAdded + 1 });
             this.say(
-              [`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`, note]
+              [
+                posted
+                  ? `Trade posted: ${outCount} out, ${inCount} in.`
+                  : `Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`,
+                note,
+              ]
                 .filter(Boolean)
                 .join(" "),
             );
@@ -156,6 +162,8 @@ export const inventoryMethods = {
       tDb: s.tab === "db",
       tAn: s.tab === "an",
       tLots: s.tab === "lots",
+      tGrading: s.tab === "grading",
+      tWhatnot: s.tab === "whatnot",
       tLow: s.tab === "low",
       tSales: s.tab === "sales",
       tReturns: s.tab === "returns",

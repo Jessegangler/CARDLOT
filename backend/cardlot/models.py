@@ -10,7 +10,7 @@ from __future__ import annotations
 import enum
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -264,8 +264,12 @@ class WhatnotShow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     # Low-value cards planned as giveaways. What was really given away is a LowValueMove, saved with the results.
     giveaway_cards: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Counted during the stream, one tap each. Only a note until the results are saved.
+    giveaways_given: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
-    cards: Mapped[list[WhatnotShowCard]] = relationship(back_populates="show", order_by="WhatnotShowCard.id")
+    cards: Mapped[list[WhatnotShowCard]] = relationship(
+        back_populates="show", order_by="[WhatnotShowCard.position, WhatnotShowCard.id]"
+    )
 
 
 class WhatnotShowCard(Base):
@@ -283,8 +287,124 @@ class WhatnotShowCard(Base):
     sold_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Cards sold together as one 2-for-1 listing share a bundle number.
     bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The order the cards are shown in.
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Marked during the stream (#220). Notes only: nothing but the result above changes a card.
+    mark: Mapped[ShowResult | None] = mapped_column(Enum(ShowResult), nullable=True)
+    mark_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mark_bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
+    card: Mapped[Card] = relationship()
+
+
+class CardShow(Base):
+    """A card show we sell and buy at (#220). Its sales are logged here and booked when it is closed; its buys are
+    booked at once. ``client_id`` is made on the device, here and on each sale and buy, so sending one twice does
+    nothing."""
+
+    __tablename__ = "card_shows"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    show_date: Mapped[date] = mapped_column(Date)
+    start_cash_cents: Mapped[int] = mapped_column(Integer)
+    counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The entry made at closing. None when nothing was sold and the cash was right.
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
+    buys: Mapped[list[CardShowBuy]] = relationship(back_populates="show", order_by="CardShowBuy.id")
+
+
+class CardShowSale(Base):
+    """One buyer's sale, logged at the show."""
+
+    __tablename__ = "card_show_sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    payment_method: Mapped[str] = mapped_column(String(30))
+    # Set when the sale has its own entry (#233). Closing the show then leaves it out.
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    show: Mapped[CardShow] = relationship(back_populates="sales")
+    lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
+
+
+class CardShowSaleLine(Base):
+    """What was sold. ``card_id`` is empty for cards CARDLOT doesn't know one by one, such as low-value cards."""
+
+    __tablename__ = "card_show_sale_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("card_show_sales.id", ondelete="CASCADE"))
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax
+
+    card: Mapped[Card | None] = relationship()
+
+
+class CardShowBuy(Base):
+    """A card bought at the show. Its entry is booked at once; deleting that draft takes the buy away too."""
+
+    __tablename__ = "card_show_buys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    vendor: Mapped[str] = mapped_column(String(120), default="")
+    description: Mapped[str] = mapped_column(String(255))
+    price_cents: Mapped[int] = mapped_column(Integer)
+    payment_method: Mapped[str] = mapped_column(String(30))
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+
+    show: Mapped[CardShow] = relationship(back_populates="buys")
+    card: Mapped[Card | None] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
+class GradingSubmission(Base):
+    """Cards sent to a grader together, and when they should be back (#219). The money is in the entry; undoing the
+    entry takes the submission away. ``entry_id`` is empty only when no grading entry names the cards."""
+
+    __tablename__ = "grading_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grader: Mapped[str] = mapped_column(String(20))
+    sent_date: Mapped[date] = mapped_column(Date)
+    expected_return: Mapped[date | None] = mapped_column(Date, nullable=True)
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    entry: Mapped[JournalEntry | None] = relationship()
+    cards: Mapped[list[GradingCard]] = relationship(
+        back_populates="submission", order_by="GradingCard.id", passive_deletes=True
+    )
+
+
+class GradingCard(Base):
+    """One card in a submission. Its grade and cert number are kept on the card itself."""
+
+    __tablename__ = "grading_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("grading_submissions.id", ondelete="CASCADE"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"))
+    # What the submission added to this card's cost; None when it isn't known.
+    added_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    returned_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    submission: Mapped[GradingSubmission] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()
 
 
@@ -645,6 +765,17 @@ class NotificationSetting(Base):
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class ViewSettings(Base):
+    """How one person set up a screen, such as the inventory database's filters and columns (#218, #221). The screen
+    decides what is in ``settings`` (JSON); the server only keeps it."""
+
+    __tablename__ = "view_settings"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    view: Mapped[str] = mapped_column(String(40), primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSON)
+
+
 class NotificationRead(Base):
     """Each person reads their own notifications. No row means unread."""
 
@@ -702,3 +833,39 @@ class Task(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SaboWatchSetting(Base):
+    """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
+    No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""
+
+    __tablename__ = "sabo_watch_settings"
+
+    watch: Mapped[str] = mapped_column(String(60), primary_key=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bell: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SaboFinding(Base):
+    """Something one of Sabo's watches found: one row per watch while it applies, with how many things it covers.
+    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now"."""
+
+    __tablename__ = "sabo_findings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    watch: Mapped[str] = mapped_column(String(60), index=True)
+    count: Mapped[int] = mapped_column(Integer)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hidden_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class SaboCheck(Base):
+    """When Sabo last looked, so the box can say "Nothing needs you right now, checked at 10:05"."""
+
+    __tablename__ = "sabo_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -40,6 +40,19 @@
 .purchase-card-name {
   flex: 3 1 280px;
 }
+.dashboard-show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* Under a picked card's title: its serial number, cost and listed price. */
+.picked-card-note {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
 .purchase-card-price {
   flex: 1 1 110px;
 }
@@ -167,15 +180,6 @@
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
-.whatnot-card {
-  border-bottom: 1px solid var(--line);
-  padding: 10px 0;
-}
-.whatnot-card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
 .sale-invoice {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -208,13 +212,6 @@
   }
 }
 /* Card database (cards/CardTable.tsx). */
-.card-table-filters {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  padding: 12px;
-}
 .card-table-search {
   flex: 1 1 260px;
 }
@@ -254,36 +251,11 @@
   font-size: 13px;
   color: var(--muted);
 }
-.card-filter-panel {
-  flex: 1 1 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.card-filter-range {
-  display: flex;
-  gap: 6px;
-}
-.card-filter-range .in {
-  min-width: 0;
-}
-.card-table-views {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .card-table-view {
   border: 1px solid var(--line2);
   cursor: pointer;
   background: var(--card);
   color: var(--text);
-}
-.card-table-view.on {
-  background: var(--sel);
-  color: var(--link);
-  border-color: var(--link);
 }
 .card-table {
   padding: 0;
@@ -438,10 +410,6 @@
 }
 .card-table td {
   white-space: nowrap;
-}
-.card-table td:nth-child(4) {
-  white-space: normal;
-  min-width: 260px;
 }
 /* The card picture that follows the mouse (cards/CardPeek.tsx). */
 .card-peek {

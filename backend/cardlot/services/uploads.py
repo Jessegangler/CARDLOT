@@ -111,6 +111,8 @@ def import_upload(
             summary += f", {journals.first_date:%b %d, %Y} to {journals.last_date:%b %d, %Y}"
         if journals.added_accounts:
             summary += f"; added inactive accounts deleted in Xero: {', '.join(journals.added_accounts)}"
+        if journals.inventory:
+            summary += f"; {_against_the_books(journals.inventory)}"
     else:
         cards = go_live.import_inventory_sheet(session, user, rows)
         what = f"{cards.cards} cards"
@@ -118,12 +120,19 @@ def import_upload(
             what = f"{cards.updated} existing cards filled in where they were blank"
             if cards.not_matched:
                 what += f"; {cards.not_matched} rows of the sheet match no card and were left out"
-        summary = (
-            f"{what}; unsold cost {dollars(cards.unsold_cost_cents)} vs 1290 Card Inventory "
-            f"{dollars(cards.inventory_account_cents)} (difference {dollars(cards.difference_cents)})"
-        )
+        if cards.books:
+            summary = f"{what}; {_against_the_books(cards.books)}"
+        else:
+            summary = f"{what}; unsold cost {dollars(cards.unsold_cost_cents)}, to compare once the books are in"
     keep_copy(data, stored_name, files_dir)
     return UploadResult(kind=kind, summary=summary, stored_name=stored_name)
+
+
+def _against_the_books(inventory: go_live.InventoryComparison) -> str:
+    return (
+        f"unsold cost {dollars(inventory.unsold_cost_cents)} vs 1290 Card Inventory "
+        f"{dollars(inventory.inventory_account_cents)} (difference {dollars(inventory.difference_cents)})"
+    )
 
 
 def stored_name_for(file_name: str) -> str:

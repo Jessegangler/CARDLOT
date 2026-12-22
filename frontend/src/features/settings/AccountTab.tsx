@@ -143,7 +143,11 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
           <b>Email summaries</b>
         </div>
       </div>
-      <NotConnected what="A daily or weekly email of what you missed will be set here." connection="an email service" />
+      <NotConnected
+        kind="build"
+        what="A daily or weekly email of what you missed will be set here."
+        needs="an email service"
+      />
 
       <div className="set-row">
         <div>

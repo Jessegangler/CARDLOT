@@ -59,12 +59,13 @@ class Contents:
     cards: int
 
 
-def save_backup(db_url: str, backups_dir: Path) -> Path:
+def save_backup(database: Path, backups_dir: Path) -> Path:
     """Copy only the database, for the copy taken before the inventory is emptied for testing."""
-    backups_dir.mkdir(parents=True, exist_ok=True)
     target = backups_dir / f"cardlot-{datetime.now(UTC):{STAMP_FORMAT}}.db"
-    with _finished_or_gone(target) as unfinished:
-        _copy_database(sqlite_path(db_url), unfinished)
+    with _plain_reasons("The backup was not made, so nothing was changed"):
+        backups_dir.mkdir(parents=True, exist_ok=True)
+        with _finished_or_gone(target) as unfinished:
+            _copy_database(database, unfinished)
     return target
 
 

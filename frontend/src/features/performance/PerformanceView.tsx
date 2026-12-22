@@ -19,24 +19,24 @@ import "./performance.css";
 import { loadDataCheck, loadSales } from "./performanceApi";
 import type { Period } from "./periods";
 
-const PAGES: { label: string; Page: ComponentType<PageProps>; usesDates: boolean }[] = [
-  { label: "Overview", Page: OverviewPage, usesDates: true },
-  { label: "Sales and profit", Page: ProfitPage, usesDates: true },
-  { label: "What sells best", Page: CardsPage, usesDates: true },
-  { label: "Fees and expenses", Page: FeesPage, usesDates: true },
-  { label: "Channels", Page: ChannelsPage, usesDates: true },
-  { label: "Lots and collections", Page: LotsPage, usesDates: false },
-  { label: "Marketing", Page: MarketingPage, usesDates: false },
-  { label: "Goals", Page: GoalsPage, usesDates: false },
+// The keys are in the address bar (app/pageAddress.ts).
+const PAGES: { key: string; label: string; Page: ComponentType<PageProps>; usesDates: boolean }[] = [
+  { key: "overview", label: "Overview", Page: OverviewPage, usesDates: true },
+  { key: "profit", label: "Sales and profit", Page: ProfitPage, usesDates: true },
+  { key: "best", label: "What sells best", Page: CardsPage, usesDates: true },
+  { key: "fees", label: "Fees and expenses", Page: FeesPage, usesDates: true },
+  { key: "channels", label: "Channels", Page: ChannelsPage, usesDates: true },
+  { key: "lots", label: "Lots and collections", Page: LotsPage, usesDates: false },
+  { key: "marketing", label: "Marketing", Page: MarketingPage, usesDates: false },
+  { key: "goals", label: "Goals", Page: GoalsPage, usesDates: false },
 ];
-const GOALS_PAGE = PAGES[PAGES.length - 1];
 
 export function PerformanceView({ v }: ViewProps) {
   const today = todayLocal();
   // Set when a recap's sticky note on Home was clicked: the view then starts on Goals with that recap playing.
   const [recap, setRecap] = useState<Period | null>(v.recapToOpen?.period ?? null);
   const [viewer] = useState<string>(v.recapToOpen?.viewer ?? v.me);
-  const [open, setOpen] = useState(recap ? GOALS_PAGE : PAGES[0]);
+  const open = PAGES.find((page) => page.key === v.perfPage) ?? PAGES[0];
   const [range, setRange] = useState(() => firstRange(today));
   const before = rangeBefore(range);
   const from = before?.from ?? range.from;
@@ -46,7 +46,7 @@ export function PerformanceView({ v }: ViewProps) {
     if (v.recapToOpen) v.recapOpened();
   }, [v]);
   const goTo = (page: (typeof PAGES)[number]) => {
-    setOpen(page);
+    v.openPerfPage(page.key);
     setRecap(null);
   };
   return (

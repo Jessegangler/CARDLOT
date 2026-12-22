@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { dayLabel } from "../../performance/dateRange";
 import { MissingNote } from "../../performance/MissingNote";
 import { NO_INVENTORY } from "../../performance/missingData";
 import "../../performance/performance.css";
@@ -41,7 +42,9 @@ export function InventoryDashboard({ v }: ViewProps) {
       {summary.data && summary.data.recently_added.length === 0 ? (
         <MissingNote missing={NO_INVENTORY} openBooks={v.openBooks} />
       ) : null}
-      {summary.data ? <Figures summary={summary.data} openCard={setOpenId} goDb={v.goDb} goLots={v.goLots} /> : null}
+      {summary.data ? (
+        <Figures summary={summary.data} openCard={setOpenId} openTab={v.openInventory} goLots={v.goLots} />
+      ) : null}
       {openId !== null ? (
         <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={summary.reload} spotOf={() => null} />
       ) : null}
@@ -52,16 +55,32 @@ export function InventoryDashboard({ v }: ViewProps) {
 interface FiguresProps {
   summary: InventorySummary;
   openCard: (cardId: number) => void;
-  goDb: () => void;
+  openTab: (tab: string) => void;
   goLots: () => void;
 }
 
-function Figures({ summary, openCard, goDb, goLots }: FiguresProps) {
+function Figures({ summary, openCard, openTab, goLots }: FiguresProps) {
   const sports = sportBars(summary);
   const noSports = sports.length > 0 && summary.stock_by_sport.every(({ sport }) => !sport);
   const lots = bestAndWorstLots(summary);
+  const show = summary.next_show;
   return (
     <>
+      {show ? (
+        <section className="card dashboard-show" aria-label="Whatnot show">
+          <div>
+            <div className="lbl">Whatnot show</div>
+            <b>{show.name}</b>
+            {" · "}
+            {dayLabel(show.show_date)}
+            {" · "}
+            {show.cards} {show.cards === 1 ? "card" : "cards"}
+          </div>
+          <button className="btn" onClick={() => openTab("whatnot")}>
+            Open the stream page
+          </button>
+        </section>
+      ) : null}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
         {tiles(summary).map((tile) => (
           <div key={tile.label} className="card" style={{ padding: "14px" }}>
@@ -87,7 +106,7 @@ function Figures({ summary, openCard, goDb, goLots }: FiguresProps) {
             <button
               key={row.label}
               className="sp"
-              onClick={goDb}
+              onClick={() => openTab(row.tab)}
               style={{ display: "flex", justifyContent: "space-between", gap: "10px" }}
             >
               <span>{row.label}</span>

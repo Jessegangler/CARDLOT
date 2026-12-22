@@ -1,0 +1,131 @@
+/* grading.css: the At grader page. Each submission looks like a slab: the grader on a label, the due date beside it. */
+.grading-intro {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.grading-intro b,
+.grading-late .grading-due {
+  color: #c21f35;
+}
+.grading-section {
+  font-size: 22px;
+}
+.grading-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.grading-section ~ .grading-list {
+  margin-top: 10px;
+}
+.grading-card {
+  --due: var(--line);
+  display: grid;
+  gap: 12px;
+  border-top: 5px solid var(--due);
+}
+.grading-late {
+  --due: #d7263d;
+}
+.grading-soon {
+  --due: #f5b400;
+}
+.grading-later {
+  --due: #1f4fd1;
+}
+.grading-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.grading-slab {
+  min-width: 74px;
+  padding: 8px 10px 6px;
+  border: 2px solid #c21f35;
+  border-radius: 6px;
+  background: #fff;
+  color: #0b1f4b;
+  font:
+    400 24px/1 "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.grading-facts {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.grading-facts b {
+  color: var(--ink);
+  font-size: 16px;
+}
+.grading-due {
+  font:
+    400 22px/1 "Bebas Neue",
+    Impact,
+    sans-serif;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+:is(.th-dim, .th-night, .th-lights) :is(.grading-intro b, .grading-late .grading-due) {
+  color: #ff8a98;
+}
+.grading-cards {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.grading-cards li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--track);
+}
+.grading-serial {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.grading-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.grading-form {
+  display: grid;
+  gap: 10px;
+}
+.grading-back {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 130px;
+  align-items: center;
+  gap: 8px;
+}
+.grading-back-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.grading-day {
+  max-width: 180px;
+}
+@media (max-width: 600px) {
+  .grading-back {
+    grid-template-columns: 1fr 1fr;
+  }
+  .grading-back-card {
+    grid-column: 1 / -1;
+  }
+}
