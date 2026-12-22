@@ -1,4 +1,5 @@
-"""FOR TESTING ONLY, to be removed before go-live (issue 92): empty the inventory, so the sheet can be imported again.
+"""DEVELOPMENT TOOLS (#258), removed before go-live (see README.md here): empty the inventory, so the sheet can be
+imported again.
 
 The books stay as they are. Cards sold in the app stay too, because their sales and payouts need them.
 """
@@ -12,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..models import Card, CardPhoto, JournalLine, User, WhatnotShow, WhatnotShowCard
-from .cards import sold_in_app
-from .ledger import require_approver
+from ..services.cards import sold_in_app
+from ..services.ledger import require_approver
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
+import tempfile
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,6 +14,7 @@ from pathlib import Path
 from .. import audit
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
+from .backup_zip import unpack
 from .backups import (
     FILES_FOLDER,
     STAMP_FORMAT,
@@ -35,7 +37,16 @@ class Restored:
 
 
 def restore(plan: BackupPlan, backup: Path) -> Restored:
-    """Check the backup, save the books as they are now, then put the backup and its files in their place."""
+    """Check the backup, save the books as they are now, then put the backup and its files in their place. A backup
+    ZIP (#256) is checked and unpacked first, never outside the backups folder."""
+    if backup.suffix.lower() == ".zip":
+        plan.backups_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=plan.backups_dir) as scratch:
+            return _restore_database(plan, unpack(backup, Path(scratch)), backup)
+    return _restore_database(plan, backup, backup)
+
+
+def _restore_database(plan: BackupPlan, backup: Path, named: Path) -> Restored:
     database = sqlite_path(plan.db_url)
     contents = _check_backup(backup, database)
     database.parent.mkdir(parents=True, exist_ok=True)
@@ -56,7 +67,7 @@ def restore(plan: BackupPlan, backup: Path) -> Restored:
         raise BookkeepingError(f"The backup was not restored: {error}") from error
     finally:
         incoming.unlink(missing_ok=True)
-    _note_in_the_audit_log(plan.db_url, backup)
+    _note_in_the_audit_log(plan.db_url, named)
     return Restored(contents, saved_first)
 
 

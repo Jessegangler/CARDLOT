@@ -9,7 +9,7 @@ import { GOALS, HISTORY_TITLES, goalHistory, progress, readTarget } from "./goal
 import { missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
 import { loadSales, type GoalMetric, type Sale } from "./performanceApi";
-import { keptInBrowser, loadPeriodGoals, savePeriodGoal } from "./periodGoals";
+import { loadPeriodGoals, savePeriodGoal } from "./periodGoals";
 import { PERIOD_LENGTHS } from "./periods";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 import { RecapShelf } from "./recap/RecapShelf";
@@ -54,11 +54,6 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
           />
         ))}
       </div>
-      {keptInBrowser(shown) ? (
-        <div className="perf-note">
-          Goals for a {shown} are saved on this computer only for now, so your partners won't see them.
-        </div>
-      ) : null}
       <RecapShelf length={shown} sales={sales.data} goals={targets} today={today} startWith={recap} viewer={viewer} />
       <section className="card">
         <div className="lbl">{HISTORY_TITLES[shown]}</div>

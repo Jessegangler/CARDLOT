@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from sqlalchemy import CompoundSelect, func, select
@@ -65,8 +65,20 @@ def load_card(session: Session, card_id: int) -> Card:
 def load_sellable_card(session: Session, card_id: int) -> Card:
     """B2 B: a card that is already Sold (or away at the grader, or lost) is refused."""
     card = load_card(session, card_id)
+    if card.status == CardStatus.WITH_SELLER and card.consignment:
+        raise BookkeepingError(f"{card.serial} is with {card.consignment.contact.name}, who sells it for us.")
     if card.status not in SELLABLE_STATUSES:
         raise BookkeepingError(f"Card {card.serial} is {card.status.value} and cannot be sold.")
+    return card
+
+
+def load_own_card(session: Session, card_id: int) -> Card:
+    """A card we can sell and that is ours, for what we may not do with someone else's: trade it, or have it graded."""
+    card = load_sellable_card(session, card_id)
+    if card.is_someone_elses:
+        raise BookkeepingError(
+            f"{card.serial} belongs to {card.consignment.contact.name}. We can only sell it for them."
+        )
     return card
 
 
@@ -83,6 +95,12 @@ def take_one_sold(card: Card, channel: Channel) -> int:
         return cost
     card.status, card.sold_channel = CardStatus.SOLD, channel
     return cost
+
+
+def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[Card]:
+    """Call the moment cards leave us, in the same save and before they are marked sold. Gives back the ones that are
+    Listed, so whoever is selling can check eBay. Ending the listing itself is #231, which fills in the rest."""
+    return [card for card in cards if card.status == CardStatus.LISTED]
 
 
 def put_back(card: Card, cost_cents: int) -> None:

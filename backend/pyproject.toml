@@ -30,6 +30,8 @@ cardlot = ["data/*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# tests/development/ (#258) imports the shared helpers in tests/ by name, as the other tests do.
+pythonpath = ["tests"]
 
 [tool.ruff]
 line-length = 120
@@ -39,4 +41,4 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E501"]  # synthetic CSV fixtures keep real header lines intact
+"tests/**" = ["E501"]  # synthetic CSV fixtures keep real header lines intact

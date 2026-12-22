@@ -184,6 +184,7 @@ def _unsold_inventory(session: Session, last: date) -> Table:
     bought_by_then = Card.purchase_date.is_(None) | (Card.purchase_date <= last)
     in_stock = Card.status.in_(periods.UNSOLD_STATUSES) | Card.id.in_(sold_later)
     cards = session.scalars(select(Card).where(bought_by_then, in_stock).order_by(Card.serial)).all()
+    cards = [card for card in cards if not card.is_someone_elses]
     table = [[f"Unsold inventory on {last.isoformat()}"], ["Serial", "Card", "Status", "Purchase date", "Cost"]]
     table += [
         [

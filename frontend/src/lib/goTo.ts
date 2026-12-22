@@ -8,3 +8,6 @@ export const GO_EVENT = "cardlot:go";
 export function goTo(link: AppLink): void {
   window.dispatchEvent(new CustomEvent<AppLink>(GO_EVENT, { detail: link }));
 }
+
+/** Bookkeeping › Accounting › Chart of accounts. */
+export const CHART_OF_ACCOUNTS: AppLink = { screen: "bookkeeping", books: { tab: "coa", focus: null } };

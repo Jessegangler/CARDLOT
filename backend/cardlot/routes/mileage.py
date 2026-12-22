@@ -1,0 +1,99 @@
+"""The Mileage log's legs: /api/mileage/legs (issue 76)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
+
+from ..deps import CurrentUser, DbSession
+from ..models import MileageLeg
+from ..services import accounts as acct
+from ..services import mileage_legs
+
+router = APIRouter(prefix="/api/mileage", tags=["mileage"])
+
+
+class LegIn(BaseModel):
+    trip_date: date
+    driver: acct.Partner
+    category: str = Field(default="", max_length=60)
+    event: str = Field(default="", max_length=120)
+    from_place: str = Field(max_length=160)
+    to_place: str = Field(max_length=160)
+    miles: Decimal = Field(gt=0, max_digits=6, decimal_places=1)
+    miles_source: str = Field(default="", max_length=120)
+    parking_cents: int = Field(default=0, ge=0)
+    tolls_cents: int = Field(default=0, ge=0)
+    purpose: str = Field(default="", max_length=255)
+    show_key: str = Field(default="", max_length=60)
+    # Only when bringing a leg over from a browser whose month was already posted (#76): the entry that paid it.
+    entry_id: int | None = None
+
+
+class LegOut(BaseModel):
+    """``miles`` with one decimal. ``entry_id`` is set once its month is posted."""
+
+    id: int
+    trip_date: date
+    driver: str
+    category: str
+    event: str
+    from_place: str
+    to_place: str
+    miles: Decimal
+    miles_source: str
+    parking_cents: int
+    tolls_cents: int
+    purpose: str
+    show_key: str
+    entry_id: int | None
+    created_at: datetime
+
+    @classmethod
+    def of(cls, leg: MileageLeg, paid: bool) -> LegOut:
+        return cls(
+            id=leg.id,
+            trip_date=leg.trip_date,
+            driver=leg.driver,
+            category=leg.category,
+            event=leg.event,
+            from_place=leg.from_place,
+            to_place=leg.to_place,
+            miles=Decimal(leg.miles_tenths) / 10,
+            miles_source=leg.miles_source,
+            parking_cents=leg.parking_cents,
+            tolls_cents=leg.tolls_cents,
+            purpose=leg.purpose,
+            show_key=leg.show_key,
+            entry_id=leg.entry_id if paid else None,
+            created_at=leg.created_at,
+        )
+
+
+@router.get("/legs")
+def list_legs(
+    session: DbSession, _user: CurrentUser, year: Annotated[int | None, Query(ge=2000, le=2100)] = None
+) -> list[LegOut]:
+    """Every partner's legs in the year (this year when left out): the log is shared."""
+    legs = mileage_legs.legs_in_year(session, year or date.today().year)
+    return [LegOut.of(leg, mileage_legs.is_paid(session, leg)) for leg in legs]
+
+
+@router.post("/legs", status_code=201)
+def add_leg(body: LegIn, session: DbSession, user: CurrentUser) -> LegOut:
+    fields = body.model_dump(exclude={"miles"})
+    leg = mileage_legs.add_leg(session, user, mileage_legs.NewLeg(**fields, miles_tenths=int(body.miles * 10)))
+    session.commit()
+    return LegOut.of(leg, mileage_legs.is_paid(session, leg))
+
+
+@router.delete("/legs/{leg_id}")
+def delete_leg(leg_id: int, session: DbSession, user: CurrentUser) -> dict:
+    """Only a leg that isn't posted: ``{"deleted": true}``, JSON like the other calls, for the screen's client."""
+    mileage_legs.delete_leg(session, user, leg_id)
+    session.commit()
+    return {"deleted": True}

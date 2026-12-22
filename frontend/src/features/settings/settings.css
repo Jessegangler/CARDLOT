@@ -134,3 +134,51 @@
   color: #b51d31;
   font-size: 13px;
 }
+
+/* Settings › Backups: the backup button at the top, and picking the second place (#256). */
+.set-backup-now {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.set-backup-button {
+  font-size: 16px;
+  padding: 12px 22px;
+}
+.set-backup-now .set-about {
+  margin: 0;
+  max-width: 640px;
+  line-height: 1.5;
+}
+.set-saved {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--good, #1a7f37);
+}
+.set-row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.set-places {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--track);
+}
+.set-places .btn2 {
+  display: grid;
+  justify-items: start;
+  text-align: left;
+}
+.set-place-typed {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 420px);
+}
+@media (max-width: 600px) {
+  .set-backup-button {
+    width: 100%;
+  }
+}

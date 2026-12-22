@@ -2,7 +2,7 @@
 // it rings the bell (a notice once when first found), and where its figures come from. Shared by the business: any partner can change it, the accountant's login only reads, and each
 // change shows in History. Only what Sabo can really watch has a switch; what it can't yet is listed below.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import "../settings/settings.css";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { appLink, changeWatch, JOB_NAMES, loadWatches, type Job, type Watch } from "./saboWatchesApi";
@@ -79,9 +79,13 @@ interface RowProps {
 
 function WatchRow({ watch, busy, change, open }: RowProps) {
   const [typed, setTyped] = useState(watch.number === null ? "" : String(watch.number));
+  // Enter saves, and so does leaving the box. Without this, Enter and then leaving sends the number twice at once.
+  const lastSent = useRef(watch.number);
   const saveNumber = () => {
     const number = Number(typed);
-    if (typed.trim() && Number.isInteger(number) && number !== watch.number) change({ number });
+    if (!typed.trim() || !Number.isInteger(number) || number === lastSent.current) return;
+    lastSent.current = number;
+    change({ number });
   };
   return (
     <div className={watch.active ? "sabo-watch" : "sabo-watch off"}>
@@ -114,7 +118,10 @@ function WatchRow({ watch, busy, change, open }: RowProps) {
             value={typed}
             disabled={busy || !watch.active}
             aria-label={`${watch.about}: ${watch.number_words}`}
-            onChange={(e) => setTyped(e.target.value)}
+            onChange={(e) => {
+              lastSent.current = watch.number;
+              setTyped(e.target.value);
+            }}
             onBlur={saveNumber}
             onKeyDown={(e) => e.key === "Enter" && saveNumber()}
           />

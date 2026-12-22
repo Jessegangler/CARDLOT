@@ -16,6 +16,7 @@ from ..errors import BookkeepingError
 from ..models import (
     Card,
     CardPhoto,
+    CardShowSale,
     CardStatus,
     EntrySource,
     EntryStatus,
@@ -29,7 +30,7 @@ from ..models import (
     WhatnotShowCard,
 )
 from . import accounts as acct
-from . import ledger
+from . import consigned_sales, ledger
 from .cards import SELLABLE_STATUSES, load_card, put_back, sold_in_app
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
@@ -44,8 +45,10 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
     ledger.delete_draft(session, user, entry)
 
 
-def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reversal_date: date) -> JournalEntry:
-    reversal = ledger.reverse_entry(session, user, entry, reversal_date)
+def reverse_entry(
+    session: Session, user: User | None, entry: JournalEntry, reversal_date: date, *, at_show: bool = False
+) -> JournalEntry:
+    reversal = ledger.reverse_entry(session, user, entry, reversal_date, at_show=at_show)
     _undo_cards(session, entry)
     session.flush()
     return reversal
@@ -68,6 +71,8 @@ def _undo_cards(session: Session, entry: JournalEntry) -> None:
         _undo_sales(session, entry)
     elif entry.source in CARD_MOVING_SOURCES:
         _undo_card_lines(session, entry)
+    elif entry.source == EntrySource.CONSIGNMENT:
+        consigned_sales.undo_lost(session, entry)
 
 
 def _undo_sales(session: Session, entry: JournalEntry) -> None:
@@ -78,12 +83,15 @@ def _undo_sales(session: Session, entry: JournalEntry) -> None:
             raise BookkeepingError(f"'{entry.reference}' has a refund or a cancellation, so it can't be undone here.")
         for item in sale.items:
             put_back(item.card, item.cost_cents)
+            consigned_sales.sale_undone(item)
             item.outcome, item.refunded_cents = SaleItemOutcome.CANCELLED, item.price_cents
         sale.shipping_refunded_cents = sale.shipping_cents
 
 
 def _delete_sales(session: Session, entry: JournalEntry) -> None:
     """A sale that was only ever a draft leaves no trace, like its entry."""
+    for logged in session.scalars(select(CardShowSale).where(CardShowSale.entry_id == entry.id)):
+        session.delete(logged)
     for sale in _sales_of(session, entry):
         for item in sale.items:
             session.delete(item)

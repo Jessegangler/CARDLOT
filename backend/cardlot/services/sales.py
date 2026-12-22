@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, User
 from . import accounts as acct
+from . import consigned_sales
 from .booking import book
 from .cards import load_sellable_card, take_one_sold
 from .ledger import LineInput, require_writer
@@ -36,10 +37,25 @@ def michigan_sales_tax_cents(taxable_cents: int, buyer_state: str) -> int:
     return int((Decimal(taxable_cents) * MICHIGAN_SALES_TAX_RATE).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def take_tax_out(total_cents: int) -> tuple[int, int]:
+    """The price and the Michigan sales tax inside what a buyer paid at a show (#233): $10.00 is $9.43 and $0.57."""
+    price = (Decimal(total_cents) / (1 + MICHIGAN_SALES_TAX_RATE)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(price), total_cents - int(price)
+
+
 @dataclass(frozen=True)
 class SoldCard:
     card_id: int
     price_cents: int
+
+
+@dataclass(frozen=True)
+class SoldFromPile:
+    """Low-value cards sold by count: they have no row of their own, only a price and a cost."""
+
+    description: str
+    price_cents: int
+    cost_cents: int
 
 
 @dataclass(frozen=True)
@@ -92,6 +108,60 @@ def record_direct_sale(
     return sale
 
 
+def record_show_sale(
+    session: Session,
+    user: User | None,
+    *,
+    show_date: date,
+    reference: str,
+    cards: list[SoldCard],
+    tax_cents: int,
+    payment_method: acct.PaymentMethod,
+    from_pile: list[SoldFromPile] | None = None,
+    post_now: bool = False,
+) -> JournalEntry:
+    """One buyer at a show, booked when they pay (#233). The prices are without ``tax_cents``."""
+    from_pile = from_pile or []
+    require_writer(user, "record show sales")
+    _check_payment_method(payment_method)
+    sale = Sale(
+        channel=Channel.IN_PERSON,
+        sale_date=show_date,
+        buyer_state=MICHIGAN,
+        payment_method=payment_method.value,
+        tax_cents=tax_cents,
+    )
+    lines = _sold_card_lines(session, sale, cards)
+    for sold in from_pile:
+        lines += [
+            LineInput(
+                acct.account_id(session, acct.SALE_OF_GOODS),
+                credit_cents=sold.price_cents,
+                description=sold.description,
+            ),
+            LineInput(
+                acct.account_id(session, acct.COST_OF_GOODS_SOLD),
+                debit_cents=sold.cost_cents,
+                description=sold.description,
+            ),
+            LineInput(
+                acct.account_id(session, acct.CARD_INVENTORY),
+                credit_cents=sold.cost_cents,
+                description=sold.description,
+            ),
+        ]
+    lines += [
+        LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=tax_cents),
+        LineInput(
+            acct.payment_account_id(session, payment_method),
+            debit_cents=sum(sold.price_cents for sold in [*cards, *from_pile]) + tax_cents,
+        ),
+    ]
+    entry = _book_sale(session, user, show_date, reference, Channel.IN_PERSON, lines, None, post_now)
+    sale.entry_id = entry.id
+    return entry
+
+
 def record_show_sales(
     session: Session,
     user: User | None,
@@ -103,7 +173,8 @@ def record_show_sales(
     counted_cash_cents: int,
     post_now: bool = False,
 ) -> JournalEntry:
-    """B4 B: one summary entry for a show. Over or short cash goes to 9000 Clearing for Jesse to explain.
+    """B4 B: one entry for the sales of a show that were logged before each sale got its own (#233), with their tax on
+    top. Over or short cash goes to 9000 Clearing for Jesse to explain.
 
     ``expected_cash_cents`` is what the app expects in the box from cash sales (the float is already in 1280).
     """
@@ -157,19 +228,24 @@ def record_show_cash_count(
 
 
 def _sold_card_lines(session: Session, sale: Sale, cards: list[SoldCard]) -> list[LineInput]:
-    """Credit 4000 for the price and move the cost 1290 -> 5000, for each card; adds the items to the sale."""
+    """Credit 4000 for the price and move the cost 1290 -> 5000, for each card; adds the items to the sale. The price
+    of someone else's card goes to its owner and our fee instead (consigned_sales.py)."""
     session.add(sale)
     session.flush()
-    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = []
     for sold in cards:
         card = load_sellable_card(session, sold.card_id)
         cost = take_one_sold(card, sale.channel)
-        session.add(SaleItem(sale_id=sale.id, card_id=card.id, price_cents=sold.price_cents, cost_cents=cost))
+        item = SaleItem(sale_id=sale.id, card=card, price_cents=sold.price_cents, cost_cents=cost)
+        consigned_sales.share_price(item)
+        session.add(item)
         lines += [
-            LineInput(sales_id, credit_cents=sold.price_cents, description=card.description, card_id=card.id),
+            *(
+                LineInput(account_id, credit_cents=cents, description=card.description, card_id=card.id)
+                for account_id, cents in consigned_sales.price_parts(session, item)
+            ),
             LineInput(cogs_id, debit_cents=cost, description=card.description, card_id=card.id),
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
         ]

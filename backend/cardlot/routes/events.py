@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import Card, Channel, JournalEntry
 from ..services import accounts as acct
-from ..services import expenses, partners, problems, purchases, sales
+from ..services import expenses, mileage_legs, partners, problems, purchases, sales
 from ..services.cards import load_card
 from .bookkeeping import EntryOut, entry_detail
 from .card_facts import CardFacts
@@ -49,6 +49,27 @@ class NewCardIn(CardFacts):
         return purchases.NewCard(**self.model_dump(include=own_fields), details=self.model_dump(exclude=own_fields))
 
 
+class CardConsignmentOut(BaseModel):
+    """Who it is with, or whose it is, and the fee: one of the two. ``direction`` "in" is someone else's card."""
+
+    direction: str
+    name: str
+    fee_basis_points: int | None
+    fee_per_card_cents: int | None
+
+    @classmethod
+    def of(cls, card: Card) -> CardConsignmentOut | None:
+        deal = card.consignment
+        if deal is None:
+            return None
+        return cls(
+            direction=deal.direction.value,
+            name=deal.contact.name,
+            fee_basis_points=deal.fee_basis_points,
+            fee_per_card_cents=deal.fee_per_card_cents,
+        )
+
+
 class CardOut(CardFacts):
     id: int
     serial: str
@@ -60,11 +81,16 @@ class CardOut(CardFacts):
     lot: str
     purchase_date: date | None
     listed_price_cents: int | None
+    seen_sold_price_cents: int | None
     listed_date: date | None
     sport: str
     assigned_to: str
     location: str
     times_shown: int
+    consignment: CardConsignmentOut | None = None
+    lowest_price_cents: int | None = None
+    # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
+    show_to_wrap_up: str = ""
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -79,11 +105,14 @@ class CardOut(CardFacts):
             lot=card.lot,
             purchase_date=card.purchase_date,
             listed_price_cents=card.listed_price_cents,
+            seen_sold_price_cents=card.seen_sold_price_cents,
             listed_date=card.listed_date,
             sport=card.sport,
             assigned_to=card.assigned_to,
             location=card.location,
             times_shown=card.times_shown,
+            consignment=CardConsignmentOut.of(card),
+            lowest_price_cents=card.lowest_price_cents,
             **{name: getattr(card, name) for name in CardFacts.model_fields},
         )
 
@@ -119,7 +148,12 @@ class TradedCardIn(BaseModel):
 class TradeIn(EventIn):
     cards_out: list[TradedCardIn]
     cards_in: list[NewCardIn]
+    # The cash on top: only one of the two.
     cash_paid_cents: int = 0
+    cash_received_cents: int = 0
+    cash_method: acct.PaymentMethod = acct.PaymentMethod.BANK
+    # A store or dealer that sells our cards on: no sales tax.
+    to_reseller: bool = False
     store_id: int | None = None
 
 
@@ -159,7 +193,7 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
 
 @router.post("/trade")
 def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
-    """B1 D: trade-in at a store for credit."""
+    """B1 D: our cards for theirs, with cash on top either way."""
     result = purchases.record_trade(
         session,
         user,
@@ -168,6 +202,9 @@ def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
         cards_out=[purchases.TradedCard(card.card_id, card.credit_cents) for card in body.cards_out],
         cards_in=[card.to_service() for card in body.cards_in],
         cash_paid_cents=body.cash_paid_cents,
+        cash_received_cents=body.cash_received_cents,
+        cash_method=body.cash_method,
+        to_reseller=body.to_reseller,
         store_id=body.store_id,
         post_now=body.post_now,
     )
@@ -347,7 +384,8 @@ def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentU
 def return_received(
     sale_item_id: int, body: ReturnReceivedIn, session: DbSession, user: CurrentUser
 ) -> EventOut | None:
-    """Returns null when the card came back damaged (no entry: the cost stays in 5000)."""
+    """Returns null when nothing is booked: our card came back damaged (its cost stays in 5000), or someone else's
+    card came back."""
     entry = problems.return_received(
         session,
         user,
@@ -392,10 +430,14 @@ class TripIn(BaseModel):
 
 
 class MileageIn(BaseModel):
+    """``leg_ids``: the Mileage log's legs these trips come from (issue 76). They are marked paid with the entry,
+    so none is paid twice; all must be this partner's and not yet posted, or nothing is booked."""
+
     entry_date: date
     partner: acct.Partner
     trips: list[TripIn]
     post_now: bool = False
+    leg_ids: list[int] = []
 
 
 class OtherIncomeIn(EventIn):
@@ -468,9 +510,11 @@ def expense(body: ExpenseIn, session: DbSession, user: CurrentUser) -> EventOut:
 def mileage(body: MileageIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B6 B: post one partner's trips for the month, owed to them in 2220."""
     trips = [expenses.Trip(**trip.model_dump()) for trip in body.trips]
+    legs = mileage_legs.legs_to_post(session, body.leg_ids, body.partner) if body.leg_ids else []
     entry = expenses.post_monthly_mileage(
         session, user, entry_date=body.entry_date, partner=body.partner, trips=trips, post_now=body.post_now
     )
+    mileage_legs.mark_paid(legs, entry)
     return _done(session, entry)
 
 

@@ -59,6 +59,10 @@ export function plainer(detail: string): string {
   return /^Account .+ is missing from the chart of accounts\.$/.test(detail) ? CHART_NOT_SET_UP : detail;
 }
 
+/** What ``plainer`` says for a missing account; ErrorText.tsx adds a button to the Chart of accounts. */
+export const CHART_NOT_SET_UP =
+  "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts.";
+
 /** Sends the request with the signed-in user's token. JSON bodies get their content type; form data sets its own. */
 async function request(path: string, init: RequestInit): Promise<Response> {
   const headers: Record<string, string> = {};
