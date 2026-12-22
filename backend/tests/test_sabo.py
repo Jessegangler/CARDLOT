@@ -9,7 +9,18 @@ from fastapi.testclient import TestClient
 from cardlot.api import create_app
 from cardlot.config import load_settings
 from cardlot.db import session_scope
-from cardlot.ebay import CONNECTION_FAILED, NOT_APPROVED, EbayError
+from cardlot.ebay import (
+    BASIC_SIGN_IN_SCOPES,
+    CONNECTION_FAILED,
+    NOT_APPROVED,
+    SCOPE_MESSAGES,
+    SCOPE_ORDERS,
+    SCOPE_ORDERS_CHANGE,
+    SCOPE_PAYOUTS,
+    SELLER_SCOPES,
+    SIGN_IN_SCOPES,
+    EbayError,
+)
 from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, Role
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
@@ -44,6 +55,7 @@ class FakeEbay:
         self.saved_locations, self.offers = [], []
         self.items, self.published = {}, []
         self.publish_error = None
+        self.required, self.required_asked = [], 0  # eBay's required item specifics, or an error to raise
 
     def recently_sold(self, _words):
         return self._answer(self.sold)
@@ -51,13 +63,18 @@ class FakeEbay:
     def listed_now(self, _words):
         return self._answer(self.listed)
 
+    def required_details(self):
+        self.required_asked += 1
+        return self._answer(self.required)
+
     @staticmethod
     def _answer(found):
         if isinstance(found, EbayError):
             raise found
         return found
 
-    def sign_in_url(self, state):
+    def sign_in_url(self, state, scopes=()):
+        self.scopes_asked = list(scopes)
         return f"https://ebay.test/authorize?state={state}"
 
     def exchange_code(self, code):
@@ -235,6 +252,21 @@ def test_only_jesse_connects_and_the_sign_in_must_be_ours(client):
     assert client.post("/api/sabo/ebay/sign-in", headers=sign_in(client, "test-partner")).status_code == 403
     for address in ("https://ebay.test/done", "https://ebay.test/done?code=TEST%20code&state=someone-else"):
         assert client.post("/api/sabo/ebay/finish", json={"address": address}).status_code == 400
+
+
+def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_listing_only(client):
+    client.post("/api/sabo/ebay/sign-in")
+    assert client.app.state.ebay.scopes_asked == list(SIGN_IN_SCOPES)
+    assert {SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES} <= set(SIGN_IN_SCOPES)
+
+    state = client.post("/api/sabo/ebay/sign-in", json={"basic": True}).json()["url"].split("state=")[1]
+    assert client.app.state.ebay.scopes_asked == list(BASIC_SIGN_IN_SCOPES)
+    assert set(SELLER_SCOPES) <= set(BASIC_SIGN_IN_SCOPES) and SCOPE_PAYOUTS not in BASIC_SIGN_IN_SCOPES
+
+    refused = client.post(
+        "/api/sabo/ebay/finish", json={"address": f"https://ebay.test/?state={state}&error=invalid_scope"}
+    )
+    assert refused.status_code == 400 and "connect with listing only" in refused.json()["detail"]
 
 
 def test_the_sign_in_is_stored_encrypted(client):

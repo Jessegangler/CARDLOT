@@ -7,13 +7,13 @@ import type { Item, ViewProps } from "../../app/types";
 import { InventoryAnalytics } from "./analytics/InventoryAnalytics";
 import { InventoryDashboard } from "./dashboard/InventoryDashboard";
 import { InventoryDatabase } from "./InventoryDatabase";
+import { ConsignmentTab } from "./consignment/ConsignmentTab";
 import { GradingTab } from "./grading/GradingTab";
 import { LotTracker } from "./LotTracker";
 import { LowValueTab } from "./lowValue/LowValueTab";
 import { ReturnsTab } from "./returns/ReturnsTab";
 import { SalesTab } from "./SalesTab";
 import { SaboSellerButton } from "./saboSeller/SaboSeller";
-import { WhatnotStreamTab } from "./whatnot/WhatnotStreamTab";
 
 export function InventoryView({ v }: ViewProps) {
   return (
@@ -59,7 +59,7 @@ export function InventoryView({ v }: ViewProps) {
           {v.tAn ? <InventoryAnalytics v={v} /> : null}
           {v.tLots ? <LotTracker v={v} /> : null}
           {v.tGrading ? <GradingTab v={v} /> : null}
-          {v.tWhatnot ? <WhatnotStreamTab v={v} /> : null}
+          {v.tConsignment ? <ConsignmentTab v={v} /> : null}
           {v.tLow ? <LowValueTab v={v} /> : null}
           {v.tSales ? <SalesTab openBooks={v.openBooks} /> : null}
           {v.tReturns ? <ReturnsTab v={v} /> : null}

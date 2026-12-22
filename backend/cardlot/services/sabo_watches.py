@@ -38,7 +38,7 @@ from ..models import (
     WhatnotShow,
     utcnow,
 )
-from . import grading
+from . import consignments, grading
 from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
 from .ledger import require_writer
 from .lots import lot_figures
@@ -95,7 +95,7 @@ def _hold_unassigned(session: Session, _today: date, _number: int | None) -> int
 def _hold_worth_selling(session: Session, _today: date, percent: int | None) -> int:
     """Cards on Hold whose typed-in sold price is at least this percent over what we paid. Never asks eBay."""
     over = 1 + (percent or 0) / 100
-    hold = _in_status(session, CardStatus.HOLD)
+    hold = [card for card in _in_status(session, CardStatus.HOLD) if not card.is_someone_elses]
     return _cards(
         [card for card in hold if card.seen_sold_price_cents and card.seen_sold_price_cents >= card.cost_cents * over]
     )
@@ -116,7 +116,9 @@ def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
 
 def _missing_purchase_facts(session: Session, _today: date, _number: int | None) -> int:
     stock = session.scalars(select(Card).where(Card.status.in_(IN_STOCK_STATUSES)))
-    return _cards([card for card in stock if card.purchase_date is None or not card.lot])
+    return _cards(
+        [card for card in stock if not card.is_someone_elses and (card.purchase_date is None or not card.lot)]
+    )
 
 
 def _bank_lines_waiting(session: Session, today: date, days: int | None) -> int:
@@ -174,6 +176,10 @@ def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
 
 def _grading_late(session: Session, today: date, _number: int | None) -> int:
     return grading.late(session, today)
+
+
+def _consignments_late(session: Session, today: date, _number: int | None) -> int:
+    return consignments.late(session, today)
 
 
 INVENTORY = {"screen": "inventory", "tab": "db"}
@@ -346,7 +352,17 @@ WATCHES: list[Watch] = [
         lambda n, _: f"{_plural(n, 'grading submission is', 'grading submissions are')} past the expected return date",
         _grading_late,
         AT_GRADER,
-        "Inventory › At grader: expected return dates",
+        "Inventory › At grader: return dates that have passed",
+        bell=True,
+    ),
+    Watch(
+        "consignments_late",
+        "operations",
+        "Consigned cards past the date they were due back",
+        lambda n, _: f"{_plural(n, 'consignment is', 'consignments are')} past the date the cards were due back",
+        _consignments_late,
+        {"screen": "inventory", "tab": "consignment"},
+        "Inventory › Consignment: the date each one ends",
         bell=True,
     ),
 ]
@@ -434,6 +450,7 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
     """Look once at everything Sabo watches and save what changed. Returns the findings that are new this time.
     Only reads the books: it adds or closes rows in sabo_findings, and adds a notice for a new finding whose watch
     rings the bell. A finding that stays gets no second notice; one that is sorted out and comes back gets a new one.
+    One that was found before someone ticked Bell gets its notice at the next check, unless it is put off.
     So even the first look at a full inventory sends at most one notice per watch."""
     now = now or utcnow()
     still_open = select(SaboFinding).where(SaboFinding.resolved_at.is_(None))
@@ -446,12 +463,16 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
             row = SaboFinding(watch=state.watch.key, count=count, first_seen_at=now, last_seen_at=now)
             session.add(row)
             new.append(row)
-            if state.bell:
-                session.add(_notice(state, count))
         elif count and row is not None:
             row.count, row.last_seen_at = count, now
         elif row is not None:
             row.resolved_at = now
+            continue
+        if row is None or not state.bell or row.rang_at is not None:
+            continue
+        if row.hidden_until is None or row.hidden_until <= today:
+            session.add(_notice(state, count))
+            row.rang_at = now
     session.add(SaboCheck(checked_at=now))
     session.flush()
     return new

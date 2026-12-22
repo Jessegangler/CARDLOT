@@ -19,6 +19,11 @@ export interface Sale {
   cost_cents: number;
   profit_cents: number;
   days_to_sell: number | null;
+  /** The card's saved details (#100); blank when nobody filled them in. Older servers leave them out. */
+  player?: string;
+  team?: string;
+  year?: string;
+  rookie?: boolean;
 }
 
 /** One expense account's booked total in one month ("2026-12"). */
@@ -60,7 +65,14 @@ export interface Lot {
   cards_sold: number;
   cards_lost: number;
   cards_in_stock: number;
+  /** The whole lot, `low_value_cost_cents` included. */
   cost_cents: number;
+  /** What the logged cards were bought for: without the fees when buying, and without grading since. */
+  logged_paid_cents: number;
+  /** The part of the cost in low-value cards, which were never logged one by one. */
+  low_value_cost_cents: number;
+  /** How many those are. Null when nobody counted them. */
+  low_value_cards: number | null;
   received_cents: number;
   in_stock_cost_cents: number;
   listed_value_cents: number;
@@ -82,12 +94,19 @@ export type GoalMetric = "sales" | "profit" | "cards";
 /** What to reach every month: cents, or cards. null is no goal. */
 export type Goals = Record<GoalMetric, number | null>;
 
-export function loadGoals(): Promise<Goals> {
-  return getJson<Goals>("/api/performance/goals");
+/** How often a goal is meant: every month (the default), quarter or year (#262). */
+export type GoalPeriod = "month" | "quarter" | "year";
+
+/** Monthly goals keep their old address; the server treats no period as monthly. */
+const goalsPath = (period: GoalPeriod) =>
+  period === "month" ? "/api/performance/goals" : `/api/performance/goals?period=${period}`;
+
+export function loadGoals(period: GoalPeriod = "month"): Promise<Goals> {
+  return getJson<Goals>(goalsPath(period));
 }
 
-export function saveGoal(metric: GoalMetric, target: number | null): Promise<Goals> {
-  return putJson<Goals>("/api/performance/goals", { [metric]: target });
+export function saveGoal(metric: GoalMetric, target: number | null, period: GoalPeriod = "month"): Promise<Goals> {
+  return putJson<Goals>(goalsPath(period), { [metric]: target });
 }
 
 export type OutsideSourceKey = "ebay" | "whatnot" | "youtube";

@@ -11,7 +11,6 @@ export function inventoryInitialState(_logic) {
     tradeOpen: false,
     gradingOpen: false,
     saleOpen: false,
-    showModeOpen: false,
     whatnotOpen: false,
     showCashOpen: false,
     /** Goes up when cards are added or cleared outside the card table, so it loads again. */

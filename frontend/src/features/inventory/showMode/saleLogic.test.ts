@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CardRow } from "../cards/cardsApi";
-import { checkSale, emptyDraft, isBelowCost, keepSales, keptSales, saleCard, splitByWeight, usedUp } from "./saleLogic";
+import {
+  checkSale,
+  emptyDraft,
+  isBelowCost,
+  lineName,
+  pileCard,
+  saleCard,
+  splitByWeight,
+  toSend,
+  usedUp,
+} from "./saleLogic";
 
 const card = (more: Partial<CardRow>) =>
   saleCard({
@@ -22,7 +32,9 @@ afterEach(() => localStorage.clear());
 
 it("weighs cards and splits a price like the server (tests/test_show_prices.py)", () => {
   const weights = [6000, 1200, 800].map((listed_price_cents) => card({ listed_price_cents }).weight);
-  expect(splitByWeight(5660, [...weights, 200])).toEqual([4142, 690, 690, 138]);
+  expect(splitByWeight(5660, [...weights, pileCard({ cards: 1000, cost_cents: 10000 }, 20, "").weight])).toEqual([
+    4142, 690, 690, 138,
+  ]);
   expect(card({ seen_sold_price_cents: 5000, cost_cents: 9000 }).weight).toBe(3000);
   expect(card({ cost_cents: 2000, group_count: 10 })).toMatchObject({ weight: 300, cost_cents: 200 });
   expect(splitByWeight(3, [0, 0])).toEqual([2, 1]);
@@ -64,9 +76,16 @@ it("offers a group until all its cards are in a sale", () => {
   ).toEqual([5]);
 });
 
-it("keeps what is typed for this show only", () => {
-  const kept = { showId: 4, draft: draft("15", ""), waiting: [], hideCosts: true };
-  keepSales(kept);
-  expect(keptSales(4)).toEqual(kept);
-  expect(keptSales(5).draft.cards).toEqual([]);
+it("sells by count from the low-value pile, also more than it holds", () => {
+  const pile = { cards: 100, cost_cents: 1000 };
+  const some = pileCard(pile, 500, "");
+  expect(some).toMatchObject({ id: null, count: 500, cost_cents: 1000 });
+  expect(lineName(some)).toBe("500 low-value cards");
+  const named = pileCard({ cards: 0, cost_cents: 0 }, 1, " TEST card ");
+  expect(lineName(named)).toBe("TEST card");
+  expect(toSend({ ...emptyDraft(), total: "10", cards: [some, named] }).cards).toEqual([
+    { card_id: null, count: 500, description: "", paid_cents: null },
+    { card_id: null, count: 1, description: "TEST card", paid_cents: null },
+  ]);
+  expect(usedUp([{ ...emptyDraft(), cards: [some, named] }])).toEqual([]);
 });

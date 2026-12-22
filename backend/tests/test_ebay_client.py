@@ -114,3 +114,18 @@ def test_no_connection():
 def test_the_environment_must_be_known():
     with pytest.raises(ValueError, match="EBAY_ENV"):
         EbayClient("a", "b", "c", "live")
+
+
+def test_required_details_are_read_from_ebays_category_aspects(client, server):
+    aspects = [
+        {"localizedAspectName": "Sport", "aspectConstraint": {"aspectRequired": True}},
+        {"localizedAspectName": "Team", "aspectConstraint": {"aspectRequired": False}},
+        {"localizedAspectName": "TEST Type", "aspectConstraint": {"aspectRequired": True}},
+        {"localizedAspectName": "TEST no constraint"},
+    ]
+    path = "/commerce/taxonomy/v1/category_tree/0/get_item_aspects_for_category"
+    server.answers[path] = (200, {"aspects": aspects})
+    assert client.required_details() == ["Sport", "TEST Type"]
+    _, asked, headers, _ = server.asked[-1]
+    assert urllib.parse.parse_qs(urllib.parse.urlsplit(asked).query) == {"category_id": ["261328"]}
+    assert headers["Authorization"] == "Bearer TEST-token"

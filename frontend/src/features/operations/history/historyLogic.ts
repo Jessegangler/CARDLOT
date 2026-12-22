@@ -9,6 +9,8 @@ export interface HistoryEvent {
   /** A partner, or CARDLOT for what the app did by itself. */
   who: string;
   text: string;
+  /** The card show it is about, if any. */
+  cardShowId?: number | null;
 }
 
 /** Newest day first, newest event first within a day. */

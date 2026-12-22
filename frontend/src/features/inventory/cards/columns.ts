@@ -4,7 +4,7 @@ import { formatCents } from "../purchase/purchaseLogic";
 import { sportIcon } from "./cardEditLogic";
 import type { FlagFact, TextFact } from "./cardFacts";
 import type { CardRow, SortKey } from "./cardsApi";
-import { STATUS_LABELS, costLabel, daysInStock } from "./cardTableLogic";
+import { statusLabel, costLabel, daysInStock } from "./cardTableLogic";
 
 export type ColumnKey = SortKey | "print_run" | "notes";
 
@@ -37,7 +37,7 @@ const tick = (key: FlagFact, label: string): Column => ({
 });
 
 export const COLUMNS: Column[] = [
-  { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status], sort: "status" },
+  { key: "status", label: "Status", cell: (card) => statusLabel(card), sort: "status" },
   {
     key: "description",
     label: "Card title",
