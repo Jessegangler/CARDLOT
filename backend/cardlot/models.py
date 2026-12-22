@@ -43,6 +43,8 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(120), default="")
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.PARTNER)
     password_hash: Mapped[str] = mapped_column(String(255), default="")
+    # Their profile picture's file in the data folder's profile-pictures/, or None for the first letter (#177).
+    picture_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class AuthToken(Base):
