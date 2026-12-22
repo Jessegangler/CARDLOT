@@ -53,12 +53,11 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 
 Jaren tests the app, so what needs a person to try it goes to Jaren's Claude, not to Jesse.
 
-- **One list, never an issue per PR.** The open issue "Jaren's testing checklist", labelled `needs-testing`, holds a
-  handful of short, real-life scenarios, such as "buy a lot, sell one card, return it: do the count and the money match?"
-- Add to it only when a mistake would cost money or lose data. Fit the change into a scenario that is there before you
-  write a new one: a line or two on what to do and what should happen. Everything else needs no testing note.
-- Jaren's Claude runs a scenario when something in it changed, and opens an issue only when something breaks. Made-up
-  data only, because the repo is public.
+- **Never open a testing issue per PR.** The check for bigger changes is the big scenario, under "Before you open a PR".
+  It is one command, so nobody clicks through it.
+- Only what that can't show, and where a mistake would cost money or lose data, goes on "Jaren's testing checklist", the
+  one open issue labelled `needs-testing`: a line or two on what to do and what should happen. Made-up data only, because
+  the repo is public. Everything else needs no testing note.
 - Setup that only Jesse can do (accounts, keys, approvals) waits until go-live. Give it its own issue, link it from the
   go-live list (issue #92), and say in the testing note which checks wait for it.
 
@@ -175,6 +174,19 @@ cd frontend && npx prettier --check "src/**/*.{ts,tsx,css}" && npm run lint && n
 pytest -q tests/test_lots.py
 npx vitest run src/features/home
 ```
+
+### The big scenario
+
+`backend/tests/test_big_scenario.py` plays one made-up story: buy a lot, log its cards, grade one, work a card show, take
+a return, sell to another state. At the end the cards, the money, the tax and the profit must match figures worked out by
+hand. If it passes, we trust the change.
+
+- **Only for core or large changes.** The full backend run includes it. On its own: `pytest -q tests/test_big_scenario.py`.
+  Skip it for anything small.
+- **Something doesn't add up?** If the right answer is clear, fix the app yourself. If it isn't, ask the person you work
+  for. "Who merges" still counts: a fix to money, counts or the database comes to Jesse's Claude.
+- **Never change an expected figure to make it pass,** unless the owners changed how something works.
+- A new way to buy, sell or hold cards adds a step to this story, not a second scenario.
 
 Then: update README.md or this file if you changed how something is run, laid out, or done; update
 `docs/backend-notes.md` (via `scripts/backend_notes.py`) if you changed `BACKEND` notes; and check the diff for
