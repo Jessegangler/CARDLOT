@@ -25,7 +25,16 @@ import { operationsMethods } from "../features/operations/viewModel.js";
 import { saboMethods } from "../features/sabo/viewModel.js";
 import { calendarMethods } from "../features/calendar/viewModel.js";
 import { notificationsMethods } from "../features/notifications/viewModel.js";
-import { displayName, personKey, restoreSession, signIn, signOut } from "./session";
+import {
+  displayName,
+  loadMe,
+  personKey,
+  removePicture,
+  restoreSession,
+  signIn,
+  signOut,
+  uploadPicture,
+} from "./session";
 
 /**
  * The app's state and behaviour, ported from the mockup's single component.
@@ -58,7 +67,38 @@ export class AppLogic {
       return;
     }
     this.setState({ screen: "home", me: personKey(user), meName: displayName(user), role: user.role });
+    this.signedIn(user);
+  }
+
+  /** After any sign-in: the picture, and whether sign-in is on, which decides if Log out shows. */
+  signedIn(user) {
+    this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
+    loadMe().then(
+      (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
+      () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
+    );
+  }
+
+  async changePicture(file) {
+    if (!file) return;
+    try {
+      const user = await uploadPicture(file);
+      this.setState({ mePicture: user.picture_url || null });
+      this.say("Picture saved.");
+    } catch (error) {
+      this.say(error instanceof Error ? error.message : "That picture could not be saved.");
+    }
+  }
+
+  async dropPicture() {
+    try {
+      await removePicture();
+      this.setState({ mePicture: null });
+      this.say("Picture removed.");
+    } catch (error) {
+      this.say(error instanceof Error ? error.message : "The picture could not be removed.");
+    }
   }
 
   async signIn() {
@@ -75,7 +115,7 @@ export class AppLogic {
         role: user.role,
         loginPassword: "",
       });
-      this.startServerNotifications();
+      this.signedIn(user);
     } catch (error) {
       this.setState({ loginError: error instanceof Error ? error.message : "Sign-in failed." });
     } finally {
@@ -86,7 +126,17 @@ export class AppLogic {
   async signOut() {
     this.stopServerNotifications();
     await signOut();
-    this.setState({ screen: "starting", menu: false, me: "", meName: "", role: "", loginPassword: "" });
+    this.setState({
+      screen: "starting",
+      menu: false,
+      settingsMenu: false,
+      me: "",
+      meName: "",
+      mePicture: null,
+      signInOn: false,
+      role: "",
+      loginPassword: "",
+    });
     await this.resumeSession();
   }
 
@@ -163,6 +213,11 @@ export class AppLogic {
       meName: s.meName || s.me,
       role: s.role,
       meInitial: (s.meName || s.me || "").charAt(0),
+      mePicture: s.mePicture || null,
+      meRole: { approver: "Approver", partner: "Partner", accountant: "Accountant" }[s.role] || "",
+      signInOn: !!s.signInOn,
+      changePicture: (file) => this.changePicture(file),
+      dropPicture: () => this.dropPicture(),
       toast: s.toast,
       isLogin: s.screen === "login",
       isStarting: s.screen === "starting",
@@ -171,7 +226,7 @@ export class AppLogic {
       toggleMenu: () => this.setState({ menu: !s.menu, settingsMenu: false, bell: false, themePick: false }),
       closeMenu: set({ menu: false, themePick: false }),
       menuOpen: s.menu,
-      // The gear: theme and the Settings pages (features/settings/SettingsView.tsx).
+      // The account menu (the round button): picture, theme and the Settings pages (features/settings).
       toggleSettingsMenu: () =>
         this.setState({ settingsMenu: !s.settingsMenu, menu: false, bell: false, themePick: false }),
       closeSettingsMenu: set({ settingsMenu: false, themePick: false }),

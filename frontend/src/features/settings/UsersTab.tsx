@@ -1,6 +1,7 @@
 // Settings › Users and roles: every real login. Only the approver can change a role; the server checks that too,
 // and keeps at least one approver.
 
+import { Avatar } from "../../lib/Avatar";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { changeRole, loadUsers, type Login, type Role } from "./usersApi";
 
@@ -30,7 +31,7 @@ export function UsersTab({ isApprover, say }: { isApprover: boolean; say: (text:
       {users.data.map((login) => (
         <div key={login.id} className="set-row">
           <div className="set-user">
-            <span className="set-avatar">{shownName(login).charAt(0).toUpperCase()}</span>
+            <Avatar name={shownName(login)} url={login.picture_url} className="set-avatar" />
             <div>
               <b>{shownName(login)}</b>
               <div className="set-about">Signs in as {login.username}</div>
