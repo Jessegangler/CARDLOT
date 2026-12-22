@@ -33,7 +33,7 @@ import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
-import { STATUS_LABELS } from "./cardTableLogic";
+import { statusLabel } from "./cardTableLogic";
 import { playerToUpdate } from "./playerSport";
 
 const TEXT_FIELDS: EditableField[] = ["description", "lot", "location"];
@@ -159,9 +159,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
         <div className="purchase-head">
           <div>
             <div className="card-table-serial">{card.serial}</div>
-            <span className={`chip card-status card-status-${card.status}`}>
-              {STATUS_LABELS[card.status as keyof typeof STATUS_LABELS] ?? card.status}
-            </span>
+            <span className={`chip card-status card-status-${card.status}`}>{statusLabel(card)}</span>
           </div>
           <div className="card-details-actions">
             <div className="card-sport" ref={sportPicker}>

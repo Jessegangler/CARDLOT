@@ -75,6 +75,17 @@ export interface ShowBuy {
   lot: string;
 }
 
+/** A sale, buy or trade that someone is still typing, on any device. `content` is that screen's own draft. */
+export interface UnfinishedEntry {
+  client_id: string;
+  kind: "sale" | "buy" | "trade";
+  content: Record<string, unknown>;
+  by: string;
+  device_id: string;
+  /** "phone", "tablet" or "computer". */
+  device: string;
+}
+
 export type EventState = "planned" | "open" | "done";
 
 export interface OpenShow {
@@ -88,25 +99,22 @@ export interface OpenShow {
   place: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
   start_cash_cents: number;
+  /** False on a shopping trip: no cash is counted. */
+  has_cash_box: boolean;
+  /** The lot for what we buy here, unless someone types another one: the event's name. */
+  lot: string;
   /** What should be in the box now: start + cash sales and cash from trades - cash we paid. */
   expected_cash_cents: number;
   /** Only once it is closed. */
   counted_cash_cents: number | null;
   sales: ShowSale[];
   buys: ShowBuy[];
+  drafts: UnfinishedEntry[];
 }
 
 /** The 6% Michigan tax inside what a buyer pays, the same as the server: $0.57 of $10.00. */
 export function taxInsideCents(totalCents: number): number {
   return totalCents - Math.floor((totalCents * 100 + 53) / 106);
-}
-
-/** A closed show with entries Jesse still has to post. */
-export interface WaitingShow {
-  show_id: number;
-  name: string;
-  show_date: string;
-  entries: number;
 }
 
 export interface ShowTotals {

@@ -260,26 +260,17 @@
   font-size: 18px;
   font-weight: 700;
 }
-.show-waiting {
-  margin-bottom: 14px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-}
-.show-waiting .btn {
-  white-space: nowrap;
-}
-/* A laptop at the booth: the sale on the left, what is sold and bought on the right. */
-@media (min-width: 900px) {
+/* A tablet or laptop at the booth: the sale on the left, what is sold and bought on the right. */
+@media (min-width: 740px) {
   .show-mode-open {
     max-width: 1180px;
     display: grid;
-    grid-template-columns: 3fr 2fr;
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
     align-content: start;
-    gap: 16px 28px;
+    gap: 16px 22px;
   }
   .show-mode-open > .show-mode-top,
+  .show-mode-open > .events-offline,
   .show-mode-open > .show-totals {
     grid-column: 1 / -1;
   }

@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
-from ..models import Card, CardPhoto, CardShow, CardShowBuy, CardShowSale, User, as_utc, utcnow
+from ..models import Card, CardPhoto, CardShow, CardShowBuy, CardShowSale, EntryStatus, User, as_utc, utcnow
 from ..money import dollars
-from . import low_value_cards
+from . import low_value_cards, show_posting
 from .accounts import PaymentMethod
 from .card_shows import (
     bought_cards,
@@ -32,6 +32,7 @@ from .card_shows import (
     traded_cards,
 )
 from .cards import next_serial
+from .ledger import post_entry
 
 # What the buy itself says about a card. Everything else on it was filled in later, and is kept.
 SET_BY_THE_BUY = {"id", "description", "cost_cents", "group_count", "purchase_date", "lot"}
@@ -57,6 +58,9 @@ def change(
     if old is None:
         raise BookkeepingError("Someone else has changed or undone this one. Look at the list again.")
     was, at, changes = describe(old), time_of(old), json.loads(old.changes)
+    booked = show_posting.is_booked(session, show)
+    # Only one that is in the books already is replaced there. A draft waits for the OK, and so does its correction.
+    was_posted = old.entry is not None and old.entry.status != EntryStatus.DRAFT
     kept: list[KeptCard] = []
     if isinstance(old, CardShowSale):
         take_back_sale(session, user, show, old)
@@ -68,12 +72,14 @@ def change(
     new = _standing(show, new_id)
     if new is None:
         raise BookkeepingError("Nothing was changed. Try again.")
+    if was_posted and new.entry is not None:
+        post_entry(session, user, new.entry, at_show=True)
     if isinstance(new, CardShowBuy):
         _give_back(session, kept, [line.card for line in bought_cards(new)])
     who = (user.display_name or user.username) if user else ""
     new.created_at = at
     new.changes = json.dumps([*changes, {"at": utcnow().isoformat(), "by": who, "was": was}])
-    count_again(session, user, show)
+    count_again(session, user, show, booked=booked)
     audit.log(session, user, "card_show.change", "card_show", show.id, f"{show.name}: {was}. Now: {describe(new)}")
     session.flush()
 

@@ -32,6 +32,8 @@ export interface BuyDraft {
   /** Made here, so sending the buy twice books it once. */
   id: string;
   vendor: string;
+  /** The lot the cards go in, as typed. Null: nobody touched it, so it is the one from `lotFor`. */
+  lot: string | null;
   cards: BuyCard[];
   /** How many small cards for the low-value pile, as typed. A buy of their own, without `cards`. */
   pileCount: string;
@@ -46,6 +48,7 @@ export function emptyBuy(vendor = ""): BuyDraft {
   return {
     id: newClientId(),
     vendor,
+    lot: null,
     cards: [{ title: "", price: "" }],
     pileCount: "",
     total: "",
@@ -106,6 +109,7 @@ export function draftOfBuy(buy: ShowBuy): BuyDraft {
   const shared = buy.cards.every((card, index) => card.price_cents === even[index]);
   return {
     ...emptyBuy(vendorName(buy)),
+    lot: buy.lot,
     cards: buy.pile_count
       ? [{ title: "", price: "" }]
       : buy.cards.map((card) => ({ title: card.description, price: shared ? "" : typedPrice(card.price_cents) })),
@@ -117,11 +121,11 @@ export function draftOfBuy(buy: ShowBuy): BuyDraft {
   };
 }
 
-export function buyToSend(draft: BuyDraft, vendor: string, lot: string): BuyIn {
+export function buyToSend(draft: BuyDraft, show: OpenShow): BuyIn {
   const personal = draft.payment === "partner_personal";
   return {
     client_id: draft.id,
-    vendor,
+    vendor: spelledBefore(show, draft.vendor),
     total_cents: checkBuy(draft).totalCents,
     cards: filledIn(draft).map((card) => ({
       description: card.title.trim(),
@@ -133,33 +137,27 @@ export function buyToSend(draft: BuyDraft, vendor: string, lot: string): BuyIn {
       partner: personal ? draft.partner : null,
       personal_choice: personal ? draft.personalChoice : null,
     },
-    lot,
+    // The low-value pile has no lots.
+    lot: draft.pileCount.trim() ? "" : (draft.lot ?? lotFor(show, draft.vendor)).trim(),
   };
 }
 
 /** This show's buys from the vendor, however the name was capitalised. */
-export function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
+function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
   const name = vendor.trim().toLowerCase();
-  return show.buys.filter((buy) => buy.vendor.toLowerCase() === name);
+  return name ? show.buys.filter((buy) => buy.vendor.toLowerCase() === name) : [];
 }
 
-const STORAGE_KEY = "cardlot_show_buy";
-
-/** Keeps what is typed, so a refresh in the middle loses nothing. */
-export function keepBuy(showId: number, draft: BuyDraft): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ showId, draft }));
-  } catch {
-    // Storage blocked: it is still on the screen.
-  }
+/** The vendor's name as it was typed the first time at this show. */
+export function spelledBefore(show: OpenShow, vendor: string): string {
+  return buysFrom(show, vendor)[0]?.vendor ?? vendor.trim();
 }
 
-export function keptBuy(showId: number): BuyDraft {
-  try {
-    const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as { showId: number; draft: BuyDraft } | null;
-    if (kept?.showId === showId && Array.isArray(kept.draft?.cards)) return { ...emptyBuy(), ...kept.draft };
-  } catch {
-    // Storage blocked or holding junk.
-  }
-  return emptyBuy();
+/** Someone's cards stay together in the lot the earlier ones got. All others go in the event's own lot. */
+export function lotFor(show: OpenShow, vendor: string): string {
+  return (
+    buysFrom(show, vendor)
+      .filter((buy) => buy.lot)
+      .at(-1)?.lot ?? show.lot
+  );
 }

@@ -35,13 +35,18 @@ def _spellings(session: Session, column: InstrumentedAttribute[str]) -> list[tup
     )
     by_name: dict[str, list[str]] = defaultdict(list)
     for spelling in session.scalars(most_used_first):
-        by_name[_tidy(spelling).casefold()].append(spelling)
+        by_name[name_key(spelling)].append(spelling)
     kept_and_all = [(_tidy(spellings[0]), spellings) for spellings in by_name.values()]
     return [(kept, [other for other in spellings if other != kept]) for kept, spellings in kept_and_all]
 
 
 def same_name(one: str, other: str) -> bool:
-    return _tidy(one).casefold() == _tidy(other).casefold()
+    return name_key(one) == name_key(other)
+
+
+def name_key(name: str) -> str:
+    """The same for every spelling of one name."""
+    return _tidy(name).casefold()
 
 
 def _tidy(name: str) -> str:

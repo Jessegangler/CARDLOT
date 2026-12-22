@@ -18,7 +18,7 @@ import {
 } from "../../inventory/purchase/purchaseLogic";
 
 export type PartnerMoneyKind = "contribution" | "draw" | "pay_back";
-export type ContributionType = "cash" | "equipment" | "computer" | "services" | "cards";
+export type ContributionType = "cash" | "cash_on_hand" | "equipment" | "computer" | "services" | "cards";
 
 export const KIND_LABELS: Record<PartnerMoneyKind, string> = {
   contribution: "Put money or things in",
@@ -29,6 +29,7 @@ export const KIND_LABELS: Record<PartnerMoneyKind, string> = {
 /** Backend `DEBIT_ACCOUNT_BY_CONTRIBUTION` in services/partners.py; cards go through `contribute_cards` there. */
 export const CONTRIBUTION_TYPES: { value: ContributionType; label: string; account: string }[] = [
   { value: "cash", label: "Cash into the business bank", account: "Business bank account" },
+  { value: "cash_on_hand", label: "Cash in hand, for a show", account: "1280 Cash-on-Hand" },
   { value: "equipment", label: "Equipment or supplies", account: "6140 Equipment and Tools" },
   { value: "computer", label: "A computer", account: "1510 Computer Equipment" },
   { value: "services", label: "Work done (sweat equity)", account: "6101 Sweat Equity" },

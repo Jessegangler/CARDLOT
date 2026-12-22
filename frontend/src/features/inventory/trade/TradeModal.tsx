@@ -6,7 +6,7 @@
 // At a card show (Show mode) the show books it: the date is the show's, and the cash goes through the box.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -55,16 +55,23 @@ interface TradeModalProps extends ViewProps {
     /** The other person can see the screen: leave out what our cards cost, and the entry. */
     hideCosts: boolean;
     close: () => void;
-    save: (vendor: string, trade: TradeInput) => Promise<void>;
+    save: (vendor: string, trade: TradeInput) => Promise<void> | void;
+    /** What the boxes start with. */
+    start: { vendor: string; trade: TradeInput };
+    /** Called with every change, so a half-typed trade is kept. */
+    onTyped?: (vendor: string, trade: TradeInput) => void;
+    /** Empties a half-typed trade and closes this. */
+    clear?: () => void;
     /** A trade in the books, to correct. `note` says what the new cash on top does to the show. */
-    changing?: { vendor: string; trade: TradeInput; note: (cashOnTopCents: number) => ReactNode };
+    changing?: { note: (cashOnTopCents: number) => ReactNode };
   };
 }
 
 export function TradeModal({ v, atShow }: TradeModalProps) {
   const close = atShow?.close ?? v.closeTrade;
   useEscapeToClose(close);
-  const before = atShow?.changing;
+  const before = atShow?.start;
+  const changing = atShow?.changing;
   const [store, setStore] = useState(before?.vendor ?? "");
   const [date, setDate] = useState(todayLocal);
   const [cardsOut, setCardsOut] = useState<TradedCardInput[]>(before?.trade.cardsOut ?? []);
@@ -80,6 +87,12 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   const cardsIn = withKnownValue({ cardsOut, cardsIn: typedCardsIn, direction, cash });
   const trade: TradeInput = { cardsOut, cardsIn, direction, cash, cashMethod, toReseller };
   const preview = buildTradePreview(trade);
+  const typed = useRef(atShow?.onTyped);
+  useEffect(() => {
+    typed.current = atShow?.onTyped;
+  });
+  const tradeText = JSON.stringify({ cardsOut, cardsIn: typedCardsIn, direction, cash, cashMethod, toReseller });
+  useEffect(() => typed.current?.(store, JSON.parse(tradeText) as TradeInput), [store, tradeText]);
   const canPost = v.role === "approver";
   const storeMissing = !atShow && store.trim() === ""; // At a booth, people walk up.
 
@@ -119,7 +132,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">{before ? "Change the trade" : atShow ? `Trade at ${atShow.name}` : "Trade"}</h2>
+          <h2 className="h2">{changing ? "Change the trade" : atShow ? `Trade at ${atShow.name}` : "Trade"}</h2>
           <button className="btn2" onClick={close} aria-label="Close">
             ✕
           </button>
@@ -164,6 +177,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
               value={credit}
               onChange={(e) => changeCredit(card.id, e.target.value)}
               placeholder="Counts for"
+              inputMode="decimal"
               aria-label={`${card.serial} credit`}
             />
             <button
@@ -191,6 +205,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
               value={card.price}
               onChange={(e) => changeIn(index, { price: e.target.value })}
               placeholder="Value"
+              inputMode="decimal"
               aria-label={`New card ${index + 1} value`}
             />
             <button
@@ -312,13 +327,13 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
           </div>
         ) : null}
 
-        {before && preview.canSave ? before.note(cashOnTopCents(trade) ?? 0) : null}
+        {changing && preview.canSave ? changing.note(cashOnTopCents(trade) ?? 0) : null}
         <div className="purchase-actions">
-          <button className="btn2" onClick={close}>
-            Cancel
+          <button className="btn2" onClick={atShow?.clear ?? close}>
+            {atShow?.clear ? "Clear this trade" : "Cancel"}
           </button>
           <button className="btn" disabled={!preview.canSave || storeMissing || saving} onClick={save}>
-            {saving ? "Saving…" : before ? "Save the change" : canPost ? "Save and post trade" : "Save trade"}
+            {saving ? "Saving…" : changing ? "Save the change" : canPost ? "Save and post trade" : "Save trade"}
           </button>
         </div>
         {storeMissing ? <div className="lbl purchase-hint">Type the vendor to save.</div> : null}

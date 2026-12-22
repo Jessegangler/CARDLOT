@@ -1,6 +1,6 @@
 // The frame the low-value forms share: a title, the fields, a problem from the server, and Save and Cancel.
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 interface FormCardProps {
   title: string;
@@ -41,9 +41,12 @@ interface FieldProps {
   onChange: (value: string) => void;
   type?: string;
   placeholder?: string;
+  /** Suggested while typing. */
+  choices?: string[];
 }
 
-export function Field({ label, value, onChange, type = "text", placeholder }: FieldProps) {
+export function Field({ label, value, onChange, type = "text", placeholder, choices }: FieldProps) {
+  const listId = useId();
   return (
     <label>
       <span className="lbl">{label}</span>
@@ -52,8 +55,16 @@ export function Field({ label, value, onChange, type = "text", placeholder }: Fi
         type={type}
         value={value}
         placeholder={placeholder}
+        list={choices ? listId : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
+      {choices ? (
+        <datalist id={listId}>
+          {choices.map((choice) => (
+            <option key={choice} value={choice} />
+          ))}
+        </datalist>
+      ) : null}
     </label>
   );
 }

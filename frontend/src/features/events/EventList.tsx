@@ -1,15 +1,14 @@
-// The events: on now, coming up and done, with "New event", and what waits for Jesse to post.
+// The events: on now, coming up and done, with "New event", and the shows that still have to be wrapped up.
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
-import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { useLoad } from "../bookkeeping/useLoad";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
-import { loadWaiting, postAll } from "../inventory/showMode/showModeApi";
 import { newClientId } from "../inventory/showMode/showModeLogic";
-import { WaitingShows } from "../inventory/showMode/WaitingShows";
 import { dayLabel } from "../performance/dateRange";
 import { loadEvents, planShow, type EventRow } from "./eventsApi";
 import { PlanForm } from "./PlanForm";
+import { ShowsToWrapUp } from "./ShowsToWrapUp";
 
 const GROUPS = [
   { state: "open", title: "On now" },
@@ -28,13 +27,10 @@ function figures({ type, state, sales, sold_cents, bought }: EventRow): string {
 
 export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) {
   const events = useLoad(loadEvents);
-  const waiting = useLoad(loadWaiting);
-  const { busy, error, run } = useAction();
   const [adding, setAdding] = useState(false);
   // The id of the event being made, so trying again makes it once.
   const [clientId] = useState(newClientId);
   const shown = events.data?.filter((event) => !onlyShows || event.type === "card_show") ?? [];
-  const problem = events.error || waiting.error || error;
 
   return (
     <>
@@ -61,17 +57,12 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
           </div>
         </section>
       ) : null}
-      {problem ? (
+      {events.error ? (
         <div role="alert" className="purchase-error">
-          {problem}
+          {events.error}
         </div>
       ) : null}
-      <WaitingShows
-        shows={waiting.data ?? []}
-        isApprover={v.role === "approver"}
-        busy={busy}
-        onPostAll={(showId) => void run(() => postAll(showId), waiting.reload)}
-      />
+      <ShowsToWrapUp v={v} />
       {events.loading && !events.data ? <div className="lbl">Loading…</div> : null}
       {events.data && shown.length === 0 ? (
         <section className="card">No events yet. Make one with New event, today or ahead of time.</section>
