@@ -100,6 +100,8 @@ WORDINGS = {
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "user.create": Wording(SYSTEM, "Added the user"),
+    "sabo.not_now": Wording(SYSTEM, "Put off one of Sabo's suggestions:"),
+    "sabo.watch": Wording(SYSTEM, "Changed what Sabo watches:"),
     "user.notification_settings": Wording(SYSTEM, "Changed their notification settings:"),
     "user.password_change": Wording(SYSTEM, "Changed their password:"),
     "user.picture": Wording(SYSTEM, "Changed their picture:"),

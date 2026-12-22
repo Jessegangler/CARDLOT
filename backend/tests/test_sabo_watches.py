@@ -18,12 +18,19 @@ from cardlot.models import (
     JournalEntry,
     Payout,
     PayoutStatus,
+    PeriodLock,
     SaboFinding,
     WhatnotShow,
 )
 from cardlot.services import sabo_watches
 
 TODAY = date(2026, 12, 22)
+
+
+def last_month_locked(client):
+    """Lock last month (from today's real date too), so the month-end watch stays quiet in tests about others."""
+    months = {(day.replace(day=1) - timedelta(days=1)).strftime("%Y-%m") for day in (TODAY, date.today())}
+    add(client, *(PeriodLock(month=month) for month in months))
 
 
 def add(client, *rows):
@@ -52,6 +59,7 @@ def check(client, today=TODAY):
 
 
 def test_an_empty_database_needs_nothing_and_says_when_it_looked(client):
+    last_month_locked(client)
     new, lines = check(client)
     assert new == [] and lines == {}
     headers = sign_in(client, "test-approver")
@@ -60,6 +68,7 @@ def test_an_empty_database_needs_nothing_and_says_when_it_looked(client):
 
 
 def test_one_line_per_watch_with_a_count_and_the_number_changes_what_is_found(client):
+    last_month_locked(client)
     add(client, listed("CL-000001", 45), listed("CL-000002", 31), listed("CL-000003", 2))
     new, lines = check(client)
     assert new == ["listed_too_long"]
@@ -82,6 +91,7 @@ def test_one_line_per_watch_with_a_count_and_the_number_changes_what_is_found(cl
 
 
 def test_a_sorted_out_finding_leaves_by_itself_and_comes_back_as_new(client):
+    last_month_locked(client)
     add(client, listed("CL-000001", 45))
     assert check(client)[0] == ["listed_too_long"]
     assert check(client)[0] == []  # still true: no second "new"
@@ -155,6 +165,7 @@ def test_last_month_waits_until_after_the_chosen_day(client):
 
 
 def test_not_now_hides_a_line_for_a_week(client):
+    last_month_locked(client)
     add(client, listed("CL-000001", 45))
     check(client)
     headers = sign_in(client, "test-approver")
@@ -181,6 +192,7 @@ def test_bad_watches_and_numbers_are_refused(client):
 
 
 def test_it_stays_quick_with_thousands_of_cards(client):
+    last_month_locked(client)
     add(client, *(listed(f"CL-{n:06d}", n % 90) for n in range(3000)))
     started = time.perf_counter()
     lines = check(client)[1]
