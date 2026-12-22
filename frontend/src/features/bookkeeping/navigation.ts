@@ -63,7 +63,7 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
   coa: { title: "Chart of accounts", subtitle: "Every account the books post to.", flow: "B9 B" },
   journals: {
     title: "Manual journals",
-    subtitle: "Drafts wait here for Jesse to post. Posted entries are reversed, never deleted.",
+    subtitle: "Every journal, the cost of goods sold ones included. Click one to see its debits and credits.",
     flow: "B0",
   },
   month: { title: "Month-end close", subtitle: "The app runs the checks. Jesse locks the month.", flow: "B8 A" },
@@ -170,7 +170,7 @@ export function menuOf(tab: BooksTab): Menu | undefined {
   return MENUS.find((menu) => menu.home === tab || menu.sections?.some((items) => items.some((i) => i.tab === tab)));
 }
 
-/** What a screen opens on: a payout id, a bank account id, or a report key. */
+/** What a screen opens on: a payout id, a bank account id, a journal id, or a report key. */
 export type Focus = number | string;
 
 /** Opens a screen, optionally on one thing (see `Focus`). */
@@ -183,7 +183,7 @@ export interface ScreenProps {
   focus?: Focus;
 }
 
-/** The record id a screen was opened on, when its focus is an id (payouts and bank accounts). */
+/** The record id a screen was opened on, when its focus is an id (payouts, bank accounts and journals). */
 export function focusedId(focus: Focus | undefined): number | undefined {
   return typeof focus === "number" ? focus : undefined;
 }

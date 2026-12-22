@@ -74,10 +74,54 @@ export interface EntryLine {
   debit_cents: number;
   credit_cents: number;
   description: string;
+  /** The account's tax rate, as Xero shows it beside each line. */
+  tax_rate: string;
+  card_id: number | null;
+  contact_id: number | null;
 }
 
 export interface Entry extends EntrySummary {
   lines: EntryLine[];
+}
+
+export type JournalStatus = "draft" | "posted" | "voided";
+
+/** Accounting › Manual journals (backend routes/journals.py). `source` "manual" can be edited and voided. */
+export interface Journal {
+  id: number;
+  /** Its number in Xero, for one that came over from there. */
+  xero_journal_id: number | null;
+  narration: string;
+  entry_date: string;
+  status: JournalStatus;
+  source: string;
+  total_cents: number;
+  files: number;
+  lines: EntryLine[];
+}
+
+/** What New, Edit and Copy send. */
+export interface JournalInput {
+  entry_date: string;
+  reference: string;
+  post_now: boolean;
+  lines: {
+    account_id: number;
+    debit_cents: number;
+    credit_cents: number;
+    description: string;
+    card_id: number | null;
+    contact_id: number | null;
+  }[];
+}
+
+export type JournalBulkAction = "post" | "delete" | "void";
+
+export interface HistoryRow {
+  at: string;
+  username: string;
+  action: string;
+  detail: string;
 }
 
 export interface BooksSummary {
@@ -399,6 +443,14 @@ export const booksApi = {
   entries: (status?: EntryStatus) => getJson<EntrySummary[]>(`${BOOKS}/entries${query({ status })}`),
   entry: (id: number) => getJson<Entry>(`${BOOKS}/entries/${id}`),
   postEntry: (id: number) => postJson<Entry>(`${BOOKS}/entries/${id}/post`, {}),
+  journals: () => getJson<Journal[]>(`${BOOKS}/journals`),
+  createJournal: (input: JournalInput) => postJson<Entry>(`${BOOKS}/entries`, input),
+  /** Returns the journal that holds the changes: a new one when the old one was already posted. */
+  editJournal: (id: number, input: JournalInput) => putJson<Entry>(`${BOOKS}/entries/${id}`, input),
+  changeJournals: (action: JournalBulkAction, ids: number[]) =>
+    postJson<{ changed: number }>(`${BOOKS}/journals/bulk`, { action, entry_ids: ids }),
+  journalHistory: (id: number) => getJson<HistoryRow[]>(`${BOOKS}/journals/${id}/history`),
+  addJournalNote: (id: number, note: string) => postJson<HistoryRow[]>(`${BOOKS}/journals/${id}/notes`, { note }),
   rules: () => getJson<BankRule[]>(`${BOOKS}/rules`),
   addRule: (input: BankRuleInput) => postJson<BankRule>(`${BOOKS}/rules`, input),
   updateRule: (id: number, input: BankRuleInput) => putJson<BankRule>(`${BOOKS}/rules/${id}`, input),

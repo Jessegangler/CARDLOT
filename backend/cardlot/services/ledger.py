@@ -13,12 +13,24 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, PermissionDenied
-from ..models import Account, Channel, EntrySource, EntryStatus, JournalEntry, JournalLine, PeriodLock, Role, User
+from ..models import (
+    Account,
+    Channel,
+    EntrySource,
+    EntryStatus,
+    JournalEntry,
+    JournalLine,
+    PeriodLock,
+    Receipt,
+    Role,
+    User,
+)
 
 MIN_LINES_PER_ENTRY = 2
 REVERSAL_REFERENCE_PREFIX = "Reversal of "
@@ -82,21 +94,37 @@ def create_draft(
         contact_id=contact_id,
         status=EntryStatus.DRAFT,
         created_by_id=user.id if user else None,
-        lines=[
-            JournalLine(
-                account_id=line.account_id,
-                debit_cents=line.debit_cents,
-                credit_cents=line.credit_cents,
-                description=line.description,
-                card_id=line.card_id,
-                contact_id=line.contact_id,
-            )
-            for line in lines
-        ],
+        lines=_journal_lines(lines),
     )
     session.add(entry)
     session.flush()
     audit.log(session, user, "entry.draft", "journal_entry", entry.id, entry.reference)
+    return entry
+
+
+def update_draft(
+    session: Session,
+    user: User | None,
+    entry: JournalEntry,
+    *,
+    entry_date: date,
+    reference: str,
+    lines: Sequence[LineInput],
+) -> JournalEntry:
+    """Change a draft before it is posted. The same checks as a new entry; a posted entry can't be changed."""
+    require_writer(user, "change drafts")
+    if entry.status != EntryStatus.DRAFT:
+        raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: only a draft can be changed.")
+    if not reference.strip():
+        raise BookkeepingError("Every entry needs a reference.")
+    require_open_period(session, entry.entry_date)
+    require_open_period(session, entry_date)
+    _check_lines(session, lines)
+    entry.entry_date = entry_date
+    entry.reference = reference.strip()
+    entry.lines = _journal_lines(lines)
+    session.flush()
+    audit.log(session, user, "entry.update", "journal_entry", entry.id, entry.reference)
     return entry
 
 
@@ -119,8 +147,14 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
     if entry.status != EntryStatus.DRAFT:
         raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: reverse it instead of deleting it.")
     audit.log(session, user, "entry.delete_draft", "journal_entry", entry.id, entry.reference)
+    session.execute(delete(Receipt).where(Receipt.entry_id == entry.id))
     session.delete(entry)
-    session.flush()
+    try:
+        session.flush()
+    except IntegrityError as error:
+        raise BookkeepingError(
+            f"'{entry.reference}' belongs to a payout or a sale. Fix it there instead of deleting its draft."
+        ) from error
 
 
 def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reversal_date: date) -> JournalEntry:
@@ -160,6 +194,20 @@ def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reve
     session.flush()
     audit.log(session, user, "entry.reverse", "journal_entry", entry.id, f"reversed by entry {reversal.id}")
     return reversal
+
+
+def _journal_lines(lines: Sequence[LineInput]) -> list[JournalLine]:
+    return [
+        JournalLine(
+            account_id=line.account_id,
+            debit_cents=line.debit_cents,
+            credit_cents=line.credit_cents,
+            description=line.description,
+            card_id=line.card_id,
+            contact_id=line.contact_id,
+        )
+        for line in lines
+    ]
 
 
 def _mark_posted(entry: JournalEntry, user: User | None) -> None:
