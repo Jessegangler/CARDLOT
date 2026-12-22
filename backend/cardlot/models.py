@@ -299,6 +299,80 @@ class WhatnotShowCard(Base):
     card: Mapped[Card] = relationship()
 
 
+class CardShow(Base):
+    """A card show we sell and buy at (#220). Its sales are logged here and booked when it is closed; its buys are
+    booked at once. ``client_id`` is made on the device, here and on each sale and buy, so sending one twice does
+    nothing."""
+
+    __tablename__ = "card_shows"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    show_date: Mapped[date] = mapped_column(Date)
+    start_cash_cents: Mapped[int] = mapped_column(Integer)
+    counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The entry made at closing. None when nothing was sold and the cash was right.
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
+    buys: Mapped[list[CardShowBuy]] = relationship(back_populates="show", order_by="CardShowBuy.id")
+
+
+class CardShowSale(Base):
+    """One buyer's sale, logged at the show."""
+
+    __tablename__ = "card_show_sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    payment_method: Mapped[str] = mapped_column(String(30))
+    # Set when the sale has its own entry (#233). Closing the show then leaves it out.
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    show: Mapped[CardShow] = relationship(back_populates="sales")
+    lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
+
+
+class CardShowSaleLine(Base):
+    """What was sold. ``card_id`` is empty for cards CARDLOT doesn't know one by one, such as low-value cards."""
+
+    __tablename__ = "card_show_sale_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("card_show_sales.id", ondelete="CASCADE"))
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax
+
+    card: Mapped[Card | None] = relationship()
+
+
+class CardShowBuy(Base):
+    """A card bought at the show. Its entry is booked at once; deleting that draft takes the buy away too."""
+
+    __tablename__ = "card_show_buys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    vendor: Mapped[str] = mapped_column(String(120), default="")
+    description: Mapped[str] = mapped_column(String(255))
+    price_cents: Mapped[int] = mapped_column(Integer)
+    payment_method: Mapped[str] = mapped_column(String(30))
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+
+    show: Mapped[CardShow] = relationship(back_populates="buys")
+    card: Mapped[Card | None] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
 class GradingSubmission(Base):
     """Cards sent to a grader together, and when they should be back (#219). The money is in the entry; undoing the
     entry takes the submission away. ``entry_id`` is empty only when no grading entry names the cards."""
