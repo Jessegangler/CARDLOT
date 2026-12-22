@@ -392,7 +392,8 @@ class StillLiveOnEbay(Base):
     __tablename__ = "ebay_still_live"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"), index=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
     how: Mapped[str] = mapped_column(String(20))
     ebay_item_id: Mapped[str] = mapped_column(String(40), default="")
     left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
