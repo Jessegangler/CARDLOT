@@ -1,3 +1,1 @@
-frontend/sale-fee tests/test_sale_fee.py tests/test_performance_sales.py tests/test_sales_and_problems.py tests/test_pile_sales.py
-frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py tests/test_achievements.py
-frontend/todo-bell tests/test_todo_bell.py tests/test_todos.py tests/test_calendar.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py src/features/home src/features/notifications src/app
+frontend/sat-too-long-notices tests/test_sat_too_long.py tests/test_sabo_watches.py tests/test_sabo.py
