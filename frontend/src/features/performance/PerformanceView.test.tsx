@@ -160,11 +160,26 @@ describe("performance", () => {
   it("saves a goal in cents on Goals", async () => {
     await open();
     openPage("Goals");
-    const box = await screen.findByLabelText("Monthly goal for sales");
+    const box = await screen.findByLabelText("Goal for sales each month");
     fireEvent.change(box, { target: { value: "lots" } });
     expect(within(box.closest("form")!).getByRole("button")).toBeDisabled();
     fireEvent.change(box, { target: { value: "1,500" } });
     fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Save goal" }));
     await waitFor(() => expect(sent).toEqual([{ sales: 150000 }]));
+  });
+
+  it("keeps a goal for the quarter apart from the monthly one", async () => {
+    localStorage.clear();
+    await open();
+    openPage("Goals");
+    fireEvent.click(await screen.findByRole("button", { name: "Quarter" }));
+    const box = await screen.findByLabelText("Goal for cards sold each quarter");
+    fireEvent.change(box, { target: { value: "40" } });
+    fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Save goal" }));
+    expect(await screen.findByText("of 40")).toBeInTheDocument();
+    expect(screen.getByText(/saved on this computer only/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    expect(await screen.findByLabelText("Goal for cards sold each month")).toHaveValue("");
   });
 });

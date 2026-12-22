@@ -1,0 +1,143 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Goals, Sale } from "../performanceApi";
+import { finishedPeriods, periodOf } from "../periods";
+import { RecapNotes } from "./RecapNotes";
+import { buildRecap, goalResults, noteColor, recapsForNotes } from "./recapLogic";
+
+const NO_GOALS: Goals = { sales: null, profit: null, cards: null };
+let nextId = 1;
+const sale = (sold_date: string, price_cents: number, more: Partial<Sale> = {}): Sale => ({
+  card_id: nextId,
+  serial: `CL-${nextId}`,
+  description: `TEST card ${nextId++}`,
+  sport: "Hockey",
+  lot: "",
+  channel: "ebay",
+  sold_date,
+  price_cents,
+  net_cents: price_cents,
+  fees_known: true,
+  cost_cents: 500,
+  profit_cents: price_cents - 500,
+  days_to_sell: null,
+  ...more,
+});
+const slide = (slides: ReturnType<typeof buildRecap>, key: string) => slides.find((one) => one.key === key);
+const november = periodOf("month", "2026-11-15");
+
+describe("periods", () => {
+  it("cuts the calendar into months, quarters and years", () => {
+    expect(periodOf("month", "2028-02-10")).toMatchObject({ key: "2028-02", from: "2028-02-01", to: "2028-02-29" });
+    expect(periodOf("quarter", "2026-12-31")).toMatchObject({ key: "2026-Q4", from: "2026-10-01", to: "2026-12-31" });
+    expect(periodOf("year", "2026-05-05")).toMatchObject({ key: "2026", from: "2026-01-01", to: "2026-12-31" });
+  });
+
+  it("lists what is over, back to the first sale", () => {
+    const keys = finishedPeriods("month", "2027-01-01", "2026-10-31").map((period) => period.key);
+    expect(keys).toEqual(["2026-12", "2026-11", "2026-10"]);
+    expect(finishedPeriods("year", "2026-12-31", "2026-01-05")).toEqual([]);
+  });
+});
+
+describe("recap", () => {
+  it("tells the real figures of the period and nothing outside it", () => {
+    const sales = [
+      sale("2026-10-31", 1000),
+      sale("2026-11-02", 2000),
+      sale("2026-11-02", 9000, { description: "TEST star" }),
+      sale("2026-12-01", 99000),
+    ];
+    const slides = buildRecap(november, sales, { ...NO_GOALS, sales: 10000 });
+    expect(slide(slides, "cards")?.headline).toBe("2 cards");
+    expect(slide(slides, "money")).toMatchObject({ headline: "$110" });
+    expect(slide(slides, "money")?.text).toBe("$100 of that was net profit. Sales were up 1000% on October 2026!");
+    expect(slide(slides, "star")?.headline).toBe("TEST star");
+    expect(slide(slides, "bestDay")?.headline).toBe("Nov 2");
+    expect(slide(slides, "bestMonth")).toBeUndefined();
+    expect(slide(slides, "goals")?.headline).toBe("Goal reached!");
+  });
+
+  it("stays kind and honest after a bad month", () => {
+    const sales = [sale("2026-10-31", 90000), sale("2026-11-02", 300)];
+    const slides = buildRecap(november, sales, { ...NO_GOALS, sales: 10000 });
+    expect(slide(slides, "money")?.text).toContain("Net profit came out at −$2");
+    expect(slides.map((one) => one.text).join(" ")).not.toMatch(/down|fail|miss/i);
+    expect(slide(slides, "goals")?.headline).toBe("Something to build on");
+    expect(slide(slides, "finale")?.figures?.[0]).toEqual({ label: "Sales", value: "$3" });
+  });
+
+  it("has a short recap without any sales", () => {
+    const keys = buildRecap(november, [], NO_GOALS).map((one) => one.key);
+    expect(keys).toEqual(["opening", "quiet", "goals", "finale"]);
+  });
+
+  it("says when fees are missing, and names the biggest month of a quarter", () => {
+    const sales = [sale("2026-10-05", 1000, { fees_known: false }), sale("2026-11-05", 5000)];
+    const slides = buildRecap(periodOf("quarter", "2026-11-01"), sales, NO_GOALS);
+    expect(slide(slides, "bestMonth")?.headline).toBe("November 2026");
+    expect(slide(slides, "finale")?.text).toContain("before fees on 1 card");
+  });
+
+  it("never rounds a goal just missed up to 100%", () => {
+    expect(goalResults([sale("2026-11-02", 9999)], { ...NO_GOALS, sales: 10000 })[0]).toMatchObject({
+      percent: 99,
+      reached: false,
+    });
+  });
+});
+
+describe("sticky notes on Home", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2027, 0, 1, 12));
+    vi.stubGlobal("fetch", async (path: string) =>
+      path.includes("/goals")
+        ? new Response(JSON.stringify(NO_GOALS))
+        : new Response(JSON.stringify([sale("2026-12-05", 2000)])),
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("puts up one note for each period that ended, until it is old or put away", () => {
+    const keys = (today: string, putAway: string[] = []) => recapsForNotes(today, putAway).map((period) => period.key);
+    expect(keys("2027-01-01")).toEqual(["2026-12", "2026-Q4", "2026"]);
+    expect(keys("2027-01-01", ["2026-Q4"])).toEqual(["2026-12", "2026"]);
+    expect(keys("2026-12-21")).toEqual(["2026-11"]);
+    expect(keys("2027-02-15")).toEqual(["2027-01"]);
+  });
+
+  it("is green when every goal was reached, red when one was not, and yellow without goals", () => {
+    const sales = [sale("2026-11-02", 9000)];
+    const color = (goals: Partial<Goals>) => noteColor(november, sales, { ...NO_GOALS, ...goals });
+    expect(color({ sales: 9000, cards: 1 })).toBe("green");
+    expect(color({ sales: 9000, cards: 2 })).toBe("red");
+    expect(color({})).toBe("yellow");
+  });
+
+  it("opens the recap from its note, walks through it and closes with Escape", async () => {
+    const { container } = render(<RecapNotes />);
+    fireEvent.click(await screen.findByRole("button", { name: /Q4 2026 is a wrap/ }));
+    expect(await screen.findByRole("dialog", { name: "Recap of Q4 2026" })).toBeInTheDocument();
+    expect(container.querySelector(".recap-confetti")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(container.querySelector(".recap-confetti")).toBeNull();
+    expect(screen.getByRole("heading", { name: "1 card" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("remembers a note that was put away", async () => {
+    render(<RecapNotes />);
+    fireEvent.click(await screen.findByRole("button", { name: "Put away the 2026 note" }));
+    cleanup();
+    render(<RecapNotes />);
+    expect(await screen.findByRole("button", { name: /December 2026 is a wrap/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^🎉 2026 is a wrap/ })).toBeNull();
+  });
+});

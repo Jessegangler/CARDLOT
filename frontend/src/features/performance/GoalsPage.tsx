@@ -1,57 +1,83 @@
-// Performance › Goals: a monthly goal for sales, profit and cards sold, this month's progress, and the last six months.
+// Performance › Goals: goals for sales, profit and cards sold by month, quarter or year, the progress so far, the periods
+// before, and the recaps of the ones that are over.
 
 import { useState } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { MissingNote } from "./MissingNote";
-import { todayLocal } from "./dateRange";
-import { GOALS, historyStart, monthHistory, progress, readTarget } from "./goalLogic";
+import { BEGINNING, todayLocal } from "./dateRange";
+import { GOALS, HISTORY_TITLES, goalHistory, progress, readTarget } from "./goalLogic";
 import { missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
-import { loadGoals, loadSales, saveGoal, type GoalMetric, type Sale } from "./performanceApi";
+import { loadSales, type GoalMetric, type Sale } from "./performanceApi";
+import { keptInBrowser, loadPeriodGoals, savePeriodGoal } from "./periodGoals";
+import { PERIOD_LENGTHS } from "./periods";
+import type { PeriodLength } from "./purchases/purchasesLogic";
+import { RecapShelf } from "./recap/RecapShelf";
 import { show } from "./salesLogic";
 
 export function GoalsPage({ check, openBooks }: PageProps) {
   const today = todayLocal();
-  const goals = useLoad(loadGoals);
-  const sales = useLoad(() => loadSales(historyStart(today), today), today);
+  const [length, setLength] = useState<PeriodLength>("month");
+  // The length is loaded with its goals, so the page never shows one period's goals against another's sales.
+  const goals = useLoad(async () => ({ length, targets: await loadPeriodGoals(length) }), length);
+  const sales = useLoad(() => loadSales(BEGINNING, today), today);
   if (!goals.data || !sales.data) return <Problem error={goals.error || sales.error} />;
   const missing = missingSales(sales.data, check);
-  const saved = goals.data;
+  const { length: shown, targets } = goals.data;
   return (
     <>
       <Problem error={goals.error || sales.error} />
       {missing ? <MissingNote missing={missing} openBooks={openBooks} /> : null}
+      <div className="perf-splits perf-goal-switch" role="group" aria-label="Goals for">
+        {PERIOD_LENGTHS.map((one) => (
+          <button
+            key={one.length}
+            className={one.length === length ? "chip perf-split on" : "chip perf-split"}
+            aria-pressed={one.length === length}
+            onClick={() => setLength(one.length)}
+          >
+            {one.label}
+          </button>
+        ))}
+      </div>
       <div className="perf-goals">
         {GOALS.map(({ key, label }) => (
           <GoalCard
-            key={`${key} ${saved[key]}`}
+            key={`${shown} ${key} ${targets[key]}`}
+            length={shown}
             metric={key}
             label={label}
-            target={saved[key]}
+            target={targets[key]}
             sales={sales.data ?? []}
             today={today}
             saved={goals.reload}
           />
         ))}
       </div>
+      {keptInBrowser(shown) ? (
+        <div className="perf-note">
+          Goals for a {shown} are saved on this computer only for now, so your partners won't see them.
+        </div>
+      ) : null}
+      <RecapShelf length={shown} sales={sales.data} goals={targets} today={today} />
       <section className="card">
-        <div className="lbl">The last six months against today's goals</div>
+        <div className="lbl">{HISTORY_TITLES[shown]}</div>
         <div className="perf-table">
           <table>
             <thead>
               <tr>
-                <th>Month</th>
+                <th>{PERIOD_LENGTHS.find((one) => one.length === shown)?.label}</th>
                 {GOALS.map(({ key, label }) => (
                   <th key={key}>{label}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {monthHistory(sales.data, saved, today).map((month) => (
-                <tr key={month.label}>
-                  <td>{month.label}</td>
+              {goalHistory(sales.data, targets, today, shown).map((row) => (
+                <tr key={row.label}>
+                  <td>{row.label}</td>
                   {GOALS.map(({ key }) => {
-                    const { value, reached } = month.values[key];
+                    const { value, reached } = row.values[key];
                     return (
                       <td key={key}>
                         {show(key, value)}
@@ -70,6 +96,7 @@ export function GoalsPage({ check, openBooks }: PageProps) {
 }
 
 interface GoalCardProps {
+  length: PeriodLength;
   metric: GoalMetric;
   label: string;
   target: number | null;
@@ -78,15 +105,17 @@ interface GoalCardProps {
   saved: () => void;
 }
 
-function GoalCard({ metric, label, target, sales, today, saved }: GoalCardProps) {
+function GoalCard({ length, metric, label, target, sales, today, saved }: GoalCardProps) {
   const current = target === null ? "" : String(metric === "cards" ? target : target / 100);
   const [typed, setTyped] = useState(current);
   const save = useAction();
   const wanted = readTarget(metric, typed);
-  const now = target === null ? null : progress(metric, target, sales, today);
+  const now = target === null ? null : progress(metric, target, sales, today, length);
   return (
     <section className="card">
-      <div className="lbl">{label} this month</div>
+      <div className="lbl">
+        {label} this {length}
+      </div>
       {now ? (
         <>
           <div className="perf-goal-value">
@@ -105,14 +134,14 @@ function GoalCard({ metric, label, target, sales, today, saved }: GoalCardProps)
         className="perf-goal-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (wanted !== undefined) save.run(() => saveGoal(metric, wanted), saved);
+          if (wanted !== undefined) save.run(() => savePeriodGoal(length, metric, wanted), saved);
         }}
       >
         <input
           className="in"
           inputMode="decimal"
-          aria-label={`Monthly goal for ${label.toLowerCase()}`}
-          placeholder={metric === "cards" ? "Cards a month" : "$ a month"}
+          aria-label={`Goal for ${label.toLowerCase()} each ${length}`}
+          placeholder={metric === "cards" ? `Cards a ${length}` : `$ a ${length}`}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />

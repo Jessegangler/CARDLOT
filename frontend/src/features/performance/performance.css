@@ -619,6 +619,11 @@
   justify-content: end;
   gap: 8px;
 }
+.perf-goal-switch .perf-split {
+  min-height: 44px;
+  padding: 8px 20px;
+  font-size: 14px;
+}
 .perf-goals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

@@ -6,6 +6,7 @@ import { Fragment } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { RecapNotes } from "../performance/recap/RecapNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { RecentSales } from "./RecentSales";
 import { GameDayBanner, SideDecor } from "./SideDecor";
@@ -183,6 +184,7 @@ export function HomeView({ v }: ViewProps) {
             </section>
           </div>
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
+          <RecapNotes />
           <div style={{ containerType: "inline-size" }}>
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
