@@ -96,3 +96,25 @@ def test_a_venmo_fee_goes_to_6040(client, headers):
     card_id = bought(client, headers)
     client.post(f"{URL}/direct-sale", json=sale(card_id, payment_method="venmo", fee_cents=150), headers=headers)
     assert balance(client, "6040") == 150
+
+
+@pytest.mark.parametrize("undo", ["reverse", "delete"])
+def test_a_fee_undone_in_bookkeeping_leaves_the_sale_and_can_be_added_again(client, headers, undo):
+    card_id = bought(client, headers)
+    sale_id = client.post(f"{URL}/direct-sale", json=sale(card_id), headers=headers).json()["sale_id"]
+    fee = {"fee_cents": 200, "entry_date": "2026-12-16", "post_now": undo == "reverse"}
+    entry_id = client.post(f"{URL}/sales/{sale_id}/fee", json=fee, headers=headers).json()["entry_id"]
+    if undo == "reverse":
+        body = {"reversal_date": "2026-12-17"}
+        done = client.post(f"/api/bookkeeping/entries/{entry_id}/reverse", json=body, headers=headers)
+    else:
+        done = client.delete(f"/api/bookkeeping/entries/{entry_id}", headers=headers)
+    assert done.status_code == 200, done.text
+    assert balance(client, "8201") == 0
+    with client.app.state.session_factory() as session:
+        [found] = completed_sales(session, date(2026, 12, 1), date(2026, 12, 31))
+        assert (found.net_cents, found.fees_known) == (5000, False)
+    fee["post_now"] = True
+    again = client.post(f"{URL}/sales/{sale_id}/fee", json=fee, headers=headers)
+    assert again.status_code == 200, again.text
+    assert (balance(client, "8201"), balance(client, "PayPal")) == (200, 4800)

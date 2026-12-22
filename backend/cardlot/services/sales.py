@@ -150,7 +150,7 @@ def add_fee(
     if not lines:
         return None
     reference = f"Fee on sale {sale.id}"
-    return book(
+    entry = book(
         session,
         user,
         entry_date=entry_date,
@@ -161,6 +161,8 @@ def add_fee(
         contact_id=sale.buyer_contact_id,
         post_now=post_now,
     )
+    sale.fee_entry_id = entry.id
+    return entry
 
 
 def record_show_sale(

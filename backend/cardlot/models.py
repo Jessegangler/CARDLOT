@@ -759,6 +759,10 @@ class Sale(Base):
     # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
     # before fees. Booked once: with the sale, or later by ``sales.add_fee``.
     fee_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The fee's own entry when it was added later, so undoing that entry takes the fee off the sale again.
+    fee_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
 
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
 
