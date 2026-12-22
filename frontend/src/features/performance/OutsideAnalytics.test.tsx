@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OutsideAnalytics } from "./OutsideAnalytics";
 
@@ -16,6 +16,7 @@ describe("outside analytics", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("shows the figures of what is connected", async () => {
@@ -42,5 +43,16 @@ describe("outside analytics", () => {
     expect(await screen.findAllByText("Could not load from YouTube")).toHaveLength(2);
     expect(screen.getAllByText("YouTube refused: API key not valid.")).toHaveLength(2);
     expect(screen.queryByText(/Avg viewers|Followers/)).toBeNull();
+  });
+
+  it("updates by itself while the page stays open", async () => {
+    vi.useFakeTimers();
+    const answers = { youtube: answer({ figures: { views: 100, subscribers: 5 } }) };
+    open(answers);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText("100")).toBeInTheDocument();
+    answers.youtube = answer({ figures: { views: 250, subscribers: 5 } });
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60 * 1000));
+    expect(screen.getByText("250")).toBeInTheDocument();
   });
 });
