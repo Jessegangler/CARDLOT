@@ -19,6 +19,7 @@ export const STATUS_LABELS: Record<CardStatus, string> = {
   with_seller: "With a seller",
   sold: "Sold",
   lost: "Lost / gone",
+  given_away: "Given away",
 };
 
 /**
@@ -46,15 +47,20 @@ export const VIEWS: { key: string; label: string; statuses: CardStatus[] }[] = [
   { key: "at_grader", label: "At grader", statuses: ["at_grader"] },
   { key: "with_seller", label: "With a seller", statuses: ["with_seller"] },
   { key: "sold", label: "Sold", statuses: ["sold"] },
-  { key: "lost", label: "Lost / gone", statuses: ["lost"] },
+  { key: "lost", label: "Lost / gone", statuses: ["lost", "given_away"] },
   { key: "all", label: "All", statuses: [] },
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Sold, lost or given away: no longer ours. */
+export function isGone(card: { status: CardStatus }): boolean {
+  return card.status === "sold" || card.status === "lost" || card.status === "given_away";
+}
+
 /** Days since the card was bought, for cards still on hand. Sold or lost cards, or no purchase date: null. */
 export function daysInStock(card: CardRow, today: Date = new Date()): number | null {
-  if (!card.purchase_date || card.status === "sold" || card.status === "lost") return null;
+  if (!card.purchase_date || isGone(card)) return null;
   const [year, month, day] = card.purchase_date.split("-").map(Number);
   const bought = Date.UTC(year, month - 1, day);
   const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
