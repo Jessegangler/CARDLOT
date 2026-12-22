@@ -1,6 +1,7 @@
 /**
  * Manual journals (B0), laid out like Xero's: a tab per status, search, dates, and a list where a click opens the
- * journal's debits and credits in place. The cost of goods sold journals the app writes for payouts are here too.
+ * journal's debits and credits in place. The cost of goods sold journals the app writes for payouts
+ * and for written-off cards are here too.
  */
 
 import { Fragment, useState } from "react";

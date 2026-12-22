@@ -147,6 +147,10 @@ export function loadCard(cardId: number): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/${cardId}`);
 }
 
+export function loadCardBySerial(serial: string): Promise<CardRecord> {
+  return getJson<CardRecord>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial)}`);
+}
+
 /** How many cards have this player's name in the title, whatever their status. */
 export async function countPlayerCards(player: string): Promise<number | null> {
   return (

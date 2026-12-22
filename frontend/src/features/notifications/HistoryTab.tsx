@@ -1,60 +1,62 @@
-// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// History: append-only log of every task, note and notification event.
-// The view only renders; every value and handler comes from the view model (v).
+// Notifications › History: everything that was done in the app, as a table with dates to filter by. The same audit log
+// as Operations › History, which groups it by day (operations/history).
 
-import { Fragment } from "react";
-import type { Item, ViewProps } from "../../app/types";
-import { css } from "../../lib/css";
+import { useState } from "react";
+import { useHistory } from "../operations/history/historyApi";
+import { areaInfo, HISTORY_AREAS } from "../operations/history/historyLinks";
+import { timeLabel } from "../operations/history/historyLogic";
+import { dayLabel } from "../performance/dateRange";
+import "../operations/history/history.css";
 
-export function HistoryTab({ v }: ViewProps) {
+export function HistoryTab() {
+  const [q, setQ] = useState("");
+  const [area, setArea] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const { page, events, loading, error, loadMore } = useHistory({ q, area, from, to });
+  const total = page?.total ?? 0;
+  const filtered = Boolean(q.trim() || area || from || to);
+
   return (
     <>
-      <div className="card" style={{ padding: "14px", display: "grid", gap: "10px" }}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(200px, 2fr) repeat(2, minmax(140px, 1fr))",
-            gap: "10px",
-          }}
-        >
+      <div className="card biz-history-filters">
+        <div className="history-search">
           <label>
             <span className="lbl">Search</span>
             <input
               className="in"
-              value={v.hq ?? ""}
-              onChange={v.setHq}
-              placeholder="Words, a person, a card, a serial #"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="A serial #, an entry, a person…"
             />
           </label>
           <label>
             <span className="lbl">From</span>
-            <input className="in" type="date" value={v.hFrom ?? ""} onChange={v.setHFrom} />
+            <input className="in" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label>
             <span className="lbl">To</span>
-            <input className="in" type="date" value={v.hTo ?? ""} onChange={v.setHTo} />
+            <input className="in" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
         </div>
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
-          <span className="lbl" style={{ marginRight: "4px" }}>
-            Type
-          </span>
-          {(v.hCats ?? []).map((c: Item, cIndex: number) => (
-            <Fragment key={cIndex}>
-              <button onClick={c.go} aria-pressed={c.on} style={css(c.style)}>
-                {c.l}
-              </button>
-            </Fragment>
+        <div className="biz-chips">
+          <span className="lbl">Type</span>
+          {["", ...HISTORY_AREAS].map((name) => (
+            <button
+              key={name || "all"}
+              className={name === area ? "chip biz-chip on" : "chip biz-chip"}
+              aria-pressed={name === area}
+              onClick={() => setArea(name)}
+            >
+              {name || "All"}
+            </button>
           ))}
         </div>
-        <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-          {v.hCount}
-          {
-            " · Every notification, sticky note and to-do change is kept here forever. Nothing in History can be edited or deleted."
-          }
+        <div className="lbl">
+          {total} {total === 1 ? "event" : "events"} · kept forever, nothing here can be edited or deleted
         </div>
       </div>
-      <div className="card" style={{ padding: "0", overflow: "hidden" }}>
+      <div className="card history-table">
         <table>
           <thead>
             <tr>
@@ -65,30 +67,31 @@ export function HistoryTab({ v }: ViewProps) {
             </tr>
           </thead>
           <tbody>
-            {(v.hRows ?? []).map((h: Item, hIndex: number) => (
-              <Fragment key={hIndex}>
-                <tr>
-                  <td style={{ whiteSpace: "nowrap", color: "var(--muted)", fontSize: "13px" }}>{h.ts}</td>
-                  <td>
-                    <span className="chip" style={{ background: h.bg, color: "#1b1f2a" }}>
-                      {h.icon} {h.cat}
-                    </span>
-                  </td>
-                  <td style={{ fontSize: "13px" }}>{h.who}</td>
-                  <td style={{ fontSize: "13px" }}>{h.text}</td>
-                </tr>
-              </Fragment>
+            {events.map((event) => (
+              <tr key={event.id}>
+                <td>
+                  {dayLabel(event.ts.slice(0, 10), true)}, {timeLabel(event.ts)}
+                </td>
+                <td>
+                  {areaInfo(event.cat).icon} {event.cat}
+                </td>
+                <td>{event.who}</td>
+                <td>{event.text}</td>
+              </tr>
             ))}
           </tbody>
         </table>
-        {v.hNone ? (
-          <>
-            <div style={{ padding: "24px", textAlign: "center", color: "var(--muted)" }}>
-              Nothing matches those filters.
-            </div>
-          </>
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : events.length === 0 ? (
+          <p>{loading ? "Loading…" : filtered ? "Nothing matches." : "Nothing has been done in CARDLOT yet."}</p>
         ) : null}
       </div>
+      {events.length < total && !loading ? (
+        <button className="btn2" onClick={() => void loadMore()}>
+          Show older ({total - events.length} more)
+        </button>
+      ) : null}
     </>
   );
 }

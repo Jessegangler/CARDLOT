@@ -51,7 +51,7 @@ def listed(session):
     return {(row.narration, row.status) for row in manual_journals.list_journals(session)}
 
 
-def test_lists_journals_by_hand_cogs_and_drafts_but_not_other_booked_entries(session):
+def test_lists_journals_by_hand_cogs_write_offs_and_drafts_but_not_other_booked_entries(session):
     user = get_user(session, "test-approver")
     journal(session, "TEST by hand")
 
@@ -69,12 +69,14 @@ def test_lists_journals_by_hand_cogs_and_drafts_but_not_other_booked_entries(ses
             ledger.post_entry(session, user, entry)
 
     other("TEST COGS payout", EntrySource.COGS, post=True)
+    other("TEST write-off", EntrySource.WRITE_OFF, post=True)
     other("TEST booked expense", EntrySource.EXPENSE, post=True)
     other("TEST coded bank line", EntrySource.BANK, post=True)
     other("TEST draft expense", EntrySource.EXPENSE, post=False)
     assert listed(session) == {
         ("TEST by hand", JournalStatus.POSTED),
         ("TEST COGS payout", JournalStatus.POSTED),
+        ("TEST write-off", JournalStatus.POSTED),
         ("TEST draft expense", JournalStatus.DRAFT),
     }
 

@@ -60,7 +60,7 @@ export function NotificationsView({ v }: ViewProps) {
           </div>
         </div>
         {v.tabInbox ? <InboxTab v={v} /> : null}
-        {v.tabHistory ? <HistoryTab v={v} /> : null}
+        {v.tabHistory ? <HistoryTab /> : null}
       </main>
     </>
   );

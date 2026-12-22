@@ -1,0 +1,39 @@
+/* returns.css: the Returns and lost cards tab. */
+.returns-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.returns-search label {
+  flex: 1 1 240px;
+}
+.returns-sale {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  margin-top: 8px;
+}
+.returns-sale-head,
+.returns-item,
+.returns-buttons,
+.returns-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.returns-sale-head {
+  justify-content: space-between;
+}
+.returns-item {
+  padding: 6px 0;
+}
+.returns-item-name {
+  flex: 1 1 240px;
+}
+.returns-confirm {
+  flex-basis: 100%;
+}
+.returns-waiting {
+  color: var(--warning);
+}

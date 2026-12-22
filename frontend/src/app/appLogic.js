@@ -3,11 +3,11 @@
    - State is split by feature: app/initialState.js plus features/<name>/initialState.js.
    - Handlers and per-feature view values live in features/<name>/viewModel.js and are mixed in below.
    - renderVals() builds the view model (v) every view reads; useAppLogic() re-renders on setState().
-   - Every number and list is still mock data. The BACKEND comments next to each view (indexed in
-     docs/backend-notes.md) name the API call that replaces it; keep the field names so views keep working.
+   - Never show made-up data: what isn't connected yet shows lib/NotConnected.tsx. The BACKEND comments (indexed
+     in docs/backend-notes.md) name the API call it waits for.
    - Roles (B0): Jesse posts, reverses and locks the books; Lucas and Jaren upload, enter and start drafts.
      Enforce on the server, not only in the UI.
-   - Never store account, card or ID numbers in code or fixtures. Mock IDs here are fake (MOCK-...).
+   - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
 import { appInitialState } from "./initialState.js";
@@ -18,7 +18,6 @@ import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
 import { homeInitialState } from "../features/home/initialState.js";
-import { todayLocal } from "../features/performance/dateRange";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
 import { inventoryMethods } from "../features/inventory/viewModel.js";
@@ -113,23 +112,6 @@ export class AppLogic {
       window.localStorage.setItem("cardlot.theme." + user, th);
     } catch (e) {}
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
-  }
-
-  log(cat, text) {
-    const d = new Date(),
-      hh = String(d.getHours()).padStart(2, "0"),
-      mm = String(d.getMinutes()).padStart(2, "0");
-    this.setState({
-      hist: [
-        {
-          id: "h" + Date.now() + Math.random(),
-          ts: todayLocal(d) + " " + hh + ":" + mm,
-          cat,
-          who: this.state.me,
-          text,
-        },
-      ].concat(this.state.hist),
-    });
   }
 
   say(t) {

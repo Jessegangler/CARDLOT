@@ -14,8 +14,6 @@ export const operationsMethods = {
       opsDocs: o.tab === "docs",
       opsMiles: o.tab === "miles",
       opsHistory: o.tab === "history",
-      // Operations › History reads the same log as Notifications › History. BACKEND: GET /api/audit-log.
-      bizHist: s.hist,
       opsTabs: [
         ["miles", "Mileage log"],
         ["docs", "Documents"],
