@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
 import { ExpensesCard } from "./ExpensesCard";
-import { MissingNote, type OpenBooks } from "./MissingNote";
+import { EmptyDatabase, MissingNote, type OpenBooks } from "./MissingNote";
 import { SalesChart } from "./SalesChart";
 import { SplitDonut } from "./SplitDonut";
 import { BEGINNING, buckets, daysIn } from "./dateRange";
-import { NO_INVENTORY, incomplete, missingFigure, type Missing } from "./missingData";
+import { incomplete, missingFigure, type Missing } from "./missingData";
 import { Problem, type PageProps } from "./page";
 import { loadExpenses } from "./performanceApi";
 import {
@@ -51,21 +51,6 @@ function SalesFigures(props: PageProps) {
   // With nothing in the inventory database, every box would say so: say it once instead (#199).
   if (props.check.cards === 0 && props.sales.length === 0) return <EmptyDatabase openBooks={props.openBooks} />;
   return <Figures {...props} />;
-}
-
-function EmptyDatabase({ openBooks }: { openBooks: OpenBooks }) {
-  const { short, how, screen } = NO_INVENTORY;
-  return (
-    <section className="card perf-empty-database">
-      <b>{short}</b>
-      <p>{how}</p>
-      {screen ? (
-        <button className="btn2" onClick={() => openBooks(screen.tab)}>
-          {screen.label}
-        </button>
-      ) : null}
-    </section>
-  );
 }
 
 function Figures({ sales, check, range, before, openBooks }: PageProps) {

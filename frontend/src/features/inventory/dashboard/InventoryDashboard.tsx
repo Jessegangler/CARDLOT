@@ -5,8 +5,7 @@ import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
-import { MissingNote } from "../../performance/MissingNote";
-import { NO_INVENTORY } from "../../performance/missingData";
+import { EmptyDatabase } from "../../performance/MissingNote";
 import "../../performance/performance.css";
 import { CardDetails } from "../cards/CardDetails";
 import { loadInventorySummary, type InventorySummary } from "./summaryApi";
@@ -39,9 +38,7 @@ export function InventoryDashboard({ v }: ViewProps) {
         </div>
       ) : null}
       {summary.loading && !summary.data ? <div className="lbl">Loading…</div> : null}
-      {summary.data && summary.data.recently_added.length === 0 ? (
-        <MissingNote missing={NO_INVENTORY} openBooks={v.openBooks} />
-      ) : null}
+      {summary.data && summary.data.recently_added.length === 0 ? <EmptyDatabase openBooks={v.openBooks} /> : null}
       {summary.data ? (
         <Figures summary={summary.data} openCard={setOpenId} openTab={v.openInventory} goLots={v.goLots} />
       ) : null}
