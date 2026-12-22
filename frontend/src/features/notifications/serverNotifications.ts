@@ -1,6 +1,6 @@
 /**
- * Notifications from the server (backend routes/notifications.py), shown in the bell and inbox next to the ones
- * that are still mock data. Today these are the live bank feed's.
+ * Notifications from the server (backend routes/notifications.py), shown in the bell and inbox. Today these are
+ * the live bank feed's. The app adds its own, such as a sticky note left for a partner, which are not saved yet.
  */
 
 import { getJson, postJson } from "../../lib/apiClient";
