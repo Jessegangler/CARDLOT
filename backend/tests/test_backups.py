@@ -15,7 +15,7 @@ from cardlot.backup_schedule import back_up_if_due
 from cardlot.config import REPO_DIR, load_settings
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import Card
+from cardlot.models import Account, AccountKind, Card, Notification, NotificationRead, Role, User
 from cardlot.services import backups
 from cardlot.services.backups import CHECKED_PREFIX, STAMP_FORMAT, Backup, BackupPlan, Contents
 
@@ -33,6 +33,15 @@ def plan(tmp_path):
     (receipts / "test-receipt.pdf").write_bytes(b"TEST receipt")
     (tmp_path / "second").mkdir()
     return BackupPlan(db_url, tmp_path / "files", tmp_path / "backups", tmp_path / "second")
+
+
+def sessions(plan):
+    return make_session_factory(make_engine(plan.db_url))
+
+
+def warnings(plan):
+    with sessions(plan)() as session:
+        return [notification.title for notification in session.query(Notification).order_by(Notification.id)]
 
 
 def old_backup(folder, made_at):
@@ -81,7 +90,7 @@ def test_starting_the_app_makes_a_backup(plan):
 def test_a_new_one_is_made_only_after_a_day(plan, hours_old, made):
     old_backup(plan.backups_dir, datetime.now(UTC) - timedelta(hours=hours_old))
     before = len(backups.good_backups(plan.backups_dir))
-    back_up_if_due(BackupPlan(plan.db_url, plan.files_dir, plan.backups_dir))
+    back_up_if_due(BackupPlan(plan.db_url, plan.files_dir, plan.backups_dir), sessions(plan))
     assert len(backups.good_backups(plan.backups_dir)) == before + made
 
 
@@ -133,7 +142,7 @@ def test_the_second_folder_gets_the_backup_and_the_files(plan):
 
 def test_a_missing_second_folder_is_not_created_and_the_first_copy_stays(plan):
     plan.second_dir.rmdir()
-    back_up_if_due(plan)
+    back_up_if_due(plan, sessions(plan))
     assert len(backups.good_backups(plan.backups_dir)) == 1
     assert not plan.second_dir.exists()
     with pytest.raises(BookkeepingError, match="can't be found"):
@@ -147,8 +156,99 @@ def test_a_full_second_folder_catches_up_later(plan, monkeypatch):
         with pytest.raises(BookkeepingError, match="second copy of the backup was not made: No space left"):
             backups.copy_to_second_folder(plan)
     assert names_in(plan.second_dir) == []
-    back_up_if_due(plan)  # an hour later: no new backup is due, but the copy still is
+    back_up_if_due(plan, sessions(plan))  # an hour later: no new backup is due, but the copy still is
     assert len(backups.good_backups(plan.second_dir)) == 1
+
+
+def test_one_warning_per_problem_and_a_new_one_after_it_worked(plan, monkeypatch):
+    backups.back_up(plan)
+    with monkeypatch.context() as broken:
+        broken.setattr(backups, "is_due", lambda _plan: True)
+        broken.setattr(backups, "_copy_database", full_disk)
+        for _hour in range(3):
+            back_up_if_due(plan, sessions(plan))
+    assert warnings(plan) == ["The backup of the books failed"]
+
+    time.sleep(1.1)  # the name of a backup holds whole seconds
+    backups.back_up(plan)
+    with monkeypatch.context() as broken:
+        broken.setattr(backups, "is_due", lambda _plan: True)
+        broken.setattr(backups, "_copy_database", full_disk)
+        back_up_if_due(plan, sessions(plan))
+    assert warnings(plan) == ["The backup of the books failed"] * 2
+
+
+@pytest.mark.parametrize(
+    ("days_old", "title"),
+    [(None, "The books have never been backed up"), (3, "The books have had no backup for more than 2 days")],
+)
+def test_the_warning_says_how_long_it_has_been(plan, monkeypatch, days_old, title):
+    if days_old:
+        old_backup(plan.backups_dir, datetime.now(UTC) - timedelta(days=days_old))
+    monkeypatch.setattr(backups, "_copy_database", full_disk)
+    monkeypatch.setattr(backups, "copy_to_second_folder", lambda _plan: None)
+    back_up_if_due(plan, sessions(plan))
+    assert warnings(plan) == [title]
+
+
+def test_an_unexpected_error_is_a_warning_too(plan, monkeypatch):
+    def crash(_plan):
+        raise RuntimeError("TEST")
+
+    monkeypatch.setattr(backups, "back_up", crash)
+    back_up_if_due(plan, sessions(plan))
+    assert warnings(plan) == ["The books have never been backed up"]
+
+
+def test_a_missing_second_folder_warns_once_each_time_it_goes_missing(plan):
+    title = "The backups are only on this computer"
+    plan.second_dir.rmdir()
+    back_up_if_due(plan, sessions(plan))
+    back_up_if_due(plan, sessions(plan))
+    assert warnings(plan) == [title]
+
+    plan.second_dir.mkdir()
+    back_up_if_due(plan, sessions(plan))
+    assert len(backups.good_backups(plan.second_dir)) == 1
+    shutil.rmtree(plan.second_dir)
+    back_up_if_due(plan, sessions(plan))
+    assert warnings(plan) == [title] * 2
+
+
+def test_an_older_database_keeps_its_notifications(tmp_path):
+    """Notifications needed an account before backups had them."""
+    db_url = f"sqlite:///{tmp_path / 'old.db'}"
+    engine = make_engine(db_url)
+    init_db(engine)
+    with session_scope(make_session_factory(engine)) as session:
+        account = Account(name="TEST bank", kind=AccountKind.ASSET)
+        user = User(username="test-approver", role=Role.APPROVER)
+        session.add_all([account, user])
+        session.flush()
+        notification = Notification(title="TEST line", screen="reconcile", account_id=account.id)
+        session.add(notification)
+        session.flush()
+        session.add(NotificationRead(notification_id=notification.id, user_id=user.id))
+    engine.dispose()
+    with closing(sqlite3.connect(tmp_path / "old.db")) as old:
+        definition = old.execute("SELECT sql FROM sqlite_master WHERE name = 'notifications'").fetchone()[0]
+        required = definition.replace("account_id INTEGER", "account_id INTEGER NOT NULL")
+        assert required != definition
+        old.execute("PRAGMA writable_schema=ON")
+        old.execute("UPDATE sqlite_master SET sql = ? WHERE name = 'notifications'", (required,))
+        old.commit()
+
+    for _start in range(2):  # the second start finds nothing left to change
+        engine = make_engine(db_url)
+        init_db(engine)
+    with session_scope(make_session_factory(engine)) as session:
+        session.add(Notification(title="TEST backup", screen="backups"))
+    with make_session_factory(engine)() as session:
+        titles = [notification.title for notification in session.query(Notification).order_by(Notification.id)]
+        assert titles == ["TEST line", "TEST backup"]
+        assert session.query(NotificationRead).count() == 1
+        assert session.connection().exec_driver_sql("PRAGMA foreign_key_check").all() == []
+        assert session.connection().exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
 
 
 def test_which_backups_are_kept():

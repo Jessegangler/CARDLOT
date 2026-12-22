@@ -108,7 +108,7 @@ def create_app(
         stop = threading.Event()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
         if backup_plan is not None:
-            threading.Thread(target=keep_backed_up, args=(backup_plan, stop), daemon=True).start()
+            threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
         stop.set()
 
