@@ -16,7 +16,7 @@ from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, User
 from . import accounts as acct
 from . import consigned_sales
 from .booking import book
-from .cards import load_sellable_card, take_one_sold
+from .cards import card_leaving, load_sellable_card, take_one_sold
 from .ledger import LineInput, require_writer
 
 MICHIGAN = "MI"
@@ -237,6 +237,7 @@ def _sold_card_lines(session: Session, sale: Sale, cards: list[SoldCard]) -> lis
     lines = []
     for sold in cards:
         card = load_sellable_card(session, sold.card_id)
+        card_leaving(session, [card], sale.channel)
         cost = take_one_sold(card, sale.channel)
         item = SaleItem(sale_id=sale.id, card=card, price_cents=sold.price_cents, cost_cents=cost)
         consigned_sales.share_price(item)

@@ -6,7 +6,7 @@ Sabo recommends and a person decides: nothing goes on eBay without POST /api/sab
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -17,7 +17,7 @@ from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide
-from ..services import card_photos, ebay_account, ebay_listing, price_check
+from ..services import card_photos, ebay_account, ebay_listing, price_check, still_live
 from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
@@ -179,6 +179,32 @@ def listing_preview(card_id: int, request: Request, session: DbSession, _user: C
     preview = ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id))
     session.commit()  # keeps eBay's list of required details for a day
     return asdict(preview)
+
+
+class StillLiveOut(BaseModel):
+    id: int
+    card_id: int
+    serial: str
+    description: str
+    how: str
+    left_at: datetime
+    ebay_item_id: str
+    link: str
+    say: str
+
+
+@router.get("/still-live")
+def list_still_live(session: DbSession, _user: CurrentUser) -> list[StillLiveOut]:
+    """Cards that left us while Listed, whose eBay listing may still be for sale (#231, step 1)."""
+    return [StillLiveOut(**vars(row)) for row in still_live.still_live(session)]
+
+
+@router.post("/still-live/{row_id}/ended")
+def tick_still_live(row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    """A person ended the listing on eBay: it comes off the list."""
+    still_live.mark_ended(session, user, row_id)
+    session.commit()
+    return {"ended": True}
 
 
 def _ebay(request: Request) -> EbayClient:

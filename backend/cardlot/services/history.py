@@ -101,6 +101,7 @@ WORDINGS = {
     "consignment.change": Wording(INVENTORY, "Changed a consignment:"),
     "consignment.end": Wording(INVENTORY, "Ended a consignment:"),
     "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
+    "ebay.listing_ended_by_hand": Wording(LISTINGS, "Ticked off an eBay listing as ended:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
     "card_show.close": Wording(SALES, "Closed the card show"),
     "card_show.book": Wording(SALES, "Said OK to the bookkeeping of the card show"),
