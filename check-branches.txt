@@ -1,2 +1,1 @@
-frontend/restore-from-screen tests/test_restore_from_screen.py tests/test_backup_zip.py tests/test_restore_check.py tests/test_calendar.py tests/test_sat_too_long.py
-frontend/restore-screen src/features/settings
+frontend/listing-preview src/features/inventory/saboSeller src/features/inventory
