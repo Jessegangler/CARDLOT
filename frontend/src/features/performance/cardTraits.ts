@@ -150,7 +150,7 @@ export function traitOf(sale: Sale, trait: Trait): string {
   const title = sale.description;
   switch (trait) {
     case "player":
-      return playerInTitle(title) || NOT_SET.player;
+      return playerInTitle(title).replace(/\.{2,}$/, "") || NOT_SET.player;
     case "team":
       return teamInTitle(title) || NOT_SET.team;
     case "year":
@@ -191,15 +191,23 @@ function sortValue(row: BreakdownRow, by: SortBy): number {
   return row.days === null ? -Infinity : -row.days;
 }
 
+/** Groups by trait, with capitals ignored (LeBron and Lebron are one player); the first spelling is the label. */
+function groupByTrait(sales: Sale[], trait: Trait): Map<string, { label: string; sales: Sale[] }> {
+  const groups = new Map<string, { label: string; sales: Sale[] }>();
+  for (const sale of sales) {
+    const label = traitOf(sale, trait);
+    const key = label.toLowerCase();
+    const group = groups.get(key) ?? { label, sales: [] };
+    group.sales.push(sale);
+    groups.set(key, group);
+  }
+  return groups;
+}
+
 /** One row per group of the trait, best first by `by`; the group where nothing was found goes last. */
 export function byTrait(sales: Sale[], trait: Trait, by: SortBy): BreakdownRow[] {
-  const groups = new Map<string, Sale[]>();
-  for (const sale of sales) {
-    const group = traitOf(sale, trait);
-    groups.set(group, [...(groups.get(group) ?? []), sale]);
-  }
-  return [...groups]
-    .map(([label, group]) => breakdownRow(label, group))
+  return [...groupByTrait(sales, trait).values()]
+    .map((group) => breakdownRow(group.label, group.sales))
     .sort(
       (a, b) =>
         Number(isUnknown(a.label)) - Number(isUnknown(b.label)) ||
@@ -211,7 +219,6 @@ export function byTrait(sales: Sale[], trait: Trait, by: SortBy): BreakdownRow[]
 
 /** The cards sold in one group, newest sale first, for the list under a clicked row. */
 export function salesIn(sales: Sale[], trait: Trait, group: string): Sale[] {
-  return sales
-    .filter((sale) => traitOf(sale, trait) === group)
-    .sort((a, b) => b.sold_date.localeCompare(a.sold_date));
+  const found = groupByTrait(sales, trait).get(group.toLowerCase())?.sales ?? [];
+  return [...found].sort((a, b) => b.sold_date.localeCompare(a.sold_date));
 }

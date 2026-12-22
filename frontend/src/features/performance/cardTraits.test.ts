@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { teamInTitle } from "../inventory/playerInTitle";
-import { byTrait, printRun, traitOf, yearInTitle } from "./cardTraits";
+import { byTrait, printRun, salesIn, traitOf, yearInTitle } from "./cardTraits";
 import type { Sale } from "./performanceApi";
 
 function sale(description: string, changes: Partial<Sale> = {}): Sale {
@@ -64,14 +64,16 @@ describe("card traits", () => {
       sale("2025 Topps Chrome Cooper Flagg RC Refractor", { profit_cents: 600 }),
       sale("2024 Prizm Jayden Daniels RC", { profit_cents: 1200, days_to_sell: 2 }),
       sale("random lot of commons", { profit_cents: 5000 }),
+      sale("2025 Topps Chrome Cooper FLAGG", { profit_cents: 100, days_to_sell: null }),
     ];
     const rows = byTrait(sales, "player", "profit");
     expect(rows.map((row) => `${row.label} ${row.cards} ${row.profitCents}`)).toEqual([
-      "Cooper Flagg 2 1500",
+      "Cooper Flagg 3 1600",
       "Jayden Daniels 1 1200",
       "No player found 1 5000",
     ]);
     expect(byTrait(sales, "player", "days")[0].label).toBe("Jayden Daniels");
     expect(byTrait(sales, "year", "cards").map((row) => row.label)).toEqual(["2025", "2024", "No year in title"]);
+    expect(salesIn(sales, "player", "Cooper Flagg")).toHaveLength(3);
   });
 });

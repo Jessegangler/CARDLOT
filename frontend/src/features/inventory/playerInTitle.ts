@@ -36,6 +36,16 @@ const CARD_WORDS = [
     ", ",
   ),
   ..."field level, mezzanine, die cut, image variation, variation, short print, ssp".split(", "),
+  ..."levitation, rare, common, mystical, anniversary, rookie debut, debut, magnitude, brilliance, fanatical".split(", "),
+  ..."fanaticals, fortune, serenity, sensational, supernatural, mirrors, mirror, first, vip, metallized, tc, rwb".split(
+    ", ",
+  ),
+  ..."trade in, power packed, cookie back, contemporary marks, phoenician penmanship, future threads, glass canvas".split(
+    ", ",
+  ),
+  ..."through the years, smoking guns, wildcard, shredders, greatness loading, bowman u, clubhouse collection".split(
+    ", ",
+  ),
   // Parallels and finishes
   ..."base, parallel, refractor, refractors, xfractor, x fractor, superfractor, holo, foil, foilboard".split(", "),
   ..."rainbow, mojo, shimmer, cracked ice, ice, wave, raywave, lava, sapphire, speckle, sparkle, hyper, disco".split(
