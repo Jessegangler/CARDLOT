@@ -855,7 +855,8 @@ class SaboWatchSetting(Base):
 
 class SaboFinding(Base):
     """Something one of Sabo's watches found: one row per watch while it applies, with how many things it covers.
-    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now"."""
+    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now".
+    ``rang_at`` is when it got its notice under the bell, which happens once."""
 
     __tablename__ = "sabo_findings"
 
@@ -866,6 +867,7 @@ class SaboFinding(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hidden_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    rang_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SaboCheck(Base):
