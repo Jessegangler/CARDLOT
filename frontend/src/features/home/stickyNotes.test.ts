@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AppLogic } from "../../app/appLogic.js";
+
+const DRAFT = { id: "n1", board: "Jaren", to: "Lucas", from: "Jaren", text: "TEST note", x: 10, y: 10, rot: 0 };
+const GIVEN = { ...DRAFT, board: "Lucas" };
+
+describe("Sticky notes belong to one partner", () => {
+  // The app's state is still untyped JavaScript.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let logic: any;
+
+  beforeEach(() => {
+    logic = new AppLogic(() => {});
+    logic.setState({ me: "Jaren", notes: [DRAFT], signInOn: true });
+    document.body.innerHTML = `
+      <div class="board" data-board="Jaren"><div data-note></div></div>
+      <div class="board" data-board="Lucas"><div data-note></div></div>
+      <div class="board" data-board="Jesse"></div>
+      <div data-trash></div>`;
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+    Reflect.deleteProperty(document, "elementFromPoint");
+  });
+
+  const board = (name: string) => logic.homeVals().members.find((member: { name: string }) => member.name === name);
+
+  /** Drags the first note on this partner's board and lets go over another element. */
+  function drag(owner: string, onto: string) {
+    // jsdom has no layout, so say what is under the pointer.
+    document.elementFromPoint = () => document.querySelector(onto);
+    const note = document.querySelector(`[data-board=${owner}] [data-note]`);
+    const press = { button: 0, clientX: 0, clientY: 0, currentTarget: note, target: note, preventDefault() {} };
+    board(owner).notes[0].down(press);
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 50, clientY: 50 }));
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 50, clientY: 50 }));
+  }
+
+  function clickBoard(owner: string) {
+    const spot = document.querySelector(`[data-board=${owner}]`);
+    const click = { clientX: 30, clientY: 30, currentTarget: spot, target: spot };
+    board(owner).pressBoard(click);
+    board(owner).clickBoard(click);
+  }
+
+  it("starts a note by clicking your own board, and only there", () => {
+    logic.setState({ notes: [] });
+    clickBoard("Lucas");
+    expect(logic.state.notes).toEqual([]);
+    clickBoard("Jaren");
+    expect(logic.state.notes).toMatchObject([{ board: "Jaren", to: "Jaren", from: "Jaren", editing: true }]);
+    clickBoard("Jaren"); // only finishes the open note
+    expect(logic.state.notes).toHaveLength(1);
+  });
+
+  it("hides a note from the others until it is given, then it is its new owner's alone", () => {
+    logic.setState({ me: "Lucas" });
+    expect(board("Jaren").notes).toEqual([]);
+
+    logic.setState({ me: "Jaren" });
+    drag("Jaren", "[data-board=Lucas]");
+    expect(logic.state.notes).toMatchObject([{ board: "Lucas", to: "Lucas", from: "Jaren" }]);
+    expect(logic.state.notifs[0]).toMatchObject({ for: "Lucas", body: expect.stringContaining("TEST note") });
+
+    drag("Lucas", "[data-trash]"); // its writer can't touch it any more
+    expect(logic.state.notes).toHaveLength(1);
+    logic.setState({ me: "Lucas" });
+    drag("Lucas", "[data-trash]");
+    expect(logic.state.notes).toEqual([]);
+  });
+
+  it("does not give a note to a partner it isn't for, or pass on someone else's note", () => {
+    drag("Jaren", "[data-board=Jesse]");
+    expect(logic.state.notes).toEqual([DRAFT]);
+
+    logic.setState({ me: "Lucas", notes: [GIVEN] });
+    drag("Lucas", "[data-board=Jesse]");
+    expect(logic.state.notes).toEqual([GIVEN]);
+  });
+
+  it("offers switching to another partner only while sign-in is off", () => {
+    expect(logic.homeVals().meBtns).toEqual([]);
+    logic.setState({ signInOn: null });
+    expect(logic.homeVals().meBtns).toEqual([]);
+    logic.setState({ signInOn: false });
+    expect(logic.homeVals().meBtns).toHaveLength(3);
+  });
+});

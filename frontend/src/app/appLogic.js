@@ -144,7 +144,7 @@ export class AppLogic {
       me: "",
       meName: "",
       mePicture: null,
-      signInOn: false,
+      signInOn: null,
       role: "",
       loginPassword: "",
     });

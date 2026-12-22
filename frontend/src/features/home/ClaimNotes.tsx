@@ -12,7 +12,8 @@ import "../performance/recap/recap.css";
 /** The partner who sends the cards and files the claims. */
 export const CLAIMS_PARTNER = "Jaren";
 
-export function ClaimNotes() {
+/** canOpen: only the partner whose board it is may click the notes. */
+export function ClaimNotes({ canOpen }: { canOpen: boolean }) {
   const lost = useLoad(loadLostCards);
   const toFile = (lost.data ?? []).flatMap((card) => {
     const due = claimDue(card, todayLocal());
@@ -25,7 +26,8 @@ export function ClaimNotes() {
         <div key={card.card_id} className={`recap-note recap-note-${due.state === "early" ? "yellow" : "red"}`}>
           <button
             className="recap-note-open"
-            title={`${card.serial} ${card.description}`}
+            title={canOpen ? `${card.serial} ${card.description}` : `Only ${CLAIMS_PARTNER} can open this.`}
+            disabled={!canOpen}
             onClick={() => goTo({ screen: "inventory", tab: "returns" })}
           >
             <span>📮 Lost card claim</span>

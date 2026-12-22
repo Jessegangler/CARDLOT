@@ -3,6 +3,11 @@
 
 import { addDays, todayLocal } from "../performance/dateRange";
 
+const PARTNERS = ["Jesse", "Lucas", "Jaren"];
+/** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
+const NOTE_FORM_WIDTH = 236;
+const NOTE_FORM_HEIGHT = 170;
+
 export const homeMethods = {
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
   goToLink(link) {
@@ -18,25 +23,112 @@ export const homeMethods = {
     window.scrollTo?.(0, 0);
   },
 
-  drag(e, kind, owner, id) {
+  /** Changes one sticky note. */
+  setNote(id, change) {
+    this.setState({ notes: this.state.notes.map((n) => (n.id === id ? Object.assign({}, n, change) : n)) });
+  },
+
+  /** A new note on your own board, at this spot. It is for you until you say otherwise. */
+  startNote(x, y) {
+    const me = this.state.me;
+    this.setState({
+      notes: this.state.notes.concat([
+        {
+          id: "n" + Date.now(),
+          board: me,
+          to: me,
+          from: me,
+          text: "",
+          x,
+          y,
+          rot: Math.round(Math.random() * 6 - 3),
+          editing: true,
+          fresh: true,
+        },
+      ]),
+    });
+  },
+
+  /** Pressing a board. The click that follows only starts a note if the press was on an empty spot and no note was
+   * being written, because that click just finishes the open one. */
+  pressBoard(e) {
+    this.pressedEmptyBoard = e.target === e.currentTarget && !this.state.notes.some((n) => n.editing);
+  },
+
+  clickBoard(e, owner) {
+    if (!this.pressedEmptyBoard) return;
+    this.pressedEmptyBoard = false;
+    const me = this.state.me;
+    if (!PARTNERS.includes(me)) {
+      this.say("Pick your name at the top of the page first.");
+      return;
+    }
+    if (me !== owner) {
+      this.say("Write the note on your own board, then drag it to " + owner + "'s.");
+      return;
+    }
+    const board = e.currentTarget,
+      r = board.getBoundingClientRect(),
+      k = r.width / (board.offsetWidth || r.width) || 1;
+    this.startNote(
+      Math.max(0, Math.min(board.offsetWidth - NOTE_FORM_WIDTH, (e.clientX - r.left) / k - 20)),
+      Math.max(0, Math.min(board.offsetHeight - NOTE_FORM_HEIGHT, (e.clientY - r.top) / k - 20)),
+    );
+  },
+
+  /** Puts a note you wrote on another partner's board. From then on it is theirs. Says why when it can't. */
+  giveNote(id, partner, x, y) {
+    const s = this.state,
+      note = s.notes.find((n) => n.id === id),
+      text = note.text.trim();
+    if (note.from !== s.me) {
+      this.say("You can only give away notes you wrote yourself.");
+      return false;
+    }
+    if (note.to !== s.me && note.to !== partner) {
+      this.say("This note is for " + note.to + ". Click it to change who it's for.");
+      return false;
+    }
+    if (!text) {
+      this.say("Write something on the note first.");
+      return false;
+    }
+    const given = Object.assign({}, note, { board: partner, to: partner, text, x, y, editing: false, fresh: false });
+    this.setState({
+      notes: s.notes.filter((n) => n.id !== id).concat([given]),
+      notifs: [
+        {
+          id: "x" + Date.now(),
+          for: partner,
+          icon: "📝",
+          cat: "Tasks",
+          when: 0,
+          time: "Just now",
+          title: (s.meName || s.me) + " left you a sticky note",
+          body: '"' + text + '" It is on your board on Home.',
+          link: { screen: "home" },
+          linkLabel: "Open my board",
+        },
+      ].concat(s.notifs),
+    });
+    this.say("Sticky note left for " + partner + ".");
+    return true;
+  },
+
+  /** Drags a note. Only the partner whose board it is on can. A press without moving opens a note you wrote. */
+  dragNote(e, owner, id) {
     if (e.button !== undefined && e.button !== 0) return;
-    if (e.target && e.target.tagName === "TEXTAREA") return;
+    if (e.target && e.target.closest("textarea, button")) return;
+    if (this.state.me !== owner) {
+      this.say("Only " + owner + " can use " + owner + "'s sticky notes.");
+      return;
+    }
     e.preventDefault();
-    const src = e.currentTarget,
-      board = src.closest(".board");
+    const el = e.currentTarget,
+      board = el.closest(".board");
     if (!board) return;
     const r = board.getBoundingClientRect(),
       k = r.width / (board.offsetWidth || r.width) || 1;
-    let el = src;
-    if (kind === "pad") {
-      el = document.createElement("div");
-      el.className = "sticky lift";
-      el.style.width = "110px";
-      el.style.height = "84px";
-      el.style.left = board.offsetWidth - 130 + "px";
-      el.style.top = board.offsetHeight - 100 + "px";
-      board.appendChild(el);
-    }
     const x0 = el.offsetLeft,
       y0 = el.offsetTop,
       sx = e.clientX,
@@ -49,9 +141,14 @@ export const homeMethods = {
     board.style.overflow = "visible";
     if (card) card.style.overflow = "visible";
     const trashCan = document.querySelector("[data-trash]");
-    const overTrash = (ev) => {
-      const under = document.elementFromPoint(ev.clientX, ev.clientY);
-      return !!(under && under.closest("[data-trash]"));
+    // The board under the pointer lights up when it is another partner's: letting go there gives them the note.
+    let target = null;
+    const lightUp = (under) => {
+      const found = under && under.closest("[data-board]");
+      const next = found && found !== board ? found : null;
+      if (target && target !== next) target.classList.remove("boardTarget");
+      if (next) next.classList.add("boardTarget");
+      target = next;
     };
     const mv = (ev) => {
       const dx = (ev.clientX - sx) / k,
@@ -59,7 +156,9 @@ export const homeMethods = {
       if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
       el.style.left = x0 + dx + "px";
       el.style.top = y0 + dy + "px";
-      if (trashCan && kind === "note") trashCan.classList.toggle("open", overTrash(ev));
+      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (trashCan) trashCan.classList.toggle("open", !!(under && under.closest("[data-trash]")));
+      lightUp(under);
     };
     const up = (ev) => {
       window.removeEventListener("pointermove", mv);
@@ -69,52 +168,37 @@ export const homeMethods = {
       board.style.overflow = "";
       if (card) card.style.overflow = "";
       if (trashCan) trashCan.classList.remove("open");
+      lightUp(null);
+      const putBack = () => {
+        el.style.left = x0 + "px";
+        el.style.top = y0 + "px";
+      };
       const under = document.elementFromPoint(ev.clientX, ev.clientY);
       const todo = under && under.closest("[data-todo]"),
         tb = under && under.closest("[data-board]");
       const nx = Math.max(0, Math.min(board.offsetWidth - 150, x0 + (ev.clientX - sx) / k)),
         ny = Math.max(0, Math.min(board.offsetHeight - 70, y0 + (ev.clientY - sy) / k));
       const s = this.state;
-      if (kind === "pad") {
-        el.remove();
-        if (moved && tb !== board) return;
-        const nid = "n" + Date.now();
-        this.setState({
-          notes: s.notes.concat([
-            {
-              id: nid,
-              to: owner,
-              from: s.me,
-              text: "",
-              x: moved ? nx : 30 + Math.random() * 40,
-              y: moved ? ny : 24 + Math.random() * 40,
-              rot: Math.round(Math.random() * 6 - 3),
-              editing: true,
-              fresh: true,
-            },
-          ]),
-        });
+      const note = s.notes.find((n) => n.id === id);
+      if (!moved) {
+        if (note.from === s.me && !note.editing) this.setNote(id, { editing: true });
         return;
       }
-      if (!moved) return;
-      const note = s.notes.find((n) => n.id === id);
       if (under && under.closest("[data-trash]")) {
-        // The metal trash can: a note is thrown away when it's done. Only the person it's for, or who wrote it.
-        if (s.me !== note.to && s.me !== note.from) {
-          el.style.left = x0 + "px";
-          el.style.top = y0 + "px";
-          this.say("Only " + note.to + " or " + note.from + " can throw this note away.");
-          return;
-        }
+        // The metal trash can: a note is thrown away when it's done.
         this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
         this.say("Thrown away. Done!");
         return;
       }
       if (todo && todo.getAttribute("data-todo") === owner) {
-        if (s.me !== owner) {
-          el.style.left = x0 + "px";
-          el.style.top = y0 + "px";
-          this.say("Only " + owner + " can move " + owner + "'s sticky notes into the to-do list.");
+        if (note.to !== owner) {
+          putBack();
+          this.say("This note is for " + note.to + ". Drag it to " + note.to + "'s board.");
+          return;
+        }
+        if (!note.text.trim()) {
+          putBack();
+          this.say("Write something on the note first.");
           return;
         }
         const tasks = Object.assign({}, s.tasks);
@@ -126,9 +210,8 @@ export const homeMethods = {
         return;
       }
       if (todo) {
-        el.style.left = x0 + "px";
-        el.style.top = y0 + "px";
-        this.say("Notes can only go into the to-do list of the person they're for.");
+        putBack();
+        this.say("Drop the note on the sticky note board. Partners fill their own to-do list.");
         return;
       }
       if (tb === board) {
@@ -141,8 +224,20 @@ export const homeMethods = {
         });
         return;
       }
-      el.style.left = x0 + "px";
-      el.style.top = y0 + "px";
+      if (tb) {
+        const partner = tb.getAttribute("data-board"),
+          left = r.left + (x0 * k + ev.clientX - sx) - tb.getBoundingClientRect().left,
+          top = r.top + (y0 * k + ev.clientY - sy) - tb.getBoundingClientRect().top;
+        const given = this.giveNote(
+          id,
+          partner,
+          Math.max(0, Math.min(tb.offsetWidth - 150, left / k)),
+          Math.max(0, Math.min(tb.offsetHeight - 70, top / k)),
+        );
+        if (!given) putBack();
+        return;
+      }
+      putBack();
     };
     window.addEventListener("pointermove", mv);
     window.addEventListener("pointerup", up);
@@ -151,12 +246,16 @@ export const homeMethods = {
   /** Home: partner switcher, each partner's to-do list and sticky notes, highlights. */
   homeVals() {
     const s = this.state;
+    // Trying the app as another partner is for testing. With real sign-in, you are only ever yourself. signInOn is null
+    // until the server has answered.
+    const canSwitchPartner = s.signInOn === false;
+    const nobodyPicked = !PARTNERS.includes(s.me);
     return {
       goTo: (link) => this.goToLink(link),
       cardSerial: s.cardSerial || "",
       closeCardSerial: () => this.setState({ cardSerial: "" }),
       trashBump: s.trashBump || 0,
-      meBtns: ["Jesse", "Lucas", "Jaren"].map((n) => ({
+      meBtns: (canSwitchPartner ? PARTNERS : []).map((n) => ({
         name: n,
         on: s.me === n ? "true" : "false",
         go: () => this.setState({ me: n }),
@@ -166,7 +265,7 @@ export const homeMethods = {
           "; color: " +
           (s.me === n ? "var(--page)" : "var(--ink)"),
       })),
-      members: ["Jesse", "Lucas", "Jaren"].map((who, wi) => {
+      members: PARTNERS.map((who, wi) => {
         const today = todayLocal(),
           MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         const setTask = (tid, o) => {
@@ -237,18 +336,26 @@ export const homeMethods = {
           };
         });
         const notes = s.notes
-          .filter((n) => n.to === who)
+          // A note you haven't given away yet is nobody else's business.
+          .filter((n) => n.board === who && (s.me === who || n.to === who))
           .map((n) => {
             const L = n.text.length,
-              w = n.editing ? 200 : Math.max(130, Math.min(240, 110 + L * 1.4)),
+              w = n.editing ? NOTE_FORM_WIDTH : Math.max(130, Math.min(240, 110 + L * 1.4)),
               fs = L < 50 ? 15 : L < 120 ? 13 : 11.5;
             return {
               id: n.id,
               text: n.text,
-              from: n.from,
+              byline: n.to === who ? "— " + n.from : "For " + n.to + " · not given yet",
               editing: !!n.editing,
-              showText: !n.editing,
-              cls: n.fresh ? "dayPop" : "",
+              forChoices: [who].concat(PARTNERS.filter((name) => name !== who)).map((name) => ({
+                name,
+                label: name === who ? "Me" : name,
+                on: n.to === name,
+                pick: () => this.setNote(n.id, { to: name }),
+              })),
+              giveTo: n.to === who ? "" : n.to,
+              give: () => this.giveNote(n.id, n.to, 20 + Math.random() * 60, 16 + Math.random() * 40),
+              cls: (n.fresh ? "dayPop" : "") + (s.me === who ? "" : " stickyLocked"),
               style:
                 "left: " +
                 n.x +
@@ -261,40 +368,15 @@ export const homeMethods = {
                 "px; transform: rotate(" +
                 (n.rot || 0) +
                 "deg); transform-origin: bottom right",
-              down: (e) => this.drag(e, "note", who, n.id),
-              setText: (e) =>
-                this.setState({
-                  notes: s.notes.map((x) => (x.id === n.id ? Object.assign({}, x, { text: e.target.value }) : x)),
-                }),
-              finish: (e) => {
-                const v = e.target.value.trim();
-                this.setState({
-                  notes: v
-                    ? s.notes.map((x) =>
-                        x.id === n.id ? Object.assign({}, x, { text: v, editing: false, fresh: false }) : x,
-                      )
-                    : s.notes.filter((x) => x.id !== n.id),
-                });
-                if (v) {
-                  this.say("Sticky note left for " + who + ".");
-                  if (who !== s.me)
-                    this.setState({
-                      notifs: [
-                        {
-                          id: "x" + Date.now(),
-                          for: who,
-                          icon: "📝",
-                          cat: "Tasks",
-                          when: 0,
-                          time: "Just now",
-                          title: (s.meName || s.me) + " left you a sticky note",
-                          body: '"' + v + '" It is on your board on Home.',
-                          link: { screen: "home" },
-                          linkLabel: "Open my board",
-                        },
-                      ].concat(this.state.notifs),
-                    });
-                }
+              down: (e) => this.dragNote(e, who, n.id),
+              setText: (e) => this.setNote(n.id, { text: e.target.value }),
+              finish: () => {
+                // "Give to" may have moved the note already.
+                const note = this.state.notes.find((x) => x.id === n.id);
+                if (!note || !note.editing) return;
+                const text = note.text.trim();
+                if (text) this.setNote(n.id, { text, editing: false, fresh: false });
+                else this.setState({ notes: this.state.notes.filter((x) => x.id !== n.id) });
               },
             };
           });
@@ -305,16 +387,22 @@ export const homeMethods = {
           count: tasks.filter((t) => !t.isDone).length,
           tasks,
           notes,
-          noteCount: notes.length
-            ? notes.length +
-              (notes.length === 1 ? " note" : " notes") +
-              (s.me === who ? " · drag one up into your to-do" : "")
-            : "Drag the yellow pad out to leave a note",
+          noteHint:
+            s.me === who
+              ? "Click your board to write a note"
+              : (notes.length ? notes.length + (notes.length === 1 ? " note · " : " notes · ") : "") +
+                "🔒 only " +
+                who +
+                " can use this",
+          pressBoard: (e) => this.pressBoard(e),
+          clickBoard: (e) => this.clickBoard(e, who),
+          boardCls: s.me === who ? "board boardMine" : "board",
           dropHint:
             s.me === who
               ? "Drag a sticky note up here to take it on."
               : "Only " + who + " can move notes into this list.",
-          padDown: (e) => this.drag(e, "pad", who),
+          // While testing, nobody is picked at first: whoever clicks a recap note is then taken to be its owner.
+          canOpenRecap: s.me === who || (canSwitchPartner && nobodyPicked),
         };
       }),
       isHome: s.screen === "home",
