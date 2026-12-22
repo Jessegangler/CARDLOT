@@ -21,7 +21,14 @@ from cardlot.services.ebay_account import TOKEN_KEY_PURPOSE
 
 TOKEN_PATH = "/identity/v1/oauth2/token"
 TRAFFIC_PATH = "/sell/analytics/v1/traffic_report"
-NOT_CONNECTED = {"state": "not_connected", "error": "", "figures": {}, "show_title": "", "show_date": ""}
+NOT_CONNECTED = {
+    "state": "not_connected",
+    "error": "",
+    "figures": {},
+    "show_title": "",
+    "show_date": "",
+    "read_at": "",
+}
 
 
 @pytest.fixture
@@ -100,15 +107,12 @@ def test_nothing_connected(tmp_path):
 # eBay
 
 
-def test_ebay_adds_up_the_days_and_works_out_the_click_through(tmp_path, server):
+def test_ebay_adds_up_the_days_with_no_click_through(tmp_path, server):
     server.answers[TRAFFIC_PATH] = (200, traffic((1000, 600, 9), (500, 200, 3), (None, None, None)))
     client = ebay_client(tmp_path, server)
-    assert ask(client, "ebay")["figures"] == {
-        "impressions": 1500,
-        "impressions_before": 1500,
-        "impressions_90_days": 4500,
-        "click_through_percent": 1.5,
-    }
+    answer = ask(client, "ebay")
+    assert answer["figures"] == {"impressions": 1500, "impressions_before": 1500, "impressions_90_days": 4500}
+    assert answer["read_at"]
     token_form = server.asked[0][3]
     assert token_form["scope"] == [SCOPE_ANALYTICS]
     _, query, headers, _ = server.asked[1]
@@ -120,9 +124,26 @@ def test_ebay_adds_up_the_days_and_works_out_the_click_through(tmp_path, server)
     assert [query["filter"][0].split("date_range:")[1] for _, query, _, _ in server.asked[1:]] == ranges
 
 
-def test_ebay_with_no_traffic_has_no_click_through(tmp_path, server):
-    server.answers[TRAFFIC_PATH] = (200, {"header": {"metrics": []}, "records": []})
-    assert ask(ebay_client(tmp_path, server), "ebay")["figures"]["click_through_percent"] is None
+def test_a_page_open_all_day_stays_well_under_ebays_100_calls(tmp_path, server, monkeypatch):
+    """eBay allows 100 traffic-report calls a day (#275). The page asks every 5 minutes, for 24 hours."""
+    clock = [1000.0]
+    monkeypatch.setattr("cardlot.services.outside_analytics.time.monotonic", lambda: clock[0])
+    client = ebay_client(tmp_path, server)
+    server.answers[TRAFFIC_PATH] = (200, traffic((1000, 600, 9)))
+    for _ in range(24 * 12):
+        ask(client, "ebay")
+        clock[0] += 5 * 60
+    calls = [path for path, *_ in server.asked if path == TRAFFIC_PATH]
+    assert len(calls) <= 15
+
+    # The same when eBay answers with errors: a failed look is kept too.
+    server.asked.clear()
+    server.answers[TRAFFIC_PATH] = (500, {"errors": [{"errorId": 1, "message": "TEST down"}]})
+    clock[0] += 7 * 60 * 60
+    for _ in range(24 * 12):
+        assert ask(client, "ebay")["state"] == "error"
+        clock[0] += 5 * 60
+    assert len([path for path, *_ in server.asked if path == TRAFFIC_PATH]) <= 30
 
 
 def test_an_older_ebay_sign_in_is_asked_to_connect_again(tmp_path, server):

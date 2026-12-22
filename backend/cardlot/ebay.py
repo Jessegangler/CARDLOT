@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from .ebay_limits import SLOW_DOWN, CallLimits
 from .errors import BookkeepingError
 
 MARKETPLACE = "EBAY_US"
@@ -53,6 +54,7 @@ RESULTS_PER_SEARCH = 200
 TOKEN_SAFETY_SECONDS = 60
 
 CONNECTION_FAILED = "CONNECTION_FAILED"
+HTTP_TOO_MANY_REQUESTS = 429
 NOT_APPROVED = "invalid_scope"
 SIGN_IN_AGAIN = "invalid_grant"
 HTTP_FORBIDDEN = 403
@@ -110,6 +112,7 @@ class EbayClient:
         self._addresses = addresses or ADDRESSES_BY_ENVIRONMENT[environment]
         self._app_tokens: dict[str, tuple[str, float]] = {}
         self._app_token_lock = threading.Lock()
+        self.limits = CallLimits()  # eBay's daily call limits and "slow down" answers (#275)
 
     # Signing in
 
@@ -278,12 +281,19 @@ class EbayClient:
         return self._send(method, self._addresses.api + path, headers, data)
 
     def _send(self, method: str, url: str, headers: dict[str, str], data: bytes | None = None) -> dict[str, Any]:
+        path = urllib.parse.urlparse(url).path
+        refused = self.limits.before_call(path)
+        if refused:
+            raise EbayError(SLOW_DOWN, refused, HTTP_TOO_MANY_REQUESTS)
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
                 # Saving an item or a location answers with an empty body.
                 return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as error:
+            if error.code == HTTP_TOO_MANY_REQUESTS:
+                words = self.limits.slow_down(path, error.headers.get("Retry-After") if error.headers else None)
+                raise EbayError(SLOW_DOWN, words, error.code) from error
             raise _refusal(error) from error
         except (OSError, ValueError) as error:
             raise EbayError(CONNECTION_FAILED, "Could not reach eBay. Check the internet and try again.") from error
