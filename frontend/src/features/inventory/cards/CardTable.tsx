@@ -66,12 +66,15 @@ interface CardTableProps {
   cardsAdded?: number;
   /** The inventory sheet was dropped here; the message says what came in. */
   onImported: (message: string) => void;
+  /** A search to start with, e.g. from "See all 38 cards" in the search bar. */
+  initialSearch?: string;
 }
 
-export function CardTable({ cardsAdded = 0, onImported }: CardTableProps) {
-  const [viewKey, setViewKey] = useState("in_stock");
-  const [typed, setTyped] = useState("");
-  const [search, setSearch] = useState("");
+export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: CardTableProps) {
+  // A search from the search bar covers every card, sold ones too, so it starts on All.
+  const [viewKey, setViewKey] = useState(initialSearch ? "all" : "in_stock");
+  const [typed, setTyped] = useState(initialSearch);
+  const [search, setSearch] = useState(initialSearch);
   const [filters, setFilters] = useState<CardFilters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [limit, setLimit] = useState(PAGE);

@@ -90,6 +90,29 @@ export class AppLogic {
     await this.resumeSession();
   }
 
+  /** A search result: a card or sale opens the card window, an entry or receipt its entry, a payout the payouts. */
+  openFound(found) {
+    if (found.card_id) this.setState({ foundCardId: found.card_id, foundEntryId: null });
+    else if (found.entry_id) this.setState({ foundEntryId: found.entry_id, foundCardId: null });
+    else if (found.payout_id) {
+      this.setState({ screen: "bookkeeping", bk: { tab: "payouts", focus: found.payout_id }, menu: false });
+    }
+  }
+
+  /** A page found by name, in the same link shape notifications use; Settings pages pick their tab. */
+  openPage(link) {
+    if (link.settings) {
+      this.setState({ screen: "settings", settingsTab: link.settings, menu: false, settingsMenu: false });
+      return;
+    }
+    const o = { screen: link.screen, menu: false, bell: false };
+    if (link.tab) o.tab = link.tab;
+    if (link.books) o.bk = link.books;
+    if (link.ops) o.ops = Object.assign({}, this.state.ops, { tab: link.ops });
+    this.setState(o);
+    window.scrollTo?.(0, 0);
+  }
+
   /** Merge a partial state, like React's class setState. */
   setState(patch) {
     this.state = { ...this.state, ...patch };
@@ -181,6 +204,15 @@ export class AppLogic {
       settingsTab: s.settingsTab || "notifications",
       saySettings: (text) => this.say(text),
       setMeName: (name) => this.setState({ meName: name }),
+      // Search from anywhere (features/search): what a result opens.
+      openFound: (found) => this.openFound(found),
+      openPage: (link) => this.openPage(link),
+      searchAllCards: (text) =>
+        this.setState({ screen: "inventory", tab: "db", cardsSearch: { text, at: Date.now() }, menu: false }),
+      foundCardId: s.foundCardId ?? null,
+      foundEntryId: s.foundEntryId ?? null,
+      closeFound: () => this.setState({ foundCardId: null, foundEntryId: null }),
+      cardsSearch: s.cardsSearch ?? null,
       goOps: (tab) => this.setState({ screen: "ops", ops: Object.assign({}, s.ops, { tab }), menu: false }),
       themeCls: "th-" + (s.themes[s.me] || "light"),
       themePickOpen: s.themePick,
