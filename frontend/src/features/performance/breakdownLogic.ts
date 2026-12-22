@@ -123,6 +123,36 @@ export function unbookedFees(sales: Sale[], booked: ExpenseRow[]): ExpenseRow[] 
   return [...rows.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
+/** The expenses a card business usually has, besides selling fees, by their code and name in the chart of accounts. */
+const USUAL_EXPENSES = [
+  { code: "5300", name: "Shipping & Postage Expense" },
+  { code: "6351", name: "Shipping and Packaging Supplies" },
+  { code: "6440", name: "Vehicle Expense" },
+  { code: "6340", name: "Software & Web" },
+  { code: "6110", name: "Dues and Subscriptions" },
+  { code: "6140", name: "Equipment & Tools" },
+  { code: "6000", name: "Advertising" },
+  { code: "6160", name: "Licenses and Fees" },
+  { code: "6230", name: "Meals" },
+  { code: "6290", name: "Professional Fees" },
+  { code: "6391", name: "Taxes - Sales Tax Paid on Purchase" },
+];
+
+/** Below every channel's id in ``unbookedFees``. */
+const FIRST_USUAL_ID = -100;
+
+/** A row at zero for each usual expense that is not booked, so the page always lists it. */
+export function usualExpensesNotIn(booked: ExpenseRow[]): ExpenseRow[] {
+  const codes = new Set(booked.map((expense) => expense.code));
+  return USUAL_EXPENSES.map(({ code, name }, index) => ({
+    month: "",
+    account_id: FIRST_USUAL_ID - index,
+    code,
+    name,
+    amount_cents: 0,
+  })).filter((expense) => !codes.has(expense.code));
+}
+
 export interface AccountChange {
   id: number;
   name: string;

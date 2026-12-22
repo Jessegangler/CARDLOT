@@ -3,11 +3,15 @@
 
 import { useLoad } from "../bookkeeping/useLoad";
 import { ExpensesCard } from "./ExpensesCard";
-import { compareAccounts, unbookedFees } from "./breakdownLogic";
+import { compareAccounts, unbookedFees, usualExpensesNotIn } from "./breakdownLogic";
 import type { DateRange } from "./dateRange";
 import { Figure, Problem, type PageProps } from "./page";
 import { loadExpenses, type ExpenseRow } from "./performanceApi";
 import { money, salesBetween, total } from "./salesLogic";
+
+const SHEET_NOTE =
+  "Selling fees come from your inventory spreadsheet until they are booked in Bookkeeping. The other expenses fill in " +
+  "once they are booked. The cost of cards is not in here.";
 
 const sumOf = (rows: ExpenseRow[]) => rows.reduce((sum, row) => sum + row.amount_cents, 0);
 
@@ -26,7 +30,7 @@ export function FeesPage({ sales, check, range, before, openBooks }: PageProps) 
   const booked = [...bookedNow, ...bookedEarlier];
   const current = salesBetween(sales, range);
   const fromSheet = unbookedFees(current, booked);
-  const now = [...bookedNow, ...fromSheet];
+  const now = [...bookedNow, ...fromSheet, ...usualExpensesNotIn(booked)];
   const earlier = before ? [...bookedEarlier, ...unbookedFees(salesBetween(sales, before), booked)] : [];
   const spent = sumOf(now);
   const sold = total(current, "sales");
@@ -51,13 +55,13 @@ export function FeesPage({ sales, check, range, before, openBooks }: PageProps) 
           hint={before?.label ?? "all time has nothing before it"}
         />
       </div>
-      <div className="perf-columns">
+      <div className="perf-columns even">
         <ExpensesCard
           rows={now}
           dates={range.label}
           check={check}
           openBooks={openBooks}
-          hasSheetFees={fromSheet.length > 0}
+          note={fromSheet.length ? SHEET_NOTE : undefined}
         />
         <Compared now={now} earlier={before ? earlier : null} />
       </div>

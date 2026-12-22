@@ -227,7 +227,8 @@ describe("performance", () => {
     expect(await figure("Period before")).toHaveTextContent("$0");
     expect(screen.getByText("Fees and expenses, Last 90 days")).toBeInTheDocument();
     expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
-    expect(screen.getByText("Nothing booked in either period.")).toBeInTheDocument();
+    // The usual expenses are listed at zero in both big boxes.
+    expect(screen.getAllByText("Shipping and Packaging Supplies")).toHaveLength(2);
   });
 
   it("fills Fees and expenses with the sheet's fees until they are booked", async () => {
@@ -239,7 +240,7 @@ describe("performance", () => {
     expect(screen.getByText("Total").parentElement).toHaveTextContent("$4");
     expect(screen.getByText("Out of every $1 sold").parentElement).toHaveTextContent("$0.20");
     expect(screen.getByText("Period before").parentElement).toHaveTextContent("$2");
-    expect(screen.getByText(/Fees marked “spreadsheet”/)).toBeInTheDocument();
+    expect(screen.getByText(/Selling fees come from your inventory spreadsheet/)).toBeInTheDocument();
     // The other expenses are still missing.
     expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
   });
