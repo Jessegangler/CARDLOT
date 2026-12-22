@@ -9,6 +9,7 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { TitleBox } from "../suggest/FormBoxes";
 import { buildTradeRequest, lookUpCardIds, postTrade } from "./tradeApi";
 import { buildTradePreview, type TradedCardInput } from "./tradeLogic";
 
@@ -110,12 +111,12 @@ export function TradeModal({ v }: ViewProps) {
         <div className="lbl trade-section">New cards coming in</div>
         {cardsIn.map((card, index) => (
           <div key={index} className="purchase-card-row">
-            <input
-              className="in purchase-card-name"
+            <TitleBox
+              className="purchase-card-name"
               value={card.description}
-              onChange={(e) => changeIn(index, { description: e.target.value })}
+              onChange={(description) => changeIn(index, { description })}
               placeholder="Year, set, player, number, variation"
-              aria-label={`New card ${index + 1} name`}
+              ariaLabel={`New card ${index + 1} name`}
             />
             <input
               className="in purchase-card-price"

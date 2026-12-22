@@ -9,6 +9,7 @@ import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
+import { TitleBox } from "../suggest/FormBoxes";
 import { bookBuy, closeShowOnServer, findCard, type FoundCard } from "./showModeApi";
 import {
   SHOW_PAYMENT_LABELS,
@@ -222,12 +223,11 @@ export function ShowModeView({ v }: ViewProps) {
 
       {panel === "buy" ? (
         <>
-          <input
-            className="in"
+          <TitleBox
             value={buyName}
-            onChange={(e) => setBuyName(e.target.value)}
+            onChange={setBuyName}
             placeholder="Year, set, player, number"
-            aria-label="Card bought"
+            ariaLabel="Card bought"
           />
           <input
             className="in"
