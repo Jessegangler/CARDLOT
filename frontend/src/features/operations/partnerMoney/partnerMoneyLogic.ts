@@ -36,6 +36,31 @@ export const CONTRIBUTION_TYPES: { value: ContributionType; label: string; accou
   { value: "cards", label: "Their own cards", account: ACCOUNT_CARD_INVENTORY },
 ];
 
+export const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
+
+export function isCash(type: ContributionType): boolean {
+  return type === "cash" || type === "cash_on_hand";
+}
+
+/** What was typed for each partner. An empty box or $0 means they put nothing in; `ok` is false when a box can't be
+ * read, or when nobody put anything in. */
+export function readAmounts(typed: Record<PartnerName, string>): {
+  amounts: Partial<Record<PartnerName, number>>;
+  totalCents: number;
+  ok: boolean;
+} {
+  const amounts: Partial<Record<PartnerName, number>> = {};
+  let readable = true;
+  for (const partner of PARTNER_ORDER) {
+    if (typed[partner].trim() === "") continue;
+    const cents = parseDollarsToCents(typed[partner]);
+    if (cents === null) readable = false;
+    else if (cents > 0) amounts[partner] = cents;
+  }
+  const totalCents = Object.values(amounts).reduce((sum, cents) => sum + cents, 0);
+  return { amounts, totalCents, ok: readable && totalCents > 0 };
+}
+
 /** Backend `CAPITAL_ACCOUNT_BY_PARTNER` and `DRAWS_ACCOUNT_BY_PARTNER`. */
 const CAPITAL: Record<PartnerName, string> = { jesse: "3100", lucas: "3110", jaren: "3120" };
 const DRAWS: Record<PartnerName, string> = { jesse: "3200", lucas: "3210", jaren: "3220" };

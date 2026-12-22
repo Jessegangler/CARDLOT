@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { WeekReel } from "../../home/WeekReel";
 import { HistoryTab } from "../../notifications/HistoryTab";
+import { quietShow } from "../../events/quietShow.testData";
 import { BusinessHistory } from "./BusinessHistory";
 
 const events = [
@@ -60,6 +61,18 @@ describe("History screens", () => {
     expect(await screen.findByText(/added the account Test/)).toBeInTheDocument();
     expect(asked[asked.length - 1].get("before")).toBe("8");
     expect(screen.queryByRole("button", { name: /Show older/ })).toBeNull();
+  });
+
+  it("plays the recap of a card show from its line", async () => {
+    const line = { id: 9, at: "2026-12-20T22:10:00Z", who: "Test Partner", area: "Sales", card_show_id: 7 };
+    const text = "Closed the card show TEST Novi show, 0 sales. It's a wrap!";
+    const history = { events: [{ ...line, text, recap: true }], total: 1, area_counts: {}, people: [] };
+    vi.stubGlobal("fetch", async (path: string) => {
+      return new Response(JSON.stringify(path.includes("/7/results") ? quietShow : history));
+    });
+    render(<BusinessHistory v={{ goTo: vi.fn(), me: "jaren" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Recap/ }));
+    expect(await screen.findByRole("dialog", { name: "Recap of TEST Novi show" })).toBeInTheDocument();
   });
 
   it("Notifications asks for whole days", async () => {

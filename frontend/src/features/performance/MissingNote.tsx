@@ -2,7 +2,8 @@
 
 import { NO_INVENTORY, type Missing } from "./missingData";
 
-export type OpenBooks = (tab: string) => void;
+/** Opens a bookkeeping screen, optionally on one thing (bookkeeping/navigation.ts, `Focus`). */
+export type OpenBooks = (tab: string, focus?: string) => void;
 
 export function MissingNote({ missing, openBooks }: { missing: Missing; openBooks: OpenBooks }) {
   const { screen } = missing;

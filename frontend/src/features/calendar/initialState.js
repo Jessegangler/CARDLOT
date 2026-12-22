@@ -1,5 +1,5 @@
-// Calendar state. It opens on today, with no events: they live in this browser tab until the server can save them.
-// BACKEND (calendar): load the events from the server and save them there. See the plan issue for the table.
+// Calendar state. It opens on today. The events come from the server once signed in (calendarApi.ts, #150), shared
+// by every partner.
 
 import { BLANK_FORM } from "./events";
 

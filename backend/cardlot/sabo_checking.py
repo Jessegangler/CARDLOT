@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from . import us_time
 from .db import session_scope
-from .services import sabo_watches
+from .services import achievements, calendar_events, sabo_watches, todos
 
 CHECK_EVERY_SECONDS = 60 * 60
 
@@ -23,6 +24,24 @@ def keep_watching(session_factory: sessionmaker[Session], stop: threading.Event)
         try:
             with session_scope(session_factory) as session:
                 sabo_watches.run_checks(session, date.today())
+                achievements.announce(session, date.today())
         except Exception:
             logger.exception("Sabo's check failed; trying again in %s seconds.", CHECK_EVERY_SECONDS)
         stop.wait(CHECK_EVERY_SECONDS)
+
+
+REMIND_EVERY_SECONDS = 60
+
+
+def keep_reminding(session_factory: sessionmaker[Session], stop: threading.Event) -> None:
+    """Calendar reminders (#150) and overdue to-dos (#149), once a minute. One that came due while the app was off
+    shows at the next start."""
+    while not stop.is_set():
+        try:
+            with session_scope(session_factory) as session:
+                now = datetime.now(UTC)
+                calendar_events.announce_reminders(session, now)
+                todos.announce_overdue(session, us_time.local(us_time.EASTERN, now).date())
+        except Exception:
+            logger.exception("Reminders failed; trying again in a minute.")
+        stop.wait(REMIND_EVERY_SECONDS)

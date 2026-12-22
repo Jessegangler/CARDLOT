@@ -1,6 +1,8 @@
 /** The reports on Reporting › All reports. */
 
 import type { StatementKey } from "../../api";
+import type { Focus } from "../../navigation";
+import type { DateRange } from "./reportDates";
 
 export type ReportKey = StatementKey | "account-transactions" | "journal-report";
 
@@ -38,3 +40,16 @@ export const REPORTS: { key: ReportKey; label: string; group: (typeof REPORT_GRO
     answers: "Every entry with its debits and credits, cost of goods sold included, and who posted it.",
   },
 ];
+
+/** The screen's focus (navigation.ts) that opens Account Transactions on one account and its dates. */
+export function transactionsFocus(accountId: number, dates: DateRange): string {
+  return ["account-transactions", accountId, dates.from, dates.to].join("_");
+}
+
+/** What a focus opens: a report, and for Account Transactions perhaps an account with its dates. */
+export function reportOf(focus: Focus | undefined): { key?: ReportKey; accountId?: number; dates?: DateRange } {
+  const [key, accountId, from, to] = String(focus ?? "").split("_");
+  const report = REPORTS.find((item) => item.key === key);
+  if (!report) return {};
+  return to ? { key: report.key, accountId: Number(accountId), dates: { from, to } } : { key: report.key };
+}

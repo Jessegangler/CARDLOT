@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { booksApi, type AccountActivity, type ReportedJournal, type Statement } from "../api";
+import { transactionsFocus } from "./reports/reportList";
 import { ReportsScreen } from "./ReportsScreen";
 
 const NONE = { level: 0, amounts: [], account_id: null, code: null, account_type: "" };
@@ -127,6 +128,15 @@ describe("ReportsScreen", () => {
     expect(screen.getByText("Closing balance").closest("tr")?.textContent).toContain("70.00");
     fireEvent.click(screen.getByRole("button", { name: "Dec 5, 2026" }));
     expect(entry).toHaveBeenCalledWith(9);
+  });
+
+  it("opens Account Transactions on the account and dates another page asked for", async () => {
+    vi.spyOn(booksApi, "accounts").mockResolvedValue([]);
+    const activity = vi.spyOn(booksApi, "accountActivity").mockResolvedValue([ACTIVITY]);
+    const focus = transactionsFocus(12, { from: "2026-10-01", to: "2026-10-31" });
+    render(<ReportsScreen isApprover={true} go={vi.fn()} focus={focus} />);
+    expect(await screen.findByText("Closing balance")).toBeTruthy();
+    expect(activity).toHaveBeenCalledWith(12, "2026-10-01", "2026-10-31");
   });
 
   it("lists every entry on the Journal Report and finds one by its account", async () => {

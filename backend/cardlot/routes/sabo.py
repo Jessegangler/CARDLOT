@@ -17,8 +17,9 @@ from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide
-from ..services import card_photos, ebay_account, ebay_listing, price_check, still_live
+from ..services import card_photos, ebay_account, ebay_listing, price_check, sabo_watches, sat_too_long, still_live
 from ..services.ledger import require_writer
+from .events import CardOut
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
 
@@ -179,6 +180,81 @@ def listing_preview(card_id: int, request: Request, session: DbSession, _user: C
     preview = ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id))
     session.commit()  # keeps eBay's list of required details for a day
     return asdict(preview)
+
+
+class ListedByHandIn(BaseModel):
+    link: str = Field(max_length=500)
+    price_cents: int
+
+
+@router.post("/cards/{card_id}/listed-by-hand")
+def listed_by_hand(card_id: int, body: ListedByHandIn, session: DbSession, user: CurrentUser) -> CardOut:
+    """For a card listed on eBay's own site without CARDLOT (#228), as when eBay isn't connected: the finished
+    listing's link marks it Listed, with its price, date and item number."""
+    card = ebay_listing.listed_by_hand(session, user, _card(session, card_id), body.link, body.price_cents)
+    session.commit()
+    return CardOut.of(card)
+
+
+class SeasonIO(BaseModel):
+    sport: str = Field(max_length=40)
+    start_month: int
+    start_day: int
+    end_month: int
+    end_day: int
+
+
+class SatCardOut(BaseModel):
+    id: int
+    serial: str
+    description: str
+    status: str
+    price_cents: int
+    owned: str
+    suggestion: str
+
+
+class SatTooLongOut(BaseModel):
+    purchase_date: date
+    lot: str
+    card_ids: list[int]
+    cards: int
+    cheap: bool
+    words: str = ""  # "31 of the 50 cards from TEST show (August 2025) haven't sold"
+    rows: list[SatCardOut] = []
+
+
+@router.get("/seasons")
+def list_seasons(session: DbSession, _user: CurrentUser) -> list[SeasonIO]:
+    """Each sport's usual season, for "sat too long" (#264). Sports not listed have no season."""
+    found = sat_too_long.seasons(session)
+    return [SeasonIO(sport=sport, **vars(season)) for sport, season in sorted(found.items())]
+
+
+@router.put("/seasons")
+def set_season(body: SeasonIO, session: DbSession, user: CurrentUser) -> list[SeasonIO]:
+    start, end = (body.start_month, body.start_day), (body.end_month, body.end_day)
+    sat_too_long.set_season(session, user, body.sport.strip(), start, end)
+    session.commit()
+    return list_seasons(session, user)
+
+
+@router.get("/sat-too-long")
+def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLongOut]:
+    """Purchases with cards that have sat unsold too long (#264), one per purchase, each with its cards and a
+    suggestion for each. Uses the days and the cheap line as set on Sabo's watches. Sabo only points them out."""
+    today = date.today()
+    days = sabo_watches.number_of(session, "sat_too_long")
+    dollars = sabo_watches.number_of(session, "sat_too_long_cheap")
+    found = sat_too_long.sat_too_long(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    return [
+        SatTooLongOut(
+            **vars(each),
+            words=sabo_watches.purchase_words(session, each),
+            rows=[SatCardOut(**vars(row)) for row in sat_too_long.card_rows(session, each.card_ids, today, days)],
+        )
+        for each in found
+    ]
 
 
 class StillLiveOut(BaseModel):

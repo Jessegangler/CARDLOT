@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..models import Channel, GoalMetric, GoalPeriod
 from ..services import goals, performance
+from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
 from ..services.outside_analytics import Source
@@ -51,6 +52,13 @@ def expenses_by_month(session: DbSession, _user: CurrentUser, date_from: date, d
     account. The cost of the cards sold is not in it."""
     _check_range(date_from, date_to)
     return [asdict(row) for row in performance.expenses_by_month(session, date_from, date_to)]
+
+
+@router.get("/beside-profit")
+def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[int, Query(ge=2000, le=9998)]) -> list:
+    """What isn't in the profit, for each month of the year: ``[{month, new_cards_cents, sales_tax_cents, draws_cents,
+    booked, drafts}]``."""
+    return [asdict(month) for month in beside_profit(session, year)]
 
 
 @router.get("/data-check")

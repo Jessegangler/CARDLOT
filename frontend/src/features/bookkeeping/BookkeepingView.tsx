@@ -61,6 +61,9 @@ export function BookkeepingView({ v }: ViewProps) {
           onSignOut={v.signInOn ? v.goLogin : undefined}
         />
         <span style={{ flex: "1" }}></span>
+        <button className="xBack" onClick={v.openPartnerMoney}>
+          Partner money
+        </button>
         <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
           {v.meName}
           {isApprover ? " · you approve and lock" : " · you can look, upload and start drafts. Jesse approves."}

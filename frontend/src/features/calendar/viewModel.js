@@ -1,6 +1,7 @@
 // View model for calendar: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { dropEvent, saveEvent as storeEvent } from "./calendarApi";
 import { BLANK_FORM, dayKey as key, formProblem, happensOn, timeText } from "./events";
 
 export const calendarMethods = {
@@ -59,11 +60,17 @@ export const calendarMethods = {
           fg: typ[r.type][2],
           repeatText: repText(r),
           delLabel: r.rep === "none" ? "Delete" : "Delete series",
-          del: () =>
+          del: () => {
             this.setState({
               events: s.events.filter((x) => x !== r),
               ...(s.editing === r ? { editing: null, adding: false, form: BLANK_FORM } : {}),
-            }),
+            });
+            if (r.id)
+              dropEvent(r.id).catch((error) => {
+                this.setState({ events: this.state.events.concat([r]) });
+                this.say(error instanceof Error ? error.message : "The event could not be deleted.");
+              });
+          },
           // A series opens on its first day, so a change is for the whole series.
           edit: () => {
             clearTimeout(this._grow);
@@ -434,10 +441,23 @@ export const calendarMethods = {
         }
         const event = {
           ...f,
+          id: s.editing ? s.editing.id : undefined,
           title: f.title.trim(),
           days: f.days.length ? f.days : [selDate.getDay()],
           start: key(c.y, c.m, c.d),
         };
+        const before = s.editing;
+        storeEvent(event).then(
+          (saved) => this.setState({ events: this.state.events.map((x) => (x === event ? saved : x)) }),
+          (error) => {
+            this.setState({
+              events: before
+                ? this.state.events.map((x) => (x === event ? before : x))
+                : this.state.events.filter((x) => x !== event),
+            });
+            this.say(error instanceof Error ? error.message : "The event could not be saved.");
+          },
+        );
         this.setState({
           events: s.editing ? s.events.map((x) => (x === s.editing ? event : x)) : s.events.concat([event]),
           editing: null,

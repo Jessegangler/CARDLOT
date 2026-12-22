@@ -24,8 +24,10 @@ export function LowValueTab({ v }: ViewProps) {
   const loadedLots = useLoad(loadLots);
   const lots = loadedLots.data ?? [];
   const [form, setForm] = useState<OpenForm>(null);
+  const [changing, setChanging] = useState<LowValueMove | null>(null);
   const saved = (message: string) => {
     setForm(null);
+    setChanging(null);
     pool.reload();
     loadedLots.reload();
     v.inventoryChanged(message);
@@ -106,7 +108,22 @@ export function LowValueTab({ v }: ViewProps) {
             />
           ) : null}
           <SoldPrices pool={pool.data} />
-          <History moves={pool.data.moves} onUndone={() => saved("Undone. The cards and their cost are back.")} />
+          {changing ? (
+            <AddCardsForm
+              key={changing.id}
+              pool={pool.data}
+              added={changing}
+              lots={lots.map((lot) => lot.lot)}
+              canPost={v.role === "approver"}
+              onSaved={saved}
+              onClose={() => setChanging(null)}
+            />
+          ) : null}
+          <History
+            moves={pool.data.moves}
+            onChange={setChanging}
+            onUndone={() => saved("Undone. The cards and their cost are back.")}
+          />
         </>
       ) : null}
     </>
@@ -121,7 +138,10 @@ function FirstSteps() {
       <ol className="low-value-steps">
         <li>Have two numbers ready: how many low-value cards you have, and what they cost in total.</li>
         <li>Say whether that cost is in the books already, for example from Xero, so it is not counted twice.</li>
-        <li>Save. After that, take cards out by count: into a binder to sell, or as a giveaway.</li>
+        <li>
+          Save. A rough count is fine: every number has a Change button. After that, take cards out by count: into a
+          binder to sell, or as a giveaway.
+        </li>
       </ol>
     </section>
   );
@@ -182,7 +202,13 @@ function LotShares({ pool, lots, onMark }: { pool: LowValueCards; lots: Lot[]; o
   );
 }
 
-function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => void }) {
+interface HistoryProps {
+  moves: LowValueMove[];
+  onChange: (move: LowValueMove) => void;
+  onUndone: () => void;
+}
+
+function History({ moves, onChange, onUndone }: HistoryProps) {
   const [asking, setAsking] = useState<number | null>(null);
   const { busy, error, run } = useAction();
   if (moves.length === 0) return null;
@@ -217,13 +243,24 @@ function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => v
                       </button>
                     </>
                   ) : (
-                    <button
-                      className="btn2"
-                      aria-label={`Undo ${describeMove(move)}`}
-                      onClick={() => setAsking(move.id)}
-                    >
-                      Undo
-                    </button>
+                    <>
+                      {move.kind === "added" ? (
+                        <button
+                          className="btn2"
+                          aria-label={`Change ${describeMove(move)}`}
+                          onClick={() => onChange(move)}
+                        >
+                          Change
+                        </button>
+                      ) : null}{" "}
+                      <button
+                        className="btn2"
+                        aria-label={`Undo ${describeMove(move)}`}
+                        onClick={() => setAsking(move.id)}
+                      >
+                        Undo
+                      </button>
+                    </>
                   )}
                 </td>
               </tr>

@@ -30,18 +30,23 @@
   background: #c41f35;
 }
 .recap-money,
+.recap-profit,
 .recap-bestMonth {
   background: #14713c;
 }
+.recap-cost,
 .recap-bestDay,
+.recap-bestHour,
 .recap-fastestFlip,
 .recap-favourite {
   background: #a83f16;
 }
-.recap-priciest {
+.recap-priciest,
+.recap-brought {
   background: #6a2fb5;
 }
 .recap-goals,
+.recap-compared,
 .recap-finale {
   background: #0a1f44;
 }
@@ -285,6 +290,9 @@
   gap: 8px;
   margin: 12px 0;
 }
+.recap-shelf-shows {
+  margin-top: 16px;
+}
 
 /* Sticky notes on Home: the top of each partner's board (.board in home.css), above the notes that can be dragged. */
 .recap-notes {
@@ -323,7 +331,7 @@
   background: #ff9c9c;
   color: #4a0808;
 }
-.recap-note:hover {
+.recap-note:has(.recap-note-open:enabled):hover {
   transform: rotate(0deg) scale(1.05);
 }
 .recap-note-open {
@@ -343,6 +351,9 @@
     cursive;
   text-align: left;
   cursor: pointer;
+}
+.recap-note-open:disabled {
+  cursor: not-allowed;
 }
 .recap-note-open b {
   font-size: 15px;

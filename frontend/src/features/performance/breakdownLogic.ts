@@ -66,32 +66,6 @@ export function byGroup(sales: Sale[], split: Split): BreakdownRow[] {
   return [...groups].map(([label, group]) => breakdownRow(label, group)).sort((a, b) => b.profitCents - a.profitCents);
 }
 
-/** The accounts that hold the fees and labels each sale's profit already has taken out (backend services/accounts.py):
- * shipping, eBay fees and Whatnot fees. */
-const SALE_FEE_ACCOUNTS = new Set(["5300", "6041", "6042"]);
-
-export interface ProfitStep {
-  label: string;
-  cents: number;
-  kind: "start" | "less" | "result";
-}
-
-/** From sales down to what is left after everything booked. */
-export function profitSteps(sales: Sale[], expenses: ExpenseRow[]): ProfitStep[] {
-  const row = breakdownRow("", sales);
-  const other = expenses
-    .filter((expense) => !SALE_FEE_ACCOUNTS.has(expense.code))
-    .reduce((sum, expense) => sum + expense.amount_cents, 0);
-  return [
-    { label: "Sales", cents: row.salesCents, kind: "start" },
-    { label: "What the cards cost", cents: -row.costCents, kind: "less" },
-    { label: "Selling fees and shipping", cents: -row.feesCents, kind: "less" },
-    { label: "Profit on the cards", cents: row.profitCents, kind: "result" },
-    { label: "Other booked expenses", cents: -other, kind: "less" },
-    { label: "Left after everything", cents: row.profitCents - other, kind: "result" },
-  ];
-}
-
 /** Where booked selling fees go: merchant fees (Whatnot's in the Xero books), eBay fees and Whatnot fees. */
 const SELLING_FEE_ACCOUNTS = new Set(["6040", "6041", "6042"]);
 

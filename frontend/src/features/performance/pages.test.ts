@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byGroup, byPeriod, byPrice, compareAccounts, profitSteps } from "./breakdownLogic";
+import { byGroup, byPeriod, byPrice, compareAccounts } from "./breakdownLogic";
 import { buckets } from "./dateRange";
 import { goalHistory, progress, readTarget } from "./goalLogic";
 import {
@@ -54,11 +54,6 @@ describe("breakdowns", () => {
       ["Whatnot", 9500, 600, 200],
       ["eBay", 499, 300, 100],
     ]);
-  });
-
-  it("goes from sales to profit without counting the selling fees twice", () => {
-    const steps = profitSteps(sales, [expense(1, "6041", 5000), expense(2, "5300", 900), expense(3, "6110", 1000)]);
-    expect(steps.map((step) => step.cents)).toEqual([9999, -900, -300, 8799, -1000, 7799]);
   });
 
   it("compares accounts that are in either period", () => {
