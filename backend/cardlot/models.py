@@ -885,6 +885,18 @@ class SaboCheck(Base):
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class EbayRequiredDetails(Base):
+    """The item specifics eBay requires for sports card singles, as eBay last said (Taxonomy API, #227). Kept so the
+    listing preview still names them when eBay can't be reached. One row per eBay site."""
+
+    __tablename__ = "ebay_required_details"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    environment: Mapped[str] = mapped_column(String(20), unique=True)
+    names: Mapped[list[str]] = mapped_column(JSON, default=list)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class MileageLeg(Base):
     """One one-way drive in the Mileage log (issue 76), shared by all partners. Once its month is posted for the
     driver (POST /api/bookkeeping/events/mileage with its id), ``entry_id`` is set, and it can't be posted twice or

@@ -55,12 +55,17 @@ class FakeEbay:
         self.saved_locations, self.offers = [], []
         self.items, self.published = {}, []
         self.publish_error = None
+        self.required, self.required_asked = [], 0  # eBay's required item specifics, or an error to raise
 
     def recently_sold(self, _words):
         return self._answer(self.sold)
 
     def listed_now(self, _words):
         return self._answer(self.listed)
+
+    def required_details(self):
+        self.required_asked += 1
+        return self._answer(self.required)
 
     @staticmethod
     def _answer(found):
