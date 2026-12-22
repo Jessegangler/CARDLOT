@@ -1,31 +1,19 @@
-"""Month end, sales tax, year end and reports: /api/bookkeeping/periods, /tax-quarters, /reports (B8, B9 C).
-
-Every report takes ``format=csv`` to download the same rows as a CSV file.
-"""
+"""Month end, sales tax and year end: /api/bookkeeping/periods, /tax-quarters and /year-end (B8)."""
 
 from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from enum import StrEnum
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
-from ..models import Channel
-from ..services import periods, report_csv, reports, year_end
+from ..services import periods, year_end
 from .bookkeeping import EntryOut, entry_detail
 
-router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping close and reports"])
-
-CSV_MEDIA_TYPE = "text/csv"
-
-
-class ReportFormat(StrEnum):
-    JSON = "json"
-    CSV = "csv"
+router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping close"])
 
 
 class UnlockIn(BaseModel):
@@ -92,70 +80,4 @@ def year_end_package(year: int, request: Request, session: DbSession, _user: Cur
         content=content,
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{year_end.package_name(year)}"'},
-    )
-
-
-@router.get("/reports/profit-and-loss", response_model=None)
-def profit_and_loss(
-    date_from: date,
-    date_to: date,
-    session: DbSession,
-    _user: CurrentUser,
-    channel: Channel | None = None,
-    format: ReportFormat = ReportFormat.JSON,
-) -> dict | Response:
-    return _respond(reports.profit_and_loss(session, date_from, date_to, channel), format)
-
-
-@router.get("/reports/balance-sheet", response_model=None)
-def balance_sheet(
-    as_of: date, session: DbSession, _user: CurrentUser, format: ReportFormat = ReportFormat.JSON
-) -> dict | Response:
-    return _respond(reports.balance_sheet(session, as_of), format)
-
-
-@router.get("/reports/trial-balance", response_model=None)
-def trial_balance(
-    as_of: date, session: DbSession, _user: CurrentUser, format: ReportFormat = ReportFormat.JSON
-) -> dict | Response:
-    return _respond(reports.trial_balance(session, as_of), format)
-
-
-@router.get("/reports/account-transactions", response_model=None)
-def account_transactions(
-    account_id: int,
-    date_from: date,
-    date_to: date,
-    session: DbSession,
-    _user: CurrentUser,
-    format: ReportFormat = ReportFormat.JSON,
-) -> dict | Response:
-    """The drill-down behind any number in a report."""
-    opening, rows = reports.account_transactions(session, account_id, date_from, date_to)
-    if format == ReportFormat.CSV:
-        return _csv_response(report_csv.transactions_table(rows), f"account-transactions-{account_id}")
-    return {"account_id": account_id, "opening_balance_cents": opening, "rows": [asdict(row) for row in rows]}
-
-
-def _respond(report: reports.Report, format: ReportFormat) -> dict | Response:
-    if format == ReportFormat.CSV:
-        return _csv_response(report_csv.report_table(report), report.key)
-    return {
-        "key": report.key,
-        "title": report.title,
-        "date_from": report.date_from,
-        "date_to": report.date_to,
-        "sections": [
-            {"title": section.title, "total_cents": section.total_cents, "rows": [asdict(row) for row in section.rows]}
-            for section in report.sections
-        ],
-        "totals": report.totals,
-    }
-
-
-def _csv_response(table: report_csv.Table, name: str) -> Response:
-    return Response(
-        content=report_csv.csv_text(table),
-        media_type=CSV_MEDIA_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{name}.csv"'},
     )

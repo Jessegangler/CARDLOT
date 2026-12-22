@@ -9,7 +9,7 @@ from test_go_live import full_sheet, workbook_bytes
 
 from cardlot.db import make_engine, make_session_factory
 from cardlot.models import Card, JournalLine
-from cardlot.services.reports import trial_balance
+from cardlot.services.statements import trial_balance
 
 CLEAR = "/api/inventory/clear"
 CONTENTS = "/api/inventory/contents"

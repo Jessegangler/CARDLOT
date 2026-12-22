@@ -9,7 +9,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { booksApi, type ReportKey, type UploadKind, type UploadResult } from "../api";
+import { booksApi, type StatementKey, type UploadKind, type UploadResult } from "../api";
 import { todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
@@ -46,7 +46,7 @@ const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: 
   },
 ];
 
-const REPORT_EXPORTS: { key: ReportKey; label: string }[] = [
+const REPORT_EXPORTS: { key: StatementKey; label: string }[] = [
   { key: "profit-and-loss", label: "Profit and loss" },
   { key: "balance-sheet", label: "Balance sheet" },
   { key: "trial-balance", label: "Trial balance" },
@@ -210,7 +210,11 @@ function Exports() {
               className="btn2"
               onClick={() =>
                 download.run(() =>
-                  booksApi.downloadReport(report.key, report.key === "profit-and-loss" ? thisYear : { as_of: today }),
+                  booksApi.downloadStatement(
+                    report.key,
+                    report.key === "profit-and-loss" ? thisYear : { as_of: today },
+                    "csv",
+                  ),
                 )
               }
             >

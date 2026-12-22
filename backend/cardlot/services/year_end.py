@@ -38,9 +38,9 @@ from ..models import (
     SaleItemOutcome,
 )
 from ..money import fmt, split_even
-from . import dashboard, low_value_cards, periods, reports
+from . import dashboard, low_value_cards, periods, reports, statements
 from .receipts import RECEIPTS_FOLDER
-from .report_csv import Table, csv_text, report_table
+from .report_files import Table, csv_text, grid_table, statement_grid
 from .uploads import UPLOADS_FOLDER
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
@@ -97,9 +97,9 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
     first, last = date(year, 1, 1), date(year, 12, 31)
     summary = tax_summary(session, year)
     tables = {
-        "profit-and-loss.csv": report_table(reports.profit_and_loss(session, first, last)),
-        "balance-sheet.csv": report_table(reports.balance_sheet(session, last)),
-        "trial-balance.csv": report_table(reports.trial_balance(session, last)),
+        "profit-and-loss.csv": grid_table(statement_grid(statements.profit_and_loss(session, first, last))),
+        "balance-sheet.csv": grid_table(statement_grid(statements.balance_sheet(session, last))),
+        "trial-balance.csv": grid_table(statement_grid(statements.trial_balance(session, last))),
         "general-ledger.csv": _general_ledger(session, first, last),
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last),
         "unsold-inventory.csv": _unsold_inventory(session, last),

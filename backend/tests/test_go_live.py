@@ -13,7 +13,7 @@ from cardlot.errors import BookkeepingError, ImportRefused
 from cardlot.imports.spreadsheet import xlsx_rows
 from cardlot.manage import backup_database
 from cardlot.models import Account, CardStatus, Channel, EntryStatus
-from cardlot.services import ebay_payouts, feeds, go_live, ledger, reports
+from cardlot.services import ebay_payouts, feeds, go_live, ledger, reports, statements
 from cardlot.services.completed_sales import latest_sale
 from cardlot.services.uploads import import_upload
 
@@ -74,9 +74,9 @@ def test_xero_history_imports_locked_and_balanced(session, approver):
     result = go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL, CASH_JOURNAL))
     assert (result.journals, result.lines, result.added_accounts) == (2, 7, ["1281 Cash on Hand"])
     assert not session.get(Account, account_id(session, "1281")).active
-    assert reports.trial_balance(session, date(2026, 12, 31)).totals["difference_cents"] == 0
-    pnl = reports.profit_and_loss(session, date(2026, 1, 1), date(2026, 12, 31))
-    assert pnl.totals["net_profit_cents"] == 5000 + 563 - 819 - 641
+    debits, credits = statements.trial_balance(session, date(2026, 12, 31)).amounts("Total")
+    assert debits == credits
+    assert reports.net_profit_cents(session, date(2026, 1, 1), date(2026, 12, 31)) == 5000 + 563 - 819 - 641
     with pytest.raises(ImportRefused, match="already imported"):
         go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
 

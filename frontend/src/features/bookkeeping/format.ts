@@ -51,3 +51,10 @@ export function bankAccountLabel(account: { name: string; bank_account_number: s
 export function accountLabel(account: { code: string | null; name: string }): string {
   return account.code ? `${account.code} ${account.name}` : account.name;
 }
+
+/** As a report prints it, without the dollar sign: 123456 -> "1,234.56", and -500 -> "(5.00)". */
+export function accountingAmount(cents: number | null): string {
+  if (cents === null) return "";
+  const text = money(Math.abs(cents)).slice(1);
+  return cents < 0 ? `(${text})` : text;
+}

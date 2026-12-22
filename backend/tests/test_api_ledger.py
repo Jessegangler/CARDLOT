@@ -208,7 +208,7 @@ def test_reports_and_close_over_http(client):
     headers = sign_in(client, "test-approver")
     params = {"date_from": "2026-12-01", "date_to": "2026-12-31"}
     pnl = client.get("/api/bookkeeping/reports/profit-and-loss", params=params, headers=headers)
-    assert pnl.status_code == 200 and pnl.json()["totals"]["net_profit_cents"] == 0
+    assert pnl.status_code == 200 and pnl.json()["rows"][-1]["label"] == "Net Income"
     csv_report = client.get(
         "/api/bookkeeping/reports/trial-balance", params={"as_of": "2026-12-31", "format": "csv"}, headers=headers
     )

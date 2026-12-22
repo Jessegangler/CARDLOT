@@ -45,6 +45,7 @@ from .routes import (
     performance,
     periods,
     receipts,
+    reports,
     sabo,
     setup,
     tasks,
@@ -127,6 +128,7 @@ def create_app(
     app.include_router(feeds.router)
     app.include_router(bank_connections.router)
     app.include_router(periods.router)
+    app.include_router(reports.router)
     app.include_router(notifications.router)
     app.include_router(inventory.router)
     app.include_router(low_value_cards.router)

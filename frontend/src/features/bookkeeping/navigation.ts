@@ -42,7 +42,7 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
   },
   reports: {
     title: "Reports",
-    subtitle: "Any date range. Click an account to see its entries. Download as CSV.",
+    subtitle: "Any dates, side by side with earlier periods. Click a number to see what is behind it.",
     flow: "B9 C",
   },
   "bank-accounts": {
