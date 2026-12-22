@@ -113,7 +113,8 @@ function Analytics({ cards, sales, withoutSale, openBooks, openLots, openCard }:
   const asking = askingPrices(stock);
   const age = averageAge(stock);
   const lasts = daysOfStock(stock, recent);
-  const lost = cards.filter((card) => card.status === "lost");
+  // Cards given back to their owner are gone too, but they were never ours to lose.
+  const lost = cards.filter((card) => card.status === "lost" && card.consignment?.direction !== "in");
   const old = olderThan90(stock);
   const hasSports = stock.some((card) => card.sport);
   return (

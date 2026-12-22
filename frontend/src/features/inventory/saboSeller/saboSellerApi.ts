@@ -3,7 +3,7 @@
 import { fetchBlob, getJson, postJson, putForm, putJson } from "../../../lib/apiClient";
 
 /** Whether a price source could be read: `not_connected` is no eBay keys on the server yet. */
-export type SourceState = "ready" | "not_connected" | "not_approved" | "failed";
+export type SourceState = "ready" | "not_connected" | "not_approved" | "failed" | "not_used";
 export type PhotoSide = "front" | "back";
 export type Condition = "near_mint_or_better" | "excellent" | "very_good" | "poor";
 
@@ -21,8 +21,14 @@ export interface PriceCheck {
   listed: EbayPrice | null;
   /** The sold price a person looked up on eBay and typed in. */
   seen_sold_price_cents: number | null;
-  /** Which price the advice rests on; `seen` is the typed one. */
-  basis: "sold" | "seen" | "listed" | "none";
+  /** Which price the advice rests on: our own sale of the same card away from eBay (#265), or none. */
+  basis: "own_sale" | "none";
+  /** Our newest sale of the same card on Whatnot, by DM or in person. */
+  own_sale: { price_cents: number; where: string; sold_on: string; title: string } | null;
+  /** "Suggested $39.99. We sold this card for $40.00 on Whatnot on 2026-11-03.", or why there's no price. */
+  reason: string;
+  /** eBay's own page of cards like it for sale now, for a person to look at. */
+  listed_search_url: string;
   market_cents: number | null;
   paid_percent_less: number | null;
   sell: boolean;
