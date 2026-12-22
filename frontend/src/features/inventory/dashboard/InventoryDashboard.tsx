@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { ErrorText } from "../../../lib/ErrorText";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
 import { EmptyDatabase } from "../../performance/MissingNote";
@@ -34,7 +35,7 @@ export function InventoryDashboard({ v }: ViewProps) {
       </div>
       {summary.error ? (
         <div role="alert" className="purchase-error">
-          {summary.error}
+          <ErrorText text={summary.error} />
         </div>
       ) : null}
       {summary.loading && !summary.data ? <div className="lbl">Loading…</div> : null}
