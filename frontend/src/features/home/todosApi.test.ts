@@ -13,7 +13,7 @@ const todo: ServerTodo = {
 };
 
 function server(replies: Record<string, unknown>) {
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+  const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
     const body = replies[String(input).replace(/\?.*$/, "")] ?? {};
     return Promise.resolve(new Response(JSON.stringify(body)));
   });
@@ -54,7 +54,7 @@ describe("Home's to-dos and notes on the server", () => {
     const fetchMock = server({});
     await addNote({ to: "Jesse", from: "Lucas", text: "TEST", x: 40.6, y: 12.2, rot: 1 });
     await changeNote(2, { x: 99.5, text: "TEST two" });
-    const sent = fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+    const sent = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
     expect(sent).toEqual([
       { to_name: "Jesse", from_name: "Lucas", text: "TEST", x: 41, y: 12, rot: 1 },
       { x: 100, text: "TEST two" },
