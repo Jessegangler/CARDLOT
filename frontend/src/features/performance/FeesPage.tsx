@@ -1,11 +1,10 @@
 // Performance › Fees and expenses: everything booked, next to the period before, and how much of sales it takes.
+// Every box shows even with nothing booked yet.
 
 import { useLoad } from "../bookkeeping/useLoad";
 import { ExpensesCard } from "./ExpensesCard";
-import { MissingNote } from "./MissingNote";
 import { compareAccounts } from "./breakdownLogic";
 import type { DateRange } from "./dateRange";
-import { NO_EXPENSES } from "./missingData";
 import { Figure, Problem, type PageProps } from "./page";
 import { loadExpenses, type ExpenseRow } from "./performanceApi";
 import { money, salesBetween, total } from "./salesLogic";
@@ -21,7 +20,6 @@ function loadBoth(range: DateRange, before: DateRange | null) {
 
 export function FeesPage({ sales, check, range, before, openBooks }: PageProps) {
   const loaded = useLoad(() => loadBoth(range, before), `${range.from} ${range.to}`);
-  if (check.booked_expenses === 0) return <MissingNote missing={NO_EXPENSES} openBooks={openBooks} />;
   if (!loaded.data) return <Problem error={loaded.error} />;
 
   const [now, earlier] = loaded.data;
@@ -43,24 +41,28 @@ export function FeesPage({ sales, check, range, before, openBooks }: PageProps) 
           value={current.length ? money(spent / current.length, true) : "—"}
           hint="fees and expenses ÷ cards sold"
         />
-        {before && earlier.length ? (
-          <Figure label="Period before" value={money(sumOf(earlier))} hint={before.label} />
-        ) : null}
+        <Figure
+          label="Period before"
+          value={before ? money(sumOf(earlier)) : "—"}
+          hint={before?.label ?? "all time has nothing before it"}
+        />
       </div>
       <div className="perf-columns">
         <ExpensesCard rows={now} dates={range.label} check={check} openBooks={openBooks} />
-        {earlier.length ? <Compared now={now} earlier={earlier} /> : null}
+        <Compared now={now} earlier={before ? earlier : null} />
       </div>
     </>
   );
 }
 
-function Compared({ now, earlier }: { now: ExpenseRow[]; earlier: ExpenseRow[] }) {
-  const accounts = compareAccounts(now, earlier);
+/** ``earlier`` is null for "All time", which has no period before it. */
+function Compared({ now, earlier }: { now: ExpenseRow[]; earlier: ExpenseRow[] | null }) {
+  const accounts = earlier ? compareAccounts(now, earlier) : [];
+  const nothing = earlier ? "Nothing booked in either period." : "All time has nothing before it to compare with.";
   return (
     <section className="card">
       <div className="lbl">Against the period before</div>
-      {accounts.length === 0 ? <div className="perf-empty">Nothing booked in either period.</div> : null}
+      {accounts.length === 0 ? <div className="perf-empty">{nothing}</div> : null}
       {accounts.length ? (
         <div className="perf-table">
           <table>
