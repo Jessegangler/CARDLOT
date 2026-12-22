@@ -13,7 +13,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
-from ..models import Card, Channel, JournalEntry
+from ..errors import NotFound
+from ..models import Card, Channel, JournalEntry, Sale
 from ..services import accounts as acct
 from ..services import expenses, mileage_legs, partners, pile_sales, problems, purchases, sales
 from ..services.cards import load_card
@@ -268,6 +269,13 @@ class DirectSaleIn(EventIn):
     buyer_state: str
     shipping_cents: int = 0
     buyer_id: int | None = None
+    fee_cents: int | None = None  # what PayPal or Venmo kept; leave out when not known yet (#272)
+
+
+class FeeIn(BaseModel):
+    fee_cents: int
+    entry_date: date
+    post_now: bool = False
 
 
 class ShowSaleIn(BaseModel):
@@ -350,6 +358,7 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         shipping_cents=body.shipping_cents,
         buyer_id=body.buyer_id,
         post_now=body.post_now,
+        fee_cents=body.fee_cents,
     )
     session.commit()
     return SaleOut(
@@ -358,6 +367,17 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         entry=entry_detail(_entry(session, sale.entry_id)),
         sale_item_ids=[item.id for item in sale.items],
     )
+
+
+@router.post("/sales/{sale_id}/fee")
+def add_sale_fee(sale_id: int, body: FeeIn, session: DbSession, user: CurrentUser) -> dict[str, int | None]:
+    """The PayPal or Venmo fee of a sale saved without it (#272, part 5). Booked once."""
+    sale = session.get(Sale, sale_id)
+    if sale is None:
+        raise NotFound(f"There is no sale number {sale_id}.")
+    entry = sales.add_fee(session, user, sale, body.fee_cents, body.entry_date, body.post_now)
+    session.commit()
+    return {"entry_id": entry.id if entry else None}
 
 
 @router.post("/show-sales")

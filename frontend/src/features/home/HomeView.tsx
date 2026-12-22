@@ -378,7 +378,7 @@ export function HomeView({ v }: ViewProps) {
               ))}
             </div>
             <div className="home-work-side">
-              <KeepingUp />
+              <KeepingUp goTo={v.goTo} />
               <WeekReel goTo={v.goTo} />
               <TrashCan bump={Number(v.trashBump ?? 0)} />
             </div>

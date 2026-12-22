@@ -14,10 +14,14 @@ export const operationsMethods = {
       opsDocs: o.tab === "docs",
       opsMiles: o.tab === "miles",
       opsHistory: o.tab === "history",
+      opsTrack: o.tab === "track",
+      openSaboWatches: () =>
+        this.setState({ screen: "sabo", sabo: Object.assign({}, this.state.sabo, { tab: "watches" }) }),
       opsTabs: [
         ["miles", "Mileage log"],
         ["docs", "Documents"],
         ["history", "History"],
+        ["track", "What we track"],
       ].map(([k, l]) => ({ l, cls: o.tab === k ? "acctTab acctTabOn" : "acctTab", go: () => setO({ tab: k }) })),
       showExpense: o.expenseOpen,
       openExpense: () => setO({ expenseOpen: true }),
@@ -32,7 +36,9 @@ export const operationsMethods = {
       closePartnerMoney: () => setO({ partnerMoneyOpen: false }),
       savePartnerMoney: (what, partner, amount, posted, note = "") => {
         setO({ partnerMoneyOpen: false });
-        this.say(`${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."} ${note}`.trim());
+        this.say(
+          `${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."} ${note}`.trim(),
+        );
       },
       sayMileage: (message) => this.say(message),
     };
