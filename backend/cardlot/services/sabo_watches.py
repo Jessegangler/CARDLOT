@@ -38,7 +38,7 @@ from ..models import (
     WhatnotShow,
     utcnow,
 )
-from . import grading
+from . import consignments, grading
 from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
 from .ledger import require_writer
 from .lots import lot_figures
@@ -97,7 +97,7 @@ def _hold_worth_selling(session: Session, today: date, percent: int | None) -> i
     """Cards on Hold that we sold the same card for, away from eBay, at least this percent over what we paid (#265).
     Never asks eBay, and never goes by a price read on eBay."""
     over = 1 + (percent or 0) / 100
-    hold = list(_in_status(session, CardStatus.HOLD))
+    hold = [card for card in _in_status(session, CardStatus.HOLD) if not card.is_someone_elses]
     worth = check_prices(session, None, hold, today).checks if hold else []
     by_id = {card.id: card for card in hold}
     return _cards(
@@ -124,7 +124,9 @@ def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
 
 def _missing_purchase_facts(session: Session, _today: date, _number: int | None) -> int:
     stock = session.scalars(select(Card).where(Card.status.in_(IN_STOCK_STATUSES)))
-    return _cards([card for card in stock if card.purchase_date is None or not card.lot])
+    return _cards(
+        [card for card in stock if not card.is_someone_elses and (card.purchase_date is None or not card.lot)]
+    )
 
 
 def _bank_lines_waiting(session: Session, today: date, days: int | None) -> int:
@@ -182,6 +184,10 @@ def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
 
 def _grading_late(session: Session, today: date, _number: int | None) -> int:
     return grading.late(session, today)
+
+
+def _consignments_late(session: Session, today: date, _number: int | None) -> int:
+    return consignments.late(session, today)
 
 
 INVENTORY = {"screen": "inventory", "tab": "db"}
@@ -355,6 +361,16 @@ WATCHES: list[Watch] = [
         _grading_late,
         AT_GRADER,
         "Inventory › At grader: return dates that have passed",
+        bell=True,
+    ),
+    Watch(
+        "consignments_late",
+        "operations",
+        "Consigned cards past the date they were due back",
+        lambda n, _: f"{_plural(n, 'consignment is', 'consignments are')} past the date the cards were due back",
+        _consignments_late,
+        {"screen": "inventory", "tab": "consignment"},
+        "Inventory › Consignment: the date each one ends",
         bell=True,
     ),
 ]
