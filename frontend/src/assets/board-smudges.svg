@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+  <!-- Faint wiped marker, as on a used dry erase board: three swipes of an eraser over old ink. -->
+  <defs>
+    <filter id="wiped" x="-10%" y="-40%" width="120%" height="180%"><feGaussianBlur stdDeviation="16 7" /></filter>
+  </defs>
+  <g filter="url(#wiped)" fill="none" stroke-linecap="round">
+    <g stroke="#1f4fd1">
+      <path stroke-width="34" d="M250 250 C420 190 560 260 740 205" />
+      <path stroke-width="22" d="M300 300 C440 262 580 312 690 268" />
+      <path stroke-width="30" d="M900 760 C1050 700 1190 770 1370 712" />
+    </g>
+    <g stroke="#d7263d">
+      <path stroke-width="24" d="M860 345 C960 312 1060 362 1180 326" />
+      <path stroke-width="28" d="M270 690 C390 642 520 706 650 654" />
+    </g>
+    <path stroke="#0a1f44" stroke-width="26" d="M690 500 C820 450 950 520 1100 462" />
+  </g>
+</svg>

@@ -19,7 +19,7 @@ frontend/                 React 19 + TypeScript + Vite
       viewModel.js          handlers and computed values for that area (mixed into AppLogic)
       initialState.js       that area's slice of state (mock data for now)
       <name>.css            styles used only by that area
-  src/theme/              themes.css (colour themes) and base.css (shared components)
+  src/theme/              themes.css (colour themes), base.css (shared components) and board-finish.css (glass finish)
   src/assets/             logo and Sabo avatar
   src/lib/css.ts          turns the mockup's inline CSS strings into React style objects
 backend/                  Python 3.11+, FastAPI, SQLAlchemy 2 (SQLite by default, Postgres-ready)

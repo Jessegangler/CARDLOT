@@ -31,7 +31,10 @@ import { Toast } from "./Toast";
 export function AppView({ v }: ViewProps) {
   return (
     <>
-      <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      <div
+        className={`${v.themeCls} boardFinish`}
+        style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
+      >
         {v.showChrome ? <AppHeader v={v} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.isHome ? <HomeView v={v} /> : null}

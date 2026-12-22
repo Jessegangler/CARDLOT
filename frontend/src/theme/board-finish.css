@@ -1,0 +1,109 @@
+/* board-finish.css: a light dry erase board and glass finish over the whole app.
+
+   Everything here is drawn behind the words, so text stays exactly as it was:
+     the page   a wide glare that stays still while the page scrolls, over faint wiped marker
+     panels     a slanted glint on the right side and a thin bright edge, like a sheet of glass
+     red buttons and the top bar   a shine along the top
+   Paper things (sticky notes and the cork behind them) get no finish on purpose, so they stand out from the board.
+   Bookkeeping (.acct) keeps its plain look: only the shared top bar has the finish there.
+
+   To change the look: --shine is the strength of all of it. 0 is off, 1 is normal. */
+.boardFinish {
+  --shine: 1;
+  --glare: 255 255 255;
+  --glare-page: 0.5;
+  /* Panels are white in the light theme, where a white glint would not show, so it is a pale blue there. */
+  --glint: 31 79 209;
+  --glint-panel: 0.04;
+  --edge-bright: 0.9;
+  --edge-shade: 10 31 68;
+  --smudge: 0.05;
+  position: relative;
+  isolation: isolate;
+}
+.boardFinish.th-lights,
+.boardFinish.th-dim,
+.boardFinish.th-night {
+  --glare-page: 0.025;
+  --glint: 255 255 255;
+  --glint-panel: 0.03;
+  --edge-bright: 0.08;
+  --edge-shade: 0 0 0;
+  --smudge: 0.1;
+}
+
+/* The page. Two still layers behind everything, so scrolling never redraws them. */
+.boardFinish:not(:has(> .acct))::before,
+.boardFinish:not(:has(> .acct))::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.boardFinish::before {
+  background: url("../assets/board-smudges.svg") center/cover no-repeat;
+  opacity: calc(var(--smudge) * var(--shine));
+}
+.boardFinish::after {
+  --band: rgb(var(--glare) / calc(var(--glare-page) * var(--shine)));
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    var(--band) 24.1% 41%,
+    transparent 41.1% 43.5%,
+    var(--band) 43.6% 46.5%,
+    transparent 46.6% 74%,
+    var(--band) 74.1% 80%,
+    transparent 80.1%
+  );
+}
+
+/* Panels: cards, tiles and side columns. */
+.boardFinish > :not(.acct) :is(.card, .perf-tile, .home-shortcut),
+.boardFinish > :not(.acct) > aside {
+  --band: rgb(var(--glint) / calc(var(--glint-panel) * var(--shine)));
+  background-image: linear-gradient(
+    115deg,
+    transparent 58%,
+    var(--band) 58.2% 74%,
+    transparent 74.2% 77%,
+    var(--band) 77.2% 81%,
+    transparent 81.2%
+  );
+}
+.boardFinish:not(.th-night) > :not(.acct) .card {
+  box-shadow:
+    inset 0 1px 0 rgb(var(--glare) / calc(var(--edge-bright) * var(--shine))),
+    inset 0 -2px 0 rgb(var(--edge-shade) / calc(0.035 * var(--shine))),
+    0 3px 10px rgb(var(--edge-shade) / calc(0.07 * var(--shine)));
+}
+
+/* Dark and red surfaces: a shine along the top edge, kept above the words. */
+.boardFinish > header {
+  /* The bar's own colour is set on the element itself, which only !important can add to. */
+  background-image:
+    linear-gradient(
+      115deg,
+      transparent 52%,
+      rgb(var(--glare) / calc(0.04 * var(--shine))) 52.1% 62%,
+      transparent 62.1% 63.5%,
+      rgb(var(--glare) / calc(0.04 * var(--shine))) 63.6% 65%,
+      transparent 65.1%
+    ),
+    linear-gradient(rgb(var(--glare) / calc(0.12 * var(--shine))), transparent 22%) !important;
+}
+.boardFinish > :not(.acct) :is(.btn, .perf-insight) {
+  background-image: linear-gradient(
+    rgb(var(--glare) / calc(0.22 * var(--shine))),
+    rgb(var(--glare) / calc(0.1 * var(--shine))) 26%,
+    transparent 27%
+  );
+}
+
+@media print {
+  .boardFinish::before,
+  .boardFinish::after {
+    display: none;
+  }
+}

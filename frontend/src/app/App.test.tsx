@@ -47,6 +47,12 @@ describe("App", () => {
     vi.unstubAllGlobals();
   });
 
+  it("puts the dry erase board finish on whichever theme is chosen", async () => {
+    await signIn();
+    const app = (await screen.findByRole("banner")).parentElement;
+    expect(app).toHaveClass("th-light", "boardFinish");
+  });
+
   it("shows the neon logo as a home button", async () => {
     await signIn();
     const inventory = (await screen.findAllByRole("button", { name: "Inventory" }))[0];
