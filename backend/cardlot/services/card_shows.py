@@ -31,7 +31,7 @@ from ..models import (
     User,
     utcnow,
 )
-from . import entry_undo, low_value_cards, notifications, sales, show_prices
+from . import entry_undo, low_value_cards, notifications, sales, show_posting, show_prices
 from .accounts import CARD_INVENTORY, PaymentMethod
 from .cards import card_leaving, load_sellable_card
 from .ledger import require_writer
@@ -400,10 +400,13 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     if to_book:
         entry = sales.record_show_sales(session, user, sales=to_book, **count)
     else:
-        entry = sales.record_show_cash_count(session, user, **count)
+        entry = sales.record_show_cash_count(session, user, **count, post_now=_may_post(user))
     show.entry_id = entry.id if entry else None
     show.counted_cash_cents, show.closed_at = counted_cash_cents, utcnow()
     audit.log(session, user, "card_show.close", "card_show", show.id, f"{show.name}, {len(standing_sales(show))} sales")
+    session.flush()
+    if to_post := len(show_posting.waiting(session, show)):
+        notifications.show_entries_waiting(session, show.name, to_post)
     return entry
 
 

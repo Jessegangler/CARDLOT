@@ -31,16 +31,27 @@ import {
   closeShow,
   loadLastShow,
   loadOpenShow,
+  loadWaiting,
   openAgain,
   openShow,
+  postAll,
   undoBuy,
   undoSale,
 } from "./showModeApi";
-import { browserShow, forgetBrowserShow, hasSaved, newClientId, type OpenShow, type ShowResult } from "./showModeLogic";
+import {
+  browserShow,
+  forgetBrowserShow,
+  hasSaved,
+  newClientId,
+  type OpenShow,
+  type ShowResult,
+  type WaitingShow,
+} from "./showModeLogic";
 import { LastShow } from "./LastShow";
 import { SellPanel } from "./SellPanel";
 import { SoldList } from "./SoldList";
 import { TotalsBar } from "./TotalsBar";
+import { WaitingShows } from "./WaitingShows";
 import { WrapUpPanel } from "./WrapUpPanel";
 import { useSales } from "./useSales";
 
@@ -101,6 +112,7 @@ export function ShowModeView({ v }: ViewProps) {
   const [startCash, setStartCash] = useState("");
   // The show that was closed last, while no other is open. Right after closing it comes before the form.
   const [last, setLast] = useState<ShowResult | null>(null);
+  const [waiting, setWaiting] = useState<WaitingShow[]>([]);
   const [justClosed, setJustClosed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { busy, error, run } = useRun();
@@ -108,10 +120,11 @@ export function ShowModeView({ v }: ViewProps) {
   const look = useCallback(() => {
     const asked = changes.current;
     return findShow()
-      .then(async (found) => ({ found, closed: found ? null : await loadLastShow() }))
-      .then(({ found, closed }) => {
+      .then(async (found) => ({ found, closed: found ? null : await loadLastShow(), toPost: await loadWaiting() }))
+      .then(({ found, closed, toPost }) => {
         if (asked === changes.current) {
           setShow(found);
+          setWaiting(toPost);
           setLast(closed);
         }
         setLoaded(true);
@@ -156,6 +169,21 @@ export function ShowModeView({ v }: ViewProps) {
     );
   }
 
+  const waitingShows = (
+    <WaitingShows
+      shows={waiting}
+      isApprover={v.role === "approver"}
+      busy={busy}
+      onPostAll={(showId) =>
+        run(async () => {
+          changes.current += 1;
+          setWaiting(await postAll(showId));
+          changes.current += 1;
+        })
+      }
+    />
+  );
+
   if (!show) {
     const startCents = parseDollarsToCents(startCash);
     const lastShow = last ? (
@@ -165,6 +193,7 @@ export function ShowModeView({ v }: ViewProps) {
     return (
       <div className="show-mode">
         {justClosed ? lastShow : null}
+        {waitingShows}
         <div className="show-mode-top">
           <h2 className="h2">Open a show</h2>
           <button className="btn2" onClick={v.closeShowMode} aria-label="Close">

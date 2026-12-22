@@ -60,6 +60,8 @@ function savedSale(body: Record<string, unknown>) {
 let open: typeof show | null;
 /** The show that was closed last. */
 let closed: typeof show | null = null;
+/** Closed shows with drafts for Jesse. */
+let waiting: object[] = [];
 let failOnce = false;
 let calls: { path: string; body: Record<string, unknown> }[] = [];
 
@@ -76,6 +78,12 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (init?.method === "DELETE") {
     calls.push({ path, body: {} });
     open = { ...show, sales: [] };
+  }
+  if (path.endsWith("/waiting")) return new Response(JSON.stringify(waiting));
+  if (path.endsWith("/post-all")) {
+    calls.push({ path, body: {} });
+    waiting = [];
+    return new Response("[]");
   }
   if (path.endsWith("/last")) {
     return new Response(JSON.stringify(closed && { show: closed, profit_cents: -250, left_out: 40 }));
@@ -113,6 +121,7 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
 beforeEach(() => {
   open = show;
   closed = null;
+  waiting = [];
   calls = [];
   failOnce = false;
   vi.stubGlobal("fetch", vi.fn(fakeServer));
@@ -414,4 +423,17 @@ it("trades cards at the show, with the cash on top from the box", async () => {
   expect(screen.queryByRole("heading", { name: "Trade at TEST show" })).toBeNull();
   expect(screen.getByText(/Traded for our TEST Judge \(CL-000009\)/)).toBeTruthy();
   expect(screen.getByText(/Marked Listed. Check eBay/)).toBeTruthy();
+});
+
+it("lets Jesse post everything of a closed show at once, and only Jesse", async () => {
+  open = null;
+  waiting = [{ show_id: 3, name: "TEST earlier show", show_date: "2026-12-20", entries: 4 }];
+  const { unmount } = render(<ShowModeView v={{ role: "partner" }} />);
+  await screen.findByText(/4 entries wait for Jesse to post/);
+  expect(screen.queryByRole("button", { name: "Post all 4" })).toBeNull();
+  unmount();
+  render(<ShowModeView v={{ role: "approver" }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Post all 4" }));
+  await waitFor(() => expect(screen.queryByText(/TEST earlier show/)).toBeNull());
+  expect(calls).toEqual([{ path: "/api/card-shows/3/post-all", body: {} }]);
 });
