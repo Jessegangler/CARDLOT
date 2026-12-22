@@ -107,13 +107,14 @@ class BuyIn(BaseModel):
 
 
 class TradeIn(BaseModel):
-    """Our cards for theirs. ``cash_paid_cents`` is what we paid on top, from the box."""
+    """Our cards for theirs. The cash on top is what we paid from the box, or what they paid into it: never both."""
 
     client_id: str = ClientId
     vendor: str = Field(max_length=120)
     cards_out: list[TradedCardIn]
     cards_in: list[NewCardIn]
     cash_paid_cents: int = 0
+    cash_received_cents: int = 0
     lot: str = Field(default="", max_length=120)
 
     def to_service(self) -> card_shows.NewTrade:
@@ -123,6 +124,7 @@ class TradeIn(BaseModel):
             [TradedCard(card.card_id, card.credit_cents) for card in self.cards_out],
             [card.to_service() for card in self.cards_in],
             self.cash_paid_cents,
+            self.cash_received_cents,
             self.lot,
         )
 
@@ -186,12 +188,14 @@ class TradedCardOut(BaseModel):
 
 
 class BuyOut(BaseModel):
-    """In a trade ``cards_out`` are our cards that went into it, and ``price_cents`` is the cash we paid on top."""
+    """In a trade ``cards_out`` are our cards that went into it, ``price_cents`` is the cash we paid on top, and
+    ``received_cents`` the cash they paid us."""
 
     client_id: str
     vendor: str
     description: str
     price_cents: int
+    received_cents: int
     payment_method: str
     cards: list[BoughtCardOut]
     cards_out: list[TradedCardOut]
@@ -205,6 +209,7 @@ class BuyOut(BaseModel):
             vendor=buy.vendor,
             description=buy.description,
             price_cents=buy.price_cents,
+            received_cents=buy.received_cents,
             payment_method=buy.payment_method,
             cards=[
                 BoughtCardOut(card_id=line.card_id, description=line.description, price_cents=line.debit_cents)

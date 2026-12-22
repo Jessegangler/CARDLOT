@@ -495,15 +495,16 @@ def test_a_trade_at_the_show_takes_its_cash_from_the_box(client, headers):
     ]
     # The same entry as Trade makes outside a show, with the cash from the box and not from the bank.
     assert [line[:3] for line in entry_lines(client, traded["entry_id"])] == [
-        ("Sale of Goods", 0, 3000),
+        ("Sale of Goods", 0, 2831),
         ("Cost of Goods Sold", 1000, 0),
         ("Card Inventory", 0, 1000),
-        ("Sale of Goods", 0, 500),
+        ("Sale of Goods", 0, 471),
         ("Cost of Goods Sold", 1000, 0),
         ("Card Inventory", 0, 1000),
         ("Card Inventory", 4000, 0),
         ("Card Inventory", 500, 0),
         ("Cash-on-Hand", 0, 1000),
+        ("Sales Tax", 0, 198),
     ]
 
     after = client.delete(f"{path}/buys/test-trade-1", headers=headers).json()
@@ -511,6 +512,31 @@ def test_a_trade_at_the_show_takes_its_cash_from_the_box(client, headers):
     with client.app.state.session_factory() as session:
         cards = {card.id: card.status for card in session.scalars(select(Card))}
     assert cards == {ours: CardStatus.LISTED, other: CardStatus.HOLD}
+
+
+def test_cash_they_pay_us_in_a_trade_goes_into_the_box_and_its_tax_into_the_return(client, headers):
+    def tax_figures():
+        quarter = client.get("/api/bookkeeping/tax-quarters/2026-Q4", headers=headers).json()
+        return quarter["michigan_taxable_cents"], quarter["tax_collected_cents"], quarter["tax_owed_cents"]
+
+    [ours] = bought(client, headers, "TEST ours")
+    show = opened(client, headers)
+    before = balances(client)
+    trade = {
+        "client_id": "test-trade-1",
+        "vendor": "TEST Sam",
+        "cards_out": [{"card_id": ours, "credit_cents": 10000}],
+        "cards_in": [{"description": "TEST theirs", "price_cents": 8000}],
+        "cash_received_cents": 2000,
+    }
+    saved = client.post(f"{URL}/{show['id']}/trades", json=trade, headers=headers).json()
+    assert saved["expected_cash_cents"] == 12000
+    assert (saved["buys"][0]["price_cents"], saved["buys"][0]["received_cents"]) == (0, 2000)
+    assert tax_figures() == (9434, 566, 566)
+    undone = client.delete(f"{URL}/{show['id']}/buys/test-trade-1", headers=headers).json()
+    assert undone["expected_cash_cents"] == 10000
+    assert tax_figures() == (0, 0, 0)
+    assert balances(client) == before
 
 
 def test_a_trade_that_is_not_complete_is_refused(client, headers):
@@ -582,8 +608,8 @@ def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
     trade = {
         "client_id": "test-trade-1",
         "vendor": "TEST Sam",
-        "cards_out": [{"card_id": ours, "credit_cents": 1300}],  # it cost $10.00
-        "cards_in": [{"description": "TEST theirs", "price_cents": 1500}],
+        "cards_out": [{"card_id": ours, "credit_cents": 1378}],  # $13.00 and tax. It cost $10.00
+        "cards_in": [{"description": "TEST theirs", "price_cents": 1578}],
         "cash_paid_cents": 200,
     }
     assert client.post(f"{path}/trades", json=trade, headers=headers).status_code == 200

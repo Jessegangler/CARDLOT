@@ -44,6 +44,7 @@ import {
   hasSaved,
   newClientId,
   type OpenShow,
+  type ShowBuy,
   type ShowResult,
   type WaitingShow,
 } from "./showModeLogic";
@@ -78,6 +79,12 @@ async function findShow(): Promise<OpenShow | null> {
   const brought = await openShow(kept);
   forgetBrowserShow();
   return brought.closed ? null : brought;
+}
+
+function paidHow(buy: ShowBuy): string {
+  if (buy.cards_out.length === 0) return BUY_PAYMENT_LABELS[buy.payment_method];
+  if (buy.received_cents) return "they paid us";
+  return buy.price_cents ? "we paid them" : "no cash";
 }
 
 type Update = (send: () => Promise<OpenShow>) => Promise<void>;
@@ -413,10 +420,10 @@ function RunningShow({ v, show, update, look, onClose }: RunningShowProps) {
               </small>
             </div>
             <span className="show-mode-paid">
-              {one.cards_out.length && !one.price_cents ? "Trade" : formatCents(one.price_cents)}
-              <small>
-                {one.cards_out.length && !one.price_cents ? "no cash" : BUY_PAYMENT_LABELS[one.payment_method]}
-              </small>
+              {one.cards_out.length && !one.price_cents && !one.received_cents
+                ? "Trade"
+                : formatCents(one.price_cents || one.received_cents)}
+              <small>{paidHow(one)}</small>
             </span>
             <button
               className="btn2"

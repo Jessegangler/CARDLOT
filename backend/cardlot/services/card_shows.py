@@ -89,13 +89,14 @@ class NewBuy:
 
 @dataclass(frozen=True)
 class NewTrade:
-    """Our cards for theirs, with cash from the box on top if we paid any."""
+    """Our cards for theirs, with cash on top if there was any: from the box, or into it."""
 
     client_id: str
     vendor: str
     cards_out: list[TradedCard]
     cards_in: list[NewCard]
-    cash_paid_cents: int
+    cash_paid_cents: int = 0
+    cash_received_cents: int = 0
     lot: str = ""
 
 
@@ -280,15 +281,14 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy) -> Non
 
 
 def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) -> None:
-    """Book a trade at once, as Trade does outside a show. The cash part comes out of the box."""
+    """Book a trade at once, as Trade does outside a show. The cash part comes out of the box, or goes into it.
+    Everyone at a show counts as a collector, so every trade has the sales tax in it."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
     _require_open(show)
     vendor = new.vendor.strip()
     if not vendor or not new.cards_out or not new.cards_in:
         raise BookkeepingError("A trade needs who it was with, our cards and theirs.")
-    if new.cash_paid_cents < 0 or any(each.credit_cents <= 0 for each in new.cards_out):
-        raise BookkeepingError("Say what each of our cards counted for. The cash can't be negative.")
     ours = [load_sellable_card(session, each.card_id) for each in new.cards_out]
     _check_not_waiting(show, ours)
     listed = card_leaving(session, ours, Channel.TRADE)
@@ -300,7 +300,8 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) ->
         cards_out=new.cards_out,
         cards_in=new.cards_in,
         cash_paid_cents=new.cash_paid_cents,
-        paid_from=PaymentMethod.SHOW_CASH,
+        cash_received_cents=new.cash_received_cents,
+        cash_method=PaymentMethod.SHOW_CASH,
         lot=new.lot.strip(),
         post_now=_may_post(user),
     )
@@ -311,6 +312,7 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) ->
             vendor=vendor,
             description=traded.cards[0].description if count == 1 else f"{count} cards",
             price_cents=new.cash_paid_cents,
+            received_cents=new.cash_received_cents,
             payment_method=PaymentMethod.SHOW_CASH.value,
             listed_out=" ".join(card.serial for card in listed),
             card=traded.cards[0],
@@ -370,10 +372,10 @@ def sale_total_cents(sale: CardShowSale) -> int:
 
 
 def expected_cash_cents(show: CardShow) -> int:
-    """What should be in the box: the start, plus cash sales with their tax, minus cash buys."""
+    """What should be in the box: the start, plus cash sales with their tax and cash from trades, minus what we paid."""
     cash = PaymentMethod.SHOW_CASH.value
     taken = [sale_total_cents(each) for each in standing_sales(show) if each.payment_method == cash]
-    spent = [each.price_cents for each in standing_buys(show) if each.payment_method == cash]
+    spent = [each.price_cents - each.received_cents for each in standing_buys(show) if each.payment_method == cash]
     return show.start_cash_cents + sum(taken) - sum(spent)
 
 

@@ -39,12 +39,14 @@ export interface ShowSale {
   lines: ShowSaleLine[];
 }
 
-/** Everything bought from one person, for one price. In a trade, that is the cash we paid on top. */
+/** Everything bought from one person, for one price. In a trade, that is the cash we paid on top, if we did. */
 export interface ShowBuy {
   client_id: string;
   /** The card's title, or "3 cards". */
   description: string;
   price_cents: number;
+  /** The cash they paid us in a trade. */
+  received_cents: number;
   payment_method: PaymentMethod;
   entry_id: number;
   vendor: string;
@@ -63,7 +65,7 @@ export interface OpenShow {
   show_date: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
   start_cash_cents: number;
-  /** What should be in the box now: start + cash sales - cash buys. */
+  /** What should be in the box now: start + cash sales and cash from trades - cash we paid. */
   expected_cash_cents: number;
   /** Only once it is closed. */
   counted_cash_cents: number | null;
@@ -111,6 +113,8 @@ export interface ShowTotals {
   tradedIn: number;
   /** What we paid on top in trades. */
   tradeCashCents: number;
+  /** What they paid us on top in trades. */
+  tradeCashInCents: number;
 }
 
 export function showTotals(show: OpenShow): ShowTotals {
@@ -137,6 +141,7 @@ export function showTotals(show: OpenShow): ShowTotals {
     tradedAway: trades.reduce((sum, trade) => sum + trade.cards_out.length, 0),
     tradedIn: cards(trades),
     tradeCashCents: price(trades),
+    tradeCashInCents: trades.reduce((sum, trade) => sum + trade.received_cents, 0),
   };
 }
 

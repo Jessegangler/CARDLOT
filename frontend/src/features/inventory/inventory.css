@@ -105,6 +105,17 @@
 .trade-section {
   margin-top: 18px;
 }
+.trade-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trade-choices button {
+  min-height: 44px;
+}
+.trade-result {
+  font-weight: 700;
+}
 .show-cash-steps {
   display: flex;
   gap: 8px;

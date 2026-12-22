@@ -5,7 +5,8 @@ import { formatCents } from "../purchase/purchaseLogic";
 import { SHOW_PAYMENT_LABELS, showTotals, type OpenShow } from "./showModeLogic";
 
 export function TotalsBar({ show }: { show: OpenShow }) {
-  const { sales, soldCents, paid, taxCents, spentCents, tradedAway, tradedIn, tradeCashCents } = showTotals(show);
+  const { sales, soldCents, paid, taxCents, spentCents, tradedAway, tradedIn, tradeCashCents, tradeCashInCents } =
+    showTotals(show);
   return (
     <dl className="show-totals" aria-label="The show so far">
       <div>
@@ -37,6 +38,10 @@ export function TotalsBar({ show }: { show: OpenShow }) {
           <div>
             <dt className="lbl">Cash paid in trades</dt>
             <dd>{formatCents(tradeCashCents)}</dd>
+          </div>
+          <div>
+            <dt className="lbl">Cash from trades</dt>
+            <dd>{formatCents(tradeCashInCents)}</dd>
           </div>
         </>
       ) : null}

@@ -132,6 +132,7 @@ describe("Trade", () => {
       type(`New card ${card} name`, `TEST card ${card}`);
       type(`New card ${card} value`, "5");
     }
+    press("A collector");
     press("Save trade");
     await waitFor(() => expect(saveTrade).toHaveBeenCalled());
   };

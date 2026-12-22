@@ -154,7 +154,7 @@ it("shows the totals of the show, by way of paying", async () => {
   const sale = { payment_method: "show_cash", total_cents: 1060, tax_cents: 60, lines: [] };
   const sales = [sale, sale, { ...sale, payment_method: "venmo", total_cents: 530, tax_cents: 30 }];
   const buy = savedBuy({ client_id: "b1", cards: [{ description: "TEST A" }], total_cents: 2000, payment: {} });
-  const trade = { ...buy, client_id: "b2", price_cents: 500, cards_out: [judge, trout] };
+  const trade = { ...buy, client_id: "b2", price_cents: 500, received_cents: 0, cards_out: [judge, trout] };
   const buys = [{ ...buy, payment_method: "zelle" }, trade];
   closed = { ...show, sales: sales.map((one, index) => ({ ...one, client_id: `s${index}` })), buys, closed: true };
   open = null;
@@ -170,6 +170,7 @@ it("shows the totals of the show, by way of paying", async () => {
     "Spent on buys$20.00",
     "Cards traded2 out, 1 in",
     "Cash paid in trades$5.00",
+    "Cash from trades$0.00",
     "Should have been in the box$100.00",
   ]);
 });
@@ -406,7 +407,9 @@ it("trades cards at the show, with the cash on top from the box", async () => {
   fireEvent.click(await screen.findByRole("option", { name: /TEST Judge/ }));
   type("CL-000009 credit", "25");
   type("New card 1 name", "TEST theirs");
-  type("Cash we paid on top, from the box", "5");
+  press("↗ We pay them");
+  type("Cash we pay them, from the box", "5");
+  expect(screen.getByText(/Sales tax inside: \$1.42/)).toBeTruthy();
   expect(screen.getByText("Credit 1280 Cash-on-Hand")).toBeTruthy();
   press("Save and post trade");
   await screen.findByText("Bought and traded (1)");
@@ -417,6 +420,7 @@ it("trades cards at the show, with the cash on top from the box", async () => {
       cards_out: [{ card_id: 9, credit_cents: 2500 }],
       cards_in: [{ description: "TEST theirs", price_cents: 3000 }],
       cash_paid_cents: 500,
+      cash_received_cents: 0,
       lot: "",
     },
   });

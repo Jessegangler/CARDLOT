@@ -361,7 +361,7 @@ class CardShowSaleLine(Base):
 
 class CardShowBuy(Base):
     """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
-    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash part.
+    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash we paid.
     Deleting a draft takes the buy away too."""
 
     __tablename__ = "card_show_buys"
@@ -372,6 +372,7 @@ class CardShowBuy(Base):
     vendor: Mapped[str] = mapped_column(String(120), default="")
     description: Mapped[str] = mapped_column(String(255))
     price_cents: Mapped[int] = mapped_column(Integer)
+    received_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # cash they paid us in a trade
     payment_method: Mapped[str] = mapped_column(String(30))
     # The serials of our traded cards that were Listed, so they may still be on eBay. With a space between them.
     listed_out: Mapped[str] = mapped_column(Text, default="", server_default="")
