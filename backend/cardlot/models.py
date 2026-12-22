@@ -905,8 +905,8 @@ class MileageLeg(Base):
     tolls_cents: Mapped[int] = mapped_column(Integer, default=0)
     purpose: Mapped[str] = mapped_column(String(255), default="")
     show_key: Mapped[str] = mapped_column(String(60), default="", server_default="")
-    # Not a foreign key on purpose: deleting a draft month's entry must not be blocked by its legs. A leg whose entry
-    # is gone or reversed counts as not posted (services/mileage_legs.py).
-    entry_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Emptied when a draft month's entry is deleted, so deleting it is never blocked and a later entry that reuses its
+    # id can't look like this leg's. A leg whose entry is reversed counts as not posted (services/mileage_legs.py).
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
