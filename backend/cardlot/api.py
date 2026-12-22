@@ -160,7 +160,6 @@ def create_app(
     app.include_router(what_we_track.router)
     app.include_router(achievements.router)
     app.include_router(waiting_sales.router)
-    app.include_router(what_we_track.router)
     app.include_router(calendar.router)
     app.include_router(todos.router)
     app.include_router(setup.router)
