@@ -81,6 +81,10 @@
   border-top: 1px dashed #d9c9a3;
   overflow: hidden;
 }
+/* The notes CARDLOT puts up itself, above the ones partners leave: lost card claims and recaps. */
+.board-top:not(:empty) + .board {
+  border-top: 0;
+}
 .sticky {
   position: absolute;
   background: #ffe066;

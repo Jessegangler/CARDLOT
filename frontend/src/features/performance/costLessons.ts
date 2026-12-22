@@ -35,11 +35,9 @@ const CAUSES: Cause[] = [
       "Check a packed one of each kind once, then pack them all the same way.",
   },
   {
-    words: /wrong address|bad address|undeliver|return(ed)? to|came back/i,
-    title: "Print the address from the order, and put ours on every envelope",
-    why:
-      "A wrong or missing line sends the card back, and we pay the postage twice. With our own address on it, a card " +
-      "that can't be delivered at least comes home.",
+    words: /wrong address|bad address|undeliver|return(ed)? to sender|came back/i,
+    title: "Print the address straight from the order",
+    why: "A wrong or missing line sends the card back, and we pay the postage twice.",
   },
   {
     words: /refund|dispute|not as described|complain/i,

@@ -763,3 +763,16 @@
 .perf-more {
   margin-top: 8px;
 }
+.perf-claim-lesson {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+  padding: 12px;
+  border: 2px solid var(--warning);
+  border-radius: 10px;
+}
+.perf-claim-lesson .perf-sale-card {
+  flex: 1 1 260px;
+}

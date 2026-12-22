@@ -3,7 +3,10 @@
 // adds its lesson by itself (costLessons.ts).
 
 import { useState, type FormEvent } from "react";
+import { goTo } from "../../lib/goTo";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { claimDue } from "../inventory/returns/lostCardLogic";
+import { loadLostCards } from "../inventory/returns/lostCardsApi";
 import {
   addNote,
   deleteNote,
@@ -13,7 +16,7 @@ import {
   type NoteKind,
 } from "./avoidableCostsApi";
 import { learnFrom, type LearnedFromCosts } from "./costLessons";
-import { dayLabel } from "./dateRange";
+import { dayLabel, todayLocal } from "./dateRange";
 import { readTarget } from "./goalLogic";
 import { MAILING_LESSONS } from "./mailingLessons";
 import { Problem } from "./page";
@@ -75,6 +78,7 @@ function Lessons({ learned, notes, changed }: BoxProps & { learned: LearnedFromC
   return (
     <section className="card perf-notes">
       <div className="lbl">Lessons learned</div>
+      <ClaimLesson />
       <div className="perf-note">Each avoidable cost above adds its lesson here, the most expensive first.</div>
       {learned.withoutLesson.map((cost) => (
         <div key={cost.id} className="perf-needs-lesson">
@@ -114,6 +118,27 @@ function Lessons({ learned, notes, changed }: BoxProps & { learned: LearnedFromC
       ))}
       <AddNote kind="lesson" label="Add a lesson" example="What we do differently now" changed={changed} />
     </section>
+  );
+}
+
+/** The lesson that gets money back, so it stands out at the top. */
+function ClaimLesson() {
+  const lost = useLoad(loadLostCards);
+  const toFile = (lost.data ?? []).filter((card) => claimDue(card, todayLocal())).length;
+  return (
+    <div className="perf-claim-lesson">
+      <span className="perf-sale-card">
+        <b>Claim every lost card on time</b>
+        <span>
+          eBay standard envelope pays back up to $20. Wait 30 days after shipping, then file within 90 days of making
+          the label. A card that got lost puts a reminder on Jaren’s board.
+        </span>
+        <Problem error={lost.error} />
+      </span>
+      <button className="btn" onClick={() => goTo({ screen: "inventory", tab: "returns" })}>
+        {toFile ? `${toFile} ${toFile === 1 ? "claim" : "claims"} to file` : "See lost cards"}
+      </button>
+    </div>
   );
 }
 

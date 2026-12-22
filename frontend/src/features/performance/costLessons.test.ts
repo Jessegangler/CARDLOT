@@ -34,7 +34,8 @@ describe("lessons from avoidable costs", () => {
 
   it("goes by what went wrong, not only by what was lost", () => {
     expect(titleFor("lost in mail, crushed by the machine")).toMatch(/^Mail it thin/);
-    expect(titleFor("Lost but returned to address")).toMatch(/^Print the address/);
+    expect(titleFor("Postage paid twice, wrong address")).toMatch(/^Print the address/);
+    expect(titleFor("Lost but returned to address")).toMatch(/^Track every card/);
     expect(titleFor("Bubble mailers came back, too thick")).toMatch(/^Measure and weigh/);
     expect(titleFor("Leftover bubble mailers")).toMatch(/^Settle how we pack/);
     expect(titleFor("PSA fee on a card that got a 7")).toMatch(/^Grade a card only/);

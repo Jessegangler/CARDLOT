@@ -15,6 +15,11 @@ export const MAILING_LESSONS: Lesson[] = [
     from: "We learned",
   },
   {
+    title: "Put our address on every envelope",
+    why: "A card that can't be delivered then comes home. One that we had already counted as lost did.",
+    from: "We learned",
+  },
+  {
     title: "Keep the envelope under ¼ inch thick, even all over, and easy to bend",
     why: "A thicker one no longer counts as a letter, and a stiff or lumpy one can't go through the machines.",
     from: "USPS rule",
@@ -27,11 +32,6 @@ export const MAILING_LESSONS: Lesson[] = [
   {
     title: "Use eBay standard envelope for cards up to $20",
     why: "It has tracking and covers a lost card up to $20. The limit is 3 oz, with no more than 2 cards in top loaders.",
-    from: "eBay rule",
-  },
-  {
-    title: "Claim a lost card on time",
-    why: "For eBay standard envelope, wait 30 days after shipping, then file within 90 days of making the label.",
     from: "eBay rule",
   },
 ];
