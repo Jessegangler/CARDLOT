@@ -1,30 +1,34 @@
-/* The inventory database's look (InventoryDatabase.tsx, cards/CardTable.tsx): a navy scoreboard, the same in every
-   theme like the top bar, with the buttons on top and the search under them. */
+/* The inventory database's look (InventoryDatabase.tsx, cards/CardTable.tsx): a pinstriped jersey banner with a script
+   name, buttons cut on a slant that shine like a refractor, and status tabs like the dividers in a card box. The banner
+   is the same in every theme, like the top bar. Personality comes from colour, shape and motion: keep it slim. */
 .inv-db {
   --deck: #0a1f44;
-  --deck-low: #102d62;
-  --deck-line: rgba(255, 255, 255, 0.16);
+  --deck-low: #14387a;
+  --deck-line: rgba(255, 255, 255, 0.18);
   --deck-text: #d6dbe6;
-  --deck-red: #d7263d;
+  --deck-red: #e0263f;
   --deck-ice: #7ae3ff;
+  --deck-gold: #ffd84d;
+  --foil: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 120, 200, 0.55) 40%,
+    rgba(255, 240, 130, 0.7) 47%,
+    rgba(130, 255, 210, 0.7) 53%,
+    rgba(120, 180, 255, 0.55) 60%,
+    transparent 70%
+  );
   display: flex;
   flex-direction: column;
 }
 .inv-deck {
-  position: relative;
-  padding: 18px 20px 16px;
+  padding: 12px 18px 12px;
   color: #fff;
   border-radius: 14px 14px 0 0;
   background:
-    linear-gradient(
-      115deg,
-      transparent 0 62%,
-      rgba(215, 38, 61, 0.9) 62% 63.2%,
-      transparent 63.2% 64.4%,
-      rgba(255, 255, 255, 0.85) 64.4% 64.9%,
-      transparent 64.9% 66%,
-      rgba(122, 227, 255, 0.1) 66%
-    ),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.075) 0 1px, transparent 1px 15px),
+    radial-gradient(ellipse at 12% 0%, rgba(122, 227, 255, 0.35), transparent 42%),
+    radial-gradient(ellipse at 95% 0%, rgba(224, 38, 63, 0.55), transparent 48%),
     linear-gradient(180deg, var(--deck-low), var(--deck));
 }
 .inv-deck-top {
@@ -32,253 +36,402 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 20px;
+  gap: 8px 20px;
 }
+/* The script on the front of the jersey, with its tail underneath. */
 .inv-deck-title {
+  position: relative;
   margin: 0;
+  padding: 0 8px 8px 2px;
   font:
-    400 42px/1 "Bebas Neue",
-    Impact,
-    sans-serif;
-  letter-spacing: 0.04em;
-  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+    400 42px/1 Yellowtail,
+    cursive;
+  color: #fff;
+  text-shadow:
+    2px 2px 0 var(--deck-red),
+    4px 4px 0 rgba(4, 12, 32, 0.6);
+  transform: rotate(-3deg);
+}
+.inv-deck-title svg {
+  position: absolute;
+  bottom: -1px;
+  left: 6px;
+  width: 100%;
+  height: 12px;
+  fill: var(--deck-red);
 }
 .inv-add {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
+  padding-right: 8px;
 }
 .inv-add button,
 .inv-filter-button {
-  min-height: 46px;
+  position: relative;
+  min-height: 42px;
   padding: 0 20px;
+  overflow: hidden;
   border: 0;
   color: #fff;
   font:
-    400 20px/1 "Bebas Neue",
+    400 19px/1 "Bebas Neue",
     Impact,
     sans-serif;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   cursor: pointer;
-  border-radius: 8px;
+  transform: skewX(-12deg);
+  border-radius: 7px;
   transition:
-    transform 0.12s,
-    filter 0.12s;
+    transform 0.16s cubic-bezier(0.3, 1.8, 0.5, 1),
+    box-shadow 0.16s;
 }
-.inv-add .inv-add-one {
-  background: linear-gradient(180deg, #f0415a, var(--deck-red));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 4px 0 #8f1426,
-    0 8px 16px rgba(0, 0, 0, 0.35);
+/* The refractor shine that runs across a button under the mouse. */
+.inv-add button::after,
+.inv-filter-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--foil) no-repeat;
+  background-size: 250% 100%;
+  background-position: 130% 0;
+  mix-blend-mode: screen;
+  pointer-events: none;
 }
-.inv-add .inv-add-bulk {
-  background: #fff;
-  color: #b3172d;
-  box-shadow:
-    0 4px 0 #a9b4ca,
-    0 8px 16px rgba(0, 0, 0, 0.35);
-}
-.inv-add .inv-draft {
-  background: #ffd84d;
-  color: #4a3900;
+.inv-add button:hover::after,
+.inv-filter-button:hover::after {
+  background-position: -60% 0;
+  transition: background-position 0.7s ease-out;
 }
 .inv-add button:hover,
 .inv-filter-button:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06);
+  transform: skewX(-12deg) translateY(-2px) scale(1.03);
 }
 .inv-add button:active,
 .inv-filter-button:active {
-  transform: translateY(2px);
+  transform: skewX(-12deg) translateY(2px) scale(0.98);
+}
+.inv-add .inv-add-one {
+  background: linear-gradient(180deg, #ff5a70, var(--deck-red) 55%, #c0162e);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 3px 0 #7d1022;
+}
+.inv-add .inv-add-bulk {
+  color: #b3172d;
+  background: linear-gradient(180deg, #fff, #e6ecf8);
+  box-shadow: 0 3px 0 #94a3c4;
+}
+.inv-add .inv-add-bulk::after {
+  mix-blend-mode: multiply;
+}
+.inv-add .inv-draft {
+  color: #4a3900;
+  background: var(--deck-gold);
+  box-shadow: 0 3px 0 #b8901a;
 }
 .inv-tools {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px;
-  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
 }
 .inv-tool {
+  --tint: var(--deck-ice);
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  min-height: 48px;
-  padding: 0 10px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
   color: #fff;
   font:
-    600 14px Inter,
+    600 13px Inter,
     sans-serif;
   white-space: nowrap;
   cursor: pointer;
-  background: #0b2250;
+  background: rgba(4, 14, 38, 0.55);
   border: 1px solid var(--deck-line);
-  border-bottom: 3px solid rgba(122, 227, 255, 0.45);
-  border-radius: 9px;
+  border-radius: 999px;
   transition:
-    background 0.12s,
-    border-color 0.12s;
+    color 0.14s,
+    background 0.14s,
+    border-color 0.14s;
 }
-.inv-tool:hover {
-  background: #17428a;
-  border-color: var(--deck-ice);
+.inv-tool-sell {
+  --tint: #6ff0a4;
+}
+.inv-tool-trade {
+  --tint: #7ae3ff;
+}
+.inv-tool-grading {
+  --tint: #ffd84d;
+}
+.inv-tool-whatnot {
+  --tint: #ff9f5a;
+}
+.inv-tool-show {
+  --tint: #ff8fb1;
+}
+.inv-tool-cash {
+  --tint: #b9a3ff;
 }
 .inv-tool svg {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   fill: none;
-  stroke: var(--deck-ice);
-  stroke-width: 2;
+  stroke: var(--tint);
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.inv-tool:hover {
+  color: #0a1f44;
+  background: var(--tint);
+  border-color: var(--tint);
+}
+.inv-tool:hover svg {
+  stroke: #0a1f44;
+  animation: inv-wiggle 0.45s ease-in-out;
+}
+@keyframes inv-wiggle {
+  25% {
+    transform: rotate(-16deg) scale(1.15);
+  }
+  70% {
+    transform: rotate(12deg) scale(1.1);
+  }
 }
 .inv-db button:focus-visible {
   outline: 3px solid var(--deck-ice);
   outline-offset: 2px;
 }
 
-/* The lower half: search, filters and the status tabs. */
+/* The lower half: search, filters and the box dividers. */
 .inv-search {
-  padding: 14px 20px 0;
+  padding: 12px 18px 0;
   color: var(--deck-text);
-  background: #071733;
-  border-radius: 0 0 14px 14px;
-  box-shadow: 0 10px 22px rgba(10, 31, 68, 0.28);
+  background: linear-gradient(180deg, #071733, #0a1f44);
+  border-top: 3px solid var(--deck-red);
+}
+.inv-search-loading {
+  min-height: 90px;
 }
 .inv-search-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
+  align-items: center;
+  gap: 8px 14px;
 }
-.inv-search .lbl {
-  color: #a9b8d8;
+/* The placeholder says what the box is for; its label stays for screen readers. */
+.inv-search .card-table-search .lbl {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .inv-search .card-table-search .in {
-  min-height: 48px;
-  font-size: 16px;
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 15px;
   color: #10192e;
   background: #fff;
   border: 2px solid transparent;
+  border-radius: 999px;
   color-scheme: light;
 }
 .inv-search .card-table-search .in:focus {
   outline: none;
   border-color: var(--deck-ice);
-  box-shadow: 0 0 0 4px rgba(122, 227, 255, 0.25);
+  box-shadow: 0 0 0 4px rgba(122, 227, 255, 0.28);
 }
 .inv-filter-button {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  background: linear-gradient(180deg, #2f6bff, #1f4fd1);
+  gap: 9px;
+  background: linear-gradient(180deg, #4b8bff, #1f4fd1 60%, #173fae);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 4px 0 #12307f;
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 3px 0 #102c74;
 }
 .inv-filter-button[aria-expanded="true"] {
-  background: linear-gradient(180deg, #f0415a, var(--deck-red));
+  color: #4a3900;
+  background: linear-gradient(180deg, #fff0a8, var(--deck-gold) 60%, #f0bc22);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 4px 0 #8f1426;
+    inset 0 1px 0 #fff,
+    0 3px 0 #a67d10;
 }
 .inv-filter-button svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   fill: currentColor;
 }
 .inv-filter-count {
-  min-width: 14px;
-  padding: 4px 6px;
+  min-width: 12px;
+  padding: 3px 6px;
   font:
-    700 13px/1 Inter,
+    800 12px/1 Inter,
     sans-serif;
   color: #0a1f44;
-  background: #ffd84d;
+  background: var(--deck-gold);
   border-radius: 999px;
 }
+.inv-filter-button[aria-expanded="true"] .inv-filter-count {
+  color: #fff;
+  background: var(--deck-red);
+}
 .inv-quiet {
-  min-height: 48px;
-  padding: 0 14px;
+  min-height: 42px;
+  padding: 0 6px;
   color: var(--deck-text);
   font:
     600 13px Inter,
     sans-serif;
   cursor: pointer;
   background: none;
-  border: 1px solid var(--deck-line);
-  border-radius: 8px;
+  border: 0;
 }
 .inv-quiet:hover {
   color: #fff;
-  border-color: var(--deck-ice);
+  text-decoration: underline;
+  text-decoration-color: var(--deck-red);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+.inv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.inv-chip,
+.inv-chip-reset {
+  min-height: 28px;
+  padding: 0 11px;
+  font:
+    700 12px Inter,
+    sans-serif;
+  color: #0a1f44;
+  cursor: pointer;
+  background: var(--deck-ice);
+  border: 0;
+  border-radius: 999px;
+  animation: inv-pop-in 0.2s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.inv-chip:hover {
+  background: #fff;
+}
+.inv-chip-reset {
+  color: #ffb3bf;
+  background: none;
+  text-decoration: underline;
+}
+@keyframes inv-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
 }
 .inv-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 4px;
+  gap: 0 3px;
   margin-top: 12px;
 }
+/* A divider in a card box: the open one stands up and joins the table. */
 .inv-tab {
-  min-height: 44px;
-  padding: 0 14px;
-  color: #a9b8d8;
+  --tint: var(--deck-ice);
+  min-height: 34px;
+  padding: 0 16px;
+  color: #c3cfe8;
   font:
-    600 14px Inter,
+    400 17px/1 "Bebas Neue",
+    Impact,
     sans-serif;
+  letter-spacing: 0.05em;
   cursor: pointer;
-  background: none;
+  background: rgba(255, 255, 255, 0.08);
   border: 0;
-  border-bottom: 4px solid transparent;
+  border-top: 3px solid var(--tint);
+  border-radius: 9px 9px 0 0;
+  transition:
+    background 0.14s,
+    color 0.14s;
+}
+.inv-tab-hold {
+  --tint: #ffb74a;
+}
+.inv-tab-listed {
+  --tint: #4fdc8b;
+}
+.inv-tab-at_grader {
+  --tint: #b9a3ff;
+}
+.inv-tab-sold {
+  --tint: #ff5a70;
+}
+.inv-tab-lost {
+  --tint: #93a0b8;
+}
+.inv-tab-all {
+  --tint: #fff;
 }
 .inv-tab:hover {
-  color: #fff;
+  color: #0a1f44;
+  background: var(--tint);
 }
 .inv-tab.on {
-  color: #fff;
-  border-bottom-color: var(--deck-red);
-}
-
-/* The panel that opens under the search. */
-.inv-search .card-filter-panel {
-  margin-top: 16px;
-  padding: 16px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--deck-line);
-  border-radius: 10px;
-  animation: inv-panel-in 0.2s ease-out;
-}
-.inv-search .card-filter-panel .in {
-  color: #10192e;
-  background: #fff;
-  color-scheme: light;
-}
-.inv-search .card-filter-panel option {
-  color: #10192e;
-  background: #fff;
-}
-@keyframes inv-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
+  color: var(--ink);
+  background: linear-gradient(var(--card), var(--card)) var(--page);
 }
 
 /* The table fits the screen: text wraps, and the card title takes what is left. */
-.inv-db .bulk-strip,
+/* Only the table itself scrolls sideways when someone adds many columns, so the column menu isn't cut off. */
+.card-table-scroll {
+  overflow-x: auto;
+  border-radius: 0 0 14px 14px;
+}
 .inv-db .card-table {
-  margin-top: 18px;
+  overflow: visible;
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+}
+.inv-db .bulk-strip {
+  z-index: 6;
+  margin: 0;
+  color: #0a1f44;
+  background: var(--deck-gold);
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+.inv-count-hint {
+  margin-left: auto;
+}
+.inv-count-hint ~ .card-table-keys {
+  margin-left: 0;
+}
+.inv-db .card-table-count .card-table-keys {
+  font-weight: 600;
+  color: var(--link);
 }
 .inv-db .card-table table {
   font-variant-numeric: tabular-nums;
 }
 .inv-db .card-table th {
-  padding: 12px 10px;
+  padding: 7px 10px;
   color: #fff;
   background: var(--deck);
   border: 0;
+}
+.inv-db .card-table th[draggable="true"] {
+  cursor: grab;
+}
+.inv-db .card-table th.dragged {
+  background: var(--deck-red);
 }
 .inv-db .card-table th .card-table-sort {
   min-height: 28px;
@@ -301,6 +454,55 @@
 .inv-db .card-table tbody tr.card-row-picked td {
   background: color-mix(in srgb, #1f4fd1 18%, transparent);
 }
+/* Status badges like stickers on a sleeve, in the same colours as the dividers. */
+.inv-db .card-status {
+  padding: 3px 9px;
+  font:
+    400 14px/1.1 "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.06em;
+  border-radius: 5px;
+  transform: skewX(-10deg);
+}
+.inv-db .card-status-hold {
+  color: #5c3a00;
+  background: #ffd08a;
+}
+.inv-db .card-status-listed {
+  color: #04401f;
+  background: #7fe9ab;
+}
+.inv-db .card-status-at_grader {
+  color: #2d1a6b;
+  background: #cdbdff;
+}
+.inv-db .card-status-sold {
+  color: #fff;
+  background: #d7263d;
+}
+.inv-db .card-status-lost {
+  color: #26304a;
+  background: #c2cad9;
+}
+.inv-db .card-table-ball {
+  display: inline-block;
+  transition: transform 0.3s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.inv-db tr:hover .card-table-ball {
+  transform: rotate(-20deg) scale(1.2);
+}
+.inv-none {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+}
+.inv-none b {
+  display: block;
+  margin-bottom: 8px;
+}
+
 .card-table .card-table-title {
   width: 100%;
   min-width: 200px;
@@ -331,6 +533,12 @@
 
 /* On a phone or a narrow window each card is a block: the title on top, then its details with their names. */
 @media (max-width: 1060px) {
+  .inv-count-hint {
+    display: none;
+  }
+  .inv-columns {
+    margin-left: auto;
+  }
   .inv-db .card-table thead {
     display: none;
   }
@@ -370,16 +578,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .inv-add button,
-  .inv-filter-button,
-  .inv-tool {
-    transition: none;
-  }
-  .inv-search .card-filter-panel {
-    animation: none;
-  }
-  .inv-add button:hover,
-  .inv-filter-button:hover {
-    transform: none;
+  .inv-db *,
+  .inv-db *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

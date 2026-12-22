@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cardsPath, loadCards, type CardQuery, type CardRow } from "./cardsApi";
-import { NO_FILTERS, centsLimit, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
+import { NO_FILTERS, centsLimit, costLabel, countFilters, daysInStock, filterChips, nextSort } from "./cardTableLogic";
 
 const blank = {
   lot: "",
@@ -42,9 +42,15 @@ describe("card database", () => {
   it("builds the query with a repeated status, the search, the filters and the sort", () => {
     const query = { ...everything, statuses: ["hold", "listed"], search: " judge ", limit: 100 } as CardQuery;
     expect(cardsPath(query)).toBe("/api/inventory/cards?status=hold&status=listed&search=judge&sort=serial&limit=100");
-    const filters = { ...NO_FILTERS, sport: "", lot: "TEST lot", cost_max_cents: 500 };
+    const filters = {
+      ...NO_FILTERS,
+      sport: ["", "Hockey"],
+      player: ["Test Alpha"],
+      is_rookie: false,
+      cost_max_cents: 500,
+    };
     expect(cardsPath({ ...everything, filters, sort: { key: "cost_cents", ascending: false }, limit: 200 })).toBe(
-      "/api/inventory/cards?sport=&lot=TEST+lot&cost_max_cents=500&sort=cost_cents&descending=true&limit=200",
+      "/api/inventory/cards?sport=&sport=Hockey&player=Test+Alpha&is_rookie=false&cost_max_cents=500&sort=cost_cents&descending=true&limit=200",
     );
   });
 
@@ -65,7 +71,7 @@ describe("card database", () => {
 
   it("counts the filters in use and reads the amounts typed", () => {
     expect(countFilters(NO_FILTERS)).toBe(0);
-    expect(countFilters({ ...NO_FILTERS, sport: "", cost_min_cents: 0 })).toBe(2);
+    expect(countFilters({ ...NO_FILTERS, sport: [""], cost_min_cents: 0 })).toBe(2);
     expect(["$1,250.5", "5", ".99", "5.", "", ".", "abc"].map(centsLimit)).toEqual([
       125050,
       500,
@@ -75,6 +81,18 @@ describe("card database", () => {
       null,
       null,
     ]);
+  });
+
+  it("says each filter in words, and takes only that one off", () => {
+    const filters = { ...NO_FILTERS, sport: ["Hockey", ""], is_rookie: false, cost_min_cents: 250 };
+    const chips = filterChips(filters);
+    expect(chips.map((chip) => chip.label)).toEqual([
+      "Hockey",
+      "Sport: not filled in",
+      "Not rookie",
+      "Cost from $2.50",
+    ]);
+    expect(chips[0].without).toEqual({ ...filters, sport: [""] });
   });
 
   it("flips the sort on the same column; cost starts highest first", () => {

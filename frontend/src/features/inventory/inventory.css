@@ -247,21 +247,6 @@
   font-size: 13px;
   color: var(--muted);
 }
-.card-filter-panel {
-  flex: 1 1 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.card-filter-range {
-  display: flex;
-  gap: 6px;
-}
-.card-filter-range .in {
-  min-width: 0;
-}
 .card-table-view {
   border: 1px solid var(--line2);
   cursor: pointer;

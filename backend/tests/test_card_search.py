@@ -93,9 +93,45 @@ def test_sorting_covers_every_page_and_puts_blanks_last(find):
     assert find(sort="days_in_stock") == [2, 1, 3, 4]
 
 
+def test_filters_on_what_the_title_said(client):
+    headers = sign_in(client, "test-approver")
+    facts = [
+        {
+            "player": "Test Alpha",
+            "team": "TEST Hawks",
+            "year": "2025",
+            "is_rookie": True,
+            "print_run": "/99",
+            "grade": "9.5",
+        },
+        {"player": "Test Alpha, Test Beta", "year": "2024-25", "listed_date": date(2026, 5, 1), "grade": "10"},
+        {"player": "Test Alphason", "year": "2025"},
+        {},
+    ]
+    with client.app.state.session_factory() as session:
+        session.add_all(Card(serial=f"CL-{n:06d}", **fact) for n, fact in enumerate(facts, start=1))
+        session.commit()
+
+    def find(**params):
+        return [int(card["serial"][-1]) for card in client.get(URL, params=params, headers=headers).json()]
+
+    assert find(player="Test Alpha") == [1, 2]
+    assert find(player=["Test Beta", ""]) == [2, 4]
+    assert find(player="Test Alpha", year="2025", is_rookie=True) == [1]
+    assert find(is_rookie=False) == [2, 3, 4]
+    assert find(numbered=True) == [1]
+    assert find(numbered=False) == [2, 3, 4]
+    assert find(listed_from="2026-05-01", listed_to="2026-05-31") == [2]
+    assert find(team="") == [2, 3, 4]
+    assert find(sort="grade", descending=True) == [2, 1, 3, 4]
+    choices = client.get(f"{URL}/filter-choices", headers=headers).json()
+    assert choices["players"] == ["", "Test Alpha", "Test Alphason", "Test Beta"]
+
+
 def test_filter_choices_are_the_values_in_use(client, find):
     headers = sign_in(client, "test-approver")
-    assert client.get(f"{URL}/filter-choices", headers=headers).json() == {
+    choices = client.get(f"{URL}/filter-choices", headers=headers).json()
+    assert {name: choices[name] for name in ("sports", "lots", "assigned_to", "locations")} == {
         "sports": ["", "Baseball", "Hockey"],
         "lots": ["", "TEST shop", "TEST show"],
         "assigned_to": ["", "TEST partner"],

@@ -47,33 +47,79 @@ def get_summary(session: DbSession, _user: CurrentUser) -> dict:
     return asdict(inventory_summary(session, date.today()))
 
 
+# A filter that can repeat in the address: ?sport=Hockey&sport=Baseball.
+Values = Annotated[list[str] | None, Query()]
+
+
 def _card_filters(
     status: Annotated[list[CardStatus] | None, Query()] = None,
     search: str = "",
-    sport: Annotated[list[str] | None, Query()] = None,
-    lot: Annotated[list[str] | None, Query()] = None,
-    assigned_to: Annotated[list[str] | None, Query()] = None,
-    location: Annotated[list[str] | None, Query()] = None,
+    sport: Values = None,
+    lot: Values = None,
+    assigned_to: Values = None,
+    location: Values = None,
+    player: Values = None,
+    team: Values = None,
+    year: Values = None,
+    manufacturer: Values = None,
+    set_name: Values = None,
+    card_number: Values = None,
+    insert_name: Values = None,
+    variation: Values = None,
+    grader: Values = None,
+    grade: Values = None,
+    is_rookie: bool | None = None,
+    is_autographed: bool | None = None,
+    is_relic: bool | None = None,
+    is_color_match: bool | None = None,
+    is_number_match: bool | None = None,
+    numbered: bool | None = None,
     cost_min_cents: int | None = None,
     cost_max_cents: int | None = None,
     listed_price_min_cents: int | None = None,
     listed_price_max_cents: int | None = None,
     purchased_from: date | None = None,
     purchased_to: date | None = None,
+    listed_from: date | None = None,
+    listed_to: date | None = None,
 ) -> CardFilters:
+    values = {
+        "sport": sport,
+        "lot": lot,
+        "assigned_to": assigned_to,
+        "location": location,
+        "player": player,
+        "team": team,
+        "year": year,
+        "manufacturer": manufacturer,
+        "set_name": set_name,
+        "card_number": card_number,
+        "insert_name": insert_name,
+        "variation": variation,
+        "grader": grader,
+        "grade": grade,
+    }
+    flags = {
+        "is_rookie": is_rookie,
+        "is_autographed": is_autographed,
+        "is_relic": is_relic,
+        "is_color_match": is_color_match,
+        "is_number_match": is_number_match,
+    }
     return CardFilters(
         search=search,
         statuses=status or [],
-        sports=sport or [],
-        lots=lot or [],
-        assigned_to=assigned_to or [],
-        locations=location or [],
+        values={name: chosen for name, chosen in values.items() if chosen},
+        flags={name: ticked for name, ticked in flags.items() if ticked is not None},
+        numbered=numbered,
         cost_min_cents=cost_min_cents,
         cost_max_cents=cost_max_cents,
         listed_price_min_cents=listed_price_min_cents,
         listed_price_max_cents=listed_price_max_cents,
         purchased_from=purchased_from,
         purchased_to=purchased_to,
+        listed_from=listed_from,
+        listed_to=listed_to,
     )
 
 
@@ -88,7 +134,7 @@ def list_cards(
     limit: Annotated[int, Query(ge=1, le=MAX_CARDS_PER_PAGE)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[CardOut]:
-    """The cards that match every filter. ``status``, ``sport``, ``lot``, ``assigned_to`` and ``location`` can repeat
+    """The cards that match every filter. ``status`` and the filters typed ``Values`` can repeat
     (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
     must be in the serial, description or lot, ignoring case. The ``X-Total-Count`` header holds how many cards
     match in all, for "showing 100 of 562"."""
@@ -130,7 +176,7 @@ def suggest_titles(
 
 @router.get("/cards/filter-choices")
 def get_filter_choices(session: DbSession, _user: CurrentUser) -> dict:
-    """What the filter drop-downs offer: ``{sports, lots, assigned_to, locations}``."""
+    """What the filter panel offers: the fields of ``FilterChoices``."""
     return asdict(filter_choices(session))
 
 
