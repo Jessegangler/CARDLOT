@@ -83,6 +83,6 @@ def test_the_plan_goes_when_the_show_is_saved_and_the_accountant_only_reads(clie
     assert client.put(PLAN, json=plan([], version=1), headers=accountant).status_code == 403
     assert client.delete(PLAN, params={"version": 1}, headers=accountant).status_code == 403
 
-    assert client.delete(PLAN, params={"version": 1}, headers=headers).status_code == 204
+    assert client.delete(PLAN, params={"version": 1}, headers=headers).json() == {"dropped": True}
     assert client.get(PLAN, headers=headers).json() is None
-    assert client.delete(PLAN, params={"version": 1}, headers=headers).status_code == 204  # already gone
+    assert client.delete(PLAN, params={"version": 1}, headers=headers).status_code == 200  # already gone
