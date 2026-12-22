@@ -1,9 +1,9 @@
 /** Whatnot shows (backend/cardlot/routes/whatnot.py). Every change during the stream answers with the whole show. */
 
-import { getJson, postJson, putJson } from "../../../lib/apiClient";
+import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
 import type { CardRow } from "../cards/cardsApi";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
-import { resultsOf, type Mark, type ShowDraft } from "./whatnotLogic";
+import { resultsOf, type DraftCard, type Mark, type ShowDraft } from "./whatnotLogic";
 
 const SHOWS = "/api/whatnot/shows";
 
@@ -72,4 +72,63 @@ export function saveResults(show: StreamShow, giveawayCards: number, postNow: bo
     post_now: postNow,
     results: resultsOf(show),
   });
+}
+
+/** The show being planned, kept on the server and shared by the partners (#262). */
+const PLAN = "/api/whatnot/plan";
+
+interface ServerPlan {
+  name: string;
+  show_date: string;
+  giveaway_cards: number;
+  cards: { card_id: number; listed: string; serial: string; description: string; gone: string }[];
+  version: number;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface SharedPlan {
+  draft: ShowDraft;
+  /** Goes up with every save; a save with an older one is refused, so nobody's work is lost silently. */
+  version: number;
+  /** The cards picked that can't go in the show any more, by card id, with their status now (such as "sold"). */
+  gone: Record<number, string>;
+  updatedBy: string;
+}
+
+function shared(plan: ServerPlan): SharedPlan {
+  const cards: DraftCard[] = plan.cards.map(({ card_id, serial, description, listed }) => ({
+    cardId: card_id,
+    serial,
+    description,
+    listed,
+  }));
+  const gone = Object.fromEntries(plan.cards.filter((card) => card.gone).map((card) => [card.card_id, card.gone]));
+  return {
+    draft: { name: plan.name, date: plan.show_date, giveawayCards: plan.giveaway_cards, cards },
+    version: plan.version,
+    gone,
+    updatedBy: plan.updated_by,
+  };
+}
+
+export async function loadPlan(): Promise<SharedPlan | null> {
+  const plan = await getJson<ServerPlan | null>(PLAN);
+  return plan ? shared(plan) : null;
+}
+
+/** ``version`` is the one last loaded, or null for a new plan. */
+export async function savePlan(draft: ShowDraft, version: number | null): Promise<SharedPlan> {
+  const plan = await putJson<ServerPlan>(PLAN, {
+    name: draft.name,
+    show_date: draft.date,
+    giveaway_cards: draft.giveawayCards,
+    cards: draft.cards.map((card) => ({ card_id: card.cardId, listed: card.listed })),
+    version,
+  });
+  return shared(plan);
+}
+
+export function dropPlan(version: number): Promise<{ dropped: boolean }> {
+  return deleteJson<{ dropped: boolean }>(`${PLAN}?version=${version}`);
 }

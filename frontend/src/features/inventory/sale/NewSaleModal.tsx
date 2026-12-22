@@ -9,8 +9,9 @@ import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
+import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
-import { formatCents } from "../purchase/purchaseLogic";
+import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { buildDirectSaleRequest, findCard, postDirectSale } from "./saleApi";
 import { SALE_PAYMENT_LABELS, buildSalePreview, type SaleCard, type SalePayment } from "./saleLogic";
@@ -61,8 +62,12 @@ export function NewSaleModal({ v }: ViewProps) {
     run(async () => {
       const found = await findCard(serial);
       if (found.status === "sold") throw new ApiError(`${found.serial} is already sold.`, 0);
+      if (found.status === "with_seller")
+        throw new ApiError(`${found.serial} is with ${found.consignment?.name}, who sells it for us.`, 0);
       if (cards.some((card) => card.cardId === found.id)) throw new ApiError(`${found.serial} is already added.`, 0);
-      setCards([...cards, { cardId: found.id, serial: found.serial, description: found.description, price: "" }]);
+      const { id, serial: number, description, consignment, lowest_price_cents } = found;
+      const added = { cardId: id, serial: number, description, consignment, lowest_price_cents, price: "" };
+      setCards([...cards, added]);
       setSerial("");
     });
 
@@ -122,6 +127,9 @@ export function NewSaleModal({ v }: ViewProps) {
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">
               {card.serial} {card.description}
+              {card.consignment ? (
+                <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
+              ) : null}
             </span>
             <input
               className="in purchase-card-price"

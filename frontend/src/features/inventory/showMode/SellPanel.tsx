@@ -3,11 +3,12 @@
 
 import { useEffect, useRef } from "react";
 import { CardPicker } from "../cards/CardPicker";
+import { ownerNote, splitNote } from "../consignment/consignmentLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { PileForm } from "./PileForm";
 import { checkSale, isBelowCost, lineName, saleCard, usedUp, type Draft } from "./saleLogic";
-import { SHOW_PAYMENT_LABELS, type ShowPayment } from "./showModeLogic";
+import { SHOW_PAYMENT_LABELS, taxInsideCents, type ShowPayment } from "./showModeLogic";
 
 const PAYMENTS: ShowPayment[] = ["show_cash", "venmo", "paypal", "zelle"];
 
@@ -89,7 +90,9 @@ export function SellPanel(props: SellPanelProps) {
                 {lineName(card)}
                 <small>
                   {card.serial || "From the low-value pile"}
-                  {hideCosts ? null : (
+                  {hideCosts ? null : ownerNote(card) ? (
+                    ` · ${splitNote(card, shares.length ? shares[index] - taxInsideCents(shares[index]) : null)}`
+                  ) : (
                     <span className={shares.length && isBelowCost(card, shares[index]) ? "show-mode-loss" : undefined}>
                       {` · cost ${formatCents(card.cost_cents)}`}
                       {shares.length && isBelowCost(card, shares[index]) ? ", a loss after tax" : ""}

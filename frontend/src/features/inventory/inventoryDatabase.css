@@ -481,6 +481,10 @@
   color: #2d1a6b;
   background: #cdbdff;
 }
+.inv-db .card-status-with_seller {
+  color: #043a47;
+  background: #8fe3f5;
+}
 .inv-db .card-status-sold {
   color: #fff;
   background: #d7263d;

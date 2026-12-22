@@ -8,7 +8,17 @@ from sqlalchemy import func, select
 
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Card, CardStatus, JournalEntry, LowValueMoveKind
-from cardlot.services import entry_undo, ledger, lot_shares, low_value_cards, periods, problems, purchases, sales
+from cardlot.services import (
+    consignments,
+    entry_undo,
+    ledger,
+    lot_shares,
+    low_value_cards,
+    periods,
+    problems,
+    purchases,
+    sales,
+)
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.lots import lot_figures
 from cardlot.services.low_value_cards import BINDER_LOT, Pool
@@ -211,6 +221,23 @@ def test_a_card_that_was_sold_stays_logged_when_the_sale_is_undone(session, appr
     problems.cancel_sale(session, approver, sale_id=sale.id, entry_date=TODAY)
     assert (move.card.status, move.card.cost_cents) == (CardStatus.HOLD, 500)
     assert lot_costs(session)[LOT] == (20_000, 11_500, None)
+
+
+def test_a_card_that_was_on_consignment_keeps_its_history(session, approver, pile):
+    share_out(session, approver)
+    move = pull(session, approver)
+    deal, _listed = consignments.hand_over(
+        session,
+        approver,
+        seller="TEST Shop",
+        reach="",
+        start_date=TODAY,
+        terms=consignments.Terms(due_date=None, fee_basis_points=2000, fee_per_card_cents=None),
+        cards=[consignments.CardHandedOver(move.card.id)],
+    )
+    consignments.give_back(session, approver, deal, [move.card.id], TODAY)
+    with pytest.raises(BookkeepingError, match="can't go back in the pile"):
+        low_value_cards.undo(session, approver, move.id, TODAY)
 
 
 def test_month_end_still_matches(session, approver):
