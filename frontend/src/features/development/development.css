@@ -1,0 +1,23 @@
+/* DEVELOPMENT TOOLS (#258): goes with this folder before go-live. */
+.dev-intro {
+  margin: 0;
+  font-weight: 600;
+}
+.dev-tool {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--track);
+}
+.dev-tool .set-about {
+  margin: 0;
+}
+.clear-inventory {
+  border-style: dashed;
+  color: var(--danger);
+}
+.clear-inventory-card {
+  max-width: 520px;
+  line-height: 1.5;
+}

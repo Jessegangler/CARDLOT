@@ -31,7 +31,7 @@ from ..models import (
     User,
     utcnow,
 )
-from . import entry_undo, low_value_cards, notifications, sales, show_prices
+from . import entry_undo, low_value_cards, notifications, sales, show_posting, show_prices
 from .accounts import CARD_INVENTORY, PaymentMethod
 from .cards import card_leaving, load_sellable_card
 from .ledger import require_writer
@@ -89,13 +89,14 @@ class NewBuy:
 
 @dataclass(frozen=True)
 class NewTrade:
-    """Our cards for theirs, with cash from the box on top if we paid any."""
+    """Our cards for theirs, with cash on top if there was any: from the box, or into it."""
 
     client_id: str
     vendor: str
     cards_out: list[TradedCard]
     cards_in: list[NewCard]
-    cash_paid_cents: int
+    cash_paid_cents: int = 0
+    cash_received_cents: int = 0
     lot: str = ""
 
 
@@ -280,15 +281,14 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy) -> Non
 
 
 def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) -> None:
-    """Book a trade at once, as Trade does outside a show. The cash part comes out of the box."""
+    """Book a trade at once, as Trade does outside a show. The cash part comes out of the box, or goes into it.
+    Everyone at a show counts as a collector, so every trade has the sales tax in it."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
     _require_open(show)
     vendor = new.vendor.strip()
     if not vendor or not new.cards_out or not new.cards_in:
         raise BookkeepingError("A trade needs who it was with, our cards and theirs.")
-    if new.cash_paid_cents < 0 or any(each.credit_cents <= 0 for each in new.cards_out):
-        raise BookkeepingError("Say what each of our cards counted for. The cash can't be negative.")
     ours = [load_sellable_card(session, each.card_id) for each in new.cards_out]
     _check_not_waiting(show, ours)
     listed = card_leaving(session, ours, Channel.TRADE)
@@ -300,7 +300,8 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) ->
         cards_out=new.cards_out,
         cards_in=new.cards_in,
         cash_paid_cents=new.cash_paid_cents,
-        paid_from=PaymentMethod.SHOW_CASH,
+        cash_received_cents=new.cash_received_cents,
+        cash_method=PaymentMethod.SHOW_CASH,
         lot=new.lot.strip(),
         post_now=_may_post(user),
     )
@@ -311,6 +312,7 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) ->
             vendor=vendor,
             description=traded.cards[0].description if count == 1 else f"{count} cards",
             price_cents=new.cash_paid_cents,
+            received_cents=new.cash_received_cents,
             payment_method=PaymentMethod.SHOW_CASH.value,
             listed_out=" ".join(card.serial for card in listed),
             card=traded.cards[0],
@@ -370,10 +372,10 @@ def sale_total_cents(sale: CardShowSale) -> int:
 
 
 def expected_cash_cents(show: CardShow) -> int:
-    """What should be in the box: the start, plus cash sales with their tax, minus cash buys."""
+    """What should be in the box: the start, plus cash sales with their tax and cash from trades, minus what we paid."""
     cash = PaymentMethod.SHOW_CASH.value
     taken = [sale_total_cents(each) for each in standing_sales(show) if each.payment_method == cash]
-    spent = [each.price_cents for each in standing_buys(show) if each.payment_method == cash]
+    spent = [each.price_cents - each.received_cents for each in standing_buys(show) if each.payment_method == cash]
     return show.start_cash_cents + sum(taken) - sum(spent)
 
 
@@ -400,10 +402,13 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     if to_book:
         entry = sales.record_show_sales(session, user, sales=to_book, **count)
     else:
-        entry = sales.record_show_cash_count(session, user, **count)
+        entry = sales.record_show_cash_count(session, user, **count, post_now=_may_post(user))
     show.entry_id = entry.id if entry else None
     show.counted_cash_cents, show.closed_at = counted_cash_cents, utcnow()
     audit.log(session, user, "card_show.close", "card_show", show.id, f"{show.name}, {len(standing_sales(show))} sales")
+    session.flush()
+    if to_post := len(show_posting.waiting(session, show)):
+        notifications.show_entries_waiting(session, show.name, to_post)
     return entry
 
 
@@ -424,6 +429,28 @@ def _undo_entry(session: Session, user: User | None, entry: JournalEntry, show: 
         entry_undo.delete_draft(session, user, entry)
     else:
         entry_undo.reverse_entry(session, user, entry, show.show_date)
+
+
+def last_show(session: Session) -> CardShow | None:
+    """The show that was closed last. Until the next one is opened it can be opened again."""
+    if open_shows(session):
+        return None
+    return session.scalars(select(CardShow).order_by(CardShow.id.desc())).first()
+
+
+def open_again(session: Session, user: User | None, show: CardShow) -> None:
+    """Someone forgot a sale. The cash count is taken out of the books, and is counted again at the next closing."""
+    require_writer(user, "open a card show again")
+    if show.closed_at is None:
+        return
+    if last_show(session) is not show:
+        raise BookkeepingError("Another show was opened since, so this one stays closed.")
+    entry = session.get(JournalEntry, show.entry_id) if show.entry_id else None
+    show.entry_id = show.counted_cash_cents = show.closed_at = None
+    if entry is not None and entry.reversed_by_entry_id is None:
+        _undo_entry(session, user, entry, show)
+    audit.log(session, user, "card_show.open_again", "card_show", show.id, show.name)
+    session.flush()
 
 
 def _check_not_waiting(show: CardShow, cards: list[Card]) -> None:

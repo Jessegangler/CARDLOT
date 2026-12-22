@@ -105,6 +105,17 @@
 .trade-section {
   margin-top: 18px;
 }
+.trade-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trade-choices button {
+  min-height: 44px;
+}
+.trade-result {
+  font-weight: 700;
+}
 .show-cash-steps {
   display: flex;
   gap: 8px;
@@ -239,6 +250,48 @@
   text-align: right;
   font-size: 20px;
 }
+.show-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.show-totals dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.show-waiting {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.show-waiting .btn {
+  white-space: nowrap;
+}
+.show-last {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.show-last-profit {
+  font-size: 34px;
+  font-weight: 700;
+}
+.show-last-profit small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
 /* A laptop at the booth: the sale on the left, what is sold and bought on the right. */
 @media (min-width: 900px) {
   .show-mode-open {
@@ -249,8 +302,12 @@
     gap: 16px 28px;
     box-shadow: 0 0 0 100vmax var(--page); /* covers the page beside it */
   }
-  .show-mode-open > .show-mode-top {
+  .show-mode-open > .show-mode-top,
+  .show-mode-open > .show-totals {
     grid-column: 1 / -1;
+  }
+  .show-totals-box {
+    margin-left: auto;
   }
 }
 .sale-invoice {
@@ -591,16 +648,6 @@
 }
 .sheet-drop .purchase-error {
   margin-top: 14px;
-}
-
-/* For testing only: remove with testing/ClearInventoryButton.tsx (issue 92). */
-.clear-inventory {
-  border-style: dashed;
-  color: var(--danger);
-}
-.clear-inventory-card {
-  max-width: 520px;
-  line-height: 1.5;
 }
 
 /* Changing many cards at once (#147). */

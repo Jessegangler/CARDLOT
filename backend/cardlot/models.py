@@ -396,7 +396,7 @@ class CardShowSaleLine(Base):
 
 class CardShowBuy(Base):
     """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
-    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash part.
+    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash we paid.
     Deleting a draft takes the buy away too."""
 
     __tablename__ = "card_show_buys"
@@ -407,6 +407,7 @@ class CardShowBuy(Base):
     vendor: Mapped[str] = mapped_column(String(120), default="")
     description: Mapped[str] = mapped_column(String(255))
     price_cents: Mapped[int] = mapped_column(Integer)
+    received_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # cash they paid us in a trade
     payment_method: Mapped[str] = mapped_column(String(30))
     # The serials of our traded cards that were Listed, so they may still be on eBay. With a space between them.
     listed_out: Mapped[str] = mapped_column(Text, default="", server_default="")
@@ -918,6 +919,18 @@ class SaboCheck(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EbayRequiredDetails(Base):
+    """The item specifics eBay requires for sports card singles, as eBay last said (Taxonomy API, #227). Kept so the
+    listing preview still names them when eBay can't be reached. One row per eBay site."""
+
+    __tablename__ = "ebay_required_details"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    environment: Mapped[str] = mapped_column(String(20), unique=True)
+    names: Mapped[list[str]] = mapped_column(JSON, default=list)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class MileageLeg(Base):

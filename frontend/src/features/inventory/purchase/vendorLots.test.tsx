@@ -25,9 +25,9 @@ function fakeShow(path: string, body: Record<string, unknown> | null): Response 
 }
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
+  if (path.startsWith("/api/names/") || path.endsWith("/waiting")) return new Response("[]");
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
   if (path.startsWith("/api/card-shows") && init?.method === "GET") return fakeShow(path, null);
-  if (path.startsWith("/api/names/")) return new Response("[]");
   if (init?.method === "GET") {
     const card = { id: 50, serial: "CL-000050", description: "TEST ours", cost_cents: 700, group_count: 1, lot: "" };
     return new Response(JSON.stringify([{ ...card, listed_price_cents: null }]));
@@ -132,6 +132,7 @@ describe("Trade", () => {
       type(`New card ${card} name`, `TEST card ${card}`);
       type(`New card ${card} value`, "5");
     }
+    press("A collector");
     press("Save trade");
     await waitFor(() => expect(saveTrade).toHaveBeenCalled());
   };

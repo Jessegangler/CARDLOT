@@ -19,6 +19,11 @@ export interface Sale {
   cost_cents: number;
   profit_cents: number;
   days_to_sell: number | null;
+  /** The card's saved details (#100); blank when nobody filled them in. Older servers leave them out. */
+  player?: string;
+  team?: string;
+  year?: string;
+  rookie?: boolean;
 }
 
 /** One expense account's booked total in one month ("2026-12"). */

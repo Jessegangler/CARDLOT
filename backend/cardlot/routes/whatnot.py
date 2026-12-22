@@ -199,8 +199,9 @@ def save_plan(body: PlanIn, session: DbSession, user: CurrentUser) -> dict:
     return asdict(plan)
 
 
-@router.delete("/plan", status_code=204)
-def drop_plan(version: int, session: DbSession, user: CurrentUser) -> None:
-    """Once the show is saved, or to throw the plan away."""
+@router.delete("/plan")
+def drop_plan(version: int, session: DbSession, user: CurrentUser) -> dict:
+    """Once the show is saved, or to throw the plan away: ``{"dropped": true}``."""
     whatnot_plan.drop_plan(session, user, version)
     session.commit()
+    return {"dropped": True}

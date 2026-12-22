@@ -22,6 +22,7 @@ from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
+from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
 from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied
 from .marketing_sources import WhatnotClient, YouTubeClient
@@ -35,7 +36,6 @@ from .routes import (
     bookkeeping,
     card_scans,
     card_shows,
-    clear_inventory,
     contacts,
     dashboard,
     events,
@@ -167,7 +167,7 @@ def create_app(
     app.include_router(low_value_cards.router)
     app.include_router(grading.router)
     app.include_router(card_scans.router)
-    app.include_router(clear_inventory.router)
+    app.include_router(development_router)  # DEVELOPMENT TOOLS: delete this line and the import (#258)
     app.include_router(performance.router)
     app.include_router(sabo.router)
     app.include_router(sabo_watches.router)

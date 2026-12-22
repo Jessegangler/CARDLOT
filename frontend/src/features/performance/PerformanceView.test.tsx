@@ -90,7 +90,10 @@ describe("performance", () => {
       return new Response(JSON.stringify(sales.filter((one) => one.sold_date >= from && one.sold_date <= to)));
     });
     render(<Performance v={{ openInventory, openBooks, ...more }} />);
-    if (!("recapToOpen" in more)) await screen.findByText("Transactions", { selector: ".perf-tile-label" });
+    // An empty inventory shows one note instead of the boxes (#199).
+    if ("recapToOpen" in more) return;
+    if (check.cards === 0) await screen.findByText("The inventory database is empty");
+    else await screen.findByText("Transactions", { selector: ".perf-tile-label" });
   };
   beforeEach(() => {
     sales = SALES;
@@ -149,8 +152,11 @@ describe("performance", () => {
     sales = [];
     check = { cards: 0, recorded_sales: 0, sold_without_sale: 0, booked_expenses: 0, booked_purchases: 0 };
     await open();
-    // Ten boxes, the chart, the split and Needs attention.
-    await waitFor(() => expect(screen.getAllByText("The inventory database is empty")).toHaveLength(13));
+    // Said once, with its button in view, instead of in every box (#199).
+    await waitFor(() => expect(screen.getAllByText("The inventory database is empty")).toHaveLength(1));
+    fireEvent.click(screen.getAllByRole("button", { name: "Open Imports and exports" })[0]);
+    expect(openBooks).toHaveBeenCalledWith("imports");
+    expect(screen.queryByRole("button", { name: /click to chart/ })).toBeNull();
     expect(await screen.findByText("Requires booked expenses")).toBeInTheDocument();
     openPage("Lots and collections");
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
