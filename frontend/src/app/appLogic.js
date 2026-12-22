@@ -83,6 +83,7 @@ export class AppLogic {
   signedIn(user) {
     this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
+    this.loadHomeBoard();
     loadMe().then(
       (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
