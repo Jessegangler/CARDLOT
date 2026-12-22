@@ -593,16 +593,6 @@
   margin-top: 14px;
 }
 
-/* For testing only: remove with testing/ClearInventoryButton.tsx (issue 92). */
-.clear-inventory {
-  border-style: dashed;
-  color: var(--danger);
-}
-.clear-inventory-card {
-  max-width: 520px;
-  line-height: 1.5;
-}
-
 /* Changing many cards at once (#147). */
 .card-table-tick {
   width: 34px;

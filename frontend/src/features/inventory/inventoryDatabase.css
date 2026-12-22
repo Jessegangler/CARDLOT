@@ -526,11 +526,6 @@
 .card-table .card-table-number {
   text-align: right;
 }
-.inv-testing {
-  margin-top: 18px;
-  text-align: right;
-}
-
 /* On a phone or a narrow window each card is a block: the title on top, then its details with their names. */
 @media (max-width: 1060px) {
   .inv-db .card-table thead {

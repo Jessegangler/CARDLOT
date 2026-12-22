@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import type { ViewProps } from "../../app/types";
 import { CardTable } from "./cards/CardTable";
 import "./inventoryDatabase.css";
-import { ClearInventoryButton } from "./testing/ClearInventoryButton";
 
 /** Line drawings on a 24 by 24 grid, one per button. */
 const ICONS = {
@@ -96,10 +95,6 @@ export function InventoryDatabase({ v }: ViewProps) {
         onImported={v.inventoryChanged}
         initialSearch={v.cardsSearch?.text ?? ""}
       />
-      {/* For testing only: remove before go-live (issue 92). */}
-      <div className="inv-testing">
-        <ClearInventoryButton onCleared={v.inventoryChanged} />
-      </div>
     </div>
   );
 }
