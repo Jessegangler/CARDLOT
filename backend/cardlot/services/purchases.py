@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Contact, EntrySource, JournalEntry, User
-from ..money import split_even
+from ..money import dollars, split_even, split_proportional
 from . import accounts as acct
 from .booking import book
 from .card_names import use_one_spelling
@@ -21,6 +21,7 @@ from .cards import create_card, load_sellable_card, take_one_sold
 from .grading import save_submission
 from .ledger import LineInput, require_writer
 from .lots import check_lot_date
+from .sales import take_tax_out
 
 
 @dataclass(frozen=True)
@@ -144,30 +145,38 @@ def record_trade(
     cards_out: list[TradedCard],
     cards_in: list[NewCard],
     cash_paid_cents: int = 0,
-    paid_from: acct.PaymentMethod = acct.PaymentMethod.BANK,
+    cash_received_cents: int = 0,
+    cash_method: acct.PaymentMethod = acct.PaymentMethod.BANK,
+    to_reseller: bool = False,
     lot: str = "",
     store_id: int | None = None,
     post_now: bool = False,
 ) -> PurchaseResult:
-    """B1 D: credit 4000 for the credit given on our cards, move their cost 1290 -> 5000,
-    debit 1290 for the new cards at credit + cash, credit the bank for the cash, or the box at a card show."""
+    """B1 D: our cards are sold for what they counted for, and theirs are bought for that plus the cash we paid, or
+    less the cash they paid us (#271). Credit 4000 and the sales tax, move our cards' cost 1290 -> 5000, debit 1290 for
+    the new cards. The cash goes through ``cash_method``. ``to_reseller``: a store or dealer that sells the cards on."""
     require_writer(user, "record trades")
-    credit_total = sum(card.credit_cents for card in cards_out)
+    credits = [card.credit_cents for card in cards_out]
+    if any(credit <= 0 for credit in credits):
+        raise BookkeepingError("Say what each of our cards counted for.")
+    _check_trade_cash(sum(credits), cash_paid_cents, cash_received_cents, cash_method)
     new_total = sum(card.price_cents for card in cards_in)
-    if new_total != credit_total + cash_paid_cents:
+    if new_total != (worth := sum(credits) + cash_paid_cents - cash_received_cents):
         raise BookkeepingError(
-            f"New cards cost {new_total} cents but credit plus cash is {credit_total + cash_paid_cents}."
+            f"The new cards add up to {dollars(new_total)}, but our cards and the cash come to {dollars(worth)}."
         )
+    price, tax_cents = trade_price_and_tax(sum(credits), to_reseller)
+    prices = split_proportional(price, credits)
     check_lot_date(session, lot, entry_date)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
     sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     lines: list[LineInput] = []
-    for traded in cards_out:
+    for traded, card_price in zip(cards_out, prices, strict=True):
         card = load_sellable_card(session, traded.card_id)
         cost = take_one_sold(card, Channel.TRADE)
         lines += [
-            LineInput(sales_id, credit_cents=traded.credit_cents, description=card.description, card_id=card.id),
+            LineInput(sales_id, credit_cents=card_price, description=card.description, card_id=card.id),
             LineInput(cogs_id, debit_cents=cost, description=card.description, card_id=card.id),
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
         ]
@@ -178,7 +187,11 @@ def record_trade(
     lines += [
         LineInput(inventory_id, debit_cents=c.cost_cents, description=c.description, card_id=c.id) for c in created
     ]
-    lines.append(LineInput(acct.payment_account_id(session, paid_from), credit_cents=cash_paid_cents))
+    cash_id = acct.payment_account_id(session, cash_method)
+    lines += [
+        LineInput(cash_id, debit_cents=cash_received_cents, credit_cents=cash_paid_cents),
+        LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=tax_cents),
+    ]
     entry = book(
         session,
         user,
@@ -191,6 +204,23 @@ def record_trade(
         post_now=post_now,
     )
     return PurchaseResult(entry=entry, cards=created)
+
+
+def trade_price_and_tax(credit_cents: int, to_reseller: bool) -> tuple[int, int]:
+    """The one rule for what is taxed in a trade (#233, Part 3): Michigan taxes the full value our cards counted for,
+    whichever way the cash goes, and the tax is inside that value. A reseller doesn't pay it."""
+    return (credit_cents, 0) if to_reseller else take_tax_out(credit_cents)
+
+
+def _check_trade_cash(credit_cents: int, paid_cents: int, received_cents: int, method: acct.PaymentMethod) -> None:
+    if paid_cents < 0 or received_cents < 0:
+        raise BookkeepingError("The cash can't be negative. Say who pays it instead.")
+    if paid_cents and received_cents:
+        raise BookkeepingError("The cash on top goes one way: we pay them, or they pay us.")
+    if received_cents >= credit_cents:
+        raise BookkeepingError("They pay as much as our cards are worth, or more. That is a sale, not a trade.")
+    if method == acct.PaymentMethod.PARTNER_PERSONAL:
+        raise BookkeepingError("The cash in a trade goes through one of the business's own accounts.")
 
 
 def send_to_grader(

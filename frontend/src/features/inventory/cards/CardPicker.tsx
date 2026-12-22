@@ -1,5 +1,5 @@
 // Picks one of our cards that can leave (on Hold or Listed) by typing its title, player or serial number. Trade,
-// Grading and Show mode use it.
+// Grading and a card show use it.
 
 import { useState } from "react";
 import { formatCents } from "../purchase/purchaseLogic";

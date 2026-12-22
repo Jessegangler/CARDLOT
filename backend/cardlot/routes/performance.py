@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
-from ..models import Channel, GoalMetric
+from ..models import Channel, GoalMetric, GoalPeriod
 from ..services import goals, performance
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -80,7 +80,7 @@ def put_sheet_channel(body: SheetChannel, session: DbSession, user: CurrentUser)
 
 
 class Goals(BaseModel):
-    """What to reach every month: sales and profit in cents, and cards sold. null means no goal."""
+    """What to reach every month, quarter or year: sales and profit in cents, and cards sold. null means no goal."""
 
     sales: int | None = Field(default=None, gt=0)
     profit: int | None = Field(default=None, gt=0)
@@ -88,16 +88,18 @@ class Goals(BaseModel):
 
 
 @router.get("/goals")
-def get_goals(session: DbSession, _user: CurrentUser) -> Goals:
-    return Goals(**goals.monthly_goals(session))
+def get_goals(session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
+    """The goals for every month, quarter or year (``period``, monthly when left out). Shared by all partners."""
+    return Goals(**goals.goals_for(session, period))
 
 
 @router.put("/goals")
-def put_goals(body: Goals, session: DbSession, user: CurrentUser) -> Goals:
+def put_goals(body: Goals, session: DbSession, user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
     """Only the goals sent are changed."""
-    goals.set_monthly_goals(session, user, {GoalMetric(k): v for k, v in body.model_dump(exclude_unset=True).items()})
+    targets = {GoalMetric(k): v for k, v in body.model_dump(exclude_unset=True).items()}
+    goals.set_goals(session, user, period, targets)
     session.commit()
-    return Goals(**goals.monthly_goals(session))
+    return Goals(**goals.goals_for(session, period))
 
 
 @router.get("/outside-analytics/{source}")

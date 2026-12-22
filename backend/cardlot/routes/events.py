@@ -66,6 +66,8 @@ class CardOut(CardFacts):
     assigned_to: str
     location: str
     times_shown: int
+    # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
+    show_to_wrap_up: str = ""
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -121,7 +123,12 @@ class TradedCardIn(BaseModel):
 class TradeIn(EventIn):
     cards_out: list[TradedCardIn]
     cards_in: list[NewCardIn]
+    # The cash on top: only one of the two.
     cash_paid_cents: int = 0
+    cash_received_cents: int = 0
+    cash_method: acct.PaymentMethod = acct.PaymentMethod.BANK
+    # A store or dealer that sells our cards on: no sales tax.
+    to_reseller: bool = False
     store_id: int | None = None
 
 
@@ -161,7 +168,7 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
 
 @router.post("/trade")
 def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
-    """B1 D: trade-in at a store for credit."""
+    """B1 D: our cards for theirs, with cash on top either way."""
     result = purchases.record_trade(
         session,
         user,
@@ -170,6 +177,9 @@ def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
         cards_out=[purchases.TradedCard(card.card_id, card.credit_cents) for card in body.cards_out],
         cards_in=[card.to_service() for card in body.cards_in],
         cash_paid_cents=body.cash_paid_cents,
+        cash_received_cents=body.cash_received_cents,
+        cash_method=body.cash_method,
+        to_reseller=body.to_reseller,
         store_id=body.store_id,
         post_now=body.post_now,
     )

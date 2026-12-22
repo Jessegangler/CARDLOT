@@ -14,7 +14,7 @@ from .. import audit
 from ..backup_schedule import back_up_now, copy_to_second_folder_now
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..services import backup_places, backups
+from ..services import backup_places, backup_zip, backups
 from ..services.backups import BackupPlan
 from ..services.ledger import require_approver
 
@@ -26,6 +26,14 @@ class BackupOut(BaseModel):
     made_at: datetime
     size_bytes: int
     passed_check: bool
+    in_second_folder: bool
+
+
+class ZipOut(BaseModel):
+    """One backup file with everything in it (#256)."""
+
+    name: str
+    size_bytes: int
     in_second_folder: bool
 
 
@@ -45,6 +53,7 @@ class BackupsOut(BaseModel):
     second_copy_last_worked: datetime | None = None
     can_choose_folder: bool = True
     places: list[PlaceOut] = []
+    zips: list[ZipOut] = []
     backups: list[BackupOut]
 
 
@@ -77,6 +86,7 @@ def list_backups(plan: ApproversPlan) -> BackupsOut:
         second_copy_last_worked=backups.second_copy_last_worked(plan) if second else None,
         can_choose_folder=plan.choice_allowed,
         places=[PlaceOut(**asdict(place)) for place in backup_places.places()] if plan.choice_allowed else [],
+        zips=_zips(plan),
         backups=_listed(plan),
     )
 
@@ -105,9 +115,25 @@ def forget_second_folder(plan: ApproversPlan, session: DbSession, user: CurrentU
 
 @router.post("")
 def make_backup(plan: ApproversPlan, request: Request) -> BackedUpOut:
-    """Back up now. ``problems`` says in plain words what went wrong, if anything did."""
+    """Save a backup now: the daily kind, and one ZIP with everything (#256), also put in the second folder.
+    ``problems`` says in plain words what went wrong, if anything did."""
     problems = back_up_now(plan, request.app.state.session_factory)
+    try:
+        made = backup_zip.make_zip(plan)
+        if plan.second_folder is not None:
+            backup_zip.copy_zip(made, plan.second_folder)
+    except BookkeepingError as problem:
+        problems.append(str(problem))
     return BackedUpOut(**list_backups(plan).model_dump(), problems=problems)
+
+
+@router.get("/zips/{name}/download")
+def download_zip(name: str, plan: ApproversPlan) -> FileResponse:
+    """One backup ZIP, with everything in it. Only a name from the list is accepted."""
+    found = next((path for path in backup_zip.zips(plan.backups_dir) if path.name == name), None)
+    if found is None:
+        raise NotFound("There is no backup file with that name.")
+    return FileResponse(found, media_type="application/zip", filename=name)
 
 
 @router.get("/{name}/download")
@@ -131,4 +157,13 @@ def _listed(plan: BackupPlan) -> list[BackupOut]:
             in_second_folder=backup.path.name in in_second,
         )
         for backup in backups.all_copies(plan.backups_dir)
+    ]
+
+
+def _zips(plan: BackupPlan) -> list[ZipOut]:
+    second = plan.second_folder
+    in_second = {path.name for path in backup_zip.zips(second)} if second and second.is_dir() else set()
+    return [
+        ZipOut(name=path.name, size_bytes=path.stat().st_size, in_second_folder=path.name in in_second)
+        for path in backup_zip.zips(plan.backups_dir)
     ]

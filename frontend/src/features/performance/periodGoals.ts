@@ -1,38 +1,51 @@
 /**
- * Goals for a month, a quarter and a year. The server keeps the monthly ones. Its table has no room for a period yet,
- * so quarterly and yearly goals are kept in this browser until the maintainer agrees to a database change.
- *
- * BACKEND: GET and PUT /api/performance/goals?period=quarter|year -> {sales, profit, cards}. Then the browser copy goes.
+ * Goals for a month, a quarter and a year, all kept on the server and shared by the partners (#262).
+ * Quarterly and yearly goals used to be kept in each browser. The first load brings that copy over once: a goal the
+ * server doesn't have yet is saved there, the server's own goal wins where both have one, and then the browser copy
+ * goes.
  */
 
 import { loadGoals, saveGoal, type GoalMetric, type Goals } from "./performanceApi";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 
-const NO_GOALS: Goals = { sales: null, profit: null, cards: null };
+const METRICS: GoalMetric[] = ["sales", "profit", "cards"];
 const storageKey = (length: PeriodLength) => `cardlot.goals.${length}`;
 
-/** Whether the goals are only on this computer, so the screen can say so. */
-export function keptInBrowser(length: PeriodLength): boolean {
-  return length !== "month";
-}
-
 export async function loadPeriodGoals(length: PeriodLength): Promise<Goals> {
-  return keptInBrowser(length) ? readBrowserGoals(length) : loadGoals();
+  const goals = await loadGoals(length);
+  if (length === "month") return goals;
+  const kept = readBrowserGoals(length);
+  if (!kept) return goals;
+  let merged = goals;
+  for (const metric of METRICS) {
+    const target = kept[metric];
+    if (merged[metric] === null && typeof target === "number" && target > 0) {
+      const rounded = Math.round(target);
+      merged = { ...merged, [metric]: rounded, ...(await saveGoal(metric, rounded, length)) };
+    }
+  }
+  forgetBrowserGoals(length);
+  return merged;
 }
 
 export async function savePeriodGoal(length: PeriodLength, metric: GoalMetric, target: number | null): Promise<void> {
-  if (keptInBrowser(length)) {
-    localStorage.setItem(storageKey(length), JSON.stringify({ ...readBrowserGoals(length), [metric]: target }));
-  } else {
-    await saveGoal(metric, target);
+  await saveGoal(metric, target, length);
+}
+
+function readBrowserGoals(length: PeriodLength): Partial<Record<GoalMetric, unknown>> | null {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(storageKey(length)) ?? "null");
+    return kept && typeof kept === "object" ? (kept as Partial<Record<GoalMetric, unknown>>) : null;
+  } catch {
+    // Unreadable or blocked storage: nothing to bring over.
+    return null;
   }
 }
 
-function readBrowserGoals(length: PeriodLength): Goals {
+function forgetBrowserGoals(length: PeriodLength): void {
   try {
-    return { ...NO_GOALS, ...JSON.parse(localStorage.getItem(storageKey(length)) ?? "{}") };
+    localStorage.removeItem(storageKey(length));
   } catch {
-    // Unreadable or blocked storage is the same as no goals set yet.
-    return NO_GOALS;
+    // Blocked storage: nothing was kept there either.
   }
 }

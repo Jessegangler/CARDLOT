@@ -40,7 +40,8 @@ UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
 # Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
-TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND)
+# A purchase only has sales tax of ours in it when it is a trade: that is a sale of our cards too.
+TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND, EntrySource.PURCHASE)
 PARTNERS_IN_SPLIT = (acct.Partner.JESSE, acct.Partner.LUCAS, acct.Partner.JAREN)
 
 
@@ -179,9 +180,28 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
         else:
             out_of_state += kept_price
     tax_account = acct.account_id(session, acct.SALES_TAX)
+    michigan += _taxed_trades_cents(session, tax_account, first, last)
     collected = -_net_from(session, tax_account, first, last, sources=TAX_COLLECTING_SOURCES)
     owed = -reports.net_by_account(session, None, last).get(tax_account, 0)
     return SalesTaxQuarter(quarter, michigan, out_of_state, shipping, collected, owed)
+
+
+def _taxed_trades_cents(session: Session, tax_account: int, first: date, last: date) -> int:
+    """What our cards sold for in trades with sales tax. Like the sales above, a draft counts too."""
+    taxed = select(JournalLine.entry_id).where(JournalLine.account_id == tax_account)
+    total = session.scalar(
+        select(func.coalesce(func.sum(JournalLine.credit_cents), 0))
+        .join(JournalEntry)
+        .where(
+            JournalLine.account_id == acct.account_id(session, acct.SALE_OF_GOODS),
+            JournalEntry.source == EntrySource.PURCHASE,
+            JournalEntry.channel == Channel.TRADE,
+            JournalEntry.reversed_by_entry_id.is_(None),
+            JournalEntry.entry_date.between(first, last),
+            JournalEntry.id.in_(taxed),
+        )
+    )
+    return int(total)
 
 
 def pay_sales_tax(

@@ -17,7 +17,8 @@ from typing import Any
 from ..ebay import NOT_APPROVED, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
 from ..models import Card
 from ..money import Cents, to_cents
-from .card_match import CardFacts, read_title, same_card, search_words
+from .card_details import price_facts
+from .card_match import CardFacts, same_card, search_words
 from .cards import cost_per_card_cents
 
 # Jesse's rule: sell when we paid at least this much less than what the card goes for.
@@ -88,7 +89,7 @@ class CheckResults:
 
 def check_prices(ebay: EbayClient | None, cards: list[Card]) -> CheckResults:
     """Look every card up in both sources. A source that fails never hides what the other one found."""
-    facts = [read_title(card.description) for card in cards]
+    facts = [price_facts(card) for card in cards]
     with ThreadPoolExecutor(SEARCHES_AT_ONCE) as pool:
         sold = list(pool.map(lambda each: _last_sold(ebay, each), facts))
         listed = list(pool.map(lambda each: _cheapest_listed(ebay, each), facts))

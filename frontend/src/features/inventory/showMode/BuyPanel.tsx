@@ -19,9 +19,11 @@ interface BuyPanelProps {
   setDraft: (change: Partial<BuyDraft>) => void;
   busy: boolean;
   onBook: () => void;
+  /** Correcting a buy that is in the books. */
+  changing?: boolean;
 }
 
-export function BuyPanel({ draft, setDraft, busy, onBook }: BuyPanelProps) {
+export function BuyPanel({ draft, setDraft, busy, onBook, changing }: BuyPanelProps) {
   const rows = useRef<HTMLDivElement>(null);
   const total = useRef<HTMLInputElement>(null);
   const { cards } = draft;
@@ -49,7 +51,7 @@ export function BuyPanel({ draft, setDraft, busy, onBook }: BuyPanelProps) {
         kind="vendor"
         value={draft.vendor}
         onChange={(vendor) => setDraft({ vendor })}
-        placeholder="Vendor: who we're buying from"
+        placeholder="Vendor, if you know the name"
         ariaLabel="Vendor"
       />
       <div ref={rows} className="show-mode-cards">
@@ -92,6 +94,16 @@ export function BuyPanel({ draft, setDraft, busy, onBook }: BuyPanelProps) {
       <button className="btn2" onClick={another}>
         + Another card
       </button>
+      <label>
+        <span className="lbl">Or small cards for the low-value pile, by count</span>
+        <input
+          className="in show-mode-count"
+          value={draft.pileCount}
+          onChange={(e) => setDraft({ pileCount: e.target.value })}
+          placeholder="How many"
+          inputMode="numeric"
+        />
+      </label>
 
       <label>
         <span className="lbl">What we pay, for everything</span>
@@ -146,7 +158,7 @@ export function BuyPanel({ draft, setDraft, busy, onBook }: BuyPanelProps) {
       ) : null}
 
       <button className="btn show-mode-big" disabled={problem !== "" || busy} onClick={onBook}>
-        {busy ? "Booking…" : problem ? "Buy" : `Buy for ${formatCents(totalCents)}`}
+        {busy ? "Booking…" : changing ? "Save the change" : problem ? "Buy" : `Buy for ${formatCents(totalCents)}`}
       </button>
       {problem && !busy && (draft.total.trim() || cards.some((card) => card.price.trim())) ? (
         <div role="alert" className="purchase-error">
