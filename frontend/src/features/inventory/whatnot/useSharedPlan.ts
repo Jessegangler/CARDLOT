@@ -68,9 +68,9 @@ export function useSharedPlan(): PlanState {
 
   const open = useCallback(async () => {
     stopped.current = false;
-    setChangedMeanwhile("");
     try {
       const plan = await loadPlan();
+      setChangedMeanwhile(""); // only after the answer, so opening never sets state in the same breath
       const here = loadDraft();
       if (plan) {
         took(plan);
