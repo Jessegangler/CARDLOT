@@ -202,6 +202,7 @@ export function BulkAddModal({ v }: ViewProps) {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
               <div
+                className="bulk-check"
                 style={{
                   background: v.bSumBg,
                   borderRadius: "10px",
@@ -218,6 +219,7 @@ export function BulkAddModal({ v }: ViewProps) {
                 <div style={{ fontSize: "12px" }}>{v.bSumNote}</div>
               </div>
               <div
+                className="bulk-check"
                 style={{
                   background: v.bReqBg,
                   borderRadius: "10px",
