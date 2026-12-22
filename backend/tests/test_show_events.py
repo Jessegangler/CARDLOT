@@ -1,11 +1,14 @@
 """Events: planning a show, changing anything in it, and what it made (#273). Every card and show is made up."""
 
+from datetime import date
+
 import pytest
 from conftest import TEST_PASSWORD, sign_in
 from sqlalchemy import select
 from test_card_shows import URL, balances, bought, buy, cards_now, drafts, finished, opened, pile_of, sale
 
-from cardlot.models import AuditLog, Card, CardStatus, JournalEntry, Role
+from cardlot.models import AuditLog, Card, CardStatus, FeedLine, JournalEntry, Role
+from cardlot.services import accounts as acct
 from cardlot.services.auth import create_user
 
 PLAN = {"client_id": "test-plan-1", "name": "TEST Novi", "show_date": "2027-01-10", "place": "TEST hall"}
@@ -277,3 +280,34 @@ def test_a_show_with_a_cash_box_cant_be_finished_without_counting_it(client, hea
     show = opened(client, headers)
     refused = client.post(f"{URL}/{show['id']}/close", json={}, headers=headers)
     assert refused.status_code == 400 and "Count the cash" in refused.json()["detail"]
+
+
+def test_a_bank_line_of_a_show_waits_for_its_ok_and_is_never_booked_twice(client, headers):
+    path = f"{URL}/{opened(client, headers)['id']}"
+    client.post(f"{path}/buys", json=buy("TEST A", total=3000, paid="venmo"), headers=headers)
+    with client.app.state.session_factory() as session:
+        venmo, shipping = (acct.account_id(session, name) for name in (acct.VENMO, acct.SHIPPING_AND_POSTAGE))
+        for at, (day, cents) in enumerate([(21, -3000), (21, -3100), (28, -3000)]):  # only the first one is the buy
+            line = FeedLine(account_id=venmo, line_date=date(2026, 12, day), description="TEST", amount_cents=cents)
+            line.dedup_key = f"test-{at}"
+            session.add(line)
+        session.commit()
+
+    def line_now():
+        lines = client.get("/api/bookkeeping/feed-lines", headers=headers).json()
+        assert [each["suggestion"] for each in lines if each["id"] != 1] == [None, None]
+        return next(each for each in lines if each["id"] == 1)
+
+    assert line_now()["suggestion"] | {"kind": "show", "label": "TEST show", "show_id": 1} == line_now()["suggestion"]
+    code = {"account_id": shipping, "description": "TEST"}
+    refused = client.post("/api/bookkeeping/feed-lines/1/create", json=code, headers=headers)
+    assert refused.status_code == 400 and "TEST show" in refused.json()["detail"]
+
+    client.post(f"{path}/close", json={"counted_cash_cents": 10000}, headers=headers)
+    assert line_now()["suggestion"]["kind"] == "show"  # finished, but without the OK
+    version = client.get(f"{path}/booking", headers=headers).json()["version"]
+    client.post(f"{path}/book", json={"version": version}, headers=headers)
+    found = line_now()["suggestion"]
+    assert found["kind"] == "entry"
+    match = {"entry_ids": found["entry_ids"]}
+    assert client.post("/api/bookkeeping/feed-lines/1/match", json=match, headers=headers).status_code == 200
