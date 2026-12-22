@@ -172,7 +172,7 @@ export const calendarMethods = {
           "position: absolute; z-index: 30; " +
           (lowRow ? "bottom: -6px;" : "top: -6px;") +
           (leftA ? " left: -6px;" : " right: -6px;") +
-          " width: calc(200% + 20px); min-height: calc(200% + 20px); box-sizing: border-box; background: var(--card); border: 3px solid #1f4fd1; border-radius: 14px; box-shadow: 0 22px 50px rgba(10,31,68,.35); padding: 12px 14px; cursor: default; transform-origin: " +
+          " width: calc(200% + 20px); min-height: calc(200% + 20px); box-sizing: border-box; background: linear-gradient(var(--card), var(--card)) var(--page); border: 3px solid #1f4fd1; border-radius: 14px; box-shadow: 0 22px 50px rgba(10,31,68,.35); padding: 12px 14px; cursor: default; transform-origin: " +
           (lowRow ? "bottom " : "top ") +
           (leftA ? "left" : "right") +
           "; font-family: Inter, sans-serif; text-align: left; display: flex; flex-direction: column; gap: 8px",
@@ -210,7 +210,7 @@ export const calendarMethods = {
         days.push({
           n: String(d),
           bg: e.length ? e[0].bg : isToday(y, m, d) ? "#ffe1e5" : "transparent",
-          fg: e.length ? e[0].fg : "#0a1f44",
+          fg: e.length ? e[0].fg : isToday(y, m, d) ? "#0a1f44" : "var(--ink)",
           w: e.length ? 800 : 400,
         });
       }
@@ -222,7 +222,7 @@ export const calendarMethods = {
       return {
         name: MN[m],
         count,
-        countBg: count ? "#d7263d" : "#9aa3b8",
+        countBg: count ? "#d7263d" : "#5b6478",
         days,
         summary,
         open: () => this.setState({ cal: Object.assign({}, c, { view: "month", y, m, d: 1 }) }),
@@ -258,7 +258,7 @@ export const calendarMethods = {
       .map((t) => ({
         n: counts[typ[t][0]],
         label: (typ[t][0] + (counts[typ[t][0]] > 1 ? "s" : "")).toUpperCase(),
-        color: typ[t][1] === "#f5b301" ? "#b07d00" : typ[t][1],
+        color: typ[t][1] === "#f5b301" ? "#b07d00" : t === "dead" ? "var(--ink)" : typ[t][1],
       }));
     const views = [
       ["week", "Week"],
@@ -380,7 +380,7 @@ export const calendarMethods = {
         return (
           "position: absolute; top: 0; bottom: 0; " +
           side +
-          ": 0; z-index: 40; width: calc((100% - 48px) * 3 / 7 + 16px); min-width: 360px; background: var(--card); border-radius: 14px; box-shadow: 0 24px 60px rgba(10,31,68,.45), 0 0 0 2px #1f4fd1; overflow-y: auto; transform-origin: " +
+          ": 0; z-index: 40; width: calc((100% - 48px) * 3 / 7 + 16px); min-width: 360px; background: linear-gradient(var(--card), var(--card)) var(--page); border-radius: 14px; box-shadow: 0 24px 60px rgba(10,31,68,.45), 0 0 0 2px #1f4fd1; overflow-y: auto; transform-origin: " +
           (side === "right" ? "left" : "right") +
           " 30%"
         );
