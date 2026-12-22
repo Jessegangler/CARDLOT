@@ -42,6 +42,10 @@ export interface Paid<Method = ShowPayment> {
 
 /** What a show made (backend/cardlot/services/show_results.py). The recap (#235) reads the same figures. */
 export interface ShowResults {
+  show_id: number;
+  name: string;
+  show_date: string;
+  place: string;
   people: number;
   sales: {
     count: number;
@@ -77,6 +81,8 @@ export interface ShowResults {
   waiting_entries: number;
   money_to_arrive: Paid[];
   can_open_again: boolean;
+  /** The finished show before this one. */
+  previous_show_id: number | null;
 }
 
 /** On now first, then coming up, then done. A show still kept in this browser goes to the server first. */

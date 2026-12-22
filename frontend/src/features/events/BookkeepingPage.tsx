@@ -8,6 +8,7 @@ import { signedCents } from "../inventory/dashboard/summaryLogic";
 import type { OpenShow } from "../inventory/showMode/showModeLogic";
 import type { Update } from "./CardShowPage";
 import { ChangeEntry } from "./ChangeEntry";
+import { PlayRecap } from "./PlayRecap";
 import { bookShow, loadBooking, type BookingPart } from "./eventsApi";
 import { showVersion } from "./runningListLogic";
 
@@ -44,6 +45,7 @@ export function BookkeepingPage({ v, show, update, back }: BookkeepingPageProps)
               ? "All of this is in the books. If you change something now, the books follow."
               : "Nothing is in the books yet. Check it, tap a line to correct it, and say OK."}
           </div>
+          {made.booked ? <PlayRecap showId={show.id} /> : null}
           <div className="card" role="group" aria-label="In all">
             <div className="lbl">In all</div>
             {made.totals.length ? null : "Nothing to book: no sales, buys or trades, and the cash is right."}

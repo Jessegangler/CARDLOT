@@ -6,7 +6,7 @@ import { addDays, dayLabel } from "../dateRange";
 import type { Goals, Sale } from "../performanceApi";
 import { finishedPeriods, periodOf, type Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
-import { periodName } from "./recapLogic";
+import { buildRecap, periodName } from "./recapLogic";
 import { RecapStory } from "./RecapStory";
 import { markWatched } from "./watched";
 import "./recap.css";
@@ -46,7 +46,9 @@ export function RecapShelf({ length, sales, goals, today, startWith, viewer }: R
           The next one is ready on {nextDay}, and leaves a sticky note on everyone's board on Home.
         </div>
       </section>
-      {open ? <RecapStory period={open} sales={sales} goals={goals} close={close} watched={watched} /> : null}
+      {open ? (
+        <RecapStory title={periodName(open)} slides={buildRecap(open, sales, goals)} close={close} watched={watched} />
+      ) : null}
     </>
   );
 }

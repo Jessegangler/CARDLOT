@@ -148,7 +148,7 @@ describe("recap", () => {
   it("draws the months of a year", () => {
     const sales = [sale("2026-10-05", 1000), sale("2026-11-05", 5000)];
     const year = periodOf("year", "2026-01-01");
-    render(<RecapStory period={year} sales={sales} goals={NO_GOALS} close={vi.fn()} watched={vi.fn()} />);
+    render(<RecapStory title="2026" slides={buildRecap(year, sales, NO_GOALS)} close={vi.fn()} watched={vi.fn()} />);
     while (!screen.queryByRole("heading", { name: "November 2026" })) {
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
     }
@@ -240,9 +240,8 @@ describe("sticky notes on Home", () => {
     const close = vi.fn();
     const { container } = render(
       <RecapStory
-        period={november}
-        sales={[sale("2026-11-05", 2000)]}
-        goals={NO_GOALS}
+        title="November 2026"
+        slides={buildRecap(november, [sale("2026-11-05", 2000)], NO_GOALS)}
         close={close}
         watched={vi.fn()}
       />,

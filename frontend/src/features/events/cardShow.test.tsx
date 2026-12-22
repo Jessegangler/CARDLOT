@@ -80,6 +80,10 @@ function savedSale(body: Record<string, unknown>) {
 /** The one show there is, as the server has it. */
 let open = show;
 const results = {
+  name: "TEST show",
+  show_date: "2026-12-22",
+  place: "",
+  previous_show_id: null,
   people: 3,
   sales: { count: 2, cards: 50, from_inventory: 2, from_pile: 48, total_cents: 7420, tax_cents: 420, net_cents: 7000 },
   buys: { count: 1, cards: 2, total_cents: 3000, paid: [{ payment_method: "zelle", count: 1, cents: 3000 }] },
@@ -748,6 +752,10 @@ it("goes from the stats to the bookkeeping, where any owner corrects a line and 
   await waitFor(() => expect(ok).toBeEnabled());
   fireEvent.click(ok);
   await screen.findByText(/All of this is in the books/);
+  fireEvent.click(screen.getByRole("button", { name: /Play the recap/ }));
+  const recap = within(await screen.findByRole("dialog", { name: "Recap of TEST show" }));
+  expect(recap.getByRole("heading")).toHaveTextContent("TEST show is a wrap!");
+  fireEvent.click(recap.getByRole("button", { name: "Close the recap" }));
   const [changed, said] = calls;
   expect(said).toEqual({ path: "/api/card-shows/4/book", body: { version: `v${changed.body.client_id}` } });
   expect(screen.queryByRole("button", { name: /OK, that's correct/ })).toBeNull();

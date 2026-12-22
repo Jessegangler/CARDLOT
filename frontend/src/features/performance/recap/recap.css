@@ -30,18 +30,22 @@
   background: #c41f35;
 }
 .recap-money,
+.recap-profit,
 .recap-bestMonth {
   background: #14713c;
 }
 .recap-bestDay,
+.recap-bestHour,
 .recap-fastestFlip,
 .recap-favourite {
   background: #a83f16;
 }
-.recap-priciest {
+.recap-priciest,
+.recap-brought {
   background: #6a2fb5;
 }
 .recap-goals,
+.recap-compared,
 .recap-finale {
   background: #0a1f44;
 }

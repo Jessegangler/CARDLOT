@@ -31,7 +31,12 @@ export interface RecapSlide {
     | "bestMonth"
     | "favourite"
     | "goals"
-    | "finale";
+    | "finale"
+    // Only in the recap of a card show (features/events/showSlides.ts).
+    | "bestHour"
+    | "brought"
+    | "profit"
+    | "compared";
   icon: string;
   /** The small line on top. */
   kicker: string;
