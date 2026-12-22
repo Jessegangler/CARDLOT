@@ -669,6 +669,12 @@
   font-weight: 600;
   color: var(--ink);
   margin-top: 2px;
+  /* A line can name a hundred cards. In full, it would stretch every box on the page while it shows. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .week-reel-extra {
   font-size: 12px;
