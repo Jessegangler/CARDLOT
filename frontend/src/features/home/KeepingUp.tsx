@@ -32,10 +32,10 @@ function onTrack(score: Score): number {
 export function KeepingUp() {
   const ranked = [...SCORES].sort((a, b) => onTrack(b) - onTrack(a) || b.streak - a.streak);
   return (
-    <section className="card keeping-up">
-      <div className="keeping-up-head">
-        <span className="keeping-up-title">Who's keeping up</span>
-        <span className="lbl">December</span>
+    <section className="card keeping-up home-box">
+      <div className="home-box-head">
+        <span>Who's keeping up</span>
+        <span className="home-box-tag">December</span>
       </div>
       {ranked.map((score, place) => (
         <div key={score.name} className="keeping-up-row">

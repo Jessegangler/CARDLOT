@@ -1,189 +1,246 @@
-// Sabo, CARDLOT's AI helper, drawn full length: a blonde cowgirl in a hat, denim shirt and red bandana (the same
-// look as the small avatar in assets/sabo-avatar.svg), standing at sunset beside her palomino horse. Our own
-// character. Ids are prefixed so the picture can appear more than once.
+// Sabo, CARDLOT's AI helper, drawn full length in a cute chibi style: a blonde cowgirl with big sparkly blue eyes,
+// the brown hat with the dark band and gold concho, denim shirt and red bandana (the same look as the small avatar
+// in assets/sabo-avatar.svg), standing at sunset beside her round little palomino pony. Our own character. Ids
+// are prefixed so the picture can appear more than once.
 
 export function SaboRanch({ id, width = 520 }: { id: string; width?: number }) {
   const p = (name: string) => `${id}-${name}`;
   const url = (name: string) => `url(#${p(name)})`;
+  /** A big anime eye: white, blue iris, dark pupil, two highlights, lashes on the outer side. flip mirrors it. */
+  const eye = (cx: number, cy: number, flip: boolean) => (
+    <g transform={`translate(${cx} ${cy}) scale(${flip ? -1.15 : 1.15} 1.15)`}>
+      <ellipse cx="0" cy="0" rx="9" ry="11.5" fill="#fff" />
+      <ellipse cx="0" cy="1.5" rx="7.4" ry="9.8" fill={url("iris")} />
+      <ellipse cx="0" cy="2.5" rx="4" ry="5.4" fill="#0b1a33" />
+      <ellipse cx="-2.8" cy="-3" rx="2.8" ry="3.4" fill="#fff" />
+      <circle cx="3" cy="5.5" r="1.5" fill="#fff" opacity=".9" />
+      <path d="M-10 -7 Q0 -14 10 -7" stroke="#3b2412" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <path d="M-9 -8 L-13 -11 M-10 -5 L-14 -6" stroke="#3b2412" strokeWidth="1.6" strokeLinecap="round" />
+    </g>
+  );
+  const sparkle = (x: number, y: number) =>
+    `M${x} ${y - 5} L${x + 1.5} ${y - 1.5} L${x + 5} ${y} L${x + 1.5} ${y + 1.5} L${x} ${y + 5} ` +
+    `L${x - 1.5} ${y + 1.5} L${x - 5} ${y} L${x - 1.5} ${y - 1.5} Z`;
   return (
-    <svg width={width} height={(width * 300) / 520} viewBox="0 0 520 300" role="img" aria-label="Sabo and her horse">
+    <svg width={width} height={(width * 300) / 520} viewBox="0 0 520 300" role="img" aria-label="Sabo and her pony">
       <defs>
         <linearGradient id={p("sky")} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#1b2d6b" />
-          <stop offset="55%" stopColor="#d9566b" />
-          <stop offset="100%" stopColor="#ffb35c" />
+          <stop offset="0%" stopColor="#3a4fb0" />
+          <stop offset="55%" stopColor="#f07a9a" />
+          <stop offset="100%" stopColor="#ffc777" />
         </linearGradient>
         <linearGradient id={p("ground")} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#c98a4b" />
-          <stop offset="100%" stopColor="#8a5527" />
+          <stop offset="0%" stopColor="#e7b56e" />
+          <stop offset="100%" stopColor="#b9773a" />
         </linearGradient>
         <linearGradient id={p("hair")} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffe38a" />
-          <stop offset="100%" stopColor="#e2a93a" />
+          <stop offset="0%" stopColor="#fff0a8" />
+          <stop offset="100%" stopColor="#f0b93f" />
         </linearGradient>
-        <linearGradient id={p("coat")} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#f0c27a" />
-          <stop offset="100%" stopColor="#c98a3e" />
+        <linearGradient id={p("coat")} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffd99a" />
+          <stop offset="100%" stopColor="#e9a85a" />
         </linearGradient>
         <linearGradient id={p("mane")} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fff6dc" />
-          <stop offset="100%" stopColor="#e9d6a6" />
+          <stop offset="0%" stopColor="#fffaf0" />
+          <stop offset="100%" stopColor="#f3e2b8" />
         </linearGradient>
-        <linearGradient id={p("denim")} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2f5fa8" />
-          <stop offset="100%" stopColor="#4a7fd0" />
+        <linearGradient id={p("denim")} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#5b8fe0" />
+          <stop offset="100%" stopColor="#3566b8" />
+        </linearGradient>
+        <linearGradient id={p("iris")} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#1f5fc8" />
+          <stop offset="100%" stopColor="#5ec3ff" />
+        </linearGradient>
+        <linearGradient id={p("pony-iris")} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#5a3214" />
+          <stop offset="100%" stopColor="#b8742e" />
         </linearGradient>
         <radialGradient id={p("sun")} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fff3c4" />
-          <stop offset="60%" stopColor="#ffd26b" />
-          <stop offset="100%" stopColor="#ffd26b" stopOpacity="0" />
+          <stop offset="0%" stopColor="#fff6d0" />
+          <stop offset="60%" stopColor="#ffd77a" />
+          <stop offset="100%" stopColor="#ffd77a" stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      {/* Sunset, hills and fence */}
+      {/* Sunset sky, sparkles, hills, fence, ground, flowers */}
       <rect width="520" height="300" rx="18" fill={url("sky")} />
-      <circle cx="380" cy="150" r="70" fill={url("sun")} />
-      <circle cx="380" cy="150" r="34" fill="#fff0bf" />
-      {[[60, 40], [140, 26], [470, 56], [300, 30], [210, 60]].map(([x, y]) => (
-        <circle key={`${x}`} cx={x} cy={y} r="1.6" fill="#fff" opacity=".8" />
+      <circle cx="430" cy="150" r="78" fill={url("sun")} />
+      <circle cx="430" cy="150" r="36" fill="#fff3c8" />
+      {[
+        [50, 40],
+        [120, 22],
+        [220, 48],
+        [330, 26],
+        [480, 50],
+        [400, 72],
+      ].map(([x, y]) => (
+        <path key={`${x}`} d={sparkle(x, y)} fill="#fff" opacity=".85" />
       ))}
-      <path
-        d="M0 190 Q90 150 180 178 Q270 150 360 182 Q440 160 520 176 L520 300 L0 300 Z"
-        fill="#7b3b4f"
-        opacity=".75"
-      />
-      <path d="M0 206 Q130 186 260 204 Q390 186 520 200 L520 300 L0 300 Z" fill="#5a2a3d" opacity=".8" />
-      <path d="M0 232 Q260 214 520 232 L520 300 L0 300 Z" fill={url("ground")} />
-      <g stroke="#6b3a1c" strokeWidth="4" strokeLinecap="round">
-        {[20, 70, 120, 450, 500].map((x) => (
-          <line key={x} x1={x} y1="206" x2={x} y2="236" />
+      <path d="M0 196 Q100 160 200 186 Q300 158 400 188 Q460 172 520 184 L520 300 L0 300 Z" fill="#b8577a" opacity=".6" />
+      <path d="M0 214 Q130 192 260 210 Q390 192 520 208 L520 300 L0 300 Z" fill="#8f4a6e" opacity=".55" />
+      <path d="M0 238 Q260 220 520 238 L520 300 L0 300 Z" fill={url("ground")} />
+      <g stroke="#8a5527" strokeWidth="4" strokeLinecap="round">
+        {[16, 60, 480, 508].map((x) => (
+          <line key={x} x1={x} y1="214" x2={x} y2="242" />
         ))}
-        <line x1="10" y1="214" x2="130" y2="212" />
-        <line x1="10" y1="226" x2="130" y2="224" />
-        <line x1="440" y1="214" x2="515" y2="212" />
-        <line x1="440" y1="226" x2="515" y2="224" />
+        <line x1="8" y1="222" x2="70" y2="220" />
+        <line x1="8" y1="232" x2="70" y2="230" />
+        <line x1="470" y1="222" x2="515" y2="220" />
+        <line x1="470" y1="232" x2="515" y2="230" />
       </g>
-      <ellipse cx="300" cy="272" rx="150" ry="10" fill="#5a3216" opacity=".35" />
+      {[
+        [70, 266],
+        [214, 276],
+        [480, 270],
+      ].map(([x, y]) => (
+        <g key={`${x}`} transform={`translate(${x} ${y})`}>
+          {[0, 72, 144, 216, 288].map((turn) => (
+            <circle key={turn} cx="0" cy="-4" r="3" fill="#fff" transform={`rotate(${turn})`} />
+          ))}
+          <circle r="2.4" fill="#f2b705" />
+        </g>
+      ))}
+      <ellipse cx="350" cy="262" rx="110" ry="9" fill="#7a4a22" opacity=".3" />
+      <ellipse cx="140" cy="262" rx="44" ry="7" fill="#7a4a22" opacity=".3" />
 
-      {/* The horse: a palomino standing side-on, facing left toward Sabo */}
+      {/* The pony: round body, short legs, big head, fluffy mane and tail */}
       <g>
         <path
-          d="M268 186 Q262 150 300 140 L390 136 Q430 136 440 166 Q446 196 420 204 L300 208 Q272 206 268 186 Z"
-          fill={url("coat")}
+          d="M420 176 Q460 168 462 206 Q462 236 446 250 Q448 220 436 204 Q430 194 418 190 Z"
+          fill={url("mane")}
+          stroke="#e6cf9a"
+          strokeWidth="1.5"
         />
-        {/* legs */}
-        <path d="M292 200 L288 262 L300 262 L304 204 Z" fill={url("coat")} />
-        <path d="M314 204 L314 264 L326 264 L326 204 Z" fill="#d9a35a" />
-        <path d="M400 200 L398 262 L410 262 L414 198 Z" fill={url("coat")} />
-        <path d="M420 196 L428 260 L440 260 L432 190 Z" fill="#d9a35a" />
-        {[288, 314, 398, 428].map((x) => (
-          <rect key={x} x={x - 1} y="258" width="14" height="8" rx="2" fill="#3b2412" />
+        {[298, 322, 372, 396].map((x, i) => (
+          <g key={x}>
+            <rect x={x} y="214" width="20" height="42" rx="9" fill={i % 2 ? "#eaa75a" : url("coat")} />
+            <rect x={x - 1} y="248" width="22" height="11" rx="5" fill="#7a4a22" />
+          </g>
         ))}
-        {/* neck and head */}
-        <path d="M300 146 Q282 110 262 90 L244 104 Q262 130 272 176 Z" fill={url("coat")} />
+        <ellipse cx="350" cy="196" rx="80" ry="44" fill={url("coat")} />
+        <ellipse cx="342" cy="182" rx="50" ry="16" fill="#fff" opacity=".18" />
+        {/* saddle blanket with a star, and a little saddle */}
+        <path d="M322 158 Q352 150 382 158 L388 204 Q352 214 316 204 Z" fill="#d7263d" />
+        <path d="M322 158 Q352 150 382 158 L384 166 Q352 158 320 166 Z" fill="#fff" opacity=".35" />
         <path
-          d="M262 84 Q250 70 232 74 Q214 80 204 102 Q199 118 212 123 Q226 126 238 116 Q252 106 264 100 Z"
-          fill={url("coat")}
+          d="M352 176 L355.5 184 L364 184.5 L357.5 190 L359.5 198 L352 193.5 L344.5 198 L346.5 190 L340 184.5 L348.5 184 Z"
+          fill="#ffd84a"
         />
-        <ellipse cx="210" cy="114" rx="8" ry="7" fill="#b9783a" />
-        <ellipse cx="207" cy="112" rx="1.8" ry="2.4" fill="#3b2412" />
-        <path d="M212 121 Q220 124 228 120" stroke="#8a5527" strokeWidth="1.5" fill="none" />
-        <ellipse cx="242" cy="88" rx="4.2" ry="4.8" fill="#2a1a0c" />
-        <circle cx="240.6" cy="86.4" r="1.5" fill="#fff" />
-        <path d="M236 82 Q242 79 248 83" stroke="#8a5527" strokeWidth="1.4" fill="none" />
-        <path d="M252 74 L254 56 L262 74 Z" fill="#c98a3e" />
-        <path d="M260 76 L266 60 L270 80 Z" fill="#b9783a" />
-        <path d="M244 76 Q228 90 212 106 L216 108 Q230 94 248 80 Z" fill="#fff6dc" />
-        {/* mane and tail */}
-        <path d="M258 78 Q276 88 290 112 Q300 128 304 146 Q288 132 280 118 Q270 100 256 92 Z" fill={url("mane")} />
-        <path d="M262 76 Q252 70 248 82 Q256 80 262 84 Z" fill={url("mane")} />
-        <path d="M438 152 Q470 160 468 204 Q466 226 456 236 Q458 206 448 184 Q444 170 436 164 Z" fill={url("mane")} />
-        {/* bridle and saddle */}
-        <path d="M212 102 Q222 112 236 110 M250 80 L232 112" stroke="#7a2a1a" strokeWidth="3" fill="none" />
-        <circle cx="236" cy="110" r="2.6" fill="#e8c35a" />
-        <path d="M330 140 Q356 128 382 140 L378 168 Q356 174 334 168 Z" fill="#7a3b1c" />
-        <path d="M326 168 Q356 178 386 168 L384 178 Q356 188 328 178 Z" fill="#d7263d" />
-        <path d="M350 132 Q356 120 364 132" stroke="#5a2a12" strokeWidth="5" fill="none" />
+        <path d="M330 152 Q352 140 374 152 L372 162 Q352 154 332 162 Z" fill="#8a5527" />
+        <path d="M346 146 Q352 134 360 146" stroke="#6b3a1c" strokeWidth="5" fill="none" strokeLinecap="round" />
+        {/* neck and big head */}
+        <path d="M302 186 Q292 160 286 140 L318 132 Q322 160 330 180 Z" fill={url("coat")} />
+        <ellipse cx="278" cy="128" rx="44" ry="40" fill={url("coat")} />
+        <ellipse cx="248" cy="148" rx="26" ry="20" fill="#ffe6bd" />
+        <ellipse cx="238" cy="146" rx="2.6" ry="3.4" fill="#a0622a" />
+        <ellipse cx="252" cy="144" rx="2.6" ry="3.4" fill="#a0622a" />
+        <path d="M240 158 Q248 164 256 158" stroke="#a0622a" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        <ellipse cx="294" cy="146" rx="7" ry="4" fill="#ff9fb4" opacity=".6" />
+        <g transform="translate(284 122)">
+          <ellipse rx="10" ry="12.5" fill="#fff" />
+          <ellipse cy="1.5" rx="8" ry="10.5" fill={url("pony-iris")} />
+          <ellipse cy="2.5" rx="4.4" ry="6" fill="#1a0e05" />
+          <ellipse cx="-3" cy="-3.5" rx="3" ry="3.6" fill="#fff" />
+          <circle cx="3.2" cy="6" r="1.6" fill="#fff" />
+          <path d="M-11 -8 Q0 -16 11 -8 M10 -9 L14 -13 M11 -6 L15 -8" stroke="#5a3214" strokeWidth="2" fill="none" />
+        </g>
+        {/* ears */}
+        <path d="M286 92 L294 64 L306 96 Z" fill={url("coat")} />
+        <path d="M290 90 L295 72 L301 92 Z" fill="#ffb8c4" />
+        <path d="M262 92 L262 66 L276 90 Z" fill="#eaa75a" />
+        {/* fluffy mane with a red bow */}
+        {[
+          [302, 92, 13],
+          [314, 106, 14],
+          [322, 124, 14],
+          [326, 144, 13],
+          [328, 162, 11],
+          [270, 88, 11],
+          [284, 84, 12],
+        ].map(([cx, cy, r]) => (
+          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} fill={url("mane")} stroke="#e6cf9a" strokeWidth="1.2" />
+        ))}
+        <path d="M262 92 Q256 104 262 112 Q270 100 278 108 Q280 96 272 90 Z" fill={url("mane")} />
+        <g transform="translate(300 84) rotate(-15)">
+          <path d="M0 0 L-12 -8 L-12 8 Z M0 0 L12 -8 L12 8 Z" fill="#d7263d" />
+          <circle r="3.5" fill="#b51d31" />
+        </g>
+        {/* bridle: a noseband round the muzzle and a cheek strap up behind the ear, meeting at a brass ring */}
+        <path d="M226 134 Q248 124 270 140 Q256 168 230 164" stroke="#d7263d" strokeWidth="3.5" fill="none" />
+        <path d="M270 140 Q260 118 266 92" stroke="#d7263d" strokeWidth="3.5" fill="none" />
+        <circle cx="270" cy="140" r="4" fill="#ffd84a" stroke="#c99630" strokeWidth="1.2" />
       </g>
 
       {/* Sabo */}
       <g>
-        {/* reins from her hand to the bridle */}
-        <path d="M176 172 Q200 150 234 112" stroke="#7a2a1a" strokeWidth="2.5" fill="none" />
-        {/* hair behind */}
-        <path d="M108 92 Q100 150 116 188 L170 188 Q182 150 172 92 Z" fill={url("hair")} />
-        <path
-          d="M112 110 Q108 150 120 182 M168 110 Q174 150 164 182"
-          stroke="#fff3c4"
-          strokeWidth="2"
-          fill="none"
-          opacity=".7"
-        />
+        {/* reins: from her hand, sagging a little, up to the bridle ring at the pony's cheek */}
+        <path d="M186 196 Q236 214 268 143" stroke="#b51d31" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+        {/* long hair behind */}
+        <path d="M92 120 Q80 190 104 222 Q140 232 176 222 Q200 190 188 120 Z" fill={url("hair")} />
         {/* legs and boots */}
-        <path d="M122 196 L118 254 L134 254 L140 200 Z" fill="#2c3e66" />
-        <path d="M146 200 L150 254 L166 254 L160 196 Z" fill="#33477a" />
-        <path d="M130 204 L126 250 M154 204 L158 250" stroke="#4a6aa8" strokeWidth="1" />
-        <path d="M114 244 L136 244 L138 266 L106 266 Q104 254 114 244 Z" fill="#6b3a1c" />
-        <path d="M148 244 L168 244 L178 266 L146 266 Z" fill="#6b3a1c" />
-        <rect x="130" y="264" width="8" height="5" fill="#3b2412" />
-        <rect x="146" y="264" width="8" height="5" fill="#3b2412" />
-        <path d="M116 250 Q124 254 132 250 M152 250 Q160 254 166 250" stroke="#e8c35a" strokeWidth="1.2" fill="none" />
-        {/* body: denim shirt, belt, bandana */}
-        <path d="M114 126 Q140 116 166 126 L172 200 L110 200 Z" fill={url("denim")} />
-        <rect x="110" y="190" width="62" height="10" fill="#5a2a12" />
-        <rect x="134" y="189" width="14" height="12" rx="2" fill="#e9c46a" />
-        <path d="M126 124 L140 146 L154 124 Z" fill="#d7263d" />
-        <path d="M120 124 L130 134 L134 124 Z M160 124 L150 134 L146 124 Z" fill="#244b88" />
-        {[156, 168, 180].map((y) => (
-          <circle key={y} cx="140" cy={y} r="1.6" fill="#e6edf7" />
+        <rect x="122" y="214" width="15" height="30" rx="6" fill="#2c4a8a" />
+        <rect x="144" y="214" width="15" height="30" rx="6" fill="#33569e" />
+        <path d="M116 240 L138 240 L140 258 Q124 262 112 258 Q110 248 116 240 Z" fill="#8a5527" />
+        <path d="M142 240 L164 240 L170 258 Q156 262 142 258 Z" fill="#8a5527" />
+        <path d="M118 246 Q127 250 136 246 M146 246 Q155 250 164 246" stroke="#ffd84a" strokeWidth="1.4" fill="none" />
+        {/* body: denim shirt with buttons, belt with a gold buckle, red bandana */}
+        <path d="M112 166 Q140 154 168 166 L172 218 L108 218 Z" fill={url("denim")} />
+        <path d="M140 176 V214" stroke="#2f5aa8" strokeWidth="1.2" />
+        {[184, 196].map((y) => (
+          <circle key={y} cx="140" cy={y} r="1.8" fill="#eaf1fb" />
         ))}
-        <path d="M118 150 H134 V160 H118 Z M146 150 H162 V160 H146 Z" fill="none" stroke="#244b88" strokeWidth="1.4" />
-        <path d="M140 146 V188" stroke="#244b88" strokeWidth="1" />
-        {/* arms: one on her hip, one holding the reins */}
-        <path d="M114 130 Q98 152 104 176 Q110 184 118 176 Q114 158 122 140 Z" fill={url("denim")} />
-        <circle cx="112" cy="178" r="6" fill="#fbe0c8" />
-        <path d="M166 130 Q182 148 178 170 L170 172 Q170 154 158 140 Z" fill={url("denim")} />
-        <circle cx="176" cy="172" r="6" fill="#fbe0c8" />
-        {/* neck and face */}
-        <rect x="134" y="108" width="12" height="16" fill="#f3c9a6" />
-        <ellipse cx="140" cy="94" rx="22" ry="24" fill="#fbe0c8" />
+        <rect x="108" y="208" width="64" height="9" rx="2" fill="#6b3a1c" />
+        <rect x="133" y="206" width="14" height="13" rx="3" fill="#ffd84a" stroke="#c99630" />
+        <path d="M122 162 Q140 158 158 162 L140 184 Z" fill="#d7263d" />
+        <circle cx="134" cy="168" r="1.3" fill="#fff" opacity=".8" />
+        <circle cx="146" cy="170" r="1.3" fill="#fff" opacity=".8" />
+        {/* arms: a wave, and the reins */}
+        <path d="M114 170 Q84 160 70 138 L80 130 Q96 150 120 162 Z" fill={url("denim")} />
+        <circle cx="72" cy="128" r="8" fill="#ffe4cf" />
         <path
-          d="M118 90 Q122 66 140 68 Q160 66 164 90 Q154 80 146 82 Q140 78 132 82 Q124 80 118 90 Z"
+          d="M62 120 L65 113 M70 117 L71 109 M78 118 L81 111"
+          stroke="#ffe4cf"
+          strokeWidth="3.4"
+          strokeLinecap="round"
+        />
+        <path d="M54 116 Q50 124 54 132 M48 112 Q42 124 48 136" stroke="#fff" strokeWidth="2" fill="none" opacity=".8" />
+        <path d="M166 170 Q182 182 184 196 L176 200 Q172 186 160 178 Z" fill={url("denim")} />
+        <circle cx="184" cy="198" r="7" fill="#ffe4cf" />
+        {/* big round head and bangs */}
+        <circle cx="140" cy="118" r="46" fill="#ffe4cf" />
+        <path
+          d="M94 116 Q96 80 140 76 Q184 80 186 116 Q174 98 162 100 Q156 92 150 102 Q140 88 128 102 Q120 94 114 104 Q104 100 94 116 Z"
           fill={url("hair")}
         />
-        <path d="M116 88 Q110 116 118 134 L112 134 Q104 112 112 86 Z" fill={url("hair")} />
-        <path d="M164 88 Q170 116 162 134 L168 134 Q176 112 168 86 Z" fill={url("hair")} />
-        {/* big anime eyes, blush, smile */}
-        <ellipse cx="131" cy="96" rx="5.6" ry="7.2" fill="#fff" />
-        <ellipse cx="150" cy="96" rx="5.6" ry="7.2" fill="#fff" />
-        <ellipse cx="131.6" cy="97.2" rx="3.8" ry="5.2" fill="#2a7de1" />
-        <ellipse cx="150.6" cy="97.2" rx="3.8" ry="5.2" fill="#2a7de1" />
-        <circle cx="131.8" cy="98" r="2.2" fill="#0b1a33" />
-        <circle cx="150.8" cy="98" r="2.2" fill="#0b1a33" />
-        <circle cx="130.2" cy="95.4" r="1.4" fill="#fff" />
-        <circle cx="149.2" cy="95.4" r="1.4" fill="#fff" />
-        <path d="M125 87 Q131 84 136 87 M145 87 Q150 84 156 87" stroke="#3b2412" strokeWidth="1.6" fill="none" />
-        <ellipse cx="125" cy="106" rx="4" ry="2.2" fill="#ff8fa3" opacity=".55" />
-        <ellipse cx="156" cy="106" rx="4" ry="2.2" fill="#ff8fa3" opacity=".55" />
-        <path d="M139 103 L140 105 L141 103" stroke="#d9a886" strokeWidth="1" fill="none" />
-        <path d="M134 108 Q140 114 146 108" stroke="#b5485c" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <path d="M94 112 Q86 150 96 176 L106 170 Q98 146 102 118 Z" fill={url("hair")} />
+        <path d="M186 112 Q194 150 184 176 L174 170 Q182 146 178 118 Z" fill={url("hair")} />
+        <path d="M118 92 Q126 86 134 90" stroke="#fff6cf" strokeWidth="3" fill="none" strokeLinecap="round" />
+        {/* face */}
+        {eye(122, 124, false)}
+        {eye(158, 124, true)}
+        <ellipse cx="108" cy="140" rx="8" ry="4.5" fill="#ff9fb4" opacity=".6" />
+        <ellipse cx="172" cy="140" rx="8" ry="4.5" fill="#ff9fb4" opacity=".6" />
+        <path d="M132 144 Q140 152 148 144 Q140 148 132 144 Z" fill="#e0566e" stroke="#b5485c" strokeWidth="1.5" />
         {/* cowboy hat, as in the avatar: upturned brim, pinched crown, dark band, gold concho */}
-        <g transform="translate(0 -6)">
+        <g transform="translate(140 80)">
           <path
-            d="M90 82 Q96 70 114 75 Q140 84 166 75 Q184 70 190 82 Q172 93 140 93 Q108 93 90 82 Z"
+            d="M-64 6 Q-56 -8 -36 -2 Q0 10 36 -2 Q56 -8 64 6 Q44 18 0 18 Q-44 18 -64 6 Z"
             fill="#7a4a22"
             stroke="#4a2a10"
-            strokeWidth="1.2"
+            strokeWidth="1.5"
           />
           <path
-            d="M116 78 Q113 47 126 45 Q133 51 140 48 Q147 51 154 45 Q167 47 164 78 Q140 85 116 78 Z"
+            d="M-32 2 Q-36 -36 -18 -40 Q-9 -32 0 -36 Q9 -32 18 -40 Q36 -36 32 2 Q0 12 -32 2 Z"
             fill="#9a6232"
             stroke="#4a2a10"
-            strokeWidth="1.2"
+            strokeWidth="1.5"
           />
-          <path d="M140 48 Q138 62 140 76" stroke="#7a4a22" strokeWidth="1.5" fill="none" />
-          <path d="M116 71 Q140 78 164 71 L165 78 Q140 85 115 78 Z" fill="#3b2412" />
-          <circle cx="140" cy="79" r="2.6" fill="#e8c35a" />
+          <path d="M0 -36 Q-2 -18 0 4" stroke="#7a4a22" strokeWidth="2" fill="none" />
+          <path d="M-32 -6 Q0 4 32 -6 L32 2 Q0 12 -32 2 Z" fill="#3b2412" />
+          <circle cx="0" cy="4" r="3.6" fill="#ffd84a" stroke="#c99630" />
+          <path d="M-22 -30 Q-16 -36 -10 -32" stroke="#c8864a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
         </g>
       </g>
     </svg>

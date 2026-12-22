@@ -52,15 +52,15 @@ export function WeekReel({ events, goTo }: { events: HistoryEvent[]; goTo: (link
   const text = /^[A-Z][a-z]/.test(slide.text) ? slide.text[0].toLowerCase() + slide.text.slice(1) : slide.text;
   return (
     <section
-      className="card week-reel"
+      className="card week-reel home-box"
       aria-roledescription="slideshow"
       aria-label="This week"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      <div className="week-reel-head">
-        <span className="keeping-up-title">This week</span>
-        <span className="lbl">
+      <div className="home-box-head">
+        <span>This week</span>
+        <span className="home-box-tag">
           {at + 1} of {count}
         </span>
       </div>

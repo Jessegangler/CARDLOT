@@ -93,8 +93,11 @@ function Bars({ parts, show }: { parts: Part[]; show: (value: number) => string 
 
 export function ListingsBox() {
   return (
-    <section className="card home-stat">
-      <div className="lbl">Current listings</div>
+    <section className="card home-stat home-box">
+      <div className="home-box-head">
+        <span>Current listings</span>
+        <span className="home-box-tag">Live</span>
+      </div>
       <div className="home-stat-top">
         <Ring
           parts={LISTINGS}
@@ -114,8 +117,11 @@ export function SalesBox() {
   const most = Math.max(...WEEKS);
   const goalShare = Math.min(100, (100 * GOAL.soldCents) / GOAL.targetCents);
   return (
-    <section className="card home-stat">
-      <div className="lbl">Total sales, 90 days</div>
+    <section className="card home-stat home-box">
+      <div className="home-box-head">
+        <span>Total sales</span>
+        <span className="home-box-tag">90 days</span>
+      </div>
       <div className="home-stat-top">
         <Ring parts={SALES} middle={dollars(total)} under="sold" />
         <Bars parts={SALES} show={dollars} />
