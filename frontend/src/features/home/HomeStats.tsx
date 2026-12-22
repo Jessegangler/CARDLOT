@@ -38,29 +38,26 @@ function Ring({ parts, middle, under }: { parts: Part[]; middle: string; under: 
   const total = parts.reduce((sum, part) => sum + part.value, 0) || 1;
   const radius = 42;
   const around = 2 * Math.PI * radius;
-  let start = 0;
+  const lengths = parts.map((part) => (part.value / total) * around);
+  // Where each arc starts: the lengths of the arcs before it.
+  const starts = lengths.map((_, index) => lengths.slice(0, index).reduce((sum, length) => sum + length, 0));
   return (
     <svg className="home-ring" viewBox="0 0 120 120" role="img" aria-label={`${middle} ${under}`}>
       <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--track)" strokeWidth="16" />
-      {parts.map((part) => {
-        const length = (part.value / total) * around;
-        const arc = (
-          <circle
-            key={part.label}
-            cx="60"
-            cy="60"
-            r={radius}
-            fill="none"
-            stroke={part.color}
-            strokeWidth="16"
-            strokeDasharray={`${Math.max(0, length - 2)} ${around}`}
-            strokeDashoffset={-start}
-            transform="rotate(-90 60 60)"
-          />
-        );
-        start += length;
-        return arc;
-      })}
+      {parts.map((part, index) => (
+        <circle
+          key={part.label}
+          cx="60"
+          cy="60"
+          r={radius}
+          fill="none"
+          stroke={part.color}
+          strokeWidth="16"
+          strokeDasharray={`${Math.max(0, lengths[index] - 2)} ${around}`}
+          strokeDashoffset={-starts[index]}
+          transform="rotate(-90 60 60)"
+        />
+      ))}
       <text x="60" y="62" textAnchor="middle" className="home-ring-number" fontSize={middle.length > 4 ? 21 : 28}>
         {middle}
       </text>
@@ -101,11 +98,7 @@ export function ListingsBox({ impressions }: { impressions?: ReactNode }) {
         <span className="home-box-tag">Live</span>
       </div>
       <div className="home-stat-top">
-        <Ring
-          parts={LISTINGS}
-          middle={String(LISTINGS.reduce((sum, part) => sum + part.value, 0))}
-          under="listed"
-        />
+        <Ring parts={LISTINGS} middle={String(LISTINGS.reduce((sum, part) => sum + part.value, 0))} under="listed" />
         <Bars parts={LISTINGS} show={String} />
       </div>
       <div className="lbl home-stat-sub">Impressions, last 90 days</div>

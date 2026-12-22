@@ -78,7 +78,11 @@ export function SaboRanch({ id, width = 520 }: { id: string; width?: number }) {
       ].map(([x, y]) => (
         <path key={`${x}`} d={sparkle(x, y)} fill="#fff" opacity=".85" />
       ))}
-      <path d="M0 196 Q100 160 200 186 Q300 158 400 188 Q460 172 520 184 L520 300 L0 300 Z" fill="#b8577a" opacity=".6" />
+      <path
+        d="M0 196 Q100 160 200 186 Q300 158 400 188 Q460 172 520 184 L520 300 L0 300 Z"
+        fill="#b8577a"
+        opacity=".6"
+      />
       <path d="M0 214 Q130 192 260 210 Q390 192 520 208 L520 300 L0 300 Z" fill="#8f4a6e" opacity=".55" />
       <path d="M0 238 Q260 220 520 238 L520 300 L0 300 Z" fill={url("ground")} />
       <g stroke="#8a5527" strokeWidth="4" strokeLinecap="round">
@@ -205,7 +209,13 @@ export function SaboRanch({ id, width = 520 }: { id: string; width?: number }) {
           strokeWidth="3.4"
           strokeLinecap="round"
         />
-        <path d="M54 116 Q50 124 54 132 M48 112 Q42 124 48 136" stroke="#fff" strokeWidth="2" fill="none" opacity=".8" />
+        <path
+          d="M54 116 Q50 124 54 132 M48 112 Q42 124 48 136"
+          stroke="#fff"
+          strokeWidth="2"
+          fill="none"
+          opacity=".8"
+        />
         <path d="M166 170 Q182 182 184 196 L176 200 Q172 186 160 178 Z" fill={url("denim")} />
         <circle cx="184" cy="198" r="7" fill="#ffe4cf" />
         {/* big round head and bangs */}
