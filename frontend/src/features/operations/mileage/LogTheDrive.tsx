@@ -1,13 +1,21 @@
 // The drive to a card show (#237), asked on the page of the finished show: who drove and where from. The show gives the
 // date and where to. A route driven before fills in its miles, a new one is asked for them once. Saves the way there and
 // the way back as two rows of the Mileage log.
+// Home and the Mileage log remind everyone of it (ShowsWithoutDrive.tsx) until it is saved, or there was no trip.
 
 import { useState } from "react";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import { addDays, dayLabel } from "../../performance/dateRange";
 import "./mileage.css";
-import { loadLegs, loadShowLegs, logDrive } from "./mileageApi";
+import {
+  loadLegs,
+  loadShowLegs,
+  loadShowsWithoutDrive,
+  logDrive,
+  sayNoDrive,
+  type ShowWithoutDrive,
+} from "./mileageApi";
 import {
   bothWays,
   legCents,
@@ -21,29 +29,31 @@ import {
   type LegDraft,
 } from "./mileageLogic";
 
-interface DrivenShow {
-  id: number;
-  name: string;
-  show_date: string;
-  place: string;
-}
-
 const MOST_PLACES = 5;
 
 /** Routes are looked up in the show's year and the one before, so January still knows them. */
-async function loadDrives(show: DrivenShow) {
+async function loadDrives(show: ShowWithoutDrive) {
   const year = Number(show.show_date.slice(0, 4));
-  const [logged, before, now] = await Promise.all([
+  const [logged, waiting, before, now] = await Promise.all([
     loadShowLegs(show.id),
+    loadShowsWithoutDrive(),
     loadLegs(String(year - 1)),
     loadLegs(String(year)),
   ]);
-  return { logged, legs: [...before, ...now] };
+  const noTrip = !logged.length && !waiting.some((each) => each.id === show.id);
+  return { logged, noTrip, legs: [...before, ...now] };
 }
 
-export function LogTheDrive({ show }: { show: DrivenShow }) {
+interface LogTheDriveProps {
+  show: ShowWithoutDrive;
+  /** After it was saved, or someone said there was no trip. */
+  changed?: () => void;
+}
+
+export function LogTheDrive({ show, changed }: LogTheDriveProps) {
   const drives = useLoad(() => loadDrives(show), String(show.id));
   const [open, setOpen] = useState<boolean | null>(null);
+  const { busy, error, run } = useAction();
   if (drives.error) {
     return (
       <div role="alert" className="purchase-error">
@@ -52,20 +62,55 @@ export function LogTheDrive({ show }: { show: DrivenShow }) {
     );
   }
   if (!drives.data) return null;
-  const { logged, legs } = drives.data;
-  const asking = open ?? logged.length === 0;
-  const saved = () => {
+  const { logged, noTrip, legs } = drives.data;
+  const asking = open ?? !(logged.length || noTrip);
+  const saved = (stillOpen: boolean | null) => {
     drives.reload();
-    setOpen(false);
+    setOpen(stillOpen);
+    changed?.();
   };
+  const sayNoTrip = (none: boolean) =>
+    void run(
+      () => sayNoDrive(show.id, none),
+      () => saved(null),
+    );
+  if (noTrip) {
+    return (
+      <section className="card drive" aria-label="The drive">
+        <div className="mileage-month-head">
+          <span>There was no trip to log for {show.name}.</span>
+          <button className="btn2" disabled={busy} onClick={() => sayNoTrip(false)}>
+            Undo
+          </button>
+        </div>
+        {error ? (
+          <div role="alert" className="purchase-error">
+            {error}
+          </div>
+        ) : null}
+      </section>
+    );
+  }
   return (
     <section className="card drive" aria-label="The drive">
       <div className="mileage-month-head">
         <b>{logged.length ? "The drive is in the Mileage log" : `Log the drive to ${show.name}?`}</b>
-        <button className="btn2" onClick={() => setOpen(!asking)}>
-          {asking ? "Later" : logged.length ? "Add another driver" : "Log the drive"}
-        </button>
+        <div className="mileage-routes">
+          {logged.length ? null : (
+            <button className="btn2" disabled={busy} onClick={() => sayNoTrip(true)}>
+              No trip to log
+            </button>
+          )}
+          <button className="btn2" onClick={() => setOpen(!asking)}>
+            {asking ? "Later" : logged.length ? "Add another driver" : "Log the drive"}
+          </button>
+        </div>
       </div>
+      {error ? (
+        <div role="alert" className="purchase-error">
+          {error}
+        </div>
+      ) : null}
       {logged.map((leg) => (
         <div key={leg.id} className="drive-logged">
           <span>
@@ -76,14 +121,14 @@ export function LogTheDrive({ show }: { show: DrivenShow }) {
           </span>
         </div>
       ))}
-      {asking ? <DriveForm show={show} legs={legs} saved={saved} /> : null}
+      {asking ? <DriveForm show={show} legs={legs} saved={() => saved(false)} /> : null}
     </section>
   );
 }
 
 type Edits = Partial<Pick<LegDraft, "miles" | "parking" | "tolls">> & { skipped?: boolean };
 
-function DriveForm({ show, legs, saved }: { show: DrivenShow; legs: Leg[]; saved: () => void }) {
+function DriveForm({ show, legs, saved }: { show: ShowWithoutDrive; legs: Leg[]; saved: () => void }) {
   const [driver, setDriver] = useState<PartnerName | null>(null);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState(show.place || show.name);

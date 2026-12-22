@@ -108,6 +108,8 @@ WORDINGS = {
     "card_show.plan": Wording(SALES, "Planned the card show"),
     "card_show.drop_plan": Wording(SALES, "Deleted the planned card show"),
     "card_show.change": Wording(SALES, "Changed at the card show"),
+    "card_show.no_drive": Wording("Mileage", "Said there was no drive to log for the card show"),
+    "card_show.drive": Wording("Mileage", "Said there is a drive to log after all for the card show"),
     "card_show.open": Wording(SALES, "Opened the card show"),
     "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
     "whatnot.show_created": Wording(SALES, "Created the Whatnot show"),

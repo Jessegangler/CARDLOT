@@ -89,8 +89,35 @@ def list_legs(
 @router.post("/legs", status_code=201)
 def add_leg(body: LegIn, session: DbSession, user: CurrentUser) -> LegOut:
     leg = mileage_legs.add_leg(session, user, body.to_service())
+    show_drives.remind(session)
     session.commit()
     return LegOut.of(leg, mileage_legs.is_paid(session, leg))
+
+
+class ShowWithoutDriveOut(BaseModel):
+    id: int
+    name: str
+    show_date: date
+    place: str
+
+
+@router.get("/shows-without-drive")
+def shows_without_drive(session: DbSession, _user: CurrentUser) -> list[ShowWithoutDriveOut]:
+    """What Home and the Mileage log remind everyone of, the oldest first."""
+    shows = show_drives.without_drive(session)
+    return [ShowWithoutDriveOut.model_validate(show, from_attributes=True) for show in shows]
+
+
+class NoDriveIn(BaseModel):
+    no_drive: bool
+
+
+@router.put("/shows/{show_id}/no-drive")
+def no_drive(show_id: int, body: NoDriveIn, session: DbSession, user: CurrentUser) -> NoDriveIn:
+    """There was no drive to log, or with false there was one after all."""
+    show_drives.say_no_drive(session, user, card_shows.load_show(session, show_id), body.no_drive)
+    session.commit()
+    return body
 
 
 @router.get("/shows/{show_id}/legs")
@@ -119,5 +146,6 @@ def log_drive(
 def delete_leg(leg_id: int, session: DbSession, user: CurrentUser) -> dict:
     """Only a leg that isn't posted: ``{"deleted": true}``, JSON like the other calls, for the screen's client."""
     mileage_legs.delete_leg(session, user, leg_id)
+    show_drives.remind(session)
     session.commit()
     return {"deleted": True}

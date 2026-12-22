@@ -29,6 +29,7 @@ beforeEach(() => {
       sent.push(JSON.parse(String(options.body)));
       logged = [leg(3, "TEST Spot", "TEST Hall", "30.0")];
     }
+    if (path.endsWith("/shows-without-drive")) return new Response(JSON.stringify(logged.length ? [] : [show]));
     if (path.includes("/shows/7/legs")) return new Response(JSON.stringify(logged));
     const known = [leg(1, "TEST Spot", "TEST Hall", "30.0"), leg(2, "TEST Hall", "TEST Spot", "31.5")];
     return new Response(JSON.stringify(path.includes("year=2026") ? known : []));

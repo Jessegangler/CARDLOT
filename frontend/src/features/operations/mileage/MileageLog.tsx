@@ -10,7 +10,9 @@ import { ApiError, postJson } from "../../../lib/apiClient";
 import "../../inventory/inventory.css";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
-import { addLeg, deleteLeg, loadLegs } from "./mileageApi";
+import { useLoad } from "../../bookkeeping/useLoad";
+import { addLeg, deleteLeg, loadLegs, loadShowsWithoutDrive, type ShowWithoutDrive } from "./mileageApi";
+import { ShowsWithoutDrive } from "./ShowsWithoutDrive";
 import {
   fillFromRepeat,
   findRepeatLeg,
@@ -165,6 +167,11 @@ export function MileageLog({ v }: ViewProps) {
   useEffect(() => {
     void bringOver().finally(() => void reload());
   }, [reload]);
+  const missing = useLoad(loadShowsWithoutDrive, String(legs.length));
+  const driveChanged = () => {
+    missing.reload();
+    void reload();
+  };
   const thisYear = legs.filter((leg) => leg.date.startsWith(year));
   const problems = legProblems(draft);
   const groups = groupByMonth(legs);
@@ -248,6 +255,7 @@ export function MileageLog({ v }: ViewProps) {
 
   return (
     <div className="mileage">
+      <ShowsWithoutDrive version={String(legs.length)} changed={driveChanged} />
       <div className="mileage-totals">
         <div className="card mileage-total">
           <span className="lbl">Business miles, {year}</span>
@@ -426,6 +434,7 @@ export function MileageLog({ v }: ViewProps) {
               </button>
             )}
           </div>
+          {group.posted ? null : <MissingDrives shows={missing.data} month={group.month} />}
           <table className="purchase-lines">
             <tbody>
               {group.legs.map((leg) => (
@@ -454,6 +463,17 @@ export function MileageLog({ v }: ViewProps) {
           </table>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Before a month is posted: the shows in it that still have no drive. */
+function MissingDrives({ shows, month }: { shows: ShowWithoutDrive[] | null; month: string }) {
+  const names = (shows ?? []).filter((show) => show.show_date.startsWith(month)).map((show) => show.name);
+  if (!names.length) return null;
+  return (
+    <div className="purchase-warning">
+      No drive is logged yet for {names.join(", ")}. Log it before you post the month, or say there was no trip.
     </div>
   );
 }
