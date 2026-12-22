@@ -5,12 +5,15 @@ import io
 from datetime import date, datetime
 
 import pytest
-from conftest import sign_in
+from conftest import TEST_PASSWORD, sign_in
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from test_go_live import full_sheet, workbook_bytes
 
-from cardlot.db import make_engine, make_session_factory
-from cardlot.models import Card, JournalLine
+from cardlot.api import create_app
+from cardlot.db import make_engine, make_session_factory, session_scope
+from cardlot.models import Card, JournalLine, Role
+from cardlot.services.auth import create_user
 from cardlot.services.statements import trial_balance
 
 CLEAR = "/api/inventory/clear"
@@ -143,4 +146,30 @@ def test_without_a_backup_nothing_is_removed(client, headers):
     upload_sheet(client, headers, full_sheet())
     client.app.state.backups_dir = None
     assert client.post(CLEAR, headers=headers).status_code == 400
+    assert client.get(CONTENTS, headers=headers).json()["cards"] == 5
+
+
+def test_it_works_from_a_windows_folder(tmp_path):
+    """A colon and backslashes, as in C:\\Users: SQLAlchemy changes them when it writes the address out."""
+    app = create_app(
+        rf"sqlite:///{tmp_path}/C:\Users\TEST.db", sign_in_required=False, backups_dir=tmp_path / "backups"
+    )
+    with session_scope(app.state.session_factory) as session:
+        create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
+        session.add(Card(serial="CL-000001", description="TEST"))
+    client = TestClient(app)
+
+    done = client.post(CLEAR, headers=sign_in(client, "test-approver"))
+
+    assert done.status_code == 200, done.text
+    assert done.json()["removed"] == 1
+    assert (tmp_path / "backups" / done.json()["backup"]).exists()
+
+
+def test_a_backup_that_cannot_be_made_says_why_and_nothing_is_removed(client, headers, tmp_path):
+    upload_sheet(client, headers, full_sheet())
+    (tmp_path / "backups").write_text("TEST: a file where the folder should be")
+    refused = client.post(CLEAR, headers=headers)
+    assert refused.status_code == 400
+    assert refused.json()["detail"].startswith("The backup was not made, so nothing was changed: ")
     assert client.get(CONTENTS, headers=headers).json()["cards"] == 5
