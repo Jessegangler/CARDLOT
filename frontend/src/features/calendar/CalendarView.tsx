@@ -110,6 +110,7 @@ export function CalendarView({ v }: ViewProps) {
                       padding: "8px 14px",
                       minWidth: "96px",
                       borderBottom: `5px solid ${t.color}`,
+                      boxShadow: "var(--raised-rim), var(--raised-shadow)",
                     }}
                   >
                     <div style={{ font: "400 44px 'Bebas Neue', Impact, sans-serif", lineHeight: "1", color: t.color }}>
