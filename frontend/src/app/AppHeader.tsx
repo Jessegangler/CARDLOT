@@ -1,18 +1,16 @@
 // Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// Top bar: logo, main navigation, notifications bell, partner menu and theme picker.
+// Top bar: logo, main navigation, extra tools, notifications bell, and the account menu (AccountMenu.tsx).
 // The view only renders; every value and handler comes from the view model (v).
 
 import { Fragment } from "react";
 import type { Item, ViewProps } from "./types";
-import { css } from "../lib/css";
-import { SETTINGS_TABS } from "../features/settings/SettingsView";
 import { useClickAway } from "../lib/useClickAway";
 import { GlobalSearch } from "../features/search/GlobalSearch";
+import { AccountMenu } from "./AccountMenu";
 
 export function AppHeader({ v }: ViewProps) {
   const waffleMenu = useClickAway(v.menuOpen, v.closeMenu);
   const bellMenu = useClickAway(v.bellOpen, v.closeBell);
-  const settingsMenu = useClickAway(!!v.settingsMenuOpen, v.closeSettingsMenu);
   return (
     <>
       <header
@@ -356,36 +354,7 @@ export function AppHeader({ v }: ViewProps) {
             </>
           ) : null}
         </div>
-        <button
-          className="nb"
-          aria-label="Settings"
-          aria-expanded={!!v.settingsMenuOpen}
-          ref={settingsMenu}
-          onClick={v.toggleSettingsMenu}
-        >
-          {" "}
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"></path>
-          </svg>
-        </button>{" "}
-        <button
-          className="nb"
-          aria-label="Account: sign out"
-          onClick={v.goLogin}
-          style={{ background: "#d7263d", color: "#fff", fontWeight: "800", width: "44px", borderRadius: "999px" }}
-        >
-          {v.meInitial}
-        </button>
-        {/* BACKEND (gear): theme = PATCH /users/me {theme}; loaded at sign-in so each partner gets their own theme. */}
+        <AccountMenu v={v} />
         {v.menuOpen ? (
           <>
             <div
@@ -413,75 +382,6 @@ export function AppHeader({ v }: ViewProps) {
               <button className="sp" onClick={() => v.goOps("miles")}>
                 Mileage log
               </button>
-            </div>
-          </>
-        ) : null}
-        {v.settingsMenuOpen ? (
-          <>
-            <div
-              ref={settingsMenu}
-              className="card"
-              style={{
-                position: "absolute",
-                right: "20px",
-                top: "62px",
-                width: "280px",
-                padding: "10px",
-                zIndex: "20",
-                boxShadow: "0 10px 30px rgba(0,0,0,.25)",
-              }}
-            >
-              <div className="lbl" style={{ padding: "6px 14px" }}>
-                Settings
-              </div>
-              <button
-                className="sp"
-                onClick={v.toggleThemePick}
-                style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-              >
-                <span>Theme</span>
-                <span style={{ display: "flex", gap: "8px", alignItems: "center", color: "var(--muted)" }}>
-                  <span
-                    style={{
-                      width: "16px",
-                      height: "16px",
-                      borderRadius: "4px",
-                      background: v.curSwatch,
-                      boxShadow: "inset 0 0 0 1px rgba(127,127,127,.4)",
-                    }}
-                  ></span>
-                  {v.curThemeName} {v.themeArrow}
-                </span>
-              </button>
-              {v.themePickOpen ? (
-                <>
-                  <div className="fadeIn" style={{ padding: "4px 14px 10px" }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
-                      {(v.themeOpts ?? []).map((t: Item, tIndex: number) => (
-                        <Fragment key={tIndex}>
-                          <button onClick={t.go} aria-pressed={t.on} style={css(t.style)}>
-                            <span
-                              style={{
-                                display: "block",
-                                height: "34px",
-                                borderRadius: "6px",
-                                background: t.swatch,
-                                boxShadow: "inset 0 0 0 1px rgba(127,127,127,.35)",
-                              }}
-                            ></span>
-                            <span style={{ display: "block", font: "700 12px Inter", marginTop: "6px" }}>{t.l}</span>
-                          </button>
-                        </Fragment>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              ) : null}
-              {SETTINGS_TABS.map(([key, label]) => (
-                <button key={key} className="sp" onClick={() => v.openSettings(key)}>
-                  {label}
-                </button>
-              ))}
             </div>
           </>
         ) : null}

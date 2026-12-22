@@ -36,6 +36,16 @@ describe("TopMenu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("says sign-in is off instead of Sign out while sign-in is off", () => {
+    render(<TopMenu organisation="TEST LLC" current="home" go={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /TEST LLC/ }));
+
+    expect(screen.queryByRole("menuitem", { name: "Sign out" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign-in is off while we test" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("opens set-up and signs out from the business-name menu", () => {
     const go = vi.fn();
     const onSignOut = vi.fn();

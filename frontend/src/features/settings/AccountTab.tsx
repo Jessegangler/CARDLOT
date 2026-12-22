@@ -1,22 +1,22 @@
 // Settings › Account and password (#146). The name is saved with PATCH /api/users/me. The password form calls
 // POST /api/auth/change-password, which needs the current password and signs out your other sessions; it stays
-// greyed out while sign-in is switched off for testing (SIGN_IN_ON). Email summaries have nothing behind them yet.
+// greyed out while sign-in is switched off for testing (signInOn, from /api/auth/me). Email summaries have nothing
+// behind them yet.
 
 import { useState } from "react";
 import { ApiError, patchJson, postJson } from "../../lib/apiClient";
 import { NotConnected } from "../../lib/NotConnected";
-
-/** Flip to true when sign-in comes back (CARDLOT_SIGN_IN on): the password form opens. */
-const SIGN_IN_ON = false;
 
 interface Props {
   me: string;
   say: (text: string) => void;
   /** Tells the app the new name, so the top bar and greetings change at once. */
   renamed: (name: string) => void;
+  /** From /api/auth/me: the password form opens when sign-in is on. */
+  signInOn: boolean;
 }
 
-export function AccountTab({ me, say, renamed }: Props) {
+export function AccountTab({ me, say, renamed, signInOn }: Props) {
   const [name, setName] = useState(me);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function AccountTab({ me, say, renamed }: Props) {
       <div className="set-fields">
         <label>
           <span className="lbl">Name shown in the app</span>
-          <input className="in" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+          <input className="in" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
       </div>
       {error ? (
@@ -70,7 +70,7 @@ export function AccountTab({ me, say, renamed }: Props) {
         </div>
       ) : null}
       <div>
-        <button className="btn" disabled={saving || name.trim() === "" || name.trim() === me} onClick={saveName}>
+        <button className="btn" disabled={saving || name.trim() === me} onClick={saveName}>
           {saving ? "Saving…" : "Save name"}
         </button>
       </div>
@@ -79,13 +79,13 @@ export function AccountTab({ me, say, renamed }: Props) {
         <div>
           <b>Password</b>
           <div className="set-about">
-            {SIGN_IN_ON
+            {signInOn
               ? "Changing it signs you out everywhere else."
               : "Sign-in is switched off while we test. Passwords come back with it."}
           </div>
         </div>
       </div>
-      {SIGN_IN_ON ? (
+      {signInOn ? (
         <>
           <div className="set-fields">
             <label>

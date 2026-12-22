@@ -1,43 +1,60 @@
-// Settings › Users and roles. Mock-up until #146 reads the real logins and saves roles.
+// Settings › Users and roles: every real login. Only the approver can change a role; the server checks that too,
+// and keeps at least one approver.
 
-import { useState } from "react";
+import { Avatar } from "../../lib/Avatar";
+import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { changeRole, loadUsers, type Login, type Role } from "./usersApi";
 
-const PARTNERS = [
-  { name: "Jesse", role: "approver", job: "Business administrator: bookkeeping, legal, editing" },
-  { name: "Lucas", role: "partner", job: "Inventory, buying, social media, Whatnot streamer" },
-  { name: "Jaren", role: "partner", job: "Shipping and receiving, the eBay store" },
-];
-const ROLES: Record<string, string> = {
+const ROLES: Record<Role, string> = {
   approver: "Approver: can post, approve, reverse and lock in the books, and change roles",
   partner: "Partner: can enter everything as a draft; the approver posts it",
+  accountant: "Accountant: can look at everything and download reports, but not change anything",
 };
 
-export function UsersTab({ isApprover }: { isApprover: boolean }) {
-  const [roles, setRoles] = useState(PARTNERS.map((partner) => partner.role));
+const shownName = (login: Login) => login.display_name || login.username;
+
+export function UsersTab({ isApprover, say }: { isApprover: boolean; say: (text: string) => void }) {
+  const users = useLoad(loadUsers);
+  const save = useAction();
+
+  if (!users.data) {
+    return <section className="card set-card">{users.error || "Loading the logins…"}</section>;
+  }
+  const pick = (login: Login, role: Role) =>
+    save.run(async () => {
+      await changeRole(login.id, role);
+      say(`${shownName(login)} is now ${role === "accountant" ? "an" : "a"} ${role}.`);
+    }, users.reload);
+
   return (
-    // BACKEND (users and roles): GET /api/users; PATCH /api/users/:id {role}, approver only (the server checks).
     <section className="card set-card">
-      {PARTNERS.map((partner, i) => (
-        <div key={partner.name} className="set-row">
+      {users.data.map((login) => (
+        <div key={login.id} className="set-row">
           <div className="set-user">
-            <span className="set-avatar">{partner.name[0]}</span>
+            <Avatar name={shownName(login)} url={login.picture_url} className="set-avatar" />
             <div>
-              <b>{partner.name}</b>
-              <div className="set-about">{partner.job}</div>
+              <b>{shownName(login)}</b>
+              <div className="set-about">Signs in as {login.username}</div>
             </div>
           </div>
           <select
             className="in set-select"
-            value={roles[i]}
-            disabled={!isApprover}
-            aria-label={`${partner.name}'s role`}
-            onChange={(e) => setRoles(roles.map((role, r) => (r === i ? e.target.value : role)))}
+            value={login.role}
+            disabled={!isApprover || save.busy}
+            aria-label={`${shownName(login)}'s role`}
+            onChange={(e) => pick(login, e.target.value as Role)}
           >
             <option value="approver">Approver</option>
             <option value="partner">Partner</option>
+            <option value="accountant">Accountant</option>
           </select>
         </div>
       ))}
+      {save.error ? (
+        <div role="alert" className="set-error">
+          {save.error}
+        </div>
+      ) : null}
       <ul className="set-roles">
         {Object.entries(ROLES).map(([key, text]) => (
           <li key={key}>{text}</li>
