@@ -26,10 +26,13 @@
 .not-connected-go {
   cursor: pointer;
 }
-.not-connected-go:hover,
-.not-connected-go:focus-visible {
+.not-connected:has(.not-connected-go:hover),
+.not-connected:has(.not-connected-go:focus-visible) {
   border-style: solid;
   border-color: #1f4fd1;
+}
+.not-connected-go:focus-visible {
+  outline: none;
 }
 .not-connected .not-connected-cta {
   color: #1f4fd1;

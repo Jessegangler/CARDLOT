@@ -40,11 +40,12 @@ function follow(props: NotConnectedProps): (() => void) | null {
 
 export function NotConnected(props: NotConnectedProps) {
   const go = follow(props);
+  // A note, and inside it, when there is somewhere to go, one link that is the whole message.
   const clickable = go
     ? {
         role: "link",
         tabIndex: 0,
-        className: "not-connected not-connected-go",
+        className: "not-connected-go",
         onClick: go,
         onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -53,26 +54,30 @@ export function NotConnected(props: NotConnectedProps) {
           }
         },
       }
-    : { role: "note", className: "not-connected" };
+    : {};
   if (props.kind === "build") {
     return (
-      <div {...clickable}>
-        <b>Still to be built.</b> {props.what}{" "}
-        <span>Nothing to connect yet{props.needs ? `; it will need ${props.needs}` : ""}.</span>{" "}
-        {props.plan ? <span className="not-connected-cta">See the plan ›</span> : null}
+      <div className="not-connected" role="note">
+        <div {...clickable}>
+          <b>Still to be built.</b> {props.what}{" "}
+          <span>Nothing to connect yet{props.needs ? `; it will need ${props.needs}` : ""}.</span>{" "}
+          {props.plan ? <span className="not-connected-cta">See the plan ›</span> : null}
+        </div>
       </div>
     );
   }
   return (
-    <div {...clickable}>
-      <b>Not connected yet.</b> {props.what}
-      {props.needs.map((need) => (
-        <span key={need} className="not-connected-how">
-          {" "}
-          <b>To connect it:</b> {CONNECT[need].how}.
-        </span>
-      ))}{" "}
-      <span className="not-connected-cta">Open Connections ›</span>
+    <div className="not-connected" role="note">
+      <div {...clickable}>
+        <b>Not connected yet.</b> {props.what}
+        {props.needs.map((need) => (
+          <span key={need} className="not-connected-how">
+            {" "}
+            <b>To connect it:</b> {CONNECT[need].how}.
+          </span>
+        ))}{" "}
+        <span className="not-connected-cta">Open Connections ›</span>
+      </div>
     </div>
   );
 }
