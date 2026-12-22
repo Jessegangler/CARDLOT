@@ -165,7 +165,7 @@ def test_a_purchase_on_another_date_cannot_go_in_an_existing_lot(client):
     assert len(client.get("/api/inventory/cards", headers=headers).json()) == 1
 
 
-def test_a_sheet_lot_with_mixed_dates_still_allows_other_edits(client):
+def test_a_sheet_lot_with_mixed_dates_works_as_before(client):
     headers = sign_in(client, "test-approver")
     card, other = bought_card(client, headers), bought_card(client, headers, bought="2026-12-02")
     with client.app.state.session_factory() as session:
@@ -173,4 +173,16 @@ def test_a_sheet_lot_with_mixed_dates_still_allows_other_edits(client):
             session.get(Card, card_id).lot = "TEST sheet lot"
         session.commit()
     details = {"lot": "TEST sheet lot", "purchase_date": "2026-12-01", "location": "Binder 2"}
-    assert client.put(f"/api/inventory/cards/{card['id']}", json=details, headers=headers).status_code == 200
+    details |= {"sport": "Hockey", "listed_price_cents": 2500}
+    saved = client.put(f"/api/inventory/cards/{card['id']}", json=details, headers=headers)
+    assert saved.status_code == 200 and saved.json() == card | details
+    sale = {
+        "entry_date": "2026-12-05",
+        "reference": "TEST sale",
+        "cards": [{"card_id": card["id"], "price_cents": 2500}],
+        "payment_method": "paypal",
+        "buyer_state": "OH",
+    }
+    assert client.post("/api/bookkeeping/events/direct-sale", json=sale, headers=headers).status_code == 200
+    kept = client.get("/api/inventory/cards", params={"lot": "TEST sheet lot"}, headers=headers).json()
+    assert len(kept) == 2
