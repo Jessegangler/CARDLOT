@@ -9,7 +9,7 @@ export const bookkeepingMethods = {
       /** Opens a bookkeeping screen, optionally on one payout or bank account. */
       bkGo: (tab, focus) => this.setState({ bk: { tab, focus } }),
       /** The same from another area of the app. */
-      openBooks: (tab) => this.setState({ screen: "bookkeeping", bk: { tab, focus: null } }),
+      openBooks: (tab, focus = null) => this.setState({ screen: "bookkeeping", bk: { tab, focus } }),
     };
   },
 };

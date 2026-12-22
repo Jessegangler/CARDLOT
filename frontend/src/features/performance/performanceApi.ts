@@ -58,6 +58,22 @@ export function loadExpenses(from: string, to: string): Promise<ExpenseRow[]> {
   return getJson<ExpenseRow[]>(`/api/performance/expenses?date_from=${from}&date_to=${to}`);
 }
 
+/** What isn't in the profit in one month (backend services/beside_profit.py), and how much of the month is booked. */
+export interface MonthBeside {
+  month: string;
+  new_cards_cents: number;
+  sales_tax_cents: number;
+  draws_cents: number;
+  /** Entries that count, and drafts that don't yet. */
+  booked: number;
+  drafts: number;
+}
+
+/** The twelve months of a year. */
+export function loadBesideProfit(year: number): Promise<MonthBeside[]> {
+  return getJson<MonthBeside[]>(`/api/performance/beside-profit?year=${year}`);
+}
+
 /** One lot against its cost, over all time (backend/cardlot/services/lots.py). */
 export interface Lot {
   lot: string;
