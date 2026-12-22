@@ -11,7 +11,7 @@ let calls: { path: string; body: Record<string, unknown> }[] = [];
 let failLots = false;
 let lots: string[] = [];
 let nextCardId = 1;
-let show: { buys: { cards: { card_id: number }[]; lot: string }[] } | null = null;
+let show: { buys: { cards: { card_id: number }[]; cards_out: object[]; lot: string }[] } | null = null;
 
 /** Keeps the open card show and its buys, as the server does. */
 function fakeShow(path: string, body: Record<string, unknown> | null): Response {
@@ -19,7 +19,7 @@ function fakeShow(path: string, body: Record<string, unknown> | null): Response 
   if (body && !path.endsWith("/buys")) show = { ...start, ...body, buys: [] };
   if (body && show && path.endsWith("/buys")) {
     const cards = (body.cards as object[]).map((card) => ({ ...card, card_id: nextCardId++ }));
-    show = { ...show, buys: [...show.buys, { ...body, cards, lot: String(body.lot) }] };
+    show = { ...show, buys: [...show.buys, { ...body, cards, cards_out: [], lot: String(body.lot) }] };
   }
   return new Response(JSON.stringify(show));
 }
@@ -173,7 +173,7 @@ describe("Show mode", () => {
     type("Card bought 1", name);
     type("What we pay, for everything", "5");
     press("Buy for $5.00");
-    await screen.findByText(`Bought (${booked + 1})`);
+    await screen.findByText(`Bought and traded (${booked + 1})`);
     await waitFor(() => expect(screen.queryByText("Booking…")).toBeNull());
   };
   const lotsSent = () => calls.filter((call) => call.path.endsWith("/buys")).map((call) => call.body.lot);
@@ -195,7 +195,7 @@ describe("Show mode", () => {
     await buy("TEST card 1", "TEST Vendor");
     failLots = true;
     await buy("TEST card 2");
-    expect(screen.getByRole("alert")).toHaveTextContent("The buy is booked");
+    expect(screen.getByRole("alert")).toHaveTextContent("It is booked");
     failLots = false;
     await buy("TEST card 3");
     expect(lotChanges().map((call) => call.path)).toEqual(["/api/inventory/cards/1", "/api/inventory/cards/1"]);

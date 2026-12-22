@@ -32,10 +32,10 @@ from ..models import (
     utcnow,
 )
 from . import entry_undo, low_value_cards, notifications, sales, show_prices
-from .accounts import PaymentMethod
+from .accounts import CARD_INVENTORY, PaymentMethod
 from .cards import card_leaving, load_sellable_card
 from .ledger import require_writer
-from .purchases import NewCard, Payment, record_purchase
+from .purchases import NewCard, Payment, TradedCard, record_purchase, record_trade
 
 PILE = "Low-value cards"
 
@@ -84,6 +84,18 @@ class NewBuy:
     total_cents: int
     cards: list[BoughtCard]
     payment: Payment
+    lot: str = ""
+
+
+@dataclass(frozen=True)
+class NewTrade:
+    """Our cards for theirs, with cash from the box on top if we paid any."""
+
+    client_id: str
+    vendor: str
+    cards_out: list[TradedCard]
+    cards_in: list[NewCard]
+    cash_paid_cents: int
     lot: str = ""
 
 
@@ -228,9 +240,7 @@ def undo_sale(session: Session, user: User | None, show: CardShow, client_id: st
         session.delete(sale)
     else:
         _undo_entry(session, user, sale.entry, show)
-    for card in listed:
-        if card.status == CardStatus.HOLD:
-            card.status = CardStatus.LISTED
+    _list_again(listed)
     session.flush()
     session.expire(show, ["sales"])
 
@@ -269,21 +279,73 @@ def buy(session: Session, user: User | None, show: CardShow, new: NewBuy) -> Non
     session.flush()
 
 
+def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) -> None:
+    """Book a trade at once, as Trade does outside a show. The cash part comes out of the box."""
+    if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
+        return
+    _require_open(show)
+    vendor = new.vendor.strip()
+    if not vendor or not new.cards_out or not new.cards_in:
+        raise BookkeepingError("A trade needs who it was with, our cards and theirs.")
+    if new.cash_paid_cents < 0 or any(each.credit_cents <= 0 for each in new.cards_out):
+        raise BookkeepingError("Say what each of our cards counted for. The cash can't be negative.")
+    ours = [load_sellable_card(session, each.card_id) for each in new.cards_out]
+    _check_not_waiting(show, ours)
+    listed = card_leaving(session, ours, Channel.TRADE)
+    traded = record_trade(
+        session,
+        user,
+        entry_date=show.show_date,
+        reference=f"Trade at {show.name} with {vendor}",
+        cards_out=new.cards_out,
+        cards_in=new.cards_in,
+        cash_paid_cents=new.cash_paid_cents,
+        paid_from=PaymentMethod.SHOW_CASH,
+        lot=new.lot.strip(),
+        post_now=_may_post(user),
+    )
+    count = len(new.cards_in)
+    show.buys.append(
+        CardShowBuy(
+            client_id=new.client_id,
+            vendor=vendor,
+            description=traded.cards[0].description if count == 1 else f"{count} cards",
+            price_cents=new.cash_paid_cents,
+            payment_method=PaymentMethod.SHOW_CASH.value,
+            listed_out=" ".join(card.serial for card in listed),
+            card=traded.cards[0],
+            entry=traded.entry,
+        )
+    )
+    session.flush()
+
+
 def undo_buy(session: Session, user: User | None, show: CardShow, client_id: str) -> None:
-    """Take a buy out of the books, and its cards out of the inventory."""
+    """Take a buy or a trade out of the books, and its cards out of the inventory. Our traded cards come back."""
     require_writer(user, "undo show buys")
     _require_open(show)
     found = next((each for each in standing_buys(show) if each.client_id == client_id), None)
     if found is None:
         return  # Already undone, maybe on another device.
+    listed = [card for card in traded_cards(found) if card.serial in found.listed_out.split()]
     _undo_entry(session, user, found.entry, show)
+    _list_again(listed)
     session.flush()
     session.expire(show, ["buys"])
 
 
 def bought_cards(row: CardShowBuy) -> list[JournalLine]:
     """The cards of a buy and what each cost: its lines in the books that brought a card in."""
-    return [line for line in row.entry.lines if line.card_id is not None and line.debit_cents]
+    return [line for line in _inventory_lines(row) if line.debit_cents]
+
+
+def traded_cards(row: CardShowBuy) -> list[Card]:
+    """Our cards that went out, when the buy was a trade."""
+    return [line.card for line in _inventory_lines(row) if line.credit_cents]
+
+
+def _inventory_lines(row: CardShowBuy) -> list[JournalLine]:
+    return [line for line in row.entry.lines if line.card is not None and line.account.code == CARD_INVENTORY]
 
 
 def standing_buys(show: CardShow) -> list[CardShowBuy]:
@@ -347,6 +409,13 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
 
 def _may_post(user: User | None) -> bool:
     return user is not None and user.role == Role.APPROVER
+
+
+def _list_again(cards: list[Card]) -> None:
+    """The cards of something undone that were Listed before it."""
+    for card in cards:
+        if card.status == CardStatus.HOLD:
+            card.status = CardStatus.LISTED
 
 
 def _undo_entry(session: Session, user: User | None, entry: JournalEntry, show: CardShow) -> None:

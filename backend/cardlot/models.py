@@ -361,7 +361,8 @@ class CardShowSaleLine(Base):
 
 class CardShowBuy(Base):
     """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
-    ``card`` is the first one. Deleting a draft takes the buy away too."""
+    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash part.
+    Deleting a draft takes the buy away too."""
 
     __tablename__ = "card_show_buys"
 
@@ -372,6 +373,8 @@ class CardShowBuy(Base):
     description: Mapped[str] = mapped_column(String(255))
     price_cents: Mapped[int] = mapped_column(Integer)
     payment_method: Mapped[str] = mapped_column(String(30))
+    # The serials of our traded cards that were Listed, so they may still be on eBay. With a space between them.
+    listed_out: Mapped[str] = mapped_column(Text, default="", server_default="")
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
     entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
 
@@ -545,6 +548,7 @@ class JournalLine(Base):
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship()
+    card: Mapped[Card | None] = relationship()
 
 
 class Receipt(Base):

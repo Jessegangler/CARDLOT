@@ -7,6 +7,7 @@
 import { deleteJson, getJson, postJson } from "../../../lib/apiClient";
 import type { CardRow } from "../cards/cardsApi";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
+import type { tradedCards } from "../trade/tradeApi";
 import type { OpenShow, ShowPayment } from "./showModeLogic";
 
 const SHOWS = "/api/card-shows";
@@ -95,7 +96,14 @@ export function bookBuy(showId: number, buy: BuyIn): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/buys`, buy);
 }
 
-/** Takes the buy out of the books, and its cards out of the inventory. */
+export type TradeIn = ReturnType<typeof tradedCards> & { client_id: string; vendor: string; lot: string };
+
+/** Books our cards for theirs at once, with any cash on top out of the box. */
+export function bookTrade(showId: number, trade: TradeIn): Promise<OpenShow> {
+  return postJson<OpenShow>(`${SHOWS}/${showId}/trades`, trade);
+}
+
+/** Takes the buy or trade out of the books, and its cards out of the inventory. Our traded cards come back. */
 export function undoBuy(showId: number, clientId: string): Promise<OpenShow> {
   return deleteJson<OpenShow>(`${SHOWS}/${showId}/buys/${encodeURIComponent(clientId)}`);
 }
