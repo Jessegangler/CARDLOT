@@ -11,9 +11,21 @@ let calls: { path: string; body: Record<string, unknown> }[] = [];
 let failLots = false;
 let lots: string[] = [];
 let nextCardId = 1;
+let show: { buys: { card_id: number; lot: string }[] } | null = null;
+
+/** Keeps the open card show and its buys, as the server does. */
+function fakeShow(path: string, body: Record<string, unknown> | null): Response {
+  const start = { id: 1, show_date: "2026-12-22", start_cash_cents: 0, expected_cash_cents: 0, sales: [] };
+  if (body && !path.endsWith("/buys")) show = { ...start, ...body, buys: [] };
+  if (body && show && path.endsWith("/buys")) {
+    show = { ...show, buys: [...show.buys, { ...body, card_id: nextCardId++, lot: String(body.lot) }] };
+  }
+  return new Response(JSON.stringify(show));
+}
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
+  if (path.startsWith("/api/card-shows") && init?.method === "GET") return fakeShow(path, null);
   if (path.startsWith("/api/names/")) return new Response("[]");
   if (init?.method === "GET") {
     const card = { id: 50, serial: "CL-000050", description: "TEST ours", cost_cents: 700, group_count: 1, lot: "" };
@@ -21,7 +33,11 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   }
   const body = JSON.parse(String(init?.body));
   calls.push({ path, body });
+  if (path.startsWith("/api/card-shows")) return fakeShow(path, body);
   if (init?.method === "PUT") {
+    const cardId = Number(path.split("/").at(-1));
+    const moved = show?.buys.find((buy) => buy.card_id === cardId);
+    if (moved && !failLots) moved.lot = String(body.lot);
     return new Response(JSON.stringify({ detail: "Not now." }), { status: failLots ? 500 : 200 });
   }
   const cards = (body.cards ?? body.cards_in).map(() => ({ id: nextCardId++ }));
@@ -38,6 +54,7 @@ beforeEach(() => {
   failLots = false;
   lots = [""];
   nextCardId = 1;
+  show = null;
   localStorage.clear();
   vi.stubGlobal("fetch", vi.fn(fakeServer));
 });
@@ -141,15 +158,16 @@ describe("Trade", () => {
 });
 
 describe("Show mode", () => {
-  const openShow = () => {
+  const openShow = async () => {
     render(<ShowModeView v={{}} />);
+    await screen.findByLabelText("Show *");
     type("Show *", "TEST show");
     type("Cash in the box now *", "100");
     press("Open the show");
-    press("Buy");
+    fireEvent.click(await screen.findByRole("button", { name: "Buy" }));
   };
   const buy = async (name: string, vendor?: string) => {
-    const booked = calls.filter((call) => call.path.endsWith("/purchase")).length;
+    const booked = calls.filter((call) => call.path.endsWith("/buys")).length;
     if (vendor) type("Vendor", vendor);
     type("Card bought", name);
     type("Cash paid", "5");
@@ -157,10 +175,10 @@ describe("Show mode", () => {
     await screen.findByText(new RegExp(`Bought \\(${booked + 1},`));
     await screen.findByRole("button", { name: "Book buy (show cash)" });
   };
-  const lotsSent = () => calls.filter((call) => call.path.endsWith("/purchase")).map((call) => call.body.lot);
+  const lotsSent = () => calls.filter((call) => call.path.endsWith("/buys")).map((call) => call.body.lot);
 
   it("puts everything from one vendor in one lot, from the second card on", async () => {
-    openShow();
+    await openShow();
     await buy("TEST card 1", "TEST Vendor");
     expect(lotChanges()).toEqual([]);
     await buy("TEST card 2");
@@ -172,7 +190,7 @@ describe("Show mode", () => {
   });
 
   it("tries the first card again with the next one when its lot did not save", async () => {
-    openShow();
+    await openShow();
     await buy("TEST card 1", "TEST Vendor");
     failLots = true;
     await buy("TEST card 2");

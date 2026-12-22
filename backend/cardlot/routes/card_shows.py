@@ -1,0 +1,205 @@
+"""Card shows: /api/card-shows. See services/card_shows.py. Every change answers with the whole show."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from ..deps import CurrentUser, DbSession
+from ..models import CardShow, CardShowBuy, CardShowSale
+from ..services import accounts as acct
+from ..services import card_shows
+from ..services.sales import SoldCard
+
+router = APIRouter(prefix="/api/card-shows", tags=["card shows"])
+
+# Made on the device, so sending the same thing twice does nothing.
+ClientId = Field(min_length=8, max_length=60)
+
+
+class SoldLineIn(BaseModel):
+    card_id: int
+    price_cents: int
+
+
+class SaleIn(BaseModel):
+    client_id: str = ClientId
+    payment_method: acct.PaymentMethod
+    cards: list[SoldLineIn]
+
+    def to_service(self) -> card_shows.SaleToLog:
+        cards = [SoldCard(card.card_id, card.price_cents) for card in self.cards]
+        return card_shows.SaleToLog(self.client_id, self.payment_method, cards)
+
+
+class BookedBuyIn(BaseModel):
+    client_id: str = ClientId
+    vendor: str = Field(default="", max_length=120)
+    description: str = Field(max_length=255)
+    price_cents: int
+    entry_id: int
+    card_id: int | None = None
+
+
+class ShowIn(BaseModel):
+    """``sales`` and ``buys`` are only for a show that was kept in the browser before."""
+
+    client_id: str = ClientId
+    name: str = Field(max_length=120)
+    show_date: date
+    start_cash_cents: int
+    sales: list[SaleIn] = []
+    buys: list[BookedBuyIn] = []
+
+
+class BuyIn(BaseModel):
+    client_id: str = ClientId
+    vendor: str = Field(max_length=120)
+    description: str = Field(max_length=255)
+    price_cents: int
+    lot: str = Field(default="", max_length=120)
+
+
+class CloseIn(BaseModel):
+    counted_cash_cents: int
+
+
+class LineOut(BaseModel):
+    card_id: int | None
+    serial: str
+    description: str
+    count: int
+    price_cents: int
+    tax_cents: int
+
+
+class SaleOut(BaseModel):
+    client_id: str
+    payment_method: str
+    lines: list[LineOut]
+
+    @classmethod
+    def of(cls, sale: CardShowSale) -> SaleOut:
+        lines = [
+            LineOut(
+                card_id=line.card_id,
+                serial=line.card.serial if line.card else "",
+                description=line.description,
+                count=line.count,
+                price_cents=line.price_cents,
+                tax_cents=card_shows.tax_cents(line),
+            )
+            for line in sale.lines
+        ]
+        return cls(client_id=sale.client_id, payment_method=sale.payment_method, lines=lines)
+
+
+class BuyOut(BaseModel):
+    client_id: str
+    vendor: str
+    description: str
+    price_cents: int
+    payment_method: str
+    card_id: int | None
+    lot: str
+    entry_id: int
+
+    @classmethod
+    def of(cls, buy: CardShowBuy) -> BuyOut:
+        return cls(
+            client_id=buy.client_id,
+            vendor=buy.vendor,
+            description=buy.description,
+            price_cents=buy.price_cents,
+            payment_method=buy.payment_method,
+            card_id=buy.card_id,
+            lot=buy.card.lot if buy.card else "",
+            entry_id=buy.entry_id,
+        )
+
+
+class ShowOut(BaseModel):
+    id: int
+    client_id: str
+    name: str
+    show_date: date
+    start_cash_cents: int
+    expected_cash_cents: int
+    closed: bool
+    entry_id: int | None
+    sales: list[SaleOut]
+    buys: list[BuyOut]
+
+    @classmethod
+    def of(cls, show: CardShow) -> ShowOut:
+        return cls(
+            id=show.id,
+            client_id=show.client_id,
+            name=show.name,
+            show_date=show.show_date,
+            start_cash_cents=show.start_cash_cents,
+            expected_cash_cents=card_shows.expected_cash_cents(show),
+            closed=show.closed_at is not None,
+            entry_id=show.entry_id,
+            sales=[SaleOut.of(sale) for sale in show.sales],
+            buys=[BuyOut.of(buy) for buy in card_shows.standing_buys(show)],
+        )
+
+
+@router.get("/open")
+def open_show(session: DbSession, _user: CurrentUser) -> ShowOut | None:
+    """The show that is open now, on any device, or null."""
+    shows = card_shows.open_shows(session)
+    return ShowOut.of(shows[0]) if shows else None
+
+
+@router.post("", status_code=201)
+def create(body: ShowIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    show = card_shows.open_show(
+        session,
+        user,
+        client_id=body.client_id,
+        name=body.name,
+        show_date=body.show_date,
+        start_cash_cents=body.start_cash_cents,
+        logged=[sale.to_service() for sale in body.sales],
+        booked=[card_shows.BookedBuy(**buy.model_dump()) for buy in body.buys],
+    )
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/{show_id}/sales")
+def log_sale(show_id: int, body: SaleIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Nothing is booked until the show is closed."""
+    show = card_shows.load_show(session, show_id)
+    card_shows.log_sale(session, user, show, body.to_service())
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.delete("/{show_id}/sales/{client_id}")
+def remove_sale(show_id: int, client_id: str, session: DbSession, user: CurrentUser) -> ShowOut:
+    show = card_shows.load_show(session, show_id)
+    card_shows.remove_sale(session, user, show, client_id)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/{show_id}/buys")
+def buy(show_id: int, body: BuyIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Booked at once, paid from show cash."""
+    show = card_shows.load_show(session, show_id)
+    card_shows.buy(session, user, show, **body.model_dump())
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/{show_id}/close")
+def close(show_id: int, body: CloseIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    show = card_shows.load_show(session, show_id)
+    card_shows.close(session, user, show, body.counted_cash_cents)
+    session.commit()
+    return ShowOut.of(show)
