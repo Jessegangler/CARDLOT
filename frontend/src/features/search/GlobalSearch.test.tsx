@@ -12,8 +12,7 @@ const card = {
 };
 
 function reply(query: string) {
-  const groups =
-    query === "zzz" ? [] : [{ kind: "card", total: query === "rookie" ? 38 : 1, results: [{ ...card }] }];
+  const groups = query === "zzz" ? [] : [{ kind: "card", total: query === "rookie" ? 38 : 1, results: [{ ...card }] }];
   return new Response(JSON.stringify({ query, groups }), { headers: { "Content-Type": "application/json" } });
 }
 

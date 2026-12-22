@@ -30,9 +30,12 @@ export interface SearchActions {
 export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const [answer, setAnswer] = useState<SearchAnswer | null>(null);
-  const [error, setError] = useState("");
-  const [searching, setSearching] = useState(false);
+  // The last answer, and the text it was for: still searching while it is for other text.
+  const [result, setResult] = useState<{ query: string; answer: SearchAnswer | null; error: string }>({
+    query: "",
+    answer: null,
+    error: "",
+  });
   const [cursor, setCursor] = useState(0);
   const latest = useRef(0);
   const box = useRef<HTMLInputElement>(null);
@@ -54,24 +57,17 @@ export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
   const text = typed.trim().split(/\s+/).join(" ");
   useEffect(() => {
     const request = ++latest.current;
-    if (!text) {
-      setAnswer(null);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
+    if (!text) return;
     const timer = setTimeout(() => {
       getJson<SearchAnswer>(`/api/search?q=${encodeURIComponent(text)}`).then(
         (found) => {
           if (request !== latest.current) return; // a newer search has started
-          setAnswer(found);
-          setError("");
-          setSearching(false);
+          setResult({ query: text, answer: found, error: "" });
         },
         (reason: unknown) => {
           if (request !== latest.current) return;
-          setError(reason instanceof Error ? reason.message : "Search didn't work. Try again.");
-          setSearching(false);
+          const error = reason instanceof Error ? reason.message : "Search didn't work. Try again.";
+          setResult({ query: text, answer: null, error });
         },
       );
     }, TYPING_PAUSE_MS);
@@ -79,7 +75,10 @@ export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
   }, [text]);
 
   const pages = useMemo(() => matchingPages(text), [text]);
-  const shownAnswer = answer && answer.query.toLowerCase() === text.toLowerCase() ? answer : null;
+  const current = text && result.query === text ? result : null;
+  const searching = !!text && current === null;
+  const error = current?.error ?? "";
+  const shownAnswer = current?.answer ?? null;
   const groups = shownGroups(text, shownAnswer, pages);
   const rows = rowsInOrder(groups);
   const at = Math.min(cursor, Math.max(0, rows.length - 1));
@@ -99,13 +98,13 @@ export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
     else if (event.key === "Escape") {
       close();
       box.current?.blur();
-    }
-    else return;
+    } else return;
     event.preventDefault();
   };
 
   const nothing = text && !searching && !error && shownAnswer && rows.length === 0;
-  let index = -1;
+  // Each group's first row number, so the rows count on from one group to the next.
+  const starts = groups.map((_, g) => groups.slice(0, g).reduce((sum, group) => sum + group.rows.length, 0));
   return (
     <div className={open ? "gs gs-open" : "gs"} ref={panel}>
       <label className="gs-box">
@@ -137,12 +136,11 @@ export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
           {error ? <div className="gs-note">{error}</div> : null}
           {nothing ? <div className="gs-note">Nothing found for “{text}”.</div> : null}
           {!shownAnswer && searching ? <div className="gs-note">Searching…</div> : null}
-          {groups.map((group) => (
+          {groups.map((group, g) => (
             <div key={group.key} className="gs-group" role="group" aria-label={group.title}>
               <div className="lbl gs-group-title">{group.title}</div>
-              {group.rows.map((row) => {
-                index += 1;
-                const mine = index;
+              {group.rows.map((row, r) => {
+                const mine = starts[g] + r;
                 return (
                   <div
                     key={mine}
