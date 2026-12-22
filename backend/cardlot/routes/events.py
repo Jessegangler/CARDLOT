@@ -66,6 +66,8 @@ class CardOut(CardFacts):
     assigned_to: str
     location: str
     times_shown: int
+    # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
+    show_to_wrap_up: str = ""
 
     @classmethod
     def of(cls, card: Card) -> CardOut:

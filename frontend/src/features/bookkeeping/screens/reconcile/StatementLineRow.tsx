@@ -17,11 +17,12 @@ import { accountLabel, money, shortDate } from "../../format";
 import { AccountSelect, ErrorNote } from "../../ui";
 import { useAction, useLoad } from "../../useLoad";
 import {
-  LINE_TABS,
   looksLikePayout,
   matchShortfall,
   openingTab,
   spentAndReceived,
+  tabsFor,
+  waitsForShow,
   type LineTab,
 } from "./reconcileView";
 import { SaboPayoutDrop } from "./SaboPayoutDrop";
@@ -148,7 +149,7 @@ export function StatementLineRow({
 
       <div className="recPanel">
         <div className="recPanelTabs" role="tablist" aria-label="What this line is">
-          {LINE_TABS.map((item) => (
+          {tabsFor(line).map((item) => (
             <button
               key={item.key}
               role="tab"
@@ -164,7 +165,13 @@ export function StatementLineRow({
           {tab === "match" && isApprover && looksLikePayout(line) ? (
             <SaboPayoutDrop line={line} onReconciled={onReconciled} onOpenPayout={onOpenPayout} />
           ) : null}
-          {tab === "match" ? (
+          {tab === "match" && waitsForShow(line) ? (
+            <p>
+              This looks like a payment at {line.suggestion?.label}, which isn't in the books yet.{" "}
+              <a href={`#/events/shows/${line.suggestion?.show_id}`}>Wrap up that event</a> first, then match this line.
+            </p>
+          ) : null}
+          {tab === "match" && !waitsForShow(line) ? (
             <MatchPanel
               line={line}
               candidates={candidates.data ?? []}

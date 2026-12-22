@@ -33,3 +33,30 @@
   padding-left: 20px;
   line-height: 1.7;
 }
+.low-value-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* The pile's row above the card table (LowValueRow.tsx). */
+.low-value-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.low-value-row:hover {
+  background: var(--sel);
+  color: var(--selText);
+}

@@ -23,6 +23,8 @@ export interface CardRecord extends CardFacts {
   serial: string;
   description: string;
   status: string;
+  /** As on a CardRow. */
+  show_to_wrap_up?: string;
   cost_cents: number;
   /** Paid on top of the cost for shipping, tax and fees. Null when not known. */
   purchase_fees_cents: number | null;

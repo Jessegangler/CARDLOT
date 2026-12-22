@@ -1,6 +1,9 @@
 /** Wording and sums for the low-value cards. Pure functions in whole cents. */
 
-import { formatCents } from "../purchase/purchaseLogic";
+import { countFilters } from "../cards/cardTableLogic";
+import type { CardFilters } from "../cards/cardsApi";
+import type { Lot } from "../../performance/performanceApi";
+import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { LowValueCards, LowValueMove } from "./lowValueApi";
 
 type Pool = Pick<LowValueCards, "cards" | "cost_cents">;
@@ -44,8 +47,50 @@ export function alreadyInBooksWarning(books: LowValueCards["books"], costCents: 
 export function describeMove(move: LowValueMove): string {
   if (move.kind === "added") return move.note ? `Added: ${move.note}` : "Added";
   if (move.kind === "binder") return `Binder ${move.binder_serial}: ${move.binder_description}`;
+  if (move.kind === "card") return `Logged on its own, ${move.binder_serial}: ${move.binder_description}`;
   if (move.kind === "sold") return `Sold at ${move.note}`;
   return move.note ? `Giveaway: ${move.note}` : "Giveaway";
+}
+
+/** An amount as its box holds it: "12.50". */
+export function amountText(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+/** The lots that have low-value cards. */
+export function withLowValue(lots: Lot[]): Lot[] {
+  return lots.filter((lot) => lot.low_value_cost_cents > 0);
+}
+
+/** Reads what was typed for a lot: the part in low-value cards, or what is wrong. */
+export function checkLotCost(lot: Lot | null, share: string, count: string): { shareCents: number; problem: string } {
+  if (!lot || share.trim() === "") return { shareCents: 0, problem: "" };
+  if (share.trim().startsWith("-")) {
+    return {
+      shareCents: 0,
+      problem: `The cards you logged from this lot already cost ${formatCents(lot.logged_paid_cents)}, more than that.`,
+    };
+  }
+  const shareCents = parseDollarsToCents(share);
+  if (shareCents === null) return { shareCents: 0, problem: "Type a dollar amount." };
+  if (count.trim() && parseCards(count) === null) return { shareCents, problem: "Type a whole number of cards." };
+  return { shareCents, problem: "" };
+}
+
+/**
+ * What a card pulled out starts at: the average of its lot, or of the pile when no lot is picked. Null when nobody
+ * counted the lot's cards, so a person types it. The last card takes everything that is left.
+ */
+export function startingCost(pool: LowValueCards, lot: Lot | null): number | null {
+  if (pool.cards === 1) return pool.cost_cents;
+  if (!lot) return Math.min(costOf(pool, 1), pool.no_lot_cents);
+  if (!lot.low_value_cards) return null;
+  return costOf({ cards: lot.low_value_cards, cost_cents: lot.low_value_cost_cents }, 1);
+}
+
+/** The most a card pulled out can cost: what is left of its lot, or of the part of the pile without a lot. */
+export function mostItCanCost(pool: LowValueCards, lot: Lot | null): number {
+  return Math.min(pool.cost_cents, lot ? lot.low_value_cost_cents : pool.no_lot_cents);
 }
 
 export function signedCards(cards: number): string {
@@ -65,4 +110,11 @@ export function giveawayTotals(moves: LowValueMove[]): GiveawayTotals {
     costCents: given.reduce((sum, move) => sum - move.cost_cents, 0),
     streams: new Set(given.filter((move) => move.show_id !== null).map((move) => move.show_id)).size,
   };
+}
+
+/** The pile has its own row above the card table. It has no player, status or price, so any search or filter hides it,
+ * except picking one lot, which shows that lot's part. */
+export function showsPile(view: string, search: string, filters: CardFilters): boolean {
+  if ((view !== "in_stock" && view !== "all") || search.trim()) return false;
+  return countFilters(filters) === (filters.lot.length === 1 ? 1 : 0);
 }
