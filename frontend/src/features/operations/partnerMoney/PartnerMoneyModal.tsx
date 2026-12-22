@@ -54,6 +54,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
     partner,
     contributionType,
     amount: withCards ? cardsValue(cards) : amount,
+    cards: withCards ? cards : [],
     note,
     isApprover,
   };
@@ -193,8 +194,8 @@ export function PartnerMoneyModal({ v }: ViewProps) {
         <div className="lbl">What the app will post</div>
         <table className="purchase-lines">
           <tbody>
-            {preview.lines.map((line) => (
-              <tr key={line.account}>
+            {preview.lines.map((line, at) => (
+              <tr key={at}>
                 <td>
                   {line.creditCents > 0 ? "Credit" : "Debit"} {line.account}
                 </td>
