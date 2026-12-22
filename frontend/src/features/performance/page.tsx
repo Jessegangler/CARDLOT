@@ -14,6 +14,8 @@ export interface PageProps {
   before: DateRange | null;
   openBooks: OpenBooks;
   openInventory: (tab: string) => void;
+  /** Opens another Performance page by its key. */
+  openPage: (key: string) => void;
   /** Loads the sales again after a change. */
   reload: () => void;
   /** The recap to play when the page opens, from a sticky note on Home. Only Goals uses it. */

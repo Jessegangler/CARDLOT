@@ -39,6 +39,28 @@ const EXPENSES = [
   { month: "2026-12", account_id: 1, code: "6041", name: "TEST selling fees", amount_cents: 400 },
   { month: "2026-12", account_id: 2, code: "6110", name: "TEST dues", amount_cents: 300 },
 ];
+const row = (kind: string, label: string, account_id: number | null = null, code = "", cents = 0) => ({
+  ...{ kind, label, account_id, code, level: 0, account_type: "" },
+  amounts: account_id ? THIS_YEAR.map((_, back) => (back ? 0 : cents)) : [],
+});
+/** This year's months up to today, the last one first. Everything is booked in the last one. */
+const THIS_YEAR = Array.from({ length: Number(today.slice(5, 7)) }, (_, index) => index + 1).reverse();
+const profitAndLoss = (from: string) => ({
+  columns: THIS_YEAR.map((month) => ({ date_from: `${from.slice(0, 5)}${String(month).padStart(2, "0")}-01` })),
+  rows: [
+    row("heading", "Income"),
+    row("account", "TEST sales", 3, "4000", 2000),
+    row("heading", "Cost of Goods Sold"),
+    row("account", "TEST cards", 4, "5000", 600),
+    row("heading", "Operating Expenses"),
+    row("account", "TEST selling fees", 1, "6041", 400),
+    row("account", "TEST dues", 2, "6110", 300),
+  ],
+});
+const BESIDE = Array.from({ length: 12 }, () => ({
+  ...{ month: "", new_cards_cents: 0, sales_tax_cents: 0, draws_cents: 0, booked: 1 },
+  drafts: 2,
+}));
 const CHECK = { cards: 5, recorded_sales: 3, sold_without_sale: 0, booked_expenses: 1, booked_purchases: 1 };
 const GIVEN = { kind: "giveaway", move_date: "2026-12-20", note: "", binder_serial: null, entry_status: "posted" };
 const LOW_VALUE = {
@@ -96,6 +118,8 @@ describe("performance", () => {
       if (url.pathname.endsWith("/avoidable-costs")) return new Response(JSON.stringify(AVOIDABLE));
       if (url.pathname.endsWith("/goals")) return new Response(JSON.stringify(goals[period] ?? NO_GOALS));
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
+      if (url.pathname.endsWith("/profit-and-loss")) return new Response(JSON.stringify(profitAndLoss(from)));
+      if (url.pathname.endsWith("/beside-profit")) return new Response(JSON.stringify(BESIDE));
       if (url.pathname.includes("/outside-analytics/"))
         return new Response('{"state":"not_connected","error":"","figures":{},"show_title":"","show_date":""}');
       if (!url.pathname.endsWith("/performance/sales")) return new Response("[]");
@@ -189,13 +213,20 @@ describe("performance", () => {
     expect(screen.getByText("4 sold cards have no sold date or price")).toBeInTheDocument();
   });
 
-  it("shows where the money went on Sales and profit", async () => {
+  it("shows what we kept in a month, and opens a running cost in the books", async () => {
     await open();
     openPage("Sales and profit");
-    const left = (await screen.findByText("Left after everything")).parentElement;
-    // $20 sold, less $6 of cards, $4 of fees and $3 of other expenses.
-    expect(left).toHaveTextContent("$7");
     expect(screen.getByText("Which prices earn")).toBeInTheDocument();
+    openPage("See what we kept after every cost");
+    expect(await screen.findByText(/you spent \$13 to sell \$20, and kept \$7\./)).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /^What we kept \$7\.00/ })).toBeInTheDocument();
+    expect(screen.getByText(/2 drafts in/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Running the business/ }));
+    fireEvent.click(screen.getByRole("button", { name: "TEST dues" }));
+    expect(openBooks).toHaveBeenCalledWith("reports", expect.stringMatching(/^account-transactions_2_\d{4}-\d\d-01_/));
+
+    fireEvent.click(screen.getByRole("button", { name: "Year" }));
+    expect(screen.getByRole("columnheader", { name: "Total" })).toBeInTheDocument();
   });
 
   it("says on Channels which trades the table leaves out", async () => {
