@@ -2,13 +2,34 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import { addDays, todayLocal } from "../performance/dateRange";
+import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, noteOf, PARTNERS, taskOf } from "./todosApi";
 
-const PARTNERS = ["Jesse", "Lucas", "Jaren"];
 /** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
 const NOTE_FORM_WIDTH = 236;
 const NOTE_FORM_HEIGHT = 170;
 
+/** Says what went wrong saving to the server; the board is loaded again so it shows what was really kept. */
+function failed(logic, what) {
+  return (error) => {
+    logic.say((error instanceof Error ? error.message : "Something went wrong.") + " " + what);
+    logic.loadHomeBoard();
+  };
+}
+
+/** A note or to-do already on the server has a number; one being made on the screen has a text id. */
+const saved = (id) => typeof id === "number";
+
 export const homeMethods = {
+  /** Every partner's to-dos and sticky notes, from the server (#149). Notes not given yet are only on this screen, so
+   * they stay. */
+  loadHomeBoard() {
+    return loadBoard().then(
+      (board) =>
+        this.setState({ tasks: board.tasks, notes: board.notes.concat(this.state.notes.filter((n) => !saved(n.id))) }),
+      (error) => this.say(error instanceof Error ? error.message : "The to-do lists could not be loaded."),
+    );
+  },
+
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
   goToLink(link) {
     const s = this.state;
@@ -26,6 +47,31 @@ export const homeMethods = {
   /** Changes one sticky note. */
   setNote(id, change) {
     this.setState({ notes: this.state.notes.map((n) => (n.id === id ? Object.assign({}, n, change) : n)) });
+  },
+
+  /** Keeps a new note on the server, which gives it its number. */
+  keepNote(note) {
+    return addNote(note).then((kept) =>
+      this.setState({
+        notes: this.state.notes.map((n) => (n.id === note.id ? Object.assign({}, n, { id: noteOf(kept).id }) : n)),
+      }),
+    );
+  },
+
+  /** Done writing: an empty note goes away. One for you is saved; one for a partner is saved once it is given. */
+  finishNote(id) {
+    const note = this.state.notes.find((n) => n.id === id);
+    if (!note || !note.editing) return; // "Give to" may have moved the note already.
+    const text = note.text.trim();
+    if (!text) {
+      this.setState({ notes: this.state.notes.filter((n) => n.id !== id) });
+      if (saved(id)) deleteNote(id).catch(failed(this, "The note was not thrown away."));
+      return;
+    }
+    this.setNote(id, { text, editing: false, fresh: false });
+    if (saved(id)) changeNote(id, { text }).catch(failed(this, "The note was not saved."));
+    else if (note.to === note.board)
+      this.keepNote(Object.assign({}, note, { text })).catch(failed(this, "The note was not saved."));
   },
 
   /** A new note on your own board, at this spot. It is for you until you say otherwise. */
@@ -93,7 +139,17 @@ export const homeMethods = {
       this.say("Write something on the note first.");
       return false;
     }
-    const given = Object.assign({}, note, { board: partner, to: partner, text, x, y, editing: false, fresh: false });
+    // On the server a given note is a new one, for its new owner. Until that is kept it has a text id.
+    const given = Object.assign({}, note, {
+      id: "n" + Date.now(),
+      board: partner,
+      to: partner,
+      text,
+      x,
+      y,
+      editing: false,
+      fresh: false,
+    });
     this.setState({
       notes: s.notes.filter((n) => n.id !== id).concat([given]),
       notifs: [
@@ -111,6 +167,13 @@ export const homeMethods = {
         },
       ].concat(s.notifs),
     });
+    this.keepNote(given)
+      .then(() => (saved(id) ? deleteNote(id) : undefined))
+      .catch((error) => {
+        // Not given after all: the note goes back to its writer's board, so nothing is lost.
+        this.setState({ notes: this.state.notes.filter((n) => n.id !== given.id).concat([note]) });
+        failed(this, "The note was not given.")(error);
+      });
     this.say("Sticky note left for " + partner + ".");
     return true;
   },
@@ -180,6 +243,7 @@ export const homeMethods = {
         ny = Math.max(0, Math.min(board.offsetHeight - 70, y0 + (ev.clientY - sy) / k));
       const s = this.state;
       const note = s.notes.find((n) => n.id === id);
+      if (!note) return; // It got its number from the server during the drag, and is drawn again where it was.
       if (!moved) {
         if (note.from === s.me && !note.editing) this.setNote(id, { editing: true });
         return;
@@ -188,6 +252,7 @@ export const homeMethods = {
         // The metal trash can: a note is thrown away when it's done.
         this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
         this.say("Thrown away. Done!");
+        if (saved(id)) deleteNote(id).catch(failed(this, "The note was not thrown away."));
         return;
       }
       if (todo && todo.getAttribute("data-todo") === owner) {
@@ -202,10 +267,21 @@ export const homeMethods = {
           return;
         }
         const tasks = Object.assign({}, s.tasks);
+        const tempId = "t" + Date.now();
         tasks[owner] = tasks[owner].concat([
-          { id: "t" + Date.now(), text: note.text, from: note.from, fromNote: true, due: "", askDue: true },
+          { id: tempId, text: note.text, from: note.from, fromNote: true, due: "", askDue: true },
         ]);
         this.setState({ tasks, notes: s.notes.filter((n) => n.id !== id) });
+        addTodo(owner, note.text, note.from, true)
+          .then((todo) => {
+            const now = Object.assign({}, this.state.tasks);
+            now[owner] = now[owner].map((t) =>
+              t.id === tempId ? Object.assign(taskOf(todo), { askDue: t.askDue }) : t,
+            );
+            this.setState({ tasks: now });
+            return saved(id) ? deleteNote(id) : undefined;
+          })
+          .catch(failed(this, "The to-do was not saved."));
         this.say("Moved to " + owner + "'s to-do. Everyone can see it's being worked on.");
         return;
       }
@@ -222,6 +298,9 @@ export const homeMethods = {
             .filter((n) => n.id !== id)
             .concat([Object.assign({}, note, { x: nx, y: ny, rot: Math.round(Math.random() * 8 - 4) })]),
         });
+        const placed = this.state.notes.find((n) => n.id === id);
+        if (saved(id) && placed)
+          changeNote(id, { x: placed.x, y: placed.y, rot: placed.rot }).catch(failed(this, "The note was not moved."));
         return;
       }
       if (tb) {
@@ -324,6 +403,8 @@ export const homeMethods = {
                 return;
               }
               setTask(t.id, { askDue: false });
+              if (saved(t.id))
+                changeTodo(t.id, { text: t.text, due: t.due }).catch(failed(this, "The to-do was not saved."));
             },
             done: () => {
               if (s.me !== who) {
@@ -331,6 +412,7 @@ export const homeMethods = {
                 return;
               }
               setTask(t.id, { isDone: !t.isDone });
+              if (saved(t.id)) changeTodo(t.id, { done: !t.isDone }).catch(failed(this, "It was not saved."));
               if (!t.isDone) this.say(who + " crossed off: " + t.text);
             },
           };
@@ -370,14 +452,7 @@ export const homeMethods = {
                 "deg); transform-origin: bottom right",
               down: (e) => this.dragNote(e, who, n.id),
               setText: (e) => this.setNote(n.id, { text: e.target.value }),
-              finish: () => {
-                // "Give to" may have moved the note already.
-                const note = this.state.notes.find((x) => x.id === n.id);
-                if (!note || !note.editing) return;
-                const text = note.text.trim();
-                if (text) this.setNote(n.id, { text, editing: false, fresh: false });
-                else this.setState({ notes: this.state.notes.filter((x) => x.id !== n.id) });
-              },
+              finish: () => this.finishNote(n.id),
             };
           });
         return {

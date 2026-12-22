@@ -9,10 +9,11 @@ from sqlalchemy import CompoundSelect, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, PayoutLine, SaleItem
+from ..models import Card, CardStatus, Channel, PayoutLine, SaleItem, StillLiveOnEbay
 
 SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
+GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
 SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
@@ -99,13 +100,36 @@ def take_one_sold(card: Card, channel: Channel) -> int:
 
 def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[Card]:
     """Call the moment cards leave us, in the same save and before they are marked sold. Gives back the ones that are
-    Listed, so whoever is selling can check eBay. Ending the listing itself is #231, which fills in the rest."""
-    return [card for card in cards if card.status == CardStatus.LISTED]
+    Listed, so whoever is selling can check eBay, and puts each on the "Still live on eBay" list (#231, step 1) until
+    a person ticks that its listing is ended. It never blocks the sale: the buyer is standing there."""
+    listed = [card for card in cards if card.status == CardStatus.LISTED]
+    if how == Channel.EBAY:  # eBay sold it: its listing is over
+        return listed
+    already = set(
+        session.scalars(
+            select(StillLiveOnEbay.card_id).where(
+                StillLiveOnEbay.card_id.in_([card.id for card in listed]), StillLiveOnEbay.ended_at.is_(None)
+            )
+        )
+    )
+    for card in listed:
+        if card.id not in already:
+            session.add(StillLiveOnEbay(card_id=card.id, how=how.value, ebay_item_id=card.ebay_item_id))
+    return listed
+
+
+def back_with_us(session: Session, cards: Sequence[Card]) -> None:
+    """Undo card_leaving: what left is back, so its listing stands and it comes off "Still live on eBay"."""
+    ids = [card.id for card in cards]
+    for row in session.scalars(
+        select(StillLiveOnEbay).where(StillLiveOnEbay.card_id.in_(ids), StillLiveOnEbay.ended_at.is_(None))
+    ):
+        session.delete(row)
 
 
 def put_back(card: Card, cost_cents: int) -> None:
     """Undo take_one_sold: the card is in inventory again with its cost (B5 cancel or return, or an undone entry)."""
-    if card.status in (CardStatus.SOLD, CardStatus.LOST):
+    if card.status in GONE_STATUSES:
         card.status, card.sold_channel = CardStatus.HOLD, None
         card.cost_cents = cost_cents
         return

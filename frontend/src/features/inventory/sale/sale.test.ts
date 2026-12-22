@@ -32,6 +32,17 @@ describe("direct sale", () => {
     expect(buildSalePreview({ ...sale, cards: [{ ...sale.cards[0], price: "" }] }).canSave).toBe(false);
   });
 
+  it("sells low-value cards by count, alone or with others", () => {
+    const pile = { count: "5", price: "10", description: "" };
+    const preview = buildSalePreview({ ...sale, cards: [], fromPile: pile });
+    expect([preview.canSave, preview.taxCents, preview.totalCents]).toEqual([true, 60, 1560]);
+    expect(preview.invoice[0]).toEqual({ label: "5 × Low-value cards", cents: 1000 });
+    expect(buildSalePreview({ ...sale, fromPile: { ...pile, count: "0" } }).canSave).toBe(false);
+    expect(buildDirectSaleRequest({ ...sale, fromPile: pile }, "venmo", "2026-12-21").from_pile).toEqual([
+      { count: 5, price_cents: 1000, description: "" },
+    ]);
+  });
+
   it("sends card ids, whole cents and the state in capitals", () => {
     const request = buildDirectSaleRequest(sale, "venmo", "2026-12-21");
     expect(request.cards).toEqual([

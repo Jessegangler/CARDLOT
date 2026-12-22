@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppLogic } from "../../app/appLogic.js";
 
 const DRAFT = { id: "n1", board: "Jaren", to: "Lucas", from: "Jaren", text: "TEST note", x: 10, y: 10, rot: 0 };
@@ -8,8 +8,23 @@ describe("Sticky notes belong to one partner", () => {
   // The app's state is still untyped JavaScript.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let logic: any;
+  /** What was sent to the server, such as "DELETE /api/notes/7". */
+  let sent: string[];
+  let serverIsDown: boolean;
 
   beforeEach(() => {
+    sent = [];
+    serverIsDown = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit = {}) => {
+        if (path.startsWith("/api/auth/")) return new Response("{}", { status: 404 }); // nobody signs in by itself
+        const change = init.method && init.method !== "GET";
+        if (change) sent.push(`${init.method} ${path}`);
+        if (change && serverIsDown) return new Response('{"detail":"TEST down."}', { status: 500 });
+        return new Response(JSON.stringify(change ? { id: 7 } : []));
+      }),
+    );
     logic = new AppLogic(() => {});
     logic.setState({ me: "Jaren", notes: [DRAFT], signInOn: true });
     document.body.innerHTML = `
@@ -19,6 +34,7 @@ describe("Sticky notes belong to one partner", () => {
       <div data-trash></div>`;
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     document.body.innerHTML = "";
     Reflect.deleteProperty(document, "elementFromPoint");
   });
@@ -76,6 +92,22 @@ describe("Sticky notes belong to one partner", () => {
     logic.setState({ me: "Lucas", notes: [GIVEN] });
     drag("Lucas", "[data-board=Jesse]");
     expect(logic.state.notes).toEqual([GIVEN]);
+  });
+
+  it("saves a note for a partner only once it is given", async () => {
+    logic.setNote("n1", { editing: true });
+    logic.finishNote("n1");
+    expect(sent).toEqual([]);
+    drag("Jaren", "[data-board=Lucas]");
+    await vi.waitFor(() => expect(logic.state.notes).toMatchObject([{ id: 7, board: "Lucas" }]));
+    expect(sent).toEqual(["POST /api/notes"]);
+  });
+
+  it("keeps the note on its writer's board when giving it fails", async () => {
+    serverIsDown = true;
+    drag("Jaren", "[data-board=Lucas]");
+    await vi.waitFor(() => expect(logic.state.notes).toEqual([DRAFT]));
+    expect(logic.state.toast).toContain("The note was not given.");
   });
 
   it("offers switching to another partner only while sign-in is off", () => {
