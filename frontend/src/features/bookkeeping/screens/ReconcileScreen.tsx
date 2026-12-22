@@ -12,6 +12,7 @@ import { focusedId, type ScreenProps } from "../navigation";
 import { ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 import { AccountTransactionsTab, BankStatementsTab } from "./reconcile/OtherTabs";
+import { PayoutBatch } from "./reconcile/PayoutBatch";
 import { searchLines } from "./reconcile/reconcileView";
 import { StatementLineRow } from "./reconcile/StatementLineRow";
 
@@ -98,6 +99,9 @@ export function ReconcileScreen({ isApprover, focus, go }: ScreenProps) {
 
         {tab === "reconcile" ? (
           <>
+            {isApprover ? (
+              <PayoutBatch onBooked={books.reload} onOpenPayout={(payoutId) => go("payouts", payoutId)} />
+            ) : null}
             <input
               className="in recSearch"
               type="search"
