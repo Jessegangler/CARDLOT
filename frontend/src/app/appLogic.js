@@ -86,6 +86,7 @@ export class AppLogic {
   signedIn(user) {
     this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
+    this.loadHomeBoard();
     loadEvents().then(
       (events) => this.setState({ events }),
       () => undefined, // the calendar stays empty; Calendar shows nothing rather than an old copy

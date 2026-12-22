@@ -798,6 +798,13 @@ class Sale(Base):
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
+    # before fees. Booked once: with the sale, or later by ``sales.add_fee``.
+    fee_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The fee's own entry when it was added later, so undoing that entry takes the fee off the sale again.
+    fee_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
 
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
     pile_items: Mapped[list[SalePileItem]] = relationship(order_by="SalePileItem.id", cascade="all, delete-orphan")
@@ -1002,6 +1009,8 @@ class Notification(Base):
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
     # Empty or unknown kinds are always shown.
     kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Who it is for: a username, or empty for everyone (#150). A calendar reminder can be for one partner only.
+    for_username: Mapped[str] = mapped_column(String(80), default="", server_default="")
 
 
 class NotificationSetting(Base):
@@ -1209,6 +1218,17 @@ class EventReminder(Base):
     event: Mapped[CalendarEvent] = relationship(back_populates="reminders")
 
 
+class ReminderSent(Base):
+    """A reminder already put in the bell for one day of its event, so a restart or a repeat never says it twice."""
+
+    __tablename__ = "calendar_reminders_sent"
+    __table_args__ = (UniqueConstraint("reminder_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reminder_id: Mapped[int] = mapped_column(ForeignKey("event_reminders.id"))
+    day: Mapped[date] = mapped_column(Date)
+
+
 class SaboWatchSetting(Base):
     """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
     No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""
@@ -1284,3 +1304,32 @@ class MileageLeg(Base):
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Achievement(Base):
+    """A goal a partner can reach (#202, part 5), such as 20 bank lines reconciled in a day. ``step`` is an audit
+    action where one row is one thing (``STEPS`` in services/achievements.py); ``per`` is day, week or month."""
+
+    __tablename__ = "achievements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    step: Mapped[str] = mapped_column(String(80))
+    target: Mapped[int] = mapped_column(Integer)
+    per: Mapped[str] = mapped_column(String(5))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AchievementReached(Base):
+    """A partner reached an achievement in one period ("2026-12-22", "2026-W52", "2026-12"): said once."""
+
+    __tablename__ = "achievements_reached"
+    __table_args__ = (UniqueConstraint("achievement_id", "user_id", "period"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    achievement_id: Mapped[int] = mapped_column(ForeignKey("achievements.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    period: Mapped[str] = mapped_column(String(10))
+    reached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
