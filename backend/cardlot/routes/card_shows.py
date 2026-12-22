@@ -6,11 +6,12 @@ from datetime import date
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowSale
 from ..services import accounts as acct
-from ..services import card_shows, show_results
+from ..services import card_shows, show_posting, show_results
 from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
 from .events import NewCardIn, PaymentIn, TradedCardIn
@@ -274,6 +275,36 @@ def last_show(session: DbSession, _user: CurrentUser) -> ResultOut | None:
         return None
     made = show_results.profit(session, show)
     return ResultOut(show=ShowOut.of(show), profit_cents=made.cents, left_out=made.left_out)
+
+
+class WaitingOut(BaseModel):
+    """A closed show with drafts. ``entries`` is how many Jesse still has to post."""
+
+    show_id: int
+    name: str
+    show_date: date
+    entries: int
+
+    @classmethod
+    def all(cls, session: Session) -> list[WaitingOut]:
+        return [
+            cls(show_id=show.id, name=show.name, show_date=show.show_date, entries=len(entries))
+            for show in show_posting.shows_waiting(session)
+            if (entries := show_posting.waiting(session, show))
+        ]
+
+
+@router.get("/waiting")
+def waiting(session: DbSession, _user: CurrentUser) -> list[WaitingOut]:
+    return WaitingOut.all(session)
+
+
+@router.post("/{show_id}/post-all")
+def post_all(show_id: int, session: DbSession, user: CurrentUser) -> list[WaitingOut]:
+    """Posts the show's drafts, and answers with the shows that still have some."""
+    show_posting.post_all(session, user, card_shows.load_show(session, show_id))
+    session.commit()
+    return WaitingOut.all(session)
 
 
 @router.post("", status_code=201)

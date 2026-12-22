@@ -556,9 +556,10 @@ def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
     assert client.post(f"{path}/open-again", headers=headers).status_code == 200  # twice does nothing
     client.post(f"{path}/sales", json=sale(second, key="test-sale-2"), headers=headers)
     closed = client.post(f"{path}/close", json={"counted_cash_cents": 14240}, headers=headers).json()
-    assert closed["entry_id"] is None  # the count matches, and the one from before is gone from the books
+    assert closed["entry_id"] is None  # the count matches, and the one from before is reversed
     with client.app.state.session_factory() as session:
-        assert not session.scalars(select(JournalEntry).where(JournalEntry.reference == "Show: TEST show")).all()
+        [count] = session.scalars(select(JournalEntry).where(JournalEntry.reference == "Show: TEST show"))
+        assert count.reversed_by_entry_id is not None
 
     opened(client, headers, key="test-show-2", name="TEST next")
     refused = client.post(f"{path}/open-again", headers=headers)
@@ -589,3 +590,54 @@ def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
     client.post(f"{path}/close", json={"counted_cash_cents": 11920}, headers=headers)
     last = client.get(f"{URL}/last", headers=headers).json()
     assert (last["profit_cents"], last["left_out"]) == (1000 + 800 + 300, 100)
+
+
+def drafts(client):
+    with client.app.state.session_factory() as session:
+        return set(session.scalars(select(JournalEntry.id).where(JournalEntry.status == EntryStatus.DRAFT)))
+
+
+def test_jesse_posts_a_partners_whole_show_with_one_button(client, headers):
+    [first, second, ours] = bought(client, headers, "TEST A", "TEST B", "TEST ours")
+    with client.app.state.session_factory() as session:
+        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
+        session.commit()
+    partner = sign_in(client, "test-partner")
+    path = f"{URL}/{opened(client, partner)['id']}"
+    before, earlier = balances(client), drafts(client)
+    client.post(f"{path}/sales", json=sale(first), headers=partner)
+    client.post(f"{path}/sales", json=sale(second, key="test-sale-2", paid="venmo"), headers=headers)  # posts at once
+    client.post(f"{path}/buys", json=buy("TEST C"), headers=partner)
+    trade = {
+        "client_id": "test-trade-1",
+        "vendor": "TEST Sam",
+        "cards_out": [{"card_id": ours, "credit_cents": 1300}],
+        "cards_in": [{"description": "TEST theirs", "price_cents": 1300}],
+    }
+    assert client.post(f"{path}/trades", json=trade, headers=partner).status_code == 200
+    waiting = f"{URL}/waiting"
+    assert client.get(waiting, headers=headers).json() == []  # not while the show is open
+    assert client.post(f"{path}/post-all", headers=headers).status_code == 400
+    client.post(f"{path}/close", json={"counted_cash_cents": 9000}, headers=partner)  # $1.20 short
+
+    [show] = client.get(waiting, headers=headers).json()
+    assert (show["name"], show["entries"]) == ("TEST show", 4)  # a sale, the buy, the trade and the count
+    titles = [notice["title"] for notice in client.get("/api/notifications", headers=headers).json()]
+    assert titles == ["TEST show: 4 entries wait for Jesse"]
+    assert client.post(f"{path}/post-all", headers=partner).status_code == 403
+    assert client.post(f"{path}/post-all", headers=headers).json() == []
+    assert client.post(f"{path}/post-all", headers=headers).json() == []  # twice does nothing
+    assert drafts(client) == earlier
+    after = balances(client)
+    assert (
+        after["Cash-on-Hand"] - before.get("Cash-on-Hand", 0) == 2120 - 3000 - 120
+    )  # the sale, the buy and what was short
+
+
+def test_jesses_own_show_leaves_nothing_to_post(client, headers):
+    [card] = bought(client, headers, "TEST A")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    client.post(f"{path}/sales", json=sale(card), headers=headers)
+    client.post(f"{path}/close", json={"counted_cash_cents": 12000}, headers=headers)
+    assert client.get(f"{URL}/waiting", headers=headers).json() == []
+    assert client.get("/api/notifications", headers=headers).json() == []  # the $1.20 short is posted too

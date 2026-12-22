@@ -85,6 +85,14 @@ export interface ShowResult {
   left_out: number;
 }
 
+/** A closed show with entries Jesse still has to post. */
+export interface WaitingShow {
+  show_id: number;
+  name: string;
+  show_date: string;
+  entries: number;
+}
+
 export interface ShowTotals {
   sales: number;
   /** What the buyers handed over, tax included. */

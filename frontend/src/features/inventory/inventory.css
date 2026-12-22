@@ -254,7 +254,18 @@
   font-size: 18px;
   font-weight: 700;
 }
+.show-waiting {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.show-waiting .btn {
+  white-space: nowrap;
+}
 .show-last {
+  margin-top: 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
