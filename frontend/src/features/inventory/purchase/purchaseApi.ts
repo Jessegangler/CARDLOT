@@ -11,6 +11,7 @@ import type {
   PaymentMethod,
   PersonalPaymentChoice,
   PurchaseCardDetails,
+  PurchaseCardInput,
   PurchaseChannel,
   PurchaseInput,
 } from "./purchaseLogic";
@@ -61,6 +62,18 @@ export interface PurchaseForm extends PurchaseInput {
   channel?: PurchaseChannel;
 }
 
+/** A new card as the server takes it (`NewCardIn`), in a purchase or a partner's contribution. */
+export function requestCard(card: PurchaseCardInput): PurchaseRequestCard {
+  return {
+    description: card.description.trim(),
+    price_cents: parseDollarsToCents(card.price) ?? 0,
+    group_count: parseCount(card.count) ?? 1,
+    sport: card.sport ?? "",
+    assigned_to: card.assignedTo ?? "",
+    ...card.details,
+  };
+}
+
 /** Turns the screen's form into the request body. Call it only after the preview says the form can be saved. */
 export function buildPurchaseRequest(form: PurchaseForm, postNow = false): PurchaseRequest {
   const isPartnerPaid = form.payment === "partner_personal";
@@ -68,14 +81,7 @@ export function buildPurchaseRequest(form: PurchaseForm, postNow = false): Purch
     entry_date: form.entryDate,
     reference: form.reference.trim(),
     post_now: postNow,
-    cards: form.cards.map((card) => ({
-      description: card.description.trim(),
-      price_cents: parseDollarsToCents(card.price) ?? 0,
-      group_count: parseCount(card.count) ?? 1,
-      sport: card.sport ?? "",
-      assigned_to: card.assignedTo ?? "",
-      ...card.details,
-    })),
+    cards: form.cards.map(requestCard),
     channel: form.channel ?? "none",
     lot: form.lot?.trim() ?? "",
     cards_total_cents: parseDollarsToCents(form.receiptCardTotal) ?? 0,

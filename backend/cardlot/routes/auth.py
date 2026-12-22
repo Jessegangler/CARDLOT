@@ -35,14 +35,32 @@ class SignInRequest(BaseModel):
 
 
 class UserOut(BaseModel):
+    """``picture_url``: their profile picture, for signed-in people only; it changes with each new picture. None
+    means show the first letter."""
+
     id: int
     username: str
     display_name: str
     role: str
+    picture_url: str | None = None
 
     @classmethod
     def of(cls, user: User) -> UserOut:
-        return cls(id=user.id, username=user.username, display_name=user.display_name, role=user.role.value)
+        picture_url = f"/api/users/{user.id}/picture?v={user.picture_name.split('.')[0]}" if user.picture_name else None
+        return cls(
+            id=user.id,
+            username=user.username,
+            display_name=user.display_name,
+            role=user.role.value,
+            picture_url=picture_url,
+        )
+
+
+class MeOut(UserOut):
+    """``sign_in_on``: the CARDLOT_SIGN_IN setting. While it is off the browser signs itself in, so the app shows no
+    Log out and no password form; both appear by themselves at go-live."""
+
+    sign_in_on: bool
 
 
 class SignInResponse(BaseModel):
@@ -94,5 +112,5 @@ def change_password(
 
 
 @router.get("/me")
-def me(user: CurrentUser) -> UserOut:
-    return UserOut.of(user)
+def me(request: Request, user: CurrentUser) -> MeOut:
+    return MeOut(**UserOut.of(user).model_dump(), sign_in_on=bool(request.app.state.sign_in_required))
