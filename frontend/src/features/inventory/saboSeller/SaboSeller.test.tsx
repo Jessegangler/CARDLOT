@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SaboSellerButton } from "./SaboSeller";
+import type { CardRow } from "../cards/cardsApi";
+import { SaboSeller, SaboSellerButton } from "./SaboSeller";
 
 const CARD = {
   id: 1,
@@ -104,6 +105,14 @@ describe("Sabo's eBay seller assistant", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("opened on one card from its page, checks it at once with no picking (#228)", async () => {
+    render(<SaboSeller only={[CARD as unknown as CardRow]} onClose={() => undefined} />);
+    expect(await screen.findByText(/Sell it!/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Search cards" })).not.toBeInTheDocument();
+    expect(cardQueries).toHaveLength(0);
+    expect(screen.queryByText(HOLD_CARD.description)).not.toBeInTheDocument();
   });
 
   it("opens on the cards on Hold that are assigned to eBay", async () => {

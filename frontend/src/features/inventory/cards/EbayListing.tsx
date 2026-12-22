@@ -1,13 +1,15 @@
 /**
- * The card's eBay listing on its page (#228): a lasting "See it on eBay" link once it is listed, or, for a card
- * listed on eBay's own site without CARDLOT, a box to paste the finished listing's link.
+ * The card's eBay listing on its page (#228): a lasting "See it on eBay" link once it is listed; for a card on Hold,
+ * "Sell on eBay", which opens Sabo's assistant on this one card; or, for a card listed on eBay's own site without
+ * CARDLOT, a box to paste the finished listing's link.
  */
 
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { CardRecord } from "./cardEditLogic";
-import { markListedByHand } from "./cardsApi";
+import { SaboSeller } from "../saboSeller/SaboSeller";
+import { markListedByHand, type CardRow } from "./cardsApi";
 
 interface Props {
   card: CardRecord;
@@ -16,6 +18,7 @@ interface Props {
 
 export function EbayListing({ card, onListed }: Props) {
   const [open, setOpen] = useState(false);
+  const [selling, setSelling] = useState(false);
   const [link, setLink] = useState("");
   const [price, setPrice] = useState(card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents));
   const [busy, setBusy] = useState(false);
@@ -41,9 +44,25 @@ export function EbayListing({ card, onListed }: Props) {
     return (
       <div className="card-field">
         <span className="lbl">On eBay</span>
-        <button className="btn2" onClick={() => setOpen(true)}>
-          Listed it on eBay myself
-        </button>
+        <span className="card-field-value">
+          {card.status === "hold" ? (
+            <button className="btn" onClick={() => setSelling(true)}>
+              Sell on eBay
+            </button>
+          ) : null}{" "}
+          <button className="btn2" onClick={() => setOpen(true)}>
+            Listed it on eBay myself
+          </button>
+        </span>
+        {selling ? (
+          <SaboSeller
+            only={[card as unknown as CardRow]}
+            onClose={() => {
+              setSelling(false);
+              onListed({}); // the card may be Listed now: its page loads again
+            }}
+          />
+        ) : null}
       </div>
     );
   }

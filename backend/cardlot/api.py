@@ -74,7 +74,7 @@ from .routes import (
     xero_comparison,
 )
 from .sabo_checking import keep_reminding, keep_watching
-from .services import ebay_ending
+from .services import ebay_ending, restore_pending
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -120,6 +120,12 @@ def create_app(
     ``second_backup_dir`` gets a copy of each backup.
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
     ``practice_copy`` tells the browser to say "Practice copy" on every page."""
+    backup_plan = None
+    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
+    # A restore asked for on the screen is done now, before anything opens the database (#263).
+    restore_pending.at_start(backup_plan)
+
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -129,10 +135,6 @@ def create_app(
         fill_missing_tax_rates(session)
         fill_missing_kinds(session)  # notices saved before they had a kind (#146)
         use_one_spelling(session)  # cards saved before names ignored capitals
-
-    backup_plan = None
-    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
-        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
