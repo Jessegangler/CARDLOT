@@ -58,12 +58,18 @@ describe("card table", () => {
     await waitFor(() => expect(latest().get("cost_min_cents")).toBe("250"));
     expect(latest().get("sport")).toBe("");
     expect(screen.getByLabelText("Lowest cost")).toHaveValue("2.50");
-    expect(screen.getByRole("button", { name: /Filters \(2\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Filters\s*2$/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     await waitFor(() => expect(latest().has("cost_min_cents")).toBe(false));
     expect(latest().has("sport")).toBe(false);
     expect(screen.getByLabelText("Lowest cost")).toHaveValue("");
+  });
+
+  it("marks the title as the wide column and shows the serial under it", () => {
+    const wide = document.querySelectorAll("tbody .card-table-title");
+    expect(wide).toHaveLength(1);
+    expect(wide[0]).toHaveTextContent("TEST RookieCL-000001");
   });
 
   it("sorts on the server", async () => {

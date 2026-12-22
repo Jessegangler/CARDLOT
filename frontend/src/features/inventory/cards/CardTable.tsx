@@ -35,25 +35,39 @@ import { NO_FILTERS, STATUS_LABELS, VIEWS, costLabel, countFilters, daysInStock,
 const PAGE = 100;
 /** How long to wait after the last key before searching. */
 const TYPING_PAUSE_MS = 250;
+/** On a phone the headings are gone, so these say what they are. */
+const PHONE_LABELS: Partial<Record<SortKey, string>> = {
+  lot: "Lot",
+  cost_cents: "Cost",
+  listed_price_cents: "Listed",
+  days_in_stock: "In stock",
+};
 const dash = (text: string | null | undefined) => text || "—";
 
-/** The columns of the card table, in order: what each shows and what it sorts by. */
+/** The columns of the card table, in order: what each shows and what it sorts by. The rest is in Card details. */
 const COLUMNS: { key: SortKey; label: string; cell: (card: CardRow) => string; className?: string }[] = [
   { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status] },
-  { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial" },
+  { key: "description", label: "Card title", cell: (card) => card.description, className: "card-table-title" },
   { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "—") },
-  { key: "description", label: "Card title", cell: (card) => card.description },
-  { key: "lot", label: "Lot", cell: (card) => dash(card.lot) },
-  { key: "assigned_to", label: "Assigned to", cell: (card) => dash(card.assigned_to) },
-  { key: "purchase_date", label: "Purchase date", cell: (card) => dash(card.purchase_date) },
-  { key: "cost_cents", label: "Total cost", cell: (card) => costLabel(card, formatCents) },
+  { key: "lot", label: "Lot", cell: (card) => dash(card.lot), className: "card-table-words" },
+  {
+    key: "cost_cents",
+    label: "Total cost",
+    cell: (card) => costLabel(card, formatCents),
+    className: "card-table-number",
+  },
   {
     key: "listed_price_cents",
     label: "Listed price",
     cell: (card) => (card.listed_price_cents === null ? "—" : formatCents(card.listed_price_cents)),
+    className: "card-table-number",
   },
-  { key: "days_in_stock", label: "Days in stock", cell: (card) => dash(daysLabel(daysInStock(card))) },
-  { key: "location", label: "Location", cell: (card) => dash(card.location) },
+  {
+    key: "days_in_stock",
+    label: "Days in stock",
+    cell: (card) => dash(daysLabel(daysInStock(card))),
+    className: "card-table-number",
+  },
 ];
 
 /** "Showing 100 of 431 cards", or "431 cards" when they're all here. */
@@ -218,42 +232,53 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
 
   return (
     <>
-      <div className="card card-table-filters">
-        <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={searchFor} />
-        <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
-          Filters{filterCount ? ` (${filterCount})` : ""} {showFilters ? "▴" : "▾"}
-        </button>
-        {filterCount || typed ? (
+      <div className="inv-search">
+        <div className="inv-search-row">
+          <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={searchFor} />
           <button
-            className="btn2"
-            onClick={() => {
-              changeFilters(NO_FILTERS);
-              setTyped("");
-            }}
+            className="inv-filter-button"
+            aria-expanded={showFilters}
+            onClick={() => setShowFilters(!showFilters)}
           >
-            Clear all
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M1 2h18l-7 8.5V18l-4-2.5v-5z" />
+            </svg>
+            Filters
+            {filterCount ? <span className="inv-filter-count">{filterCount}</span> : null}
           </button>
-        ) : null}
-        <button
-          className="btn2"
-          disabled={exported.busy}
-          title="Every card that matches the search and filters, for Excel or Google Sheets"
-          onClick={exportCsv}
-        >
-          {exported.busy ? "Exporting…" : "Export CSV"}
-        </button>
-        <div className="card-table-views">
+          {filterCount || typed ? (
+            <button
+              className="inv-quiet"
+              onClick={() => {
+                changeFilters(NO_FILTERS);
+                setTyped("");
+              }}
+            >
+              Clear all
+            </button>
+          ) : null}
+          <button
+            className="inv-quiet"
+            disabled={exported.busy}
+            title="Every card that matches the search and filters, for Excel or Google Sheets"
+            onClick={exportCsv}
+          >
+            {exported.busy ? "Exporting…" : "Export CSV"}
+          </button>
+        </div>
+        {showFilters ? <CardFilterPanel filters={filters} choices={choices.data} change={changeFilters} /> : null}
+        <div className="inv-tabs">
           {VIEWS.map((view) => (
             <button
               key={view.key}
-              className={view.key === viewKey ? "chip card-table-view on" : "chip card-table-view"}
+              className={view.key === viewKey ? "inv-tab on" : "inv-tab"}
+              aria-pressed={view.key === viewKey}
               onClick={() => changeView(view.key)}
             >
               {view.label}
             </button>
           ))}
         </div>
-        {showFilters ? <CardFilterPanel filters={filters} choices={choices.data} change={changeFilters} /> : null}
       </div>
 
       {selected.size || undo ? (
@@ -347,7 +372,7 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
                 />
               </th>
               {COLUMNS.map((column) => (
-                <th key={column.key}>
+                <th key={column.key} className={column.className}>
                   <button className="card-table-sort" onClick={() => setSort(nextSort(sort, column.key))}>
                     {column.label}
                     {sort.key === column.key ? (sort.ascending ? " ▲" : " ▼") : ""}
@@ -394,8 +419,9 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
                       </span>
                     </td>
                   ) : (
-                    <td key={column.key} className={column.className}>
+                    <td key={column.key} className={column.className} data-label={PHONE_LABELS[column.key]}>
                       {column.cell(card)}
+                      {column.key === "description" ? <small>{card.serial}</small> : null}
                     </td>
                   ),
                 )}
