@@ -1,0 +1,178 @@
+"""Undoing an entry from the bookkeeping screens takes its cards along (services/entry_undo.py)."""
+
+from datetime import date
+
+import pytest
+from conftest import account_id, get_user, sign_in
+
+from cardlot.errors import BookkeepingError
+from cardlot.models import Card, CardStatus, JournalEntry, Sale
+from cardlot.services import entry_undo, low_value_cards, periods, problems, purchases, reports, sales
+from cardlot.services.accounts import PaymentMethod
+
+DAY = date(2026, 12, 15)
+BANK_PAYMENT = purchases.Payment(PaymentMethod.BANK)
+
+
+@pytest.fixture
+def approver(session):
+    return get_user(session, "test-approver")
+
+
+@pytest.fixture
+def buy(session, approver):
+    def purchase(cost_cents=1000, count=1, post_now=True):
+        return purchases.record_purchase(
+            session,
+            approver,
+            entry_date=DAY,
+            reference="TEST purchase",
+            cards=[purchases.NewCard("TEST card", cost_cents, count)],
+            cards_total_cents=cost_cents,
+            payment=BANK_PAYMENT,
+            post_now=post_now,
+        )
+
+    return purchase
+
+
+@pytest.fixture
+def sell(session, approver):
+    def sale(card, post_now=True):
+        sold = sales.record_direct_sale(
+            session,
+            approver,
+            entry_date=DAY,
+            reference="TEST sale",
+            cards=[sales.SoldCard(card.id, 4000)],
+            payment_method=PaymentMethod.ZELLE,
+            buyer_state="MI",
+            shipping_cents=500,
+            post_now=post_now,
+        )
+        return session.get(JournalEntry, sold.entry_id)
+
+    return sale
+
+
+@pytest.fixture
+def books_match_cards(session):
+    """1290 equals the cost of the cards in stock, which only holds once nothing is left as a draft."""
+
+    def check():
+        in_books = reports.net_by_account(session, None, DAY).get(account_id(session, "1290"), 0)
+        return in_books == low_value_cards.unsold_cost_cents(session)
+
+    return check
+
+
+def cards_left(session):
+    session.expire_all()
+    return session.query(Card).count()
+
+
+def test_deleting_a_purchase_draft_takes_its_cards_out(session, approver, buy):
+    entry_undo.delete_draft(session, approver, buy(post_now=False).entry)
+    assert cards_left(session) == 0
+
+
+def test_reversing_a_purchase_takes_its_cards_out(session, approver, buy, books_match_cards):
+    entry_undo.reverse_entry(session, approver, buy().entry, DAY)
+    assert cards_left(session) == 0 and books_match_cards()
+
+
+def test_a_purchase_whose_card_was_sold_stays(session, approver, buy, sell):
+    bought = buy(1000, 3)
+    sell(bought.cards[0])
+    with pytest.raises(BookkeepingError, match="CL-000001 was sold or changed"):
+        entry_undo.reverse_entry(session, approver, bought.entry, DAY)
+
+
+def test_reversing_a_sale_puts_the_card_back_and_undoes_its_tax(session, approver, buy, sell, books_match_cards):
+    card = buy().cards[0]
+    entry_undo.reverse_entry(session, approver, sell(card), DAY)
+    assert (card.status, card.cost_cents) == (CardStatus.HOLD, 1000) and books_match_cards()
+    quarter = periods.sales_tax_quarter(session, "2026-Q4")
+    assert (quarter.michigan_taxable_cents, quarter.shipping_left_out_cents, quarter.tax_collected_cents) == (0, 0, 0)
+    sell(card)
+
+
+def test_deleting_a_sale_draft_removes_the_sale(session, approver, buy, sell):
+    group = buy(1000, 3).cards[0]
+    entry_undo.delete_draft(session, approver, sell(group, post_now=False))
+    assert (group.group_count, group.cost_cents) == (3, 1000)
+    assert session.query(Sale).count() == 0
+
+
+def test_a_refunded_sale_and_its_refund_stay(session, approver, buy, sell):
+    entry = sell(buy().cards[0])
+    sale = session.query(Sale).one()
+    refund = problems.refund_sale(
+        session,
+        approver,
+        sale_id=sale.id,
+        entry_date=DAY,
+        refunds=[problems.ItemRefund(sale.items[0].id, 1000)],
+        post_now=True,
+    )
+    for each in (entry, refund):
+        with pytest.raises(BookkeepingError, match="can't be undone here"), session.begin_nested():
+            entry_undo.reverse_entry(session, approver, each, DAY)
+
+
+def test_reversing_a_trade_swaps_the_cards_back(session, approver, buy, books_match_cards):
+    group = buy(1000, 10).cards[0]
+    trade = purchases.record_trade(
+        session,
+        approver,
+        entry_date=DAY,
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(group.id, 500), purchases.TradedCard(group.id, 500)],
+        cards_in=[purchases.NewCard("TEST in", 1000)],
+        post_now=True,
+    )
+    entry_undo.reverse_entry(session, approver, trade.entry, DAY)
+    assert (group.group_count, group.cost_cents) == (10, 1000)
+    assert cards_left(session) == 1 and books_match_cards()
+
+
+def test_reversing_a_grading_keeps_the_card_at_its_old_cost(session, approver, buy, books_match_cards):
+    card = buy().cards[0]
+    grading = purchases.send_to_grader(
+        session,
+        approver,
+        entry_date=DAY,
+        reference="TEST grading",
+        card_ids=[card.id],
+        fee_per_card_cents=2500,
+        shipping_and_insurance_cents=0,
+        payment=BANK_PAYMENT,
+        post_now=True,
+    )
+    entry_undo.reverse_entry(session, approver, grading, DAY)
+    assert (card.status, card.cost_cents) == (CardStatus.HOLD, 1000) and books_match_cards()
+
+
+def test_reversing_a_write_off_puts_the_card_back(session, approver, buy, books_match_cards):
+    card = buy().cards[0]
+    entry = problems.write_off_card(session, approver, card_id=card.id, reason="TEST", entry_date=DAY, post_now=True)
+    entry_undo.reverse_entry(session, approver, entry, DAY)
+    assert (card.status, card.cost_cents) == (CardStatus.HOLD, 1000) and books_match_cards()
+
+
+def test_the_screens_delete_button_takes_the_cards_too(client):
+    headers = sign_in(client, "test-approver")
+    bought = client.post(
+        "/api/bookkeeping/events/purchase",
+        json={
+            "entry_date": "2026-12-01",
+            "reference": "TEST stock",
+            "cards": [{"description": "TEST card", "price_cents": 1500}],
+            "cards_total_cents": 1500,
+            "payment": {"method": "bank"},
+        },
+        headers=headers,
+    ).json()
+    entry_id = bought["entry"]["id"]
+    assert client.delete(f"/api/bookkeeping/entries/{entry_id}", headers=headers).status_code == 200
+    assert client.get("/api/inventory/cards", headers=headers).json() == []

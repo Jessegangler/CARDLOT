@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import AuditLog, EntrySource, EntryStatus, JournalEntry, JournalLine, Receipt, User
-from . import ledger
+from . import entry_undo, ledger
 from .booking import book
 from .go_live import XERO_REFERENCE_PREFIX
 
@@ -255,6 +255,6 @@ def _require_written_by_hand(entry: JournalEntry, done: str) -> None:
 
 _ACTIONS = {
     BulkAction.POST: ledger.post_entry,
-    BulkAction.DELETE: ledger.delete_draft,
+    BulkAction.DELETE: entry_undo.delete_draft,
     BulkAction.VOID: void_journal,
 }

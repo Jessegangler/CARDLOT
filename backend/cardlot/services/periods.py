@@ -9,7 +9,7 @@ import calendar
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -263,6 +263,8 @@ def _quarter_bounds(quarter: str) -> tuple[date, date]:
 
 
 def _net_from(session: Session, account_id: int, first: date, last: date, sources: tuple[EntrySource, ...]) -> int:
+    """Debits minus credits booked by these sources, less what was reversed of them."""
+    undone = select(JournalEntry.id).where(JournalEntry.source.in_(sources))
     total = session.scalar(
         select(func.coalesce(func.sum(JournalLine.debit_cents - JournalLine.credit_cents), 0))
         .join(JournalEntry)
@@ -270,7 +272,7 @@ def _net_from(session: Session, account_id: int, first: date, last: date, source
             JournalLine.account_id == account_id,
             JournalEntry.status.in_(reports.BOOKED_STATUSES),
             JournalEntry.entry_date.between(first, last),
-            JournalEntry.source.in_(sources),
+            or_(JournalEntry.source.in_(sources), JournalEntry.reverses_entry_id.in_(undone)),
         )
     )
     return int(total)

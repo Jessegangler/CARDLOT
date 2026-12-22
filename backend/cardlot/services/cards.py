@@ -86,8 +86,8 @@ def take_one_sold(card: Card, channel: Channel) -> int:
 
 
 def put_back(card: Card, cost_cents: int) -> None:
-    """Undo take_one_sold: the card is in inventory again with its cost (B5 cancel or return)."""
-    if card.status == CardStatus.SOLD:
+    """Undo take_one_sold: the card is in inventory again with its cost (B5 cancel or return, or an undone entry)."""
+    if card.status in (CardStatus.SOLD, CardStatus.LOST):
         card.status, card.sold_channel = CardStatus.HOLD, None
         card.cost_cents = cost_cents
         return
