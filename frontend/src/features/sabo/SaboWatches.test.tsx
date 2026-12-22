@@ -127,6 +127,17 @@ describe("Sabo's box and what it watches (#202)", () => {
     );
   });
 
+  it("sends a number once when Enter is pressed", async () => {
+    render(<SaboWatchesTab goTo={vi.fn()} canChange />);
+    const number = await screen.findByLabelText("TEST listed_too_long: days");
+    number.focus();
+    fireEvent.change(number, { target: { value: "45" } });
+    fireEvent.keyDown(number, { key: "Enter" });
+    fireEvent.blur(number);
+    await waitFor(() => expect(screen.getByLabelText("TEST listed_too_long: days")).toBeEnabled());
+    expect(sent).toEqual([{ path: "/api/sabo/watches/listed_too_long", method: "PATCH", body: { number: 45 } }]);
+  });
+
   it("greys out every switch for the accountant", async () => {
     render(<SaboWatchesTab goTo={vi.fn()} canChange={false} />);
     expect(await screen.findByRole("switch", { name: "TEST listed_too_long" })).toBeDisabled();
