@@ -2,3 +2,4 @@ frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notifica
 frontend/what-we-track-screen tests/test_achievements.py tests/test_what_we_track.py src/app src/features/home src/features/operations
 frontend/connections-page tests/test_connections.py src/lib src/features/settings src/features/performance src/features/sabo src/app
 frontend/restore-from-screen tests/test_restore_from_screen.py tests/test_restore_check.py tests/test_backup_zip.py tests/test_sabo.py tests/test_history.py tests/test_inventory.py
+frontend/restore-screen src/features/settings
