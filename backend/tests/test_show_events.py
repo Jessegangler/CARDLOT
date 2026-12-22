@@ -3,7 +3,7 @@
 import pytest
 from conftest import TEST_PASSWORD, sign_in
 from sqlalchemy import select
-from test_card_shows import URL, balances, bought, buy, cards_now, opened, pile_of, sale
+from test_card_shows import URL, balances, bought, buy, cards_now, drafts, finished, opened, pile_of, sale
 
 from cardlot.models import AuditLog, Card, CardStatus, JournalEntry, Role
 from cardlot.services.auth import create_user
@@ -172,8 +172,8 @@ def test_changing_a_closed_show_books_its_cash_count_again(client, headers):
     show = opened(client, headers)
     path = f"{URL}/{show['id']}"
     client.post(f"{path}/sales", json=sale(first), headers=headers)
-    closed = client.post(f"{path}/close", json={"counted_cash_cents": 11060}, headers=headers).json()
-    assert closed["entry_id"] is not None  # $10.60 short
+    finished(client, headers, path, 11060)
+    assert client.get(path, headers=headers).json()["entry_id"] is not None  # $10.60 short
     wrong = balances(client)
     changed = client.put(
         f"{path}/sales/test-sale-1", json=sale(first, total=1060, key="test-sale-2"), headers=headers
@@ -187,16 +187,24 @@ def test_changing_a_closed_show_books_its_cash_count_again(client, headers):
     assert {str(each) for each in dates} == {"2026-12-20"}
 
 
-def test_a_partner_changes_own_drafts_but_not_what_jesse_posted(client, headers, partner):
-    [first, second] = bought(client, headers, "TEST A", "TEST B")
-    path = f"{URL}/{opened(client, partner)['id']}"
-    client.post(f"{path}/sales", json=sale(first), headers=partner)
+def test_a_change_waits_for_the_ok_before_it_and_is_booked_at_once_after_it(client, headers, partner):
+    [first] = bought(client, headers, "TEST A")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    client.post(f"{path}/sales", json=sale(first), headers=headers)
+    client.post(f"{path}/close", json={"counted_cash_cents": 11060}, headers=headers)
+    before = balances(client)
     fixed = sale(first, total=1060, key="test-sale-2")
     assert client.put(f"{path}/sales/test-sale-1", json=fixed, headers=partner).status_code == 200
-    client.post(f"{path}/sales", json=sale(second, key="test-sale-3"), headers=headers)  # posted
-    refused = client.put(f"{path}/sales/test-sale-3", json=sale(second, key="test-sale-4"), headers=partner)
-    assert refused.status_code == 403 and "only Jesse" in refused.json()["detail"]
-    assert client.get(path, headers=headers).json()["sales"][1]["client_id"] == "test-sale-3"
+    assert balances(client) == before
+    finished(client, partner, path, 11060)
+    booked, waiting = balances(client), drafts(client)
+    assert booked["Sale of Goods"] == -1000
+
+    fixed = sale(first, total=2120, key="test-sale-3")
+    assert client.put(f"{path}/sales/test-sale-2", json=fixed, headers=partner).status_code == 200
+    after = balances(client)
+    assert (after["Sale of Goods"], after["Clearing Account"]) == (-2000, 1060)  # and $10.60 short now
+    assert after["Cash-on-Hand"] == booked["Cash-on-Hand"] and drafts(client) == waiting
 
 
 def test_the_results_of_a_whole_show(client, headers):
@@ -235,7 +243,7 @@ def test_the_results_of_a_whole_show(client, headers):
     assert made["best_pickup"]["cost_cents"] == 2500
     assert (made["best_hour"]["sales"], made["best_hour"]["total_cents"]) == (2, 7420)
     assert made["money_to_arrive"] == [{"payment_method": "venmo", "count": 1, "cents": 5300}]
-    assert (made["waiting_entries"], made["previous_show_id"]) == (0, None)
+    assert (made["waiting_entries"], made["previous_show_id"]) == (5, None)
 
     after = f"{URL}/{opened(client, headers, key='test-show-2')['id']}/results"
     assert client.get(after, headers=headers).json()["previous_show_id"] == show["id"]

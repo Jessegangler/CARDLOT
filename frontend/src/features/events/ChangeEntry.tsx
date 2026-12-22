@@ -1,4 +1,4 @@
-// Changing a sale, a buy or a trade that is in the books: the same boxes, filled in, on a screen of their own. The old
+// Changing a sale, a buy or a trade that was entered: the same boxes, filled in, on a screen of their own. The old
 // one stays until the correct one is saved in its place, so nothing is lost by closing this.
 
 import { useState } from "react";
@@ -194,9 +194,8 @@ function ChangeTrade({ v, show, entry, hideCosts, update, close }: ChangeProps<S
         hideCosts,
         close,
         save,
+        start: { vendor: vendorName(entry), trade },
         changing: {
-          vendor: vendorName(entry),
-          trade,
           note: (cashNow) => <CountNote show={show} entry={entry} newCash={-cashNow} />,
         },
       }}
