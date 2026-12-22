@@ -5,6 +5,7 @@
 import { Fragment, useState } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
+import { NotConnected } from "../../lib/NotConnected";
 import { css } from "../../lib/css";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange, todayLocal } from "../performance/dateRange";
@@ -63,6 +64,12 @@ export function HomeView({ v }: ViewProps) {
             <span style={{ fontSize: "13px", color: "var(--link)" }}>Open ›</span>
           </a>
           <div style={{ fontSize: "13px", color: "var(--muted)", marginBottom: "8px" }}>Coming up</div>
+          {(v.upcoming ?? []).length ? null : (
+            <>
+              <p style={{ margin: "0 0 8px", fontSize: "14px" }}>Nothing in the next 2 weeks.</p>
+              <NotConnected what="Saved events will show here." connection="our own database" />
+            </>
+          )}
           {(v.upcoming ?? []).map((e: Item, eIndex: number) => (
             <Fragment key={eIndex}>
               <button
