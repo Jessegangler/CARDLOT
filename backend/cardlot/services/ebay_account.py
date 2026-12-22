@@ -82,15 +82,18 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
     return connected
 
 
-def seller_token(session: Session, ebay: EbayClient) -> str:
+def refresh_token(session: Session, ebay: EbayClient) -> str:
     connected = connection(session, ebay)
     if connected is None:
         raise BookkeepingError("eBay is not connected yet.")
     try:
-        refresh_token = token_cipher.decrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, connected.refresh_token_encrypted)
+        return token_cipher.decrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, connected.refresh_token_encrypted)
     except token_cipher.InvalidToken as error:
         raise EbayError(SIGN_IN_AGAIN, "The eBay keys changed since eBay was connected. Connect eBay again.") from error
-    return ebay.seller_token(refresh_token)
+
+
+def seller_token(session: Session, ebay: EbayClient) -> str:
+    return ebay.seller_token(refresh_token(session, ebay))
 
 
 def listing_choices(session: Session, ebay: EbayClient) -> ListingChoices:

@@ -335,18 +335,21 @@ export const homeMethods = {
           padDown: (e) => this.drag(e, "pad", who),
         };
       }),
+      // BACKEND (Highlights): the ones with a source turn real when it is connected (outsideNews.ts). The others need
+      // the app's own sales, lots and listings, which are not wired yet.
       highlights: [
         { text: "December sales goal hit: $1,240 of $1,000.", date: "Dec 20", up: true, down: false },
-        { text: "eBay impressions down from 290,000 to 210,000 vs last month.", date: "Dec 19", up: false, down: true },
+        { text: "eBay impressions down from 290,000 to 210,000 vs last month.", date: "Dec 19", up: false, down: true, source: "ebay" },
         {
           text: "Last Whatnot stream: +1,005 impressions vs the stream before.",
           date: "Dec 16",
           up: true,
           down: false,
+          source: "whatnot",
         },
         { text: "Schultz lot passed 60% paid back.", date: "Dec 14", up: true, down: false },
         { text: "No new eBay listings so far this week.", date: "Dec 12", up: false, down: true },
-        { text: "YouTube video passed 1,000 views.", date: "Dec 9", up: true, down: false },
+        { text: "YouTube video passed 1,000 views.", date: "Dec 9", up: true, down: false, source: "youtube" },
       ],
       isHome: s.screen === "home",
     };

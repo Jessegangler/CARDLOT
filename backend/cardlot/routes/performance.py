@@ -6,7 +6,7 @@ from dataclasses import asdict
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
@@ -15,6 +15,7 @@ from ..models import Channel, GoalMetric
 from ..services import goals, performance
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
+from ..services.outside_analytics import Source
 from ..services.performance import PeriodLength
 
 router = APIRouter(prefix="/api/performance", tags=["performance"])
@@ -97,6 +98,13 @@ def put_goals(body: Goals, session: DbSession, user: CurrentUser) -> Goals:
     goals.set_monthly_goals(session, user, {GoalMetric(k): v for k, v in body.model_dump(exclude_unset=True).items()})
     session.commit()
     return Goals(**goals.monthly_goals(session))
+
+
+@router.get("/outside-analytics/{source}")
+def get_outside_analytics(source: Source, request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """What eBay, Whatnot or YouTube counts: ``{state, error, figures, show_title, show_date}``. ``state`` is
+    not_connected, ready or error. See services/outside_analytics.py for the figures."""
+    return asdict(request.app.state.outside_analytics.figures(session, source))
 
 
 def _check_range(date_from: date, date_to: date) -> None:
