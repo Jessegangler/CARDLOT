@@ -352,6 +352,10 @@ export const homeMethods = {
         { text: "YouTube video passed 1,000 views.", date: "Dec 9", up: true, down: false, source: "youtube" },
       ],
       isHome: s.screen === "home",
+      // A recap's sticky note opens Performance, Goals with that recap playing (PerformanceView.tsx).
+      openRecap: (period, viewer) => this.setState({ screen: "performance", recapToOpen: { period, viewer } }),
+      recapToOpen: s.recapToOpen,
+      recapOpened: () => this.setState({ recapToOpen: null }),
     };
   },
 };

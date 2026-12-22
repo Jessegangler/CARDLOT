@@ -1,0 +1,52 @@
+// Goals: the recaps of every month, quarter or year that is over, back to the first sale. Watching one to the end takes
+// its sticky note down from the board of whoever watched it.
+
+import { useCallback, useState } from "react";
+import { addDays, dayLabel } from "../dateRange";
+import type { Goals, Sale } from "../performanceApi";
+import { finishedPeriods, periodOf, type Period } from "../periods";
+import type { PeriodLength } from "../purchases/purchasesLogic";
+import { periodName } from "./recapLogic";
+import { RecapStory } from "./RecapStory";
+import { markWatched } from "./watched";
+import "./recap.css";
+
+interface RecapShelfProps {
+  length: PeriodLength;
+  /** Every sale on record, oldest first. */
+  sales: Sale[];
+  goals: Goals;
+  today: string;
+  /** The recap to play straight away, if any. */
+  startWith: Period | null;
+  /** Who is watching. */
+  viewer: string;
+}
+
+export function RecapShelf({ length, sales, goals, today, startWith, viewer }: RecapShelfProps) {
+  const [open, setOpen] = useState(startWith);
+  const close = useCallback(() => setOpen(null), []);
+  const watched = useCallback(() => {
+    if (open) markWatched(viewer, open);
+  }, [open, viewer]);
+  const periods = sales.length ? finishedPeriods(length, today, sales[0].sold_date) : [];
+  const nextDay = dayLabel(addDays(periodOf(length, today).to, 1), true);
+  return (
+    <>
+      <section className="card">
+        <div className="lbl">Recaps</div>
+        <div className="recap-shelf">
+          {periods.map((period) => (
+            <button key={period.key} className="btn2" onClick={() => setOpen(period)}>
+              🎉 {periodName(period)}
+            </button>
+          ))}
+        </div>
+        <div className="perf-note">
+          The next one is ready on {nextDay}, and leaves a sticky note on everyone's board on Home.
+        </div>
+      </section>
+      {open ? <RecapStory period={open} sales={sales} goals={goals} close={close} watched={watched} /> : null}
+    </>
+  );
+}
