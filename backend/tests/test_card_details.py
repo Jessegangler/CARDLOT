@@ -1,11 +1,14 @@
 """#227 step 2: a listing and a price check use the card's saved details first, and its title only where they are
 blank. Made-up cards only."""
 
+from datetime import timedelta
+
 import pytest
 from conftest import sign_in
 from test_sabo import FakeEbay, add_card, add_photo, app_client, check, connect, list_it, sold
 
-from cardlot.models import Card
+from cardlot.ebay import CONNECTION_FAILED, EbayError
+from cardlot.models import Card, EbayRequiredDetails, utcnow
 from cardlot.services.card_details import GradeNotClear, listing_facts, price_facts, saved_grade
 from cardlot.services.card_match import Grade
 
@@ -240,3 +243,45 @@ def test_the_usual_shipping_policy_stays_the_default(client, ebay):
     add_photo(client, card_id)
     assert list_it(client, card_id).status_code == 201
     assert ebay.offers[0]["listingPolicies"]["fulfillmentPolicyId"] == "TEST-ship"
+
+
+def test_ebays_required_details_are_named_with_where_to_fill_them_in(client, ebay):
+    ebay.required = ["Sport", "Player/Athlete", "Graded", "TEST Type"]
+    shown = preview(client, add_card(client, "TEST box card"))
+    assert shown["required"] == ebay.required and shown["required_known"]
+    assert 'eBay needs "Sport": fill in Sport on Card details.' in shown["missing"]
+    assert 'eBay needs "Player/Athlete": fill in Player on Card details.' in shown["missing"]
+    assert 'eBay needs "TEST Type", and Card details has no box for it yet.' in shown["missing"]
+    assert not any('"Graded"' in problem for problem in shown["missing"])
+
+    filled = preview(client, add_card(client, "TEST box card", sport="Baseball", player="Sam Testman"))
+    assert not any("Sport" in problem or "Player" in problem for problem in filled["missing"])
+
+
+def test_the_required_details_are_kept_for_a_day_and_used_when_ebay_cant_be_reached(client, ebay):
+    card_id = add_card(client)
+    ebay.required = EbayError(CONNECTION_FAILED, "TEST down")
+    assert preview(client, card_id)["required_known"] is False
+
+    ebay.required = ["TEST Type"]
+    preview(client, card_id)
+    preview(client, card_id)
+    assert ebay.required_asked == 2  # once while down, once to fill the list; then it's kept
+
+    with client.app.state.session_factory() as session:
+        saved = session.query(EbayRequiredDetails).one()
+        saved.fetched_at = utcnow() - timedelta(days=2)
+        session.commit()
+    ebay.required = EbayError(CONNECTION_FAILED, "TEST down")
+    shown = preview(client, card_id)
+    assert shown["required"] == ["TEST Type"] and shown["required_known"]
+
+
+def test_a_listing_is_refused_when_ebay_requires_a_detail_left_blank(client, ebay):
+    connect(client)
+    ebay.required = ["Sport"]
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    refused = list_it(client, card_id)
+    assert refused.status_code == 400 and 'eBay needs "Sport"' in refused.json()["detail"]
+    assert ebay.items == {}

@@ -25,6 +25,7 @@ from .errors import BookkeepingError
 MARKETPLACE = "EBAY_US"
 LANGUAGE = "en-US"
 SPORTS_CARD_SINGLES_CATEGORY = "261328"
+US_CATEGORY_TREE = "0"  # eBay's category tree for ebay.com
 
 SCOPE_PUBLIC = "https://api.ebay.com/oauth/api_scope"
 SCOPE_SOLD_PRICES = "https://api.ebay.com/oauth/api_scope/buy.marketplace.insights"
@@ -138,6 +139,19 @@ class EbayClient:
         return self._search("/buy/browse/v1/item_summary/search", SCOPE_PUBLIC, words, only).get("itemSummaries", [])
 
     # Listing a card
+
+    def required_details(self) -> list[str]:
+        """The names of the item specifics eBay requires for sports card singles (Taxonomy API,
+        getItemAspectsForCategory, on the US category tree)."""
+        query = urllib.parse.urlencode({"category_id": SPORTS_CARD_SINGLES_CATEGORY})
+        path = f"/commerce/taxonomy/v1/category_tree/{US_CATEGORY_TREE}/get_item_aspects_for_category?{query}"
+        headers = {"Authorization": f"Bearer {self._app_token(SCOPE_PUBLIC)}"}
+        aspects = self._send("GET", self._addresses.api + path, headers).get("aspects", [])
+        return [
+            aspect["localizedAspectName"]
+            for aspect in aspects
+            if (aspect.get("aspectConstraint") or {}).get("aspectRequired") and aspect.get("localizedAspectName")
+        ]
 
     def policies(self, token: str, kind: str) -> list[dict[str, Any]]:
         """The seller's saved policies. ``kind`` is payment, return or fulfillment (shipping)."""

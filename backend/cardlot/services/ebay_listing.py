@@ -6,16 +6,17 @@ import enum
 import html
 import threading
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient
+from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, EbayConnection, PhotoSide, User
+from ..models import Card, CardStatus, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
 from . import card_photos, ebay_account
 from .card_details import GradeNotClear, ListingFacts, listing_facts
@@ -66,6 +67,24 @@ GRADE_IDS = {
 
 # Our sport names that eBay calls something else. "" is left out: eBay has no single name for it.
 EBAY_SPORTS = {"Racing": "Auto Racing", "Boxing / MMA": "", "Multi-sport": ""}
+
+# eBay's required item specifics are asked for again after this long; between times, and when eBay can't be
+# reached, the last answer is used. Before eBay has ever answered, nothing is known to be required.
+REQUIRED_DETAILS_KEEP = timedelta(days=1)
+# Where each item specific is filled in on Card details. A tick box left empty means "no", so those never count
+# as missing.
+DETAIL_BOXES = {
+    "Sport": "Sport",
+    "Player/Athlete": "Player",
+    "Team": "Team",
+    "Year Manufactured": "Year",
+    "Manufacturer": "Manufacturer",
+    "Set": "Set",
+    "Card Number": "Card number",
+    "Insert Set": "Insert name",
+    "Parallel/Variety": "Variation / parallel",
+}
+TICK_BOXES = frozenset({"Graded", "Autographed", "Features"})
 
 # Two clicks at the same moment must not make two listings.
 _one_at_a_time = threading.Lock()
@@ -156,11 +175,14 @@ class Preview:
     condition: str  # an ungraded card's saved condition in eBay's words (Condition), or "" for the person to pick
     details: dict[str, str]  # eBay's item specifics
     photos: list[str]  # the sides that have a photo, front first
+    required: list[str]  # the item specifics eBay requires, as it last said; empty before it has ever answered
+    required_known: bool  # False until eBay has answered once: then nothing is known to be required
     missing: list[str]  # each thing to fix before it can be listed; listing is refused with the same words
 
 
 def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Preview:
     facts = listing_facts(card, unclear_grade_ok=True)
+    required = required_details(session, ebay)
     title = listing_title(card.description)
     photos = card_photos.photos_of(session, card.id)
     return Preview(
@@ -174,12 +196,18 @@ def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Pr
         condition="" if facts.grade else CONDITION_OF_CARD.get(card.condition.strip(), ""),
         details={name: values[0] for name, values in _specifics(card, facts).items()},
         photos=[side.value for side in PhotoSide if side in photos],
-        missing=what_is_missing(session, ebay, card),
+        required=required or [],
+        required_known=required is not None,
+        missing=_missing(session, ebay, card, required),
     )
 
 
 def what_is_missing(session: Session, ebay: EbayClient | None, card: Card) -> list[str]:
     """Everything that stops the card being listed now, in plain words. Empty when it can be listed."""
+    return _missing(session, ebay, card, required_details(session, ebay))
+
+
+def _missing(session: Session, ebay: EbayClient | None, card: Card, required: list[str] | None) -> list[str]:
     missing = []
     if card.status != CardStatus.HOLD:
         missing.append(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
@@ -195,7 +223,39 @@ def what_is_missing(session: Session, ebay: EbayClient | None, card: Card) -> li
         missing.append("Finish connecting eBay first.")
     if PhotoSide.FRONT not in card_photos.photos_of(session, card.id):
         missing.append("Add a photo of the front first: eBay needs at least one.")
+    details = _specifics(card, listing_facts(card, unclear_grade_ok=True))
+    for name in required or []:
+        if name in details or name in TICK_BOXES:
+            continue
+        box = DETAIL_BOXES.get(name)
+        missing.append(
+            f'eBay needs "{name}": fill in {box} on Card details.'
+            if box
+            else f'eBay needs "{name}", and Card details has no box for it yet.'
+        )
     return missing
+
+
+def required_details(session: Session, ebay: EbayClient | None) -> list[str] | None:
+    """The item specifics eBay requires, asked again once a day. When eBay can't be reached, the last answer;
+    None when eBay has never answered."""
+    if ebay is None:
+        return None
+    saved = session.scalars(
+        select(EbayRequiredDetails).where(EbayRequiredDetails.environment == ebay.environment)
+    ).first()
+    fetched = saved.fetched_at.replace(tzinfo=saved.fetched_at.tzinfo or UTC) if saved else None
+    if fetched is None or utcnow() - fetched >= REQUIRED_DETAILS_KEEP:
+        try:
+            names = ebay.required_details()
+        except EbayError:
+            return list(saved.names) if saved else None
+        if saved is None:
+            saved = EbayRequiredDetails(environment=ebay.environment)
+            session.add(saved)
+        saved.names, saved.fetched_at = names, utcnow()
+        session.flush()
+    return list(saved.names)
 
 
 def _photo_files(session: Session, card: Card, files_dir: Path | None) -> list[card_photos.PhotoFile]:

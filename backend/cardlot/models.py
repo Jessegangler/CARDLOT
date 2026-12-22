@@ -869,3 +869,15 @@ class SaboCheck(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EbayRequiredDetails(Base):
+    """The item specifics eBay requires for sports card singles, as eBay last said (Taxonomy API, #227). Kept so the
+    listing preview still names them when eBay can't be reached. One row per eBay site."""
+
+    __tablename__ = "ebay_required_details"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    environment: Mapped[str] = mapped_column(String(20), unique=True)
+    names: Mapped[list[str]] = mapped_column(JSON, default=list)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
