@@ -1,7 +1,8 @@
 /**
  * What sells best, by what is on the card: player, team, year, rookie, brand, parallel, numbering, autograph,
- * memorabilia and grade. Cards have no boxes for these yet, so each one is read from the card title, the same way
- * Bulk add finds the player (inventory/playerInTitle.ts). Pure functions, whole cents.
+ * memorabilia and grade. Player, team, year and rookie come from the card's saved details when someone filled them in
+ * (#100); everything else, and any detail left blank, is read from the card title, the same way Bulk add finds the
+ * player (inventory/playerInTitle.ts). Pure functions, whole cents.
  */
 
 import { playerInTitle, teamInTitle } from "../inventory/playerInTitle";
@@ -150,13 +151,15 @@ export function traitOf(sale: Sale, trait: Trait): string {
   const title = sale.description;
   switch (trait) {
     case "player":
-      return playerInTitle(title).replace(/\.{2,}$/, "") || NOT_SET.player;
+      return sale.player?.trim() || playerInTitle(title).replace(/\.{2,}$/, "") || NOT_SET.player;
     case "team":
-      return teamInTitle(title) || NOT_SET.team;
+      return sale.team?.trim() || teamInTitle(title) || NOT_SET.team;
     case "year":
-      return yearInTitle(title) || NOT_SET.year;
+      return sale.year?.trim() || yearInTitle(title) || NOT_SET.year;
     case "rookie":
-      return has(title, "rc|rookie|rookies|rated rookie|1st bowman|first bowman") ? "Rookie" : "Not a rookie";
+      return sale.rookie || has(title, "rc|rookie|rookies|rated rookie|1st bowman|first bowman")
+        ? "Rookie"
+        : "Not a rookie";
     case "brand":
       return brandOf(title);
     case "parallel":
