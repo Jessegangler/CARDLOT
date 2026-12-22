@@ -34,13 +34,12 @@ from ..models import (
     User,
 )
 from . import accounts as acct
-from . import ledger, reports
+from . import ledger, low_value_cards, reports
 from .card_names import use_one_spelling
 from .cards import next_serial, sold_in_app
 
 XERO_REFERENCE = "Xero journal {id}: {title}"
 XERO_REFERENCE_PREFIX = "Xero journal "
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
 
 
 # Accounts Xero has since deleted still appear in old journals. They are added as inactive accounts, with the kind
@@ -246,17 +245,15 @@ def _sale_history(card: inventory_sheet.SheetCard) -> dict[str, object]:
 
 
 def _import_result(session: Session, cards: int, **filled_in: int) -> CardImportResult:
-    """Compares the cost of the unsold cards with 1290 in the books."""
-    unsold = session.scalar(select(func.coalesce(func.sum(Card.cost_cents), 0)).where(Card.status.in_(UNSOLD_STATUSES)))
+    """Compares the cost of the unsold cards, the low-value ones included, with 1290 in the books."""
+    unsold = low_value_cards.unsold_cost_cents(session)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     in_books = session.scalar(
         select(func.coalesce(func.sum(JournalLine.debit_cents - JournalLine.credit_cents), 0))
         .join(JournalEntry)
         .where(JournalLine.account_id == inventory_id, JournalEntry.status.in_(reports.BOOKED_STATUSES))
     )
-    return CardImportResult(
-        cards=cards, unsold_cost_cents=int(unsold), inventory_account_cents=int(in_books), **filled_in
-    )
+    return CardImportResult(cards=cards, unsold_cost_cents=unsold, inventory_account_cents=int(in_books), **filled_in)
 
 
 def _status(card: inventory_sheet.SheetCard) -> CardStatus:

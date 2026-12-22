@@ -1,0 +1,80 @@
+// Taking low-value cards out by count: a binder becomes one card to sell; a giveaway is booked as advertising.
+
+import { useState } from "react";
+import { useAction } from "../../bookkeeping/useLoad";
+import { todayLocal } from "../../performance/dateRange";
+import { Field, FormCard } from "./FormCard";
+import { giveAway, makeBinder, type LowValueCards } from "./lowValueApi";
+import { parseCards, takeOutNote } from "./lowValueLogic";
+
+interface TakeOutProps {
+  pool: LowValueCards;
+  onSaved: (message: string) => void;
+  onClose: () => void;
+}
+
+export function BinderForm({ pool, onSaved, onClose }: TakeOutProps) {
+  const [count, setCount] = useState("");
+  const [name, setName] = useState("");
+  const [date, setDate] = useState(todayLocal);
+  const { busy, error, run } = useAction();
+  const cards = parseCards(count);
+  const note = takeOutNote(pool, cards);
+  const save = () =>
+    run(async () => {
+      const move = await makeBinder(date, cards!, name.trim());
+      onSaved(`${move.binder_serial} is in the inventory, ready to sell.`);
+    });
+  return (
+    <FormCard
+      title="Make a binder to sell"
+      saveLabel="Make the binder"
+      canSave={note.ok && name.trim() !== "" && date !== ""}
+      {...{ busy, error, onClose }}
+      onSave={save}
+    >
+      <div className="purchase-grid">
+        <Field label="Cards in it *" value={count} onChange={setCount} placeholder="500" />
+        <Field label="Name *" value={name} onChange={setName} placeholder="Binder: 500 baseball commons" />
+        <Field label="Date *" type="date" value={date} onChange={setDate} />
+      </div>
+      <div className={note.ok ? "low-value-intro" : "purchase-error"}>{note.text}</div>
+      <div className="low-value-intro">
+        The binder becomes one card in the inventory. Sell it like any other: New sale, a card show, Whatnot or eBay.
+      </div>
+    </FormCard>
+  );
+}
+
+export function GiveawayForm({ pool, canPost, onSaved, onClose }: TakeOutProps & { canPost: boolean }) {
+  const [count, setCount] = useState("");
+  const [reason, setReason] = useState("");
+  const [date, setDate] = useState(todayLocal);
+  const { busy, error, run } = useAction();
+  const cards = parseCards(count);
+  const note = takeOutNote(pool, cards);
+  const save = () =>
+    run(async () => {
+      await giveAway(date, cards!, reason.trim(), canPost);
+      onSaved(`${cards!.toLocaleString("en-US")} cards given away, booked as advertising.`);
+    });
+  return (
+    <FormCard
+      title="Give some away"
+      saveLabel="Save the giveaway"
+      canSave={note.ok && date !== ""}
+      {...{ busy, error, onClose }}
+      onSave={save}
+    >
+      <div className="purchase-grid">
+        <Field label="Cards given away *" value={count} onChange={setCount} placeholder="25" />
+        <Field label="What for" value={reason} onChange={setReason} placeholder="Extra cards in eBay orders" />
+        <Field label="Date *" type="date" value={date} onChange={setDate} />
+      </div>
+      <div className={note.ok ? "low-value-intro" : "purchase-error"}>{note.text}</div>
+      <div className="low-value-intro">
+        For a Whatnot stream, enter the giveaways on its show list instead, so they are not counted twice.
+      </div>
+    </FormCard>
+  );
+}

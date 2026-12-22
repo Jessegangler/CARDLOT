@@ -36,6 +36,7 @@ from .routes import (
     events,
     feeds,
     inventory,
+    low_value_cards,
     notifications,
     payouts,
     performance,
@@ -119,6 +120,7 @@ def create_app(
     app.include_router(periods.router)
     app.include_router(notifications.router)
     app.include_router(inventory.router)
+    app.include_router(low_value_cards.router)
     app.include_router(card_scans.router)
     app.include_router(clear_inventory.router)
     app.include_router(performance.router)

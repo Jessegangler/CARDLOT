@@ -255,6 +255,8 @@ class WhatnotShow(Base):
     show_date: Mapped[date] = mapped_column(Date)
     status: Mapped[ShowStatus] = mapped_column(Enum(ShowStatus), default=ShowStatus.OPEN)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Low-value cards planned as giveaways. What was really given away is a LowValueMove, saved with the results.
+    giveaway_cards: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     cards: Mapped[list[WhatnotShowCard]] = relationship(back_populates="show", order_by="WhatnotShowCard.id")
 
@@ -277,6 +279,37 @@ class WhatnotShowCard(Base):
 
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()
+
+
+class LowValueMoveKind(enum.StrEnum):
+    ADDED = "added"
+    BINDER = "binder"
+    GIVEAWAY = "giveaway"
+
+
+class LowValueMove(Base):
+    """Cards going into or out of the low-value pool, which is the sum of these rows (services/low_value_cards.py).
+
+    ``cards`` and ``cost_cents`` are below zero when cards leave. The database deletes a move with its draft entry or
+    its binder, which puts the cards back.
+    """
+
+    __tablename__ = "low_value_moves"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[LowValueMoveKind] = mapped_column(Enum(LowValueMoveKind))
+    move_date: Mapped[date] = mapped_column(Date)
+    cards: Mapped[int] = mapped_column(Integer)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(255), default="")
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
+    # The binder these cards became.
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
+    show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    entry: Mapped[JournalEntry | None] = relationship()
+    card: Mapped[Card | None] = relationship()
 
 
 class ContactKind(enum.StrEnum):

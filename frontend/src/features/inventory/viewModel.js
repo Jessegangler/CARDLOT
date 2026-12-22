@@ -17,6 +17,7 @@ export const inventoryMethods = {
       ["db", "Inventory database"],
       ["an", "Inventory analytics"],
       ["lots", "Lot tracker"],
+      ["low", "Low-value cards"],
       ["sales", "Sales"],
     ];
     const side = sideDefs.map(([k, l]) => ({ label: l, cls: s.tab === k ? "sp spOn" : "sp", go: set({ tab: k }) }));
@@ -144,6 +145,7 @@ export const inventoryMethods = {
       tDb: s.tab === "db",
       tAn: s.tab === "an",
       tLots: s.tab === "lots",
+      tLow: s.tab === "low",
       tSales: s.tab === "sales",
       goDb: set({ tab: "db" }),
       goLots: set({ tab: "lots" }),

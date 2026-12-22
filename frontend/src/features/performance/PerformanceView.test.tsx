@@ -31,6 +31,15 @@ const EXPENSES = [
   { month: "2026-12", account_id: 2, code: "6110", name: "TEST dues", amount_cents: 300 },
 ];
 const CHECK = { cards: 5, recorded_sales: 3, sold_without_sale: 0, booked_expenses: 1, booked_purchases: 1 };
+const GIVEN = { kind: "giveaway", move_date: "2026-12-20", note: "", binder_serial: null, entry_status: "posted" };
+const LOW_VALUE = {
+  cards: 940,
+  cost_cents: 9400,
+  moves: [
+    { ...GIVEN, id: 2, cards: -40, cost_cents: -400, show_id: 7 },
+    { ...GIVEN, id: 1, cards: -20, cost_cents: -200, show_id: null },
+  ],
+};
 
 let sales = SALES;
 let check = CHECK;
@@ -51,6 +60,7 @@ describe("performance", () => {
       const url = new URL(path, "http://test");
       const { date_from: from, date_to: to } = Object.fromEntries(url.searchParams);
       if (url.pathname.endsWith("/summary")) return new Response(JSON.stringify(SUMMARY));
+      if (url.pathname.endsWith("/low-value")) return new Response(JSON.stringify(LOW_VALUE));
       if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
       if (url.pathname.endsWith("/goals")) return new Response('{"sales":null,"profit":null,"cards":null}');
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
@@ -155,6 +165,15 @@ describe("performance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set 1 to Whatnot" }));
     await waitFor(() => expect(sent).toEqual([{ card_ids: [1], channel: "whatnot" }]));
     expect(await screen.findByRole("button", { name: "Tick some cards" })).toBeDisabled();
+  });
+
+  it("adds up the giveaways on Marketing", async () => {
+    await open();
+    openPage("Marketing");
+    const figure = async (label: string) => (await screen.findByText(label)).parentElement;
+    expect(await figure("Cards given away")).toHaveTextContent("60");
+    expect(await figure("What they cost")).toHaveTextContent("$6.00");
+    expect(await figure("Streams")).toHaveTextContent("1");
   });
 
   it("saves a goal in cents on Goals", async () => {
