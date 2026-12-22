@@ -658,3 +658,49 @@
   flex: none;
   white-space: nowrap;
 }
+
+/* What sells best (CardsPage.tsx) */
+.perf-traits {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 8px;
+}
+.perf-pickable {
+  cursor: pointer;
+}
+.perf-pickable:hover td {
+  background: var(--soft);
+}
+.perf-expand {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.perf-detail td {
+  background: var(--soft);
+}
+.perf-group-cards {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  display: grid;
+  gap: 4px;
+}
+.perf-group-cards li {
+  display: grid;
+  grid-template-columns: 1fr 90px 80px 80px;
+  gap: 10px;
+  font-size: 13px;
+  text-align: left;
+}
+.perf-group-cards li > :nth-child(n + 3) {
+  text-align: right;
+}
+.perf-more {
+  margin-top: 8px;
+}

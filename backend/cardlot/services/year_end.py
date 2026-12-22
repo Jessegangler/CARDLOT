@@ -38,7 +38,7 @@ from ..models import (
     SaleItemOutcome,
 )
 from ..money import fmt, split_even
-from . import dashboard, periods, reports
+from . import dashboard, low_value_cards, periods, reports
 from .receipts import RECEIPTS_FOLDER
 from .report_csv import Table, csv_text, report_table
 from .uploads import UPLOADS_FOLDER
@@ -71,6 +71,7 @@ class TaxSummary:
     net_profit_cents: int
     partner_shares: dict[str, int]
     platform_sales: dict[str, int]
+    giveaways: low_value_cards.Pool
 
 
 def tax_summary(session: Session, year: int) -> TaxSummary:
@@ -84,6 +85,7 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
         net_profit_cents=profit,
         partner_shares={partner.value: share for partner, share in zip(periods.PARTNERS_IN_SPLIT, shares, strict=True)},
         platform_sales={channel: sales[channel] for channel in PLATFORMS},
+        giveaways=low_value_cards.given_away(session, first, last),
     )
 
 
@@ -193,7 +195,12 @@ def _unsold_inventory(session: Session, last: date) -> Table:
         ]
         for card in cards
     ]
-    table.append(["", "Total", "", "", fmt(sum(card.cost_cents for card in cards))])
+    low_value = low_value_cards.pool(session, last)
+    if low_value.cards:
+        name = f"{low_value_cards.POOL_DESCRIPTION}, {low_value.cards:,} kept by count"
+        table.append(["", name, "", "", fmt(low_value.cost_cents)])
+    total = sum(card.cost_cents for card in cards) + low_value.cost_cents
+    table.append(["", "Total", "", "", fmt(total)])
     return table
 
 
@@ -273,6 +280,21 @@ def _cover_sheet(summary: TaxSummary) -> str:
         f"  {PLATFORMS[channel]} income (1099-K check): {fmt(cents)}"
         for channel, cents in summary.platform_sales.items()
     ]
+    lines += _giveaway_lines(summary.giveaways)
     lines += ["", "Files (CSV files open in Excel)"]
     lines += [f"  {name:<28} {purpose}" for name, purpose in FILE_GUIDE.items()]
     return "\r\n".join(lines) + "\r\n"
+
+
+def _giveaway_lines(giveaways: low_value_cards.Pool) -> list[str]:
+    """Giving stock away can owe Michigan use tax on its purchase price (Mich. Admin. Code R 205.112). The app cannot
+    know whether tax was paid when the cards were bought, so it asks the accountant instead of booking anything."""
+    if not giveaways.cards:
+        return []
+    return [
+        "",
+        "For the accountant to confirm",
+        f"  {giveaways.cards:,} low-value cards were given away as marketing. Their cost, {fmt(giveaways.cost_cents)},",
+        "  is in 6000 Advertising and not in 5000 Cost of Goods Sold.",
+        "  Is Michigan use tax (6% of that cost) due on them? None is booked.",
+    ]

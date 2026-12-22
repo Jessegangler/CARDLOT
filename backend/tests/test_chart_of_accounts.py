@@ -120,14 +120,12 @@ def test_ytd_is_positive_in_each_accounts_normal_direction(session):
 
 def test_import_previews_then_applies(session):
     approver = get_user(session, "test-approver")
-    csv_file = (
-        CHART_HEADER + "6999,Test Supplies,Expense,,New one\n6000,Advertising and Promotion,Expense,Tax Exempt (0%),\n"
-    ).encode()
+    csv_file = (CHART_HEADER + "6999,Test Supplies,Expense,,New one\n6060,Cleaning,Expense,Tax Exempt (0%),\n").encode()
 
     preview = chart_files.import_chart(session, approver, csv_file, apply=False)
     assert (preview.added, preview.updated, preview.applied) == (
         ["6999 Test Supplies"],
-        ["6000 Advertising and Promotion"],
+        ["6060 Cleaning"],
         False,
     )
     assert session.query(Account).filter_by(code="6999").count() == 0

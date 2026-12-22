@@ -137,7 +137,7 @@ def save_seen_sold(card_id: int, body: SeenSoldIn, session: DbSession, user: Cur
 async def save_photo(
     card_id: int, side: PhotoSide, file: UploadFile, request: Request, session: DbSession, user: CurrentUser
 ) -> dict:
-    """The front or back picture: JPEG, PNG or WebP, up to 12 MB. A new one replaces the old one."""
+    """The front or back picture: JPEG, PNG, WebP or HEIC (kept as JPEG), up to 12 MB. It replaces the old one."""
     data = await file.read(card_photos.MAX_PHOTO_BYTES + 1)
     card_photos.save_photo(session, user, _card(session, card_id), side, data, request.app.state.files_dir)
     session.commit()

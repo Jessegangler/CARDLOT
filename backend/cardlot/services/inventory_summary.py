@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from ..models import Card, CardStatus, Channel, SaleItem
 from .completed_sales import CompletedSale, completed_sales
 from .lots import GONE_OUTCOMES, IN_STOCK_STATUSES, LotFigures, lot_figures
+from .low_value_cards import Pool, pool
 
 RECENT_SALES_DAYS = 90
 SLOW_LISTING_DAYS = 30
@@ -69,7 +70,8 @@ class LotReturn:
 @dataclass(frozen=True)
 class InventorySummary:
     cards_in_stock: int
-    cost_in_stock_cents: int
+    cost_in_stock_cents: int  # the low-value cards included
+    low_value: Pool  # counted apart, so they do not swamp the figures per card
     cards_listed: int
     listed_value_cents: int
     listed_without_price: int
@@ -90,9 +92,11 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
     ids_with_sale = set(session.scalars(select(SaleItem.card_id).where(SaleItem.outcome.in_(GONE_OUTCOMES))))
     recent_sales = completed_sales(session, today - timedelta(days=RECENT_SALES_DAYS), today)
     in_stock = _count(stock)
+    low_value = pool(session)
     return InventorySummary(
         cards_in_stock=in_stock,
-        cost_in_stock_cents=sum(card.cost_cents for card in stock),
+        cost_in_stock_cents=sum(card.cost_cents for card in stock) + low_value.cost_cents,
+        low_value=low_value,
         cards_listed=_count(listed),
         listed_value_cents=sum(card.listed_price_cents or 0 for card in listed),
         listed_without_price=_count([card for card in listed if card.listed_price_cents is None]),
