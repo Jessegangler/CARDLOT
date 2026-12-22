@@ -156,6 +156,14 @@ def _shows_without_results(session: Session, today: date, _number: int | None) -
     return session.scalar(open_shows) or 0
 
 
+def _shows_coming_up(session: Session, today: date, days: int | None) -> int:
+    until = today + timedelta(days=1 if days is None else days)
+    planned = select(func.count()).where(
+        WhatnotShow.status == ShowStatus.OPEN, WhatnotShow.show_date >= today, WhatnotShow.show_date <= until
+    )
+    return session.scalar(planned) or 0
+
+
 def _whatnot_awaiting_payout(session: Session, today: date, _number: int | None) -> int:
     return inventory_summary(session, today).attention.whatnot_awaiting_payout
 
@@ -169,6 +177,7 @@ def _grading_late(session: Session, today: date, _number: int | None) -> int:
 
 
 INVENTORY = {"screen": "inventory", "tab": "db"}
+WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
 
 WATCHES: list[Watch] = [
@@ -291,8 +300,22 @@ WATCHES: list[Watch] = [
         "Whatnot shows whose date has passed without results saved",
         lambda n, _: f"{_plural(n, 'Whatnot show has', 'Whatnot shows have')} passed without results saved",
         _shows_without_results,
-        {"screen": "inventory", "tab": "dash"},
+        WHATNOT,
         "Inventory: Whatnot shows and their results",
+        bell=True,
+    ),
+    Watch(
+        "shows_coming_up",
+        "operations",
+        "Whatnot shows coming up",
+        lambda n, days: (
+            f"{_plural(n, 'Whatnot show is', 'Whatnot shows are')} on in the next {_plural(days, 'day', 'days')}"
+        ),
+        _shows_coming_up,
+        WHATNOT,
+        "Inventory: planned Whatnot shows",
+        number=1,
+        number_words="days",
         bell=True,
     ),
     Watch(

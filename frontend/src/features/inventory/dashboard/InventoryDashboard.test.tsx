@@ -20,6 +20,7 @@ const EMPTY: InventorySummary = {
   recently_added: [],
   lot_returns: [],
   next_grading_return: null,
+  next_show: null,
 };
 
 function serverAnswers(body: unknown, status = 200) {

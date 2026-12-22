@@ -75,7 +75,11 @@ export function InventoryDatabase({ v }: ViewProps) {
           <Tool icon="grading" onClick={v.openGrading} title="Send cards to a grader, or mark them back">
             Grading
           </Tool>
-          <Tool icon="whatnot" onClick={v.openWhatnot} title="Plan a Whatnot stream, and save how it went">
+          <Tool
+            icon="whatnot"
+            onClick={() => v.openInventory("whatnot")}
+            title="Plan a Whatnot stream, run it, and save how it went"
+          >
             Whatnot show
           </Tool>
           <Tool icon="show" onClick={v.openShowMode} title="Sell and buy at a card show">

@@ -17,6 +17,8 @@ export interface InventorySummary {
   average_days_to_sell: number | null;
   /** The next cards due back from a grader, late or not. */
   next_grading_return: { grader: string; expected_return: string; cards: number } | null;
+  /** The first Whatnot show whose results aren't saved yet. */
+  next_show: { id: number; name: string; show_date: string; cards: number } | null;
   attention: { listed_too_long: number; hold_unassigned: number; at_grader: number; whatnot_awaiting_payout: number };
   stock_by_age: { label: string; cards: number }[];
   /** Highest cost first; `sport` is empty for cards with none filled in. */

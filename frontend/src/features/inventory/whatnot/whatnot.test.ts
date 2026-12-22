@@ -1,50 +1,90 @@
-import { describe, expect, it } from "vitest";
-import { nextStep, splitByListed, summariseShow, type PlannedCard } from "./whatnotLogic";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ShowCard, StreamShow } from "./whatnotApi";
+import { loadDraft, movedOrder, nextStep, oldMarks, resultsOf, streamOf, type Mark } from "./whatnotLogic";
 
-function card(id: number, change: Partial<PlannedCard> = {}): PlannedCard {
+function row(id: number, mark: Mark | null = null, more: Partial<ShowCard> = {}): ShowCard {
+  const card = { id, serial: `CL-00000${id}`, description: `TEST card ${id}`, cost_cents: 500, times_shown: 0 };
   return {
-    cardId: id,
-    serial: `CL-00000${id}`,
-    description: `Card ${id}`,
-    listedCents: 1000,
-    timesShownBefore: 0,
-    result: "sold",
-    soldCents: 1500,
-    bundle: null,
-    ...change,
+    card: card as ShowCard["card"],
+    listed_cents: 1000,
+    mark,
+    mark_cents: mark === "sold" ? 1500 : null,
+    mark_bundle: null,
+    marked_at: mark ? `2026-12-22T20:0${id}:00Z` : null,
+    ...more,
   };
 }
+const show = (...cards: ShowCard[]) => ({ id: 7, cards }) as StreamShow;
+const ids = (rows: ShowCard[]) => rows.map(({ card }) => card.id);
 
-describe("Whatnot after-show", () => {
-  it("splits a 2-for-1 by listed price like the server: leftover cents to the highest listed", () => {
-    expect(splitByListed(1000, [3000, 1000])).toEqual([750, 250]);
-    expect(splitByListed(1001, [1, 1, 1])).toEqual([335, 333, 333]);
-    expect(splitByListed(1001, [1000, 3000])).toEqual([250, 751]);
+describe("where the stream is", () => {
+  it("puts the first card without a mark up now, and adds up the sold ones", () => {
+    const stream = streamOf(show(row(3, "sold"), row(1, "no_bids"), row(2), row(4), row(5, "sold")));
+    expect(stream.current?.card.id).toBe(2);
+    expect(ids(stream.next)).toEqual([4]);
+    expect(stream.last?.card.id).toBe(5);
+    expect([stream.soldCount, stream.soldCents, stream.costCents]).toEqual([2, 3000, 1000]);
+    expect(streamOf(show(row(1, "sold"))).current).toBeNull();
   });
 
-  it("follows the no-bid path: back of the pile, then 2-for-1, then the bundle box", () => {
-    expect(nextStep(card(1, { result: "no_bids" }))).toBe("back_of_pile");
-    expect(nextStep(card(1, { result: "no_bids", timesShownBefore: 1 }))).toBe("suggest_two_for_one");
-    expect(nextStep(card(1, { result: "no_bids", timesShownBefore: 2 }))).toBe("bundle_box");
+  it("moves waiting cards, and keeps the shown ones first", () => {
+    const now = show(row(1, "sold"), row(2), row(3), row(4));
+    expect(movedOrder(now, 4, 2)).toEqual([1, 4, 2, 3]);
+    expect(movedOrder(now, 2, 3)).toEqual([1, 3, 2, 4]);
+    expect(movedOrder(now, 1, 3)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("the results", () => {
+  it("gives every card one, and leaves the cards that never came up as they are", () => {
+    const pair = { mark_bundle: 1 };
+    expect(resultsOf(show(row(1, "sold", pair), row(2, "sold", pair), row(3, "no_bids"), row(4)))).toEqual([
+      { card_id: 1, result: "sold", sold_cents: 1500, bundle: 1 },
+      { card_id: 2, result: "sold", sold_cents: 1500, bundle: 1 },
+      { card_id: 3, result: "no_bids", sold_cents: null, bundle: null },
+      { card_id: 4, result: "cancelled", sold_cents: null, bundle: null },
+    ]);
   });
 
-  it("totals sold cards, with a bundle counted once at its price", () => {
-    const summary = summariseShow({
-      cards: [
-        card(1),
-        card(2, { bundle: 1, soldCents: 1200, listedCents: 3000 }),
-        card(3, { bundle: 1, soldCents: 0, listedCents: 1000 }),
-        card(4, { result: "no_bids", soldCents: 0 }),
-      ],
+  it("follows the no-bid path: back of the pile, then 2-for-1, then the Bundle box", () => {
+    expect([0, 1, 2].map((shown) => nextStep("no_bids", shown))).toEqual([
+      "Back of the pile",
+      "Try it in a 2-for-1",
+      "Goes to the Bundle box",
+    ]);
+  });
+});
+
+describe("what an older CARDLOT left in the browser", () => {
+  afterEach(() => localStorage.clear());
+  const keep = (id: number | null) => {
+    const card = (cardId: number, result: string, soldCents = 0, bundle: number | null = null) => ({
+      ...{ cardId, serial: `CL-00000${cardId}`, description: "TEST", listedCents: 1250, result, soldCents, bundle },
     });
-    expect(summary.canSave).toBe(true);
-    expect(summary.soldCount).toBe(3);
-    expect(summary.soldTotalCents).toBe(1500 + 1200);
-    expect(summary.outcomes.map((outcome) => outcome.soldCents)).toEqual([1500, 900, 300, 0]);
+    const cards = [
+      card(1, "sold", 2000, 1),
+      card(2, "sold", 0, 1),
+      card(3, "no_bids"),
+      card(4, "pending"),
+      card(5, "sold"),
+    ];
+    const old = { id, name: "TEST show", date: "2026-12-22", giveawayCards: 5, cards };
+    localStorage.setItem("cardlot_whatnot_show", JSON.stringify(old));
+  };
+
+  it("brings the marks of a saved show along, a 2-for-1 once", () => {
+    keep(7);
+    expect(oldMarks(7)).toEqual([
+      { cardId: 1, mark: "sold", soldCents: 2000, withCardId: 2 },
+      { cardId: 3, mark: "no_bids", soldCents: null, withCardId: null },
+    ]);
+    expect(oldMarks(8)).toEqual([]);
+    expect(loadDraft()).toBeNull();
   });
 
-  it("blocks Save while a card is not marked or a sold price is missing", () => {
-    expect(summariseShow({ cards: [card(1, { result: "pending" })] }).canSave).toBe(false);
-    expect(summariseShow({ cards: [card(1, { soldCents: 0 })] }).canSave).toBe(false);
+  it("keeps a show that was still being planned", () => {
+    keep(null);
+    expect(loadDraft()?.cards[0]).toMatchObject({ cardId: 1, listed: "12.50" });
+    expect(loadDraft()?.giveawayCards).toBe(5);
   });
 });

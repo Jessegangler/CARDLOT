@@ -1,83 +1,75 @@
-/**
- * Whatnot screen requests (backend/cardlot/routes/whatnot.py and routes/inventory.py):
- * GET /api/inventory/cards/by-serial/{serial} to find a card (with `times_shown` and `listed_price_cents`),
- * POST /api/whatnot/shows to save the cards picked for a show, GET /api/whatnot/shows?status=open to pick it up
- * again, and POST /api/whatnot/shows/{id}/results once the show is over (one result per card; then it is done).
- */
+/** Whatnot shows (backend/cardlot/routes/whatnot.py). Every change during the stream answers with the whole show. */
 
-import { getJson, postJson } from "../../../lib/apiClient";
-import type { ShowSummary, WhatnotShow } from "./whatnotLogic";
+import { getJson, postJson, putJson } from "../../../lib/apiClient";
+import type { CardRow } from "../cards/cardsApi";
+import { parseDollarsToCents } from "../purchase/purchaseLogic";
+import { resultsOf, type Mark, type ShowDraft } from "./whatnotLogic";
 
-export interface FoundCard {
-  id: number;
-  serial: string;
-  description: string;
-  status: string;
-  times_shown: number;
-  listed_price_cents: number | null;
+const SHOWS = "/api/whatnot/shows";
+
+export interface ShowCard {
+  card: CardRow;
+  listed_cents: number;
+  mark: Mark | null;
+  /** This card's own share, also in a 2-for-1. */
+  mark_cents: number | null;
+  /** The two cards of a 2-for-1 have the same number. */
+  mark_bundle: number | null;
+  marked_at: string | null;
 }
 
-export function findCard(serial: string): Promise<FoundCard> {
-  return getJson<FoundCard>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim().toUpperCase())}`);
-}
-
-export interface ServerShow {
+export interface StreamShow {
   id: number;
   name: string;
   show_date: string;
   status: "open" | "done";
+  /** Low-value cards planned as giveaways, and how many are gone so far. */
   giveaway_cards: number;
-  cards: { card: FoundCard; listed_cents: number }[];
+  giveaways_given: number;
+  /** In the order they are shown. */
+  cards: ShowCard[];
 }
 
-export function createShow(show: WhatnotShow): Promise<ServerShow> {
-  return postJson<ServerShow>("/api/whatnot/shows", {
-    name: show.name.trim(),
-    show_date: show.date,
-    giveaway_cards: show.giveawayCards,
-    cards: show.cards.map((card) => ({ card_id: card.cardId, listed_cents: card.listedCents })),
+export function createShow(draft: ShowDraft): Promise<StreamShow> {
+  return postJson<StreamShow>(SHOWS, {
+    name: draft.name.trim(),
+    show_date: draft.date,
+    giveaway_cards: draft.giveawayCards,
+    cards: draft.cards.map((card) => ({ card_id: card.cardId, listed_cents: parseDollarsToCents(card.listed) ?? 0 })),
   });
 }
 
-export function loadOpenShows(): Promise<ServerShow[]> {
-  return getJson<ServerShow[]>("/api/whatnot/shows?status=open");
+/** The first one on comes first. */
+export async function loadOpenShows(): Promise<StreamShow[]> {
+  const shows = await getJson<StreamShow[]>(`${SHOWS}?status=open`);
+  return shows.sort((a, b) => a.show_date.localeCompare(b.show_date) || a.id - b.id);
 }
 
-/** Turns a saved open show back into the screen's show, with every card still to be marked. */
-export function fromServer(show: ServerShow): WhatnotShow {
-  return {
-    id: show.id,
-    name: show.name,
-    date: show.show_date,
-    giveawayCards: show.giveaway_cards,
-    cards: show.cards.map((row) => ({
-      cardId: row.card.id,
-      serial: row.card.serial,
-      description: row.card.description,
-      listedCents: row.listed_cents,
-      timesShownBefore: row.card.times_shown,
-      result: "pending",
-      soldCents: 0,
-      bundle: null,
-    })),
-  };
-}
-
-/** One result per card, and how many giveaway cards went out (booked as advertising). `sold_cents` is each card's own share, so a 2-for-1 is already split. */
-export function saveResults(
+/** `mark` null takes the mark back. With a second card, `soldCents` is the price of both. */
+export function markCard(
   showId: number,
-  summary: ShowSummary,
-  giveawayCards: number,
-  postNow: boolean,
-): Promise<ServerShow> {
-  return postJson<ServerShow>(`/api/whatnot/shows/${showId}/results`, {
+  cardId: number,
+  mark: Mark | null,
+  soldCents: number | null = null,
+  withCardId: number | null = null,
+): Promise<StreamShow> {
+  const body = { mark, sold_cents: soldCents, with_card_id: withCardId };
+  return putJson<StreamShow>(`${SHOWS}/${showId}/cards/${cardId}/mark`, body);
+}
+
+export function saveOrder(showId: number, cardIds: number[]): Promise<StreamShow> {
+  return putJson<StreamShow>(`${SHOWS}/${showId}/order`, { card_ids: cardIds });
+}
+
+export function countGiveaway(showId: number, change: 1 | -1): Promise<StreamShow> {
+  return postJson<StreamShow>(`${SHOWS}/${showId}/giveaways`, { change });
+}
+
+/** Ends the show: sold cards wait for the payout, and the giveaways are booked as advertising. */
+export function saveResults(show: StreamShow, giveawayCards: number, postNow: boolean): Promise<StreamShow> {
+  return postJson<StreamShow>(`${SHOWS}/${show.id}/results`, {
     giveaway_cards: giveawayCards,
     post_now: postNow,
-    results: summary.outcomes.map((outcome) => ({
-      card_id: outcome.cardId,
-      result: outcome.result,
-      sold_cents: outcome.result === "sold" ? outcome.soldCents : null,
-      bundle: outcome.bundle,
-    })),
+    results: resultsOf(show),
   });
 }

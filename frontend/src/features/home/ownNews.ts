@@ -43,6 +43,14 @@ export function ownHighlights({ goalCents, soldCents, lots, inventory }: OwnFigu
         : { text: `${those} due back from ${grader}.`, date: dayLabel(due), up: false, down: false },
     );
   }
+  const show = inventory.next_show;
+  if (show) {
+    const past = show.show_date < today;
+    const text = past
+      ? `The results of ${show.name} on Whatnot aren't saved yet.`
+      : `Next on Whatnot: ${show.name}, with ${show.cards} ${show.cards === 1 ? "card" : "cards"}.`;
+    highlights.push({ text, date: dayLabel(show.show_date), up: false, down: past });
+  }
   if (inventory.cards_listed) {
     const { cards_listed: cards, listed_value_cents: value } = inventory;
     const text = `${cards} ${cards === 1 ? "card is" : "cards are"} listed, asking ${money(value)} in all.`;

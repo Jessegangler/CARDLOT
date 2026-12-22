@@ -20,7 +20,7 @@ const PAGES: Record<string, string[]> = {
   home: [],
   calendar: [],
   performance: ["overview", "profit", "best", "fees", "channels", "lots", "marketing", "goals"],
-  inventory: ["dash", "db", "an", "lots", "grading", "low", "sales", "returns"],
+  inventory: ["dash", "db", "an", "lots", "grading", "whatnot", "low", "sales", "returns"],
   bookkeeping: Object.keys(SCREEN_TITLES),
   ops: ["miles", "docs", "history"],
   sabo: ["home", "sell", "deals", "buy", "ops", "wn"],
