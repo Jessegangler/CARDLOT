@@ -288,6 +288,41 @@ class WhatnotShowCard(Base):
     card: Mapped[Card] = relationship()
 
 
+class GradingSubmission(Base):
+    """Cards sent to a grader together, and when they should be back (#219). The money is in the entry; undoing the
+    entry takes the submission away. ``entry_id`` is empty only when no grading entry names the cards."""
+
+    __tablename__ = "grading_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grader: Mapped[str] = mapped_column(String(20))
+    sent_date: Mapped[date] = mapped_column(Date)
+    expected_return: Mapped[date | None] = mapped_column(Date, nullable=True)
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    entry: Mapped[JournalEntry | None] = relationship()
+    cards: Mapped[list[GradingCard]] = relationship(
+        back_populates="submission", order_by="GradingCard.id", passive_deletes=True
+    )
+
+
+class GradingCard(Base):
+    """One card in a submission. Its grade and cert number are kept on the card itself."""
+
+    __tablename__ = "grading_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("grading_submissions.id", ondelete="CASCADE"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"))
+    # What the submission added to this card's cost; None when it isn't known.
+    added_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    returned_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    submission: Mapped[GradingSubmission] = relationship(back_populates="cards")
+    card: Mapped[Card] = relationship()
+
+
 class LowValueMoveKind(enum.StrEnum):
     ADDED = "added"
     BINDER = "binder"

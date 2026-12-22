@@ -19,6 +19,7 @@ from ..models import (
     CardStatus,
     EntrySource,
     EntryStatus,
+    GradingSubmission,
     JournalEntry,
     JournalLine,
     Payout,
@@ -95,6 +96,7 @@ def _sales_of(session: Session, entry: JournalEntry) -> list[Sale]:
 
 
 def _undo_card_lines(session: Session, entry: JournalEntry) -> None:
+    session.execute(delete(GradingSubmission).where(GradingSubmission.entry_id == entry.id))
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = [line for line in entry.lines if line.account_id == inventory_id and line.card_id is not None]
     for line in lines:

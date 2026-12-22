@@ -17,7 +17,8 @@ from ..money import split_even
 from . import accounts as acct
 from .booking import book
 from .card_names import use_one_spelling
-from .cards import create_card, load_card, load_sellable_card, take_one_sold
+from .cards import create_card, load_sellable_card, take_one_sold
+from .grading import save_submission
 from .ledger import LineInput, require_writer
 from .lots import check_lot_date
 
@@ -197,9 +198,12 @@ def send_to_grader(
     fee_per_card_cents: int,
     shipping_and_insurance_cents: int,
     payment: Payment,
+    grader: str = "",
+    expected_return: date | None = None,
     post_now: bool = False,
 ) -> JournalEntry:
-    """B1 E: each card's cost goes up by its fee plus an even share of shipping and insurance."""
+    """B1 E: each card's cost goes up by its fee plus an even share of shipping and insurance. With a grader, the
+    submission is kept too, for the At grader page."""
     require_writer(user, "record grading submissions")
     if not card_ids:
         raise BookkeepingError("Pick at least one card to send for grading.")
@@ -227,7 +231,7 @@ def send_to_grader(
             credit_cents=total,
         )
     )
-    return book(
+    entry = book(
         session,
         user,
         entry_date=entry_date,
@@ -236,13 +240,13 @@ def send_to_grader(
         lines=lines,
         post_now=post_now,
     )
-
-
-def receive_from_grader(session: Session, user: User | None, card_id: int) -> Card:
-    """B1 E: the card is back and can be listed again. No money moves, so no entry."""
-    require_writer(user, "receive graded cards")
-    card = load_card(session, card_id)
-    if card.status != CardStatus.AT_GRADER:
-        raise BookkeepingError(f"Card {card.serial} is not at the grader.")
-    card.status = CardStatus.HOLD
-    return card
+    if grader.strip():
+        save_submission(
+            session,
+            grader=grader,
+            sent_date=entry_date,
+            expected_return=expected_return,
+            entry=entry,
+            added_cents={line.card_id: line.debit_cents for line in lines if line.is_grading},
+        )
+    return entry

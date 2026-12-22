@@ -38,6 +38,7 @@ from ..models import (
     WhatnotShow,
     utcnow,
 )
+from . import grading
 from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
 from .ledger import require_writer
 from .lots import lot_figures
@@ -159,7 +160,16 @@ def _whatnot_awaiting_payout(session: Session, today: date, _number: int | None)
     return inventory_summary(session, today).attention.whatnot_awaiting_payout
 
 
+def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
+    return grading.due_soon(session, today, 7 if days is None else days)
+
+
+def _grading_late(session: Session, today: date, _number: int | None) -> int:
+    return grading.late(session, today)
+
+
 INVENTORY = {"screen": "inventory", "tab": "db"}
+AT_GRADER = {"screen": "inventory", "tab": "grading"}
 
 WATCHES: list[Watch] = [
     Watch(
@@ -293,6 +303,28 @@ WATCHES: list[Watch] = [
         _whatnot_awaiting_payout,
         {"screen": "bookkeeping", "books": "payouts"},
         "Whatnot results, and the payouts brought in",
+    ),
+    Watch(
+        "grading_due_soon",
+        "operations",
+        "Cards due back from a grader soon",
+        lambda n, days: f"{_plural(n, 'grading submission is', 'grading submissions are')} due back within {days} days",
+        _grading_due_soon,
+        AT_GRADER,
+        "Inventory › At grader: expected return dates",
+        number=7,
+        number_words="days",
+        bell=True,
+    ),
+    Watch(
+        "grading_late",
+        "operations",
+        "Cards a grader should have sent back by now",
+        lambda n, _: f"{_plural(n, 'grading submission is', 'grading submissions are')} past the expected return date",
+        _grading_late,
+        AT_GRADER,
+        "Inventory › At grader: expected return dates",
+        bell=True,
     ),
 ]
 BY_KEY = {watch.key: watch for watch in WATCHES}

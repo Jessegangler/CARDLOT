@@ -1,7 +1,7 @@
 // Trade screen (flowchart page B1, section D: trade-in at a store for credit).
 // Pick our cards going out and the credit given for each, add the new cards coming in, enter any cash paid on top.
 // The rules live in tradeLogic.ts; the request lives in tradeApi.ts.
-// Save looks up each outgoing card by serial, then posts to POST /api/bookkeeping/events/trade as a Draft.
+// Save sends POST /api/bookkeeping/events/trade: posted at once when Jesse saves it, a Draft for Jesse otherwise.
 // Several cards coming in are a lot named after the vendor and numbered, set on the cards once the trade is saved.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
@@ -10,45 +10,39 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
+import { todayLocal } from "../../performance/dateRange";
 import { newLotFor } from "../purchase/purchaseApi";
 import { countCards, formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { CardPicker } from "../cards/CardPicker";
 import { putInLot } from "../cards/cardsApi";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
-import { buildTradeRequest, lookUpCardIds, postTrade } from "./tradeApi";
-import { buildTradePreview, type TradedCardInput } from "./tradeLogic";
+import { buildTradeRequest, postTrade } from "./tradeApi";
+import { buildTradePreview, costLeavingCents, withKnownValue, type TradedCardInput } from "./tradeLogic";
 
-const BLANK_OUT: TradedCardInput = { serial: "", credit: "" };
 const BLANK_IN: PurchaseCardInput = { description: "", price: "" };
-
-/** Today's date on this device, as YYYY-MM-DD. */
-function todayLocal(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
 
 export function TradeModal({ v }: ViewProps) {
   useEscapeToClose(v.closeTrade);
   const [store, setStore] = useState("");
   const [date, setDate] = useState(todayLocal);
-  const [cardsOut, setCardsOut] = useState<TradedCardInput[]>([{ ...BLANK_OUT }]);
-  const [cardsIn, setCardsIn] = useState<PurchaseCardInput[]>([{ ...BLANK_IN }]);
+  const [cardsOut, setCardsOut] = useState<TradedCardInput[]>([]);
+  const [typedCardsIn, setCardsIn] = useState<PurchaseCardInput[]>([{ ...BLANK_IN }]);
   const [cashPaid, setCashPaid] = useState("");
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
+  const cardsIn = withKnownValue({ cardsOut, cardsIn: typedCardsIn, cashPaid });
   const preview = buildTradePreview({ cardsOut, cardsIn, cashPaid });
+  const canPost = v.role === "approver";
   const storeMissing = store.trim() === "";
 
   const save = async () => {
     setSaving(true);
     setServerError(null);
     try {
-      const ids = await lookUpCardIds(cardsOut.map((card) => card.serial));
       const form = { cardsOut, cardsIn, cashPaid, entryDate: date, reference: `Trade at ${store.trim()}` };
       const lot = await newLotFor(store, countCards(cardsIn));
-      const saved = await postTrade(buildTradeRequest(form, ids));
+      const saved = await postTrade(buildTradeRequest(form, canPost));
       let note = lot ? `The new cards are in the lot ${lot}.` : "";
       try {
         if (lot)
@@ -60,7 +54,7 @@ export function TradeModal({ v }: ViewProps) {
         // The trade itself is saved, so saving again would book it twice.
         note = `The new cards did not go in the ${lot} lot: set it in Card details.`;
       }
-      v.saveTrade(cardsOut.length, cardsIn.length, note);
+      v.saveTrade(cardsOut.length, cardsIn.length, canPost, note);
     } catch (error) {
       // Keep the screen open; the server's words say which card or amount to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -68,10 +62,10 @@ export function TradeModal({ v }: ViewProps) {
     }
   };
 
-  const changeOut = (index: number, change: Partial<TradedCardInput>) =>
-    setCardsOut(cardsOut.map((card, i) => (i === index ? { ...card, ...change } : card)));
+  const changeCredit = (cardId: number, credit: string) =>
+    setCardsOut(cardsOut.map((out) => (out.card.id === cardId ? { ...out, credit } : out)));
   const changeIn = (index: number, change: Partial<PurchaseCardInput>) =>
-    setCardsIn(cardsIn.map((card, i) => (i === index ? { ...card, ...change } : card)));
+    setCardsIn(typedCardsIn.map((card, i) => (i === index ? { ...card, ...change } : card)));
 
   return (
     <div className="purchase-overlay">
@@ -91,36 +85,39 @@ export function TradeModal({ v }: ViewProps) {
           </label>
         </div>
 
-        <div className="lbl">Our cards going out</div>
-        {cardsOut.map((card, index) => (
-          <div key={index} className="purchase-card-row">
-            <input
-              className="in purchase-card-name"
-              value={card.serial}
-              onChange={(e) => changeOut(index, { serial: e.target.value })}
-              placeholder="Serial number, e.g. CL-000412"
-              aria-label={`Our card ${index + 1} serial`}
-            />
+        <CardPicker
+          label="Our cards going out *"
+          picked={cardsOut.map(({ card }) => card.id)}
+          onPick={(card) => setCardsOut([...cardsOut, { card, credit: "" }])}
+        />
+        {cardsOut.map(({ card, credit }) => (
+          <div key={card.id} className="purchase-card-row">
+            <span className="purchase-card-name">
+              {card.description}
+              <span className="picked-card-note">
+                {card.serial} · cost {formatCents(costLeavingCents(card))} ·{" "}
+                {card.listed_price_cents === null
+                  ? "no listed price"
+                  : `listed at ${formatCents(card.listed_price_cents)}`}
+                {card.group_count > 1 ? ` · one of ${card.group_count}` : ""}
+              </span>
+            </span>
             <input
               className="in purchase-card-price"
-              value={card.credit}
-              onChange={(e) => changeOut(index, { credit: e.target.value })}
+              value={credit}
+              onChange={(e) => changeCredit(card.id, e.target.value)}
               placeholder="Credit given"
-              aria-label={`Our card ${index + 1} credit`}
+              aria-label={`${card.serial} credit`}
             />
             <button
               className="btn2"
-              onClick={() => setCardsOut(cardsOut.filter((_, i) => i !== index))}
-              disabled={cardsOut.length === 1}
-              aria-label={`Remove our card ${index + 1}`}
+              onClick={() => setCardsOut(cardsOut.filter((out) => out.card.id !== card.id))}
+              aria-label={`Remove ${card.serial}`}
             >
               Remove
             </button>
           </div>
         ))}
-        <button className="btn2" onClick={() => setCardsOut([...cardsOut, { ...BLANK_OUT }])}>
-          + Add one of our cards
-        </button>
 
         <div className="lbl trade-section">New cards coming in</div>
         {cardsIn.map((card, index) => (
@@ -141,7 +138,7 @@ export function TradeModal({ v }: ViewProps) {
             />
             <button
               className="btn2"
-              onClick={() => setCardsIn(cardsIn.filter((_, i) => i !== index))}
+              onClick={() => setCardsIn(typedCardsIn.filter((_, i) => i !== index))}
               disabled={cardsIn.length === 1}
               aria-label={`Remove new card ${index + 1}`}
             >
@@ -149,7 +146,7 @@ export function TradeModal({ v }: ViewProps) {
             </button>
           </div>
         ))}
-        <button className="btn2" onClick={() => setCardsIn([...cardsIn, { ...BLANK_IN }])}>
+        <button className="btn2" onClick={() => setCardsIn([...typedCardsIn, { ...BLANK_IN }])}>
           + Add a new card
         </button>
 
@@ -160,7 +157,7 @@ export function TradeModal({ v }: ViewProps) {
           </label>
         </div>
 
-        <div className="lbl">What the app will post</div>
+        <div className="lbl">{canPost ? "What the app will post" : "What Jesse will be asked to post"}</div>
         <table className="purchase-lines">
           <tbody>
             {preview.lines.map((line, index) => (
@@ -174,9 +171,6 @@ export function TradeModal({ v }: ViewProps) {
             ))}
           </tbody>
         </table>
-        <div className="lbl">
-          Each of our cards also moves its cost from 1290 Card Inventory to 5000 Cost of Goods Sold.
-        </div>
 
         {preview.problems.map((problem) => (
           <div key={problem} role="alert" className="purchase-error">
@@ -194,7 +188,7 @@ export function TradeModal({ v }: ViewProps) {
             Cancel
           </button>
           <button className="btn" disabled={!preview.canSave || storeMissing || saving} onClick={save}>
-            {saving ? "Saving…" : "Save trade"}
+            {saving ? "Saving…" : canPost ? "Save and post trade" : "Save trade"}
           </button>
         </div>
         {storeMissing ? <div className="lbl purchase-hint">Type the vendor to save.</div> : null}
