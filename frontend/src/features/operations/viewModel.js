@@ -260,8 +260,6 @@ export const operationsMethods = {
       opsDocs: o.tab === "docs",
       opsMiles: o.tab === "miles",
       opsHistory: o.tab === "history",
-      // Operations › History reads the same log as Notifications › History. BACKEND: GET /api/audit-log.
-      bizHist: s.hist,
       opsTabs: [
         ["miles", "Mileage log"],
         ["docs", "Documents"],
@@ -307,7 +305,6 @@ export const operationsMethods = {
         setO({
           added: o.added.concat([["New upload " + (o.added.length + 1) + ".pdf", fd, s.me, "Dec 21, 2026", "240 KB"]]),
         });
-        this.log("System", s.me + " uploaded a file to " + fd);
         this.say("Uploaded to " + fd + ".");
       },
       opsTrips: TR.slice()
@@ -402,14 +399,9 @@ export const operationsMethods = {
             purpose: "Return: " + f.purpose,
           }),
         });
-        this.log(
-          "System",
-          s.me + " logged a mileage leg: " + f.who + ", " + f.from + " to " + f.to + ", " + mi + " mi",
-        );
         this.say("Leg logged. The return leg is filled in below; log it when you are back.");
       },
       opsExport: () => {
-        this.log("Bookkeeping", s.me + " exported the 2026 mileage log (" + total + " mi) to the year-end package");
         this.say(
           "Mock: CARDLOT 2026 Travel Mileage Tracker.xlsx made in your sheet's layout and added to Year-end packages.",
         );

@@ -109,23 +109,6 @@ export class AppLogic {
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
   }
 
-  log(cat, text) {
-    const d = new Date(),
-      hh = String(d.getHours()).padStart(2, "0"),
-      mm = String(d.getMinutes()).padStart(2, "0");
-    this.setState({
-      hist: [
-        {
-          id: "h" + Date.now() + Math.random(),
-          ts: todayLocal(d) + " " + hh + ":" + mm,
-          cat,
-          who: this.state.me,
-          text,
-        },
-      ].concat(this.state.hist),
-    });
-  }
-
   say(t) {
     clearTimeout(this._toast);
     this.setState({ toast: t });

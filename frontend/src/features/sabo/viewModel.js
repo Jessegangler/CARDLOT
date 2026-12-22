@@ -178,16 +178,6 @@ export const saboMethods = {
           ebay: null,
           listedOv: Object.assign({}, s.listedOv, { [sel.serial]: { price: f2(p), at: "Dec 21" } }),
         });
-        this.log(
-          "Sales",
-          (wasListed ? "Revised eBay listing " : "Listed on eBay ") +
-            sel.serial +
-            " at " +
-            f2(p) +
-            " (Sabo suggested " +
-            f2(sk.rec) +
-            ")",
-        );
         this.say((wasListed ? "eBay listing updated: " : "Listed on eBay: ") + sel.serial + " at " + f2(p) + ".");
       },
     };
@@ -368,12 +358,10 @@ export const saboMethods = {
         open: () => this.say("Opens the eBay listing in a new tab. You bid there yourself. Sabo never bids."),
         watch: () => {
           setS({ watch: Object.assign({}, sb.watch, { [id]: true }) });
-          this.log("Inventory", "Watching auction: " + t + " (bid " + f2(bid) + ", Sabo max " + f2(maxBid) + ")");
           this.say("Marked as watching. Partners can see you are on it.");
         },
         skip: () => {
           setS({ skip: Object.assign({}, sb.skip, { [id]: true }) });
-          this.log("Inventory", "Skipped auction: " + t);
         },
       };
     }).filter((d) => !d.skipped);
@@ -501,10 +489,6 @@ export const saboMethods = {
             "Yesterday",
           ],
         ];
-        const mine = s.hist
-          .filter((h) => /Sabo|eBay at|Buy check|auction/.test(h.text))
-          .slice(0, 3)
-          .map((h) => ["✓", "#15803d", h.text, h.who + " did this", "Just now"]);
         return {
           sbPillars: P.map(([k, name, who, c, n, nl, what, act, go]) => ({
             k,
@@ -517,10 +501,7 @@ export const saboMethods = {
             act,
             go,
           })),
-          sbFeed: mine
-            .concat(FEED)
-            .slice(0, 8)
-            .map(([k, c, t, sub, when]) => ({ k, c, t, s: sub, when })),
+          sbFeed: FEED.slice(0, 8).map(([k, c, t, sub, when]) => ({ k, c, t, s: sub, when })),
           sbStatus: [
             dealN + " deals closing",
             sellN + " cards to list or reprice",
@@ -547,7 +528,6 @@ export const saboMethods = {
             },
           ].concat(this.state.notifs),
         });
-        this.log("Sales", "Sabo reminded Jaren to ship (asked by " + s.me + ")");
         this.say("Jaren was reminded.");
       },
       sbGoMiles: () => this.setState({ screen: "ops", ops: Object.assign({}, this.state.ops, { tab: "miles" }) }),
@@ -603,7 +583,6 @@ export const saboMethods = {
             tasks,
             sabo: Object.assign({}, this.state.sabo, { dl: Object.assign({}, sb.dl, { [i]: true }) }),
           });
-          this.log("Tasks", "Sabo added deadline checklist to " + who + ": " + t);
           this.say("Added to " + who + "'s to-dos.");
         },
       })),
@@ -647,7 +626,6 @@ export const saboMethods = {
         d,
         off: () => {
           setR({ devices: myRule.devices.filter((x, y) => y !== k) });
-          this.log("System", s.me + " turned off phone alerts on " + d);
         },
       })),
       sbHasDevice: myRule.devices.length > 0,
@@ -656,7 +634,6 @@ export const saboMethods = {
         const d = s.me + " phone (this device)";
         if (myRule.devices.indexOf(d) >= 0) return this.say("Phone alerts are already on for this device.");
         setR({ devices: myRule.devices.concat([d]) });
-        this.log("System", s.me + " turned on phone alerts on " + d);
         this.say('Mock: your phone asked "Allow notifications?" and you tapped Allow. Phone alerts are on.');
       },
       sbPushTest: () => this.say("Mock: a test alert was sent to your phone."),
@@ -670,17 +647,6 @@ export const saboMethods = {
       ),
       sbSaveRule: () => {
         setS({ rulesOpen: false });
-        this.log(
-          "System",
-          s.me +
-            " saved Sabo deal alerts: $" +
-            (myRule.min || "0") +
-            " to $" +
-            (myRule.max || "any") +
-            ", " +
-            myRule.stages.map((x) => x.m + " min " + x.via).join(", ") +
-            (myRule.on ? "" : " (off)"),
-        );
         this.say("Deal alerts saved.");
       },
       sbRuleSummary: ["Jesse", "Lucas", "Jaren"].map((w) => {
@@ -733,15 +699,10 @@ export const saboMethods = {
       sbBuyIt: () => {
         if (!ask) return this.say("Type the asking price first.");
         setS({ bought: sb.bought.concat([[bc[0], ask]]), ask: "" });
-        this.log(
-          "Inventory",
-          "Buy check: bought " + bc[0] + " for " + f2(ask) + " (Sabo said " + verdict + ", max " + f2(maxBuy) + ")",
-        );
         this.say("Added to today's show lot. It goes into Bulk add when you are back.");
       },
       sbPass: () => {
         if (!ask) return;
-        this.log("Inventory", "Buy check: passed on " + bc[0] + " at " + f2(ask) + " (Sabo said " + verdict + ")");
         setS({ ask: "" });
         this.say("Passed. Logged in History.");
       },
@@ -771,10 +732,6 @@ export const saboMethods = {
           linkLabel: "Open my to-do",
         }));
         this.setState({ tasks, notifs: nn.concat(s.notifs), sabo: Object.assign({}, sb, { drafted: true }) });
-        this.log(
-          "Tasks",
-          "Sabo show-day to-dos added for the Saginaw show (" + todo.length + " to-dos, approved by " + s.me + ")",
-        );
         this.say(todo.length + " to-dos added for Jesse, Lucas and Jaren.");
       },
       sbPrint: () => this.say("Run sheet ready to print (mock)."),
@@ -790,7 +747,6 @@ export const saboMethods = {
         late: by === "Dec 21" && !sb.shipped[serial],
         mark: () => {
           setS({ shipped: Object.assign({}, sb.shipped, { [serial]: true }) });
-          this.log("Sales", "Marked shipped: " + serial + " (" + t + ")");
           this.say("Marked shipped. Tracking goes to eBay automatically later.");
         },
       })),

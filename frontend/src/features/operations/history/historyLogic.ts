@@ -1,4 +1,4 @@
-/** Operations › History: filtering and grouping the business's event log. Pure functions. */
+/** Operations › History: grouping the business's event log. Pure functions. */
 
 export interface HistoryEvent {
   id: string;
@@ -9,22 +9,6 @@ export interface HistoryEvent {
   /** A partner, or CARDLOT for what the app did by itself. */
   who: string;
   text: string;
-}
-
-export interface HistoryFilter {
-  who: string;
-  area: string;
-  q: string;
-}
-
-export function filterHistory(events: HistoryEvent[], filter: HistoryFilter): HistoryEvent[] {
-  const words = filter.q.trim().toLowerCase();
-  return events.filter(
-    (event) =>
-      (filter.who === "All" || event.who === filter.who) &&
-      (filter.area === "All" || event.cat === filter.area) &&
-      (!words || `${event.who} ${event.cat} ${event.text}`.toLowerCase().includes(words)),
-  );
 }
 
 /** Newest day first, newest event first within a day. */
@@ -79,22 +63,14 @@ function minutes(ts: string): number {
   return Date.UTC(year, month - 1, day, hours, mins) / 60000;
 }
 
-/** "Listed" → "Listed 10 cards"; what each repeated step is counted in. */
+/** "Listed" → "Listed 10 cards": what each repeated step is counted in. */
 const COUNTED: Record<string, string> = {
   listed: "cards",
-  added: "batches of cards",
-  bought: "purchases",
-  sold: "cards",
-  shipped: "orders",
-  approved: "bank matches",
-  reconciled: "accounts",
   posted: "entries",
-  repriced: "listings",
-  logged: "trips",
-  crossed: "to-dos",
-  left: "sticky notes",
-  packed: "orders",
-  uploaded: "files",
+  drafted: "entries",
+  reversed: "entries",
+  reconciled: "bank lines",
+  crossed: "tasks",
 };
 
 function summary(events: HistoryEvent[]): string {
