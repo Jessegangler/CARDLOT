@@ -9,3 +9,4 @@ frontend/todos-notes-screen
 frontend/sell-pick-cards src/features/inventory
 frontend/achievements-api tests/test_achievements.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py tests/test_history.py
 frontend/waiting-sales-api tests/test_waiting_sales.py tests/test_history.py tests/test_api_ledger.py
+frontend/waiting-sales-screen src/features/inventory
