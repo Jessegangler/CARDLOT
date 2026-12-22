@@ -15,6 +15,7 @@ from ..errors import BookkeepingError
 from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, User
 from ..money import split_proportional
 from . import accounts as acct
+from . import consigned_sales
 from .booking import book
 from .cards import load_sellable_card, take_one_sold
 from .ledger import LineInput, require_writer
@@ -282,19 +283,24 @@ def record_show_cash_count(
 
 
 def _sold_card_lines(session: Session, sale: Sale, cards: list[SoldCard]) -> list[LineInput]:
-    """Credit 4000 for the price and move the cost 1290 -> 5000, for each card; adds the items to the sale."""
+    """Credit 4000 for the price and move the cost 1290 -> 5000, for each card; adds the items to the sale. The price
+    of someone else's card goes to its owner and our fee instead (consigned_sales.py)."""
     session.add(sale)
     session.flush()
-    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = []
     for sold in cards:
         card = load_sellable_card(session, sold.card_id)
         cost = take_one_sold(card, sale.channel)
-        session.add(SaleItem(sale_id=sale.id, card_id=card.id, price_cents=sold.price_cents, cost_cents=cost))
+        item = SaleItem(sale_id=sale.id, card=card, price_cents=sold.price_cents, cost_cents=cost)
+        consigned_sales.share_price(item)
+        session.add(item)
         lines += [
-            LineInput(sales_id, credit_cents=sold.price_cents, description=card.description, card_id=card.id),
+            *(
+                LineInput(account_id, credit_cents=cents, description=card.description, card_id=card.id)
+                for account_id, cents in consigned_sales.price_parts(session, item)
+            ),
             LineInput(cogs_id, debit_cents=cost, description=card.description, card_id=card.id),
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
         ]
