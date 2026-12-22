@@ -13,6 +13,7 @@ from ..models import Card, CardStatus, Channel, PayoutLine, SaleItem
 
 SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
+GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
 SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
@@ -93,7 +94,7 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
 
 def put_back(card: Card, cost_cents: int) -> None:
     """Undo take_one_sold: the card is in inventory again with its cost (B5 cancel or return, or an undone entry)."""
-    if card.status in (CardStatus.SOLD, CardStatus.LOST):
+    if card.status in GONE_STATUSES:
         card.status, card.sold_channel = CardStatus.HOLD, None
         card.cost_cents = cost_cents
         return

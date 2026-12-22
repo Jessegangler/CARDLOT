@@ -11,11 +11,14 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, JournalEntry, JournalLine, SaleItem, SaleItemOutcome
+from . import pile_prices
 from .card_names import name_key, same_name
 from .completed_sales import net_cents, sheet_net_cents
+from .lot_history import CameFrom, came_from
 from .lot_shares import LotShare, lot_shares
 
 IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+WRITTEN_OFF = (CardStatus.LOST, CardStatus.GIVEN_AWAY)
 # The cost of these cards went out with the sale; cancelled and returned ones are back in stock.
 GONE_OUTCOMES = (SaleItemOutcome.SOLD, SaleItemOutcome.LOST_OR_REFUNDED)
 
@@ -25,16 +28,20 @@ class LotFigures:
     lot: str
     bought_on: date | None  # the first purchase date in the lot
     cards_sold: int
-    cards_lost: int
+    cards_lost: int  # or given away
     cards_in_stock: int
     cost_cents: int  # the whole lot: sold, lost and still here, with the fees paid when buying and low_value_cost_cents
     logged_paid_cents: int  # what its logged cards were bought for, without the fees when buying and later grading
+    grading_cents: int  # what grading its cards cost since, also of the ones that are sold
     low_value_cost_cents: int  # the part of it that is in low-value cards, never logged one by one (lot_shares.py)
     low_value_cards: int | None  # how many those are, when somebody counted them
+    low_value_worth_cents: int  # what those may bring in, at what low-value cards sold for so far; else their cost
     received_cents: int  # what its sales brought in, after fees
     in_stock_cost_cents: int
     listed_value_cents: int  # asking prices of its cards that are listed now
     paid_back_on: date | None  # the day the money received passed the whole cost
+    part_of: str | None  # the lot it was split off from
+    part_of_bought_cents: int | None  # what that one was bought for
     sales_missing: int  # sold cards whose sale is not recorded, so received_cents is too low
 
 
@@ -49,10 +56,19 @@ def lot_figures(session: Session) -> list[LotFigures]:
         cards_by_lot[card.lot].append(card)
     shares = lot_shares(session)
     grading = _grading_by_card(session)
+    origins, months = came_from(session), pile_prices.sold_by_month(session)
     with_cards = {name_key(lot) for lot in cards_by_lot}
     only_shares = [share.lot for key, share in shares.items() if share.cost_cents and key not in with_cards]
     return [
-        _figures(lot, cards_by_lot[lot], items_by_card, grading, shares.get(name_key(lot)))
+        _figures(
+            lot,
+            cards_by_lot[lot],
+            items_by_card,
+            grading,
+            shares.get(name_key(lot)),
+            months,
+            origins.get(name_key(lot)),
+        )
         for lot in sorted([*cards_by_lot, *only_shares], key=str.lower)
     ]
 
@@ -93,6 +109,8 @@ def _figures(
     items_by_card: dict[int, list[SaleItem]],
     grading: dict[int, int],
     share: LotShare | None,
+    months: list[pile_prices.MonthSold],
+    origin: CameFrom | None,
 ) -> LotFigures:
     items = [item for card in cards for item in items_by_card.get(card.id, [])]
     sheet_sold = [card for card in cards if _sold_before_the_app(card)]
@@ -105,6 +123,9 @@ def _figures(
     low_value_cost = share.cost_cents if share else 0
     cards_cost = kept_cost + sum(item.cost_cents for item in items)
     cost = cards_cost + fees + low_value_cost
+    graded = sum(grading.get(card.id, 0) for card in cards)
+    counted = share.cards if share and low_value_cost else None
+    worth = None if counted is None else pile_prices.worth_cents(months, counted)
     receipts = [(item.sale.sale_date, net_cents(item)) for item in items]
     receipts += [(card.sheet_sold_date, sheet_net_cents(card)) for card in sheet_sold]
     return LotFigures(
@@ -112,12 +133,16 @@ def _figures(
         bought_on=min((card.purchase_date for card in cards if card.purchase_date), default=None),
         cards_sold=sum(item.outcome == SaleItemOutcome.SOLD for item in items) + len(sheet_sold),
         cards_lost=sum(item.outcome == SaleItemOutcome.LOST_OR_REFUNDED for item in items)
-        + sum(card.status == CardStatus.LOST and card.id not in items_by_card for card in cards),
+        + sum(card.group_count for card in cards if card.status in WRITTEN_OFF and card.id not in items_by_card),
         cards_in_stock=sum(card.group_count for card in in_stock),
         cost_cents=cost,
-        logged_paid_cents=cards_cost - sum(grading.get(card.id, 0) for card in cards),
+        logged_paid_cents=cards_cost - graded,
+        grading_cents=graded,
         low_value_cost_cents=low_value_cost,
-        low_value_cards=share.cards if share and low_value_cost else None,
+        low_value_cards=counted,
+        low_value_worth_cents=low_value_cost if worth is None else worth,
+        part_of=origin.lot if origin else None,
+        part_of_bought_cents=origin.bought_cents if origin else None,
         received_cents=sum(amount for _day, amount in receipts),
         in_stock_cost_cents=sum(card.cost_cents for card in in_stock),
         listed_value_cents=sum(card.listed_price_cents or 0 for card in in_stock if card.status == CardStatus.LISTED),

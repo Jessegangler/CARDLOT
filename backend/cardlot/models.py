@@ -124,13 +124,14 @@ class Channel(enum.StrEnum):
 
 
 class CardStatus(enum.StrEnum):
-    """B1: Hold, Listed, At grader, Sold, Lost / gone. The bundle box is Hold with location 'Bundle box'."""
+    """B1: Hold, Listed, At grader, Sold, Lost / gone, Given away. The bundle box is Hold with location 'Bundle box'."""
 
     HOLD = "hold"
     LISTED = "listed"
     AT_GRADER = "at_grader"
     SOLD = "sold"
     LOST = "lost"
+    GIVEN_AWAY = "given_away"
 
 
 class Card(Base):
@@ -501,6 +502,9 @@ class LowValueMoveKind(enum.StrEnum):
     CARD = "card"  # one card, logged on its own
     GIVEAWAY = "giveaway"
     SOLD = "sold"
+    RETURNED = "returned"  # back from a buyer
+    LOST = "lost"  # lost, damaged or thrown away
+    COUNTED = "counted"  # a recount that only changed the number, never the cost
 
 
 class LowValueMove(Base):
@@ -541,6 +545,26 @@ class LowValueLotShare(Base):
     lot_key: Mapped[str] = mapped_column(String(120), unique=True)  # the same for every spelling (card_names.name_key)
     cost_cents: Mapped[int] = mapped_column(Integer)
     cards: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None: not counted
+
+
+class LotChangeKind(enum.StrEnum):
+    SPLIT = "split"
+    JOIN = "join"
+    RENAME = "rename"
+
+
+class LotChange(Base):
+    """A lot that was split, joined with another or renamed (services/lot_changes.py). ``details`` is what it takes to
+    undo it, as JSON. Undoing deletes the row."""
+
+    __tablename__ = "lot_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[LotChangeKind] = mapped_column(Enum(LotChangeKind))
+    from_lot: Mapped[str] = mapped_column(String(120))
+    to_lot: Mapped[str] = mapped_column(String(120))
+    details: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ContactKind(enum.StrEnum):
@@ -678,6 +702,7 @@ class Sale(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
 
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
+    pile_items: Mapped[list[SalePileItem]] = relationship(order_by="SalePileItem.id", cascade="all, delete-orphan")
 
 
 class SaleItemOutcome(enum.StrEnum):
@@ -706,6 +731,22 @@ class SaleItem(Base):
 
     sale: Mapped[Sale] = relationship(back_populates="items")
     card: Mapped[Card] = relationship()
+
+
+class SalePileItem(Base):
+    """Low-value cards sold by count in a sale (services/pile_sales.py). ``cost_cents`` is what moved to 5000: less than
+    their share, or nothing, when more were sold at an event than the pile held."""
+
+    __tablename__ = "sale_pile_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"), index=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    count: Mapped[int] = mapped_column(Integer)
+    price_cents: Mapped[int] = mapped_column(Integer)  # for all of them, without the sales tax
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
+    returned: Mapped[int] = mapped_column(Integer, default=0)  # how many are back in the pile
 
 
 class PayoutStatus(enum.StrEnum):

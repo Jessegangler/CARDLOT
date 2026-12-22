@@ -278,7 +278,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         reference=_sale_reference(show, lines, sale.buyer.strip()),
         cards=[sales.SoldCard(line.card.id, line.price_cents) for line in lines if line.card is not None],
         from_pile=[
-            sales.SoldFromPile(f"{line.count:,} x {line.description}", line.price_cents, cost)
+            sales.SoldFromPile(line.count, line.description, line.price_cents, cost)
             for line, (_, cost) in zip(from_pile, taken, strict=True)
         ],
         tax_cents=tax_cents,
@@ -286,7 +286,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
     )
     for count, cost in taken:
         if count:
-            low_value_cards.sold_at_show(session, user, entry=entry, cards=count, cost_cents=cost, note=show.name)
+            low_value_cards.sold_by_count(session, user, entry=entry, cards=count, cost_cents=cost, note=show.name)
     sold = sum(line.count for line in from_pile)
     if sold > pile.cards:
         notifications.low_value_pile_short(session, sold, pile.cards)
