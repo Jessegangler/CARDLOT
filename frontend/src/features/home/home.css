@@ -9,14 +9,67 @@
   font-weight: 800;
   cursor: pointer;
 }
+/* The to-do lists stack, one partner under the next; "Who's keeping up" and the trash can sit beside them. */
+.home-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  container-type: inline-size;
+}
+@media (min-width: 900px) {
+  .home-work {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+}
+.home-work-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.home-work-side .trash-can {
+  margin-top: auto;
+  align-self: center;
+}
 .todoGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
-@container (min-width: 840px) {
-  .todoGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+/* Each partner's card: the to-do list on the left, their sticky notes on the right. */
+.todoCard {
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.todoList {
+  padding: 14px 16px 10px;
+}
+.todoNotesHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #fbf6e8;
+  border-top: 1px solid #eadfc2;
+}
+@container (min-width: 620px) {
+  .todoCard {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .todoList {
+    grid-row: 1 / 3;
+  }
+  .todoNotesHead {
+    border-top: 0;
+    border-left: 1px solid #eadfc2;
+  }
+  .todoCard .board {
+    border-left: 1px solid #eadfc2;
+    height: auto;
+    min-height: 190px;
   }
 }
 .board {
@@ -482,16 +535,105 @@
   font-size: 13px;
   margin-top: 4px;
 }
-/* Sticky notes stack down the board; the one under the pointer comes to the front. */
-.board {
-  height: auto;
-  transition: height 0.2s;
+/* Who's keeping up (KeepingUp.tsx). */
+.keeping-up {
+  display: grid;
+  gap: 12px;
 }
-.sticky {
-  width: calc(100% - 44px);
-  max-width: 260px;
+.keeping-up-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
 }
-.sticky:hover,
-.sticky.lift {
-  z-index: 50 !important;
+.keeping-up-title {
+  font:
+    400 22px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+.keeping-up-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.keeping-up-place {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 800 13px Inter, sans-serif;
+  background: var(--track);
+  color: var(--muted2, var(--muted));
+}
+.keeping-up-place.first {
+  background: linear-gradient(135deg, #ffe17a, #c9a227);
+  color: #3b2f00;
+}
+.keeping-up-main {
+  flex: 1;
+  min-width: 0;
+}
+.keeping-up-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+}
+.keeping-up-name span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.keeping-up-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 6px 0 4px;
+  background: var(--track);
+}
+.keeping-up-counts {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.keeping-up-streak {
+  display: inline-block;
+  margin-left: 6px;
+  font-weight: 700;
+  color: #b4530a;
+}
+.keeping-up-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.keeping-up-key i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.ku-early {
+  background: #16a34a;
+}
+.ku-on-time {
+  background: #60a5fa;
+}
+.ku-late {
+  background: #f2b705;
+}
+.ku-missed {
+  background: #d7263d;
+}
+.keeping-up-note {
+  font-size: 11px;
+  color: var(--muted);
+  font-style: italic;
 }

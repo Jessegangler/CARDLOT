@@ -25,8 +25,16 @@ function Badge({ id, from, to }: { id: string; from: string; to: string }) {
       </defs>
       <circle cx="100" cy="100" r="96" fill="#fff" />
       <circle cx="100" cy="100" r="94" fill={`url(#${id}-sky)`} />
+      <g clipPath={`url(#${id}-disc)`}>
+        <path d="M58 40 L200 96 L200 140 Z" fill="#fff" opacity=".07" />
+        <path d="M58 40 L120 200 L170 200 Z" fill="#fff" opacity=".05" />
+        {Array.from({ length: 26 }, (_, i) => (
+          <circle key={i} cx={4 + i * 8} cy={126 + (i % 3) * 3} r={4.5} fill="#000" opacity=".18" />
+        ))}
+      </g>
       <circle cx="58" cy="40" r="26" fill="#fff" opacity=".1" />
       <circle cx="58" cy="40" r="12" fill="#fff" opacity=".14" />
+      <circle cx="58" cy="40" r="5" fill="#fff" opacity=".6" />
     </>
   );
 }

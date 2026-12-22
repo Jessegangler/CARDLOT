@@ -7,6 +7,7 @@ import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { HomeShortcuts } from "./HomeShortcuts";
+import { KeepingUp } from "./KeepingUp";
 import { RecentSales } from "./RecentSales";
 import { ListingsBox, SalesBox } from "./HomeStats";
 import { SideDecor } from "./SideDecor";
@@ -120,21 +121,12 @@ export function HomeView({ v }: ViewProps) {
             <SalesBox />
           </div>
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
-          <div style={{ containerType: "inline-size" }}>
+          <div className="home-work">
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
                 <Fragment key={mIndex}>
-                  <section
-                    className="card"
-                    style={{
-                      padding: "0",
-                      overflow: "hidden",
-                      display: "flex",
-                      flexDirection: "column",
-                      borderTop: `5px solid ${m.color}`,
-                    }}
-                  >
-                    <div data-todo={m.name} style={{ padding: "14px 16px 10px", minHeight: "150px" }}>
+                  <section className="card todoCard" style={{ borderTop: `5px solid ${m.color}` }}>
+                    <div className="todoList" data-todo={m.name}>
                       <div
                         style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}
                       >
@@ -293,23 +285,14 @@ export function HomeView({ v }: ViewProps) {
                       ))}
                       <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "6px" }}>{m.dropHint}</div>
                     </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "8px 16px",
-                        background: "#fbf6e8",
-                        borderTop: "1px solid #eadfc2",
-                      }}
-                    >
+                    <div className="todoNotesHead">
                       <span className="lbl" style={{ color: "#8a6d1a" }}>
                         {"Sticky notes for "}
                         {m.name}
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteCount}</span>
                     </div>
-                    <div className="board" data-board={m.name} style={css(m.boardStyle)}>
+                    <div className="board" data-board={m.name}>
                       {(m.notes ?? []).map((n: Item, nIndex: number) => (
                         <Fragment key={nIndex}>
                           <div
@@ -356,8 +339,11 @@ export function HomeView({ v }: ViewProps) {
                 </Fragment>
               ))}
             </div>
+            <div className="home-work-side">
+              <KeepingUp />
+              <TrashCan bump={Number(v.trashBump ?? 0)} />
+            </div>
           </div>
-          <TrashCan bump={Number(v.trashBump ?? 0)} />
         </main>
         <aside
           style={{
