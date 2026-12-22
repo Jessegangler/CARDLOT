@@ -12,12 +12,11 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime, timedelta
 
-# eBay's day starts at midnight in California.
-EBAY_DAY = ZoneInfo("America/Los_Angeles")
-SHOWN_IN = ZoneInfo("America/New_York")
+from . import us_time
+
+# eBay's day starts at midnight in California; times are shown on Michigan's clock.
 FIGURES_SHARE = 0.75
 IMPORTANT_SHARE = 0.9
 WAIT_WITHOUT_A_TIME = timedelta(hours=1)
@@ -54,7 +53,7 @@ def limit_for(path: str) -> Limit | None:
 
 
 def _slow_down_words(until: datetime) -> str:
-    at = until.astimezone(SHOWN_IN).strftime("%I:%M %p").lstrip("0")
+    at = us_time.local(us_time.EASTERN, until).strftime("%I:%M %p").lstrip("0")
     return f"eBay asked us to slow down. Trying again at {at}."
 
 
@@ -62,14 +61,14 @@ class CallLimits:
     """One per app. ``now`` gives the time, so tests can move it."""
 
     def __init__(self, now: Callable[[], datetime] | None = None) -> None:
-        self._now = now or (lambda: datetime.now(EBAY_DAY))
+        self._now = now or (lambda: datetime.now(UTC))
         self._lock = threading.Lock()
         self._day = ""
         self._counts: dict[str, int] = {}
         self._waiting_until: dict[str, datetime] = {}
 
     def _today(self) -> str:
-        day = self._now().astimezone(EBAY_DAY).date().isoformat()
+        day = us_time.local(us_time.PACIFIC, self._now()).date().isoformat()
         if day != self._day:
             self._day, self._counts = day, {}
         return day
