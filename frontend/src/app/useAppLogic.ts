@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { AppLogic } from "./appLogic.js";
 import type { ViewModel } from "./types";
 
@@ -9,5 +9,6 @@ import type { ViewModel } from "./types";
 export function useAppLogic(): ViewModel {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [logic] = useState(() => new AppLogic(() => rerender()));
+  useEffect(() => logic.followBrowser(), [logic]);
   return logic.renderVals();
 }
