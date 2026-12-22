@@ -898,6 +898,17 @@ class Task(Base):
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class WeekReelSetting(Base):
+    """How "This week" on Home is set for the whole business (#202, part 4): which areas of History it shows (empty
+    for all but System) and how many days back. One row."""
+
+    __tablename__ = "week_reel_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    areas: Mapped[list[str]] = mapped_column(JSON, default=list)
+    days: Mapped[int] = mapped_column(Integer, default=7)
+
+
 class SaboWatchSetting(Base):
     """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
     No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""

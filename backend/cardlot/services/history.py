@@ -108,6 +108,7 @@ WORDINGS = {
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
     "task.add": Wording(TASKS, "Added the task"),
     "task.done": Wording(TASKS, "Crossed off"),
+    "week_reel.change": Wording(TASKS, 'Changed what "This week" shows:'),
     "backup.restore": Wording(SYSTEM, "Put back the backup"),
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
