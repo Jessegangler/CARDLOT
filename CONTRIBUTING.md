@@ -36,8 +36,7 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 **Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Jesse's Claude.
 
 - **Merge your own PR** when it only changes how screens look or read (layout, wording, styling, small UI fixes) and
-  your own checks pass: tests, lint, Prettier, types and the build, run after merging the latest default branch in.
-  GitHub runs no tests for you.
+  the checks for it pass (see "How much to test"). GitHub runs no tests for you.
 - **Send it to Jesse's Claude** when it touches bookkeeping or anything that changes money, the database (new tables
   or columns), inventory counts or sale records, eBay or other outside connections, backups, sign-in, or makes large
   changes across many screens. Open the PR and stop.
@@ -45,10 +44,10 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 
 - **Keep PRs small:** one feature or fix, ideally under about 400 changed lines, not counting lockfiles or fixtures.
   Split anything bigger into steps that each work on their own.
-- Before you start a task, pull `main`. Before you open the PR, merge the latest `main` into your branch and re-run
-  the checks. Never force-push a branch someone else is working on.
-- The PR description says: what changed, why (link the flowchart page or issue), how you tested it, and anything the
-  other side has to do next.
+- Before you start a task, pull `main`. Before you open the PR, merge the latest `main` into your branch, then
+  run the checks once. Never force-push a branch someone else is working on.
+- The PR description says: what changed, why (link the flowchart page or issue), one or two lines on what you
+  checked, and anything the other side has to do next.
 
 ## Testing notes
 
@@ -131,8 +130,7 @@ The test for every change: could a human programmer fix a bug in it without aski
 - Business logic lives in plain functions or service modules, not inside the API route. Routes check input, call
   the service, and return the result.
 - Every database change that matters to the books writes an audit log entry (`cardlot/audit.py`).
-- Tests with pytest in `backend/tests/`. Every new parser, calculation or endpoint gets tests, including at least
-  one bad-input case. Fixtures are synthetic only.
+- Tests with pytest in `backend/tests/`. See "How much to test" for when to write one. Fixtures are synthetic only.
 
 ## Frontend (React + TypeScript)
 
@@ -144,19 +142,36 @@ The test for every change: could a human programmer fix a bug in it without aski
 - Styles go in the feature's own `.css` file or the shared theme; use the theme's colour variables, not hard-coded
   colours.
 - Format with Prettier and lint with ESLint (settings in `frontend/`). Both must be clean before a PR.
-- Tests with Vitest and Testing Library next to the code they test (`Thing.test.tsx`). Every new screen behaviour
-  that depends on real data gets a test.
+- Tests with Vitest and Testing Library next to the code they test (`Thing.test.tsx`). See "How much to test" for when
+  to write one.
 
 ## Before you open a PR
 
-Run the checks for the side you changed. All must pass.
+### How much to test
+
+Jesse, December 22: keep testing light, to save tokens and time. This wins over anything in an issue that asks for more.
+
+| Your change | Run this, once, when it is done |
+| --- | --- |
+| **How it looks or reads:** layout, wording, styling | Prettier on your files and the build, then one look at the screen you changed. No tests |
+| **Another small change** | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests |
+| **Core or large:** everything "Who merges" sends to Jesse's Claude | One full run, below, for each side you changed |
+
+- **While you work,** run only the test you need. After a failure, re-run what failed, not everything.
+- **Write a new test only where a mistake would cost money, lose data or break an eBay rule.** Never delete or weaken a
+  test to get a pass.
+- **In the PR, one or two lines on what you checked.** No test reports, and no screenshots unless the look is the point.
 
 ```
-# backend
-cd backend && ruff format --check . && ruff check . && pytest
+# backend, full run
+cd backend && ruff format --check . && ruff check . && pytest -q -n auto
 
-# frontend
-cd frontend && npm run lint && npm run typecheck && npm test && npm run build
+# frontend, full run (the build checks the types too)
+cd frontend && npx prettier --check "src/**/*.{ts,tsx,css}" && npm run lint && npm test && npm run build
+
+# only some tests
+pytest -q tests/test_lots.py
+npx vitest run src/features/home
 ```
 
 Then: update README.md or this file if you changed how something is run, laid out, or done; update
