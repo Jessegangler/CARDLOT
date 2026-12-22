@@ -40,6 +40,12 @@ export interface ListRow {
   entry: ShowSale | ShowBuy;
 }
 
+/** Changes with every sale, buy, trade, change, undo and count, so what was added up from them is loaded again. */
+export function showVersion(show: OpenShow): string {
+  const ids = [...show.sales, ...show.buys].map((one) => one.client_id);
+  return [show.counted_cash_cents, show.expected_cash_cents, ...ids].join();
+}
+
 export function rowsOf(show: OpenShow): ListRow[] {
   return [...show.sales.map(saleRow), ...show.buys.map(buyRow)].sort(
     (a, b) => serverTime(b.at).getTime() - serverTime(a.at).getTime(),

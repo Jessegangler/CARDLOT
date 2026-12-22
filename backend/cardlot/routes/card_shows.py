@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowDraft, CardShowSale, User, as_utc
 from ..services import accounts as acct
-from ..services import card_shows, show_changes, show_drafts, show_events, show_posting, show_results
+from ..services import card_shows, show_booking, show_changes, show_drafts, show_events, show_posting, show_results
 from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
 from .events import NewCardIn, PaymentIn, TradedCardIn
@@ -375,34 +375,43 @@ def open_show(session: DbSession, _user: CurrentUser) -> ShowOut | None:
     return ShowOut.of(shows[0]) if shows else None
 
 
-class WaitingOut(BaseModel):
-    """A closed show with drafts. ``entries`` is how many Jesse still has to post."""
+class ToWrapUpOut(BaseModel):
+    """A show that is on, or a ``finished`` one that waits for the final OK."""
 
     show_id: int
     name: str
     show_date: date
-    entries: int
-
-    @classmethod
-    def all(cls, session: Session) -> list[WaitingOut]:
-        return [
-            cls(show_id=show.id, name=show.name, show_date=show.show_date, entries=len(entries))
-            for show in show_posting.shows_waiting(session)
-            if (entries := show_posting.waiting(session, show))
-        ]
+    finished: bool
 
 
-@router.get("/waiting")
-def waiting(session: DbSession, _user: CurrentUser) -> list[WaitingOut]:
-    return WaitingOut.all(session)
+@router.get("/to-wrap-up")
+def to_wrap_up(session: DbSession, _user: CurrentUser) -> list[ToWrapUpOut]:
+    """What Home and Events remind us of: nothing of these shows is in the books yet."""
+    return [
+        ToWrapUpOut(show_id=show.id, name=show.name, show_date=show.show_date, finished=show.closed_at is not None)
+        for show in show_posting.shows_to_wrap_up(session)
+    ]
 
 
-@router.post("/{show_id}/post-all")
-def post_all(show_id: int, session: DbSession, user: CurrentUser) -> list[WaitingOut]:
-    """Posts the show's drafts, and answers with the shows that still have some."""
-    show_posting.post_all(session, user, card_shows.load_show(session, show_id))
+@router.get("/{show_id}/booking")
+def booking(show_id: int, session: DbSession, _user: CurrentUser) -> show_booking.Booking:
+    """What the show puts in the books, in plain words: the page with the final OK."""
+    return show_booking.booking(session, card_shows.load_show(session, show_id))
+
+
+class OkIn(BaseModel):
+    """``version`` is that of the booking on the screen."""
+
+    version: str = Field(max_length=40)
+
+
+@router.post("/{show_id}/book")
+def book(show_id: int, body: OkIn, session: DbSession, user: CurrentUser) -> show_booking.Booking:
+    """The final OK, by any owner: everything goes into the books, or nothing."""
+    show = card_shows.load_show(session, show_id)
+    show_booking.book(session, user, show, body.version)
     session.commit()
-    return WaitingOut.all(session)
+    return show_booking.booking(session, show)
 
 
 @router.post("", status_code=201)
@@ -498,7 +507,7 @@ def _save(
 
 @router.post("/{show_id}/sales")
 def sell(show_id: int, body: SaleIn, session: DbSession, user: CurrentUser) -> ShowOut:
-    """Booked at once, and the cards are marked sold."""
+    """The cards are marked sold at once. The books wait for the final OK."""
     return _save(session, user, show_id, body, card_shows.sell, None)
 
 

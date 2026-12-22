@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emptyBuy } from "../inventory/showMode/buyLogic";
+import { todayLocal } from "../performance/dateRange";
 import { CardShowPage } from "./CardShowPage";
 import { EventList } from "./EventList";
+import { ShowsToWrapUp } from "./ShowsToWrapUp";
 
 const show = {
   id: 4,
@@ -90,8 +92,12 @@ const results = {
   money_to_arrive: [{ payment_method: "venmo", count: 1, cents: 5300 }],
   can_open_again: true,
 };
-/** Closed shows with drafts for Jesse. */
-let waiting: object[] = [];
+/** Shows that still have to be wrapped up. */
+let toWrapUp: object[] = [];
+/** Someone gave the final OK. */
+let booked = false;
+/** What the server answers when the OK can't be given. */
+let refusal = "";
 let events: object[] = [];
 let failOnce = false;
 let offline = false;
@@ -100,6 +106,19 @@ let drafts: Record<string, unknown>[] = [];
 /** Nothing is open on the server. */
 let noneOpen = false;
 let calls: { path: string; body: Record<string, unknown> }[] = [];
+
+/** What the show puts in the books. */
+function booking() {
+  const sales = open.sales as { client_id: string; total_cents: number }[];
+  const entries = sales.map(({ client_id, total_cents }) => ({
+    client_id,
+    what: `Sold TEST for ${total_cents} cents`,
+    parts: [{ label: "Cash box", cents: total_cents }],
+  }));
+  const count = { client_id: "", what: "The cash count", parts: [{ label: "Cash box", cents: -120 }] };
+  const totals = [{ label: "Cards in stock, at cost", cents: -1000 }];
+  return { entries: [...entries, count], totals, booked, version: `v${sales.map((each) => each.client_id)}` };
+}
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.includes("/by-serial/")) return new Response(JSON.stringify(path.endsWith("CL-000009") ? judge : trout));
@@ -120,7 +139,7 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   }
   if (path.endsWith("/results")) {
     const paid = [{ payment_method: "show_cash", count: 1, cents: 2120 }];
-    const waiting_entries = waiting.length;
+    const waiting_entries = booked ? 0 : 2;
     return new Response(JSON.stringify({ ...results, sales: { ...results.sales, paid }, waiting_entries }));
   }
   if (path === "/api/events") return new Response(JSON.stringify(events));
@@ -128,11 +147,13 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
     calls.push({ path, body: {} });
     open = { ...show, sales: [] };
   }
-  if (path.endsWith("/waiting")) return new Response(JSON.stringify(waiting));
-  if (path.endsWith("/post-all")) {
-    calls.push({ path, body: {} });
-    waiting = [];
-    return new Response("[]");
+  if (path.endsWith("/to-wrap-up")) return new Response(JSON.stringify(toWrapUp));
+  if (path.endsWith("/booking")) return new Response(JSON.stringify(booking()));
+  if (path.endsWith("/book")) {
+    calls.push({ path, body: JSON.parse(String(init?.body)) });
+    if (refusal) return new Response(JSON.stringify({ detail: refusal }), { status: 400 });
+    booked = true;
+    return new Response(JSON.stringify(booking()));
   }
   if (noneOpen && path.endsWith("/open")) return new Response("null");
   if (!init?.body) return new Response(JSON.stringify(open));
@@ -181,7 +202,9 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
 
 beforeEach(() => {
   open = show;
-  waiting = [];
+  toWrapUp = [];
+  booked = false;
+  refusal = "";
   events = [];
   calls = [];
   failOnce = false;
@@ -693,14 +716,63 @@ it("lists the events, makes a new one, and opens it", async () => {
   expect(calls[0]).toMatchObject({ path: "/api/card-shows/plan", body: { name: "TEST new", place: "TEST town" } });
 });
 
-it("lets Jesse post what waits for a finished show, and only Jesse", async () => {
-  waiting = [{ show_id: 3, name: "TEST earlier show", show_date: "2026-12-20", entries: 4 }];
-  const { unmount } = render(<EventList v={{ role: "partner" }} onlyShows={false} />);
-  await screen.findByText(/4 entries wait for Jesse to post/);
-  expect(screen.queryByRole("button", { name: "Post all 4" })).toBeNull();
-  unmount();
-  render(<EventList v={{ role: "approver" }} onlyShows={false} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Post all 4" }));
-  await waitFor(() => expect(screen.queryByText(/TEST earlier show/)).toBeNull());
-  expect(calls).toEqual([{ path: "/api/card-shows/3/post-all", body: {} }]);
+const finished = () => {
+  const kept = savedSale({
+    client_id: "sale1",
+    payment_method: "show_cash",
+    total_cents: 3000,
+    cards: [{ card_id: 9, count: 1, paid_cents: null }],
+  });
+  open = { ...show, state: "done", closed: true, counted_cash_cents: 12880, sales: [kept] };
+};
+
+it("goes from the stats to the bookkeeping, where any owner corrects a line and says OK", async () => {
+  finished();
+  render(<CardShowPage v={{ role: "partner" }} showId={4} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Next: bookkeeping" }));
+  await screen.findByText(/Nothing is in the books yet/);
+  expect(screen.getByRole("group", { name: "In all" })).toHaveTextContent("Cards in stock, at cost−$10.00");
+  expect(screen.getByText("The cash count").closest("button")).toBeNull(); // counted, so not changed here
+
+  fireEvent.click(screen.getByRole("button", { name: /Sold TEST for 3000 cents/ }));
+  const boxes = within(await screen.findByRole("dialog", { name: "Change the sale" }));
+  const total = await boxes.findByLabelText("What the buyer pays, for everything");
+  fireEvent.change(total, { target: { value: "20" } });
+  fireEvent.click(boxes.getByRole("button", { name: "Save the change" }));
+  await screen.findByRole("button", { name: /Sold TEST for 2000 cents/ });
+
+  const ok = screen.getByRole("button", { name: /OK, that's correct/ });
+  await waitFor(() => expect(ok).toBeEnabled());
+  fireEvent.click(ok);
+  await screen.findByText(/All of this is in the books/);
+  const [changed, said] = calls;
+  expect(said).toEqual({ path: "/api/card-shows/4/book", body: { version: `v${changed.body.client_id}` } });
+  expect(screen.queryByRole("button", { name: /OK, that's correct/ })).toBeNull();
+  press("← Back to the stats");
+  await screen.findByText("This event is in the books.");
+});
+
+it("says why the OK was refused, and that nothing is booked", async () => {
+  finished();
+  refusal = "2026-12 is locked.";
+  render(<CardShowPage v={{}} showId={4} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Next: bookkeeping" }));
+  fireEvent.click(await screen.findByRole("button", { name: /OK, that's correct/ }));
+  await screen.findByText("2026-12 is locked.");
+  expect(screen.getByText(/Nothing is in the books yet/)).toBeTruthy();
+});
+
+it("reminds of a show that isn't in the books, but not of the one that is on today", async () => {
+  toWrapUp = [
+    { show_id: 3, name: "TEST earlier", show_date: "2026-12-20", finished: true },
+    { show_id: 4, name: "TEST forgotten", show_date: "2026-12-19", finished: false },
+    { show_id: 5, name: "TEST today", show_date: todayLocal(), finished: false },
+  ];
+  const openEvents = vi.fn();
+  render(<ShowsToWrapUp v={{ openEvents }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Check the bookkeeping" }));
+  expect(openEvents).toHaveBeenLastCalledWith("shows", 3);
+  press("Finish it");
+  expect(openEvents).toHaveBeenLastCalledWith("shows", 4);
+  expect(screen.queryByText("TEST today")).toBeNull();
 });

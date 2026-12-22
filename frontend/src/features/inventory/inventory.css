@@ -260,16 +260,6 @@
   font-size: 18px;
   font-weight: 700;
 }
-.show-waiting {
-  margin-bottom: 14px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-}
-.show-waiting .btn {
-  white-space: nowrap;
-}
 /* A tablet or laptop at the booth: the sale on the left, what is sold and bought on the right. */
 @media (min-width: 740px) {
   .show-mode-open {

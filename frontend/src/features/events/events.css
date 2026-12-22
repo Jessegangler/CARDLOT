@@ -90,6 +90,31 @@ button.events-row:hover {
   font-size: 13px;
   font-weight: 700;
 }
+.events-line > small,
+.events-books .show-mode-what > small {
+  margin-top: 2px;
+}
+.events-books {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* What is left to do before a show is in the books. Also on Home. */
+.events-wrap-up {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 5px solid #b45309;
+  border-radius: 10px;
+  background: var(--card);
+}
+.events-wrap-up > span {
+  flex: 1 1 220px;
+}
 .events-profit {
   font-size: 40px;
   font-weight: 700;

@@ -1,5 +1,5 @@
-// A card show that is on (#233): book each buyer's sale, each buy and each trade as it happens, and see all of it in one
-// list. "Finish event" counts the cash and leaves only the difference to book.
+// A card show that is on (#233): enter each buyer's sale, each buy and each trade as it happens, and see all of it in one
+// list. "Finish event" counts the cash. Nothing is in the books until the OK after that (BookkeepingPage.tsx).
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";

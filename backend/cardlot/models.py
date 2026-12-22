@@ -28,7 +28,8 @@ class Base(DeclarativeBase):
 
 
 class Role(enum.StrEnum):
-    """B0: only the approver (Jesse) can approve and lock; partners work; the accountant reads."""
+    """B0: only the approver (Jesse) can approve and lock; partners work, and book the card shows; the accountant
+    reads."""
 
     APPROVER = "approver"
     PARTNER = "partner"
@@ -335,7 +336,8 @@ class WhatnotShowCard(Base):
 
 
 class CardShow(Base):
-    """A card show we sell and buy at (#220). Its sales and buys are booked at once (#233). ``client_id`` is made on
+    """A card show we sell and buy at (#220). Its sales and buys are drafts until the final OK after it
+    (services/show_booking.py). ``client_id`` is made on
     the device, here and on each sale and buy, so sending one twice does nothing."""
 
     __tablename__ = "card_shows"
@@ -422,8 +424,7 @@ class CardShowSaleLine(Base):
 
 
 class CardShowBuy(Base):
-    """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
-    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash we paid.
+    """What was bought from one person at the show, for one price. Its entry names every card, and ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash we paid.
     Deleting a draft takes the buy away too."""
 
     __tablename__ = "card_show_buys"
