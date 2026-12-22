@@ -1,5 +1,6 @@
 frontend/ebay-call-limits
 frontend/home-sales-empty
+frontend/sell-button-names
 frontend/sell-from-card-api
 frontend/restore-upload-cleanup
 frontend/calendar-screen
