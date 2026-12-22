@@ -7,8 +7,9 @@ from conftest import TEST_PASSWORD, sign_in
 from sqlalchemy import select
 from test_card_shows import URL, balances, bought, buy, cards_now, drafts, finished, opened, pile_of, sale
 
-from cardlot.models import AuditLog, Card, CardStatus, FeedLine, JournalEntry, Role
+from cardlot.models import AuditLog, Card, CardStatus, FeedLine, JournalEntry, Notification, Role
 from cardlot.services import accounts as acct
+from cardlot.services import show_money
 from cardlot.services.auth import create_user
 
 PLAN = {"client_id": "test-plan-1", "name": "TEST Novi", "show_date": "2027-01-10", "place": "TEST hall"}
@@ -153,10 +154,11 @@ def test_a_trade_is_changed_from_cash_to_us_to_an_even_swap(client, headers):
 def test_small_cards_bought_at_the_booth_go_in_the_pile_without_a_name(client, headers):
     pile_of(client, headers, 100, 500)
     path = f"{URL}/{opened(client, headers)['id']}"
-    small = {**buy(total=2000), "vendor": "", "pile_count": 300}
+    small = {**buy(total=2000), "vendor": "", "pile_count": 300, "lot": "TEST show"}
     shown = client.post(f"{path}/buys", json=small, headers=headers).json()
     assert (shown["buys"][0]["pile_count"], shown["expected_cash_cents"]) == (300, 8000)
     assert pile_now(client, headers) == (400, 2500)
+    assert shown["buys"][0]["lot"] == "TEST show"
     client.delete(f"{path}/buys/test-buy-1", headers=headers)
     assert pile_now(client, headers) == (100, 500)
     both = {**buy("TEST A", key="test-buy-2"), "pile_count": 5}
@@ -311,3 +313,28 @@ def test_a_bank_line_of_a_show_waits_for_its_ok_and_is_never_booked_twice(client
     assert found["kind"] == "entry"
     match = {"entry_ids": found["entry_ids"]}
     assert client.post("/api/bookkeeping/feed-lines/1/match", json=match, headers=headers).status_code == 200
+
+
+def test_one_notice_says_what_never_came_a_week_after_a_show(client, headers):
+    cards = bought(client, headers, "TEST A", "TEST B", "TEST C")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    for at, card in enumerate(cards):  # three times the same amount, the hard case
+        client.post(f"{path}/sales", json=sale(card, key=f"test-sale-{at}", paid="venmo"), headers=headers)
+    add_line = {"description": "TEST", "file_name": "TEST"}
+
+    def notices_after(day=None, cents=0):
+        with client.app.state.session_factory() as session:
+            if day:
+                line = FeedLine(line_date=date(2026, 12, day), amount_cents=cents, **add_line)
+                line.account_id, line.dedup_key = acct.account_id(session, acct.VENMO), f"test-{day}"
+                session.add(line)
+                session.flush()
+            show_money.notice_missing_money(session)
+            session.commit()
+            return list(session.scalars(select(Notification.title).where(Notification.kind == "show_money")))
+
+    assert notices_after(21, 2120) == []
+    finished(client, headers, path, 10000)
+    assert notices_after(22, 2120) == []  # the lines don't reach a week past the show yet
+    assert notices_after(28, -500) == ["TEST show: $21.20 never came"]  # two came, though nobody matched them yet
+    assert notices_after() == ["TEST show: $21.20 never came"]  # said once
