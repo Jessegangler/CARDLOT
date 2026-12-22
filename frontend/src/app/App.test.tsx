@@ -44,7 +44,18 @@ describe("App", () => {
   });
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("shows no notifications nobody sent, and opens their settings from the inbox", async () => {
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 0 unread" }));
+    expect(screen.getByText("all caught up")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open the notifications page →" }));
+    expect(screen.getByText(/You're all caught up/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Notification settings" }));
+    expect(screen.getByRole("tab", { name: "Notification settings" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("opens Operations on the mileage log, with its tab ahead of Documents", async () => {
@@ -56,6 +67,18 @@ describe("App", () => {
     expect(mileageTab.nextElementSibling).toBe(documentsTab);
     fireEvent.click(documentsTab);
     expect(documentsTab).toHaveClass("acctTabOn");
+  });
+
+  it("puts what you just did at the top of Operations History, under today's date", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 5, 9, 30) });
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Jesse" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Cross off" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Operations" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const newestDay = screen.getAllByRole("heading", { level: 3 })[0];
+    expect(newestDay).toHaveTextContent("Jan 5, 2027");
+    expect(newestDay.parentElement).toHaveTextContent(/crossed off/i);
   });
 
   it("shows the neon logo as a home button", async () => {
