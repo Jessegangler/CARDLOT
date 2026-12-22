@@ -190,6 +190,8 @@ counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
 - `cardlot-checked-<date-time>.db` (UTC) is one backup of the database.
 - `files` holds the uploaded files. Files never change once saved, so all backups share it.
 
+When a backup fails, or the second folder below can't be reached, everyone gets a notification under the bell.
+
 The last 14 daily ones and the last 12 month-end ones are kept. To make one yourself, for example before a big import:
 
 ```

@@ -24,7 +24,7 @@ CHECKED_PREFIX = "cardlot-checked-"
 STAMP_FORMAT = "%Y%m%d-%H%M%S"
 FILES_FOLDER = "files"
 UNFINISHED_SUFFIX = ".cardlot-part"
-# Changed after each good copy to the second folder, so its age says when that last worked, even with the folder gone.
+# Touched each time the second folder is up to date, so its age says when that last was, even with the folder gone.
 SECOND_COPY_MARK = "second-copy-made"
 
 BACK_UP_AFTER = timedelta(days=1)
@@ -95,6 +95,7 @@ def copy_to_second_folder(plan: BackupPlan) -> None:
             raise BookkeepingError(f"The second backup folder can't be found: {plan.second_dir}")
         target = plan.second_dir / newest.path.name
         if target.exists():
+            (plan.backups_dir / SECOND_COPY_MARK).touch()
             return
         with _finished_or_gone(target) as unfinished:
             shutil.copyfile(newest.path, unfinished)
@@ -103,6 +104,11 @@ def copy_to_second_folder(plan: BackupPlan) -> None:
         (plan.backups_dir / SECOND_COPY_MARK).touch()
     with _plain_reasons("The second copy was made, but the old ones could not be deleted"):
         _remove_old(plan.second_dir)
+
+
+def second_copy_last_worked(plan: BackupPlan) -> datetime | None:
+    mark = plan.backups_dir / SECOND_COPY_MARK
+    return datetime.fromtimestamp(mark.stat().st_mtime, UTC) if mark.exists() else None
 
 
 def is_due(plan: BackupPlan) -> bool:

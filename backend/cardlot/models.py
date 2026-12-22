@@ -622,9 +622,10 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     title: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text, default="")
-    # The bookkeeping screen it opens, on this account: "reconcile" or "bank-accounts".
+    # The bookkeeping screen it opens, on this account: "reconcile" or "bank-accounts". Or "backups", in Settings,
+    # which has no account.
     screen: Mapped[str] = mapped_column(String(40))
-    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
 
 
 class NotificationRead(Base):

@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Column, create_engine, event, inspect, text
+from sqlalchemy import Column, MetaData, Table, create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import CreateTable
 
-from .models import Base
+from .models import Base, Notification
 
 
 def make_engine(url: str) -> Engine:
@@ -36,6 +37,7 @@ def init_db(engine: Engine) -> None:
     """
     Base.metadata.create_all(engine)
     _add_missing_columns(engine)
+    _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
 
 
 def _add_missing_columns(engine: Engine) -> None:
@@ -59,6 +61,37 @@ def _new_column_definition(column: Column, engine: Engine) -> str:
     if not isinstance(default, str) or "'" in default:
         raise RuntimeError(f"New column {column.table.name}.{column.name} needs a text server_default or a migration.")
     return f"{column.name} {column_type} NOT NULL DEFAULT '{default}'"
+
+
+def _allow_empty(engine: Engine, table: Table, column_name: str) -> None:
+    """Let a column that used to be required be empty. SQLite can't change a column, so the table is built again in one
+    transaction, the way SQLite describes it (https://www.sqlite.org/lang_altertable.html, section 7)."""
+    columns = {column["name"]: column for column in inspect(engine).get_columns(table.name)}
+    if columns[column_name]["nullable"]:
+        return
+    if engine.dialect.name != "sqlite":
+        with engine.begin() as connection:
+            connection.execute(text(f"ALTER TABLE {table.name} ALTER COLUMN {column_name} DROP NOT NULL"))
+        return
+    metadata = MetaData()
+    for other in table.metadata.sorted_tables:
+        other.to_metadata(metadata, name=f"{table.name}_new" if other is table else None)
+    names = ", ".join(column.name for column in table.columns)
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        # Off, or dropping the old table would fail on the rows that point to it. It can't change in a transaction.
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        try:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            connection.execute(CreateTable(metadata.tables[f"{table.name}_new"]))
+            connection.exec_driver_sql(f"INSERT INTO {table.name}_new ({names}) SELECT {names} FROM {table.name}")
+            connection.exec_driver_sql(f"DROP TABLE {table.name}")
+            connection.exec_driver_sql(f"ALTER TABLE {table.name}_new RENAME TO {table.name}")
+            connection.exec_driver_sql("COMMIT")
+        except Exception:
+            connection.exec_driver_sql("ROLLBACK")
+            raise
+        finally:
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
 
 
 def start_transaction(session: Session) -> None:
