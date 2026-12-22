@@ -142,6 +142,20 @@ describe("App", () => {
     expect(buttons.length).toBeGreaterThan(0);
   });
 
+  it("remembers the theme after a refresh, also for someone who isn't one of the three partners", async () => {
+    vi.stubGlobal("fetch", vi.fn(serverWithSignInOff));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Account menu/ }));
+    fireEvent.click(screen.getByText("Theme"));
+    fireEvent.click(screen.getByRole("button", { name: "Dim" }));
+    cleanup();
+
+    render(<App />);
+    await screen.findByRole("button", { name: /^Account menu/ });
+    expect(document.querySelector(".th-dim")).not.toBeNull();
+    window.localStorage.clear();
+  });
+
   it("keeps your theme and to-dos yours after you change the name shown", async () => {
     const jesse = { id: 2, username: "jesse", display_name: "", role: "approver" };
     vi.stubGlobal(

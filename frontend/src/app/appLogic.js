@@ -36,6 +36,9 @@ import {
   uploadPicture,
 } from "./session";
 
+/** The browser keeps each person's theme under this, followed by their personKey. */
+const THEME_KEY = "cardlot.theme.";
+
 /**
  * The app's state and behaviour, ported from the mockup's single component.
  * React renders `renderVals()`; `setState` merges a patch (shallow) and asks React to re-render.
@@ -170,19 +173,19 @@ export class AppLogic {
   }
 
   loadThemes() {
-    const t = { Jesse: "light", Lucas: "light", Jaren: "light" };
+    // Everyone who picked a theme in this browser, not only the three partners. Without a pick it is Light.
+    const t = {};
     try {
-      Object.keys(t).forEach((u) => {
-        const v = window.localStorage.getItem("cardlot.theme." + u);
-        if (v) t[u] = v;
-      });
+      Object.keys(window.localStorage)
+        .filter((key) => key.startsWith(THEME_KEY))
+        .forEach((key) => (t[key.slice(THEME_KEY.length)] = window.localStorage.getItem(key)));
     } catch (e) {}
     return t;
   }
 
   saveTheme(user, th) {
     try {
-      window.localStorage.setItem("cardlot.theme." + user, th);
+      window.localStorage.setItem(THEME_KEY + user, th);
     } catch (e) {}
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
   }
