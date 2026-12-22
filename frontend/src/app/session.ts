@@ -3,7 +3,7 @@
  * The token is kept by apiClient for the browser tab; the server ends sessions after 12 hours.
  */
 
-import { getAuthToken, getJson, onceServerIsUp, postJson, setAuthToken } from "../lib/apiClient";
+import { deleteJson, getAuthToken, getJson, onceServerIsUp, postJson, putForm, setAuthToken } from "../lib/apiClient";
 
 export type Role = "approver" | "partner" | "accountant";
 
@@ -12,7 +12,25 @@ export interface SignedInUser {
   username: string;
   display_name: string;
   role: Role;
+  /** Their profile picture, for signed-in people only; null shows the first letter. */
+  picture_url?: string | null;
 }
+
+/** /api/auth/me also says whether sign-in is on (CARDLOT_SIGN_IN). While it is off there is no Log out. */
+export interface Me extends SignedInUser {
+  sign_in_on: boolean;
+}
+
+export const loadMe = () => getJson<Me>("/api/auth/me");
+
+/** Your own picture: the server crops it to a small square and drops the photo's hidden data. */
+export function uploadPicture(file: File): Promise<SignedInUser> {
+  const form = new FormData();
+  form.append("file", file);
+  return putForm<SignedInUser>("/api/users/me/picture", form);
+}
+
+export const removePicture = () => deleteJson<SignedInUser>("/api/users/me/picture");
 
 interface SignInResponse {
   token: string;

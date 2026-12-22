@@ -750,6 +750,13 @@
   line-height: 1.5;
   color: #3b2412;
 }
+/* The paper stays light in every theme, so the note on it keeps dark ink. */
+.sabo-bubble .not-connected {
+  --soft: #fff3d6;
+  --line2: #c8945a;
+  --text: #3b2412;
+  --muted: #6b3a1c;
+}
 .sabo-banner-actions {
   display: flex;
   flex-wrap: wrap;

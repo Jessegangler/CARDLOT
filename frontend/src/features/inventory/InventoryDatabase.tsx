@@ -81,7 +81,12 @@ export function InventoryDatabase({ v }: ViewProps) {
           <ClearInventoryButton onCleared={v.inventoryChanged} />
         </div>
       </div>
-      <CardTable cardsAdded={v.cardsAdded} onImported={v.inventoryChanged} />
+      <CardTable
+        key={v.cardsSearch?.at ?? "cards"}
+        cardsAdded={v.cardsAdded}
+        onImported={v.inventoryChanged}
+        initialSearch={v.cardsSearch?.text ?? ""}
+      />
     </>
   );
 }
