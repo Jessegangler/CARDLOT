@@ -57,7 +57,7 @@ def test_a_wrong_current_password_changes_nothing_and_keeps_you_signed_in(client
     assert response.status_code == 400
     assert response.json()["detail"] == "The current password is wrong."
     assert client.get("/api/auth/me", headers=headers).status_code == 200
-    assert client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD}).ok
+    assert client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD}).is_success
 
 
 def test_a_short_new_password_is_refused(client):
