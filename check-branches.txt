@@ -1,1 +1,1 @@
-frontend/sat-too-long-notices tests/test_sat_too_long.py tests/test_sabo_watches.py tests/test_sabo.py
+frontend/sat-too-long-notices tests/test_sat_too_long.py tests/test_sabo_watches.py tests/test_sabo.py src/features/sabo
