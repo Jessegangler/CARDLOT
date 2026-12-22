@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { BLANK_FACTS, titleFromFacts } from "../cards/cardFacts";
+import {
+  applyReading,
+  changeFact,
+  changeTitle,
+  entryProblems,
+  newEntry,
+  pairSides,
+  placeScans,
+  purchaseCard,
+  startReading,
+  type CardReading,
+} from "./cardEntryLogic";
+
+const picture = (name: string) => new File(["TEST"], name, { type: "image/jpeg" });
+const { condition: _condition, notes: _notes, ...blankReading } = BLANK_FACTS;
+const reading: CardReading = {
+  ...blankReading,
+  player: "Sam Testman",
+  sport: "Hockey",
+  year: "2025",
+  manufacturer: "Topps",
+  set_name: "Chrome",
+  card_number: "88",
+  variation: "Refractor",
+  print_run: "20/25",
+  is_rookie: true,
+  unsure: ["variation"],
+};
+const pictures = { front: picture("front.jpg"), back: null };
+
+describe("a card on the add-inventory forms", () => {
+  it("needs a title, player, sport and price, and nothing else", () => {
+    expect(entryProblems(newEntry())).toEqual(["title", "player", "sport", "price"]);
+    const typed = changeTitle(newEntry(), "2025 Topps Chrome - Sam Testman #88");
+    expect(typed.facts.player).toBe("Sam Testman");
+    expect(entryProblems({ ...typed, sport: "Hockey", price: "5" })).toEqual([]);
+  });
+
+  it("needs no player for a group, and refuses a bad count or listed price", () => {
+    const group = { ...newEntry(), title: "2024 Topps base", sport: "Baseball", price: "20", count: "40" };
+    expect(entryProblems(group)).toEqual([]);
+    expect(entryProblems({ ...group, title: "Sam", count: "x", listedPrice: "ten" })).toHaveLength(3);
+  });
+
+  it("sends every answer, with a blank listed price as none", () => {
+    const entry = { ...newEntry(), title: "TEST", location: "Binder 2", listedDate: "2026-12-05" };
+    expect(purchaseCard(changeFact(entry, "year", "2025")).details).toMatchObject({
+      location: "Binder 2",
+      listed_price_cents: null,
+      listed_date: "2026-12-05",
+      year: "2025",
+    });
+  });
+});
+
+describe("filling a card in from its scan", () => {
+  it("fills the blanks, writes the title, and marks what to check until it is changed", () => {
+    const read = applyReading(startReading(newEntry(), pictures), pictures, reading);
+    expect(purchaseCard(read).description).toBe("2025 Topps Chrome - Sam Testman #88 Refractor 20/25 (RC)");
+    expect(entryProblems(read)).toEqual(["price"]);
+    expect(read.unsure).toEqual(["variation"]);
+    expect(changeFact(read, "variation", "Gold").unsure).toEqual([]);
+  });
+
+  it("keeps what a person typed, and replaces what an earlier scan said", () => {
+    const typed = changeFact(startReading(newEntry(), pictures), "variation", "Gold");
+    const first = applyReading(typed, pictures, reading);
+    const second = applyReading(first, pictures, { ...reading, player: "Pat Example", is_rookie: false });
+    expect(second.facts).toMatchObject({ variation: "Gold", player: "Pat Example", is_rookie: false });
+    expect(second.unsure).toEqual([]);
+  });
+
+  it("ignores a late answer about a picture that was replaced", () => {
+    const rescanned = startReading(newEntry(), { front: picture("again.jpg"), back: null });
+    expect(applyReading(rescanned, pictures, reading)).toBe(rescanned);
+  });
+
+  it("puts scans on the untouched card first, then on new ones", () => {
+    const entries = [{ ...newEntry(), title: "typed by hand" }, newEntry()];
+    const scans = pairSides([picture("1"), picture("2"), picture("3")], true);
+    const shared = { sport: "Hockey", assignedTo: "eBay", location: "" };
+    const { entries: next, placed } = placeScans(entries, scans, shared);
+    expect(next.map((entry) => entry.front?.name)).toEqual([undefined, "1", "3"]);
+    expect(next.map((entry) => entry.back?.name)).toEqual([undefined, "2", undefined]);
+    expect(placed.map(({ id }) => id)).toEqual([next[1].id, next[2].id]);
+    expect(next[2].assignedTo).toBe("eBay");
+  });
+});
+
+it("writes the maker once when the set's name has it too", () => {
+  expect(titleFromFacts({ ...BLANK_FACTS, manufacturer: "Topps", set_name: "Topps Chrome", player: "Sam" })).toBe(
+    "Topps Chrome - Sam",
+  );
+});

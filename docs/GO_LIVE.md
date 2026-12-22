@@ -129,6 +129,19 @@ Application Growth Check. Until then Sabo uses the cheapest matching card listed
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
+### Scan card (optional)
+
+**Scan card**, on "Add new inventory" and "Add bulk inventory", keeps the card's pictures. With a Claude API key it also
+reads them and fills in the card.
+
+1. Make an API key at [platform.claude.com](https://platform.claude.com) and add credit. Reading a card, front and back,
+   costs a few cents. Set a monthly spend limit there. The pictures go to Anthropic to be read, and the model used needs
+   Anthropic's standard 30-day data retention.
+2. Start the API with `ANTHROPIC_API_KEY` set. Keep it out of the repo and out of chats.
+3. Set the scanner's own software to save **JPEG** pictures, one file per side, in one folder.
+4. In Chrome or Edge, press **Connect card scanner** and pick that folder. Every card put through the scanner then lands
+   on the form. Connect it again each time the form is opened. On a phone, Scan card uses the camera.
+
 ## 6. Every month
 
 **Month end**: pick the month and run the checks. Fix anything marked ✗; each check says what it found.

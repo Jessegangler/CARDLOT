@@ -1,0 +1,206 @@
+/**
+ * One card being typed or scanned into an add-inventory form (New purchase and Bulk add). Pure functions.
+ *
+ * Required: a title, the player, the sport and the price (blueprint page 7, "Basics"). A group of similar cards needs
+ * no player. Everything else is asked for but may stay blank.
+ */
+
+import {
+  BLANK_FACTS,
+  FLAG_FIELDS,
+  TEXT_FACT_FIELDS,
+  titleFromFacts,
+  type CardFacts,
+  type FlagFact,
+  type TextFact,
+} from "../cards/cardFacts";
+import { playerAfterTitleChange } from "../playerInTitle";
+import { parseCount, parseDollarsToCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+
+export const LONGEST_TITLE = 255;
+
+/** What the server read from a scan (`CardReading` in backend/cardlot/card_reader.py). */
+export type CardReading = Omit<CardFacts, "condition" | "notes"> & { sport: string; unsure: string[] };
+
+export type ScanState = "none" | "reading" | "read" | "failed";
+
+export interface CardEntry {
+  id: string;
+  /** "" uses the title written from the facts. */
+  title: string;
+  price: string;
+  /** How many cheap similar cards this row holds. "" is one card. */
+  count: string;
+  sport: string;
+  assignedTo: string;
+  location: string;
+  listedPrice: string;
+  listedDate: string;
+  facts: CardFacts;
+  front: File | null;
+  back: File | null;
+  scan: ScanState;
+  scanError: string;
+  /** What the last scan said, so a new scan replaces that and leaves what a person typed. */
+  reading: CardReading | null;
+  /** Fields the scan was not sure about and nobody has touched since. */
+  unsure: string[];
+}
+
+/** What a whole batch has in common. New cards start with it. */
+export type SharedFields = Pick<CardEntry, "sport" | "assignedTo" | "location">;
+export const NOTHING_SHARED: SharedFields = { sport: "", assignedTo: "", location: "" };
+
+let entriesMade = 0;
+
+export function newEntry(shared: SharedFields = NOTHING_SHARED): CardEntry {
+  entriesMade += 1;
+  return {
+    id: `card-${entriesMade}`,
+    title: "",
+    price: "",
+    count: "",
+    ...shared,
+    listedPrice: "",
+    listedDate: "",
+    facts: BLANK_FACTS,
+    front: null,
+    back: null,
+    scan: "none",
+    scanError: "",
+    reading: null,
+    unsure: [],
+  };
+}
+
+export function entryTitle(entry: CardEntry): string {
+  return entry.title.trim() || titleFromFacts(entry.facts).slice(0, LONGEST_TITLE);
+}
+
+/** The player follows the title until someone types a name. */
+export function changeTitle(entry: CardEntry, title: string): CardEntry {
+  const player = playerAfterTitleChange({ title: entry.title, player: entry.facts.player }, title);
+  return { ...entry, title, facts: { ...entry.facts, player } };
+}
+
+export function changeFact(entry: CardEntry, name: TextFact | FlagFact, value: string | boolean): CardEntry {
+  return { ...entry, facts: { ...entry.facts, [name]: value }, unsure: without(entry.unsure, name) };
+}
+
+export function changeSport(entry: CardEntry, sport: string): CardEntry {
+  return { ...entry, sport, unsure: without(entry.unsure, "sport") };
+}
+
+function without(names: string[], name: string): string[] {
+  return names.filter((each) => each !== name);
+}
+
+/** A row for several cheap similar cards, which may show different players. */
+export function isCardGroup(entry: CardEntry): boolean {
+  return (parseCount(entry.count) ?? 1) > 1;
+}
+
+/** What is in the way of saving this card, in a few words each. Empty when it is ready. */
+export function entryProblems(entry: CardEntry): string[] {
+  const problems: string[] = [];
+  const count = parseCount(entry.count);
+  if (!entryTitle(entry)) problems.push("title");
+  if (!isCardGroup(entry) && !entry.facts.player.trim()) problems.push("player");
+  if (!entry.sport) problems.push("sport");
+  if (!parseDollarsToCents(entry.price)) problems.push("price");
+  if (count === null) problems.push("how many (a whole number)");
+  if (parseDollarsToCents(entry.listedPrice) === null) problems.push("listed price (a dollar amount)");
+  return problems;
+}
+
+/** Nothing typed, picked or scanned yet, so a scan can go here instead of on a new card. */
+export function isUntouched(entry: CardEntry): boolean {
+  const typed = [entry.title, entry.price, entry.count, entry.listedPrice, entry.listedDate];
+  const facts = Object.values(entry.facts);
+  return !entry.front && !entry.back && !typed.some((text) => text.trim()) && !facts.some(Boolean);
+}
+
+export interface CardPictures {
+  front: File;
+  back: File | null;
+}
+
+/** Two-sided scans arrive front, back, front, back. An odd one out is a front whose back is missing or still coming. */
+export function pairSides(files: File[], twoSided: boolean): CardPictures[] {
+  if (!twoSided) return files.map((front) => ({ front, back: null }));
+  const cards: CardPictures[] = [];
+  for (let i = 0; i < files.length; i += 2) cards.push({ front: files[i], back: files[i + 1] ?? null });
+  return cards;
+}
+
+/** Puts each scanned card on the first untouched row, or on a new one. `placed` says which row got which pictures. */
+export function placeScans(
+  entries: CardEntry[],
+  scans: CardPictures[],
+  shared?: SharedFields,
+): { entries: CardEntry[]; placed: { id: string; pictures: CardPictures }[] } {
+  const next = [...entries];
+  const placed = scans.map((pictures) => {
+    let index = next.findIndex(isUntouched);
+    if (index < 0) index = next.push(newEntry(shared)) - 1;
+    next[index] = startReading(next[index], pictures);
+    return { id: next[index].id, pictures };
+  });
+  return { entries: next, placed };
+}
+
+export function startReading(entry: CardEntry, pictures: CardPictures): CardEntry {
+  return { ...entry, ...pictures, scan: "reading", scanError: "" };
+}
+
+export function readingFailed(entry: CardEntry, pictures: CardPictures, scanError: string): CardEntry {
+  return isLatestScan(entry, pictures) ? { ...entry, scan: "failed", scanError } : entry;
+}
+
+/** Fills in what the scan shows. A field a person typed in is never replaced. */
+export function applyReading(entry: CardEntry, pictures: CardPictures, reading: CardReading): CardEntry {
+  if (!isLatestScan(entry, pictures)) return entry;
+  const last = entry.reading;
+  const facts = { ...entry.facts };
+  const filled: string[] = [];
+  for (const { name, maxLength } of TEXT_FACT_FIELDS) {
+    if (name === "condition" || name === "notes") continue; // a scan doesn't say
+    if (facts[name] !== "" && facts[name] !== last?.[name]) continue;
+    facts[name] = reading[name].slice(0, maxLength);
+    filled.push(name);
+  }
+  for (const { name } of FLAG_FIELDS) {
+    if (facts[name] !== (last?.[name] ?? false)) continue;
+    facts[name] = reading[name];
+    filled.push(name);
+  }
+  let { sport } = entry;
+  if (sport === "" || sport === last?.sport) {
+    sport = reading.sport;
+    filled.push("sport");
+  }
+  const unsure = reading.unsure.filter((name) => filled.includes(name));
+  return { ...entry, facts, sport, unsure, reading, scan: "read" };
+}
+
+/** A slow answer about a picture that has been replaced since is out of date. */
+function isLatestScan(entry: CardEntry, pictures: CardPictures): boolean {
+  return entry.front === pictures.front && entry.back === pictures.back;
+}
+
+/** The card as the purchase request sends it. */
+export function purchaseCard(entry: CardEntry): PurchaseCardInput {
+  return {
+    description: entryTitle(entry),
+    price: entry.price,
+    count: entry.count,
+    sport: entry.sport,
+    assignedTo: entry.assignedTo,
+    details: {
+      ...entry.facts,
+      location: entry.location,
+      listed_price_cents: entry.listedPrice.trim() ? parseDollarsToCents(entry.listedPrice) : null,
+      listed_date: entry.listedDate || null,
+    },
+  };
+}
