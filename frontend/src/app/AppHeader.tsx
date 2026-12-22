@@ -5,6 +5,7 @@
 import { Fragment } from "react";
 import type { Item, ViewProps } from "./types";
 import { useClickAway } from "../lib/useClickAway";
+import { GlobalSearch } from "../features/search/GlobalSearch";
 import { AccountMenu } from "./AccountMenu";
 
 export function AppHeader({ v }: ViewProps) {
@@ -48,6 +49,7 @@ export function AppHeader({ v }: ViewProps) {
           </Fragment>
         ))}
         <div style={{ flex: "1" }}></div>
+        <GlobalSearch openFound={v.openFound} openPage={v.openPage} allCards={v.searchAllCards} />
         <button className="nb" aria-label="Extra tools" ref={waffleMenu} onClick={v.toggleMenu}>
           {" "}
           <svg
