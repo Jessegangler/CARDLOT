@@ -7,12 +7,16 @@ import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { HomeShortcuts } from "./HomeShortcuts";
+import { OutsideImpressions } from "./OutsideImpressions";
+import { currentHighlights } from "./outsideNews";
 import { RecentSales } from "./RecentSales";
 import { GameDayBanner, SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
+import { useOutsideNow } from "./useOutsideNow";
 
 export function HomeView({ v }: ViewProps) {
+  const outside = useOutsideNow();
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
@@ -146,13 +150,7 @@ export function HomeView({ v }: ViewProps) {
               <div className="lbl" style={{ marginTop: "16px" }}>
                 Impressions, last 90 days
               </div>
-              <div style={{ fontSize: "14px", marginTop: "6px", lineHeight: "1.7" }}>
-                eBay 240,000
-                <br />
-                Whatnot 120,000
-                <br />
-                YouTube 2,590
-              </div>
+              <OutsideImpressions now={outside} />
             </section>
             <section className="card">
               <div className="lbl">Total sales, 90 days</div>
@@ -440,7 +438,7 @@ export function HomeView({ v }: ViewProps) {
             Posted automatically when a tracked metric is hit
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {(v.highlights ?? []).map((h: Item, hIndex: number) => (
+            {currentHighlights(v.highlights ?? [], outside).map((h, hIndex) => (
               <Fragment key={hIndex}>
                 <div
                   style={{
@@ -454,7 +452,10 @@ export function HomeView({ v }: ViewProps) {
                 >
                   <div style={{ fontSize: "14px", lineHeight: "1.4" }}>{h.text}</div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ fontSize: "12px", color: "var(--muted)" }}>{h.date}</span>
+                    <span style={{ fontSize: "12px", color: "var(--muted)" }}>
+                      {h.date}
+                      {h.example ? " · example" : ""}
+                    </span>
                     {h.up ? (
                       <>
                         <svg

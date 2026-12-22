@@ -1,0 +1,17 @@
+import { useEffect } from "react";
+import { useLoad, type Loaded } from "../bookkeeping/useLoad";
+import { loadOutsideFigures, type OutsideFigures, type OutsideSourceKey } from "./performanceApi";
+
+/** How often an open page asks again. The server keeps a figure for 15 minutes, so a new one shows within 20. */
+const REFRESH_MS = 5 * 60 * 1000;
+
+/** What eBay, Whatnot or YouTube counts, kept up to date while the page is open. */
+export function useOutsideFigures(source: OutsideSourceKey): Loaded<OutsideFigures> {
+  const loaded = useLoad(() => loadOutsideFigures(source));
+  const { reload } = loaded;
+  useEffect(() => {
+    const timer = setInterval(reload, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [reload]);
+  return loaded;
+}

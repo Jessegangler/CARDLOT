@@ -1,4 +1,4 @@
-"""The figures that live on eBay, Whatnot and YouTube, for Performance > Marketing.
+"""The figures that live on eBay, Whatnot and YouTube, for Performance > Marketing and the home page.
 
 They are asked for when the page opens and kept in memory for a short while. Nothing is saved in the database.
 """
@@ -10,7 +10,8 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,7 @@ from ..marketing_sources import WhatnotClient, YouTubeClient
 from . import ebay_account
 
 KEEP_SECONDS = 15 * 60
+RECENT_DAYS = 90
 EBAY_DAYS = 30
 # The latest show can be a rehearsal or still being counted, so look a few shows back.
 SHOWS_TO_TRY = 5
@@ -86,7 +88,9 @@ class OutsideAnalytics:
 
 
 def ebay_figures(session: Session, ebay: EbayClient | None) -> SourceFigures:
-    """The last EBAY_DAYS days. eBay's pretend site counts as not connected: its figures are made up."""
+    """``impressions`` and the click-through are for the last EBAY_DAYS days, ``impressions_before`` for as many days
+    before that, and ``impressions_90_days`` for RECENT_DAYS. eBay's pretend site counts as not connected: its figures
+    are made up."""
     if ebay is None or ebay.environment != "production" or ebay_account.connection(session, ebay) is None:
         return NOT_CONNECTED
     try:
@@ -97,31 +101,67 @@ def ebay_figures(session: Session, ebay: EbayClient | None) -> SourceFigures:
                 "eBay was connected before CARDLOT asked to see these figures. Connect eBay again in Sabo."
             ) from error
         raise
-    today = date.today()
-    metrics = (IMPRESSIONS, SEARCH_IMPRESSIONS, SEARCH_CLICKS)
-    totals = ebay.traffic_totals(token, today - timedelta(days=EBAY_DAYS), today, metrics)
-    searched = totals[SEARCH_IMPRESSIONS]
+
+    def totals_until(end: date) -> dict[str, int]:
+        metrics = (IMPRESSIONS, SEARCH_IMPRESSIONS, SEARCH_CLICKS)
+        return ebay.traffic_totals(token, end - timedelta(days=EBAY_DAYS - 1), end, metrics)
+
+    # Up to yesterday, because today is not over: counting it would make the newest days look worse.
+    yesterday = date.today() - timedelta(days=1)
+    periods = [totals_until(yesterday - timedelta(days=back)) for back in range(0, RECENT_DAYS, EBAY_DAYS)]
+    newest, before = periods[0], periods[1]
+    searched = newest[SEARCH_IMPRESSIONS]
     # Worked out here: a daily rate cannot be added up, and eBay does not say if its own is a percent or a fraction.
-    click_through = round(100 * totals[SEARCH_CLICKS] / searched, 2) if searched else None
+    click_through = round(100 * newest[SEARCH_CLICKS] / searched, 2) if searched else None
     return SourceFigures(
-        State.READY, figures={"impressions": totals[IMPRESSIONS], "click_through_percent": click_through}
+        State.READY,
+        figures={
+            "impressions": newest[IMPRESSIONS],
+            "impressions_before": before[IMPRESSIONS],
+            "impressions_90_days": sum(period[IMPRESSIONS] for period in periods),
+            "click_through_percent": click_through,
+        },
     )
 
 
 def whatnot_figures(whatnot: WhatnotClient | None) -> SourceFigures:
-    """How many different people watched the latest show that Whatnot has counted."""
+    """``viewers`` is how many different people watched the latest show that Whatnot has counted. The impressions are
+    that show's, the one's before it, and of every show in the last RECENT_DAYS days together."""
     if whatnot is None:
         return NOT_CONNECTED
-    for show in whatnot.ended_shows(SHOWS_TO_TRY):
-        viewers = whatnot.show_analytics(show["id"]).get("distinct_viewers_count")
-        if viewers is not None:
-            return SourceFigures(
-                State.READY,
-                figures={"viewers": viewers},
-                show_title=show.get("title") or "",
-                show_date=show.get("scheduled_start_at") or "",
-            )
-    return SourceFigures(State.READY, figures={"viewers": None})
+    since = datetime.now(UTC) - timedelta(days=RECENT_DAYS)
+    counted: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    recent_impressions = 0
+    for tried, show in enumerate(whatnot.ended_shows()):
+        is_recent = _started_after(show, since)
+        if not is_recent and (counted or tried >= SHOWS_TO_TRY):
+            break
+        analytics = whatnot.show_analytics(show["id"])
+        if analytics.get("distinct_viewers_count") is None:
+            continue
+        counted.append((show, analytics))
+        if is_recent:
+            recent_impressions += analytics.get("show_impression_count") or 0
+    if not counted:
+        return SourceFigures(State.READY, figures={"viewers": None})
+    show, analytics = counted[0]
+    return SourceFigures(
+        State.READY,
+        figures={
+            "viewers": analytics["distinct_viewers_count"],
+            "impressions_last_show": analytics.get("show_impression_count"),
+            "impressions_show_before": counted[1][1].get("show_impression_count") if len(counted) > 1 else None,
+            "impressions_90_days": recent_impressions,
+        },
+        show_title=show.get("title") or "",
+        show_date=show.get("scheduled_start_at") or "",
+    )
+
+
+def _started_after(show: dict[str, Any], moment: datetime) -> bool:
+    """A show without a start time counts as old: Whatnot lists those last."""
+    start = show.get("scheduled_start_at")
+    return bool(start) and datetime.fromisoformat(start) > moment
 
 
 def youtube_figures(youtube: YouTubeClient | None) -> SourceFigures:

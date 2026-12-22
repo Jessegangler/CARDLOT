@@ -3,6 +3,7 @@
 import json
 import threading
 import urllib.parse
+from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -102,17 +103,26 @@ def test_nothing_connected(tmp_path):
 def test_ebay_adds_up_the_days_and_works_out_the_click_through(tmp_path, server):
     server.answers[TRAFFIC_PATH] = (200, traffic((1000, 600, 9), (500, 200, 3), (None, None, None)))
     client = ebay_client(tmp_path, server)
-    assert ask(client, "ebay")["figures"] == {"impressions": 1500, "click_through_percent": 1.5}
+    assert ask(client, "ebay")["figures"] == {
+        "impressions": 1500,
+        "impressions_before": 1500,
+        "impressions_90_days": 4500,
+        "click_through_percent": 1.5,
+    }
     token_form = server.asked[0][3]
     assert token_form["scope"] == [SCOPE_ANALYTICS]
     _, query, headers, _ = server.asked[1]
     assert query["dimension"] == ["DAY"] and query["filter"][0].startswith("marketplace_ids:{EBAY_US},date_range:[20")
     assert headers["Authorization"] == "Bearer TEST-token"
+    # Three 30-day periods that touch but do not overlap, ending yesterday.
+    ends = [date.today() - timedelta(days=days) for days in (1, 31, 61)]
+    ranges = [f"[{end - timedelta(days=29):%Y%m%d}..{end:%Y%m%d}]" for end in ends]
+    assert [query["filter"][0].split("date_range:")[1] for _, query, _, _ in server.asked[1:]] == ranges
 
 
 def test_ebay_with_no_traffic_has_no_click_through(tmp_path, server):
     server.answers[TRAFFIC_PATH] = (200, {"header": {"metrics": []}, "records": []})
-    assert ask(ebay_client(tmp_path, server), "ebay")["figures"] == {"impressions": 0, "click_through_percent": None}
+    assert ask(ebay_client(tmp_path, server), "ebay")["figures"]["click_through_percent"] is None
 
 
 def test_an_older_ebay_sign_in_is_asked_to_connect_again(tmp_path, server):
@@ -137,29 +147,57 @@ def test_signing_in_asks_for_analytics_but_listing_does_not_need_it(server):
 # Whatnot
 
 
-def whatnot_client(tmp_path, server, analytics):
-    shows = [
-        {"id": show_id, "title": f"TEST {show_id}", "scheduled_start_at": "2026-12-14T00:00:00Z"}
-        for show_id in analytics
-    ]
-    server.answers["/shows"] = (200, {"data": shows, "next_cursor": None})
-    for show_id, viewers in analytics.items():
-        server.answers[f"/analytics/shows/{show_id}"] = (200, {"distinct_viewers_count": viewers})
+def days_ago(days):
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat()
+
+
+def whatnot_client(tmp_path, server, *shows):
+    """Each show is (name, days ago, viewers, impressions), latest first."""
+    listed = [{"id": name, "title": f"TEST {name}", "scheduled_start_at": days_ago(days)} for name, days, _, _ in shows]
+    server.answers["/shows"] = (200, {"data": listed, "next_cursor": None})
+    for name, _, viewers, impressions in shows:
+        figures = {"distinct_viewers_count": viewers, "show_impression_count": impressions}
+        server.answers[f"/analytics/shows/{name}"] = (200, figures)
     return app_client(tmp_path, whatnot_api=WhatnotClient("TEST-token", server.base))
 
 
 def test_whatnot_counts_the_latest_show_that_has_figures(tmp_path, server):
-    client = whatnot_client(tmp_path, server, {"rehearsal": None, "latest": 0, "older": 90})
+    shows = [("rehearsal", 1, None, None), ("latest", 3, 0, 900), ("older", 10, 90, 500), ("old", 100, 70, 7)]
+    client = whatnot_client(tmp_path, server, *shows)
     answer = ask(client, "whatnot")
-    assert (answer["figures"], answer["show_title"]) == ({"viewers": 0}, "TEST latest")
-    assert answer["show_date"] == "2026-12-14T00:00:00Z"
+    assert answer["figures"] == {
+        "viewers": 0,
+        "impressions_last_show": 900,
+        "impressions_show_before": 500,
+        "impressions_90_days": 1400,
+    }
+    assert answer["show_title"] == "TEST latest" and answer["show_date"]
     _, query, headers, _ = server.asked[0]
     assert query["status"] == ["ended"] and headers["Authorization"] == "Bearer TEST-token"
+    assert "/analytics/shows/old" not in [path for path, *_ in server.asked]
+
+
+def test_whatnot_with_only_an_old_show(tmp_path, server):
+    figures = ask(whatnot_client(tmp_path, server, ("old", 100, 70, 7)), "whatnot")["figures"]
+    assert (figures["viewers"], figures["impressions_90_days"]) == (70, 0)
+    assert figures["impressions_show_before"] is None
 
 
 def test_whatnot_without_a_show_yet(tmp_path, server):
-    answer = ask(whatnot_client(tmp_path, server, {}), "whatnot")
+    answer = ask(whatnot_client(tmp_path, server), "whatnot")
     assert (answer["state"], answer["figures"]) == ("ready", {"viewers": None})
+
+
+def test_whatnot_reads_the_next_page_of_shows(monkeypatch):
+    pages = {"": {"data": [{"id": "1"}], "next_cursor": "TEST+2"}, "TEST+2": {"data": [{"id": "2"}]}}
+    whatnot = WhatnotClient("TEST-token")
+
+    def answer(path):
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+        return pages[query.get("cursor", [""])[0]]
+
+    monkeypatch.setattr(whatnot, "_get", answer)
+    assert [show["id"] for show in whatnot.ended_shows()] == ["1", "2"]
 
 
 # YouTube

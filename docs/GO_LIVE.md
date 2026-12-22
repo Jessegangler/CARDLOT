@@ -131,7 +131,8 @@ Application Growth Check. Until then Sabo uses the cheapest matching card listed
 
 ### Outside analytics (optional)
 
-Performance, Marketing shows figures from eBay, YouTube and Whatnot. CARDLOT only reads them, and each one works
+Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, the home
+page shows an example marked "example" in its place. CARDLOT only reads them, and each one works
 without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
 
 - **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.

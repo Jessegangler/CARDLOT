@@ -7,9 +7,11 @@ eBay's figures come through its own client (ebay.py), because they need the sell
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
 from typing import Any
 
 from .errors import BookkeepingError
@@ -18,6 +20,9 @@ YOUTUBE_API = "https://www.googleapis.com/youtube/v3"
 WHATNOT_API = "https://api.whatnot.com/seller-api/rest/v2"
 # A person is waiting for the page, so give up sooner than an import would.
 REQUEST_TIMEOUT_SECONDS = 10
+# Whatnot allows 10 requests a second.
+WHATNOT_PAUSE_SECONDS = 0.1
+WHATNOT_PAGE_SIZE = 50
 
 
 class SourceError(BookkeepingError):
@@ -45,14 +50,22 @@ class WhatnotClient:
         self._headers = {"Authorization": f"Bearer {token}"}
         self._api = api
 
-    def ended_shows(self, limit: int) -> list[dict[str, Any]]:
-        """The seller's finished shows, latest first."""
-        query = urllib.parse.urlencode({"status": "ended", "limit": limit})
-        return _get_json("Whatnot", f"{self._api}/shows?{query}", self._headers).get("data", [])
+    def ended_shows(self) -> Iterator[dict[str, Any]]:
+        """The seller's finished shows, latest first. A page is only asked for when the caller gets to it."""
+        query = {"status": "ended", "limit": str(WHATNOT_PAGE_SIZE)}
+        while True:
+            page = self._get(f"/shows?{urllib.parse.urlencode(query)}")
+            yield from page.get("data", [])
+            if not page.get("next_cursor"):
+                return
+            query["cursor"] = page["next_cursor"]
 
     def show_analytics(self, show_id: str) -> dict[str, Any]:
         """The figures are null until Whatnot has worked them out, and stay null for private and rehearsal shows."""
-        path = f"/analytics/shows/{urllib.parse.quote(show_id, safe='')}"
+        return self._get(f"/analytics/shows/{urllib.parse.quote(show_id, safe='')}")
+
+    def _get(self, path: str) -> dict[str, Any]:
+        time.sleep(WHATNOT_PAUSE_SECONDS)
         return _get_json("Whatnot", self._api + path, self._headers)
 
 
