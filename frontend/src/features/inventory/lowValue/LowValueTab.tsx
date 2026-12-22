@@ -8,14 +8,16 @@ import { loadLots, type Lot } from "../../performance/performanceApi";
 import { formatCents } from "../purchase/purchaseLogic";
 import "../inventory.css";
 import { AddCardsForm } from "./AddCardsForm";
+import { CountForm } from "./CountForm";
 import { LotCostForm } from "./LotCostForm";
+import { SlowStock, SoldPrices } from "./PileFacts";
 import { PullCardModal } from "./PullCardModal";
-import { BinderForm, GiveawayForm } from "./TakeOutForms";
+import { BinderForm, GiveawayForm, LostForm } from "./TakeOutForms";
 import "./lowValue.css";
 import { loadLowValueCards, undoMove, type LowValueCards, type LowValueMove } from "./lowValueApi";
-import { averageCost, describeMove, signedCards, withLowValue } from "./lowValueLogic";
+import { averageCost, canUndoMove, describeMove, signedCards, withLowValue } from "./lowValueLogic";
 
-type OpenForm = "add" | "binder" | "giveaway" | "pull" | "lot" | null;
+type OpenForm = "add" | "binder" | "giveaway" | "pull" | "lot" | "lost" | "count" | null;
 
 export function LowValueTab({ v }: ViewProps) {
   const pool = useLoad(loadLowValueCards);
@@ -44,6 +46,7 @@ export function LowValueTab({ v }: ViewProps) {
       {pool.data ? (
         <>
           <PoolFigures pool={pool.data} />
+          <SlowStock pool={pool.data} />
           {pool.data.moves.length === 0 && form === null ? <FirstSteps /> : null}
           <div className="low-value-buttons">
             <button className="btn2" onClick={() => setForm("pull")} disabled={pool.data.cards === 0}>
@@ -54,6 +57,12 @@ export function LowValueTab({ v }: ViewProps) {
             </button>
             <button className="btn2" onClick={() => setForm("giveaway")} disabled={pool.data.cards === 0}>
               Give some away
+            </button>
+            <button className="btn2" onClick={() => setForm("lost")} disabled={pool.data.cards === 0}>
+              Lost or thrown away
+            </button>
+            <button className="btn2" onClick={() => setForm("count")} disabled={pool.data.moves.length === 0}>
+              I counted the pile
             </button>
             <button className={pool.data.cards === 0 ? "btn" : "btn2"} onClick={() => setForm("add")}>
               Add cards
@@ -80,6 +89,12 @@ export function LowValueTab({ v }: ViewProps) {
               onClose={() => setForm(null)}
             />
           ) : null}
+          {form === "count" ? (
+            <CountForm canPost={v.role === "approver"} onSaved={saved} onClose={() => setForm(null)} />
+          ) : null}
+          {form === "lost" ? (
+            <LostForm pool={pool.data} canPost={v.role === "approver"} onSaved={saved} onClose={() => setForm(null)} />
+          ) : null}
           {form === "lot" ? <LotCostForm lots={lots} onSaved={saved} onClose={() => setForm(null)} /> : null}
           <LotShares pool={pool.data} lots={lots} onMark={() => setForm("lot")} />
           {form === "giveaway" ? (
@@ -90,6 +105,7 @@ export function LowValueTab({ v }: ViewProps) {
               onClose={() => setForm(null)}
             />
           ) : null}
+          <SoldPrices pool={pool.data} />
           <History moves={pool.data.moves} onUndone={() => saved("Undone. The cards and their cost are back.")} />
         </>
       ) : null}
@@ -141,7 +157,8 @@ function LotShares({ pool, lots, onMark }: { pool: LowValueCards; lots: Lot[]; o
         </button>
       </div>
       <div className="low-value-intro">
-        What was paid for them, so each lot costs what you really paid. Cards given away or sold by count stay in it.
+        What was paid for them, so each lot costs what you really paid. Cards given away, lost or sold by count stay in
+        it.
       </div>
       <table className="purchase-lines">
         <tbody>
@@ -190,7 +207,7 @@ function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => v
                 <td className="amount">{signedCards(move.cards)}</td>
                 <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
                 <td className="amount">
-                  {move.kind === "sold" ? null : asking === move.id ? (
+                  {!canUndoMove(move) ? null : asking === move.id ? (
                     <>
                       <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
                         Yes, undo

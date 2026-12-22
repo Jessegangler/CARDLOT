@@ -24,6 +24,17 @@ export interface SaleRecordItem {
   waiting: boolean;
 }
 
+/** Low-value cards sold by count. `returned` of them are back in the pile. */
+export interface SaleRecordPileItem {
+  id: number;
+  description: string;
+  count: number;
+  price_cents: number;
+  refunded_cents: number;
+  cost_cents: number;
+  returned: number;
+}
+
 export interface SaleRecord {
   id: number;
   channel: string;
@@ -40,6 +51,7 @@ export interface SaleRecord {
   /** It was paid in a way that charges fees (PayPal, Venmo). */
   has_fees: boolean;
   items: SaleRecordItem[];
+  pile_items: SaleRecordPileItem[];
 }
 
 export function findSales(search: string): Promise<SaleRecord[]> {
@@ -63,6 +75,7 @@ export function postRefund(
   return postJson(`${EVENTS_PATH}/sales/${sale.id}/refund`, {
     ...shared,
     refunds: preview.refunds,
+    pile_refunds: preview.pileRefunds,
     shipping_refund_cents: preview.shippingCents,
     card_coming_back: refundCase === "coming_back",
     fee_returned_cents: preview.feeReturnedCents,
@@ -86,6 +99,31 @@ export function postReturn(
 
 export function findStockCard(serial: string): Promise<CardRow> {
   return getJson<CardRow>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim().toUpperCase())}`);
+}
+
+export interface WrittenOff {
+  /** Serials. `left_out` are sold, already gone, at the grader, with a seller, or have no cost. `listed` may still be on eBay. */
+  cards: string[];
+  cost_cents: number;
+  left_out: string[];
+  listed: string[];
+}
+
+/** Several cards at once: lost or damaged, or given away. */
+export function postWriteOffSeveral(
+  cardIds: number[],
+  givenAway: boolean,
+  reason: string,
+  entryDate: string,
+  postNow: boolean,
+): Promise<WrittenOff> {
+  return postJson<WrittenOff>(`${EVENTS_PATH}/write-off/several`, {
+    card_ids: cardIds,
+    given_away: givenAway,
+    reason,
+    entry_date: entryDate,
+    post_now: postNow,
+  });
 }
 
 export function postWriteOff(cardId: number, reason: string, entryDate: string, postNow: boolean): Promise<unknown> {

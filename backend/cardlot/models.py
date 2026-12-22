@@ -125,8 +125,8 @@ class Channel(enum.StrEnum):
 
 
 class CardStatus(enum.StrEnum):
-    """B1: Hold, Listed, At grader, With a seller (#294), Sold, Lost / gone. The bundle box is Hold with location
-    'Bundle box'. A card of someone else that we gave back is Lost / gone too."""
+    """B1: Hold, Listed, At grader, With a seller (#294), Sold, Lost / gone, Given away. The bundle box is Hold with
+    location 'Bundle box'. A card of someone else that we gave back is Lost / gone too."""
 
     HOLD = "hold"
     LISTED = "listed"
@@ -134,6 +134,7 @@ class CardStatus(enum.StrEnum):
     WITH_SELLER = "with_seller"
     SOLD = "sold"
     LOST = "lost"
+    GIVEN_AWAY = "given_away"
 
 
 class Card(Base):
@@ -385,6 +386,24 @@ class WhatnotShowPlan(Base):
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
+class StillLiveOnEbay(Base):
+    """A card that left us while it was Listed (#231, step 1): its eBay listing may still be for sale. It stays on the
+    "Still live on eBay" list until a person ticks that the listing is ended. ``how`` is how it left."""
+
+    __tablename__ = "ebay_still_live"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    how: Mapped[str] = mapped_column(String(20))
+    ebay_item_id: Mapped[str] = mapped_column(String(40), default="")
+    left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    card: Mapped[Card] = relationship()
+
+
 class WhatnotShowCard(Base):
     """A card in a show. A sold card waits here for the Whatnot payout (B3 B matches orders by show and card)."""
 
@@ -578,6 +597,9 @@ class LowValueMoveKind(enum.StrEnum):
     CARD = "card"  # one card, logged on its own
     GIVEAWAY = "giveaway"
     SOLD = "sold"
+    RETURNED = "returned"  # back from a buyer
+    LOST = "lost"  # lost, damaged or thrown away
+    COUNTED = "counted"  # a recount that only changed the number, never the cost
 
 
 class LowValueMove(Base):
@@ -618,6 +640,26 @@ class LowValueLotShare(Base):
     lot_key: Mapped[str] = mapped_column(String(120), unique=True)  # the same for every spelling (card_names.name_key)
     cost_cents: Mapped[int] = mapped_column(Integer)
     cards: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None: not counted
+
+
+class LotChangeKind(enum.StrEnum):
+    SPLIT = "split"
+    JOIN = "join"
+    RENAME = "rename"
+
+
+class LotChange(Base):
+    """A lot that was split, joined with another or renamed (services/lot_changes.py). ``details`` is what it takes to
+    undo it, as JSON. Undoing deletes the row."""
+
+    __tablename__ = "lot_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[LotChangeKind] = mapped_column(Enum(LotChangeKind))
+    from_lot: Mapped[str] = mapped_column(String(120))
+    to_lot: Mapped[str] = mapped_column(String(120))
+    details: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ContactKind(enum.StrEnum):
@@ -758,6 +800,7 @@ class Sale(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
 
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
+    pile_items: Mapped[list[SalePileItem]] = relationship(order_by="SalePileItem.id", cascade="all, delete-orphan")
 
 
 class SaleItemOutcome(enum.StrEnum):
@@ -791,6 +834,22 @@ class SaleItem(Base):
 
     sale: Mapped[Sale] = relationship(back_populates="items")
     card: Mapped[Card] = relationship()
+
+
+class SalePileItem(Base):
+    """Low-value cards sold by count in a sale (services/pile_sales.py). ``cost_cents`` is what moved to 5000: less than
+    their share, or nothing, when more were sold at an event than the pile held."""
+
+    __tablename__ = "sale_pile_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"), index=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    count: Mapped[int] = mapped_column(Integer)
+    price_cents: Mapped[int] = mapped_column(Integer)  # for all of them, without the sales tax
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
+    returned: Mapped[int] = mapped_column(Integer, default=0)  # how many are back in the pile
 
 
 class PayoutStatus(enum.StrEnum):
@@ -1062,6 +1121,94 @@ class StickyNote(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class WaitingSale(Base):
+    """A DM or in-person sale whose invoice went out, waiting for the buyer to pay (#272, part 4). It books nothing and
+    the cards aren't sold: "Paid" books it as a direct sale, once (``paid_sale_id``). ``cards`` is
+    [{"card_id", "price_cents"}]. ``version`` goes up with every save, so two partners can't overwrite each other."""
+
+    __tablename__ = "waiting_sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    buyer_name: Mapped[str] = mapped_column(String(120))
+    buyer_state: Mapped[str] = mapped_column(String(2), default="MI")
+    payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
+    shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
+    cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"), nullable=True)
+
+
+class WeekReelSetting(Base):
+    """How "This week" on Home is set for the whole business (#202, part 4): which areas of History it shows (empty
+    for all but System) and how many days back. One row."""
+
+    __tablename__ = "week_reel_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    areas: Mapped[list[str]] = mapped_column(JSON, default=list)
+    days: Mapped[int] = mapped_column(Integer, default=7)
+
+
+class SportSeason(Base):
+    """A sport's usual season, by month and day, for "sat too long" (#264). A person can change it. A season whose
+    start comes after its end runs over New Year. Sports not here have no season."""
+
+    __tablename__ = "sport_seasons"
+
+    sport: Mapped[str] = mapped_column(String(40), primary_key=True)
+    start_month: Mapped[int] = mapped_column(Integer)
+    start_day: Mapped[int] = mapped_column(Integer)
+    end_month: Mapped[int] = mapped_column(Integer)
+    end_day: Mapped[int] = mapped_column(Integer)
+
+
+class CalendarEvent(Base):
+    """An event on the business calendar (#150), with its repeat rule; the days it happens on are worked out from it,
+    the same way as ``calendar/events.ts``. ``weekdays`` is a list of 0 (Sunday) to 6, for weekly and every-2-weeks.
+    ``stop`` is never, date (``stop_date``) or count (``stop_count`` times). Deleting the series sets ``deleted_at``."""
+
+    __tablename__ = "calendar_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    type: Mapped[str] = mapped_column(String(10), default="meet")
+    start_date: Mapped[date] = mapped_column(Date)
+    start_time: Mapped[str] = mapped_column(String(5), default="")  # "14:30", "" when all day or not set
+    end_time: Mapped[str] = mapped_column(String(5), default="")
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    repeat: Mapped[str] = mapped_column(String(10), default="none")
+    weekdays: Mapped[list[int]] = mapped_column(JSON, default=list)
+    stop: Mapped[str] = mapped_column(String(5), default="never")
+    stop_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    stop_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    location: Mapped[str] = mapped_column(String(120), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    reminders: Mapped[list[EventReminder]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", order_by="EventReminder.id"
+    )
+
+
+class EventReminder(Base):
+    """A reminder for a calendar event (#150), ``minutes_before`` it starts. ``username`` empty means everyone."""
+
+    __tablename__ = "event_reminders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("calendar_events.id"), index=True)
+    username: Mapped[str] = mapped_column(String(80), default="")
+    minutes_before: Mapped[int] = mapped_column(Integer)
+
+    event: Mapped[CalendarEvent] = relationship(back_populates="reminders")
+
+
 class SaboWatchSetting(Base):
     """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
     No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""
@@ -1137,3 +1284,32 @@ class MileageLeg(Base):
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Achievement(Base):
+    """A goal a partner can reach (#202, part 5), such as 20 bank lines reconciled in a day. ``step`` is an audit
+    action where one row is one thing (``STEPS`` in services/achievements.py); ``per`` is day, week or month."""
+
+    __tablename__ = "achievements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    step: Mapped[str] = mapped_column(String(80))
+    target: Mapped[int] = mapped_column(Integer)
+    per: Mapped[str] = mapped_column(String(5))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AchievementReached(Base):
+    """A partner reached an achievement in one period ("2026-12-22", "2026-W52", "2026-12"): said once."""
+
+    __tablename__ = "achievements_reached"
+    __table_args__ = (UniqueConstraint("achievement_id", "user_id", "period"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    achievement_id: Mapped[int] = mapped_column(ForeignKey("achievements.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    period: Mapped[str] = mapped_column(String(10))
+    reached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

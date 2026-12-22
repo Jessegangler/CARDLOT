@@ -9,7 +9,7 @@ const LOW_VALUE_PATH = "/api/inventory/low-value";
 
 export interface LowValueMove {
   id: number;
-  kind: "added" | "binder" | "card" | "giveaway" | "sold";
+  kind: "added" | "binder" | "card" | "giveaway" | "sold" | "returned" | "lost" | "counted";
   move_date: string;
   /** Below zero when the cards left. The same goes for the cost. */
   cards: number;
@@ -25,6 +25,14 @@ export interface LowValueMove {
   entry_status: string | null;
 }
 
+export interface MonthSold {
+  /** "2026-12" */
+  month: string;
+  cards: number;
+  /** Without tax and refunds, before any selling fees. */
+  price_cents: number;
+}
+
 export interface LowValueCards {
   cards: number;
   cost_cents: number;
@@ -36,6 +44,12 @@ export interface LowValueCards {
     /** 1290 less the cost of every card in the app. Above zero: cost in the books with no card behind it. */
     difference_cents: number;
   };
+  /** Sold by count and in binders, the oldest month first. */
+  sold: MonthSold[];
+  /** The last day any left to be sold or given away, only when that is long ago. */
+  idle_since: string | null;
+  /** Serials of binders that are still here long after they were made. */
+  old_binders: string[];
   /** Newest first. */
   moves: LowValueMove[];
 }
@@ -95,6 +109,36 @@ export function giveAway(moveDate: string, cards: number, note: string, postNow:
     move_date: moveDate,
     cards,
     note,
+    post_now: postNow,
+  });
+}
+
+/** Cards that were lost, damaged or thrown away. */
+export function writeOffLowValue(
+  moveDate: string,
+  cards: number,
+  note: string,
+  postNow: boolean,
+): Promise<LowValueMove> {
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/lost`, { move_date: moveDate, cards, note, post_now: postNow });
+}
+
+/** What the pile should have held at the end of a day. */
+export function loadExpected(on: string): Promise<{ cards: number; cost_cents: number }> {
+  return getJson(`${LOW_VALUE_PATH}/count?${new URLSearchParams({ on })}`);
+}
+
+/** `areGone`: the missing cards are written off. Otherwise only the number changes, and nothing is booked. */
+export function saveCount(
+  countDate: string,
+  counted: number,
+  areGone: boolean,
+  postNow: boolean,
+): Promise<LowValueMove> {
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/count`, {
+    count_date: countDate,
+    counted,
+    are_gone: areGone,
     post_now: postNow,
   });
 }

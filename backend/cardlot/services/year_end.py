@@ -36,9 +36,10 @@ from ..models import (
     Sale,
     SaleItem,
     SaleItemOutcome,
+    SalePileItem,
 )
 from ..money import fmt, split_even
-from . import dashboard, low_value_cards, periods, reports, statements
+from . import dashboard, low_value_cards, periods, problems, reports, statements
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
 from .uploads import UPLOADS_FOLDER
@@ -71,7 +72,7 @@ class TaxSummary:
     net_profit_cents: int
     partner_shares: dict[str, int]
     platform_sales: dict[str, int]
-    giveaways: low_value_cards.Pool
+    giveaways: low_value_cards.Pool  # low-value cards, and logged ones
 
 
 def tax_summary(session: Session, year: int) -> TaxSummary:
@@ -79,13 +80,15 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
     first, last = date(year, 1, 1), date(year, 12, 31)
     profit = reports.net_profit_cents(session, first, last)
     shares = split_even(profit, len(periods.PARTNERS_IN_SPLIT))
+    from_pile = low_value_cards.given_away(session, first, last)
+    logged = problems.cards_given_away(session, first, last)
     sales = dashboard.sales_by_channel(session, first, last)
     return TaxSummary(
         year=year,
         net_profit_cents=profit,
         partner_shares={partner.value: share for partner, share in zip(periods.PARTNERS_IN_SPLIT, shares, strict=True)},
         platform_sales={channel: sales[channel] for channel in PLATFORMS},
-        giveaways=low_value_cards.given_away(session, first, last),
+        giveaways=low_value_cards.Pool(from_pile.cards + logged.cards, from_pile.cost_cents + logged.cost_cents),
     )
 
 
@@ -154,6 +157,12 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date) -> Table:
         .where(Sale.sale_date.between(first, last))
         .order_by(Sale.sale_date, Sale.id, SaleItem.id)
     ).all()
+    from_pile = session.execute(
+        select(Sale, SalePileItem)
+        .join(SalePileItem, SalePileItem.sale_id == Sale.id)
+        .where(Sale.sale_date.between(first, last))
+        .order_by(Sale.sale_date, Sale.id, SalePileItem.id)
+    ).all()
     table = [
         ["Sale date", "Channel", "Order", "Serial", "Card", "Outcome", "Price", "Refunded", "Cost", "Net after fees"]
     ]
@@ -171,6 +180,21 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date) -> Table:
             fmt(item.net_after_fees_cents),
         ]
         for sale, item, card in rows
+    ]
+    table += [
+        [
+            sale.sale_date.isoformat(),
+            sale.channel.value,
+            sale.order_number,
+            "",
+            f"{item.count:,} x {item.description}, kept by count",
+            f"{item.returned:,} came back" if item.returned else SaleItemOutcome.SOLD.value,
+            fmt(item.price_cents),
+            fmt(item.refunded_cents, blank_zero=True),
+            fmt(item.cost_cents),
+            "",
+        ]
+        for sale, item in from_pile
     ]
     return table
 
@@ -295,7 +319,7 @@ def _giveaway_lines(giveaways: low_value_cards.Pool) -> list[str]:
     return [
         "",
         "For the accountant to confirm",
-        f"  {giveaways.cards:,} low-value cards were given away as marketing. Their cost, {fmt(giveaways.cost_cents)},",
+        f"  {giveaways.cards:,} cards were given away as marketing. Their cost, {fmt(giveaways.cost_cents)},",
         "  is in 6000 Advertising and not in 5000 Cost of Goods Sold.",
         "  Is Michigan use tax (6% of that cost) due on them? None is booked.",
     ]

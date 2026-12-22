@@ -21,6 +21,7 @@ BANK_FEED_STOPPED = "bank_feed_stopped"
 BACKUP_FAILED = "backup_failed"
 LOW_VALUE_COUNT = "low_value_count"
 SHOW_ENTRIES = "show_entries"
+ACHIEVEMENTS = "achievements"
 SHOW_MONEY = "show_money"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
@@ -29,6 +30,7 @@ KINDS = {
     BACKUP_FAILED: "A backup failed",
     LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
     SHOW_ENTRIES: "A card show waits for your OK",
+    ACHIEVEMENTS: "A partner reached an achievement",
     SHOW_MONEY: "Money from a card show never came",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",

@@ -6,6 +6,10 @@ import type { ViewProps } from "../../app/types";
 import { useLoad } from "../bookkeeping/useLoad";
 import { LotTable } from "../performance/LotTable";
 import { loadLots } from "../performance/performanceApi";
+import { LotChanges } from "./lots/LotChanges";
+import { loadLotChanges } from "./lots/lotChangesApi";
+import { JoinLotsForm, RenameLotForm } from "./lots/LotNameForms";
+import { SplitLotForm } from "./lots/SplitLotForm";
 import { LotCardsPanel } from "./lots/LotCardsPanel";
 import { MIN_TO_COMPARE, pickedLots, toggled } from "./lots/lotCardsLogic";
 import "./lots/lots.css";
@@ -16,8 +20,9 @@ import { PullCardModal } from "./lowValue/PullCardModal";
 export function LotTracker({ v }: ViewProps) {
   const loaded = useLoad(loadLots);
   const [picked, setPicked] = useState<string[]>([]);
-  const [open, setOpen] = useState<"cards" | "compare" | "cost" | "pull" | null>(null);
+  const [open, setOpen] = useState<"cards" | "compare" | "cost" | "pull" | "split" | "rename" | "join" | null>(null);
   const pile = useLoad(loadLowValueCards);
+  const changes = useLoad(loadLotChanges);
   const lots = pickedLots(loaded.data ?? [], picked);
   const pick = (next: string[]) => {
     setPicked(next);
@@ -29,6 +34,7 @@ export function LotTracker({ v }: ViewProps) {
     setOpen(null);
     loaded.reload();
     pile.reload();
+    changes.reload();
     v.inventoryChanged(message);
   };
 
@@ -66,6 +72,21 @@ export function LotTracker({ v }: ViewProps) {
               Pull a card out
             </button>
           ) : null}
+          {lots.length === 1 ? (
+            <>
+              <button className="btn2" onClick={() => setOpen("split")}>
+                Split it
+              </button>
+              <button className="btn2" onClick={() => setOpen("rename")}>
+                Rename it
+              </button>
+            </>
+          ) : null}
+          {lots.length === 2 ? (
+            <button className="btn2" onClick={() => setOpen("join")}>
+              Join them into one
+            </button>
+          ) : null}
           <button
             className="btn2"
             disabled={lots.length < MIN_TO_COMPARE}
@@ -94,7 +115,29 @@ export function LotTracker({ v }: ViewProps) {
           onClose={() => setOpen(null)}
         />
       ) : null}
+      {open === "split" && lots.length === 1 ? (
+        <SplitLotForm
+          key={lots[0].lot}
+          lot={lots[0]}
+          lots={loaded.data ?? []}
+          onSaved={saved}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {open === "rename" && lots.length === 1 ? (
+        <RenameLotForm
+          key={lots[0].lot}
+          lot={lots[0]}
+          lots={loaded.data ?? []}
+          onSaved={saved}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {open === "join" && lots.length === 2 ? (
+        <JoinLotsForm key={picked.join()} lots={[lots[0], lots[1]]} onSaved={saved} onClose={() => setOpen(null)} />
+      ) : null}
       <LotTable loaded={loaded} openBooks={v.openBooks} picking={{ picked, toggle }} />
+      <LotChanges loaded={changes} onUndone={saved} />
       {(open === "cards" || open === "compare") && lots.length > 0 ? (
         <LotCardsPanel
           lots={lots}

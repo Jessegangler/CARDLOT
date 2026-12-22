@@ -1,12 +1,20 @@
 // Refunding a sale we took the money for ourselves: a direct sale or one at a show. The rules are in refundLogic.ts.
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { formatCents } from "../purchase/purchaseLogic";
 import { PreviewTable } from "./PreviewTable";
-import { REFUND_CASES, buildRefundPreview, leftToRefund, openItems, type RefundCase } from "./refundLogic";
+import {
+  PILE_REFUND_CASES,
+  REFUND_CASES,
+  buildRefundPreview,
+  leftToRefund,
+  openItems,
+  openPileItems,
+  type RefundCase,
+} from "./refundLogic";
 import { postRefund, type SaleRecord } from "./returnsApi";
 
 /** An amount as a person would type it: 4000 cents is "40.00". */
@@ -24,17 +32,22 @@ interface RefundFormProps {
 
 export function RefundForm({ sale, canPost, onSaved, onClose }: RefundFormProps) {
   const items = openItems(sale).filter((item) => leftToRefund(item) > 0);
-  const onlyItem = items.length === 1 ? items[0] : null;
+  const pileItems = openPileItems(sale);
+  const cases = items.length ? REFUND_CASES : PILE_REFUND_CASES;
+  const onlyItem = items.length === 1 && pileItems.length === 0 ? items[0] : null;
   const [refundCase, setRefundCase] = useState<RefundCase>("coming_back");
   const [date, setDate] = useState(todayLocal);
   const [amounts, setAmounts] = useState<Record<number, string>>(() =>
     onlyItem ? { [onlyItem.id]: typed(leftToRefund(onlyItem)) } : {},
   );
+  const [pile, setPile] = useState<Record<number, { amount: string; back: string }>>({});
+  const changePile = (id: number, change: Partial<{ amount: string; back: string }>) =>
+    setPile({ ...pile, [id]: { ...(pile[id] ?? { amount: "", back: "" }), ...change } });
   const [shipping, setShipping] = useState("");
   const [feeReturned, setFeeReturned] = useState("");
   const [disputeFee, setDisputeFee] = useState("");
   const { busy, error, run } = useAction();
-  const preview = buildRefundPreview(sale, { refundCase, amounts, shipping, feeReturned, disputeFee });
+  const preview = buildRefundPreview(sale, { refundCase, amounts, pile, shipping, feeReturned, disputeFee });
   const cancelled = refundCase === "cancelled";
   const shippingLeft = sale.shipping_cents - sale.shipping_refunded_cents;
   const tooEarly = date !== "" && date < sale.sale_date;
@@ -58,7 +71,7 @@ export function RefundForm({ sale, canPost, onSaved, onClose }: RefundFormProps)
         <label>
           <span className="lbl">What happened? *</span>
           <select className="in" value={refundCase} onChange={(e) => setRefundCase(e.target.value as RefundCase)}>
-            {REFUND_CASES.map((each) => (
+            {cases.map((each) => (
               <option key={each.value} value={each.value}>
                 {each.label}
               </option>
@@ -77,6 +90,22 @@ export function RefundForm({ sale, canPost, onSaved, onClose }: RefundFormProps)
               onChange={(amount) => setAmounts({ ...amounts, [item.id]: amount })}
               placeholder="$0.00"
             />
+          ))}
+          {pileItems.map((item) => (
+            <Fragment key={item.id}>
+              <Field
+                label={`${item.description}, refund of up to ${formatCents(leftToRefund(item))}`}
+                value={pile[item.id]?.amount ?? ""}
+                onChange={(amount) => changePile(item.id, { amount })}
+                placeholder="$0.00"
+              />
+              <Field
+                label={`How many came back, of ${item.count - item.returned}`}
+                value={pile[item.id]?.back ?? ""}
+                onChange={(back) => changePile(item.id, { back })}
+                placeholder="0"
+              />
+            </Fragment>
           ))}
           {shippingLeft > 0 ? (
             <Field
