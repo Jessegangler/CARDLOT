@@ -17,7 +17,7 @@ from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide
-from ..services import card_photos, ebay_account, ebay_listing, price_check
+from ..services import card_photos, ebay_account, ebay_listing, price_check, sat_too_long
 from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
@@ -179,6 +179,43 @@ def listing_preview(card_id: int, request: Request, session: DbSession, _user: C
     preview = ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id))
     session.commit()  # keeps eBay's list of required details for a day
     return asdict(preview)
+
+
+class SeasonIO(BaseModel):
+    sport: str = Field(max_length=40)
+    start_month: int
+    start_day: int
+    end_month: int
+    end_day: int
+
+
+class SatTooLongOut(BaseModel):
+    purchase_date: date
+    lot: str
+    card_ids: list[int]
+    cards: int
+    cheap: bool
+
+
+@router.get("/seasons")
+def list_seasons(session: DbSession, _user: CurrentUser) -> list[SeasonIO]:
+    """Each sport's usual season, for "sat too long" (#264). Sports not listed have no season."""
+    found = sat_too_long.seasons(session)
+    return [SeasonIO(sport=sport, **vars(season)) for sport, season in sorted(found.items())]
+
+
+@router.put("/seasons")
+def set_season(body: SeasonIO, session: DbSession, user: CurrentUser) -> list[SeasonIO]:
+    start, end = (body.start_month, body.start_day), (body.end_month, body.end_day)
+    sat_too_long.set_season(session, user, body.sport.strip(), start, end)
+    session.commit()
+    return list_seasons(session, user)
+
+
+@router.get("/sat-too-long")
+def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLongOut]:
+    """Purchases with cards that have sat unsold too long (#264), one per purchase. Sabo only points them out."""
+    return [SatTooLongOut(**vars(each)) for each in sat_too_long.sat_too_long(session, date.today())]
 
 
 def _ebay(request: Request) -> EbayClient:

@@ -1,0 +1,154 @@
+"""Cards that have sat unsold too long, counted from the day we got them (#264). Sabo only points them out.
+
+A sport with a season: a card has sat too long once we've had it through one full season of its sport (we had it on
+the day the season started) and the next season is halfway through. Other sports, and cards with no sport: after a
+number of days, 365 at first. Hold and Listed cards only, with a purchase date; cards at the grader or in the
+low-value pile are left out. Cards bought together (same purchase date and lot) are one purchase, so one alert.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..errors import BookkeepingError
+from ..models import Card, CardStatus, SportSeason, User
+from .ledger import require_writer
+from .low_value_cards import BINDER_LOT
+
+NO_SEASON_DAYS = 365
+CHEAP_CENTS = 2000
+# Each league's usual regular season, (start month, day, end month, day). A person can change them; exact dates for
+# each year aren't needed.
+USUAL_SEASONS: dict[str, tuple[int, int, int, int]] = {
+    "Baseball": (3, 27, 9, 28),
+    "Basketball": (10, 21, 4, 12),
+    "Football": (9, 4, 1, 4),
+    "Hockey": (10, 7, 4, 16),
+    "Soccer": (2, 21, 10, 18),
+}
+
+
+@dataclass(frozen=True)
+class Season:
+    start_month: int
+    start_day: int
+    end_month: int
+    end_day: int
+
+    def starting_in(self, year: int) -> tuple[date, date]:
+        start = date(year, self.start_month, self.start_day)
+        over_new_year = (self.end_month, self.end_day) < (self.start_month, self.start_day)
+        end = date(year + over_new_year, self.end_month, self.end_day)
+        return start, end
+
+    def first_start_from(self, day: date) -> int:
+        """The year of the first season that starts on or after ``day``."""
+        return day.year if self.starting_in(day.year)[0] >= day else day.year + 1
+
+
+@dataclass(frozen=True)
+class Age:
+    days: int
+    full_seasons: int | None  # None for a sport without a season
+    too_long: bool
+
+    def words(self) -> str:
+        seasons = (
+            ""
+            if self.full_seasons is None
+            else f", through {self.full_seasons} full season" + ("" if self.full_seasons == 1 else "s")
+        )
+        return f"Owned {self.days:,} days{seasons}"
+
+
+def seasons(session: Session) -> dict[str, Season]:
+    """The saved seasons, or the usual ones for a sport nobody changed."""
+    saved = {
+        row.sport: Season(row.start_month, row.start_day, row.end_month, row.end_day)
+        for row in session.scalars(select(SportSeason))
+    }
+    return {**{sport: Season(*days) for sport, days in USUAL_SEASONS.items()}, **saved}
+
+
+def age(purchase_date: date, sport: str, today: date, by_sport: dict[str, Season], no_season_days: int) -> Age:
+    days = (today - purchase_date).days
+    season = by_sport.get(sport)
+    if season is None:
+        return Age(days, None, days >= no_season_days)
+    first = season.first_start_from(purchase_date)
+    full = 0
+    year = first
+    while True:
+        start, end = season.starting_in(year)
+        if end > today:
+            break
+        full += 1
+        year += 1
+    start, end = season.starting_in(first + 1)
+    halfway = start + (end - start) / 2
+    return Age(days, full, today >= halfway)
+
+
+@dataclass(frozen=True)
+class Purchase:
+    """Cards bought together that have sat too long."""
+
+    purchase_date: date
+    lot: str
+    card_ids: list[int]
+    cards: int  # counting each card in a group
+    cheap: bool  # every card under the cheap line: only in the weekly summary
+
+
+def _price(card: Card) -> int:
+    return (
+        card.listed_price_cents if card.listed_price_cents is not None else card.cost_cents // max(card.group_count, 1)
+    )
+
+
+def sat_too_long(
+    session: Session, today: date, no_season_days: int = NO_SEASON_DAYS, cheap_cents: int = CHEAP_CENTS
+) -> list[Purchase]:
+    """Each purchase with cards that have sat too long, oldest first."""
+    by_sport = seasons(session)
+    cards: Iterable[Card] = session.scalars(
+        select(Card).where(
+            Card.status.in_((CardStatus.HOLD, CardStatus.LISTED)),
+            Card.purchase_date.is_not(None),
+            Card.lot != BINDER_LOT,  # the low-value pile
+        )
+    )
+    groups: dict[tuple[date, str], list[Card]] = {}
+    for card in cards:
+        if age(card.purchase_date, card.sport, today, by_sport, no_season_days).too_long:
+            groups.setdefault((card.purchase_date, card.lot), []).append(card)
+    return [
+        Purchase(
+            purchase_date=bought,
+            lot=lot,
+            card_ids=sorted(card.id for card in found),
+            cards=sum(card.group_count for card in found),
+            cheap=all(_price(card) < cheap_cents for card in found),
+        )
+        for (bought, lot), found in sorted(groups.items())
+    ]
+
+
+def set_season(session: Session, user: User, sport: str, start: tuple[int, int], end: tuple[int, int]) -> None:
+    require_writer(user, "change sports seasons")
+    for month, day in (start, end):
+        try:
+            date(2024, month, day)  # a leap year, so February 29 is allowed
+        except ValueError as problem:
+            raise BookkeepingError(f"{month}/{day} isn't a day of the year.") from problem
+    row = session.get(SportSeason, sport) or SportSeason(sport=sport)
+    row.start_month, row.start_day, row.end_month, row.end_day = (*start, *end)
+    session.add(row)
+    audit.log(session, user, "sabo.season", "sport", sport, f"{sport}: {start[0]}/{start[1]} to {end[0]}/{end[1]}")
+    session.flush()

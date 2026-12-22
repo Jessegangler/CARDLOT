@@ -898,6 +898,19 @@ class Task(Base):
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class SportSeason(Base):
+    """A sport's usual season, by month and day, for "sat too long" (#264). A person can change it. A season whose
+    start comes after its end runs over New Year. Sports not here have no season."""
+
+    __tablename__ = "sport_seasons"
+
+    sport: Mapped[str] = mapped_column(String(40), primary_key=True)
+    start_month: Mapped[int] = mapped_column(Integer)
+    start_day: Mapped[int] = mapped_column(Integer)
+    end_month: Mapped[int] = mapped_column(Integer)
+    end_day: Mapped[int] = mapped_column(Integer)
+
+
 class SaboWatchSetting(Base):
     """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
     No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""
