@@ -1,0 +1,179 @@
+"""Home's to-do lists and sticky notes, kept on the server so every partner sees them (#149).
+
+Every partner sees and can change every list, as Home works. The accountant's login only reads. Each change writes
+the audit log. Deleting hides the row, so History and "Who's keeping up" stay right.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..errors import BookkeepingError, NotFound
+from ..models import StickyNote, Todo, User, utcnow
+from .ledger import require_writer
+
+BOARD_LIMIT = 5000  # how far a note may sit on the board, either way
+
+
+def _todo(session: Session, todo_id: int) -> Todo:
+    todo = session.get(Todo, todo_id)
+    if todo is None or todo.deleted_at is not None:
+        raise NotFound(f"There is no to-do number {todo_id}.")
+    return todo
+
+
+def _note(session: Session, note_id: int) -> StickyNote:
+    note = session.get(StickyNote, note_id)
+    if note is None or note.deleted_at is not None:
+        raise NotFound(f"There is no sticky note number {note_id}.")
+    return note
+
+
+def _name(value: str, what: str) -> str:
+    name = value.strip()
+    if not name:
+        raise BookkeepingError(f"Say {what}.")
+    return name
+
+
+def todos(session: Session) -> list[Todo]:
+    """Every partner's to-dos that are not deleted, done or not, oldest first."""
+    return list(session.scalars(select(Todo).where(Todo.deleted_at.is_(None)).order_by(Todo.id)))
+
+
+def add_todo(
+    session: Session, user: User, owner: str, text: str, due: date | None, from_name: str = "", from_note: bool = False
+) -> Todo:
+    require_writer(user, "add to-dos")
+    todo = Todo(
+        owner=_name(owner, "whose to-do it is"),
+        text=text.strip(),
+        due=due,
+        from_name=from_name.strip(),
+        from_note=from_note,
+        created_by_id=user.id,
+    )
+    session.add(todo)
+    session.flush()
+    audit.log(session, user, "todo.add", "todo", todo.id, f"{todo.owner}: {todo.text}")
+    return todo
+
+
+def change_todo(session: Session, user: User, todo_id: int, changes: dict) -> Todo:
+    """``changes`` may hold text, due, done and owner."""
+    require_writer(user, "change to-dos")
+    todo = _todo(session, todo_id)
+    said = []
+    if "text" in changes:
+        todo.text = str(changes["text"]).strip()
+        said.append("text")
+    if "due" in changes:
+        todo.due = changes["due"]
+        said.append(f"due {todo.due or 'none'}")
+    if "owner" in changes:
+        todo.owner = _name(str(changes["owner"]), "whose to-do it is")
+        said.append(f"now {todo.owner}'s")
+    if "done" in changes:
+        todo.done_at = (todo.done_at or utcnow()) if changes["done"] else None
+        said.append("done" if changes["done"] else "not done")
+    audit.log(session, user, "todo.change", "todo", todo.id, f"{todo.owner}: {todo.text} ({', '.join(said)})")
+    session.flush()
+    return todo
+
+
+def delete_todo(session: Session, user: User, todo_id: int) -> None:
+    require_writer(user, "delete to-dos")
+    todo = _todo(session, todo_id)
+    todo.deleted_at = utcnow()
+    audit.log(session, user, "todo.delete", "todo", todo.id, f"{todo.owner}: {todo.text}")
+    session.flush()
+
+
+def notes(session: Session) -> list[StickyNote]:
+    return list(session.scalars(select(StickyNote).where(StickyNote.deleted_at.is_(None)).order_by(StickyNote.id)))
+
+
+def _place(value: int) -> int:
+    if not -BOARD_LIMIT <= value <= BOARD_LIMIT:
+        raise BookkeepingError("That place is off the board.")
+    return value
+
+
+def add_note(
+    session: Session, user: User, to_name: str, from_name: str, text: str, x: int, y: int, rot: int
+) -> StickyNote:
+    require_writer(user, "write sticky notes")
+    note = StickyNote(
+        to_name=_name(to_name, "who the note is for"),
+        from_name=from_name.strip(),
+        text=text.strip(),
+        x=_place(x),
+        y=_place(y),
+        rot=max(-15, min(15, rot)),
+        created_by_id=user.id,
+    )
+    session.add(note)
+    session.flush()
+    audit.log(session, user, "note.add", "sticky_note", note.id, f"for {note.to_name}: {note.text}")
+    return note
+
+
+def change_note(session: Session, user: User, note_id: int, changes: dict) -> StickyNote:
+    """``changes`` may hold text, and x, y and rot for where it sits."""
+    require_writer(user, "change sticky notes")
+    note = _note(session, note_id)
+    if "text" in changes:
+        note.text = str(changes["text"]).strip()
+        audit.log(session, user, "note.change", "sticky_note", note.id, f"for {note.to_name}: {note.text}")
+    if "x" in changes:
+        note.x = _place(int(changes["x"]))
+    if "y" in changes:
+        note.y = _place(int(changes["y"]))
+    if "rot" in changes:
+        note.rot = max(-15, min(15, int(changes["rot"])))
+    session.flush()
+    return note
+
+
+def delete_note(session: Session, user: User, note_id: int) -> None:
+    """Thrown away: only by the partner it is for or the one who wrote it, as Home says."""
+    require_writer(user, "throw sticky notes away")
+    note = _note(session, note_id)
+    note.deleted_at = utcnow()
+    audit.log(session, user, "note.delete", "sticky_note", note.id, f"for {note.to_name}: {note.text}")
+    session.flush()
+
+
+@dataclass(frozen=True)
+class Score:
+    owner: str
+    early: int
+    on_time: int
+    late: int
+    missed: int
+
+
+def scoreboard(session: Session, month: str, today: date) -> list[Score]:
+    """Per partner, the to-dos due in ``month`` (YYYY-MM): done before the due date, on it, after it, or not done
+    and past due. A deleted to-do doesn't count; one without a due date can't be early or late."""
+    try:
+        year, number = (int(part) for part in month.split("-"))
+        first = date(year, number, 1)
+    except ValueError as problem:
+        raise BookkeepingError("Give the month as YYYY-MM, such as 2026-12.") from problem
+    after = date(year + number // 12, number % 12 + 1, 1)
+    due_in_month = select(Todo).where(Todo.deleted_at.is_(None), Todo.due >= first, Todo.due < after)
+    counts: dict[str, list[int]] = {}
+    for todo in session.scalars(due_in_month):
+        row = counts.setdefault(todo.owner, [0, 0, 0, 0])
+        if todo.done_at is None:
+            row[3] += todo.due < today
+            continue
+        done = todo.done_at.date()
+        row[0 if done < todo.due else 1 if done == todo.due else 2] += 1
+    return [Score(owner, *row) for owner, row in sorted(counts.items())]
