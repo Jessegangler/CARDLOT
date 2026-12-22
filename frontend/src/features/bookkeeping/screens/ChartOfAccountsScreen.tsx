@@ -182,46 +182,48 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
             empty={rows.length === 0}
             emptyText="No accounts here."
           >
-            <table className="bkTable bkChart">
-              <thead>
-                <tr>
-                  {isApprover ? (
-                    <th className="bkTick">
-                      <input
-                        type="checkbox"
-                        aria-label="Tick every account shown"
-                        checked={allTicked}
-                        onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
-                      />
-                    </th>
-                  ) : null}
-                  {COLUMNS.map((item) => (
-                    <th
-                      key={item.column}
-                      className={item.numeric ? "num" : undefined}
-                      aria-sort={ariaSort(sort, item.column)}
-                    >
-                      <button className="bkSortHead" onClick={() => setSort(nextSort(sort, item.column))}>
-                        {item.label}
-                        {sort.column === item.column ? (sort.ascending ? " ▲" : " ▼") : ""}
-                      </button>
-                    </th>
+            <div className="wide-table">
+              <table className="bkTable bkChart">
+                <thead>
+                  <tr>
+                    {isApprover ? (
+                      <th className="bkTick">
+                        <input
+                          type="checkbox"
+                          aria-label="Tick every account shown"
+                          checked={allTicked}
+                          onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
+                        />
+                      </th>
+                    ) : null}
+                    {COLUMNS.map((item) => (
+                      <th
+                        key={item.column}
+                        className={item.numeric ? "num" : undefined}
+                        aria-sort={ariaSort(sort, item.column)}
+                      >
+                        <button className="bkSortHead" onClick={() => setSort(nextSort(sort, item.column))}>
+                          {item.label}
+                          {sort.column === item.column ? (sort.ascending ? " ▲" : " ▼") : ""}
+                        </button>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((account) => (
+                    <AccountRow
+                      key={account.id}
+                      account={account}
+                      isApprover={isApprover}
+                      ticked={selectedIds.has(account.id)}
+                      onTick={() => toggle(account.id)}
+                      onOpen={() => setDialog({ kind: "edit", account })}
+                    />
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((account) => (
-                  <AccountRow
-                    key={account.id}
-                    account={account}
-                    isApprover={isApprover}
-                    ticked={selectedIds.has(account.id)}
-                    onTick={() => toggle(account.id)}
-                    onOpen={() => setDialog({ kind: "edit", account })}
-                  />
-                ))}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           </LoadState>
         </Card>
       )}
