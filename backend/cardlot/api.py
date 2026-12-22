@@ -62,6 +62,7 @@ from .routes import (
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
+from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
@@ -105,6 +106,7 @@ def create_app(
     session_factory = make_session_factory(engine)
     with session_scope(session_factory) as session:
         fill_missing_tax_rates(session)
+        fill_missing_kinds(session)  # notices saved before they had a kind (#146)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
     backup_plan = None
