@@ -1121,6 +1121,19 @@ class StickyNote(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class SportSeason(Base):
+    """A sport's usual season, by month and day, for "sat too long" (#264). A person can change it. A season whose
+    start comes after its end runs over New Year. Sports not here have no season."""
+
+    __tablename__ = "sport_seasons"
+
+    sport: Mapped[str] = mapped_column(String(40), primary_key=True)
+    start_month: Mapped[int] = mapped_column(Integer)
+    start_day: Mapped[int] = mapped_column(Integer)
+    end_month: Mapped[int] = mapped_column(Integer)
+    end_day: Mapped[int] = mapped_column(Integer)
+
+
 class CalendarEvent(Base):
     """An event on the business calendar (#150), with its repeat rule; the days it happens on are worked out from it,
     the same way as ``calendar/events.ts``. ``weekdays`` is a list of 0 (Sunday) to 6, for weekly and every-2-weeks.
