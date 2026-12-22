@@ -148,7 +148,7 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
       <div className="set-row">
         <div>
           <b>Theme</b>
-          <div className="set-about">Pick it from the gear menu.</div>
+          <div className="set-about">Pick it from the waffle menu or your account menu.</div>
         </div>
       </div>
     </section>

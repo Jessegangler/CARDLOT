@@ -3,6 +3,7 @@
 // RULE: Sabo recommends, a partner decides. Nothing goes on eBay without a click on that card.
 
 import { useCallback, useState } from "react";
+import { useEscape } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import "../../sabo/sabo.css";
 import "../inventory.css";
@@ -33,6 +34,7 @@ export function SaboSellerButton() {
 
 /** Opens over the page with `onClose`, as from the inventory menu, or as part of the page without it. */
 export function SaboSeller({ onClose }: { onClose?: () => void }) {
+  useEscape(onClose !== undefined, () => onClose?.());
   const [filters, setFilters] = useState(EBAY_CARDS);
   const [showFilters, setShowFilters] = useState(true);
   const [search, setSearch] = useState("");
