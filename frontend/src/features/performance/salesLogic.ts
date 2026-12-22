@@ -84,9 +84,13 @@ export function saleValue(sale: Sale, metric: ChartMetric): number {
 /** A tile's figure for sales made over `days` days. null when there is nothing to work it out from, so the tile shows
  * a dash and not a misleading zero. */
 export function metricOf(sales: Sale[], metric: Metric, days: number): number | null {
-  if (metric === "margin" || metric === "feeRate") {
-    const price = total(sales, "sales");
-    return price ? (100 * total(sales, metric === "margin" ? "profit" : "fees")) / price : null;
+  if (metric === "margin") return percentOfSales(sales, "profit");
+  // A sale with unknown fees would count as a sale without fees, and make the rate too low.
+  if (metric === "feeRate") {
+    return percentOfSales(
+      sales.filter((sale) => sale.fees_known),
+      "fees",
+    );
   }
   if (metric === "pace") return (7 * sales.length) / days;
   if (metric === "average") return sales.length ? total(sales, "profit") / sales.length : null;
@@ -95,6 +99,11 @@ export function metricOf(sales: Sale[], metric: Metric, days: number): number | 
     return daysHeld.length ? sum(daysHeld) / daysHeld.length : null;
   }
   return total(sales, metric);
+}
+
+function percentOfSales(sales: Sale[], metric: ChartMetric): number | null {
+  const price = total(sales, "sales");
+  return price ? (100 * total(sales, metric)) / price : null;
 }
 
 export function total(sales: Sale[], metric: ChartMetric): number {

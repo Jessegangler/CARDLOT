@@ -5,10 +5,10 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import { dayLabel } from "./dateRange";
 import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover, type LotOrder } from "./lotLogic";
-import { NO_INVENTORY, SHEET_AGAIN } from "./missingData";
+import { NO_INVENTORY, noSoldDetails } from "./missingData";
 import { Figure, Problem } from "./page";
 import "./performance.css";
-import { loadLots, type Lot } from "./performanceApi";
+import { loadDataCheck, loadLots, type Lot } from "./performanceApi";
 import { money } from "./salesLogic";
 
 const ORDERS: { key: LotOrder; label: string }[] = [
@@ -19,16 +19,18 @@ const ORDERS: { key: LotOrder; label: string }[] = [
 
 export function LotTable({ openBooks }: { openBooks: OpenBooks }) {
   const loaded = useLoad(loadLots);
+  const check = useLoad(loadDataCheck);
   const [order, setOrder] = useState<LotOrder>("to_recover");
   if (!loaded.data) return loaded.error ? <Problem error={loaded.error} /> : <div className="lbl">Loading…</div>;
   const lots = loaded.data;
   if (lots.length === 0) return <MissingNote missing={NO_INVENTORY} openBooks={openBooks} />;
 
   const sum = (value: (lot: Lot) => number) => lots.reduce((total, lot) => total + value(lot), 0);
+  const withoutSale = check.data?.sold_without_sale ?? 0;
   const paidBack = lots.filter((lot) => lot.paid_back_on).length;
   return (
     <>
-      {sum((lot) => lot.sales_missing) ? <MissingNote missing={SHEET_AGAIN} openBooks={openBooks} /> : null}
+      {withoutSale ? <MissingNote missing={noSoldDetails(withoutSale)} openBooks={openBooks} /> : null}
       <div className="perf-figure-row">
         <Figure
           label="Lots paid back"

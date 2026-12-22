@@ -125,7 +125,9 @@ def test_a_sheet_sale_without_its_net_counts_the_price_and_says_so(session):
 
 
 def test_the_data_check_counts_what_is_there_and_what_is_missing(session):
-    assert data_check(session) == DataCheck(cards=0, sold_without_sale=0, booked_expenses=0, booked_purchases=0)
+    assert data_check(session) == DataCheck(
+        cards=0, recorded_sales=0, sold_without_sale=0, booked_expenses=0, booked_purchases=0
+    )
     no_sale = {"sheet_sold_date": None, "sheet_sold_price_cents": None, "sheet_sold_net_cents": None}
     session.add_all(
         [
@@ -137,7 +139,7 @@ def test_the_data_check_counts_what_is_there_and_what_is_missing(session):
     )
     sell(session, app_card(5), 1500, TODAY)
     check = data_check(session)
-    assert (check.cards, check.sold_without_sale) == (5, 1)
+    assert (check.cards, check.recorded_sales, check.sold_without_sale) == (5, 2, 1)
 
 
 def test_a_lot_is_paid_back_on_the_day_its_sales_pass_its_cost(session):
