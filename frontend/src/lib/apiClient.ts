@@ -42,11 +42,19 @@ export function setAuthToken(token: string | null): void {
 async function errorMessage(response: Response): Promise<string> {
   try {
     const body = await response.json();
-    if (typeof body?.detail === "string") return body.detail;
+    if (typeof body?.detail === "string") return plainer(body.detail);
   } catch {
     // The body was not JSON. Fall through to the generic message.
   }
   return `The server answered ${response.status}. Try again, or tell Jesse.`;
+}
+
+/** On a new install the server names the first missing account ("Account 1290 is missing from the chart of
+ * accounts."). Say what is really wrong, and where to fix it (issue 199). The books behind it don't change. */
+export function plainer(detail: string): string {
+  return /^Account .+ is missing from the chart of accounts\.$/.test(detail)
+    ? "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts."
+    : detail;
 }
 
 /** Sends the request with the signed-in user's token. JSON bodies get their content type; form data sets its own. */
