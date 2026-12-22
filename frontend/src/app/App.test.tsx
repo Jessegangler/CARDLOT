@@ -124,6 +124,7 @@ describe("App", () => {
         if (path === "/api/auth/sign-in") return Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: jesse }));
         if (path === "/api/users/me" && init?.method === "PATCH") {
           const { display_name } = JSON.parse(String(init.body));
+          if (!display_name) return Promise.resolve(jsonResponse({ detail: "Please enter a name." }, 400));
           return Promise.resolve(jsonResponse({ ...jesse, display_name }));
         }
         return fakeServer(input, init);
@@ -139,6 +140,9 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Night game" }));
     expect(document.querySelector(".th-night")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Account and password" }));
+    fireEvent.change(screen.getByLabelText("Name shown in the app"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please enter a name.");
     fireEvent.change(screen.getByLabelText("Name shown in the app"), { target: { value: "Jesse G" } });
     fireEvent.click(screen.getByRole("button", { name: "Save name" }));
     expect(await screen.findByText("Name saved.")).toBeInTheDocument();
