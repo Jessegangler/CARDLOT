@@ -54,6 +54,11 @@ export function emptyBuy(vendor = ""): BuyDraft {
 /** The rows with something in them. The last one is often still empty. */
 const filledIn = (draft: BuyDraft) => draft.cards.filter((card) => card.title.trim() || card.price.trim());
 
+/** Is there more in it than who we bought from last? */
+export function isTyped(draft: BuyDraft): boolean {
+  return filledIn(draft).length > 0 || draft.total.trim() !== "";
+}
+
 /** The shares are those of the rows that are filled in, in order. */
 export function checkBuy(draft: BuyDraft): CheckedPrices {
   const cards = filledIn(draft);

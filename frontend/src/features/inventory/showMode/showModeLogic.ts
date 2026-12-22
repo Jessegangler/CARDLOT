@@ -65,6 +65,8 @@ export interface OpenShow {
   start_cash_cents: number;
   /** What should be in the box now: start + cash sales - cash buys. */
   expected_cash_cents: number;
+  /** Only once it is closed. */
+  counted_cash_cents: number | null;
   sales: ShowSale[];
   buys: ShowBuy[];
 }
@@ -74,9 +76,38 @@ export function taxInsideCents(totalCents: number): number {
   return totalCents - Math.floor((totalCents * 100 + 53) / 106);
 }
 
-/** What the buyers handed over. */
-export function salesCents(show: OpenShow): number {
-  return show.sales.reduce((sum, sale) => sum + sale.total_cents, 0);
+/** A closed show and what it made. */
+export interface ShowResult {
+  show: OpenShow;
+  /** What the sales brought in after tax, minus what the cards cost. */
+  profit_cents: number;
+  /** Cards that aren't in the profit, because we don't know their cost. */
+  left_out: number;
+}
+
+export interface ShowTotals {
+  sales: number;
+  /** What the buyers handed over, tax included. */
+  soldCents: number;
+  /** The same, by way of paying: only the ones that were used, cash first. */
+  paid: { payment: ShowPayment; cents: number }[];
+  taxCents: number;
+  /** On buys and trades, however it was paid. */
+  spentCents: number;
+}
+
+export function showTotals(show: OpenShow): ShowTotals {
+  const total = (sales: ShowSale[]) => sales.reduce((sum, sale) => sum + sale.total_cents, 0);
+  const payments = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
+  return {
+    sales: show.sales.length,
+    soldCents: total(show.sales),
+    paid: payments
+      .map((payment) => ({ payment, cents: total(show.sales.filter((sale) => sale.payment_method === payment)) }))
+      .filter(({ cents }) => cents > 0),
+    taxCents: show.sales.reduce((sum, sale) => sum + sale.tax_cents, 0),
+    spentCents: show.buys.reduce((sum, buy) => sum + buy.price_cents, 0),
+  };
 }
 
 /** Did the server save what was sent with this id? */
