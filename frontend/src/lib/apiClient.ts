@@ -49,10 +49,6 @@ async function errorMessage(response: Response): Promise<string> {
   return `The server answered ${response.status}. Try again, or tell Jesse.`;
 }
 
-/** What a new install says until the chart of accounts is filled in (issue 199). */
-export const CHART_NOT_SET_UP =
-  "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts.";
-
 /** On a new install the server names the first missing account ("Account 1290 is missing from the chart of
  * accounts."). Say what is really wrong, and where to fix it (issue 199). The books behind it don't change. */
 export function plainer(detail: string): string {
