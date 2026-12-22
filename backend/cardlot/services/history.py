@@ -136,6 +136,8 @@ WORDINGS = {
     "note.change": Wording(TASKS, "Changed a sticky note"),
     "note.delete": Wording(TASKS, "Threw away a sticky note"),
     "backup.restore": Wording(SYSTEM, "Put back the backup"),
+    "backup.restore_asked": Wording(SYSTEM, "Asked to put back, at the next start, the backup"),
+    "backup.ebay_hold_lifted": Wording(SYSTEM, "Lifted the hold on eBay after restoring"),
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "user.create": Wording(SYSTEM, "Added the user"),
