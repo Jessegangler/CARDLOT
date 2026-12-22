@@ -356,6 +356,7 @@ class CardShow(Base):
 
     sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
     buys: Mapped[list[CardShowBuy]] = relationship(back_populates="show", order_by="CardShowBuy.id")
+    drafts: Mapped[list[CardShowDraft]] = relationship(order_by="CardShowDraft.id", cascade="all, delete-orphan")
 
 
 class CardShowSale(Base):
@@ -380,6 +381,25 @@ class CardShowSale(Base):
     show: Mapped[CardShow] = relationship(back_populates="sales")
     lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
     entry: Mapped[JournalEntry | None] = relationship()
+
+
+class CardShowDraft(Base):
+    """A sale, buy or trade that is half typed at the show (#233), so another device can go on with it. It is in no
+    books and holds no cards. ``content`` is what the screen had, as JSON. Booking the same ``client_id`` deletes it."""
+
+    __tablename__ = "card_show_drafts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    content: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    device_id: Mapped[str] = mapped_column(String(60))  # made on the device: only it may save over the draft
+    device: Mapped[str] = mapped_column(String(40))  # in words, such as "iPad"
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user: Mapped[User | None] = relationship()
 
 
 class CardShowSaleLine(Base):

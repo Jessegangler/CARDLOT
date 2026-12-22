@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { emptyBuy } from "../inventory/showMode/buyLogic";
 import { CardShowPage } from "./CardShowPage";
 import { EventList } from "./EventList";
 
@@ -16,6 +17,7 @@ const show = {
   expected_cash_cents: 10000,
   sales: [] as unknown[],
   buys: [] as unknown[],
+  drafts: [] as object[],
 };
 const judge = {
   id: 9,
@@ -92,6 +94,9 @@ const results = {
 let waiting: object[] = [];
 let events: object[] = [];
 let failOnce = false;
+let offline = false;
+/** What was saved half typed. */
+let drafts: Record<string, unknown>[] = [];
 /** Nothing is open on the server. */
 let noneOpen = false;
 let calls: { path: string; body: Record<string, unknown> }[] = [];
@@ -105,6 +110,13 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.startsWith("/api/inventory/cards")) {
     const found = [judge, trout].filter((card) => card.description.toLowerCase().includes(searched(path)));
     return new Response(JSON.stringify(found));
+  }
+  if (offline) throw new TypeError("Failed to fetch");
+  if (path.includes("/drafts/")) {
+    const id = /drafts\/(\w+)/.exec(path)?.[1];
+    drafts = drafts.filter((each) => each.client_id !== id);
+    if (init?.body) drafts.push({ client_id: id, ...JSON.parse(String(init.body)) });
+    return new Response("null");
   }
   if (path.endsWith("/results")) {
     const paid = [{ payment_method: "show_cash", count: 1, cents: 2120 }];
@@ -145,9 +157,9 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   } else if (path.endsWith("/start")) {
     open = { ...show, start_cash_cents: Number(body.start_cash_cents) };
   } else if (path.endsWith("/sales")) {
-    open = { ...show, sales: [...open.sales, savedSale(body)] };
+    open = { ...open, sales: [...open.sales, savedSale(body)] };
   } else if (path.endsWith("/buys")) {
-    open = { ...show, buys: [...open.buys, savedBuy(body)] };
+    open = { ...open, buys: [...open.buys, savedBuy(body)] };
   } else if (path.endsWith("/trades")) {
     const buy = savedBuy({
       ...body,
@@ -173,6 +185,8 @@ beforeEach(() => {
   events = [];
   calls = [];
   failOnce = false;
+  offline = false;
+  drafts = [];
   noneOpen = false;
   vi.stubGlobal("fetch", vi.fn(fakeServer));
 });
@@ -241,6 +255,7 @@ async function add(text: string, description: string) {
   await screen.findByRole("option", { name: new RegExp(description) });
   fireEvent.keyDown(screen.getByLabelText("Find a card"), { key: "Enter" });
 }
+const PAY = "What we pay, for everything";
 const TOTAL = "What the buyer pays, for everything";
 const PILE_CARDS = { card_id: null, count: 50, paid_cents: null };
 const ONE_CARD = { total_cents: 500, cards: [{ description: "TEST star" }], payment: { method: "show_cash" }, lot: "" };
@@ -299,13 +314,13 @@ it("keeps a sale that isn't saved, also after a refresh, and sends it again with
   press("Sold for $20.00");
   await screen.findByText("Not saved. Not now.");
   press("Finish event");
-  expect(screen.getByText("1 sale isn't saved yet.")).toBeTruthy();
+  expect(screen.getByText("1 entry isn't saved yet.")).toBeTruthy();
   expect(screen.queryByLabelText("Cash counted")).toBeNull();
   unmount();
   // Another device closes the show in the meantime.
   open = { ...show, state: "done", closed: true };
   const later = render(<CardShowPage v={{}} showId={4} />);
-  await screen.findByText(/1 sale on this device isn't saved/);
+  await screen.findByText(/1 entry on this device isn't saved/);
   later.unmount();
   open = show;
   render(<CardShowPage v={{}} showId={4} />);
@@ -314,6 +329,73 @@ it("keeps a sale that isn't saved, also after a refresh, and sends it again with
   expect(sent()).toHaveLength(2);
   expect(sent()[1]).toEqual(sent()[0]);
   await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
+});
+
+it("keeps selling without a connection, and sends everything by itself when it is back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  await add("judge", "TEST Judge");
+  type(TOTAL, "20");
+  offline = true;
+  press("Sold for $20.00");
+  await screen.findByText(/No connection. 1 entry waiting to be sent/);
+  press("Buy");
+  type("Card bought 1", "TEST star");
+  type(PAY, "5");
+  press("Buy for $5.00");
+  await screen.findByText(/No connection. 2 entries waiting to be sent/);
+  press("Finish event");
+  expect(screen.queryByLabelText("Cash counted")).toBeNull();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(calls).toHaveLength(0);
+  offline = false;
+  await vi.advanceTimersByTimeAsync(5000);
+  await screen.findByText(/^Everything so far \(2\)/);
+  expect(screen.queryByText(/No connection/)).toBeNull();
+  expect(calls.map((call) => call.path)).toEqual(["/api/card-shows/4/sales", "/api/card-shows/4/buys"]);
+  vi.useRealTimers();
+});
+
+it("saves what is half typed, and deletes it when the boxes are cleared", async () => {
+  render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  type(TOTAL, "20");
+  await waitFor(() => expect(drafts).toMatchObject([{ kind: "sale", content: { total: "20" } }]), { timeout: 3000 });
+  press("Clear this sale");
+  expect(screen.getByLabelText(TOTAL)).toHaveValue("");
+  await waitFor(() => expect(drafts).toEqual([]), { timeout: 3000 });
+  expect(calls).toEqual([]);
+});
+
+it("goes on with a buy that was started on another device, and lets go of one taken there", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const content = { ...emptyBuy("TEST V"), cards: [{ title: "TEST star", price: "" }], total: "7" };
+  const theirs = { client_id: "b7", kind: "buy", content, by: "TEST Lucas", device_id: "other", device: "tablet" };
+  open = { ...show, drafts: [theirs] };
+  render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByText("Unfinished buy, TEST Lucas on another tablet");
+  press("Go on with it here");
+  await waitFor(() => expect(screen.getByLabelText(PAY)).toHaveValue("7"));
+  expect(drafts).toMatchObject([{ client_id: "b7", take_over: true }]);
+  await vi.advanceTimersByTimeAsync(1000); // saved from here now
+  open = { ...show, drafts: [{ ...theirs, device_id: "a third one" }] };
+  await vi.advanceTimersByTimeAsync(5000);
+  await waitFor(() => expect(screen.getByLabelText(PAY)).toHaveValue(""));
+  vi.useRealTimers();
+});
+
+it("keeps a half-typed trade when its screen is closed", async () => {
+  render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  press("Trade");
+  type("New card 1 name", "TEST theirs");
+  press("Close");
+  press("Trade");
+  expect(screen.getByLabelText("New card 1 name")).toHaveValue("TEST theirs");
+  press("Clear this trade");
+  press("Trade");
+  expect(screen.getByLabelText("New card 1 name")).toHaveValue("");
 });
 
 it("changes a sale: the old one stays until the correct one is saved in its place", async () => {
@@ -427,8 +509,6 @@ it("keeps the costs hidden in the search results too", async () => {
   await screen.findByRole("option", { name: /TEST Trout/ });
   expect(screen.queryByText(/cost \$/)).toBeNull();
 });
-
-const PAY = "What we pay, for everything";
 
 it("asks to finish a half typed sale and buy before the cash is counted", async () => {
   render(<CardShowPage v={{}} showId={4} />);

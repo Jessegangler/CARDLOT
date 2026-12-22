@@ -194,9 +194,8 @@ function ChangeTrade({ v, show, entry, hideCosts, update, close }: ChangeProps<S
         hideCosts,
         close,
         save,
+        start: { vendor: vendorName(entry), trade },
         changing: {
-          vendor: vendorName(entry),
-          trade,
           note: (cashNow) => <CountNote show={show} entry={entry} newCash={-cashNow} />,
         },
       }}

@@ -6,15 +6,16 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
-from ..models import CardShow, CardShowBuy, CardShowSale, User, as_utc
+from ..models import CardShow, CardShowBuy, CardShowDraft, CardShowSale, User, as_utc
 from ..services import accounts as acct
-from ..services import card_shows, show_changes, show_events, show_posting, show_results
+from ..services import card_shows, show_changes, show_drafts, show_events, show_posting, show_results
 from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
 from .events import NewCardIn, PaymentIn, TradedCardIn
@@ -285,6 +286,39 @@ class BuyOut(BaseModel):
         )
 
 
+class DraftIn(BaseModel):
+    """``content`` is what the screen has, and only the screen reads it. ``take_over`` goes on with one that was
+    started on another device."""
+
+    kind: show_drafts.DraftKind
+    content: dict[str, Any]
+    device_id: str = ClientId
+    device: str = Field(max_length=40)
+    take_over: bool = False
+
+
+class DraftOut(BaseModel):
+    """A sale, buy or trade someone hasn't finished typing."""
+
+    client_id: str
+    kind: str
+    content: dict[str, Any]
+    by: str
+    device_id: str
+    device: str
+
+    @classmethod
+    def of(cls, draft: CardShowDraft) -> DraftOut:
+        return cls(
+            client_id=draft.client_id,
+            kind=draft.kind,
+            content=json.loads(draft.content),
+            by=(draft.user.display_name or draft.user.username) if draft.user else "",
+            device_id=draft.device_id,
+            device=draft.device,
+        )
+
+
 class ShowOut(BaseModel):
     id: int
     client_id: str
@@ -299,6 +333,7 @@ class ShowOut(BaseModel):
     entry_id: int | None
     sales: list[SaleOut]
     buys: list[BuyOut]
+    drafts: list[DraftOut]
 
     @classmethod
     def of(cls, show: CardShow) -> ShowOut:
@@ -316,6 +351,7 @@ class ShowOut(BaseModel):
             entry_id=show.entry_id,
             sales=[SaleOut.of(sale) for sale in card_shows.standing_sales(show)],
             buys=[BuyOut.of(buy) for buy in card_shows.standing_buys(show)],
+            drafts=[DraftOut.of(draft) for draft in show.drafts],
         )
 
 
@@ -446,6 +482,7 @@ def _save(
     new = body.to_service()
     if replaces is None:
         book(session, user, show, new)
+        show_drafts.booked(session, show, body.client_id)
     else:
         show_changes.change(
             session,
@@ -509,6 +546,19 @@ def undo_buy(show_id: int, client_id: str, session: DbSession, user: CurrentUser
     card_shows.undo_buy(session, user, show, client_id)
     session.commit()
     return ShowOut.of(show)
+
+
+@router.put("/{show_id}/drafts/{client_id}")
+def save_draft(show_id: int, client_id: str, body: DraftIn, session: DbSession, user: CurrentUser) -> None:
+    """Sent a moment after each change. The answer is empty: at a show the connection is slow."""
+    show_drafts.save(session, user, card_shows.load_show(session, show_id), client_id=client_id, **dict(body))
+    session.commit()
+
+
+@router.delete("/{show_id}/drafts/{client_id}")
+def drop_draft(show_id: int, client_id: str, device_id: str, session: DbSession, user: CurrentUser) -> None:
+    show_drafts.drop(session, user, card_shows.load_show(session, show_id), client_id, device_id)
+    session.commit()
 
 
 @router.post("/{show_id}/close")

@@ -8,10 +8,10 @@ import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { signedCents } from "../inventory/dashboard/summaryLogic";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { BUY_PAYMENT_LABELS } from "../inventory/showMode/buyLogic";
-import { keptSales } from "../inventory/showMode/saleLogic";
 import { openAgain, postAll } from "../inventory/showMode/showModeApi";
-import { hasSaved, type OpenShow } from "../inventory/showMode/showModeLogic";
+import type { OpenShow } from "../inventory/showMode/showModeLogic";
 import type { Update } from "./CardShowPage";
+import { keptEntries, stillWaiting } from "./entries";
 import { loadResults, type Paid, type ShowResults } from "./eventsApi";
 import { RunningList } from "./RunningList";
 
@@ -29,13 +29,13 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
   );
   const { busy, error, run } = useAction();
   const made = results.data;
-  // Another device finished the show while sales on this one hadn't been saved.
-  const unsaved = keptSales(show.id).waiting.filter((sale) => !hasSaved(show, sale.draft.id)).length;
+  // Another device finished the show while entries on this one hadn't been saved.
+  const unsaved = stillWaiting(keptEntries(show.id).waiting, show).length;
   return (
     <>
       {unsaved > 0 ? (
         <div role="alert" className="purchase-error">
-          {unsaved === 1 ? "1 sale on this device isn't" : `${unsaved} sales on this device aren't`} saved. Open the
+          {unsaved === 1 ? "1 entry on this device isn't" : `${unsaved} entries on this device aren't`} saved. Open the
           show again to save {unsaved === 1 ? "it" : "them"}, before you start another show.
         </div>
       ) : null}

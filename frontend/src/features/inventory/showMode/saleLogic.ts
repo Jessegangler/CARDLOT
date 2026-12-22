@@ -43,12 +43,6 @@ export interface Draft {
   buyer: string;
 }
 
-/** A sale that was "Sold" but isn't saved yet. `problem` is empty while it is on its way. */
-export interface WaitingSale {
-  draft: Draft;
-  problem: string;
-}
-
 /** What the server calls pile cards without a name of their own (services/card_shows.py). */
 const PILE_NAME = "Low-value cards";
 
@@ -194,37 +188,4 @@ export function usedUp(drafts: Draft[]): number[] {
     const same = cards.filter((card) => card.id === id);
     return same.length >= same[0].group_count;
   });
-}
-
-const STORAGE_KEY = "cardlot_show_sale";
-
-/** What is typed or not saved yet, so a refresh in the middle loses nothing. */
-export interface KeptSales {
-  showId: number;
-  draft: Draft;
-  waiting: WaitingSale[];
-  hideCosts: boolean;
-}
-
-export function keepSales(kept: KeptSales): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
-  } catch {
-    // Storage blocked: it is still on the screen.
-  }
-}
-
-export function keptSales(showId: number): KeptSales {
-  try {
-    const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as KeptSales | null;
-    if (kept?.showId === showId && Array.isArray(kept.draft?.cards) && Array.isArray(kept.waiting)) {
-      // Kept before there was a box for the buyer.
-      const whole = (draft: Draft) => ({ ...emptyDraft(), ...draft });
-      const waiting = kept.waiting.map((sale) => ({ ...sale, draft: whole(sale.draft) }));
-      return { ...kept, draft: whole(kept.draft), waiting };
-    }
-  } catch {
-    // Storage blocked or holding junk.
-  }
-  return { showId, draft: emptyDraft(), waiting: [], hideCosts: false };
 }

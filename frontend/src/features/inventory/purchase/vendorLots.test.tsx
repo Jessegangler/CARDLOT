@@ -17,7 +17,15 @@ const SAVED = { at: "2026-12-22T15:00:00Z", changes: [], pile_count: 0, payment_
 
 /** Keeps the open card show and its buys, as the server does. */
 function fakeShow(path: string, body: Record<string, unknown> | null): Response {
-  const start = { id: 1, name: "TEST show", state: "open", show_date: "2026-12-22", expected_cash_cents: 0, sales: [] };
+  const start = {
+    id: 1,
+    name: "TEST show",
+    state: "open",
+    show_date: "2026-12-22",
+    expected_cash_cents: 0,
+    sales: [],
+    drafts: [],
+  };
   show ??= { ...start, buys: [] };
   if (body && show && path.endsWith("/buys")) {
     const cards = (body.cards as object[]).map((card) => ({ ...card, card_id: nextCardId++ }));
@@ -27,6 +35,7 @@ function fakeShow(path: string, body: Record<string, unknown> | null): Response 
 }
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
+  if (path.includes("/drafts/")) return new Response("null");
   if (path.startsWith("/api/names/") || path.endsWith("/waiting")) return new Response("[]");
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
   if (path.startsWith("/api/card-shows") && init?.method === "GET") return fakeShow(path, null);

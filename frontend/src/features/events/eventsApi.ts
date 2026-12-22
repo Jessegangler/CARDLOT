@@ -8,6 +8,7 @@ import {
   type EventState,
   type OpenShow,
   type ShowPayment,
+  type UnfinishedEntry,
 } from "../inventory/showMode/showModeLogic";
 import type { PaymentMethod } from "../inventory/purchase/purchaseLogic";
 
@@ -114,4 +115,25 @@ export function loadShow(showId: number): Promise<OpenShow> {
 
 export function loadResults(showId: number): Promise<ShowResults> {
   return getJson<ShowResults>(`${SHOWS}/${showId}/results`);
+}
+
+/** What is typed so far. Refused once another device took it over, unless this one takes it over. */
+export function saveDraft(
+  showId: number,
+  clientId: string,
+  {
+    kind,
+    content,
+    device_id,
+    device,
+    take_over = false,
+  }: Omit<UnfinishedEntry, "client_id" | "by"> & { take_over?: boolean },
+): Promise<unknown> {
+  const body = { kind, content, device_id, device, take_over };
+  return putJson(`${SHOWS}/${showId}/drafts/${encodeURIComponent(clientId)}`, body);
+}
+
+export function dropDraft(showId: number, clientId: string, deviceId: string): Promise<unknown> {
+  const device = encodeURIComponent(deviceId);
+  return deleteJson(`${SHOWS}/${showId}/drafts/${encodeURIComponent(clientId)}?device_id=${device}`);
 }
