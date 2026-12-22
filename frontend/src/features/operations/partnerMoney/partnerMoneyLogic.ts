@@ -1,16 +1,25 @@
 /**
  * Partner money rules (flowchart page B6, section C: money or things a partner puts in or takes out).
- * Put in: debit what came in (bank, equipment, computer, or services as sweat equity), credit the partner's capital.
+ * Put in: debit what came in (bank, equipment, computer, services as sweat equity, or cards), credit the partner's
+ * capital. Cards come in at what they are worth that day, which becomes their cost. What the partner paid for them is
+ * kept in the entry's text, because the tax preparer needs it.
  * Take out (a draw): debit the partner's draws account, credit the bank. Only Jesse records a draw, posted at once,
  * with a note that all three partners agreed.
  * Pay back: a partner who paid personally is paid back from the bank: debit 2220 Due to Member, credit the bank.
  * Pure functions in whole cents.
  */
 
-import { PARTNER_LABELS, parseDollarsToCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
+import {
+  ACCOUNT_CARD_INVENTORY,
+  PARTNER_LABELS,
+  formatCents,
+  parseDollarsToCents,
+  type PartnerName,
+  type PurchaseCardInput,
+} from "../../inventory/purchase/purchaseLogic";
 
 export type PartnerMoneyKind = "contribution" | "draw" | "pay_back";
-export type ContributionType = "cash" | "equipment" | "computer" | "services";
+export type ContributionType = "cash" | "equipment" | "computer" | "services" | "cards";
 
 export const KIND_LABELS: Record<PartnerMoneyKind, string> = {
   contribution: "Put money or things in",
@@ -18,18 +27,35 @@ export const KIND_LABELS: Record<PartnerMoneyKind, string> = {
   pay_back: "Pay a partner back",
 };
 
-/** Backend `DEBIT_ACCOUNT_BY_CONTRIBUTION` in services/partners.py. */
+/** Backend `DEBIT_ACCOUNT_BY_CONTRIBUTION` in services/partners.py; cards go through `contribute_cards` there. */
 export const CONTRIBUTION_TYPES: { value: ContributionType; label: string; account: string }[] = [
   { value: "cash", label: "Cash into the business bank", account: "Business bank account" },
   { value: "equipment", label: "Equipment or supplies", account: "6140 Equipment and Tools" },
   { value: "computer", label: "A computer", account: "1510 Computer Equipment" },
   { value: "services", label: "Work done (sweat equity)", account: "6101 Sweat Equity" },
+  { value: "cards", label: "Their own cards", account: ACCOUNT_CARD_INVENTORY },
 ];
 
 /** Backend `CAPITAL_ACCOUNT_BY_PARTNER` and `DRAWS_ACCOUNT_BY_PARTNER`. */
 const CAPITAL: Record<PartnerName, string> = { jesse: "3100", lucas: "3110", jaren: "3120" };
 const DRAWS: Record<PartnerName, string> = { jesse: "3200", lucas: "3210", jaren: "3220" };
 const BANK = "Business bank account";
+
+/** Room for what the partner paid after it: the server keeps 255 characters. */
+export const LONGEST_NOTE = 180;
+
+/** What a list of cards is worth together, as the amount box would hold it. */
+export function cardsValue(cards: PurchaseCardInput[]): string {
+  return formatCents(cards.reduce((sum, card) => sum + (parseDollarsToCents(card.price) ?? 0), 0));
+}
+
+/** The text on a card contribution: how the value was set, and what the partner paid. */
+export function cardsNote(note: string, partner: PartnerName, paid: string): string {
+  const cents = paid.trim() === "" ? null : parseDollarsToCents(paid);
+  const who = PARTNER_LABELS[partner];
+  const cost = cents === null ? `What ${who} paid is not known.` : `${who} paid ${formatCents(cents)} for them.`;
+  return `${note.trim().replace(/\.$/, "")}. ${cost}`;
+}
 
 export interface PartnerMoneyInput {
   kind: PartnerMoneyKind;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildPartnerMoneyRequest } from "./partnerMoneyApi";
-import { buildPartnerMoneyPreview, type PartnerMoneyInput } from "./partnerMoneyLogic";
+import { buildPartnerMoneyPreview, cardsNote, cardsValue, type PartnerMoneyInput } from "./partnerMoneyLogic";
 
 const base: PartnerMoneyInput = {
   kind: "contribution",
@@ -37,6 +37,23 @@ describe("buildPartnerMoneyPreview", () => {
     const preview = buildPartnerMoneyPreview({ ...base, kind: "pay_back", note: "" });
     expect(preview.canSave).toBe(true);
     expect(preview.lines[0].account).toBe("2220 Due to Member - Lucas");
+  });
+});
+
+describe("a partner's own cards", () => {
+  it("come into 1290 at their value and credit that partner's capital", () => {
+    const amount = cardsValue([
+      { description: "TEST card", price: "$1,200" },
+      { description: "TEST group", price: "30.50", count: "20" },
+    ]);
+    const preview = buildPartnerMoneyPreview({ ...base, contributionType: "cards", amount });
+    expect(preview.amountCents).toBe(123050);
+    expect(preview.lines.map((line) => line.account)).toEqual(["1290 Card Inventory", "3110 Capital Account - Lucas"]);
+  });
+
+  it("keep what the partner paid in the entry's text", () => {
+    expect(cardsNote("eBay sold prices.", "lucas", "40")).toBe("eBay sold prices. Lucas paid $40.00 for them.");
+    expect(cardsNote("eBay sold prices", "jaren", "")).toBe("eBay sold prices. What Jaren paid is not known.");
   });
 });
 

@@ -2,12 +2,13 @@
  * Partner money requests to the backend (field names from backend/cardlot/routes/events.py):
  * POST /api/bookkeeping/events/contribution (`ContributionIn`), /draw (`DrawIn`), /pay-back (`PayBackIn`).
  * Contributions and pay-backs are saved as Drafts. A draw is always posted at once by the server.
- * BACKEND (B6 C): putting cards in (/contribution-cards) is not on this screen yet.
+ * Cards go to /contribution-cards (`CardContributionIn`). Those post at once when Jesse saves them, as a purchase does.
  */
 
 import { postJson } from "../../../lib/apiClient";
-import { parseDollarsToCents } from "../../inventory/purchase/purchaseLogic";
-import type { PartnerMoneyInput } from "./partnerMoneyLogic";
+import { requestCard, type PurchaseResponse } from "../../inventory/purchase/purchaseApi";
+import { parseDollarsToCents, type PartnerName, type PurchaseCardInput } from "../../inventory/purchase/purchaseLogic";
+import { cardsNote, type PartnerMoneyInput } from "./partnerMoneyLogic";
 
 const BOOKS_EVENTS = "/api/bookkeeping/events";
 
@@ -47,4 +48,24 @@ export function buildPartnerMoneyRequest(input: PartnerMoneyInput, entryDate: st
 
 export function postPartnerMoney(request: PartnerMoneyRequest): Promise<unknown> {
   return postJson(request.path, request.body);
+}
+
+export interface CardContribution {
+  partner: PartnerName;
+  cards: PurchaseCardInput[];
+  /** How the value was set. */
+  note: string;
+  /** What the partner paid for the cards, as typed. Empty when they don't know. */
+  paid: string;
+  entryDate: string;
+}
+
+export function postCardContribution(form: CardContribution, postNow: boolean): Promise<PurchaseResponse> {
+  return postJson<PurchaseResponse>(`${BOOKS_EVENTS}/contribution-cards`, {
+    entry_date: form.entryDate,
+    partner: form.partner,
+    cards: form.cards.map(requestCard),
+    how_valued: cardsNote(form.note, form.partner, form.paid),
+    post_now: postNow,
+  });
 }

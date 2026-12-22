@@ -36,7 +36,12 @@ interface Props {
   change: ChangeEntry;
 }
 
-export function CardBasics({ entry, name, change, askCount }: Props & { askCount: boolean }) {
+interface BasicsProps extends Props {
+  askCount: boolean;
+  priceLabel: string;
+}
+
+export function CardBasics({ entry, name, change, askCount, priceLabel }: BasicsProps) {
   const isGroup = isCardGroup(entry);
   return (
     <>
@@ -68,7 +73,7 @@ export function CardBasics({ entry, name, change, askCount }: Props & { askCount
           onPick={(sport) => change((card) => changeSport(card, sport))}
         />
       </Box>
-      <Box label={isGroup ? "Price paid for the group *" : "Price paid *"}>
+      <Box label={isGroup ? `${priceLabel} for the group *` : `${priceLabel} *`}>
         <input
           className="in"
           inputMode="decimal"

@@ -1,17 +1,28 @@
 // Partner money screen (flowchart page B6, section C): put money or things in, take money out (a draw), or pay a
 // partner back. The rules live in partnerMoneyLogic.ts; the requests in partnerMoneyApi.ts.
+// A partner's own cards are entered as on the purchase form, each with what it is worth.
 // Contributions and pay-backs are saved as Drafts for Jesse. A draw is Jesse's only and the server posts it at once.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { CardEntryList } from "../../inventory/addCards/CardEntryList";
+import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../../inventory/addCards/cardEntryLogic";
+import { savePictures } from "../../inventory/addCards/cardScanApi";
 import "../../inventory/inventory.css";
-import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
-import { buildPartnerMoneyRequest, postPartnerMoney } from "./partnerMoneyApi";
+import {
+  PARTNER_LABELS,
+  formatCents,
+  parseDollarsToCents,
+  type PartnerName,
+} from "../../inventory/purchase/purchaseLogic";
+import { buildPartnerMoneyRequest, postCardContribution, postPartnerMoney } from "./partnerMoneyApi";
 import {
   CONTRIBUTION_TYPES,
   KIND_LABELS,
+  LONGEST_NOTE,
   buildPartnerMoneyPreview,
+  cardsValue,
   type ContributionType,
   type PartnerMoneyKind,
 } from "./partnerMoneyLogic";
@@ -34,18 +45,42 @@ export function PartnerMoneyModal({ v }: ViewProps) {
   const [date, setDate] = useState(todayLocal);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [entries, setEntries] = useState<CardEntry[]>(() => [newEntry()]);
+  const [paid, setPaid] = useState("");
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const input = { kind, partner, contributionType, amount, note, isApprover: v.role === "approver" };
+  const isApprover = v.role === "approver";
+  const withCards = kind === "contribution" && contributionType === "cards";
+  const cards = entries.map(purchaseCard);
+  const input = {
+    kind,
+    partner,
+    contributionType,
+    amount: withCards ? cardsValue(cards) : amount,
+    note,
+    isApprover,
+  };
   const preview = buildPartnerMoneyPreview(input);
+  const cardsUnfinished = entries.some((entry) => entryProblems(entry).length > 0 || entry.scan === "reading");
+  const paidProblem = parseDollarsToCents(paid) === null;
+  const canSave = preview.canSave && !(withCards && (cardsUnfinished || paidProblem));
+  const postsNow = kind === "draw" || (withCards && isApprover);
 
   const save = async () => {
     setSaving(true);
     setServerError(null);
     try {
+      const total = formatCents(preview.amountCents);
+      if (withCards) {
+        const saved = await postCardContribution({ partner, cards, note, paid, entryDate: date }, isApprover);
+        const problems = await savePictures(entries, saved.cards);
+        const count = `${saved.cards.length} card${saved.cards.length === 1 ? "" : "s"} put in`;
+        v.savePartnerMoney(count, PARTNER_LABELS[partner], total, postsNow, problems.join(" "));
+        return;
+      }
       await postPartnerMoney(buildPartnerMoneyRequest(input, date));
-      v.savePartnerMoney(KIND_LABELS[kind], PARTNER_LABELS[partner], formatCents(preview.amountCents), kind === "draw");
+      v.savePartnerMoney(KIND_LABELS[kind], PARTNER_LABELS[partner], total, postsNow);
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
       setSaving(false);
@@ -112,28 +147,63 @@ export function PartnerMoneyModal({ v }: ViewProps) {
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
-          <label>
-            <span className="lbl">{kind === "contribution" ? "Value *" : "Amount *"}</span>
-            <input
-              className="in"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="$0.00"
-              inputMode="decimal"
-            />
-          </label>
+          {withCards ? (
+            <label>
+              <span className="lbl">What {PARTNER_LABELS[partner]} paid for all of them</span>
+              <input
+                className="in"
+                value={paid}
+                onChange={(e) => setPaid(e.target.value)}
+                placeholder="Leave empty if not known"
+                inputMode="decimal"
+              />
+            </label>
+          ) : (
+            <label>
+              <span className="lbl">{kind === "contribution" ? "Value *" : "Amount *"}</span>
+              <input
+                className="in"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="$0.00"
+                inputMode="decimal"
+              />
+            </label>
+          )}
           {kind !== "pay_back" ? (
             <label>
               <span className="lbl">{kind === "contribution" ? "How the value was set *" : "Agreement *"}</span>
               <input
                 className="in"
                 value={note}
+                maxLength={LONGEST_NOTE}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder={kind === "contribution" ? "Receipt, or what it sells for" : "All three partners agreed"}
+                placeholder={
+                  withCards
+                    ? "eBay sold prices that day"
+                    : kind === "contribution"
+                      ? "Receipt, or what it sells for"
+                      : "All three partners agreed"
+                }
               />
             </label>
           ) : null}
         </div>
+
+        {withCards ? (
+          <>
+            <div className="lbl">
+              Enter what each card is worth that day. It becomes the card's cost and {PARTNER_LABELS[partner]}'s
+              capital. What they paid is only kept for the tax preparer.
+            </div>
+            <CardEntryList entries={entries} change={setEntries} many askCount priceLabel="Worth that day" />
+          </>
+        ) : null}
+        {withCards && paidProblem ? (
+          <div role="alert" className="purchase-error">
+            What they paid is not a dollar amount.
+          </div>
+        ) : null}
 
         <div className="lbl">What the app will post</div>
         <table className="purchase-lines">
@@ -165,7 +235,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
           <button className="btn2" onClick={v.closePartnerMoney}>
             Cancel
           </button>
-          <button className="btn" disabled={!preview.canSave || saving} onClick={save}>
+          <button className="btn" disabled={!canSave || saving} onClick={save}>
             {saving ? "Saving…" : kind === "draw" ? "Post draw" : "Save"}
           </button>
         </div>
