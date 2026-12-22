@@ -15,6 +15,7 @@ def headers(client):
     with client.app.state.session_factory() as session:
         create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER, display_name="Testy Partner")
         session.commit()
+    client.app.state.sign_in_required = False  # one login for everyone, as while testing; one test turns it on
     return sign_in(client, "test-approver")
 
 
