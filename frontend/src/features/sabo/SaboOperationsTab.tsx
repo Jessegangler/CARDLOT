@@ -1,0 +1,115 @@
+// Sabo's Operations: the run sheet for a show comes from inventory. Show plans, shipping and deadlines wait for tables.
+/* BACKEND (show day planner): needs the calendar and to-dos. The trigger is a calendar event of type 'show' within 24
+   hours. The draft is to-dos per role (Lucas run sheet and cash box, Jaren ships, Jesse deposits cash and checks the
+   mileage leg) and a floor and ask price per Hold card. Added with one click, never on its own. */
+/* BACKEND (shipping watch): needs a shipped date on a sale. ship_by comes from the order (eBay handling time). Remind
+   Jaren 24 hours before. "Mark shipped" later uploads tracking to eBay (Fulfillment API) and saves shipped_at. */
+/* BACKEND (deadlines): calendar events of type tax, renew and dead, plus the month-end lock and the year-end package.
+   Each adds its checklist as to-dos for its owner. Michigan sales tax due date: confirm with Treasury when building. */
+
+import { useState, type ReactNode } from "react";
+import { NotConnected } from "../../lib/NotConnected";
+import { useLoad } from "../bookkeeping/useLoad";
+import { costLabel } from "../inventory/cards/cardTableLogic";
+import { loadCards } from "../inventory/cards/cardsApi";
+import { formatCents } from "../inventory/purchase/purchaseLogic";
+import { HOLD_BY_COST } from "./saboLogic";
+
+const ROWS_PER_STEP = 25;
+
+export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "miles" | "docs") => void }) {
+  return (
+    <>
+      <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">
+        <NotConnected
+          what="Each show's to-dos, and the asking and lowest price per card, will be drafted here."
+          connection="our own database, for the calendar and to-dos, and eBay sold prices"
+        />
+        <RunSheet />
+      </Section>
+      <Section title="Shipping watch" about="Every sold card until it ships, with a reminder before it is late.">
+        <NotConnected
+          what="Sold cards that still have to ship will show here."
+          connection="our own database, and later eBay's shipping API"
+        />
+      </Section>
+      <Section title="Deadlines" about="Sales tax, month end, year end and renewals, with a checklist for each.">
+        <NotConnected what="Deadlines from the calendar will show here." connection="our own database" />
+      </Section>
+      <Section title="Files and mileage" about="Company files and the mileage log live in Operations.">
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <button className="btn" onClick={() => openOperations("miles")}>
+            Open the mileage log
+          </button>
+          <button className="btn2" onClick={() => openOperations("docs")}>
+            Open company files
+          </button>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+function Section({ title, about, children }: { title: string; about: string; children: ReactNode }) {
+  return (
+    <section className="sbSec" aria-label={title} style={{ marginBottom: "10px" }}>
+      <div>
+        <h2 className="h2" style={{ margin: "0", fontSize: "26px" }}>
+          {title}
+        </h2>
+        <div className="sbWhat">{about}</div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function RunSheet() {
+  const [limit, setLimit] = useState(ROWS_PER_STEP);
+  const cards = useLoad(() => loadCards({ ...HOLD_BY_COST, limit }), String(limit));
+  const rows = cards.data?.items ?? [];
+  const total = cards.data?.total ?? rows.length;
+  return (
+    <div className="card" style={{ padding: "0", overflow: "auto" }}>
+      <div style={{ padding: "12px 14px" }} className="lbl">
+        Run sheet: cards on Hold{total ? ` (${total})` : ""}
+      </div>
+      {cards.error ? (
+        <div role="alert" className="purchase-error">
+          {cards.error}
+        </div>
+      ) : null}
+      {cards.data && rows.length === 0 ? <p style={{ padding: "0 14px" }}>No cards on Hold.</p> : null}
+      {rows.length ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Card</th>
+              <th>Location</th>
+              <th>We paid</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((card) => (
+              <tr key={card.id}>
+                <td style={{ fontSize: "13px" }}>
+                  <span style={{ fontFamily: "monospace", color: "var(--muted)" }}>{card.serial}</span>{" "}
+                  {card.description}
+                </td>
+                <td style={{ fontSize: "13px" }}>{card.location || "—"}</td>
+                <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {rows.length < total ? (
+        <div style={{ padding: "12px 14px" }}>
+          <button className="btn2" disabled={cards.loading} onClick={() => setLimit(limit + ROWS_PER_STEP)}>
+            Show {Math.min(ROWS_PER_STEP, total - rows.length)} more
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

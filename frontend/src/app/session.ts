@@ -3,9 +3,7 @@
  * The token is kept by apiClient for the browser tab; the server ends sessions after 12 hours.
  */
 
-import { ApiError, getAuthToken, getJson, postJson, setAuthToken } from "../lib/apiClient";
-
-const SERVER_RETRY_MS = 1000;
+import { getAuthToken, getJson, onceServerIsUp, postJson, setAuthToken } from "../lib/apiClient";
 
 export type Role = "approver" | "partner" | "accountant";
 
@@ -61,20 +59,12 @@ export async function restoreSession(): Promise<SignedInUser | null> {
 }
 
 async function autoSignIn(): Promise<SignedInUser | null> {
-  for (;;) {
-    try {
-      const { token, user } = await postJson<SignInResponse>("/api/auth/auto-sign-in", {});
-      setAuthToken(token);
-      return user;
-    } catch (error) {
-      if (!isServerDown(error)) return null;
-      // The browser often opens before the server is up. Only the server knows if sign-in is on, so wait for it.
-      await new Promise((resolve) => setTimeout(resolve, SERVER_RETRY_MS));
-    }
+  try {
+    // Only the server knows if sign-in is on, so wait for it.
+    const { token, user } = await onceServerIsUp(() => postJson<SignInResponse>("/api/auth/auto-sign-in", {}));
+    setAuthToken(token);
+    return user;
+  } catch {
+    return null;
   }
-}
-
-/** Not reachable at all (status 0), or Vite answering 5xx for a backend that is not running yet. */
-function isServerDown(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
 }

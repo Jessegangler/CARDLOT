@@ -75,6 +75,24 @@ def sign_out(session: DbSession, token: Annotated[str, Depends(bearer_token)]) -
     return {"signed_out": True}
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+@router.post("/change-password")
+def change_password(
+    body: ChangePasswordRequest,
+    user: CurrentUser,
+    session: DbSession,
+    token: Annotated[str, Depends(bearer_token)],
+) -> dict[str, bool]:
+    """Settings › Account. Needs the current password; signs out this person's other sessions."""
+    auth.change_password(session, user, body.current_password, body.new_password, keep_token=token)
+    session.commit()
+    return {"changed": True}
+
+
 @router.get("/me")
 def me(user: CurrentUser) -> UserOut:
     return UserOut.of(user)

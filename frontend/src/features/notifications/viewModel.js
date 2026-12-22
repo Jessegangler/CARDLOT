@@ -83,6 +83,7 @@ export const notificationsMethods = {
             o.screen = n.link.screen;
             if (n.link.tab) o.tab = n.link.tab;
             if (n.link.books) o.bk = n.link.books;
+            if (n.link.settingsTab) o.settingsTab = n.link.settingsTab;
             if (n.link.cal) o.cal = Object.assign({}, s.cal, n.link.cal, { view: "month" });
           }
           this.setState(o);

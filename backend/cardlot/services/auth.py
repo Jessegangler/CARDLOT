@@ -87,6 +87,42 @@ def _create_default_user(session: Session) -> User:
     return user
 
 
+MAX_DISPLAY_NAME = 60
+
+
+def rename(session: Session, user: User, display_name: str) -> User:
+    """Settings › Account: the name the app shows for this person. Written to the audit log."""
+    name = " ".join(display_name.split())
+    if not name:
+        raise BookkeepingError("Please enter a name.")
+    if len(name) > MAX_DISPLAY_NAME:
+        raise BookkeepingError(f"Names can be at most {MAX_DISPLAY_NAME} characters.")
+    if name != user.display_name:
+        audit.log(session, user, "user.rename", "user", user.id, f"{user.display_name or user.username} -> {name}")
+        user.display_name = name
+    return user
+
+
+def change_password(session: Session, user: User, current: str, new: str, keep_token: str) -> None:
+    """Settings › Account: a new password, after the current one. Signs out this person's other sessions and keeps
+    the one making the change (keep_token). A wrong current password is a plain error, not a sign-out."""
+    if not user.password_hash:
+        raise BookkeepingError("This login has no password yet, so there is nothing to change. Jesse can set one.")
+    if not verify_password(current, user.password_hash):
+        raise BookkeepingError("The current password is wrong.")
+    if len(new) < MIN_PASSWORD_LENGTH:
+        raise BookkeepingError(f"Passwords need at least {MIN_PASSWORD_LENGTH} characters.")
+    if new == current:
+        raise BookkeepingError("The new password is the same as the current one.")
+    user.password_hash = hash_password(new)
+    others = session.scalars(
+        select(AuthToken).where(AuthToken.user_id == user.id, AuthToken.token_hash != _hash_token(keep_token))
+    ).all()
+    for other in others:
+        session.delete(other)
+    audit.log(session, user, "user.password_change", "user", user.id, f"signed out {len(others)} other session(s)")
+
+
 def user_for_token(session: Session, token: str) -> User:
     found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).first()
     if found is None or as_utc(found.expires_at) < datetime.now(UTC):

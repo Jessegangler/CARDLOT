@@ -19,7 +19,7 @@ class NotificationOut(BaseModel):
     title: str
     body: str
     screen: str
-    account_id: int
+    account_id: int | None
     read: bool
 
 
