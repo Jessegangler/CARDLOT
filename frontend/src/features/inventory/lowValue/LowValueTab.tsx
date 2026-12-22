@@ -103,37 +103,43 @@ function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => v
           {error}
         </div>
       ) : null}
-      <table className="purchase-lines">
-        <tbody>
-          {moves.map((move) => (
-            <tr key={move.id}>
-              <td className="memo">{move.move_date}</td>
-              <td>
-                {describeMove(move)}
-                {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
-              </td>
-              <td className="amount">{signedCards(move.cards)}</td>
-              <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
-              <td className="amount">
-                {asking === move.id ? (
-                  <>
-                    <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
-                      Yes, undo
-                    </button>{" "}
-                    <button className="btn2" onClick={() => setAsking(null)}>
-                      Keep
+      <div className="wide-table">
+        <table className="purchase-lines">
+          <tbody>
+            {moves.map((move) => (
+              <tr key={move.id}>
+                <td className="memo">{move.move_date}</td>
+                <td className="low-value-move">
+                  {describeMove(move)}
+                  {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
+                </td>
+                <td className="amount">{signedCards(move.cards)}</td>
+                <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
+                <td className="amount">
+                  {asking === move.id ? (
+                    <>
+                      <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
+                        Yes, undo
+                      </button>{" "}
+                      <button className="btn2" onClick={() => setAsking(null)}>
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn2"
+                      aria-label={`Undo ${describeMove(move)}`}
+                      onClick={() => setAsking(move.id)}
+                    >
+                      Undo
                     </button>
-                  </>
-                ) : (
-                  <button className="btn2" aria-label={`Undo ${describeMove(move)}`} onClick={() => setAsking(move.id)}>
-                    Undo
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

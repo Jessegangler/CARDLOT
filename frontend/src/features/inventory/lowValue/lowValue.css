@@ -24,3 +24,7 @@
 .low-value-draft {
   margin-left: 8px;
 }
+/* Wraps, so Undo still fits beside it on a phone. */
+.purchase-lines .low-value-move {
+  white-space: normal;
+}

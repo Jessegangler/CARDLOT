@@ -14,7 +14,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   const openId = focusedId(focus) ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
 
   return (
-    <div className="bkGrid" style={{ gridTemplateColumns: "minmax(300px, 1fr) minmax(520px, 2fr)" }}>
+    <div className="bkGrid bkPayouts">
       <Card title="All payouts" flow="B2">
         <LoadState
           loading={payouts.loading}
@@ -22,24 +22,26 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
           empty={payouts.data?.length === 0}
           emptyText="No payouts yet. Drop an eBay payout CSV on the dashboard."
         >
-          <table className="bkTable">
-            <tbody>
-              {(payouts.data ?? []).map((payout) => (
-                <tr
-                  key={payout.id}
-                  onClick={() => go("payouts", payout.id)}
-                  style={{ cursor: "pointer", background: payout.id === openId ? "var(--sel)" : undefined }}
-                >
-                  <td>{payout.payout_ref}</td>
-                  <td>{shortDate(payout.deposit_date)}</td>
-                  <td>
-                    <StatusPill status={payout.needs_review ? "needs review" : payout.status} />
-                  </td>
-                  <td className="num">{money(payout.net_cents)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="wide-table">
+            <table className="bkTable">
+              <tbody>
+                {(payouts.data ?? []).map((payout) => (
+                  <tr
+                    key={payout.id}
+                    onClick={() => go("payouts", payout.id)}
+                    style={{ cursor: "pointer", background: payout.id === openId ? "var(--sel)" : undefined }}
+                  >
+                    <td>{payout.payout_ref}</td>
+                    <td>{shortDate(payout.deposit_date)}</td>
+                    <td>
+                      <StatusPill status={payout.needs_review ? "needs review" : payout.status} />
+                    </td>
+                    <td className="num">{money(payout.net_cents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </LoadState>
       </Card>
       {openId === undefined ? null : (
@@ -84,39 +86,41 @@ function PayoutCard({
                 {check}
               </div>
             ))}
-            <table className="bkTable">
-              <thead>
-                <tr>
-                  <th>Line</th>
-                  <th>Card</th>
-                  <th className="num">Net</th>
-                  <th className="num">Profit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.lines.map((line) => (
-                  <tr key={line.id}>
-                    <td>
-                      {line.raw_type} {line.order_number}
-                      <div className="bkMuted">{line.title || line.description}</div>
-                    </td>
-                    <td>
-                      {line.card ? (
-                        <>
-                          {line.card.serial}
-                          <div className="bkMuted">{line.card.description}</div>
-                        </>
-                      ) : null}
-                      {line.review_reason ? (
-                        <LineFix payoutId={p.id} line={line} canFix={p.status === "draft"} onFixed={changed} />
-                      ) : null}
-                    </td>
-                    <td className="num">{money(line.net_cents)}</td>
-                    <td className="num">{money(line.profit_cents)}</td>
+            <div className="wide-table">
+              <table className="bkTable">
+                <thead>
+                  <tr>
+                    <th>Line</th>
+                    <th>Card</th>
+                    <th className="num">Net</th>
+                    <th className="num">Profit</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {p.lines.map((line) => (
+                    <tr key={line.id}>
+                      <td>
+                        {line.raw_type} {line.order_number}
+                        <div className="bkMuted">{line.title || line.description}</div>
+                      </td>
+                      <td>
+                        {line.card ? (
+                          <>
+                            {line.card.serial}
+                            <div className="bkMuted">{line.card.description}</div>
+                          </>
+                        ) : null}
+                        {line.review_reason ? (
+                          <LineFix payoutId={p.id} line={line} canFix={p.status === "draft"} onFixed={changed} />
+                        ) : null}
+                      </td>
+                      <td className="num">{money(line.net_cents)}</td>
+                      <td className="num">{money(line.profit_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <ErrorNote text={approve.error} />
             {p.status === "draft" ? (
               <div className="bkRow" style={{ marginTop: "10px" }}>
