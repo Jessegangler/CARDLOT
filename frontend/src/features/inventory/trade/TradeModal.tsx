@@ -8,6 +8,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { newLotFor } from "../purchase/purchaseApi";
 import { countCards, formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
@@ -28,6 +29,7 @@ function todayLocal(): string {
 }
 
 export function TradeModal({ v }: ViewProps) {
+  useEscapeToClose(v.closeTrade);
   const [store, setStore] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [cardsOut, setCardsOut] = useState<TradedCardInput[]>([{ ...BLANK_OUT }]);

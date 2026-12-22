@@ -6,6 +6,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { putInLot } from "../cards/cardsApi";
 import { newLotFor } from "../purchase/purchaseApi";
@@ -40,6 +41,7 @@ function messageOf(error: unknown): string {
 }
 
 export function ShowModeView({ v }: ViewProps) {
+  useEscapeToClose(v.closeShowMode);
   const [show, setShow] = useState<OpenShow | null>(loadShow);
   const [panel, setPanel] = useState<Panel>("sell");
   const [name, setName] = useState("");

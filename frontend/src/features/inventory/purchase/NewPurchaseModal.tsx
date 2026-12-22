@@ -18,6 +18,7 @@ import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { CardEntryList } from "../addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../addCards/cardEntryLogic";
@@ -50,6 +51,7 @@ function todayLocal(): string {
 }
 
 export function NewPurchaseModal({ v }: ViewProps) {
+  useEscapeToClose(v.closePurchase);
   const [purchaseType, setPurchaseType] = useState<PurchaseType>("cards");
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);

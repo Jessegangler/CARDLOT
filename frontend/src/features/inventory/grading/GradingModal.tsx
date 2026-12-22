@@ -5,6 +5,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import {
   PARTNER_LABELS,
@@ -33,6 +34,7 @@ function messageOf(error: unknown): string {
 }
 
 export function GradingModal({ v }: ViewProps) {
+  useEscapeToClose(v.closeGrading);
   const [step, setStep] = useState<Step>("send");
   const [grader, setGrader] = useState<Grader>("PSA");
   const [date, setDate] = useState(todayLocal);

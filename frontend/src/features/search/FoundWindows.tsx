@@ -1,6 +1,7 @@
 // What a search result opens over any page: the card window for a card or sale, and the entry for an entry or
 // receipt. Payouts and pages go to their own screens instead.
 
+import { useEscape } from "../../lib/useEscape";
 import { CardDetails } from "../inventory/cards/CardDetails";
 import { EntryCard } from "../bookkeeping/screens/EntryCard";
 
@@ -12,6 +13,7 @@ interface FoundWindowsProps {
 }
 
 export function FoundWindows({ cardId, entryId, isApprover, close }: FoundWindowsProps) {
+  useEscape(cardId === null && entryId !== null, close);
   if (cardId !== null) {
     return <CardDetails cardId={cardId} onClose={close} onSaved={() => undefined} spotOf={() => null} />;
   }

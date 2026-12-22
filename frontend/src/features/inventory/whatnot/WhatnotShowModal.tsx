@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { useLoad } from "../../bookkeeping/useLoad";
@@ -36,6 +37,7 @@ function todayLocal(): string {
 }
 
 export function WhatnotShowModal({ v }: ViewProps) {
+  useEscapeToClose(v.closeWhatnot);
   const [show, setShow] = useState<WhatnotShow>(
     () => loadWhatnotShow() ?? { id: null, name: "", date: todayLocal(), cards: [], giveawayCards: 0 },
   );
