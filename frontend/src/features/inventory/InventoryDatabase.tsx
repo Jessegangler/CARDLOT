@@ -16,18 +16,22 @@ const ICONS = {
 
 interface ToolProps {
   icon: keyof typeof ICONS;
-  title: string;
+  /** Always in view under the name, so it reads on a tablet too, where nothing hovers (#272). */
+  hint: string;
   onClick: () => void;
   children: ReactNode;
 }
 
-function Tool({ icon, title, onClick, children }: ToolProps) {
+function Tool({ icon, hint, onClick, children }: ToolProps) {
   return (
-    <button className={`inv-tool inv-tool-${icon}`} title={title} onClick={onClick}>
+    <button className={`inv-tool inv-tool-${icon}`} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d={ICONS[icon]} />
       </svg>
-      {children}
+      <span className="inv-tool-words">
+        <span className="inv-tool-name">{children}</span>
+        <span className="inv-tool-hint">{hint}</span>
+      </span>
     </button>
   );
 }
@@ -62,13 +66,13 @@ export function InventoryDatabase({ v }: ViewProps) {
           </div>
         </div>
         <div className="inv-tools">
-          <Tool icon="sell" onClick={v.openSale} title="A DM or in-person sale, paid by cash, PayPal, Venmo or Zelle">
-            Sell cards
+          <Tool icon="sell" onClick={v.openSale} hint="A DM sale, or one person outside a show">
+            Sell to a buyer
           </Tool>
-          <Tool icon="trade" onClick={v.openTrade} title="Our cards for theirs">
-            Trade
+          <Tool icon="trade" onClick={v.openTrade} hint="Our cards for theirs">
+            Trade cards
           </Tool>
-          <Tool icon="grading" onClick={v.openGrading} title="Send cards to a grader, or mark them back">
+          <Tool icon="grading" onClick={v.openGrading} hint="Send cards out, mark them back">
             Grading
           </Tool>
         </div>

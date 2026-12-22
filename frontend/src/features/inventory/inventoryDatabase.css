@@ -143,8 +143,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 4px 12px;
   color: #fff;
   font:
     600 13px Inter,
@@ -158,6 +158,19 @@
     color 0.14s,
     background 0.14s,
     border-color 0.14s;
+}
+.inv-tool-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  text-align: left;
+}
+.inv-tool-hint {
+  font-size: 11px;
+  font-weight: 500;
+  white-space: normal;
+  opacity: 0.75;
 }
 .inv-tool-sell {
   --tint: #6ff0a4;
