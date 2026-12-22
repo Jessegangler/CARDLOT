@@ -332,6 +332,9 @@ def bulk_undo(body: BulkUndo, session: DbSession, user: CurrentUser) -> BulkResu
         card = cards.get(item.id)
         if card is None or not set(item.old) <= allowed or set(item.now) != set(item.old):
             raise BookkeepingError("This undo doesn't match the bulk edit. Nothing was changed.")
+        # A bulk edit only ever moves cards between Hold and Listed, so an undo can only put them back there.
+        if "status" in item.old and item.old["status"] not in {status.value for status in BULK_STATUSES}:
+            raise BookkeepingError("This undo doesn't match the bulk edit. Nothing was changed.")
         if any(_plain(getattr(card, field)) != value for field, value in item.now.items()):
             moved.append(card)
     if moved:

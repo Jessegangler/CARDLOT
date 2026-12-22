@@ -145,3 +145,14 @@ def test_undo_refuses_cards_changed_since(client):
     assert second["serial"] in response.json()["detail"]
     with client.app.state.session_factory() as session:
         assert session.get(Card, first["id"]).location == "Box 3"
+
+
+@pytest.mark.parametrize("status", ["sold", "lost", "at_grader"])
+def test_undo_cant_set_a_status_that_books_something(client, status):
+    headers = sign_in(client, "test-approver")
+    (card,) = bought(client, headers, ["TEST A"])
+    item = {"id": card["id"], "old": {"status": status}, "now": {"status": "hold"}}
+    response = client.post(f"{BULK}/undo", json={"items": [item]}, headers=headers)
+    assert response.status_code == 400
+    with client.app.state.session_factory() as session:
+        assert session.get(Card, card["id"]).status == CardStatus.HOLD
