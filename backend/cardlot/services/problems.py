@@ -11,6 +11,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
+from .. import audit
 from ..errors import BookkeepingError
 from ..models import CardStatus, Channel, EntrySource, JournalEntry, Sale, SaleItem, SaleItemOutcome, User
 from ..money import split_proportional
@@ -95,8 +96,7 @@ def refund_sale(
     for refund in refunds:
         item = items_by_id[refund.sale_item_id]
         if item.refunded_cents == item.price_cents and not card_coming_back:
-            item.outcome = SaleItemOutcome.LOST_OR_REFUNDED
-            item.card.status = CardStatus.LOST
+            _mark_gone(item)
     return _book_problem(session, user, sale, entry_date, f"Refund sale {sale.id}", lines, post_now)
 
 
@@ -109,14 +109,20 @@ def return_received(
     entry_date: date,
     post_now: bool = False,
 ) -> JournalEntry | None:
-    """B5 B: Jaren marks the return. OK: cost back to 1290 and card to Hold. Damaged: card Lost, cost stays in 5000."""
+    """B5 B: Jaren marks the return. OK: cost back to 1290 and card to Hold. Damaged, or it never came back: card Lost,
+    cost stays in 5000.
+
+    Also for eBay, where the refund itself comes in with a payout, often after the card: the price counts as given
+    back from now on, so Performance and the lots don't go on counting the sale."""
     require_writer(user, "receive returns")
     item = session.get(SaleItem, sale_item_id)
     if item is None or item.outcome != SaleItemOutcome.SOLD:
         raise BookkeepingError(f"Item {sale_item_id} is not waiting for a return.")
+    if item.sale.channel not in OWN_SALE_CHANNELS:
+        item.refunded_cents = item.price_cents
     if not condition_ok:
-        item.outcome = SaleItemOutcome.LOST_OR_REFUNDED
-        item.card.status = CardStatus.LOST
+        _mark_gone(item)
+        audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
         return None
     item.outcome = SaleItemOutcome.RETURNED
     return book(
@@ -166,6 +172,13 @@ def write_off_card(
         lines=lines,
         post_now=post_now,
     )
+
+
+def _mark_gone(item: SaleItem) -> None:
+    """The sold card is not coming back. A group it was sold from is still in stock, so that keeps its status."""
+    item.outcome = SaleItemOutcome.LOST_OR_REFUNDED
+    if item.card.status == CardStatus.SOLD:
+        item.card.status = CardStatus.LOST
 
 
 def _load_own_sale(session: Session, sale_id: int) -> Sale:
