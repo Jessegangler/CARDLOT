@@ -1154,6 +1154,8 @@ class Todo(Base):
     due: Mapped[date | None] = mapped_column(Date, nullable=True)
     from_name: Mapped[str] = mapped_column(String(40), default="")  # who it came from, for one from a sticky note
     from_note: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The due date it was overdue on when the bell said so, so it says it once; a new due date can say it again.
+    overdue_told_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -1275,6 +1277,20 @@ class ReminderSent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     reminder_id: Mapped[int] = mapped_column(ForeignKey("event_reminders.id"))
     day: Mapped[date] = mapped_column(Date)
+
+
+class SatTooLongRung(Base):
+    """What the "sat too long" watches already said in the bell (#264): each purchase once ("purchase", its date and
+    lot), and the Monday summary of cheap cards once a week ("weekly", that Monday)."""
+
+    __tablename__ = "sat_too_long_rung"
+    __table_args__ = (UniqueConstraint("kind", "purchase_date", "lot"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    purchase_date: Mapped[date] = mapped_column(Date)
+    lot: Mapped[str] = mapped_column(String(120), default="")
+    rang_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class SaboWatchSetting(Base):

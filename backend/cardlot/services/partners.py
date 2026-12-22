@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import enum
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
-from ..errors import BookkeepingError
+from ..errors import BookkeepingError, NotFound
 from ..models import Account, EntrySource, JournalEntry, User
 from . import accounts as acct
 from .booking import book
 from .card_names import use_one_spelling
 from .ledger import LineInput, require_approver, require_writer
 from .purchases import NewCard, create_new_card
+from .replace_entry import replace_entry, take_back
 
 
 class ContributionType(enum.StrEnum):
@@ -47,18 +51,113 @@ def record_contribution(
 ) -> JournalEntry:
     """B6 C: every contribution names the partner, the type, the value and how the value was set."""
     require_writer(user, "record contributions")
+    lines = _contribution_lines(session, partner, contribution_type, value_cents, how_valued)
+    return _book_partner(session, user, entry_date, _contribution_words(contribution_type, partner), lines, post_now)
+
+
+def record_contributions(
+    session: Session,
+    user: User | None,
+    *,
+    entry_date: date,
+    contribution_type: ContributionType,
+    amounts: Mapping[acct.Partner, int],
+    how_valued: str,
+    post_now: bool = False,
+) -> list[JournalEntry]:
+    """Several partners put money in together, each their own amount. One entry for each, so every one of them can be
+    changed by itself. A partner with 0 put nothing in."""
+    put_in = {partner: cents for partner, cents in amounts.items() if cents}
+    if not put_in:
+        raise BookkeepingError("Type what at least one partner put in.")
+    return [
+        record_contribution(
+            session,
+            user,
+            entry_date=entry_date,
+            partner=partner,
+            contribution_type=contribution_type,
+            value_cents=cents,
+            how_valued=how_valued,
+            post_now=post_now,
+        )
+        for partner, cents in put_in.items()
+    ]
+
+
+@dataclass(frozen=True)
+class Contribution:
+    entry: JournalEntry
+    partner: acct.Partner
+    contribution_type: ContributionType
+    value_cents: int
+    how_valued: str
+
+
+def contributions(session: Session) -> list[Contribution]:
+    """What the partners put in with ``record_contribution`` and still stands, newest first. Their own cards are not in
+    it: those are changed in the inventory."""
+    entries = session.scalars(
+        select(JournalEntry)
+        .where(JournalEntry.source == EntrySource.PARTNER, JournalEntry.reversed_by_entry_id.is_(None))
+        .options(selectinload(JournalEntry.lines))
+        .order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
+    )
+    type_of = {acct.find_account_id(session, code): kind for kind, code in DEBIT_ACCOUNT_BY_CONTRIBUTION.items()}
+    partner_of = {acct.find_account_id(session, code): who for who, code in acct.CAPITAL_ACCOUNT_BY_PARTNER.items()}
+    found = []
+    for entry in entries:
+        came_in = [line for line in entry.lines if line.debit_cents and line.account_id in type_of]
+        capital = [line for line in entry.lines if line.credit_cents and line.account_id in partner_of]
+        if len(entry.lines) == 2 and came_in and capital:
+            kind, partner = type_of[came_in[0].account_id], partner_of[capital[0].account_id]
+            found.append(Contribution(entry, partner, kind, capital[0].credit_cents, capital[0].description))
+    return found
+
+
+def change_contribution(
+    session: Session,
+    user: User | None,
+    entry_id: int,
+    *,
+    entry_date: date,
+    partner: acct.Partner,
+    contribution_type: ContributionType,
+    value_cents: int,
+    how_valued: str,
+) -> JournalEntry:
+    require_writer(user, "change contributions")
+    entry = _load_contribution(session, entry_id)
+    lines = _contribution_lines(session, partner, contribution_type, value_cents, how_valued)
+    words = _contribution_words(contribution_type, partner)
+    return replace_entry(session, user, entry, entry_date=entry_date, reference=words, lines=lines)
+
+
+def undo_contribution(session: Session, user: User | None, entry_id: int) -> None:
+    require_writer(user, "undo contributions")
+    take_back(session, user, _load_contribution(session, entry_id))
+
+
+def _load_contribution(session: Session, entry_id: int) -> JournalEntry:
+    entry = next((each.entry for each in contributions(session) if each.entry.id == entry_id), None)
+    if entry is None:
+        raise NotFound("That contribution does not exist, or it was changed or undone already.")
+    return entry
+
+
+def _contribution_words(contribution_type: ContributionType, partner: acct.Partner) -> str:
+    return f"Contribution {contribution_type.value} {partner.value}"
+
+
+def _contribution_lines(
+    session: Session, partner: acct.Partner, contribution_type: ContributionType, value_cents: int, how_valued: str
+) -> list[LineInput]:
     _check_value_and_reason(value_cents, how_valued)
-    lines = [
-        LineInput(
-            acct.account_id(session, DEBIT_ACCOUNT_BY_CONTRIBUTION[contribution_type]),
-            debit_cents=value_cents,
-            description=how_valued,
-        ),
+    came_in = acct.account_id(session, DEBIT_ACCOUNT_BY_CONTRIBUTION[contribution_type])
+    return [
+        LineInput(came_in, debit_cents=value_cents, description=how_valued),
         _capital_line(session, partner, value_cents, how_valued),
     ]
-    return _book_partner(
-        session, user, entry_date, f"Contribution {contribution_type.value} {partner.value}", lines, post_now
-    )
 
 
 def contribute_cards(

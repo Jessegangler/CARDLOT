@@ -14,6 +14,7 @@ def headers(client):
     with client.app.state.session_factory() as session:
         create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
         session.commit()
+    client.app.state.sign_in_required = False  # one login for everyone; test_todo_bell.py covers sign-in on
     return sign_in(client, "test-approver")
 
 

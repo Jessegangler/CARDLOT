@@ -73,7 +73,6 @@ describe("Sticky notes belong to one partner", () => {
   it("makes a given note its new owner's alone", () => {
     drag("Jaren", "[data-board=Lucas]");
     expect(logic.state.notes).toMatchObject([{ board: "Lucas", to: "Lucas", from: "Jaren" }]);
-    expect(logic.state.notifs[0]).toMatchObject({ for: "Lucas", body: expect.stringContaining("TEST note") });
 
     drag("Lucas", "[data-trash]"); // its writer can't touch it any more
     expect(logic.state.notes).toHaveLength(1);

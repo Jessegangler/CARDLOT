@@ -186,3 +186,15 @@
   gap: 6px;
   font-size: 13px;
 }
+
+/* Sabo's "sat too long" list (#264): the cards of one purchase. */
+.sbTable {
+  border-collapse: collapse;
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
+.sbTable th,
+.sbTable td {
+  padding: 3px 10px 3px 0;
+  text-align: left;
+}

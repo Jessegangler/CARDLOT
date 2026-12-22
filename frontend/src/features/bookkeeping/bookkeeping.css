@@ -141,7 +141,7 @@
   padding: 0 14px;
   min-height: 46px;
   position: relative;
-  z-index: 20;
+  z-index: 9; /* under the windows that open over a page (.purchase-overlay) */
 }
 .xBack {
   background: none;

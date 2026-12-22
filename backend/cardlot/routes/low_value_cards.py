@@ -88,6 +88,19 @@ class AddIn(BaseModel):
     post_now: bool = False
 
 
+class ChangeAddedIn(BaseModel):
+    move_date: date
+    cards: int
+    cost_cents: int
+    note: str = Field(default="", max_length=120)
+    lot: str = Field(default="", max_length=120)
+    # True: how they were paid stays as it was. False: ``payment`` says it again, null meaning it is in the books.
+    keep_payment: bool = True
+    payment: PaymentIn | None = None
+    # Only for a payment that was not booked before.
+    post_now: bool = False
+
+
 class BinderIn(BaseModel):
     move_date: date
     cards: int
@@ -273,6 +286,26 @@ def pull_out(body: PullOutIn, session: DbSession, user: CurrentUser) -> PulledOu
         )
     session.commit()
     return PulledOut(move=MoveOut.of(move), card_id=move.card.id, serial=move.card.serial)
+
+
+@router.put("/moves/{move_id}")
+def change_added(move_id: int, body: ChangeAddedIn, session: DbSession, user: CurrentUser) -> MoveOut:
+    """Corrects cards that were added before."""
+    move = low_value_cards.change_added(
+        session,
+        user,
+        move_id,
+        move_date=body.move_date,
+        cards=body.cards,
+        cost_cents=body.cost_cents,
+        note=body.note,
+        lot=body.lot,
+        keep_payment=body.keep_payment,
+        payment=body.payment.to_service() if body.payment else None,
+        post_now=body.post_now,
+    )
+    session.commit()
+    return MoveOut.of(move)
 
 
 @router.delete("/moves/{move_id}")

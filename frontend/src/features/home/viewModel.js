@@ -152,23 +152,8 @@ export const homeMethods = {
       editing: false,
       fresh: false,
     });
-    this.setState({
-      notes: s.notes.filter((n) => n.id !== id).concat([given]),
-      notifs: [
-        {
-          id: "x" + Date.now(),
-          for: partner,
-          icon: "📝",
-          cat: "Tasks",
-          when: 0,
-          time: "Just now",
-          title: (s.meName || s.me) + " left you a sticky note",
-          body: '"' + text + '" It is on your board on Home.',
-          link: { screen: "home" },
-          linkLabel: "Open my board",
-        },
-      ].concat(s.notifs),
-    });
+    // The partner it is for hears of it in their bell, from the server (#149).
+    this.setState({ notes: s.notes.filter((n) => n.id !== id).concat([given]) });
     this.keepNote(given)
       .then(() => (saved(id) ? deleteNote(id) : undefined))
       .catch((error) => {
