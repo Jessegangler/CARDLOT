@@ -9,7 +9,7 @@ from sqlalchemy import CompoundSelect, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, PayoutLine, SaleItem, StillLiveOnEbay
+from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay
 
 SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
@@ -20,6 +20,10 @@ SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 def next_serial(session: Session) -> str:
     """Inventory serials run CL-000001, CL-000002, ... (backend notes, Inventory)."""
     highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{SERIAL_PREFIX}%")))
+    # After a restore, never a serial again that was used before it (#263): eBay knows serials as Custom Labels.
+    floor = session.scalar(select(func.max(RestoreNote.serial_floor)))
+    if floor and (highest is None or floor > highest):
+        highest = floor
     number = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
     return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
 

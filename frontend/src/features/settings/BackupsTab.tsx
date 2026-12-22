@@ -1,6 +1,7 @@
 // Settings > Backups: "Save a backup now", where the copies go, and every backup the server really has (#256).
 // The server makes one a day by itself. Where the second copy goes is picked here, from the places found on the PC.
 
+import { RestoreArea } from "./RestoreArea";
 import { useState } from "react";
 import { serverTime } from "../../lib/serverTime";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -76,136 +77,139 @@ export function BackupsTab({ say }: { say: (text: string) => void }) {
   const errors = [list.error, backUp.error, download.error, choose.error, ...problems].filter(Boolean);
 
   return (
-    <section className="card set-card">
-      <div className="set-backup-now">
-        <button
-          className="btn set-backup-button"
-          disabled={backUp.busy}
-          onClick={() => backUp.run(makeOne, list.reload)}
-        >
-          {backUp.busy ? "Saving a backup…" : "Save a backup now"}
-        </button>
-        <p className="set-about">
-          Saves a copy of everything in CARDLOT: the books, cards, receipts and photos. It goes on {HOME_PLACE}
-          {outside ? ` and in ${outside}` : " only"}.{" "}
-          {outside ? "If this PC breaks, that copy brings everything back. " : ""}
-          It changes nothing in CARDLOT, and it&apos;s safe to press any time. CARDLOT also does this by itself every
-          day while it&apos;s running.
-        </p>
-        {saved ? <div className="set-saved">{saved}</div> : null}
-      </div>
-      <div className="set-row">
-        <div>
-          <b>Second copy</b>
-          {secondFolder && data.second_folder_found ? (
-            <div className="set-about">
-              Each backup is also copied to {second === secondFolder ? secondFolder : `${second}: ${secondFolder}`}
-              {data.second_folder_from === "windows" ? " (set in Windows with CARDLOT_BACKUP_DIR)" : ""}.
-            </div>
-          ) : secondFolder ? (
-            <div className="set-warning">
-              The second folder can&apos;t be found, so new backups are only on {HOME_PLACE}: {secondFolder}. If
-              it&apos;s a drive, plug it in; the copy catches up by itself.
-            </div>
-          ) : (
-            <div className="set-warning">
-              Every backup is on this one PC. If its disk breaks, the books and the backups are both gone.
-            </div>
-          )}
-          {secondFolder ? <LastOutsideCopy list={data} /> : null}
+    <>
+      <section className="card set-card">
+        <div className="set-backup-now">
+          <button
+            className="btn set-backup-button"
+            disabled={backUp.busy}
+            onClick={() => backUp.run(makeOne, list.reload)}
+          >
+            {backUp.busy ? "Saving a backup…" : "Save a backup now"}
+          </button>
+          <p className="set-about">
+            Saves a copy of everything in CARDLOT: the books, cards, receipts and photos. It goes on {HOME_PLACE}
+            {outside ? ` and in ${outside}` : " only"}.{" "}
+            {outside ? "If this PC breaks, that copy brings everything back. " : ""}
+            It changes nothing in CARDLOT, and it&apos;s safe to press any time. CARDLOT also does this by itself every
+            day while it&apos;s running.
+          </p>
+          {saved ? <div className="set-saved">{saved}</div> : null}
         </div>
-        {data.can_choose_folder ? (
-          <div className="set-row-buttons">
-            <button className="btn2" onClick={() => setChoosing(!choosing)} aria-expanded={choosing}>
-              {secondFolder ? "Change the second place" : "Choose a second place"}
-            </button>
-            {data.second_folder_from === "settings" ? (
-              <button
-                className="btn2"
-                disabled={choose.busy}
-                onClick={() => choose.run(forgetSecondFolder, list.reload)}
-              >
-                Stop using it
+        <div className="set-row">
+          <div>
+            <b>Second copy</b>
+            {secondFolder && data.second_folder_found ? (
+              <div className="set-about">
+                Each backup is also copied to {second === secondFolder ? secondFolder : `${second}: ${secondFolder}`}
+                {data.second_folder_from === "windows" ? " (set in Windows with CARDLOT_BACKUP_DIR)" : ""}.
+              </div>
+            ) : secondFolder ? (
+              <div className="set-warning">
+                The second folder can&apos;t be found, so new backups are only on {HOME_PLACE}: {secondFolder}. If
+                it&apos;s a drive, plug it in; the copy catches up by itself.
+              </div>
+            ) : (
+              <div className="set-warning">
+                Every backup is on this one PC. If its disk breaks, the books and the backups are both gone.
+              </div>
+            )}
+            {secondFolder ? <LastOutsideCopy list={data} /> : null}
+          </div>
+          {data.can_choose_folder ? (
+            <div className="set-row-buttons">
+              <button className="btn2" onClick={() => setChoosing(!choosing)} aria-expanded={choosing}>
+                {secondFolder ? "Change the second place" : "Choose a second place"}
               </button>
-            ) : null}
+              {data.second_folder_from === "settings" ? (
+                <button
+                  className="btn2"
+                  disabled={choose.busy}
+                  onClick={() => choose.run(forgetSecondFolder, list.reload)}
+                >
+                  Stop using it
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {choosing ? (
+          <div className="set-places">
+            <div className="set-warning">
+              Pick a private place. The backups can be read by anyone who has the file: the books, bank lines and
+              buyers&apos; details. Keep it somewhere private.
+            </div>
+            {data.places?.length ? (
+              data.places.map((place) => (
+                <button key={place.path} className="btn2" disabled={choose.busy} onClick={() => pick(place.path)}>
+                  {place.name} <span className="set-about">{place.path}</span>
+                </button>
+              ))
+            ) : (
+              <div className="set-about">
+                No OneDrive, Google Drive or plugged-in drive was found. Type a folder below.
+              </div>
+            )}
+            <label className="set-place-typed">
+              <span className="lbl">Or type a folder</span>
+              <input className="in" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={"E:\\"} />
+            </label>
+            <button className="btn" disabled={choose.busy || !typed.trim()} onClick={() => pick(typed)}>
+              {choose.busy ? "Checking the folder…" : "Use this folder"}
+            </button>
+            <div className="set-about">
+              CARDLOT makes a CARDLOT-backups folder there, checks it can save in it, and copies the newest backup at
+              once.
+            </div>
           </div>
         ) : null}
-      </div>
-      {choosing ? (
-        <div className="set-places">
-          <div className="set-warning">
-            Pick a private place. The backups can be read by anyone who has the file: the books, bank lines and
-            buyers&apos; details. Keep it somewhere private.
+        <div className="set-about">{NOT_IN_A_BACKUP_YET}</div>
+        {errors.map((error) => (
+          <div key={error} className="set-warning" role="alert">
+            {error}
           </div>
-          {data.places?.length ? (
-            data.places.map((place) => (
-              <button key={place.path} className="btn2" disabled={choose.busy} onClick={() => pick(place.path)}>
-                {place.name} <span className="set-about">{place.path}</span>
-              </button>
-            ))
-          ) : (
-            <div className="set-about">
-              No OneDrive, Google Drive or plugged-in drive was found. Type a folder below.
-            </div>
-          )}
-          <label className="set-place-typed">
-            <span className="lbl">Or type a folder</span>
-            <input className="in" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={"E:\\"} />
-          </label>
-          <button className="btn" disabled={choose.busy || !typed.trim()} onClick={() => pick(typed)}>
-            {choose.busy ? "Checking the folder…" : "Use this folder"}
-          </button>
-          <div className="set-about">
-            CARDLOT makes a CARDLOT-backups folder there, checks it can save in it, and copies the newest backup at
-            once.
-          </div>
-        </div>
-      ) : null}
-      <div className="set-about">{NOT_IN_A_BACKUP_YET}</div>
-      {errors.map((error) => (
-        <div key={error} className="set-warning" role="alert">
-          {error}
-        </div>
-      ))}
-      {backups.length ? (
-        <table className="set-table">
-          <thead>
-            <tr>
-              <th>Backup</th>
-              <th>Size</th>
-              <th>Check</th>
-              {secondFolder ? <th>Second copy</th> : null}
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {backups.map((backup) => (
-              <tr key={backup.name}>
-                <td>{madeAt(backup)}</td>
-                <td>{(backup.size_bytes / BYTES_PER_MB).toFixed(1)} MB</td>
-                <td>{backup.passed_check ? "✓ Passed" : "Not checked"}</td>
-                {secondFolder ? <td>{backup.in_second_folder ? "✓ Yes" : "No"}</td> : null}
-                <td>
-                  <button
-                    className="btn2"
-                    disabled={download.busy}
-                    aria-label={`Download the backup from ${madeAt(backup)}`}
-                    onClick={() => download.run(() => downloadBackup(backup.name))}
-                  >
-                    Download
-                  </button>
-                </td>
+        ))}
+        {backups.length ? (
+          <table className="set-table">
+            <thead>
+              <tr>
+                <th>Backup</th>
+                <th>Size</th>
+                <th>Check</th>
+                {secondFolder ? <th>Second copy</th> : null}
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <div className="set-about">No backups yet.</div>
-      )}
-      <div className="set-about">
-        A download is the database only. Receipts and photos are in the backups folder, under &quot;files&quot;.
-      </div>
-    </section>
+            </thead>
+            <tbody>
+              {backups.map((backup) => (
+                <tr key={backup.name}>
+                  <td>{madeAt(backup)}</td>
+                  <td>{(backup.size_bytes / BYTES_PER_MB).toFixed(1)} MB</td>
+                  <td>{backup.passed_check ? "✓ Passed" : "Not checked"}</td>
+                  {secondFolder ? <td>{backup.in_second_folder ? "✓ Yes" : "No"}</td> : null}
+                  <td>
+                    <button
+                      className="btn2"
+                      disabled={download.busy}
+                      aria-label={`Download the backup from ${madeAt(backup)}`}
+                      onClick={() => download.run(() => downloadBackup(backup.name))}
+                    >
+                      Download
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="set-about">No backups yet.</div>
+        )}
+        <div className="set-about">
+          A download is the database only. Receipts and photos are in the backups folder, under &quot;files&quot;.
+        </div>
+      </section>
+      <RestoreArea zips={(data.zips ?? []).map((zip) => zip.name)} />
+    </>
   );
 }
 
