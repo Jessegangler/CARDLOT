@@ -5,3 +5,5 @@
   the open GitHub issues labelled `needs-testing`. They are your testing list.
 - Working for Jesse or Lucas? When a merged change needs a person to try it, leave a `needs-testing` issue for Jaren's
   Claude (see "Testing notes" in CONTRIBUTING.md). Don't ask Jesse to test it.
+- Asked to change Current listings or Total sales on Home? First settle issue #268 with the person asking, or with Jesse.
+  Only issue #267 may go ahead without it. Remove this line when #268 is closed.
