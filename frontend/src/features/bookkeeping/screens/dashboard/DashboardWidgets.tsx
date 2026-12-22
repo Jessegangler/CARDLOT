@@ -13,6 +13,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   whatnot: "Whatnot",
   direct: "Direct (DMs)",
   in_person: "In person",
+  consignment: "Consignment",
 };
 
 /** "2026-12" -> "Dec". */
