@@ -97,6 +97,20 @@ def test_case_4_trade_in(session):
     assert old[0].status == CardStatus.SOLD and old[0].sold_channel == Channel.TRADE
 
 
+def test_trading_one_card_of_a_group_leaves_the_others_in_stock(session):
+    group = buy(session, [purchases.NewCard("TEST group", 1000, 10)], 1000).cards[0]
+    result = purchases.record_trade(
+        session,
+        get_user(session, "test-partner"),
+        entry_date=DAY,
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(group.id, 500)],
+        cards_in=[purchases.NewCard("TEST in", 500)],
+    )
+    assert (group.group_count, group.cost_cents, group.status) == (9, 900, CardStatus.HOLD)
+    assert lines_by_account(result.entry)["5000"] == 100
+
+
 def test_trade_refuses_card_already_sold(session):
     card = buy(session, [purchases.NewCard("TEST card", 1000)], 1000).cards[0]
     card.status = CardStatus.SOLD

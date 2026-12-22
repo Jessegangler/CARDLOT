@@ -10,13 +10,14 @@ import json
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from .errors import BookkeepingError
 
+SANDBOX = "sandbox"  # pretend banks
 BASE_URL_BY_ENVIRONMENT = {
-    "sandbox": "https://sandbox.plaid.com",
+    SANDBOX: "https://sandbox.plaid.com",
     "production": "https://production.plaid.com",
 }
 REQUEST_TIMEOUT_SECONDS = 30
@@ -83,6 +84,12 @@ class PlaidClient:
 
     def accounts(self, access_token: str) -> list[dict[str, Any]]:
         return self._post("/accounts/get", {"access_token": access_token})["accounts"]
+
+    def bank_last_read_at(self, access_token: str) -> datetime | None:
+        """When Plaid itself last reached the bank. None when it has not said yet, as on a new connection."""
+        status = self._post("/item/get", {"access_token": access_token}).get("status") or {}
+        read_at = (status.get("transactions") or {}).get("last_successful_update")
+        return datetime.fromisoformat(read_at) if read_at else None
 
     def transactions_page(self, access_token: str, cursor: str) -> dict[str, Any]:
         """One page of what changed since ``cursor``: added, modified, removed, next_cursor, has_more."""

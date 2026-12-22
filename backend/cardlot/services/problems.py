@@ -37,14 +37,18 @@ class ItemRefund:
 def cancel_sale(
     session: Session, user: User | None, *, sale_id: int, entry_date: date, post_now: bool = False
 ) -> JournalEntry:
-    """B5 B, cancelled before shipping: reverse price, shipping and tax; cost back to 1290; cards to Hold."""
+    """B5 B, cancelled before shipping: give back what is left of the price, shipping and tax after earlier refunds;
+    cost back to 1290; cards to Hold."""
     require_writer(user, "cancel sales")
     sale = _load_own_sale(session, sale_id)
     items = [item for item in sale.items if item.outcome == SaleItemOutcome.SOLD]
     if not items:
         raise BookkeepingError(f"Sale {sale.id} has nothing left to cancel.")
-    lines = _income_reversal_lines(
-        session, sale, [ItemRefund(item.id, item.price_cents) for item in items], sale.shipping_cents
+    lines = _give_back(
+        session,
+        sale,
+        [ItemRefund(item.id, item.price_cents - item.refunded_cents) for item in items],
+        sale.shipping_cents - sale.shipping_refunded_cents,
     )
     for item in items:
         lines += _cost_back_lines(session, item)
@@ -74,6 +78,10 @@ def refund_sale(
     require_writer(user, "refund sales")
     sale = _load_own_sale(session, sale_id)
     items_by_id = {item.id: item for item in sale.items}
+    if len({refund.sale_item_id for refund in refunds}) != len(refunds):
+        raise BookkeepingError("Each card can be in a refund only once.")
+    if not 0 <= shipping_refund_cents <= sale.shipping_cents - sale.shipping_refunded_cents:
+        raise BookkeepingError("The shipping refund can be at most what is left of the shipping the buyer paid.")
     for refund in refunds:
         item = items_by_id.get(refund.sale_item_id)
         if item is None or item.outcome != SaleItemOutcome.SOLD:
@@ -82,11 +90,10 @@ def refund_sale(
             raise BookkeepingError(
                 f"Refund on {item.card.serial} must be above zero and at most what is left of its price."
             )
-    lines = _income_reversal_lines(session, sale, refunds, shipping_refund_cents)
+    lines = _give_back(session, sale, refunds, shipping_refund_cents)
     lines += _fee_lines(session, sale, fee_returned_cents, dispute_fee_cents)
     for refund in refunds:
         item = items_by_id[refund.sale_item_id]
-        item.refunded_cents += refund.amount_cents
         if item.refunded_cents == item.price_cents and not card_coming_back:
             item.outcome = SaleItemOutcome.LOST_OR_REFUNDED
             item.card.status = CardStatus.LOST
@@ -170,11 +177,9 @@ def _load_own_sale(session: Session, sale_id: int) -> Sale:
     return sale
 
 
-def _income_reversal_lines(
-    session: Session, sale: Sale, refunds: list[ItemRefund], shipping_cents: int
-) -> list[LineInput]:
+def _give_back(session: Session, sale: Sale, refunds: list[ItemRefund], shipping_cents: int) -> list[LineInput]:
     """Debit 4000 per item and 4110 for shipping, and 2230 for the tax on the refunded price (B5 C), then
-    credit the account the buyer paid into."""
+    credit the account the buyer paid into. The sale remembers what was given back, so nothing goes back twice."""
     items_by_id = {item.id: item for item in sale.items}
     sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     lines = [
@@ -187,7 +192,12 @@ def _income_reversal_lines(
         for r in refunds
     ]
     refunded_price = sum(r.amount_cents for r in refunds)
-    tax_refund = _tax_share_cents(sale, refunded_price)
+    refunded_before = sum(item.refunded_cents for item in sale.items)
+    # The difference of two running totals, so that several refunds together never round past the tax charged.
+    tax_refund = _tax_share_cents(sale, refunded_before + refunded_price) - _tax_share_cents(sale, refunded_before)
+    for refund in refunds:
+        items_by_id[refund.sale_item_id].refunded_cents += refund.amount_cents
+    sale.shipping_refunded_cents += shipping_cents
     lines += [
         LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), debit_cents=shipping_cents),
         LineInput(acct.account_id(session, acct.SALES_TAX), debit_cents=tax_refund),
