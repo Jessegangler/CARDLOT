@@ -77,11 +77,17 @@ class PersonalPaymentChoice(enum.StrEnum):
     ADD_TO_CAPITAL = "add_to_capital"
 
 
-def account_id(session: Session, code_or_name: str) -> int:
-    """The id of the account with this Xero code, or this name for the uncoded bank accounts."""
-    found = session.scalars(
+def find_account_id(session: Session, code_or_name: str) -> int | None:
+    """The id of the account with this Xero code, or this name for the uncoded bank accounts. None when the chart
+    does not have it, for screens that work before the books are set up."""
+    return session.scalars(
         select(Account.id).where((Account.code == code_or_name) | (Account.name == code_or_name))
     ).first()
+
+
+def account_id(session: Session, code_or_name: str) -> int:
+    """As ``find_account_id``, for what cannot go on without the account."""
+    found = find_account_id(session, code_or_name)
     if found is None:
         raise BookkeepingError(f"Account {code_or_name} is missing from the chart of accounts.")
     return found
