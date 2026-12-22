@@ -81,17 +81,13 @@
 
 /* Dark and red surfaces: a shine along the top edge, kept above the words. */
 .boardFinish > header {
-  /* The bar's own colour is set on the element itself, which only !important can add to. */
-  background-image:
-    linear-gradient(
-      115deg,
-      transparent 52%,
-      rgb(var(--glare) / calc(0.04 * var(--shine))) 52.1% 62%,
-      transparent 62.1% 63.5%,
-      rgb(var(--glare) / calc(0.04 * var(--shine))) 63.6% 65%,
-      transparent 65.1%
-    ),
-    linear-gradient(rgb(var(--glare) / calc(0.12 * var(--shine))), transparent 22%) !important;
+  --shine-height: 12px;
+  /* Only the top rim shines, so it stays clear of the neon mist, which rises from the red line, and of the menu words.
+     The bar's own colour is set on the element itself, which only !important can add to. */
+  background-image: linear-gradient(
+    rgb(var(--glare) / calc(0.16 * var(--shine))),
+    transparent var(--shine-height)
+  ) !important;
 }
 .boardFinish > :not(.acct) :is(.btn, .perf-insight) {
   background-image: linear-gradient(
