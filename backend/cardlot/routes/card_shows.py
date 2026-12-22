@@ -285,7 +285,7 @@ class BuyOut(BaseModel):
                 )
                 for card, credit in card_shows.trade_credits(buy)
             ],
-            lot=buy.card.lot if buy.card else "",
+            lot=card_shows.lot_of(object_session(buy), buy),
             entry_id=buy.entry_id,
         )
 
