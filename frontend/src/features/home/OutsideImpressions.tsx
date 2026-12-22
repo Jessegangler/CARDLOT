@@ -16,8 +16,9 @@ export function OutsideImpressions({ now }: { now: OutsideNow }) {
       ))}
       {missing ? (
         <NotConnected
+          kind="connect"
           what={`How often people saw our things on ${missing.names} will show here.`}
-          connection={missing.connection}
+          needs={missing.needs}
         />
       ) : null}
     </div>

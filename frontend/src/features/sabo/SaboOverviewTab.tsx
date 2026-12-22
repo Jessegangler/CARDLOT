@@ -1,10 +1,13 @@
-// Sabo's overview: what Sabo found (SaboSuggestions), then the four jobs, with a count where CARDLOT has one.
+// Sabo's overview: what Sabo found (SaboSuggestions), then the four jobs, with a count where CARDLOT has one, and a
+// label saying plainly what works today (issue 199). Sales takes its label from the eBay connection, so it changes
+// by itself.
 
 import type { ReactNode } from "react";
 import { booksApi } from "../bookkeeping/api";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadCards } from "../inventory/cards/cardsApi";
-import { HOLD_BY_COST } from "./saboLogic";
+import { loadEbayStatus } from "../inventory/saboSeller/saboSellerApi";
+import { HOLD_BY_COST, salesToday, TODAY_WORDS, type Today } from "./saboLogic";
 import { SaboSuggestions } from "./SaboSuggestions";
 import type { SaboTab } from "./SaboView";
 
@@ -18,6 +21,7 @@ interface Props {
 export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) {
   const hold = useLoad(() => loadCards({ ...HOLD_BY_COST, limit: 1 }));
   const drafts = useLoad(() => booksApi.payouts("draft"));
+  const ebay = useLoad(loadEbayStatus);
   const problem = hold.error || drafts.error;
 
   return (
@@ -37,6 +41,7 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
           countLabel={hold.data?.total === 1 ? "card on Hold" : "cards on Hold"}
           action="Check prices"
           onOpen={() => openTab("sell")}
+          today={salesToday(ebay.data, ebay.error)}
         >
           Checks cards on Hold against eBay and says which are worth selling. You list each one with a click.
         </Job>
@@ -46,6 +51,7 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
           color="#1f4fd1"
           action="See what's coming"
           onOpen={() => openTab("deals")}
+          today={{ works: "no", text: "Finding auctions and the buy check wait for #153." }}
         >
           Will find eBay auctions ending soon, and check asking prices at the table: buy, counter or pass.
         </Job>
@@ -57,10 +63,21 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
           countLabel={drafts.data?.length === 1 ? "payout to review" : "payouts to review"}
           action="Open payouts"
           onOpen={() => openBooks("payouts")}
+          today={{ works: "yes", text: "Payouts are filled in from the payout file, ready for Jesse." }}
         >
           Fills in payouts and their cost of goods from the payout file. Jesse checks and approves them.
         </Job>
-        <Job name="Operations" who="Everyone" color="#0a1f44" action="Open operations" onOpen={() => openTab("ops")}>
+        <Job
+          name="Operations"
+          who="Everyone"
+          color="#0a1f44"
+          action="Open operations"
+          onOpen={() => openTab("ops")}
+          today={{
+            works: "part",
+            text: "The run sheet, files and mileage work. Planning, shipping and deadlines aren't hooked up yet.",
+          }}
+        >
           Will plan show days, watch shipping and keep deadlines. Company files and the mileage log are there too.
         </Job>
       </div>
@@ -84,10 +101,12 @@ interface JobProps {
   countLabel?: string;
   action: string;
   onOpen: () => void;
+  /** What works today, in plain words, with a colour: works, partly, or not yet. */
+  today: Today;
   children: ReactNode;
 }
 
-function Job({ name, who, color, count, countLabel, action, onOpen, children }: JobProps) {
+function Job({ name, who, color, count, countLabel, action, onOpen, today, children }: JobProps) {
   return (
     <div className="pil" style={{ borderTop: `4px solid ${color}` }}>
       <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
@@ -98,6 +117,9 @@ function Job({ name, who, color, count, countLabel, action, onOpen, children }: 
           <div style={{ fontWeight: "700", fontSize: "15px" }}>{name}</div>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>{who}</div>
         </div>
+      </div>
+      <div className={`sabo-today sabo-today-${today.works}`}>
+        <b>{TODAY_WORDS[today.works]}.</b> {today.text}
       </div>
       {typeof count === "number" ? (
         <div style={{ font: "400 38px 'Bebas Neue', Impact, sans-serif", lineHeight: "1", color: "var(--ink)" }}>

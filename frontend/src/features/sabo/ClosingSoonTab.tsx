@@ -35,14 +35,8 @@ export function ClosingSoonTab() {
         Sabo will look for auctions ending soon that cost less than we would pay, and tell you how high to bid. She
         never bids: you open the auction and bid yourself.
       </div>
-      <NotConnected
-        what="eBay auctions ending soon will show here."
-        connection="eBay Browse API, using CARDLOT's eBay keys"
-      />
-      <NotConnected
-        what="Your own price range, and alerts on your phone, will be set here."
-        connection="our own database, and phone push"
-      />
+      <NotConnected kind="build" what="eBay auctions ending soon will show here." plan={153} />
+      <NotConnected kind="build" what="Your own price range, and alerts on your phone, will be set here." plan={153} />
     </div>
   );
 }

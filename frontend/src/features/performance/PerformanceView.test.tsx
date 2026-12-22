@@ -143,7 +143,7 @@ describe("performance", () => {
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     expect(screen.getByText("Requires purchases booked in the app")).toBeInTheDocument();
     openPage("Marketing");
-    expect(await screen.findAllByText("Requires eBay hookup")).toHaveLength(2);
+    expect(await screen.findByText(/Figures from eBay will show here/)).toBeInTheDocument();
     openPage("Goals");
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     openPage("Sales and profit");

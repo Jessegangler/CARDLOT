@@ -72,7 +72,7 @@ export function HomeView({ v }: ViewProps) {
           {(v.upcoming ?? []).length ? null : (
             <>
               <p style={{ margin: "0 0 8px", fontSize: "14px" }}>Nothing in the next 2 weeks.</p>
-              <NotConnected what="Saved events will show here." connection="our own database" />
+              <NotConnected kind="build" what="Saved events will show here." plan={150} />
             </>
           )}
           {(v.upcoming ?? []).map((e: Item, eIndex: number) => (
@@ -149,8 +149,9 @@ export function HomeView({ v }: ViewProps) {
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
           <NotConnected
+            kind="build"
             what="To-dos and sticky notes are not saved yet: they are gone when you refresh, and your partners don't see them."
-            connection="our own database, with new tables for both"
+            plan={149}
           />
           <div className="home-work">
             <div className="todoGrid">
@@ -440,8 +441,9 @@ export function HomeView({ v }: ViewProps) {
             {own.data && highlights.length === 0 ? <div className="home-stat-note">Nothing to report yet.</div> : null}
             {unconnected ? (
               <NotConnected
+                kind="connect"
                 what={`News from ${unconnected.names} will show here.`}
-                connection={unconnected.connection}
+                needs={unconnected.needs}
               />
             ) : null}
           </div>
