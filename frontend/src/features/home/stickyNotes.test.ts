@@ -1,22 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AppLogic } from "../../app/appLogic.js";
 
-const NOTE = { id: "n1", to: "Lucas", from: "Jaren", text: "TEST note", x: 10, y: 10, rot: 0 };
+const DRAFT = { id: "n1", board: "Jaren", to: "Lucas", from: "Jaren", text: "TEST note", x: 10, y: 10, rot: 0 };
+const GIVEN = { ...DRAFT, board: "Lucas" };
 
 describe("Sticky notes belong to one partner", () => {
   // The app's state is still untyped JavaScript.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let logic: any;
-  let trash: HTMLElement;
 
   beforeEach(() => {
     logic = new AppLogic(() => {});
-    logic.setState({ notes: [NOTE], signInOn: true });
-    document.body.innerHTML =
-      '<div class="board" data-board="Lucas"><div data-note="n1"></div><div class="pad"></div></div><div data-trash></div>';
-    trash = document.querySelector<HTMLElement>("[data-trash]")!;
-    // jsdom has no layout, so say what is under the pointer.
-    document.elementFromPoint = () => trash;
+    logic.setState({ me: "Jaren", notes: [DRAFT], signInOn: true });
+    document.body.innerHTML = `
+      <div class="board" data-board="Jaren"><div data-note></div></div>
+      <div class="board" data-board="Lucas"><div data-note></div></div>
+      <div class="board" data-board="Jesse"></div>
+      <div data-trash></div>`;
   });
   afterEach(() => {
     document.body.innerHTML = "";
@@ -25,42 +25,57 @@ describe("Sticky notes belong to one partner", () => {
 
   const board = (name: string) => logic.homeVals().members.find((member: { name: string }) => member.name === name);
 
-  /** Presses on the element and lets go over the trash can. */
-  function dragToTrash(selector: string, press: (event: unknown) => void) {
-    const currentTarget = document.querySelector(selector);
-    press({ button: 0, clientX: 0, clientY: 0, currentTarget, target: currentTarget, preventDefault: () => {} });
+  /** Drags the first note on this partner's board and lets go over another element. */
+  function drag(owner: string, onto: string) {
+    // jsdom has no layout, so say what is under the pointer.
+    document.elementFromPoint = () => document.querySelector(onto);
+    const note = document.querySelector(`[data-board=${owner}] [data-note]`);
+    const press = { button: 0, clientX: 0, clientY: 0, currentTarget: note, target: note, preventDefault() {} };
+    board(owner).notes[0].down(press);
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 50, clientY: 50 }));
     window.dispatchEvent(new MouseEvent("pointerup", { clientX: 50, clientY: 50 }));
   }
 
-  it("lets the owner throw a note away", () => {
+  function clickBoard(owner: string) {
+    const spot = document.querySelector(`[data-board=${owner}]`);
+    const click = { clientX: 30, clientY: 30, currentTarget: spot, target: spot };
+    board(owner).pressBoard(click);
+    board(owner).clickBoard(click);
+  }
+
+  it("starts a note by clicking your own board, and only there", () => {
+    logic.setState({ notes: [] });
+    clickBoard("Lucas");
+    expect(logic.state.notes).toEqual([]);
+    clickBoard("Jaren");
+    expect(logic.state.notes).toMatchObject([{ board: "Jaren", to: "Jaren", from: "Jaren", editing: true }]);
+    clickBoard("Jaren"); // only finishes the open note
+    expect(logic.state.notes).toHaveLength(1);
+  });
+
+  it("hides a note from the others until it is given, then it is its new owner's alone", () => {
     logic.setState({ me: "Lucas" });
-    dragToTrash("[data-note]", board("Lucas").notes[0].down);
+    expect(board("Jaren").notes).toEqual([]);
+
+    logic.setState({ me: "Jaren" });
+    drag("Jaren", "[data-board=Lucas]");
+    expect(logic.state.notes).toMatchObject([{ board: "Lucas", to: "Lucas", from: "Jaren" }]);
+    expect(logic.state.notifs[0]).toMatchObject({ for: "Lucas", body: expect.stringContaining("TEST note") });
+
+    drag("Lucas", "[data-trash]"); // its writer can't touch it any more
+    expect(logic.state.notes).toHaveLength(1);
+    logic.setState({ me: "Lucas" });
+    drag("Lucas", "[data-trash]");
     expect(logic.state.notes).toEqual([]);
   });
 
-  it.each(["Jesse", "Jaren", ""])("does not let %j use Lucas's note, not even its writer", (me) => {
-    logic.setState({ me });
-    const lucas = board("Lucas");
-    dragToTrash("[data-note]", lucas.notes[0].down);
-    expect(logic.state.notes).toEqual([NOTE]);
-    expect(logic.state.toast).toContain("Only Lucas can use Lucas's sticky notes.");
-    expect(lucas.notes[0].cls).toContain("stickyLocked");
-    expect(lucas.canOpenRecap).toBe(false);
-  });
+  it("does not give a note to a partner it isn't for, or pass on someone else's note", () => {
+    drag("Jaren", "[data-board=Jesse]");
+    expect(logic.state.notes).toEqual([DRAFT]);
 
-  it("lets a partner write another partner a note, which is locked once it is written", () => {
-    logic.setState({ me: "Jesse", notes: [] });
-    const pad = document.querySelector(".pad");
-    board("Lucas").padDown({ button: 0, clientX: 0, clientY: 0, currentTarget: pad, target: pad, preventDefault() {} });
-    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 0, clientY: 0 }));
-    expect(logic.state.notes).toMatchObject([{ to: "Lucas", from: "Jesse", editing: true }]);
-    expect(board("Lucas").notes[0].cls).not.toContain("stickyLocked");
-
-    board("Lucas").notes[0].finish({ target: { value: "TEST call me" } });
-    expect(board("Lucas").notes[0]).toMatchObject({ text: "TEST call me", from: "Jesse", editing: false });
-    expect(board("Lucas").notes[0].cls).toContain("stickyLocked");
-    expect(logic.state.notifs[0]).toMatchObject({ for: "Lucas", body: expect.stringContaining("TEST call me") });
+    logic.setState({ me: "Lucas", notes: [GIVEN] });
+    drag("Lucas", "[data-board=Jesse]");
+    expect(logic.state.notes).toEqual([GIVEN]);
   });
 
   it("offers switching to another partner only while sign-in is off", () => {
@@ -69,6 +84,5 @@ describe("Sticky notes belong to one partner", () => {
     expect(logic.homeVals().meBtns).toEqual([]);
     logic.setState({ signInOn: false });
     expect(logic.homeVals().meBtns).toHaveLength(3);
-    expect(board("Lucas").canOpenRecap).toBe(true); // nobody picked yet
   });
 });
