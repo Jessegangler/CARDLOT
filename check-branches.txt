@@ -1,3 +1,4 @@
-frontend/connections-page tests/test_connections.py src/lib src/features/settings src/features/performance src/features/sabo src/features/home src/features/calendar
-frontend/restore-from-screen tests/test_restore_from_screen.py tests/test_sabo.py
-frontend/restore-screen src/features/settings
+frontend/restore-from-screen tests/test_restore_from_screen.py tests/test_backup_zip.py tests/test_restore_check.py
+frontend/sell-pick-cards src/features/inventory
+frontend/waiting-sales-screen tests/test_waiting_sales.py src/features/inventory src/features/sales
+frontend/sale-fee tests/test_sale_fee.py tests/test_performance_sales.py tests/test_sales_and_problems.py tests/test_low_value_cards.py
