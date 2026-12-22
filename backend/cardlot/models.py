@@ -702,3 +702,39 @@ class Task(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SaboWatchSetting(Base):
+    """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
+    No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""
+
+    __tablename__ = "sabo_watch_settings"
+
+    watch: Mapped[str] = mapped_column(String(60), primary_key=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bell: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SaboFinding(Base):
+    """Something one of Sabo's watches found: one row per watch while it applies, with how many things it covers.
+    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now"."""
+
+    __tablename__ = "sabo_findings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    watch: Mapped[str] = mapped_column(String(60), index=True)
+    count: Mapped[int] = mapped_column(Integer)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hidden_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class SaboCheck(Base):
+    """When Sabo last looked, so the box can say "Nothing needs you right now, checked at 10:05"."""
+
+    __tablename__ = "sabo_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
