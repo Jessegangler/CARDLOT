@@ -75,6 +75,7 @@ describe("lots", () => {
     listed_value_cents: 400,
     paid_back_on: null,
     sales_missing: 0,
+    logged_paid_cents: 0,
     low_value_cost_cents: 0,
     low_value_cards: null,
     ...changes,

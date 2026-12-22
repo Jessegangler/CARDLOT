@@ -45,6 +45,7 @@ const LOT: Lot = {
   cards_lost: 0,
   cards_in_stock: 1,
   cost_cents: 10000,
+  logged_paid_cents: 8000,
   low_value_cost_cents: 2000,
   low_value_cards: 40,
   received_cents: 0,

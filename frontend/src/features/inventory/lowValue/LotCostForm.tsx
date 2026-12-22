@@ -8,7 +8,7 @@ import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { Field, FormCard } from "./FormCard";
 import { LotSelect } from "./LotSelect";
 import { saveLotShare } from "./lowValueApi";
-import { amountText, checkLotCost, loggedCost, parseCards } from "./lowValueLogic";
+import { amountText, checkLotCost, parseCards } from "./lowValueLogic";
 
 interface LotCostFormProps {
   /** The lots to pick from. A single one is picked already. */
@@ -39,11 +39,13 @@ export function LotCostForm({ lots, onSaved, onClose }: LotCostFormProps) {
     const cents = text.trim() ? parseDollarsToCents(text) : null;
     return cents === null ? "" : amountText(cents + change);
   };
-  const logged = lot ? loggedCost(lot) : 0;
+  const logged = lot?.logged_paid_cents ?? 0;
   const save = () =>
     run(async () => {
       await saveLotShare(name, shareCents, parseCards(count));
-      onSaved(`${name} cost ${formatCents(logged + shareCents)}, ${formatCents(shareCents)} of it in low-value cards.`);
+      onSaved(
+        `You paid ${formatCents(logged + shareCents)} for ${name}, ${formatCents(shareCents)} of it in low-value cards.`,
+      );
     });
 
   return (
@@ -76,7 +78,11 @@ export function LotCostForm({ lots, onSaved, onClose }: LotCostFormProps) {
         />
         <Field label="How many low-value" value={count} onChange={setCount} placeholder="Optional" />
       </div>
-      {lot ? <div className="low-value-intro">The cards you logged from it cost {formatCents(logged)}.</div> : null}
+      {lot ? (
+        <div className="low-value-intro">
+          The cards you logged from it were bought for {formatCents(logged)}. Leave shipping, fees and grading out.
+        </div>
+      ) : null}
       {problem ? <div className="purchase-error">{problem}</div> : null}
       <div className="low-value-intro">
         Fill in one amount, and the other follows. This books nothing. The low-value cards have to be in the pile first,
@@ -87,7 +93,7 @@ export function LotCostForm({ lots, onSaved, onClose }: LotCostFormProps) {
 }
 
 function totalText(lot: Lot): string {
-  return lot.low_value_cost_cents ? amountText(lot.cost_cents) : "";
+  return lot.low_value_cost_cents ? amountText(lot.logged_paid_cents + lot.low_value_cost_cents) : "";
 }
 
 function shareText(lot: Lot): string {

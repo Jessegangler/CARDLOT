@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Card, CardStatus, JournalEntry, LowValueMoveKind
-from cardlot.services import ledger, lot_shares, low_value_cards, periods, problems, sales
+from cardlot.services import entry_undo, ledger, lot_shares, low_value_cards, periods, problems, purchases, sales
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.lots import lot_figures
 from cardlot.services.low_value_cards import BINDER_LOT, Pool
@@ -71,6 +71,28 @@ def test_a_share_makes_the_lot_cost_what_was_paid_and_books_nothing(session, app
     share_out(session, approver, 0)
     assert lot_costs(session) == {LOT: (8_000, 0, None)}
     assert (entries(session), low_value_cards.pool(session), inventory_gap(session)) == before
+
+
+def test_grading_and_buying_fees_are_not_part_of_what_the_cards_were_bought_for(session, approver, pile):
+    star = session.scalars(select(Card)).one()
+    star.purchase_fees_cents = 300
+    share_out(session, approver)
+    graded = purchases.send_to_grader(
+        session,
+        approver,
+        entry_date=TODAY,
+        reference="TEST grading",
+        card_ids=[star.id],
+        fee_per_card_cents=2_000,
+        shipping_and_insurance_cents=500,
+        payment=Payment(PaymentMethod.BANK),
+        post_now=True,
+    )
+    (lot,) = lot_figures(session)
+    assert (lot.cost_cents, lot.logged_paid_cents, lot.low_value_cost_cents) == (22_800, 8_000, 12_000)
+    entry_undo.reverse_entry(session, approver, graded, TODAY)
+    (lot,) = lot_figures(session)
+    assert (lot.cost_cents, lot.logged_paid_cents) == (20_300, 8_000)
 
 
 def test_a_lot_with_no_logged_card_still_shows(session, approver, pile):

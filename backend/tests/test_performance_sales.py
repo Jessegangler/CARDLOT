@@ -177,6 +177,7 @@ def test_a_lot_is_paid_back_on_the_day_its_sales_pass_its_cost(session):
         cards_lost=0,
         cards_in_stock=3,
         cost_cents=900,
+        logged_paid_cents=900,
         low_value_cost_cents=0,
         low_value_cards=None,
         received_cents=1500,

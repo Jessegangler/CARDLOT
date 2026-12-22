@@ -6,11 +6,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, SaleItem, SaleItemOutcome
+from ..models import Card, CardStatus, JournalEntry, JournalLine, SaleItem, SaleItemOutcome
 from .card_names import name_key, same_name
 from .completed_sales import net_cents, sheet_net_cents
 from .lot_shares import LotShare, lot_shares
@@ -28,6 +28,7 @@ class LotFigures:
     cards_lost: int
     cards_in_stock: int
     cost_cents: int  # the whole lot: sold, lost and still here, with the fees paid when buying and low_value_cost_cents
+    logged_paid_cents: int  # what its logged cards were bought for, without the fees when buying and later grading
     low_value_cost_cents: int  # the part of it that is in low-value cards, never logged one by one (lot_shares.py)
     low_value_cards: int | None  # how many those are, when somebody counted them
     received_cents: int  # what its sales brought in, after fees
@@ -47,10 +48,11 @@ def lot_figures(session: Session) -> list[LotFigures]:
     for card in session.scalars(select(Card).where(Card.lot != "").order_by(Card.id)):
         cards_by_lot[card.lot].append(card)
     shares = lot_shares(session)
+    grading = _grading_by_card(session)
     with_cards = {name_key(lot) for lot in cards_by_lot}
     only_shares = [share.lot for key, share in shares.items() if share.cost_cents and key not in with_cards]
     return [
-        _figures(lot, cards_by_lot[lot], items_by_card, shares.get(name_key(lot)))
+        _figures(lot, cards_by_lot[lot], items_by_card, grading, shares.get(name_key(lot)))
         for lot in sorted([*cards_by_lot, *only_shares], key=str.lower)
     ]
 
@@ -86,7 +88,11 @@ def check_lot_date(session: Session, lot: str, purchase_date: date | None, card_
 
 
 def _figures(
-    lot: str, cards: list[Card], items_by_card: dict[int, list[SaleItem]], share: LotShare | None
+    lot: str,
+    cards: list[Card],
+    items_by_card: dict[int, list[SaleItem]],
+    grading: dict[int, int],
+    share: LotShare | None,
 ) -> LotFigures:
     items = [item for card in cards for item in items_by_card.get(card.id, [])]
     sheet_sold = [card for card in cards if _sold_before_the_app(card)]
@@ -97,7 +103,8 @@ def _figures(
     )
     fees = sum(card.purchase_fees_cents or 0 for card in cards)
     low_value_cost = share.cost_cents if share else 0
-    cost = kept_cost + fees + sum(item.cost_cents for item in items) + low_value_cost
+    cards_cost = kept_cost + sum(item.cost_cents for item in items)
+    cost = cards_cost + fees + low_value_cost
     receipts = [(item.sale.sale_date, net_cents(item)) for item in items]
     receipts += [(card.sheet_sold_date, sheet_net_cents(card)) for card in sheet_sold]
     return LotFigures(
@@ -108,6 +115,7 @@ def _figures(
         + sum(card.status == CardStatus.LOST and card.id not in items_by_card for card in cards),
         cards_in_stock=sum(card.group_count for card in in_stock),
         cost_cents=cost,
+        logged_paid_cents=cards_cost - sum(grading.get(card.id, 0) for card in cards),
         low_value_cost_cents=low_value_cost,
         low_value_cards=share.cards if share and low_value_cost else None,
         received_cents=sum(amount for _day, amount in receipts),
@@ -119,6 +127,17 @@ def _figures(
             for card in cards
         ),
     )
+
+
+def _grading_by_card(session: Session) -> dict[int, int]:
+    """The grading fees and shipping that are in each card's cost."""
+    fees = (
+        select(JournalLine.card_id, func.sum(JournalLine.debit_cents))
+        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
+        .where(JournalLine.is_grading, JournalEntry.reversed_by_entry_id.is_(None))
+        .group_by(JournalLine.card_id)
+    )
+    return {card_id: cents for card_id, cents in session.execute(fees)}
 
 
 def _paid_back_on(receipts: list[tuple[date, int]], cost: int) -> date | None:

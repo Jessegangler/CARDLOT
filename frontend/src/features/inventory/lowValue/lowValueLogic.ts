@@ -62,18 +62,13 @@ export function withLowValue(lots: Lot[]): Lot[] {
   return lots.filter((lot) => lot.low_value_cost_cents > 0);
 }
 
-/** What the cards of a lot that are logged one by one cost. */
-export function loggedCost(lot: Lot): number {
-  return lot.cost_cents - lot.low_value_cost_cents;
-}
-
 /** Reads what was typed for a lot: the part in low-value cards, or what is wrong. */
 export function checkLotCost(lot: Lot | null, share: string, count: string): { shareCents: number; problem: string } {
   if (!lot || share.trim() === "") return { shareCents: 0, problem: "" };
   if (share.trim().startsWith("-")) {
     return {
       shareCents: 0,
-      problem: `The cards you logged from this lot already cost ${formatCents(loggedCost(lot))}, more than that.`,
+      problem: `The cards you logged from this lot already cost ${formatCents(lot.logged_paid_cents)}, more than that.`,
     };
   }
   const shareCents = parseDollarsToCents(share);

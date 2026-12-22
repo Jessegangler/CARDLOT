@@ -67,6 +67,8 @@ export interface Lot {
   cards_in_stock: number;
   /** The whole lot, `low_value_cost_cents` included. */
   cost_cents: number;
+  /** What the logged cards were bought for: without the fees when buying, and without grading since. */
+  logged_paid_cents: number;
   /** The part of the cost in low-value cards, which were never logged one by one. */
   low_value_cost_cents: number;
   /** How many those are. Null when nobody counted them. */

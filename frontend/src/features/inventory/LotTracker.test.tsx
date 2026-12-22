@@ -12,6 +12,7 @@ const lot = (name: string): Lot => ({
   cards_lost: 0,
   cards_in_stock: 1,
   cost_cents: 3000,
+  logged_paid_cents: 3000,
   low_value_cost_cents: 0,
   low_value_cards: null,
   received_cents: 1500,
@@ -150,7 +151,9 @@ describe("lot tracker", () => {
     expect(sent).toEqual([
       { path: "/api/inventory/low-value/lots", body: { lot: "TEST Curveball", cost_cents: 5000, cards: null } },
     ]);
-    expect(inventoryChanged).toHaveBeenCalledWith("TEST Curveball cost $80.00, $50.00 of it in low-value cards.");
+    expect(inventoryChanged).toHaveBeenCalledWith(
+      "You paid $80.00 for TEST Curveball, $50.00 of it in low-value cards.",
+    );
     fireEvent.click(action("Pull a card out"));
     expect(screen.getByRole("dialog", { name: "Pull a card out" })).toBeInTheDocument();
   });
