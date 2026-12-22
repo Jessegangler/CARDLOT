@@ -1,8 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import type { ViewModel } from "../../app/types";
 import { PerformanceView } from "./PerformanceView";
 import { addDays, todayLocal } from "./dateRange";
 import { periodBefore, periodOf } from "./periods";
+
+/** The view with the app's part: which of its pages is open. */
+function Performance({ v }: { v: ViewModel }) {
+  const [perfPage, openPerfPage] = useState(v.recapToOpen ? "goals" : "overview");
+  return <PerformanceView v={{ ...v, perfPage, openPerfPage }} />;
+}
 
 const today = todayLocal();
 const sale = (card_id: number, days_ago: number, lot: string) => ({
@@ -70,7 +78,7 @@ describe("performance", () => {
       if (!url.pathname.endsWith("/performance/sales")) return new Response("[]");
       return new Response(JSON.stringify(sales.filter((one) => one.sold_date >= from && one.sold_date <= to)));
     });
-    render(<PerformanceView v={{ openInventory, openBooks, ...more }} />);
+    render(<Performance v={{ openInventory, openBooks, ...more }} />);
     if (!("recapToOpen" in more)) await screen.findByText("Transactions", { selector: ".perf-tile-label" });
   };
   beforeEach(() => {

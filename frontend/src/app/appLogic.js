@@ -11,6 +11,7 @@
    ========================================================================== */
 
 import { appInitialState } from "./initialState.js";
+import { addressOf, pageAt } from "./pageAddress";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
@@ -66,7 +67,12 @@ export class AppLogic {
       this.setState({ screen: "login" });
       return;
     }
-    this.setState({ screen: "home", me: personKey(user), meName: displayName(user), role: user.role });
+    this.setState({
+      ...pageAt(window.location.hash, this.state),
+      me: personKey(user),
+      meName: displayName(user),
+      role: user.role,
+    });
     this.signedIn(user);
   }
 
@@ -159,6 +165,7 @@ export class AppLogic {
     if (link.tab) o.tab = link.tab;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, this.state.ops, { tab: link.ops });
+    if (link.screen === "performance") o.perfPage = "overview";
     this.setState(o);
     window.scrollTo?.(0, 0);
   }
@@ -166,7 +173,35 @@ export class AppLogic {
   /** Merge a partial state, like React's class setState. */
   setState(patch) {
     this.state = { ...this.state, ...patch };
+    this.keepAddress();
     this._onChange();
+  }
+
+  /** Puts the open page in the address bar (pageAddress.ts). A new page adds a step for the browser's back button. */
+  keepAddress() {
+    const address = addressOf(this.state);
+    if (address === null || address === this._address) return;
+    if (this._address === undefined) window.history.replaceState(null, "", address);
+    else window.history.pushState(null, "", address);
+    this._address = address;
+  }
+
+  /** Follows the browser's back and forward buttons, closing any menu or window over the page. Returns the undo. */
+  followBrowser() {
+    const follow = () => {
+      if (addressOf(this.state) === null) return;
+      const page = pageAt(window.location.hash, this.state);
+      this._address = addressOf({ ...this.state, ...page });
+      this.setState({
+        ...page,
+        ops: { ...(page.ops ?? this.state.ops), expenseOpen: false, partnerMoneyOpen: false },
+        ...{ menu: false, settingsMenu: false, bell: false, foundCardId: null, foundEntryId: null },
+        ...{ bulkOpen: false, purchaseOpen: false, tradeOpen: false, gradingOpen: false, saleOpen: false },
+        ...{ showModeOpen: false, whatnotOpen: false, showCashOpen: false },
+      });
+    };
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
   }
 
   loadThemes() {
@@ -225,7 +260,7 @@ export class AppLogic {
     const nav = navDefs.map(([k, l]) => ({
       label: l,
       cls: s.screen === k ? "nb nbOn" : "nb",
-      go: set({ screen: k, tab: "dash" }),
+      go: set({ screen: k, tab: "dash", perfPage: "overview" }),
     }));
     const others = {};
     const o = others[s.screen] || ["", ""];
@@ -245,6 +280,8 @@ export class AppLogic {
       isLogin: s.screen === "login",
       isStarting: s.screen === "starting",
       isPerf: s.screen === "performance",
+      perfPage: s.perfPage,
+      openPerfPage: (page) => this.setState({ perfPage: page }),
       showChrome: s.screen !== "login" && s.screen !== "starting",
       toggleMenu: () => this.setState({ menu: !s.menu, settingsMenu: false, bell: false, themePick: false }),
       closeMenu: set({ menu: false, themePick: false }),
