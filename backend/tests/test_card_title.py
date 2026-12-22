@@ -69,7 +69,7 @@ def test_an_unclear_title_gives_no_names(title):
         ("Bo Jackson 1990 Score", "sport", ""),
         ("Bo Jackson MLB", "sport", "Baseball"),
         # A last name is not a parallel, and the parallel can stand before the player.
-        ("1965 Topps - Mike White #31", "variation", ""),
+        ("1967 Topps - Mike White #40", "variation", ""),
         ("2026 Topps Heritage - Pink Speckle Mike Trout #220", "variation", "Pink Speckle"),
         # Cut off by eBay.
         ("2025 Topps Finest - Mike Trout #71 Blue Mini-Diamond...", "variation", ""),
@@ -91,7 +91,7 @@ def test_an_unclear_title_gives_no_names(title):
         ("Topps Rookie Debut Mike Trout", "is_rookie", False),
         ("Panini Rookies & Stars Josh Allen", "is_rookie", False),
         ("Shohei Ohtani Color Match /50", "is_color_match", True),
-        ("Brock Purdy NUMBER MATCH 13/149", "is_number_match", True),
+        ("Brock Purdy NUMBER MATCH 13/75", "is_number_match", True),
     ],
 )
 def test_one_detail(title, field, value):
