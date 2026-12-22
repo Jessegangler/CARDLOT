@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byGroup, byPeriod, byPrice, compareAccounts, profitSteps } from "./breakdownLogic";
+import { byGroup, byPeriod, byPrice, compareAccounts, profitSteps, unbookedFees } from "./breakdownLogic";
 import { buckets } from "./dateRange";
 import { goalHistory, progress, readTarget } from "./goalLogic";
 import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover } from "./lotLogic";
@@ -59,6 +59,24 @@ describe("breakdowns", () => {
       ["TEST 1", 500, 200],
       ["TEST 2", 0, 900],
     ]);
+  });
+});
+
+describe("fees that are not booked", () => {
+  const sales = [sale("2026-10-05", 499), sale("2026-12-01", 500, "whatnot"), sale("2026-12-02", 900)];
+  const months = (booked: ExpenseRow[]) => unbookedFees(sales, booked).map((row) => [row.month, row.name]);
+
+  it("adds them up by month and channel", () => {
+    expect(months([])).toEqual([
+      ["2026-10", "eBay fees and shipping (spreadsheet)"],
+      ["2026-12", "Whatnot fees and shipping (spreadsheet)"],
+      ["2026-12", "eBay fees and shipping (spreadsheet)"],
+    ]);
+  });
+
+  it("leaves out a month once its selling fees are booked, and only then", () => {
+    expect(months([expense(1, "6041", 100)])).toEqual([["2026-10", "eBay fees and shipping (spreadsheet)"]]);
+    expect(months([expense(2, "6110", 100)])).toHaveLength(3);
   });
 });
 
