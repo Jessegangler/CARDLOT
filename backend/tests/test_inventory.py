@@ -95,6 +95,7 @@ def test_title_suggestions_are_capped_and_take_odd_input_literally(client):
     headers = sign_in(client, "test-approver")
     stock_titles(client, headers, [f"TEST Card {number}" for number in range(10)])
     assert len(suggested(client, headers, "test")) == 8
+    assert len(suggested(client, headers, "test", limit=9)) == 9
     for search in ("", "  ", "%", "_", "zzz"):
         assert suggested(client, headers, search) == []
 

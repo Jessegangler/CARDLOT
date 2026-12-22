@@ -10,6 +10,7 @@ import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { playerInTitle } from "../playerInTitle";
 import { formatCents } from "../purchase/purchaseLogic";
+import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import {
   ASSIGNED_TO,
   FIELD_LABELS,
@@ -207,7 +208,16 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
         </div>
 
         <div className="card-details-grid">
-          {field("description", textInput("description"), card.description)}
+          {editing ? (
+            <TitleBox
+              className="card-field"
+              label={FIELD_LABELS.description}
+              value={values.description}
+              onChange={(title) => set("description", title)}
+            />
+          ) : (
+            field("description", textInput("description"), card.description)
+          )}
           {field(
             "sport",
             pick(
@@ -217,11 +227,10 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
             card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
           )}
           {newSport && newSport !== MULTI_SPORT ? (
-            <label className="card-field">
-              <span className="lbl">Player (all their cards get this sport)</span>
-              <input className="in" value={player} onChange={(e) => setPlayer(e.target.value)} />
+            <div className="card-field">
+              <PlayerBox label="Player (all their cards get this sport)" value={player} onChange={setPlayer} />
               <span className="lbl">{spreadLabel(spreadTo, playerCards.loading ? null : playerCards.data)}</span>
-            </label>
+            </div>
           ) : null}
           {TEXT_FIELDS.slice(1).map((name) => field(name, textInput(name), values[name]))}
           {DATE_FIELDS.map((name) => field(name, textInput(name, "date"), values[name]))}
