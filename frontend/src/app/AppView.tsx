@@ -25,6 +25,7 @@ import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMo
 import { PerformanceView } from "../features/performance/PerformanceView";
 import { PlaceholderView } from "./PlaceholderView";
 import { SaboView } from "../features/sabo/SaboView";
+import { SettingsView } from "../features/settings/SettingsView";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 
@@ -48,6 +49,7 @@ export function AppView({ v }: ViewProps) {
   Flowchart: not drawn yet (WIP in the sync log). Linked from Sabo > Operations.
 ====================================================================== */}
         {v.isOps ? <OperationsView v={v} /> : null}
+        {v.isSettings ? <SettingsView v={v} /> : null}
         {/* =====================================================================
   S.A.B.O. AI (screen 'sabo')  ·  Sales, Acquisitions, Bookkeeping, Operations  ·  concept doc "Sabo AI concept"
   Flowchart: no page yet (WIP, see "CARDLOT UI to flowchart sync log"). Data comes from saboVals() in the script.

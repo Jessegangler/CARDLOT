@@ -112,7 +112,8 @@ describe("App", () => {
   });
 
   describe.each([
-    { menu: "waffle menu", button: "Extra tools", inside: "Theme" },
+    { menu: "waffle menu", button: "Extra tools", inside: "Mileage log" },
+    { menu: "settings menu", button: "Settings", inside: "Backups" },
     { menu: "notifications", button: /notifications/i, inside: "History" },
   ])("$menu", ({ button, inside }) => {
     async function openMenu() {
