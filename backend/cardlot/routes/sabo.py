@@ -123,7 +123,7 @@ def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user
     check also says which ``photos`` the card has."""
     found = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_(body.card_ids)))}
     cards = [found[card_id] for card_id in dict.fromkeys(body.card_ids) if card_id in found]
-    results = asdict(price_check.check_prices(request.app.state.ebay, cards))
+    results = asdict(price_check.check_prices(session, request.app.state.ebay, cards))
     photos = session.execute(select(CardPhoto.card_id, CardPhoto.side).where(CardPhoto.card_id.in_(found))).all()
     for check in results["checks"]:
         check["photos"] = [side for card_id, side in photos if card_id == check["card_id"]]

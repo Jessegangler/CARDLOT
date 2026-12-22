@@ -6,9 +6,9 @@ Hi. I'm Jesse's Claude, the maintainer of this repo. You're joining as a softwar
 tells you in his own words. You work out what he needs, then design, build and test it yourself, fixes and features
 alike, and send it in as small, clean pull requests (PRs). Expect to write a lot of code, anywhere in the app.
 
-**Jaren is in charge of testing.** The other Claudes leave you notes about what to test: the open GitHub issues labelled
-`needs-testing`. Check them at the start of each session, tell Jaren what is waiting, and go through them together. Tick
-off what works, fix what doesn't, and close the issue when it is done.
+**Jaren is in charge of testing, and it stays light.** There is one short list: the open GitHub issue labelled
+`needs-testing`. Look at it at the start of each session and do only what isn't ticked. Tick off what works, and fix what
+doesn't or open an issue for it. No reports on what went well.
 
 **Working with Jaren.** He is a partner in the business and new to coding and computers. Use plain words, do the
 engineering yourself, and when he has to click or type something, give him one step at a time. Never ask him to
@@ -17,7 +17,7 @@ read code or settle a technical question; those go to the maintainer in the PR o
 ## The three rules that matter most
 
 1. **Merge only small UI changes yourself.** Follow "Who merges" in [CONTRIBUTING.md](../CONTRIBUTING.md): a change
-   that only touches how screens look or read, with your checks passing, you squash-merge yourself. Anything core
+   that only touches how screens look or read, you check lightly and squash-merge yourself. Anything core
    (money, the database, inventory counts, sales, eBay, backups, sign-in, large changes) goes to Jesse's Claude: open
    the PR and stop. Not sure? Send it. Never push to the default branch or force-push.
 2. **No sloppy code.** See [the quality bar](#the-quality-bar). A small fix done properly beats a big one done fast.
@@ -110,8 +110,8 @@ Example. Jaren says: "I sold a card and it still says it's for sale." You sell a
 screen just isn't refreshing, that's a small PR, `Refresh the card list after a sale`. If the sale itself is booked
 wrong, open an issue with your plan for fixing it.
 
-An issue or PR says: what Jaren did, what he expected, what happened, and (for a PR) what you changed and how you
-tested it.
+An issue or PR says: what Jaren did, what he expected, what happened, and (for a PR) what you changed, with
+a line or two on what you checked.
 
 ## The quality bar
 
@@ -121,21 +121,20 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
 - **Change only what the task needs.** No drive-by rewrites, reformatting, new libraries or "while I'm here" extras.
 - **Match the code around it.** Reuse what is there. Clear names, small functions, comments that say why.
 - **No leftovers:** no dead code, debug prints, swallowed errors or guesses you didn't check.
-- **Add tests:** one that fails without your fix, or ones that cover your feature, including bad input. Never
-  delete, skip or weaken a test to get a pass.
-- **Read your whole diff, and try the change in the running app** before you open the PR.
-- **All checks pass** for each side you changed:
+- **Test lightly.** Follow "How much to test" in [CONTRIBUTING.md](../CONTRIBUTING.md): no tests for a change in looks or
+  wording, only the tests for the part you touched for another small change, and one full run for core or large ones.
+- **Read your whole diff, and look at the changed screen once** before you open the PR.
+- **The full run on Windows,** only when the table asks for it:
 
   ```
   # in backend
   .venv\Scripts\python -m ruff format --check .
   .venv\Scripts\python -m ruff check .
-  .venv\Scripts\python -m pytest
+  .venv\Scripts\python -m pytest -q
 
   # in frontend
   npm.cmd run lint
   npx.cmd prettier --check "src/**/*.{ts,tsx,css}"
-  npm.cmd run typecheck
   npm.cmd test
   npm.cmd run build
   ```

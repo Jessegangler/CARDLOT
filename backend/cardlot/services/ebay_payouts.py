@@ -35,7 +35,7 @@ from ..models import (
 )
 from ..money import split_proportional
 from . import accounts as acct
-from . import ledger
+from . import consigned_sales, ledger
 from .cards import SELLABLE_STATUSES, take_one_sold
 from .ledger import LineInput
 
@@ -43,6 +43,10 @@ from .ledger import LineInput
 DEPOSIT_LAG = timedelta(days=1)
 PAYOUT_REFERENCE = "eBay Payout {ref}"
 COGS_REFERENCE = "COGS - eBay payout {ref}"
+REVIEW_CONSIGNED_REFUND = (
+    "This order has a card that belongs to someone else. The refund is held in 9000 until you say in Returns whether "
+    "the card came back."
+)
 MAX_TITLE_SUGGESTIONS = 5
 
 ORDER, LABEL, REFUND, HOLD, FEE, PURCHASE, TRANSFER = "order", "label", "refund", "hold", "fee", "purchase", "transfer"
@@ -287,7 +291,8 @@ def _attach_card(session: Session, payout: Payout, line: PayoutLine, card: Card,
         )
         session.add(sale)
         session.flush()
-    item = SaleItem(sale_id=sale.id, card_id=card.id, price_cents=line.item_cents, cost_cents=cost)
+    item = SaleItem(sale_id=sale.id, card=card, price_cents=line.item_cents, cost_cents=cost)
+    consigned_sales.share_price(item)
     session.add(item)
     session.flush()
     line.card_id, line.sale_item_id, line.match_method, line.review_reason = card.id, item.id, method, ""
@@ -298,7 +303,8 @@ def _money_lines(session: Session, line: PayoutLine) -> tuple[list[LineInput], i
     parts: list[tuple[str, int, str]] = []
     label = line.title or line.description or line.raw_type
     if line.kind in (ORDER, REFUND):
-        parts += [(acct.SALE_OF_GOODS, line.item_cents, label), (acct.EBAY_SHIPPING_INCOME, line.shipping_cents, label)]
+        parts += [(code, cents, label) for code, cents in _price_parts(session, line)]
+        parts.append((acct.EBAY_SHIPPING_INCOME, line.shipping_cents, label))
         parts += [(acct.EBAY_FEES, amount, name) for name, amount in json.loads(line.fees_json).items()]
         parts.append((acct.CHARITABLE_CONTRIBUTIONS, line.charity_cents, "Charity donation"))
     elif line.kind in ACCOUNT_BY_KIND:
@@ -309,6 +315,17 @@ def _money_lines(session: Session, line: PayoutLine) -> tuple[list[LineInput], i
     card_id = line.card_id if line.kind in (ORDER, REFUND) else None
     inputs = [_signed(acct.account_id(session, code), amount, text, card_id) for code, amount, text in parts if amount]
     return inputs, line.net_cents - sum(amount for _code, amount, _text in parts)
+
+
+def _price_parts(session: Session, line: PayoutLine) -> list[tuple[str, int]]:
+    """Where the item price of an order or refund line goes: 4000, unless the card is someone else's (#294). eBay's
+    refund lines don't name the card, so a refund on such an order waits in 9000 for ``problems.return_received``."""
+    if line.sale_item_id is not None:
+        return consigned_sales.price_split(session, session.get(SaleItem, line.sale_item_id))
+    if line.kind == REFUND and consigned_sales.is_in_order(session, line.order_number):
+        line.review_reason = REVIEW_CONSIGNED_REFUND
+        return [(acct.CLEARING, line.item_cents)]
+    return [(acct.SALE_OF_GOODS, line.item_cents)]
 
 
 def _signed(account_id: int, money_in_cents: int, description: str, card_id: int | None = None) -> LineInput:
