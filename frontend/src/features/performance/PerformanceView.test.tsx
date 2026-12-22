@@ -53,6 +53,7 @@ const LOW_VALUE = {
 let sales = SALES;
 let check = CHECK;
 let sent: unknown[] = [];
+let putPaths: string[] = [];
 const openBooks = vi.fn();
 const openInventory = vi.fn();
 const tile = (label: string) => screen.getByText(label, { selector: ".perf-tile-label" }).closest("button")!;
@@ -64,6 +65,7 @@ describe("performance", () => {
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
       if (init?.method === "PUT") {
         sent.push(JSON.parse(String(init.body)));
+        putPaths.push(path);
         return new Response("{}");
       }
       const url = new URL(path, "http://test");
@@ -85,6 +87,7 @@ describe("performance", () => {
     sales = SALES;
     check = CHECK;
     sent = [];
+    putPaths = [];
   });
   afterEach(() => {
     cleanup();
@@ -207,7 +210,7 @@ describe("performance", () => {
     await waitFor(() => expect(sent).toEqual([{ sales: 150000 }]));
   });
 
-  it("keeps a goal for the quarter apart from the monthly one", async () => {
+  it("keeps a goal for the quarter on the server, apart from the monthly one (#262)", async () => {
     localStorage.clear();
     await open();
     openPage("Goals");
@@ -216,10 +219,22 @@ describe("performance", () => {
     fireEvent.change(box, { target: { value: "40" } });
     fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Save goal" }));
     expect(await screen.findByText("of 40")).toBeInTheDocument();
-    expect(screen.getByText(/saved on this computer only/)).toBeInTheDocument();
-    expect(sent).toEqual([]);
+    expect(screen.queryByText(/saved on this computer only/)).toBeNull();
+    expect(sent).toEqual([{ cards: 40 }]);
+    expect(putPaths).toEqual(["/api/performance/goals?period=quarter"]);
     fireEvent.click(screen.getByRole("button", { name: "Month" }));
     expect(await screen.findByLabelText("Goal for cards sold each month")).toHaveValue("");
+  });
+
+  it("brings a yearly goal kept in this browser over to the server once, then forgets it (#262)", async () => {
+    localStorage.clear();
+    localStorage.setItem("cardlot.goals.year", JSON.stringify({ sales: 500000, profit: null }));
+    await open();
+    openPage("Goals");
+    fireEvent.click(await screen.findByRole("button", { name: "Year" }));
+    await waitFor(() => expect(sent).toEqual([{ sales: 500000 }]));
+    expect(putPaths).toEqual(["/api/performance/goals?period=year"]);
+    expect(localStorage.getItem("cardlot.goals.year")).toBeNull();
   });
 
   it("starts on Goals with the recap whose sticky note was clicked, once", async () => {
