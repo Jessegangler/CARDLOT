@@ -87,7 +87,7 @@ export const inventoryMethods = {
           bFrom: b.from,
           bPaid: b.paid,
           bSetDate: (e) => setB({ date: e.target.value }),
-          bSetFrom: (e) => setB({ from: e.target.value }),
+          bSetFrom: (from) => setB({ from }),
           bSetPaid: (e) => setB({ paid: e.target.value }),
           bMethod: b.method,
           bSetMethod: (e) => setB({ method: e.target.value }),

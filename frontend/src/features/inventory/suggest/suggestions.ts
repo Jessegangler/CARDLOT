@@ -1,8 +1,9 @@
 /**
- * What the suggestion boxes ask the server for (backend routes/inventory.py), and how the answers
+ * What the suggestion boxes ask the server for (backend routes/inventory.py and routes/names.py), and how the answers
  * become suggestions. The server picks and orders the matches.
  */
 
+import { getJson } from "../../../lib/apiClient";
 import { loadTitleSuggestions, type TitleSuggestion } from "../cards/cardsApi";
 import { playerInTitle } from "../playerInTitle";
 import type { Suggestion } from "./SuggestBox";
@@ -41,4 +42,15 @@ export function playersInTitles(titles: TitleSuggestion[], text: string): Sugges
     .sort((a, b) => Number(startsWithText(b.title)) - Number(startsWithText(a.title)) || b.cards - a.cards)
     .slice(0, PLAYERS_SHOWN)
     .map(titleSuggestion);
+}
+
+export type NameKind = "vendor" | "buyer";
+
+export async function suggestNames(kind: NameKind, text: string): Promise<Suggestion[]> {
+  const params = new URLSearchParams({ kind, search: text });
+  const names = await getJson<{ name: string; times_used: number }[]>(`/api/names/suggestions?${params.toString()}`);
+  return names.map(({ name, times_used: times }) => ({
+    title: name,
+    note: times === 0 ? "" : times === 1 ? "used once" : `used ${times} times`,
+  }));
 }

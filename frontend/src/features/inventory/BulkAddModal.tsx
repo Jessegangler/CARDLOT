@@ -7,6 +7,7 @@ import "./inventory.css";
 import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
 import { PARTNER_LABELS, PAYMENT_LABELS, PURCHASE_CHANNELS } from "./purchase/purchaseLogic";
+import { NameBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
   return (
@@ -91,10 +92,13 @@ export function BulkAddModal({ v }: ViewProps) {
                   <span className="lbl">Purchase date *</span>
                   <input className="in" type="date" value={v.bDate ?? ""} onChange={v.bSetDate} />
                 </label>{" "}
-                <label>
-                  <span className="lbl">Vendor *</span>
-                  <input className="in" value={v.bFrom ?? ""} onChange={v.bSetFrom} placeholder="Who we bought from" />
-                </label>{" "}
+                <NameBox
+                  kind="vendor"
+                  label="Vendor *"
+                  value={v.bFrom ?? ""}
+                  onChange={v.bSetFrom}
+                  placeholder="Who we bought from"
+                />{" "}
                 <label>
                   <span className="lbl">Paid for the cards *</span>
                   <input className="in" value={v.bPaid ?? ""} onChange={v.bSetPaid} placeholder="$0.00" />

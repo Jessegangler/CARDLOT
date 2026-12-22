@@ -1,11 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PlayerBox, TitleBox } from "./FormBoxes";
+import { NameBox, PlayerBox, TitleBox } from "./FormBoxes";
 import { playersInTitles } from "./suggestions";
 
 const fetchMock = vi.fn();
 const answer = (rows: unknown[]) => fetchMock.mockImplementation(async () => Response.json(rows));
+const askedFor = () => fetchMock.mock.calls.map(([path]) => path);
 
 const box = () => screen.getByRole<HTMLInputElement>("combobox");
 const type = (value: string) => fireEvent.change(box(), { target: { value } });
@@ -14,9 +15,10 @@ const options = async () => (await screen.findAllByRole("option")).map((option) 
 const waitOutThePause = () => new Promise((resolve) => setTimeout(resolve, 250));
 
 /** The boxes with their text kept by a parent, as the forms do. */
-function Form({ kind }: { kind: "title" | "player" }) {
+function Form({ kind }: { kind: "vendor" | "title" | "player" }) {
   const [text, setText] = useState("");
   const shared = { value: text, onChange: setText };
+  if (kind === "vendor") return <NameBox kind="vendor" label="Vendor" {...shared} />;
   if (kind === "title") return <TitleBox label="Title" {...shared} />;
   return <PlayerBox label="Player" {...shared} />;
 }
@@ -26,6 +28,31 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+});
+
+describe("NameBox", () => {
+  it("suggests the vendors used before and fills in the one picked", async () => {
+    answer([
+      { name: "TEST Pastime", times_used: 3 },
+      { name: "Pastor TEST", times_used: 1 },
+      { name: "Pastel TEST", times_used: 0 },
+    ]);
+    render(<Form kind="vendor" />);
+    type("past");
+    expect(await options()).toEqual(["TEST Pastimeused 3 times", "Pastor TESTused once", "Pastel TEST"]);
+    expect(askedFor()).toEqual(["/api/names/suggestions?kind=vendor&search=past"]);
+    fireEvent.click(screen.getByRole("option", { name: /Pastime/ }));
+    expect(box().value).toBe("TEST Pastime");
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("keeps a new name as typed", async () => {
+    answer([]);
+    render(<Form kind="vendor" />);
+    type("Brand New TEST");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box().value).toBe("Brand New TEST");
+  });
 });
 
 describe("TitleBox", () => {

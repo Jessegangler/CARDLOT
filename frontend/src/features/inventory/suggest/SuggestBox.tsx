@@ -1,5 +1,5 @@
 // A text box that drops down the best matches while someone types. Clicking one, or the arrow keys and Enter, picks it.
-// What is suggested, and what picking does, is up to the box built on it: CardSearchBox, TitleBox
+// What is suggested, and what picking does, is up to the box built on it: CardSearchBox, NameBox, TitleBox
 // and PlayerBox.
 
 import {

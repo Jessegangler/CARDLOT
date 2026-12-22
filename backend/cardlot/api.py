@@ -37,6 +37,7 @@ from .routes import (
     feeds,
     inventory,
     low_value_cards,
+    names,
     notifications,
     payouts,
     performance,
@@ -125,6 +126,7 @@ def create_app(
     app.include_router(clear_inventory.router)
     app.include_router(performance.router)
     app.include_router(sabo.router)
+    app.include_router(names.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")

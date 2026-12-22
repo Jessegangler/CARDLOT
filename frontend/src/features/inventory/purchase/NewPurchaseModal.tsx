@@ -22,6 +22,7 @@ import "../inventory.css";
 import { CardEntryList } from "../addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../addCards/cardEntryLogic";
 import { savePictures } from "../addCards/cardScanApi";
+import { NameBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
   PARTNER_LABELS,
@@ -135,15 +136,13 @@ export function NewPurchaseModal({ v }: ViewProps) {
               <option value="bulk_lot">Bulk lot (one price for many cards)</option>
             </select>
           </label>
-          <label>
-            <span className="lbl">Vendor *</span>
-            <input
-              className="in"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-              placeholder="Who we bought from"
-            />
-          </label>
+          <NameBox
+            kind="vendor"
+            label="Vendor *"
+            value={vendor}
+            onChange={setVendor}
+            placeholder="Who we bought from"
+          />
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
