@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { unbookedFees } from "./breakdownLogic";
+import { compareAccounts, unbookedFees, usualExpensesNotIn } from "./breakdownLogic";
 import type { ExpenseRow, Sale } from "./performanceApi";
 
 const sale = (sold_date: string, channel: string): Sale => ({
@@ -40,5 +40,14 @@ describe("fees that are not booked", () => {
   it("leaves out a month once its selling fees are booked, and only then", () => {
     expect(months([booked("6041")])).toEqual([["2026-10", "eBay fees and shipping (spreadsheet)"]]);
     expect(months([booked("6110")])).toHaveLength(3);
+  });
+});
+
+describe("usual expenses", () => {
+  it("are listed at zero until one is booked", () => {
+    expect(usualExpensesNotIn([]).map((row) => row.name)).toContain("Dues and Subscriptions");
+    const rows = [booked("6110"), ...usualExpensesNotIn([booked("6110")])];
+    expect(rows.filter((row) => row.code === "6110")).toEqual([booked("6110")]);
+    expect(compareAccounts(rows, [])[0]).toMatchObject({ name: "TEST account", cents: 100 });
   });
 });

@@ -99,6 +99,8 @@ WORDINGS = {
     "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
     "whatnot.show_created": Wording(SALES, "Created the Whatnot show"),
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
+    "expense_note.add": Wording(PERFORMANCE, "Wrote on Fees and expenses:"),
+    "expense_note.delete": Wording(PERFORMANCE, "Removed from Fees and expenses:"),
     "task.add": Wording(TASKS, "Added the task"),
     "task.done": Wording(TASKS, "Crossed off"),
     "backup.restore": Wording(SYSTEM, "Put back the backup"),

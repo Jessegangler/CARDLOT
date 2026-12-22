@@ -677,6 +677,38 @@
   white-space: nowrap;
 }
 
+/* Avoidable costs and lessons learned (AvoidableCosts.tsx) */
+.perf-notes .perf-sale-card {
+  flex: 1;
+}
+.perf-notes .perf-sale-card b {
+  white-space: normal;
+}
+.perf-notes .chip {
+  flex: none;
+}
+.perf-notes > .lbl {
+  margin-bottom: 8px;
+}
+.perf-scroll {
+  max-height: 260px;
+  margin-top: 8px;
+  padding-right: 8px;
+  overflow-y: auto;
+}
+.perf-add-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.perf-add-note .in {
+  flex: 1 1 220px;
+}
+.perf-add-note .in.amount {
+  flex: 0 1 120px;
+}
+
 /* What sells best (CardsPage.tsx) */
 .perf-traits {
   flex-wrap: wrap;

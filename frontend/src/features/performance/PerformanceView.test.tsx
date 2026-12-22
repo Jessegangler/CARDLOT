@@ -50,6 +50,14 @@ const LOW_VALUE = {
   ],
 };
 
+const AVOIDABLE = {
+  costs: [
+    { kind: "lost_card", card_id: 8, description: "TEST lost card", on: "2026-12-05", amount_cents: 750 },
+    { kind: "high_fees", card_id: 9, description: "TEST cheap card", on: "2026-12-01", amount_cents: 410 },
+  ].map((cost, index) => ({ ...cost, price_cents: index ? 600 : null, note: index ? "" : "lost in mail" })),
+  notes: [{ id: 1, kind: "lesson", text: "TEST thin envelopes", amount_cents: null }],
+};
+
 let sales = SALES;
 let check = CHECK;
 let sent: unknown[] = [];
@@ -62,7 +70,7 @@ const openPage = (name: string) => fireEvent.click(screen.getByRole("button", { 
 describe("performance", () => {
   const open = async (more = {}) => {
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-      if (init?.method === "PUT") {
+      if (init?.method === "PUT" || (init?.method === "POST" && path.endsWith("/expense-notes"))) {
         sent.push(JSON.parse(String(init.body)));
         return new Response("{}");
       }
@@ -71,6 +79,7 @@ describe("performance", () => {
       if (url.pathname.endsWith("/summary")) return new Response(JSON.stringify(SUMMARY));
       if (url.pathname.endsWith("/low-value")) return new Response(JSON.stringify(LOW_VALUE));
       if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
+      if (url.pathname.endsWith("/avoidable-costs")) return new Response(JSON.stringify(AVOIDABLE));
       if (url.pathname.endsWith("/goals")) return new Response('{"sales":null,"profit":null,"cards":null}');
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
       if (url.pathname.includes("/outside-analytics/"))
@@ -208,7 +217,8 @@ describe("performance", () => {
     expect(await figure("Period before")).toHaveTextContent("$0");
     expect(screen.getByText("Fees and expenses, Last 90 days")).toBeInTheDocument();
     expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
-    expect(screen.getByText("Nothing booked in either period.")).toBeInTheDocument();
+    // The usual expenses are listed at zero in both big boxes.
+    expect(screen.getAllByText("Shipping and Packaging Supplies")).toHaveLength(2);
   });
 
   it("fills Fees and expenses with the sheet's fees until they are booked", async () => {
@@ -220,9 +230,29 @@ describe("performance", () => {
     expect(screen.getByText("Total").parentElement).toHaveTextContent("$4");
     expect(screen.getByText("Out of every $1 sold").parentElement).toHaveTextContent("$0.20");
     expect(screen.getByText("Period before").parentElement).toHaveTextContent("$2");
-    expect(screen.getByText(/Fees marked “spreadsheet”/)).toBeInTheDocument();
+    expect(screen.getByText(/Selling fees come from your inventory spreadsheet/)).toBeInTheDocument();
     // The other expenses are still missing.
     expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
+  });
+
+  it("lists avoidable costs and lessons, and saves new ones", async () => {
+    await open();
+    openPage("Fees and expenses");
+    const list = within(await screen.findByRole("region", { name: "Avoidable costs" }));
+    expect(list.getByText("TEST lost card").closest(".perf-listed")).toHaveTextContent("Dec 5, 2026 · lost in mail$7.50");
+    expect(list.getByText("TEST cheap card").closest(".perf-listed")).toHaveTextContent("on a $6.00 sale$4.10");
+    expect(screen.getByText(/1 lost card that cost us \$7\.50/)).toBeInTheDocument();
+    expect(screen.getByText("TEST thin envelopes")).toBeInTheDocument();
+
+    const add = screen.getByRole("button", { name: "Add an avoidable cost" });
+    fireEvent.change(screen.getByLabelText("Add an avoidable cost", { selector: "input" }), {
+      target: { value: "TEST bubble mailers" },
+    });
+    fireEvent.change(screen.getByLabelText("What it cost"), { target: { value: "a lot" } });
+    expect(add).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("What it cost"), { target: { value: "12.50" } });
+    fireEvent.click(add);
+    await waitFor(() => expect(sent).toEqual([{ kind: "cost", text: "TEST bubble mailers", amount_cents: 1250 }]));
   });
 
   it("has nothing to compare all time with on Fees and expenses", async () => {
