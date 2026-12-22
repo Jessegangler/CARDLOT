@@ -110,10 +110,13 @@ export const calendarMethods = {
     };
     const flash = startAdd;
     const stop = (e) => e.stopPropagation();
-    const closeDay = (e) => {
-      e.stopPropagation();
+    const closeDayPanel = () => {
       clearTimeout(this._grow);
       this.setState({ open: null, adding: false });
+    };
+    const closeDay = (e) => {
+      e.stopPropagation();
+      closeDayPanel();
     };
     const first = new Date(c.y, c.m, 1).getDay(),
       len = new Date(c.y, c.m + 1, 0).getDate();
@@ -362,6 +365,8 @@ export const calendarMethods = {
         clearTimeout(this._grow);
         this.setState({ adding: false });
       },
+      dayPanelOpen: !!s.open || !!s.adding,
+      closeDayPanel,
       showForm: !!s.adding && (c.view === "month" || c.view === "week"),
       formStyle: (() => {
         const col = c.view === "week" ? selDate.getDay() : (first + c.d - 1) % 7,

@@ -184,6 +184,7 @@ export const notificationsMethods = {
           bellOpen: s.bell,
           unreadText: unread ? unread + " new" : "all caught up",
           toggleBell: () => this.setState({ bell: !s.bell, bellAll: false, menu: false, confirmAll: false }),
+          closeBell: () => this.setState({ bell: false, bellAll: false, confirmAll: false }),
           canMarkAll: unread > 0 && !s.confirmAll,
           confirmAll: s.confirmAll,
           unreadNum: unread,
