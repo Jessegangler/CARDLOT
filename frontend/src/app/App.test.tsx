@@ -47,6 +47,17 @@ describe("App", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows the neon logo as a home button", async () => {
+    await signIn();
+    const inventory = (await screen.findAllByRole("button", { name: "Inventory" }))[0];
+    const homeButton = screen.getByRole("button", { name: "CardLot home" });
+    expect(homeButton.querySelector(".neonLogo")).toBeInTheDocument();
+    fireEvent.click(inventory);
+    expect(inventory).toHaveClass("nbOn");
+    fireEvent.click(homeButton);
+    expect(inventory).not.toHaveClass("nbOn");
+  });
+
   it("signs in and shows the main navigation", async () => {
     await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {
