@@ -29,12 +29,12 @@ KINDS = {
     BACKUP_FAILED: "A backup failed",
     LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
     SHOW_ENTRIES: "A card show waits for your OK",
+    ACHIEVEMENTS: "A partner reached an achievement",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
     "sabo_bookkeeping": "Sabo: bookkeeping",
     "sabo_operations": "Sabo: operations",
-    ACHIEVEMENTS: "A partner reached an achievement",
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
 LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED})
