@@ -39,6 +39,18 @@ export const AREAS: Record<string, AreaInfo> = {
   System: { icon: "⚙️", link: { screen: "home" }, opens: "Home" },
 };
 
+/** The areas the server files events under (backend/cardlot/services/history.py). */
+export const HISTORY_AREAS = [
+  "Purchases",
+  "Listings",
+  "Sales",
+  "Bookkeeping",
+  "Inventory",
+  "Mileage",
+  "Performance",
+  "Tasks",
+  "System",
+];
 const OTHER: AreaInfo = { icon: "•", link: { screen: "home" }, opens: "Home" };
 
 export function areaInfo(area: string): AreaInfo {

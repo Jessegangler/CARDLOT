@@ -1,39 +1,39 @@
 // "This week": a slideshow under Who's keeping up that cycles through every step the partners took in the last
-// seven days, read from the business history (state.hist, the same log as Operations › History). One person
+// seven days, read from the server's audit log (operations/history/historyApi.ts), like Operations › History. One person
 // repeating one step within the hour is one slide ("Lucas listed 10 cards"). Click a slide to open the page it
 // happened on (operations/history/historyLinks.ts). Pauses while the pointer is over it; dots and arrows jump.
-// BACKEND (this week): GET /api/activity?since=<7 days ago>, from audit_log.
 
 import { useEffect, useState } from "react";
+import { useLoad } from "../bookkeeping/useLoad";
+import { loadHistory } from "../operations/history/historyApi";
 import { areaInfo, linkFor, type AppLink } from "../operations/history/historyLinks";
 import { groupEvents, timeLabel, type HistoryEvent } from "../operations/history/historyLogic";
+import { addDays, todayLocal } from "../performance/dateRange";
 import "./home.css";
 
 const COLORS: Record<string, string> = { Jesse: "#d7263d", Lucas: "#1f4fd1", Jaren: "#1f9d55", CARDLOT: "#6b7486" };
-/** Reminders and app housekeeping are in History, but they are not steps anyone took. */
-const LEFT_OUT = new Set(["Notifications", "System", "Calendar"]);
+/** Signing in and app settings are in History, but they are not steps in the business. */
+const LEFT_OUT = "System";
 const SECONDS = 4;
 const MOST = 12;
+const DAYS = 7;
+/** The most the server sends at once. */
+const EVENTS_READ = 200;
 
 function weekday(ts: string): string {
   const [year, month, day] = ts.slice(0, 10).split("-").map(Number);
   return new Date(year, month - 1, day).toLocaleDateString("en-US", { weekday: "short" });
 }
 
-/** The last seven days before the newest event, grouped, newest first. */
-export function thisWeek(events: HistoryEvent[]) {
-  const steps = events.filter((event) => !LEFT_OUT.has(event.cat) && !/^(Notification|Reminder) sent/.test(event.text));
-  const newest = steps.reduce((latest, event) => (event.ts > latest ? event.ts : latest), "");
-  if (!newest) return [];
-  const [year, month, day] = newest.slice(0, 10).split("-").map(Number);
-  const start = new Date(year, month - 1, day - 6);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const from = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
-  return groupEvents(steps.filter((event) => event.ts.slice(0, 10) >= from)).slice(0, MOST);
+/** Newest first, repeats grouped. */
+function slidesOf(events: HistoryEvent[]) {
+  return groupEvents(events.filter((event) => event.cat !== LEFT_OUT)).slice(0, MOST);
 }
 
-export function WeekReel({ events, goTo }: { events: HistoryEvent[]; goTo: (link: AppLink) => void }) {
-  const slides = thisWeek(events);
+export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
+  const today = todayLocal();
+  const week = useLoad(() => loadHistory({ from: addDays(today, 1 - DAYS) }, EVENTS_READ), today);
+  const slides = slidesOf(week.data?.events ?? []);
   const [shown, setShown] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = slides.length;
@@ -44,7 +44,18 @@ export function WeekReel({ events, goTo }: { events: HistoryEvent[]; goTo: (link
     return () => window.clearInterval(timer);
   }, [paused, count]);
 
-  if (count === 0) return null;
+  if (count === 0) {
+    return (
+      <section className="card week-reel home-box" aria-label="This week">
+        <div className="home-box-head">
+          <span>This week</span>
+        </div>
+        <p className="week-reel-empty">
+          {week.error || (week.loading ? "Loading…" : "Nothing has been done in CARDLOT in the last seven days.")}
+        </p>
+      </section>
+    );
+  }
   const at = shown % count;
   const slide = slides[at];
   const info = areaInfo(slide.cat);

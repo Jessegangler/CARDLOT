@@ -6,12 +6,11 @@ export const homeMethods = {
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
   goToLink(link) {
     const s = this.state;
-    const o = { screen: link.screen, menu: false, bell: false };
+    const o = { screen: link.screen, menu: false, bell: false, cardSerial: link.card || "" };
     if (link.tab) o.tab = link.tab;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });
     this.setState(o);
-    if (link.card && this._sbOpen) this._sbOpen(link.card);
     window.scrollTo?.(0, 0);
   },
 
@@ -105,7 +104,6 @@ export const homeMethods = {
         }
         this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
         this.say("Thrown away. Done!");
-        this.log("Tasks", "Threw away sticky note from " + note.from + ': "' + note.text + '"');
         return;
       }
       if (todo && todo.getAttribute("data-todo") === owner) {
@@ -121,7 +119,6 @@ export const homeMethods = {
         ]);
         this.setState({ tasks, notes: s.notes.filter((n) => n.id !== id) });
         this.say("Moved to " + owner + "'s to-do. Everyone can see it's being worked on.");
-        this.log("Tasks", "Moved sticky note from " + note.from + ' into to-do: "' + note.text + '"');
         return;
       }
       if (todo) {
@@ -156,6 +153,8 @@ export const homeMethods = {
 
     return {
       goTo: (link) => this.goToLink(link),
+      cardSerial: s.cardSerial || "",
+      closeCardSerial: () => this.setState({ cardSerial: "" }),
       trashBump: s.trashBump || 0,
       // BACKEND (Recent sales): GET /api/sales/recent?limit=6 replaces s.recentSales (see RecentSales.tsx).
       recentSales: (s.recentSales ?? []).map((sale) => {
@@ -252,7 +251,6 @@ export const homeMethods = {
                 this.say("Pick a finish-by date first.");
                 return;
               }
-              this.log("Tasks", "Set due date " + t.due + " on: " + t.text);
               setTask(t.id, { askDue: false });
             },
             done: () => {
@@ -262,7 +260,6 @@ export const homeMethods = {
               }
               setTask(t.id, { isDone: !t.isDone });
               if (!t.isDone) this.say(who + " crossed off: " + t.text);
-              this.log("Tasks", (t.isDone ? "Un-crossed: " : "Crossed off: ") + t.text);
             },
           };
         });
@@ -307,7 +304,6 @@ export const homeMethods = {
                 });
                 if (v) {
                   this.say("Sticky note left for " + who + ".");
-                  this.log("Tasks", "Left a sticky note for " + who + ': "' + v + '"');
                   if (who !== s.me)
                     this.setState({
                       notifs: [
@@ -352,7 +348,13 @@ export const homeMethods = {
       // the app's own sales, lots and listings, which are not wired yet.
       highlights: [
         { text: "December sales goal hit: $1,240 of $1,000.", date: "Dec 20", up: true, down: false },
-        { text: "eBay impressions down from 290,000 to 210,000 vs last month.", date: "Dec 19", up: false, down: true, source: "ebay" },
+        {
+          text: "eBay impressions down from 290,000 to 210,000 vs last month.",
+          date: "Dec 19",
+          up: false,
+          down: true,
+          source: "ebay",
+        },
         {
           text: "Last Whatnot stream: +1,005 impressions vs the stream before.",
           date: "Dec 16",

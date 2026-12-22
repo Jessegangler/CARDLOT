@@ -125,3 +125,27 @@
   font-size: 13px;
   color: var(--muted);
 }
+
+/* Notifications › History (HistoryTab.tsx): the same log as a table. */
+.history-search {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(140px, 1fr));
+  gap: 10px;
+}
+.history-table {
+  padding: 0;
+  overflow-x: auto;
+}
+.history-table td {
+  font-size: 13px;
+}
+.history-table td:first-child {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.history-table p {
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
