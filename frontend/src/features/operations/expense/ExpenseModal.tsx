@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../../inventory/inventory.css";
 import {
   PARTNER_LABELS,
@@ -34,6 +35,7 @@ function todayLocal(): string {
 }
 
 export function ExpenseModal({ v }: ViewProps) {
+  useEscapeToClose(v.closeExpense);
   const [category, setCategory] = useState<ExpenseCategory | "">("");
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
