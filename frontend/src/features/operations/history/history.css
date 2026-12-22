@@ -1,0 +1,108 @@
+/* Operations › History (BusinessHistory.tsx). */
+.biz-history {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.biz-history-tally {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.biz-tally {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 10px;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid var(--line);
+}
+.biz-tally > span:first-child {
+  grid-row: 1 / 3;
+  font-size: 26px;
+}
+.biz-tally b {
+  font:
+    400 30px "Bebas Neue",
+    Impact,
+    sans-serif;
+  color: var(--ink);
+  line-height: 1;
+}
+.biz-history-filters {
+  display: grid;
+  gap: 10px;
+}
+.biz-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.biz-chip {
+  cursor: pointer;
+  border: 1px solid var(--line2, var(--line));
+  background: var(--card);
+  color: var(--text);
+}
+.biz-chip.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.biz-day h3 {
+  margin: 0 0 6px;
+  font:
+    400 20px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+.biz-event {
+  display: grid;
+  grid-template-columns: 70px 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--track);
+  font-size: 14px;
+}
+.biz-time {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.biz-icon {
+  font-size: 18px;
+  text-align: center;
+}
+.biz-open {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--link);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font:
+    600 12px Inter,
+    sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.biz-open:hover {
+  border-color: var(--link);
+}
+@media (max-width: 560px) {
+  .biz-event {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .biz-time {
+    grid-column: 2;
+    order: -1;
+  }
+  .biz-open {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

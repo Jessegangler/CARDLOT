@@ -3,6 +3,18 @@
 // Methods run with `this` = the AppLogic instance (state, setState, log, say).
 
 export const homeMethods = {
+  /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
+  goToLink(link) {
+    const s = this.state;
+    const o = { screen: link.screen, menu: false, bell: false };
+    if (link.tab) o.tab = link.tab;
+    if (link.books) o.bk = link.books;
+    if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });
+    this.setState(o);
+    if (link.card && this._sbOpen) this._sbOpen(link.card);
+    window.scrollTo?.(0, 0);
+  },
+
   drag(e, kind, owner, id) {
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target && e.target.tagName === "TEXTAREA") return;
@@ -143,6 +155,7 @@ export const homeMethods = {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
     return {
+      goTo: (link) => this.goToLink(link),
       trashBump: s.trashBump || 0,
       // BACKEND (Recent sales): GET /api/sales/recent?limit=6 replaces s.recentSales (see RecentSales.tsx).
       recentSales: (s.recentSales ?? []).map((sale) => {
