@@ -13,6 +13,7 @@ import json
 import shutil
 import sqlite3
 import tempfile
+import time
 import zipfile
 from contextlib import closing
 from dataclasses import dataclass
@@ -47,6 +48,10 @@ def make_zip(plan: BackupPlan) -> ZipBackup:
     database = sqlite_path(plan.db_url)
     made_at = datetime.now(UTC)
     target = plan.backups_dir / f"{ZIP_PREFIX}{made_at.astimezone():{ZIP_STAMP}}.zip"
+    while target.exists():  # two in one second (a backup, then the copy made before a restore): never overwrite
+        time.sleep(0.2)
+        made_at = datetime.now(UTC)
+        target = plan.backups_dir / f"{ZIP_PREFIX}{made_at.astimezone():{ZIP_STAMP}}.zip"
     unfinished = target.with_name(target.name + UNFINISHED_SUFFIX)
     try:
         plan.backups_dir.mkdir(parents=True, exist_ok=True)
