@@ -44,7 +44,7 @@ from .purchases import Payment
 
 BINDER_LOT = "Low-value binders"
 POOL_DESCRIPTION = "Low-value cards"
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 
 
 @dataclass(frozen=True)
