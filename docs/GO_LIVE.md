@@ -210,8 +210,34 @@ setx CARDLOT_BACKUP_DIR "%USERPROFILE%\OneDrive\CARDLOT-backups"
 
 CARDLOT refuses to start when that folder is inside the repo or the data folder.
 
-To restore, stop the API, delete `cardlot.db-wal` and `cardlot.db-shm` in `$CARDLOT_DATA_DIR` if they are there, and copy
-a backup over `cardlot.db`. Copy the backup's `files` folder over the data folder's `files`.
+### Restoring a backup
+
+1. Close CARDLOT: both windows, backend and frontend.
+2. Pick the backup in `$CARDLOT_DATA_DIR/backups/`. The date and time in its name are UTC. On a new computer, use the
+   second folder instead: it holds the same files.
+3. Restore it, with `CARDLOT_DATA_DIR` set as always:
+
+   ```
+   cd backend && . .venv/bin/activate
+   python -m cardlot.manage restore <the backup file>
+   ```
+
+   On Windows (`scripts\start-cardlot.bat` uses this data folder when none is set):
+
+   ```
+   cd backend
+   set "CARDLOT_DATA_DIR=%USERPROFILE%\CARDLOT-test-data"
+   .venv\Scripts\python -m cardlot.manage restore "%CARDLOT_DATA_DIR%\backups\<the backup file>"
+   ```
+
+4. Start CARDLOT and compare the trial balance and the number of cards with what you expect.
+
+It refuses while CARDLOT is running, and changes nothing when the backup is damaged. The books as they were are saved
+first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore that one to go back. Uploaded files that
+are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
+backup was made has to be entered again.
+
+To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.
 
 ## Never in git
 
