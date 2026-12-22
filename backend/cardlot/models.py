@@ -883,3 +883,30 @@ class SaboCheck(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MileageLeg(Base):
+    """One one-way drive in the Mileage log (issue 76), shared by all partners. Once its month is posted for the
+    driver (POST /api/bookkeeping/events/mileage with its id), ``entry_id`` is set, and it can't be posted twice or
+    deleted. ``show_key`` optionally ties it to the card show it was for (#237), such as "calendar:12"."""
+
+    __tablename__ = "mileage_legs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trip_date: Mapped[date] = mapped_column(Date, index=True)
+    driver: Mapped[str] = mapped_column(String(20))
+    category: Mapped[str] = mapped_column(String(60), default="")
+    event: Mapped[str] = mapped_column(String(120), default="")
+    from_place: Mapped[str] = mapped_column(String(160))
+    to_place: Mapped[str] = mapped_column(String(160))
+    miles_tenths: Mapped[int] = mapped_column(Integer)  # 32.4 miles is 324, so sums never pick up float error
+    miles_source: Mapped[str] = mapped_column(String(120), default="")
+    parking_cents: Mapped[int] = mapped_column(Integer, default=0)
+    tolls_cents: Mapped[int] = mapped_column(Integer, default=0)
+    purpose: Mapped[str] = mapped_column(String(255), default="")
+    show_key: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Emptied when a draft month's entry is deleted, so deleting it is never blocked and a later entry that reuses its
+    # id can't look like this leg's. A leg whose entry is reversed counts as not posted (services/mileage_legs.py).
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
