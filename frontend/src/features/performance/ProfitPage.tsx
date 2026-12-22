@@ -1,20 +1,18 @@
-// Performance › Sales and profit: where each dollar of sales went, period by period, which prices earn, and the best
-// and worst sales.
+// Performance › Sales and profit: period by period, which prices earn, and the best and worst sales. What the business
+// kept after every cost is on What we kept.
 
-import { useLoad } from "../bookkeeping/useLoad";
 import { BreakdownTable } from "./BreakdownTable";
 import { MissingNote } from "./MissingNote";
-import { byPeriod, byPrice, profitSteps, type ProfitStep } from "./breakdownLogic";
+import { byPeriod, byPrice } from "./breakdownLogic";
 import { BEGINNING, buckets, dayLabel } from "./dateRange";
-import { NO_EXPENSES, incomplete, missingSales } from "./missingData";
-import { Problem, type PageProps } from "./page";
-import { loadExpenses, type Sale } from "./performanceApi";
+import { incomplete, missingSales } from "./missingData";
+import type { PageProps } from "./page";
+import type { Sale } from "./performanceApi";
 import { groupOf, money, salesBetween } from "./salesLogic";
 
 const SHOWN_SALES = 5;
 
-export function ProfitPage({ sales, check, range, openBooks }: PageProps) {
-  const expenses = useLoad(() => loadExpenses(range.from, range.to), `${range.from} ${range.to}`);
+export function ProfitPage({ sales, check, range, openBooks, openPage }: PageProps) {
   const current = salesBetween(sales, range);
   const missing = missingSales(current, check);
   if (missing) return <MissingNote missing={missing} openBooks={openBooks} />;
@@ -26,20 +24,14 @@ export function ProfitPage({ sales, check, range, openBooks }: PageProps) {
   const losses = byProfit.filter((sale) => sale.profit_cents < 0).reverse();
   return (
     <>
-      <Problem error={expenses.error} />
       {incomplete(current, check).map((note) => (
         <MissingNote key={note.short} missing={note} openBooks={openBooks} />
       ))}
-      <section className="card">
-        <div className="lbl">Where the money went</div>
-        {expenses.data ? <Steps steps={profitSteps(current, expenses.data)} /> : null}
-        {check.booked_expenses === 0 ? <MissingNote missing={NO_EXPENSES} openBooks={openBooks} /> : null}
-        <div className="perf-note">
-          A close guide from the sales list and the booked expenses. The official figure is the Profit and loss report.{" "}
-          <button className="acctLink" onClick={() => openBooks("reports")}>
-            Open Reports
-          </button>
-        </div>
+      <section className="card perf-note">
+        These figures are per sale, without the costs of running the business.{" "}
+        <button className="acctLink" onClick={() => openPage("kept")}>
+          See what we kept after every cost
+        </button>
       </section>
       <section className="card">
         <div className="lbl">By {unit}</div>
@@ -57,26 +49,6 @@ export function ProfitPage({ sales, check, range, openBooks }: PageProps) {
         />
       </div>
     </>
-  );
-}
-
-function Steps({ steps }: { steps: ProfitStep[] }) {
-  const biggest = Math.max(1, ...steps.map((step) => Math.abs(step.cents)));
-  return (
-    <div className="perf-steps">
-      {steps.map((step) => (
-        <div key={step.label} className={`perf-step ${step.kind}`}>
-          <span>{step.label}</span>
-          <span className="perf-track">
-            <span
-              className={step.cents < 0 ? "minus" : ""}
-              style={{ width: `${(100 * Math.abs(step.cents)) / biggest}%` }}
-            />
-          </span>
-          <b className={step.kind === "result" && step.cents < 0 ? "perf-loss" : ""}>{money(step.cents)}</b>
-        </div>
-      ))}
-    </div>
   );
 }
 

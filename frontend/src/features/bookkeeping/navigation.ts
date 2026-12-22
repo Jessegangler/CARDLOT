@@ -172,7 +172,8 @@ export function menuOf(tab: BooksTab): Menu | undefined {
   return MENUS.find((menu) => menu.home === tab || menu.sections?.some((items) => items.some((i) => i.tab === tab)));
 }
 
-/** What a screen opens on: a payout id, a bank account id, a journal id, or a report key. */
+/** What a screen opens on: a payout id, a bank account id, a journal id, or a report key, for Account
+ * Transactions with an account and dates (screens/reports/reportList.ts). */
 export type Focus = number | string;
 
 /** Opens a screen, optionally on one thing (see `Focus`). */

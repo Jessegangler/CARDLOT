@@ -16,6 +16,7 @@ test.each([
   "#/",
   "#/calendar",
   "#/performance/goals",
+  "#/performance/kept",
   "#/inventory/db",
   "#/events/whatnot",
   "#/events/shows/12",
