@@ -19,6 +19,11 @@ export interface Sale {
   cost_cents: number;
   profit_cents: number;
   days_to_sell: number | null;
+  /** The card's saved details (#100); blank when nobody filled them in. Older servers leave them out. */
+  player?: string;
+  team?: string;
+  year?: string;
+  rookie?: boolean;
 }
 
 /** One expense account's booked total in one month ("2026-12"). */
@@ -82,12 +87,19 @@ export type GoalMetric = "sales" | "profit" | "cards";
 /** What to reach every month: cents, or cards. null is no goal. */
 export type Goals = Record<GoalMetric, number | null>;
 
-export function loadGoals(): Promise<Goals> {
-  return getJson<Goals>("/api/performance/goals");
+/** How often a goal is meant: every month (the default), quarter or year (#262). */
+export type GoalPeriod = "month" | "quarter" | "year";
+
+/** Monthly goals keep their old address; the server treats no period as monthly. */
+const goalsPath = (period: GoalPeriod) =>
+  period === "month" ? "/api/performance/goals" : `/api/performance/goals?period=${period}`;
+
+export function loadGoals(period: GoalPeriod = "month"): Promise<Goals> {
+  return getJson<Goals>(goalsPath(period));
 }
 
-export function saveGoal(metric: GoalMetric, target: number | null): Promise<Goals> {
-  return putJson<Goals>("/api/performance/goals", { [metric]: target });
+export function saveGoal(metric: GoalMetric, target: number | null, period: GoalPeriod = "month"): Promise<Goals> {
+  return putJson<Goals>(goalsPath(period), { [metric]: target });
 }
 
 export type OutsideSourceKey = "ebay" | "whatnot" | "youtube";

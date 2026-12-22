@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ShowModeView } from "../showMode/ShowModeView";
+import { CardShowPage } from "../../events/CardShowPage";
 import { TradeModal } from "../trade/TradeModal";
 import { NewPurchaseModal } from "./NewPurchaseModal";
 import { countCards, isLot, nextLotName } from "./purchaseLogic";
@@ -13,21 +13,23 @@ let lots: string[] = [];
 let nextCardId = 1;
 let show: { buys: { cards: { card_id: number }[]; cards_out: object[]; lot: string }[] } | null = null;
 
+const SAVED = { at: "2026-12-22T15:00:00Z", changes: [], pile_count: 0, payment_method: "show_cash" };
+
 /** Keeps the open card show and its buys, as the server does. */
 function fakeShow(path: string, body: Record<string, unknown> | null): Response {
-  const start = { id: 1, show_date: "2026-12-22", start_cash_cents: 0, expected_cash_cents: 0, sales: [] };
-  if (body && !path.endsWith("/buys")) show = { ...start, ...body, buys: [] };
+  const start = { id: 1, name: "TEST show", state: "open", show_date: "2026-12-22", expected_cash_cents: 0, sales: [] };
+  show ??= { ...start, buys: [] };
   if (body && show && path.endsWith("/buys")) {
     const cards = (body.cards as object[]).map((card) => ({ ...card, card_id: nextCardId++ }));
-    show = { ...show, buys: [...show.buys, { ...body, cards, cards_out: [], lot: String(body.lot) }] };
+    show = { ...show, buys: [...show.buys, { ...body, ...SAVED, cards, cards_out: [], lot: String(body.lot) }] };
   }
   return new Response(JSON.stringify(show));
 }
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
+  if (path.startsWith("/api/names/") || path.endsWith("/waiting")) return new Response("[]");
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
   if (path.startsWith("/api/card-shows") && init?.method === "GET") return fakeShow(path, null);
-  if (path.startsWith("/api/names/")) return new Response("[]");
   if (init?.method === "GET") {
     const card = { id: 50, serial: "CL-000050", description: "TEST ours", cost_cents: 700, group_count: 1, lot: "" };
     return new Response(JSON.stringify([{ ...card, listed_price_cents: null }]));
@@ -132,6 +134,7 @@ describe("Trade", () => {
       type(`New card ${card} name`, `TEST card ${card}`);
       type(`New card ${card} value`, "5");
     }
+    press("A collector");
     press("Save trade");
     await waitFor(() => expect(saveTrade).toHaveBeenCalled());
   };
@@ -158,13 +161,9 @@ describe("Trade", () => {
   });
 });
 
-describe("Show mode", () => {
+describe("A card show", () => {
   const openShow = async () => {
-    render(<ShowModeView v={{}} />);
-    await screen.findByLabelText("Show *");
-    type("Show *", "TEST show");
-    type("Cash in the box now *", "100");
-    press("Open the show");
+    render(<CardShowPage v={{}} showId={1} />);
     fireEvent.click(await screen.findByRole("button", { name: "Buy" }));
   };
   const buy = async (name: string, vendor?: string) => {
@@ -173,7 +172,7 @@ describe("Show mode", () => {
     type("Card bought 1", name);
     type("What we pay, for everything", "5");
     press("Buy for $5.00");
-    await screen.findByText(`Bought and traded (${booked + 1})`);
+    await screen.findByText(new RegExp(`^Everything so far \\(${booked + 1}\\)`));
     await waitFor(() => expect(screen.queryByText("Booking…")).toBeNull());
   };
   const lotsSent = () => calls.filter((call) => call.path.endsWith("/buys")).map((call) => call.body.lot);
