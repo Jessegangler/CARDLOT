@@ -1,6 +1,4 @@
-frontend/ebay-call-limits tests/test_outside_analytics.py tests/test_ebay_client.py src/features/performance src/features/home
-frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py
-frontend/what-we-track-screen src/app src/features/home src/features/operations
-frontend/priced-too-low-high tests/test_sabo.py tests/test_sabo_watches.py tests/test_card_details.py
+frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py
+frontend/what-we-track-screen tests/test_achievements.py tests/test_what_we_track.py src/app src/features/home src/features/operations
 frontend/connections-page tests/test_connections.py src/lib src/features/settings src/features/performance src/features/sabo src/app
 frontend/restore-from-screen tests/test_restore_from_screen.py tests/test_restore_check.py tests/test_backup_zip.py tests/test_sabo.py tests/test_history.py tests/test_inventory.py
