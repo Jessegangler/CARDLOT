@@ -255,6 +255,8 @@ class ExpenseNote(Base):
     kind: Mapped[ExpenseNoteKind] = mapped_column(Enum(ExpenseNoteKind))
     text: Mapped[str] = mapped_column(String(300))
     amount_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The written cost that a lesson answers.
+    about_id: Mapped[int | None] = mapped_column(ForeignKey("expense_notes.id"), nullable=True)
     added_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

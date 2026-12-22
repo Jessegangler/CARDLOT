@@ -21,6 +21,8 @@ export interface ExpenseNote {
   kind: NoteKind;
   text: string;
   amount_cents: number | null;
+  /** The written cost that a lesson answers. */
+  about_id: number | null;
 }
 
 export interface AvoidableCosts {
@@ -34,8 +36,13 @@ export function loadAvoidableCosts(): Promise<AvoidableCosts> {
   return getJson<AvoidableCosts>("/api/performance/avoidable-costs");
 }
 
-export function addNote(kind: NoteKind, text: string, amountCents: number | null): Promise<unknown> {
-  return postJson(NOTES_PATH, { kind, text, amount_cents: amountCents });
+export function addNote(
+  kind: NoteKind,
+  text: string,
+  amountCents: number | null,
+  aboutId: number | null = null,
+): Promise<unknown> {
+  return postJson(NOTES_PATH, { kind, text, amount_cents: amountCents, about_id: aboutId });
 }
 
 export function deleteNote(id: number): Promise<unknown> {

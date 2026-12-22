@@ -5,9 +5,9 @@ from datetime import date
 import pytest
 from conftest import get_user, sign_in
 
-from cardlot.errors import BookkeepingError
+from cardlot.errors import BookkeepingError, NotFound
 from cardlot.models import Card, CardStatus, ExpenseNoteKind
-from cardlot.services.avoidable_costs import add_note, avoidable_costs, notes
+from cardlot.services.avoidable_costs import add_note, avoidable_costs, delete_note, notes
 
 COSTS = "/api/performance/avoidable-costs"
 NOTES = "/api/performance/expense-notes"
@@ -60,8 +60,21 @@ def test_partners_share_notes_and_the_accountant_only_reads(client):
     assert client.post(NOTES, json=lesson, headers=accountant).status_code == 403
     assert client.delete(f"{NOTES}/{note_id}", headers=accountant).status_code == 403
 
-    expected = [{"id": note_id, "kind": "lesson", "text": "TEST thin envelopes", "amount_cents": None}]
+    expected = [
+        {"id": note_id, "kind": "lesson", "text": "TEST thin envelopes", "amount_cents": None, "about_id": None}
+    ]
     assert client.get(COSTS, headers=accountant).json() == {"costs": [], "notes": expected}
 
     assert client.delete(f"{NOTES}/{note_id}", headers=approver).status_code == 200
     assert client.delete(f"{NOTES}/{note_id}", headers=approver).status_code == 404
+
+
+def test_a_lesson_outlives_the_cost_it_answers(session):
+    partner = get_user(session, "test-partner")
+    cost = add_note(session, partner, ExpenseNoteKind.COST, "TEST cost", 500)
+    lesson = add_note(session, partner, ExpenseNoteKind.LESSON, "TEST lesson", about_id=cost.id)
+    delete_note(session, partner, cost.id)
+    session.refresh(lesson)
+    assert [(note.text, note.about_id) for note in notes(session)] == [("TEST lesson", None)]
+    with pytest.raises(NotFound):
+        add_note(session, partner, ExpenseNoteKind.LESSON, "TEST late", about_id=cost.id)

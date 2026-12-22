@@ -1,5 +1,6 @@
 // Performance › Fees and expenses: the money we could have kept, and under it what we learned from it. The lost cards
-// and the sales that fees ate come from the records, over all time; the partners can add their own to both.
+// and the sales that fees ate come from the records, over all time; the partners can add their own to both. Each cost
+// adds its lesson by itself (costLessons.ts).
 
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -11,6 +12,7 @@ import {
   type ExpenseNote,
   type NoteKind,
 } from "./avoidableCostsApi";
+import { learnFrom, type LearnedFromCosts } from "./costLessons";
 import { dayLabel } from "./dateRange";
 import { readTarget } from "./goalLogic";
 import { MAILING_LESSONS } from "./mailingLessons";
@@ -21,11 +23,14 @@ export function AvoidableCosts() {
   const loaded = useLoad(loadAvoidableCosts);
   if (!loaded.data) return <Problem error={loaded.error} />;
   const { costs, notes } = loaded.data;
+  const written = notes.filter((note) => note.kind === "cost");
+  const lessons = notes.filter((note) => note.kind === "lesson");
+  const answered = new Set(lessons.flatMap((lesson) => lesson.about_id ?? []));
   return (
     <>
       <Problem error={loaded.error} />
-      <CostList costs={costs} notes={notes.filter((note) => note.kind === "cost")} changed={loaded.reload} />
-      <Lessons notes={notes.filter((note) => note.kind === "lesson")} changed={loaded.reload} />
+      <CostList costs={costs} notes={written} changed={loaded.reload} />
+      <Lessons learned={learnFrom(costs, written, answered)} notes={lessons} changed={loaded.reload} />
     </>
   );
 }
@@ -66,10 +71,35 @@ function CostList({ costs, notes, changed }: BoxProps & { costs: AvoidableCost[]
   );
 }
 
-function Lessons({ notes, changed }: BoxProps) {
+function Lessons({ learned, notes, changed }: BoxProps & { learned: LearnedFromCosts }) {
   return (
     <section className="card perf-notes">
       <div className="lbl">Lessons learned</div>
+      <div className="perf-note">Each avoidable cost above adds its lesson here, the most expensive first.</div>
+      {learned.withoutLesson.map((cost) => (
+        <div key={cost.id} className="perf-needs-lesson">
+          <b>What do we do differently about “{cost.text}”?</b>
+          <AddNote
+            kind="lesson"
+            label="Save this lesson"
+            example="What we learned"
+            aboutId={cost.id}
+            changed={changed}
+          />
+        </div>
+      ))}
+      {learned.lessons.map((lesson) => (
+        <div key={lesson.title} className="perf-listed">
+          <span className="perf-sale-card">
+            <b>{lesson.title}</b>
+            <span>{lesson.why}</span>
+          </span>
+          <span className="chip">
+            From {lesson.costs} {lesson.costs === 1 ? "cost" : "costs"}
+            {lesson.cents ? `, ${money(lesson.cents, true)}` : ""}
+          </span>
+        </div>
+      ))}
       {notes.map((note) => (
         <Note key={note.id} note={note} changed={changed} />
       ))}
@@ -112,11 +142,13 @@ interface AddNoteProps {
   kind: NoteKind;
   label: string;
   example: string;
+  /** The written cost that this lesson answers. */
+  aboutId?: number;
   changed: () => void;
 }
 
 /** Only a cost has an amount, and it may be left empty. */
-function AddNote({ kind, label, example, changed }: AddNoteProps) {
+function AddNote({ kind, label, example, aboutId, changed }: AddNoteProps) {
   const [text, setText] = useState("");
   const [amount, setAmount] = useState("");
   const { busy, error, run } = useAction();
@@ -125,7 +157,7 @@ function AddNote({ kind, label, example, changed }: AddNoteProps) {
   const save = (event: FormEvent) => {
     event.preventDefault();
     run(
-      () => addNote(kind, text, cents ?? null),
+      () => addNote(kind, text, cents ?? null, aboutId),
       () => {
         setText("");
         setAmount("");

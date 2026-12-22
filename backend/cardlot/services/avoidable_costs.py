@@ -7,7 +7,7 @@ import enum
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -79,12 +79,20 @@ def notes(session: Session) -> list[ExpenseNote]:
 
 
 def add_note(
-    session: Session, user: User, kind: ExpenseNoteKind, text: str, amount_cents: int | None = None
+    session: Session,
+    user: User,
+    kind: ExpenseNoteKind,
+    text: str,
+    amount_cents: int | None = None,
+    about_id: int | None = None,
 ) -> ExpenseNote:
+    """``about_id`` is the written cost that a lesson answers."""
     require_writer(user, "add notes")
     if not text.strip():
         raise BookkeepingError("Write something first.")
-    note = ExpenseNote(kind=kind, text=text.strip(), amount_cents=amount_cents, added_by_id=user.id)
+    if about_id is not None and session.get(ExpenseNote, about_id) is None:
+        raise NotFound("The cost that this lesson is about is gone.")
+    note = ExpenseNote(kind=kind, text=text.strip(), amount_cents=amount_cents, about_id=about_id, added_by_id=user.id)
     session.add(note)
     session.flush()
     audit.log(session, user, "expense_note.add", "expense_note", note.id, note.text)
@@ -92,9 +100,11 @@ def add_note(
 
 
 def delete_note(session: Session, user: User, note_id: int) -> None:
+    """A lesson stays when the cost it answers is deleted."""
     require_writer(user, "delete notes")
     note = session.get(ExpenseNote, note_id)
     if note is None:
         raise NotFound("That note is already gone.")
     audit.log(session, user, "expense_note.delete", "expense_note", note.id, note.text)
+    session.execute(update(ExpenseNote).where(ExpenseNote.about_id == note_id).values(about_id=None))
     session.delete(note)

@@ -57,11 +57,17 @@ def expenses_by_month(session: DbSession, _user: CurrentUser, date_from: date, d
 def get_avoidable_costs(session: DbSession, _user: CurrentUser) -> dict:
     """``{costs, notes}``, over all time. costs: ``[{kind, card_id, description, on, amount_cents, price_cents,
     note}]``, where ``kind`` is lost_card or high_fees. notes, what the partners wrote: ``[{id, kind, text,
-    amount_cents}]``, where ``kind`` is cost or lesson."""
+    amount_cents, about_id}]``, where ``kind`` is cost or lesson and ``about_id`` the written cost a lesson answers."""
     return {
         "costs": [asdict(cost) for cost in avoidable_costs.avoidable_costs(session)],
         "notes": [
-            {"id": note.id, "kind": note.kind, "text": note.text, "amount_cents": note.amount_cents}
+            {
+                "id": note.id,
+                "kind": note.kind,
+                "text": note.text,
+                "amount_cents": note.amount_cents,
+                "about_id": note.about_id,
+            }
             for note in avoidable_costs.notes(session)
         ],
     }
@@ -71,12 +77,13 @@ class ExpenseNoteIn(BaseModel):
     kind: ExpenseNoteKind
     text: str = Field(max_length=300)
     amount_cents: int | None = Field(default=None, gt=0)
+    about_id: int | None = None
 
 
 @router.post("/expense-notes")
 def add_expense_note(body: ExpenseNoteIn, session: DbSession, user: CurrentUser) -> dict:
     """Write down an avoidable cost or a lesson: ``{id}``."""
-    note = avoidable_costs.add_note(session, user, body.kind, body.text, body.amount_cents)
+    note = avoidable_costs.add_note(session, user, body.kind, body.text, body.amount_cents, body.about_id)
     session.commit()
     return {"id": note.id}
 

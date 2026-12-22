@@ -700,6 +700,11 @@
   padding-right: 8px;
   overflow-y: auto;
 }
+.perf-needs-lesson {
+  padding: 8px 0 12px;
+  border-top: 1px solid var(--track);
+  font-size: 13px;
+}
 .perf-add-note {
   display: flex;
   flex-wrap: wrap;

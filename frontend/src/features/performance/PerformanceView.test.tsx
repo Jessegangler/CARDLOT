@@ -55,7 +55,10 @@ const AVOIDABLE = {
     { kind: "lost_card", card_id: 8, description: "TEST lost card", on: "2026-12-05", amount_cents: 750 },
     { kind: "high_fees", card_id: 9, description: "TEST cheap card", on: "2026-12-01", amount_cents: 410 },
   ].map((cost, index) => ({ ...cost, price_cents: index ? 600 : null, note: index ? "" : "lost in mail" })),
-  notes: [{ id: 1, kind: "lesson", text: "TEST thin envelopes", amount_cents: null }],
+  notes: [
+    { id: 1, kind: "lesson", text: "TEST thin envelopes", amount_cents: null, about_id: null },
+    { id: 2, kind: "cost", text: "TEST something new", amount_cents: 100, about_id: null },
+  ],
 };
 
 let sales = SALES;
@@ -245,6 +248,8 @@ describe("performance", () => {
     expect(list.getByText("TEST cheap card").closest(".perf-listed")).toHaveTextContent("on a $6.00 sale$4.10");
     expect(screen.getByText(/1 lost card that cost us \$7\.50/)).toBeInTheDocument();
     expect(screen.getByText("TEST thin envelopes")).toBeInTheDocument();
+    const lesson = screen.getByText("Track every card, and insure the ones over $20").closest(".perf-listed");
+    expect(lesson).toHaveTextContent("From 1 cost, $7.50");
 
     const add = screen.getByRole("button", { name: "Add an avoidable cost" });
     fireEvent.change(screen.getByLabelText("Add an avoidable cost", { selector: "input" }), {
@@ -254,7 +259,17 @@ describe("performance", () => {
     expect(add).toBeDisabled();
     fireEvent.change(screen.getByLabelText("What it cost"), { target: { value: "12.50" } });
     fireEvent.click(add);
-    await waitFor(() => expect(sent).toEqual([{ kind: "cost", text: "TEST bubble mailers", amount_cents: 1250 }]));
+    const mailers = { kind: "cost", text: "TEST bubble mailers", amount_cents: 1250, about_id: null };
+    await waitFor(() => expect(sent).toEqual([mailers]));
+
+    // A cost that no built-in lesson fits asks for one, and the answer is saved with that cost.
+    expect(screen.getByText("What do we do differently about “TEST something new”?")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Save this lesson", { selector: "input" }), {
+      target: { value: "TEST ask first" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save this lesson" }));
+    const answer = { kind: "lesson", text: "TEST ask first", amount_cents: null, about_id: 2 };
+    await waitFor(() => expect(sent).toEqual([mailers, answer]));
   });
 
   it("has nothing to compare all time with on Fees and expenses", async () => {
