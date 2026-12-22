@@ -219,7 +219,9 @@ export function SettingsView({ v }: ViewProps) {
           <div className="set-row">
             <div>
               <b>Automatic backups</b>
-              <div className="set-about">Everything: cards, books, history, documents. Kept for a year.</div>
+              <div className="set-about">
+                Not running yet. The list below is a sample. Today a copy is saved only before the inventory is cleared.
+              </div>
             </div>
             <select className="in set-select" value={schedule} onChange={(e) => setSchedule(e.target.value)}>
               <option value="daily">Every night</option>
@@ -251,7 +253,7 @@ export function SettingsView({ v }: ViewProps) {
             </tbody>
           </table>
           <div>
-            <button className="btn" onClick={() => say("Backup started (mock-up).")}>
+            <button className="btn" onClick={() => say("Not built yet: nothing was backed up.")}>
               Back up now
             </button>
           </div>
