@@ -178,6 +178,10 @@
   align-items: start;
   gap: 18px;
 }
+/* Boxes side by side that end at the same height. */
+.perf-columns.even {
+  align-items: stretch;
+}
 .perf-card-head {
   display: flex;
   flex-wrap: wrap;
@@ -677,6 +681,43 @@
   white-space: nowrap;
 }
 
+/* Avoidable costs and lessons learned (AvoidableCosts.tsx) */
+.perf-notes .perf-sale-card {
+  flex: 1;
+}
+.perf-notes .perf-sale-card b {
+  white-space: normal;
+}
+.perf-notes .chip {
+  flex: none;
+}
+.perf-notes > .lbl {
+  margin-bottom: 8px;
+}
+.perf-scroll {
+  max-height: 260px;
+  margin-top: 8px;
+  padding-right: 8px;
+  overflow-y: auto;
+}
+.perf-needs-lesson {
+  padding: 8px 0 12px;
+  border-top: 1px solid var(--track);
+  font-size: 13px;
+}
+.perf-add-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.perf-add-note .in {
+  flex: 1 1 220px;
+}
+.perf-add-note .in.amount {
+  flex: 0 1 120px;
+}
+
 /* What sells best (CardsPage.tsx) */
 .perf-traits {
   flex-wrap: wrap;
@@ -721,4 +762,17 @@
 }
 .perf-more {
   margin-top: 8px;
+}
+.perf-claim-lesson {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+  padding: 12px;
+  border: 2px solid var(--warning);
+  border-radius: 10px;
+}
+.perf-claim-lesson .perf-sale-card {
+  flex: 1 1 260px;
 }

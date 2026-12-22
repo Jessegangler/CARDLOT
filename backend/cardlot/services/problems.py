@@ -19,6 +19,7 @@ from . import accounts as acct
 from .booking import book
 from .cards import load_card, put_back, take_one_sold
 from .ledger import LineInput, require_writer
+from .lost_cards import track_claim
 
 OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
 
@@ -122,6 +123,8 @@ def return_received(
         item.refunded_cents = item.price_cents
     if not condition_ok:
         _mark_gone(item)
+        if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
+            track_claim(session, item.card, item.sale.sale_date)
         audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
         return None
     item.outcome = SaleItemOutcome.RETURNED

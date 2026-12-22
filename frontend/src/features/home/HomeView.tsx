@@ -12,6 +12,7 @@ import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
+import { CLAIMS_PARTNER, ClaimNotes } from "./ClaimNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { KeepingUp } from "./KeepingUp";
 import { OutsideImpressions } from "./OutsideImpressions";
@@ -319,11 +320,14 @@ export function HomeView({ v }: ViewProps) {
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteCount}</span>
                     </div>
-                    <RecapNotes
-                      recaps={recaps}
-                      person={m.name}
-                      open={(period) => v.openRecap(period, nobodyPicked ? m.name : v.me)}
-                    />
+                    <div className="board-top">
+                      {m.name === CLAIMS_PARTNER ? <ClaimNotes /> : null}
+                      <RecapNotes
+                        recaps={recaps}
+                        person={m.name}
+                        open={(period) => v.openRecap(period, nobodyPicked ? m.name : v.me)}
+                      />
+                    </div>
                     <div className="board" data-board={m.name}>
                       {(m.notes ?? []).map((n: Item, nIndex: number) => (
                         <Fragment key={nIndex}>

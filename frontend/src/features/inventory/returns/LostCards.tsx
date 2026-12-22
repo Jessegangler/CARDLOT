@@ -1,0 +1,172 @@
+// Every lost card on the Returns and lost cards tab: mark one lost in the mail, keep its claim up to date, and put it
+// back when it turns up after all. A claim that is still to be filed is also a sticky note on Home (home/ClaimNotes.tsx).
+
+import { useState, type ReactNode } from "react";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { todayLocal } from "../../performance/dateRange";
+import { Field, FormCard } from "../lowValue/FormCard";
+import { claimDue, claimStatus } from "./lostCardLogic";
+import { loadLostCards, postCameBack, postLostInMail, saveClaim, type Claim, type LostCard } from "./lostCardsApi";
+
+const CLAIM_HELP =
+  "https://www.ebay.com/help/selling/shipping-items/setting-shipping-options/ebay-standard-envelope?id=5308";
+
+interface LostCardsProps {
+  /** Something about the inventory changed, with the words to tell it in. */
+  onSaved: (message: string) => void;
+}
+
+export function LostCards({ onSaved }: LostCardsProps) {
+  const [adding, setAdding] = useState(false);
+  const lost = useLoad(loadLostCards);
+  const saved = (message: string) => {
+    setAdding(false);
+    lost.reload();
+    onSaved(message);
+  };
+  return (
+    <>
+      {adding ? <LostInMailForm onSaved={saved} onClose={() => setAdding(false)} /> : null}
+      <section className="card" aria-label="Lost cards">
+        <div className="returns-sale-head">
+          <span className="lbl">Lost cards</span>
+          <button className="btn" onClick={() => setAdding(true)}>
+            A card got lost in the mail
+          </button>
+        </div>
+        <div className="low-value-intro">
+          A card sent by eBay standard envelope is covered up to $20: file from 30 to 90 days after shipping. Have ready
+          the tracking number, the item number, and screenshots of the order details and the buyer's message.{" "}
+          <a href={CLAIM_HELP} target="_blank" rel="noreferrer">
+            File a claim at eBay
+          </a>
+        </div>
+        <Problem text={lost.error} />
+        {lost.data?.map((card) => (
+          <LostCardRow key={card.card_id} card={card} onSaved={saved} onClaimSaved={lost.reload} />
+        ))}
+        {lost.data?.length === 0 ? <div className="low-value-intro">No lost cards.</div> : null}
+      </section>
+    </>
+  );
+}
+
+function LostInMailForm({ onSaved, onClose }: LostCardsProps & { onClose: () => void }) {
+  const [serial, setSerial] = useState("");
+  const [shippedOn, setShippedOn] = useState("");
+  const { busy, error, run } = useAction();
+  const save = () =>
+    run(async () => {
+      const card = await postLostInMail(serial, shippedOn);
+      onSaved(`${card.serial} is marked Lost. A note to file the claim is on Jaren's board.`);
+    });
+  return (
+    <FormCard
+      title="A card got lost in the mail"
+      saveLabel="Mark it lost"
+      canSave={serial.trim() !== "" && shippedOn !== "" && shippedOn <= todayLocal()}
+      {...{ busy, error, onClose }}
+      onSave={save}
+    >
+      <div className="low-value-intro">Its sale stops counting in Performance, because the buyer gets a refund.</div>
+      <div className="purchase-grid">
+        <Field label="Serial *" value={serial} onChange={setSerial} placeholder="CL-000412" />
+        <Field label="Day it shipped *" type="date" value={shippedOn} onChange={setShippedOn} />
+      </div>
+    </FormCard>
+  );
+}
+
+interface LostCardRowProps extends LostCardsProps {
+  card: LostCard;
+  onClaimSaved: () => void;
+}
+
+function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
+  const [asking, setAsking] = useState(false);
+  const { busy, error, run } = useAction();
+  const due = claimDue(card, todayLocal());
+  const claimButton = (claim: Claim, label: string): ReactNode => (
+    <button
+      className="btn2"
+      disabled={busy}
+      onClick={() => run(() => saveClaim(card.card_id, { claim }), onClaimSaved)}
+    >
+      {label}
+    </button>
+  );
+  const putBack = () =>
+    run(async () => {
+      const { status } = await postCameBack(card.card_id);
+      setAsking(false);
+      onSaved(
+        status === "lost"
+          ? `${card.serial} is noted as back. Jesse still has to put its cost back in the books.`
+          : `${card.serial} is back in stock, ${status === "listed" ? "Listed" : "on Hold"}.`,
+      );
+    });
+  return (
+    <div className="returns-sale">
+      <div className="returns-item">
+        <span className="returns-item-name">
+          <span className="card-table-serial">{card.serial}</span> {card.description}
+        </span>
+        <span className={due && due.state !== "early" ? "chip returns-waiting" : "chip"}>
+          {claimStatus(card, todayLocal())}
+        </span>
+      </div>
+      <div className="returns-buttons">
+        {card.came_back_on ? null : (
+          <button className="btn" disabled={busy} onClick={() => setAsking(true)}>
+            This card was returned
+          </button>
+        )}
+        {due ? (
+          <>
+            {claimButton("filed", "I filed the claim")}
+            {claimButton("not_paid", "No claim for this one")}
+            <label className="returns-shipped">
+              <span className="lbl">Shipped</span>
+              <input
+                className="in"
+                type="date"
+                value={card.shipped_on ?? ""}
+                max={todayLocal()}
+                onChange={(e) => {
+                  const shipped_on = e.target.value;
+                  if (shipped_on) run(() => saveClaim(card.card_id, { shipped_on }), onClaimSaved);
+                }}
+              />
+            </label>
+          </>
+        ) : null}
+        {card.claim === "filed" && !card.came_back_on ? (
+          <>
+            {claimButton("paid", "We got the money")}
+            {claimButton("not_paid", "It was turned down")}
+          </>
+        ) : null}
+      </div>
+      {asking ? (
+        <div className="returns-confirm">
+          <span>Do we have {card.serial} again? It goes back in stock and its old sale no longer counts.</span>
+          <button className="btn" disabled={busy} onClick={putBack}>
+            {busy ? "Saving…" : "Yes, we have it"}
+          </button>
+          <button className="btn2" disabled={busy} onClick={() => setAsking(false)}>
+            No
+          </button>
+        </div>
+      ) : null}
+      <Problem text={error} />
+    </div>
+  );
+}
+
+function Problem({ text }: { text: string }) {
+  return text ? (
+    <div role="alert" className="purchase-error">
+      {text}
+    </div>
+  ) : null;
+}

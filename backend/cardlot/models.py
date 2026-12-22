@@ -241,6 +241,48 @@ class MonthlyGoal(Base):
     target: Mapped[int] = mapped_column(Integer)
 
 
+class ExpenseNoteKind(enum.StrEnum):
+    COST = "cost"  # money we could have kept
+    LESSON = "lesson"  # what we do differently because of it
+
+
+class ExpenseNote(Base):
+    """Something a partner wrote down on Performance, Fees and expenses. Never booked: it changes no figure."""
+
+    __tablename__ = "expense_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[ExpenseNoteKind] = mapped_column(Enum(ExpenseNoteKind))
+    text: Mapped[str] = mapped_column(String(300))
+    amount_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The written cost that a lesson answers.
+    about_id: Mapped[int | None] = mapped_column(ForeignKey("expense_notes.id"), nullable=True)
+    added_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LostCardClaim(enum.StrEnum):
+    TO_FILE = "to_file"
+    FILED = "filed"
+    PAID = "paid"
+    NOT_PAID = "not_paid"  # turned down, or there was nothing to claim
+
+
+class LostCard(Base):
+    """A sold card that got lost in the mail, and the claim for it. Gone again once the card comes back. Never booked:
+    eBay's payment comes in with a payout."""
+
+    __tablename__ = "lost_cards"
+
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True)
+    shipped_on: Mapped[date] = mapped_column(Date)
+    claim: Mapped[LostCardClaim] = mapped_column(Enum(LostCardClaim), default=LostCardClaim.TO_FILE)
+    # Set only when the books count the card as gone, so it stays Lost until its cost is put back there.
+    came_back_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    card: Mapped[Card] = relationship()
+
+
 class ShowStatus(enum.StrEnum):
     OPEN = "open"  # cards picked, results not in yet
     DONE = "done"
