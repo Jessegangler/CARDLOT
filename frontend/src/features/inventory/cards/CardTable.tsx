@@ -55,6 +55,8 @@ interface CardTableProps {
   canPost?: boolean;
   /** Opens the Low-value cards tab. Without it, their row above the table is left out. */
   openLowValue?: () => void;
+  /** "Sell to a buyer" for the ticked cards (#272). Without it, the button is left out. */
+  onSell?: (cards: CardRow[]) => void;
 }
 
 /** Opens the table the way this person left it: their filters, status tab and columns. */
@@ -78,6 +80,7 @@ function LoadedCardTable({
   initialSearch = "",
   canPost = false,
   openLowValue,
+  onSell,
   settings,
   problem = "",
 }: LoadedCardTableProps) {
@@ -310,6 +313,11 @@ function LoadedCardTable({
               <button className="btn" onClick={() => setEditing(true)}>
                 Change selected (E)
               </button>
+              {onSell ? (
+                <button className="btn2" onClick={() => onSell(chosen)}>
+                  Sell to a buyer
+                </button>
+              ) : null}
               <button className="btn2" onClick={() => setLeaving(chosen)}>
                 Lost, damaged or given away
               </button>

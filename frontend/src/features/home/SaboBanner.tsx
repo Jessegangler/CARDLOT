@@ -75,6 +75,9 @@ export function SaboBanner({ me, tips, goTo }: SaboBannerProps) {
           <button className="btn2 sabo-btn2" onClick={() => goTo({ screen: "sabo" })}>
             Ask Sabo
           </button>
+          <button className="btn2 sabo-btn2" onClick={() => goTo({ screen: "ops", ops: "track" })}>
+            What feeds this?
+          </button>
         </div>
       </div>
     </section>
