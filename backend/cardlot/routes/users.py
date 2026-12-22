@@ -1,12 +1,18 @@
-"""The people who use CARDLOT: /api/users/... (Settings › Account; roles and notification settings follow, #146)."""
+"""The people who use CARDLOT: /api/users/... (Settings › Account, Users and roles, and Notifications, #146)."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
-from ..services import auth
+from ..errors import NotFound
+from ..models import Role, User
+from ..services import auth, notifications, profile_pictures
+from ..services.card_photos import MAX_PHOTO_BYTES
 from .auth import UserOut
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -16,9 +22,99 @@ class MeIn(BaseModel):
     display_name: str
 
 
+class RoleIn(BaseModel):
+    role: Role
+
+
+class KindOut(BaseModel):
+    """``locked``: a warning nobody may switch off."""
+
+    kind: str
+    label: str
+    shown: bool
+    locked: bool
+
+
+class KindIn(BaseModel):
+    kind: str
+    shown: bool
+
+
+class NotificationSettingsOut(BaseModel):
+    kinds: list[KindOut]
+
+
+class NotificationSettingsIn(BaseModel):
+    kinds: list[KindIn]
+
+
+@router.get("")
+def list_users(session: DbSession, _user: CurrentUser) -> list[UserOut]:
+    """Everyone with a login, for Settings › Users and roles. Never a password hash."""
+    return [UserOut.of(person) for person in session.scalars(select(User).order_by(User.username))]
+
+
 @router.patch("/me")
 def update_me(body: MeIn, user: CurrentUser, session: DbSession) -> UserOut:
     """Settings › Account: change the name the app shows for you."""
     auth.rename(session, user, body.display_name)
     session.commit()
     return UserOut.of(user)
+
+
+@router.put("/me/picture")
+async def save_my_picture(file: UploadFile, request: Request, session: DbSession, user: CurrentUser) -> UserOut:
+    """Your own picture only: there is no way to send one for someone else. JPEG, PNG, WebP or HEIC, up to 12 MB."""
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    profile_pictures.save_picture(session, user, data, request.app.state.files_dir)
+    session.commit()
+    return UserOut.of(user)
+
+
+@router.delete("/me/picture")
+def remove_my_picture(session: DbSession, user: CurrentUser) -> UserOut:
+    profile_pictures.remove_picture(session, user)
+    session.commit()
+    return UserOut.of(user)
+
+
+@router.get("/{user_id}/picture")
+def get_picture(user_id: int, request: Request, session: DbSession, _user: CurrentUser) -> FileResponse:
+    """For signed-in people only."""
+    person = session.get(User, user_id)
+    if person is None:
+        raise NotFound(f"No user {user_id}.")
+    return FileResponse(profile_pictures.picture_path(person, request.app.state.files_dir), media_type="image/jpeg")
+
+
+@router.get("/me/notification-settings")
+def get_notification_settings(session: DbSession, user: CurrentUser) -> NotificationSettingsOut:
+    return _settings_out(session, user)
+
+
+@router.put("/me/notification-settings")
+def put_notification_settings(
+    body: NotificationSettingsIn, session: DbSession, user: CurrentUser
+) -> NotificationSettingsOut:
+    """Only the caller's own settings change. Hidden notices stay saved, so switching a kind back on shows them."""
+    notifications.save_settings(session, user, {item.kind: item.shown for item in body.kinds})
+    session.commit()
+    return _settings_out(session, user)
+
+
+@router.patch("/{user_id}")
+def change_role(user_id: int, body: RoleIn, session: DbSession, user: CurrentUser) -> UserOut:
+    """Settings › Users and roles: approver only, and never the last approver's role away."""
+    person = session.get(User, user_id)
+    if person is None:
+        raise NotFound(f"No user {user_id}.")
+    auth.set_role(session, user, person, body.role)
+    session.commit()
+    return UserOut.of(person)
+
+
+def _settings_out(session: Session, user: User) -> NotificationSettingsOut:
+    kinds = notifications.settings(session, user)
+    return NotificationSettingsOut(
+        kinds=[KindOut(kind=kind, label=label, shown=shown, locked=locked) for kind, label, shown, locked in kinds]
+    )

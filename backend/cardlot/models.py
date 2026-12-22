@@ -43,6 +43,8 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(120), default="")
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.PARTNER)
     password_hash: Mapped[str] = mapped_column(String(255), default="")
+    # Their profile picture's file in the data folder's profile-pictures/, or None for the first letter (#177).
+    picture_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class AuthToken(Base):
@@ -628,6 +630,19 @@ class Notification(Base):
     # which has no account.
     screen: Mapped[str] = mapped_column(String(40))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
+    # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
+    # Empty or unknown kinds are always shown.
+    kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+
+
+class NotificationSetting(Base):
+    """A kind of notification one person switched off or back on (Settings › Notifications). No row means shown."""
+
+    __tablename__ = "notification_settings"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), primary_key=True)
+    shown: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class NotificationRead(Base):

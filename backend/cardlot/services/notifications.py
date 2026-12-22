@@ -5,14 +5,30 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from ..models import BankConnection, FeedLine, Notification, NotificationRead, User
+from .. import audit
+from ..errors import BookkeepingError
+from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, User
 from ..money import dollars
 
 LATEST_SHOWN = 50
 LINES_LISTED = 5
+
+BANK_LINES = "bank_lines"
+BANK_FEED_STOPPED = "bank_feed_stopped"
+BACKUP_FAILED = "backup_failed"
+# Each kind of news, with the words Settings › Notifications shows for it, in that order.
+KINDS = {
+    BANK_LINES: "New bank transactions to match",
+    BANK_FEED_STOPPED: "The bank feed stopped",
+    BACKUP_FAILED: "A backup failed",
+}
+# Warnings nobody may switch off: the books are at risk until someone acts.
+LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED})
+# Notices saved before kinds existed get theirs from the screen they open.
+KIND_BY_SCREEN = {"reconcile": BANK_LINES, "bank-accounts": BANK_FEED_STOPPED, "backups": BACKUP_FAILED}
 
 
 def new_bank_lines(session: Session, connection: BankConnection, lines: list[FeedLine]) -> None:
@@ -26,7 +42,9 @@ def new_bank_lines(session: Session, connection: BankConnection, lines: list[Fee
     if len(lines) > LINES_LISTED:
         listed.append(f"and {len(lines) - LINES_LISTED} more")
     body = f"{connection.account.name}: {'; '.join(listed)}"
-    session.add(Notification(title=title, body=body, screen="reconcile", account_id=connection.account_id))
+    session.add(
+        Notification(title=title, body=body, screen="reconcile", account_id=connection.account_id, kind=BANK_LINES)
+    )
 
 
 def bank_feed_stopped(session: Session, connection: BankConnection, title: str, what_to_do: str) -> None:
@@ -36,6 +54,7 @@ def bank_feed_stopped(session: Session, connection: BankConnection, title: str, 
             body=f"{connection.account.name}: new bank transactions are not coming in. {what_to_do}",
             screen="bank-accounts",
             account_id=connection.account_id,
+            kind=BANK_FEED_STOPPED,
         )
     )
 
@@ -46,13 +65,18 @@ def backup_failed(session: Session, title: str, body: str, last_worked: datetime
     if last_worked is not None:
         already_said = already_said.where(Notification.created_at > last_worked)
     if session.scalars(already_said).first() is None:
-        session.add(Notification(title=title, body=body, screen="backups"))
+        session.add(Notification(title=title, body=body, screen="backups", kind=BACKUP_FAILED))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
-    """Newest first, each with whether this person has read it."""
+    """Newest first, each with whether this person has read it. Kinds this person switched off are left out in the
+    query itself, so a run of hidden notices can't push a warning out of the newest 50."""
     read_ids = set(session.scalars(select(NotificationRead.notification_id).where(NotificationRead.user_id == user.id)))
-    shown = session.scalars(select(Notification).order_by(Notification.id.desc()).limit(LATEST_SHOWN))
+    newest = select(Notification).order_by(Notification.id.desc())
+    hidden = hidden_kinds(session, user)
+    if hidden:
+        newest = newest.where(Notification.kind.not_in(hidden))
+    shown = session.scalars(newest.limit(LATEST_SHOWN))
     return [(notification, notification.id in read_ids) for notification in shown]
 
 
@@ -64,3 +88,44 @@ def mark(session: Session, user: User, notification_ids: list[int], read: bool) 
     )
     if read:
         session.add_all(NotificationRead(notification_id=known_id, user_id=user.id) for known_id in known)
+
+
+def hidden_kinds(session: Session, user: User) -> list[str]:
+    """The kinds this person switched off. A locked kind is never hidden, even if an old row says so."""
+    off = select(NotificationSetting.kind).where(NotificationSetting.user_id == user.id, ~NotificationSetting.shown)
+    return [kind for kind in session.scalars(off) if kind in KINDS and kind not in LOCKED]
+
+
+def settings(session: Session, user: User) -> list[tuple[str, str, bool, bool]]:
+    """Each kind as (kind, label, shown, locked), for Settings › Notifications."""
+    hidden = set(hidden_kinds(session, user))
+    return [(kind, label, kind not in hidden, kind in LOCKED) for kind, label in KINDS.items()]
+
+
+def save_settings(session: Session, user: User, shown_by_kind: dict[str, bool]) -> None:
+    """Only this person's own rows. Refuses unknown kinds and switching off a locked one, before saving anything."""
+    for kind, shown in shown_by_kind.items():
+        if kind not in KINDS:
+            raise BookkeepingError(f'There is no kind of notification called "{kind}".')
+        if kind in LOCKED and not shown:
+            raise BookkeepingError(f'"{KINDS[kind]}" is always on: the books need someone to act on it.')
+    before = set(hidden_kinds(session, user))
+    for kind, shown in shown_by_kind.items():
+        row = session.get(NotificationSetting, (user.id, kind))
+        if row is None:
+            session.add(NotificationSetting(user_id=user.id, kind=kind, shown=shown))
+        else:
+            row.shown = shown
+    session.flush()
+    after = set(hidden_kinds(session, user))
+    if before != after:
+        changes = [f"{KINDS[kind]}: off" for kind in sorted(after - before)]
+        changes += [f"{KINDS[kind]}: on" for kind in sorted(before - after)]
+        audit.log(session, user, "user.notification_settings", "user", user.id, "; ".join(changes))
+
+
+def fill_missing_kinds(session: Session) -> None:
+    """At startup: notices saved before kinds existed get one from the screen they open. Only empty kinds change."""
+    for screen, kind in KIND_BY_SCREEN.items():
+        unset = update(Notification).where(Notification.kind == "", Notification.screen == screen)
+        session.execute(unset.values(kind=kind))
