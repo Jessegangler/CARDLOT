@@ -105,7 +105,8 @@ export function dropPlan(showId: number): Promise<unknown> {
   return deleteJson(`${SHOWS}/${showId}`);
 }
 
-export function startShow(showId: number, startCashCents: number): Promise<OpenShow> {
+/** Without cash it is a shopping trip: there is no box to count. */
+export function startShow(showId: number, startCashCents: number | null): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/start`, { start_cash_cents: startCashCents });
 }
 

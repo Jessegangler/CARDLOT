@@ -17,13 +17,15 @@ const PAYMENTS: PaymentMethod[] = ["show_cash", "venmo", "paypal", "zelle", "ban
 interface BuyPanelProps {
   draft: BuyDraft;
   setDraft: (change: Partial<BuyDraft>) => void;
+  /** The lot when nobody types one. */
+  suggestedLot: string;
   busy: boolean;
   onBook: () => void;
   /** Correcting a buy that is in the books. */
   changing?: boolean;
 }
 
-export function BuyPanel({ draft, setDraft, busy, onBook, changing }: BuyPanelProps) {
+export function BuyPanel({ draft, setDraft, suggestedLot, busy, onBook, changing }: BuyPanelProps) {
   const rows = useRef<HTMLDivElement>(null);
   const total = useRef<HTMLInputElement>(null);
   const { cards } = draft;
@@ -54,6 +56,18 @@ export function BuyPanel({ draft, setDraft, busy, onBook, changing }: BuyPanelPr
         placeholder="Vendor, if you know the name"
         ariaLabel="Vendor"
       />
+      {draft.pileCount.trim() ? null : (
+        <label>
+          <span className="lbl">Lot</span>
+          <input
+            className="in"
+            value={draft.lot ?? suggestedLot}
+            onChange={(e) => setDraft({ lot: e.target.value })}
+            placeholder="No lot"
+            maxLength={120}
+          />
+        </label>
+      )}
       <div ref={rows} className="show-mode-cards">
         {cards.map((card, index) => {
           const its = card.title.trim() || card.price.trim() ? shares[share++] : undefined;

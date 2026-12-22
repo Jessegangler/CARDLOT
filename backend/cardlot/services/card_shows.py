@@ -35,6 +35,7 @@ from . import entry_undo, low_value_cards, notifications, sales, show_posting, s
 from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import card_leaving, load_sellable_card
 from .ledger import post_entry, require_writer
+from .lots import check_lot_date
 from .purchases import NewCard, Payment, TradedCard, record_purchase, record_trade
 
 PILE = "Low-value cards"
@@ -191,12 +192,14 @@ def change_plan(
     session.flush()
 
 
-def start_show(session: Session, user: User | None, show: CardShow, start_cash_cents: int) -> None:
+def start_show(session: Session, user: User | None, show: CardShow, start_cash_cents: int | None) -> None:
+    """Without ``start_cash_cents`` it has no cash box: we only go there to shop."""
     require_writer(user, "open card shows")
     if not show.planned:
         return  # Already started, maybe on another device.
-    _check_can_start(session, start_cash_cents)
-    show.planned, show.start_cash_cents = False, start_cash_cents
+    _check_can_start(session, start_cash_cents or 0)
+    show.planned, show.start_cash_cents = False, start_cash_cents or 0
+    show.has_cash_box = start_cash_cents is not None
     audit.log(session, user, "card_show.open", "card_show", show.id, show.name)
     session.flush()
 
@@ -321,6 +324,17 @@ def take_back_sale(session: Session, user: User | None, show: CardShow, sale: Ca
     _list_again(listed)
     session.flush()
     session.expire(show, ["sales"])
+
+
+def lot_name(session: Session, show: CardShow) -> str:
+    """The lot for what we buy here, unless someone types another one: the show's name. A lot is one purchase date, so
+    when an earlier show had the same name, this one gets its date too."""
+    try:
+        check_lot_date(session, show.name, show.show_date)
+    except BookkeepingError:
+        day = show.show_date
+        return f"{show.name}, {day:%b} {day.day}, {day.year}"
+    return show.name
 
 
 def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, correcting: bool = False) -> None:
@@ -488,11 +502,16 @@ def expected_cash_cents(show: CardShow) -> int:
     return show.start_cash_cents + sum(taken) - sum(spent)
 
 
-def close(session: Session, user: User | None, show: CardShow, counted_cash_cents: int) -> JournalEntry | None:
-    """Draft the entry of the cash count, together with any sale that has no entry yet. Once."""
+def close(session: Session, user: User | None, show: CardShow, counted_cash_cents: int | None) -> JournalEntry | None:
+    """Draft the entry of the cash count, together with any sale that has no entry yet. Once. Nothing is counted when
+    the show has no cash box."""
     require_writer(user, "close card shows")
     _require_open(show)
-    if counted_cash_cents < 0:
+    if show.has_cash_box and counted_cash_cents is None:
+        raise BookkeepingError("Count the cash in the box first.")
+    if not show.has_cash_box:
+        counted_cash_cents = None
+    if counted_cash_cents is not None and counted_cash_cents < 0:
         raise BookkeepingError("The cash counted can't be negative.")
     to_book = [
         sales.ShowSale(line.card_id, line.price_cents, PaymentMethod(sale.payment_method))
@@ -502,11 +521,12 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     ]
     if any(sale.card_id is None for sale in to_book):
         raise BookkeepingError("A card in this show's sales is no longer in CARDLOT. Remove that sale first.")
+    expected = expected_cash_cents(show)
     count = {
         "show_date": show.show_date,
         "reference": f"Show: {show.name}",
-        "expected_cash_cents": expected_cash_cents(show),
-        "counted_cash_cents": counted_cash_cents,
+        "expected_cash_cents": expected,
+        "counted_cash_cents": expected if counted_cash_cents is None else counted_cash_cents,
     }
     if to_book:
         entry = sales.record_show_sales(session, user, sales=to_book, **count)
