@@ -239,7 +239,9 @@ describe("performance", () => {
     await open();
     openPage("Fees and expenses");
     const list = within(await screen.findByRole("region", { name: "Avoidable costs" }));
-    expect(list.getByText("TEST lost card").closest(".perf-listed")).toHaveTextContent("Dec 5, 2026 · lost in mail$7.50");
+    expect(list.getByText("TEST lost card").closest(".perf-listed")).toHaveTextContent(
+      "Dec 5, 2026 · lost in mail$7.50",
+    );
     expect(list.getByText("TEST cheap card").closest(".perf-listed")).toHaveTextContent("on a $6.00 sale$4.10");
     expect(screen.getByText(/1 lost card that cost us \$7\.50/)).toBeInTheDocument();
     expect(screen.getByText("TEST thin envelopes")).toBeInTheDocument();
