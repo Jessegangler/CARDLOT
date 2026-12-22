@@ -61,8 +61,10 @@ def listing_facts(card: Card) -> ListingFacts:
 
 
 def price_facts(card: Card) -> CardFacts:
-    """The title's facts, with the saved year, number, print run and grade in their place, and the saved player's
-    name among the words, so a card with a short title can still be looked up. An unclear saved grade is left out."""
+    """The title's facts, with the saved year, number, print run and grade in their place, so a card with a short
+    title can still be looked up. The saved player's name is added only when the title names nobody: a name written
+    two ways ("Jr." or not) must not stop a title that was clear already from matching. An unclear saved grade is
+    left out."""
     title = read_title(card.description)
     year = YEAR.search(card.year)
     print_run = PRINT_RUN.search(card.print_run)
@@ -75,7 +77,7 @@ def price_facts(card: Card) -> CardFacts:
         number=_card_number(card.card_number).lower() or title.number,
         print_run=print_run.group(1) if print_run else title.print_run,
         grade=grade or title.grade,
-        words=title.words | read_title(card.player).words,
+        words=title.words if title.identity else title.words | read_title(card.player).words,
     )
 
 

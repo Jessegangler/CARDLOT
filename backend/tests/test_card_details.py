@@ -103,12 +103,15 @@ def test_the_cert_number_goes_only_with_a_saved_grade():
 
 def test_a_vague_title_with_saved_details_can_be_priced():
     assert not price_facts(card("Sam Testman")).clear_enough
-    facts = price_facts(
-        card("TEST box card", player="Sam Testman", year="2025-26", card_number="#139", print_run="20/25")
-    )
+    facts = price_facts(card("Card", player="Sam Testman", year="2025-26", card_number="#139", print_run="20/25"))
     assert facts.clear_enough
     assert (facts.year, facts.number, facts.print_run) == ("2025", "139", "25")
-    assert {"sam", "testman"} <= facts.identity
+    assert facts.identity == {"sam", "testman"}
+
+
+def test_the_saved_player_is_not_added_to_a_title_that_names_one_already():
+    facts = price_facts(card("2025 TEST - Sam Testman #1", player="Sam Testman Jr."))
+    assert facts.identity == {"test", "sam", "testman"}
 
 
 def test_an_unclear_saved_grade_does_not_stop_a_price_check():
