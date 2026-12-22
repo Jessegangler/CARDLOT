@@ -1,9 +1,9 @@
-// The boxes in the forms that suggest what is already in inventory: card titles and players. Anything
+// The boxes in the forms that suggest what was used before: vendors and buyers, card titles, and players. Anything
 // can still be typed; picking a suggestion only saves typing it, and keeps the spelling the same.
 
 import type { CSSProperties } from "react";
 import { SuggestBox } from "./SuggestBox";
-import { suggestPlayers, suggestTitles } from "./suggestions";
+import { suggestNames, suggestPlayers, suggestTitles, type NameKind } from "./suggestions";
 
 interface FormBoxProps {
   value: string;
@@ -14,6 +14,19 @@ interface FormBoxProps {
   maxLength?: number;
   className?: string;
   inputStyle?: CSSProperties;
+}
+
+export function NameBox({ kind, onChange, ...box }: FormBoxProps & { kind: NameKind }) {
+  return (
+    <SuggestBox
+      {...box}
+      onType={onChange}
+      onPick={({ title }) => onChange(title)}
+      load={(text) => suggestNames(kind, text)}
+      loadKey={kind}
+      listLabel={kind === "vendor" ? "Vendors used before" : "Buyers used before"}
+    />
+  );
 }
 
 export function TitleBox({ onChange, ...box }: FormBoxProps) {
