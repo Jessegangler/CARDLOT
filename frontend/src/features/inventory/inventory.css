@@ -139,17 +139,12 @@
   border-radius: 8px;
   margin: 4px 0 10px;
 }
-/* Show mode: full screen, sized for a phone held in one hand. */
+/* The page of a card show, sized for a phone held in one hand. */
 .show-mode {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  overflow-y: auto;
-  background: var(--page);
-  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
   max-width: 560px;
   margin: 0 auto;
 }
@@ -265,44 +260,17 @@
   font-size: 18px;
   font-weight: 700;
 }
-.show-waiting {
-  margin-bottom: 14px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
-}
-.show-waiting .btn {
-  white-space: nowrap;
-}
-.show-last {
-  margin-top: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-.show-last-profit {
-  font-size: 34px;
-  font-weight: 700;
-}
-.show-last-profit small {
-  display: block;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--muted);
-}
-/* A laptop at the booth: the sale on the left, what is sold and bought on the right. */
-@media (min-width: 900px) {
+/* A tablet or laptop at the booth: the sale on the left, what is sold and bought on the right. */
+@media (min-width: 740px) {
   .show-mode-open {
     max-width: 1180px;
     display: grid;
-    grid-template-columns: 3fr 2fr;
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
     align-content: start;
-    gap: 16px 28px;
-    box-shadow: 0 0 0 100vmax var(--page); /* covers the page beside it */
+    gap: 16px 22px;
   }
   .show-mode-open > .show-mode-top,
+  .show-mode-open > .events-offline,
   .show-mode-open > .show-totals {
     grid-column: 1 / -1;
   }

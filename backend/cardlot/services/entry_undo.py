@@ -45,8 +45,10 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
     ledger.delete_draft(session, user, entry)
 
 
-def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reversal_date: date) -> JournalEntry:
-    reversal = ledger.reverse_entry(session, user, entry, reversal_date)
+def reverse_entry(
+    session: Session, user: User | None, entry: JournalEntry, reversal_date: date, *, at_show: bool = False
+) -> JournalEntry:
+    reversal = ledger.reverse_entry(session, user, entry, reversal_date, at_show=at_show)
     _undo_cards(session, entry)
     session.flush()
     return reversal
@@ -85,7 +87,8 @@ def _undo_sales(session: Session, entry: JournalEntry) -> None:
 
 def _delete_sales(session: Session, entry: JournalEntry) -> None:
     """A sale that was only ever a draft leaves no trace, like its entry."""
-    session.execute(delete(CardShowSale).where(CardShowSale.entry_id == entry.id))
+    for logged in session.scalars(select(CardShowSale).where(CardShowSale.entry_id == entry.id)):
+        session.delete(logged)
     for sale in _sales_of(session, entry):
         for item in sale.items:
             session.delete(item)
