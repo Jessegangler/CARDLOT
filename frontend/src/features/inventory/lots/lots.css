@@ -97,6 +97,21 @@
   margin: 0;
   font-weight: 700;
 }
+.lot-split-cards {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 8px 0;
+  padding: 0;
+  border: none;
+}
+.lot-split-cards label {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
 .lot-cards {
   font-size: inherit;
 }

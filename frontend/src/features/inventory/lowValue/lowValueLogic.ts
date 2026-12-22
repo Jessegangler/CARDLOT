@@ -48,8 +48,35 @@ export function describeMove(move: LowValueMove): string {
   if (move.kind === "added") return move.note ? `Added: ${move.note}` : "Added";
   if (move.kind === "binder") return `Binder ${move.binder_serial}: ${move.binder_description}`;
   if (move.kind === "card") return `Logged on its own, ${move.binder_serial}: ${move.binder_description}`;
-  if (move.kind === "sold") return `Sold at ${move.note}`;
+  if (move.kind === "sold") return `Sold: ${move.note}`;
+  if (move.kind === "returned") return `Came back: ${move.note}`;
+  if (move.kind === "lost") return `Lost or thrown away: ${move.note}`;
+  if (move.kind === "counted") return `Count corrected: ${move.note}`;
   return move.note ? `Giveaway: ${move.note}` : "Giveaway";
+}
+
+/** A sale or refund can't be taken back from the pile's own list. */
+export function canUndoMove(move: LowValueMove): boolean {
+  return move.kind !== "sold" && move.kind !== "returned";
+}
+
+/** What was counted against what CARDLOT expected. `missing` is below zero when there are more. */
+export function checkCount(
+  expected: Pool,
+  typed: string,
+): { counted: number | null; missing: number; costCents: number } {
+  const text = typed.trim();
+  const counted = text === "0" ? 0 : parseCards(text);
+  if (counted === null) return { counted, missing: 0, costCents: 0 };
+  const missing = expected.cards - counted;
+  return { counted, missing, costCents: missing > 0 ? costOf(expected, missing) : 0 };
+}
+
+/** The average price of a low-value card: "12.5¢". */
+export function averagePrice(sold: { cards: number; price_cents: number }[]): string {
+  const total = (value: (each: { cards: number; price_cents: number }) => number) =>
+    sold.reduce((sum, each) => sum + value(each), 0);
+  return averageCost({ cards: total((each) => each.cards), cost_cents: total((each) => each.price_cents) });
 }
 
 /** An amount as its box holds it: "12.50". */

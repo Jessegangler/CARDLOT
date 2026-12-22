@@ -186,6 +186,10 @@ async def check_uploaded(file: UploadFile, plan: ApproversPlan) -> dict:
         raise BookkeepingError("That isn't a CARDLOT backup. Use a CARDLOT-backup ZIP, or a backup's .db file.")
     folder = plan.backups_dir / UPLOADED_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
+    # Only the newest drop is kept: older ones would fill a small drive with leftovers of up to 8 GB each.
+    for older in folder.iterdir():
+        if older.is_file():
+            older.unlink(missing_ok=True)
     target = folder / name
     written = 0
     with target.open("wb") as copy:
@@ -196,7 +200,11 @@ async def check_uploaded(file: UploadFile, plan: ApproversPlan) -> dict:
                 target.unlink(missing_ok=True)
                 raise BookkeepingError("That file is bigger than 8 GB. It isn't a CARDLOT backup.")
             copy.write(chunk)
-    return asdict(restore_check.check(target, backups.sqlite_path(plan.db_url)))
+    try:
+        return asdict(restore_check.check(target, backups.sqlite_path(plan.db_url)))
+    except Exception:
+        target.unlink(missing_ok=True)  # a file that fails the check can't be restored: don't keep it
+        raise
 
 
 @router.get("/{name}/check")

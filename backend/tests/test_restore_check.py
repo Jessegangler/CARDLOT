@@ -45,8 +45,12 @@ def test_a_dropped_file_is_checked_the_same_way(client, tmp_path):
 
     refused = client.post("/api/backups/restore/check", files={"file": ("TEST.pdf", b"TEST")}, headers=headers)
     assert refused.status_code == 400 and "isn't a CARDLOT backup" in refused.json()["detail"]
+    uploaded = tmp_path / "backups" / "uploaded"
+    assert [path.name for path in uploaded.iterdir()] == [name]  # kept for the restore
     junk = client.post("/api/backups/restore/check", files={"file": ("TEST.zip", b"TEST")}, headers=headers)
     assert junk.status_code == 400
+    # A new drop clears the older one, and a file that fails the check isn't kept either.
+    assert list(uploaded.iterdir()) == []
 
 
 def test_a_backup_from_a_newer_cardlot_is_refused(client, tmp_path):
