@@ -16,6 +16,7 @@ from ..errors import BookkeepingError
 from ..models import (
     Card,
     CardPhoto,
+    CardShowSale,
     CardStatus,
     EntrySource,
     EntryStatus,
@@ -84,6 +85,7 @@ def _undo_sales(session: Session, entry: JournalEntry) -> None:
 
 def _delete_sales(session: Session, entry: JournalEntry) -> None:
     """A sale that was only ever a draft leaves no trace, like its entry."""
+    session.execute(delete(CardShowSale).where(CardShowSale.entry_id == entry.id))
     for sale in _sales_of(session, entry):
         for item in sale.items:
             session.delete(item)

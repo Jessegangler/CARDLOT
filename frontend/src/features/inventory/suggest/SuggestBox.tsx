@@ -41,6 +41,8 @@ export interface SuggestBoxProps<T extends Suggestion> {
   load: (text: string) => Promise<T[]>;
   /** Changes when `load` would answer differently for the same text. */
   loadKey?: string;
+  /** The best match starts highlighted, so Enter picks it. */
+  firstHighlighted?: boolean;
   /** Enter without a highlighted suggestion. */
   onEnter?: () => void;
   /** What the list holds, for screen readers. */
@@ -66,7 +68,8 @@ function useAfterPause(text: string): string {
 export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
   const { value, onType, onPick, load, loadKey = "", onEnter, listLabel, label, ariaLabel, placeholder } = props;
   const [open, setOpen] = useState(false);
-  const [highlighted, setHighlighted] = useState(NONE_HIGHLIGHTED);
+  const noneMoved = props.firstHighlighted ? 0 : NONE_HIGHLIGHTED;
+  const [highlighted, setHighlighted] = useState(noneMoved);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const optionId = (index: number) => `${listId}-${index}`;
@@ -83,7 +86,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
 
   const close = () => {
     setOpen(false);
-    setHighlighted(NONE_HIGHLIGHTED);
+    setHighlighted(noneMoved);
   };
   const pick = (suggestion: T) => {
     close();
@@ -126,7 +129,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
       onChange={(e) => {
         onType(e.target.value);
         setOpen(true);
-        setHighlighted(NONE_HIGHLIGHTED);
+        setHighlighted(noneMoved);
       }}
       onKeyDown={onKeyDown}
       onBlur={close}

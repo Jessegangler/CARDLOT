@@ -60,6 +60,7 @@ class CardOut(CardFacts):
     lot: str
     purchase_date: date | None
     listed_price_cents: int | None
+    seen_sold_price_cents: int | None
     listed_date: date | None
     sport: str
     assigned_to: str
@@ -79,6 +80,7 @@ class CardOut(CardFacts):
             lot=card.lot,
             purchase_date=card.purchase_date,
             listed_price_cents=card.listed_price_cents,
+            seen_sold_price_cents=card.seen_sold_price_cents,
             listed_date=card.listed_date,
             sport=card.sport,
             assigned_to=card.assigned_to,

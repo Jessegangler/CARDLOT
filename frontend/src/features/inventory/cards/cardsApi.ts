@@ -24,6 +24,8 @@ export interface CardRow extends Partial<CardFacts> {
   lot: string;
   purchase_date: string | null;
   listed_price_cents: number | null;
+  /** What a person saw it last sell for, typed in for Sabo. */
+  seen_sold_price_cents?: number | null;
   listed_date: string | null;
   sport: string;
   assigned_to: string;

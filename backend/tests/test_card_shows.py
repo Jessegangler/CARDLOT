@@ -4,7 +4,7 @@ import pytest
 from conftest import TEST_PASSWORD, sign_in
 from sqlalchemy import func, select
 
-from cardlot.models import Account, Card, CardStatus, JournalEntry, JournalLine, Role
+from cardlot.models import Account, Card, CardStatus, EntryStatus, JournalEntry, JournalLine, Role
 from cardlot.services.auth import create_user
 
 URL = "/api/card-shows"
@@ -36,7 +36,13 @@ def opened(client, headers, key="test-show-1", **more):
     return response.json()
 
 
-def sale(card_id, price=2000, key="test-sale-1", paid="show_cash"):
+def sale(*card_ids, total=2120, key="test-sale-1", paid="show_cash"):
+    cards = [{"card_id": card_id} for card_id in card_ids]
+    return {"client_id": key, "payment_method": paid, "total_cents": total, "cards": cards}
+
+
+def logged(card_id, price=2000, key="test-sale-1", paid="show_cash"):
+    """A sale of an older CARDLOT, not booked yet: the tax comes on top of its price."""
     return {"client_id": key, "payment_method": paid, "cards": [{"card_id": card_id, "price_cents": price}]}
 
 
@@ -56,19 +62,17 @@ def count_entries(client):
         return session.scalar(select(func.count()).select_from(JournalEntry))
 
 
-def test_a_show_opened_on_one_device_is_closed_on_another_with_the_same_entry_as_before(client, headers):
+def test_sales_logged_before_they_were_booked_one_by_one_are_booked_at_closing_as_before(client, headers):
     first, second, third, fourth = bought(client, headers, "TEST A", "TEST B", "TEST C", "TEST D")
-    show = opened(client, headers)
+    show = opened(client, headers, sales=[logged(first), logged(second, 4500, "test-sale-2", "venmo")])
     path = f"{URL}/{show['id']}"
-    client.post(f"{path}/sales", json=sale(first, 2000), headers=headers)
-    client.post(f"{path}/sales", json=sale(second, 4500, "test-sale-2", "venmo"), headers=headers)
 
     with client.app.state.session_factory() as session:
         create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
         session.commit()
     phone = sign_in(client, "test-partner")
     there = client.get(f"{URL}/open", headers=phone).json()
-    assert [(s["payment_method"], s["lines"][0]["tax_cents"]) for s in there["sales"]] == [
+    assert [(s["payment_method"], s["tax_cents"]) for s in there["sales"]] == [
         ("show_cash", 120),
         ("venmo", 270),
     ]
@@ -100,15 +104,16 @@ def test_nothing_is_logged_or_booked_twice(client, headers):
     show = opened(client, headers)
     assert opened(client, headers)["id"] == show["id"]
     path = f"{URL}/{show['id']}"
-    for _ in range(2):
-        logged = client.post(f"{path}/sales", json=sale(card), headers=headers).json()
-    assert len(logged["sales"]) == 1
     entries = count_entries(client)
+    for _ in range(2):
+        sold = client.post(f"{path}/sales", json=sale(card), headers=headers).json()
+    assert len(sold["sales"]) == 1 and count_entries(client) == entries + 1
+    entries += 1
     buy = {"client_id": "test-buy-1", "vendor": "TEST Vendor", "description": "TEST new", "price_cents": 3000}
     for _ in range(2):
-        logged = client.post(f"{path}/buys", json=buy, headers=headers).json()
-    assert len(logged["buys"]) == 1 and count_entries(client) == entries + 1
-    assert logged["expected_cash_cents"] == 10000 + 2120 - 3000
+        sold = client.post(f"{path}/buys", json=buy, headers=headers).json()
+    assert len(sold["buys"]) == 1 and count_entries(client) == entries + 1
+    assert sold["expected_cash_cents"] == 10000 + 2120 - 3000
 
     count = {"counted_cash_cents": 9120}
     assert client.post(f"{path}/close", json=count, headers=headers).status_code == 200
@@ -117,6 +122,25 @@ def test_nothing_is_logged_or_booked_twice(client, headers):
     assert again.status_code == 400 and "already closed" in again.json()["detail"]
     late = client.post(f"{path}/sales", json=sale(card, key="test-sale-9"), headers=headers)
     assert late.status_code == 400 and count_entries(client) == entries
+
+
+def cards_now(client, *card_ids):
+    with client.app.state.session_factory() as session:
+        cards = [session.get(Card, card_id) for card_id in card_ids]
+        return [(card.status, card.group_count, card.cost_cents) for card in cards]
+
+
+def balances(client):
+    """What each account holds in the books, drafts left out."""
+    query = (
+        select(Account.name, func.sum(JournalLine.debit_cents - JournalLine.credit_cents))
+        .join(JournalLine, JournalLine.account_id == Account.id)
+        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
+        .where(JournalEntry.status == EntryStatus.POSTED)
+        .group_by(Account.name)
+    )
+    with client.app.state.session_factory() as session:
+        return {name: cents for name, cents in session.execute(query) if cents}
 
 
 def test_a_card_is_sold_once_and_a_group_as_often_as_it_has_cards(client, headers):
@@ -128,19 +152,113 @@ def test_a_card_is_sold_once_and_a_group_as_often_as_it_has_cards(client, header
         for n, card in enumerate([single, single, group, group, group])
     ]
     assert answers == [200, 400, 200, 200, 400]
-    assert client.post(path, json=sale(group, 0, "test-sale-8"), headers=headers).status_code == 400
-    with client.app.state.session_factory() as session:
-        assert {card.status for card in session.scalars(select(Card))} == {CardStatus.HOLD}  # only notes so far
-    both = sale(group, key="test-sale-7") | {"cards": [{"card_id": group, "price_cents": 100}] * 2}
     client.delete(f"{path}/test-sale-2", headers=headers)
-    assert client.post(path, json=both, headers=headers).status_code == 400  # one of the two is still logged
+    both = sale(group, group, key="test-sale-7")
+    assert client.post(path, json=both, headers=headers).status_code == 400  # one of the two is still sold
     client.delete(f"{path}/test-sale-3", headers=headers)
+    assert cards_now(client, group) == [(CardStatus.HOLD, 2, 1000)]
     assert client.post(path, json=both, headers=headers).status_code == 200
-    left = client.delete(f"{path}/test-sale-0", headers=headers).json()
-    assert len(left["sales"]) == 1
-    assert client.delete(f"{path}/test-sale-0", headers=headers).status_code == 200
-    closed = client.post(path.replace("sales", "close"), json={"counted_cash_cents": 10212}, headers=headers)
-    assert closed.status_code == 200, closed.text
+    assert client.post(path, json=sale(single, total=0, key="test-sale-8"), headers=headers).status_code == 400
+
+
+def test_a_card_in_a_sale_that_waits_for_closing_cant_be_sold_again(client, headers):
+    [single] = bought(client, headers, "TEST A")
+    [group] = bought(client, headers, "TEST base", group_count=2)
+    waiting = [logged(single), logged(group, key="test-sale-2")]
+    path = f"{URL}/{opened(client, headers, sales=waiting)['id']}/sales"
+    refused = client.post(path, json=sale(single, key="test-sale-3"), headers=headers)
+    assert refused.status_code == 400 and "already sold at this show" in refused.json()["detail"]
+    assert client.post(path, json=sale(group, group, key="test-sale-4"), headers=headers).status_code == 400
+    assert client.post(path, json=sale(group, key="test-sale-5"), headers=headers).status_code == 200
+
+
+def test_a_sale_is_in_the_books_at_once_with_the_tax_out_of_the_price(client, headers):
+    first, second = bought(client, headers, "TEST A", "TEST B")
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}"
+    before = balances(client)
+    sold = client.post(f"{path}/sales", json=sale(first, second, total=1000), headers=headers).json()
+    [one] = sold["sales"]
+    assert (one["total_cents"], one["tax_cents"], [line["price_cents"] for line in one["lines"]]) == (
+        1000,
+        57,
+        [472, 471],
+    )
+    assert sold["expected_cash_cents"] == 10000 + 1000
+    after = balances(client)
+    assert {name: after.get(name, 0) - before.get(name, 0) for name in after if after[name] != before.get(name)} == {
+        "Cash-on-Hand": 1000,
+        "Sale of Goods": -943,
+        "Sales Tax": -57,
+        "Cost of Goods Sold": 2000,
+        "Card Inventory": -2000,
+    }
+    assert [status for status, *_ in cards_now(client, first, second)] == [CardStatus.SOLD] * 2
+
+    # Closing books only the count, never the sale again.
+    entries = count_entries(client)
+    closed = client.post(f"{path}/close", json={"counted_cash_cents": 11000}, headers=headers).json()
+    assert closed["closed"] and closed["entry_id"] is None and count_entries(client) == entries
+
+
+def test_undo_puts_back_the_cards_the_box_and_the_books(client, headers):
+    first, second = bought(client, headers, "TEST A", "TEST B")
+    with client.app.state.session_factory() as session:
+        session.get(Card, first).status = CardStatus.LISTED
+        session.commit()
+    path = f"{URL}/{opened(client, headers)['id']}"
+    before = balances(client)
+    sold = client.post(f"{path}/sales", json=sale(first, second), headers=headers).json()
+    assert [line["was_listed"] for line in sold["sales"][0]["lines"]] == [True, False]
+    assert [line["paid_cents"] for line in sold["sales"][0]["lines"]] == [None, None]
+    for _ in range(2):
+        undone = client.delete(f"{path}/sales/test-sale-1", headers=headers).json()
+        assert undone["sales"] == [] and undone["expected_cash_cents"] == 10000
+    assert balances(client) == before
+    assert [status for status, *_ in cards_now(client, first, second)] == [CardStatus.LISTED, CardStatus.HOLD]
+    corrected = sale(first, second, key="test-sale-2")
+    corrected["cards"][0]["paid_cents"] = 1500
+    [again] = client.post(f"{path}/sales", json=corrected, headers=headers).json()["sales"]
+    assert [(line["paid_cents"], line["price_cents"]) for line in again["lines"]] == [(1500, 1415), (None, 585)]
+
+
+def test_a_partners_sale_is_a_draft_until_jesse_posts_it(client, headers):
+    [card] = bought(client, headers, "TEST A")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    with client.app.state.session_factory() as session:
+        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
+        session.commit()
+    partner = sign_in(client, "test-partner")
+    before = balances(client)
+    entries = count_entries(client)
+    client.post(f"{path}/sales", json=sale(card), headers=partner)
+    assert balances(client) == before and count_entries(client) == entries + 1
+    assert cards_now(client, card)[0][0] == CardStatus.SOLD
+    assert client.delete(f"{path}/sales/test-sale-1", headers=partner).json()["sales"] == []
+    assert count_entries(client) == entries and cards_now(client, card)[0][0] == CardStatus.HOLD
+
+
+def test_a_sale_undone_in_bookkeeping_leaves_the_show(client, headers):
+    """Otherwise closing the show would book it a second time."""
+    [card] = bought(client, headers, "TEST A")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    with client.app.state.session_factory() as session:
+        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
+        session.commit()
+    client.post(f"{path}/sales", json=sale(card), headers=sign_in(client, "test-partner"))
+    with client.app.state.session_factory() as session:
+        draft = session.scalars(select(JournalEntry).order_by(JournalEntry.id.desc())).first().id
+    assert client.delete(f"/api/bookkeeping/entries/{draft}", headers=headers).status_code == 200
+    assert client.get(f"{URL}/open", headers=headers).json()["sales"] == []
+
+    client.post(f"{path}/sales", json=sale(card, key="test-sale-2"), headers=headers)
+    with client.app.state.session_factory() as session:
+        posted = session.scalars(select(JournalEntry).order_by(JournalEntry.id.desc())).first().id
+    reverse = {"reversal_date": "2026-12-20"}
+    answer = client.post(f"/api/bookkeeping/entries/{posted}/reverse", json=reverse, headers=headers)
+    assert answer.status_code < 300, answer.text
+    show = client.get(f"{URL}/open", headers=headers).json()
+    assert show["sales"] == [] and show["expected_cash_cents"] == 10000
 
 
 def test_only_one_show_is_open_and_an_empty_one_books_only_a_wrong_count(client, headers):
@@ -172,7 +290,7 @@ def test_a_show_from_the_browser_comes_along_without_booking_its_buys_again(clie
         buy | {"client_id": "test-buy-1", "card_id": booked["cards"][0]["id"]},
         buy | {"client_id": "test-buy-2", "entry_id": 999},  # its draft was deleted since
     ]
-    show = opened(client, headers, sales=[sale(sold), sale(999, key="test-sale-2", paid="venmo")], buys=buys)
+    show = opened(client, headers, sales=[logged(sold), logged(999, key="test-sale-2", paid="venmo")], buys=buys)
     assert (len(show["sales"]), len(show["buys"]), show["expected_cash_cents"]) == (2, 1, 10000 + 2120 - 3000)
     assert count_entries(client) == entries
     path = f"{URL}/{show['id']}"
