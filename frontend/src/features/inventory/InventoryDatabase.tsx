@@ -1,5 +1,5 @@
-// Inventory database: the navy scoreboard with every entry screen's button, then the card table on the real server
-// (cards/CardTable.tsx), whose search bar is the scoreboard's lower half (inventoryDatabase.css).
+// Inventory database: a pinstriped banner with every entry screen's button, then the card table on the real server
+// (cards/CardTable.tsx), whose search bar and box-divider tabs are the banner's lower half (inventoryDatabase.css).
 // The view only renders; every value and handler comes from the view model (v).
 
 import type { ReactNode } from "react";
@@ -27,7 +27,7 @@ interface ToolProps {
 
 function Tool({ icon, title, onClick, children }: ToolProps) {
   return (
-    <button className="inv-tool" title={title} onClick={onClick}>
+    <button className={`inv-tool inv-tool-${icon}`} title={title} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d={ICONS[icon]} />
       </svg>
@@ -41,7 +41,12 @@ export function InventoryDatabase({ v }: ViewProps) {
     <div className="inv-db">
       <div className="inv-deck">
         <div className="inv-deck-top">
-          <h1 className="inv-deck-title">Inventory database</h1>
+          <h1 className="inv-deck-title" aria-label="Inventory database">
+            Inventory
+            <svg viewBox="0 0 220 16" aria-hidden="true">
+              <path d="M4 5C60 14 150 14 216 2 170 18 70 19 4 5z" />
+            </svg>
+          </h1>
           <div className="inv-add">
             {v.hasDraft ? (
               <button className="inv-draft" onClick={v.openBulk}>

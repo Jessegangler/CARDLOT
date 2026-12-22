@@ -10,7 +10,7 @@ from __future__ import annotations
 import enum
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -643,6 +643,17 @@ class NotificationSetting(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     kind: Mapped[str] = mapped_column(String(40), primary_key=True)
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ViewSettings(Base):
+    """How one person set up a screen, such as the inventory database's filters and columns (#218, #221). The screen
+    decides what is in ``settings`` (JSON); the server only keeps it."""
+
+    __tablename__ = "view_settings"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    view: Mapped[str] = mapped_column(String(40), primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSON)
 
 
 class NotificationRead(Base):
