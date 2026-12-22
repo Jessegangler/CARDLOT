@@ -200,3 +200,23 @@ def test_a_ready_card_has_nothing_missing(client):
     add_photo(client, card_id)
     assert preview(client, card_id)["missing"] == []
     assert preview(client, card_id)["photos"] == ["front"]
+
+
+@pytest.mark.parametrize(
+    ("saved", "shown"),
+    [
+        ("Gem Mint", "near_mint_or_better"),
+        ("Mint", "near_mint_or_better"),
+        ("Near Mint", "near_mint_or_better"),
+        ("Excellent", "excellent"),
+        ("Good", ""),
+        ("Poor / damaged", "poor"),
+        ("", ""),
+    ],
+)
+def test_every_condition_choice(client, saved, shown):
+    assert preview(client, add_card(client, condition=saved))["condition"] == shown
+
+
+def test_a_graded_card_has_no_condition_to_pick(client):
+    assert preview(client, add_card(client, condition="Mint", grader="PSA", grade="10"))["condition"] == ""

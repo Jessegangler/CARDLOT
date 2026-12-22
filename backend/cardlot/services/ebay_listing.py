@@ -80,6 +80,16 @@ class Condition(enum.StrEnum):
     POOR = "poor"
 
 
+# The "Condition (not graded)" choices on Card details that match one of eBay's words. "Good" has none (it falls
+# between eBay's Very good and Poor), so a person picks it on the listing form.
+CONDITION_OF_CARD = {
+    "Gem Mint": Condition.NEAR_MINT,
+    "Mint": Condition.NEAR_MINT,
+    "Near Mint": Condition.NEAR_MINT,
+    "Excellent": Condition.EXCELLENT,
+    "Poor / damaged": Condition.POOR,
+}
+
 CONDITION_IDS = {
     Condition.NEAR_MINT: "400010",
     Condition.EXCELLENT: "400011",
@@ -139,6 +149,7 @@ class Preview:
     grader: str  # as eBay is told it, such as "BGS" for Beckett; "" when ungraded
     grade: str
     cert_number: str
+    condition: str  # an ungraded card's saved condition in eBay's words (Condition), or "" for the person to pick
     details: dict[str, str]  # eBay's item specifics
     photos: list[str]  # the sides that have a photo, front first
     missing: list[str]  # each thing to fix before it can be listed; listing is refused with the same words
@@ -156,6 +167,7 @@ def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Pr
         grader=facts.grade.company if facts.grade else "",
         grade=facts.grade.grade if facts.grade else "",
         cert_number=facts.cert_number,
+        condition="" if facts.grade else CONDITION_OF_CARD.get(card.condition.strip(), ""),
         details={name: values[0] for name, values in _specifics(card, facts).items()},
         photos=[side.value for side in PhotoSide if side in photos],
         missing=what_is_missing(session, ebay, card),
