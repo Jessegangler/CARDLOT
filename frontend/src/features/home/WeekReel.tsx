@@ -8,6 +8,7 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { loadHistory } from "../operations/history/historyApi";
 import { areaInfo, linkFor, type AppLink } from "../operations/history/historyLinks";
 import { groupEvents, timeLabel, type HistoryEvent } from "../operations/history/historyLogic";
+import { loadWeekReel } from "../operations/track/trackApi";
 import { addDays, todayLocal } from "../performance/dateRange";
 import "./home.css";
 
@@ -25,15 +26,18 @@ function weekday(ts: string): string {
   return new Date(year, month - 1, day).toLocaleDateString("en-US", { weekday: "short" });
 }
 
-/** Newest first, repeats grouped. */
-function slidesOf(events: HistoryEvent[]) {
-  return groupEvents(events.filter((event) => event.cat !== LEFT_OUT)).slice(0, MOST);
+/** Newest first, repeats grouped. ``areas`` empty: every area but System (Operations › What we track sets it). */
+function slidesOf(events: HistoryEvent[], areas: string[]) {
+  const shown = events.filter((event) => (areas.length ? areas.includes(event.cat) : event.cat !== LEFT_OUT));
+  return groupEvents(shown).slice(0, MOST);
 }
 
 export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
   const today = todayLocal();
-  const week = useLoad(() => loadHistory({ from: addDays(today, 1 - DAYS) }, EVENTS_READ), today);
-  const slides = slidesOf(week.data?.events ?? []);
+  const setting = useLoad(() => loadWeekReel().catch(() => ({ areas: [], days: DAYS, choices: [] })));
+  const days = setting.data?.days ?? DAYS;
+  const week = useLoad(() => loadHistory({ from: addDays(today, 1 - days) }, EVENTS_READ), `${today} ${days}`);
+  const slides = slidesOf(week.data?.events ?? [], setting.data?.areas ?? []);
   const [shown, setShown] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = slides.length;
@@ -49,9 +53,15 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
       <section className="card week-reel home-box" aria-label="This week">
         <div className="home-box-head">
           <span>This week</span>
+          <button className="btn2" style={{ fontSize: "11px" }} onClick={() => goTo({ screen: "ops", ops: "track" })}>
+            What feeds this?
+          </button>
         </div>
         <p className="week-reel-empty">
-          {week.error || (week.loading ? "Loading…" : "Nothing has been done in CARDLOT in the last seven days.")}
+          {week.error ||
+            (week.loading
+              ? "Loading…"
+              : `Nothing has been done in CARDLOT in the last ${days === DAYS ? "seven" : days} days.`)}
         </p>
       </section>
     );
@@ -72,6 +82,16 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
     >
       <div className="home-box-head">
         <span>This week</span>
+        <button
+          className="btn2"
+          style={{ fontSize: "11px" }}
+          onClick={(event) => {
+            event.stopPropagation();
+            goTo({ screen: "ops", ops: "track" });
+          }}
+        >
+          What feeds this?
+        </button>
         <span className="home-box-tag">
           {at + 1} of {count}
         </span>

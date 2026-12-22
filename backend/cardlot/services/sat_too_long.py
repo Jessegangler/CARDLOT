@@ -152,3 +152,38 @@ def set_season(session: Session, user: User, sport: str, start: tuple[int, int],
     session.add(row)
     audit.log(session, user, "sabo.season", "sport", sport, f"{sport}: {start[0]}/{start[1]} to {end[0]}/{end[1]}")
     session.flush()
+
+
+@dataclass(frozen=True)
+class CardRow:
+    """One card of a purchase that sat too long, as the opened list shows it, with one short suggestion."""
+
+    id: int
+    serial: str
+    description: str
+    status: str
+    price_cents: int
+    owned: str  # "Owned 480 days, through 1 full season"
+    suggestion: str
+
+
+def suggestion(card: Card) -> str:
+    """Sabo only suggests; it never changes a price, a status or a show."""
+    if card.times_shown >= 2:
+        return "Try a card show"
+    if card.status == CardStatus.LISTED:
+        return "Try a lower price"
+    return "List it, or take it to a show"
+
+
+def card_rows(
+    session: Session, card_ids: list[int], today: date, no_season_days: int = NO_SEASON_DAYS
+) -> list[CardRow]:
+    by_sport = seasons(session)
+    rows = []
+    for card in session.scalars(select(Card).where(Card.id.in_(card_ids)).order_by(Card.serial)):
+        owned = age(card.purchase_date, card.sport, today, by_sport, no_season_days).words()
+        rows.append(
+            CardRow(card.id, card.serial, card.description, card.status.value, _price(card), owned, suggestion(card))
+        )
+    return rows

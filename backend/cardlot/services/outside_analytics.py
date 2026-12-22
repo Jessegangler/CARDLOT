@@ -9,7 +9,7 @@ import enum
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -21,14 +21,17 @@ from ..marketing_sources import WhatnotClient, YouTubeClient
 from . import ebay_account
 
 KEEP_SECONDS = 15 * 60
+ERROR_KEEP_SECONDS = 5 * 60
+# eBay allows 100 traffic-report calls a day and each look makes 3 (#275): its figures are kept 6 hours, at most 12
+# calls a day, and a failed look an hour, so an error can't make a page that's left open ask over and over.
+EBAY_KEEP_SECONDS = 6 * 60 * 60
+EBAY_ERROR_KEEP_SECONDS = 60 * 60
 RECENT_DAYS = 90
 EBAY_DAYS = 30
 # The latest show can be a rehearsal or still being counted, so look a few shows back.
 SHOWS_TO_TRY = 5
 
 IMPRESSIONS = "TOTAL_IMPRESSION_TOTAL"  # the figure eBay's own Seller Hub shows
-SEARCH_IMPRESSIONS = "LISTING_IMPRESSION_SEARCH_RESULTS_PAGE"
-SEARCH_CLICKS = "LISTING_VIEWS_SOURCE_SEARCH_RESULTS_PAGE"
 
 
 class Source(enum.StrEnum):
@@ -53,13 +56,15 @@ class SourceFigures:
     figures: dict[str, float | None] = field(default_factory=dict)
     show_title: str = ""
     show_date: str = ""
+    read_at: str = ""  # when the figures were read from the service, so the page can say it
 
 
 NOT_CONNECTED = SourceFigures(State.NOT_CONNECTED)
 
 
 class OutsideAnalytics:
-    """One per app. A figure that loaded is kept for KEEP_SECONDS; an error is not, so the next visit tries again."""
+    """One per app. Figures that loaded are kept for KEEP_SECONDS (eBay's for EBAY_KEEP_SECONDS), and a failed answer
+    for a shorter while, so an open page never asks over and over."""
 
     def __init__(self, ebay: EbayClient | None, whatnot: WhatnotClient | None, youtube: YouTubeClient | None) -> None:
         self._ebay = ebay
@@ -78,19 +83,29 @@ class OutsideAnalytics:
             expires_at, kept = self._kept.get(source, (0.0, NOT_CONNECTED))
             if time.monotonic() < expires_at:
                 return kept
+            is_ebay = source == Source.EBAY
             try:
                 loaded = loaders[source]()
             except BookkeepingError as error:
-                return SourceFigures(State.ERROR, error=str(error))
+                failed = SourceFigures(State.ERROR, error=str(error), read_at=_now())
+                keep = EBAY_ERROR_KEEP_SECONDS if is_ebay else ERROR_KEEP_SECONDS
+                self._kept[source] = (time.monotonic() + keep, failed)
+                return failed
             if loaded.state == State.READY:
-                self._kept[source] = (time.monotonic() + KEEP_SECONDS, loaded)
+                loaded = replace(loaded, read_at=_now())
+                self._kept[source] = (time.monotonic() + (EBAY_KEEP_SECONDS if is_ebay else KEEP_SECONDS), loaded)
             return loaded
 
 
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
 def ebay_figures(session: Session, ebay: EbayClient | None) -> SourceFigures:
-    """``impressions`` and the click-through are for the last EBAY_DAYS days, ``impressions_before`` for as many days
-    before that, and ``impressions_90_days`` for RECENT_DAYS. eBay's pretend site counts as not connected: its figures
-    are made up."""
+    """``impressions`` are for the last EBAY_DAYS days, ``impressions_before`` for as many days before that, and
+    ``impressions_90_days`` for RECENT_DAYS. eBay's pretend site counts as not connected: its figures are made up.
+    No click-through: it would be a figure we work out about how sellers do on eBay, which eBay's agreement wants
+    written permission for (#275). The question is in the request to eBay; put it back if eBay says yes."""
     if ebay is None or ebay.environment != "production" or ebay_account.connection(session, ebay) is None:
         return NOT_CONNECTED
     try:
@@ -103,23 +118,19 @@ def ebay_figures(session: Session, ebay: EbayClient | None) -> SourceFigures:
         raise
 
     def totals_until(end: date) -> dict[str, int]:
-        metrics = (IMPRESSIONS, SEARCH_IMPRESSIONS, SEARCH_CLICKS)
+        metrics = (IMPRESSIONS,)
         return ebay.traffic_totals(token, end - timedelta(days=EBAY_DAYS - 1), end, metrics)
 
     # Up to yesterday, because today is not over: counting it would make the newest days look worse.
     yesterday = date.today() - timedelta(days=1)
     periods = [totals_until(yesterday - timedelta(days=back)) for back in range(0, RECENT_DAYS, EBAY_DAYS)]
     newest, before = periods[0], periods[1]
-    searched = newest[SEARCH_IMPRESSIONS]
-    # Worked out here: a daily rate cannot be added up, and eBay does not say if its own is a percent or a fraction.
-    click_through = round(100 * newest[SEARCH_CLICKS] / searched, 2) if searched else None
     return SourceFigures(
         State.READY,
         figures={
             "impressions": newest[IMPRESSIONS],
             "impressions_before": before[IMPRESSIONS],
             "impressions_90_days": sum(period[IMPRESSIONS] for period in periods),
-            "click_through_percent": click_through,
         },
     )
 

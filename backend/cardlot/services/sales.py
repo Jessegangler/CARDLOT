@@ -14,11 +14,13 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, SalePileItem, User
+from ..money import split_proportional
 from . import accounts as acct
 from . import consigned_sales
 from .booking import book
 from .cards import card_leaving, load_sellable_card, take_one_sold
 from .ledger import LineInput, require_writer
+from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
 
 MICHIGAN = "MI"
 MICHIGAN_SALES_TAX_RATE = Decimal("0.06")
@@ -83,10 +85,15 @@ def record_direct_sale(
     buyer_id: int | None = None,
     from_pile: Sequence[SoldFromPile] = (),
     post_now: bool = False,
+    fee_cents: int | None = None,
 ) -> Sale:
-    """B4 A, once paid: debit the payment account; credit 4000 per card, 4110 shipping, 2230 tax; COGS per card."""
+    """B4 A, once paid: debit the payment account; credit 4000 per card, 4110 shipping, 2230 tax; COGS per card.
+    ``fee_cents`` is what PayPal or Venmo kept, when known (#272, part 5): it goes to their fee account and comes off
+    what landed in PayPal or Venmo. None leaves it for later (``add_fee``); the profit is then before fees."""
     require_writer(user, "record sales")
     _check_payment_method(payment_method)
+    if fee_cents is not None and payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD:
+        raise BookkeepingError("Only PayPal and Venmo keep a fee.")
     if not cards and not from_pile:
         raise BookkeepingError("A sale needs at least one card.")
     price_cents = sum(sold.price_cents for sold in [*cards, *from_pile])
@@ -108,8 +115,60 @@ def record_direct_sale(
             debit_cents=price_cents + shipping_cents + sale.tax_cents,
         ),
     ]
+    if fee_cents is not None:
+        lines += _fee_lines(session, sale, fee_cents)
     sale.entry_id = _book_sale(session, user, entry_date, reference, Channel.DIRECT, lines, buyer_id, post_now).id
     return sale
+
+
+def _fee_lines(session: Session, sale: Sale, fee_cents: int) -> list[LineInput]:
+    """The fee to its account and off the payment account, spread over the cards' net so profit counts it."""
+    session.flush()
+    session.refresh(sale, ["items", "pile_items"])
+    prices = [item.price_cents for item in sale.items] + [pile.price_cents for pile in sale.pile_items]
+    received = sum(prices) + sale.shipping_cents + sale.tax_cents
+    if not 0 <= fee_cents <= received:
+        raise BookkeepingError("The fee can't be below $0 or more than the buyer paid.")
+    sale.fee_cents = fee_cents
+    # Low-value cards sold by count take their share too; only the cards keep a net of their own.
+    shares = split_proportional(fee_cents, prices)
+    for item, share in zip(sale.items, shares, strict=False):
+        item.net_after_fees_cents = item.price_cents - share
+    if not fee_cents:
+        return []
+    method = acct.PaymentMethod(sale.payment_method)
+    return [
+        LineInput(acct.account_id(session, FEE_ACCOUNT_BY_PAYMENT_METHOD[method]), debit_cents=fee_cents),
+        LineInput(acct.payment_account_id(session, method), credit_cents=fee_cents),
+    ]
+
+
+def add_fee(
+    session: Session, user: User | None, sale: Sale, fee_cents: int, entry_date: date, post_now: bool = False
+) -> JournalEntry | None:
+    """The fee of a sale saved without it, added later in a small entry of its own. Never a second time."""
+    require_writer(user, "add fees")
+    if sale.channel != Channel.DIRECT or sale.payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD:
+        raise BookkeepingError("Only a PayPal or Venmo sale we took ourselves has a fee to add.")
+    if sale.fee_cents is not None:
+        raise BookkeepingError("This sale's fee is in the books already.")
+    lines = _fee_lines(session, sale, fee_cents)
+    if not lines:
+        return None
+    reference = f"Fee on sale {sale.id}"
+    entry = book(
+        session,
+        user,
+        entry_date=entry_date,
+        reference=reference,
+        source=EntrySource.SALE,
+        channel=Channel.DIRECT,
+        lines=lines,
+        contact_id=sale.buyer_contact_id,
+        post_now=post_now,
+    )
+    sale.fee_entry_id = entry.id
+    return entry
 
 
 def record_show_sale(

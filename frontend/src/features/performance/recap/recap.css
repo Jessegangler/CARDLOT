@@ -331,7 +331,7 @@
   background: #ff9c9c;
   color: #4a0808;
 }
-.recap-note:hover {
+.recap-note:has(.recap-note-open:enabled):hover {
   transform: rotate(0deg) scale(1.05);
 }
 .recap-note-open {
@@ -351,6 +351,9 @@
     cursive;
   text-align: left;
   cursor: pointer;
+}
+.recap-note-open:disabled {
+  cursor: not-allowed;
 }
 .recap-note-open b {
   font-size: 15px;

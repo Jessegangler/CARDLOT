@@ -28,12 +28,12 @@ interface RecapNotesProps {
   recaps: RecapNotesState;
   /** Whose board this is. */
   person: string;
-  /** Who is watching when a note on this board is clicked. */
-  viewer: string;
+  /** Only the owner opens a recap note. The other partners see it, but can't click it. */
+  canOpen: boolean;
   open: (period: Period) => void;
 }
 
-export function RecapNotes({ recaps, person, viewer, open }: RecapNotesProps) {
+export function RecapNotes({ recaps, person, canOpen, open }: RecapNotesProps) {
   const notes = recaps.notesFor(person);
   const shows = recaps.showsFor(person);
   const [playing, setPlaying] = useState<number | null>(null);
@@ -47,7 +47,12 @@ export function RecapNotes({ recaps, person, viewer, open }: RecapNotesProps) {
     <div className="recap-notes">
       {notes.map(({ period, color }) => (
         <div key={period.key} className={`recap-note recap-note-${color}`}>
-          <button className="recap-note-open" title={COLOR_HINTS[color]} onClick={() => open(period)}>
+          <button
+            className="recap-note-open"
+            title={canOpen ? COLOR_HINTS[color] : `Only ${person} can open this.`}
+            disabled={!canOpen}
+            onClick={() => open(period)}
+          >
             <span>🎉 {GOALS_LABELS[period.length]}</span>
             <b>{periodName(period)} is a wrap!</b>
           </button>
@@ -55,13 +60,18 @@ export function RecapNotes({ recaps, person, viewer, open }: RecapNotesProps) {
       ))}
       {shows.map((show) => (
         <div key={`show-${show.id}`} className="recap-note recap-note-yellow">
-          <button className="recap-note-open" title="Click for the recap." onClick={() => setPlaying(show.id)}>
+          <button
+            className="recap-note-open"
+            title={canOpen ? "Click for the recap." : `Only ${person} can open this.`}
+            disabled={!canOpen}
+            onClick={() => setPlaying(show.id)}
+          >
             <span>🎉 Card show</span>
             <b>{show.name} is a wrap!</b>
           </button>
         </div>
       ))}
-      {playing ? <ShowRecap showId={playing} viewer={viewer} close={stop} /> : null}
+      {playing ? <ShowRecap showId={playing} viewer={person} close={stop} /> : null}
     </div>
   );
 }

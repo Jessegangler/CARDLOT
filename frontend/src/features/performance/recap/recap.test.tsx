@@ -13,13 +13,13 @@ import { markWatched, readWatched } from "./watched";
 const open = vi.fn();
 
 /** Two of the three boards on Home. */
-function Boards() {
+function Boards({ viewer = "Jaren" }: { viewer?: string }) {
   const recaps = useRecapNotes();
   return (
     <>
       {["Lucas", "Jaren"].map((person) => (
         <section key={person} aria-label={person}>
-          <RecapNotes recaps={recaps} person={person} viewer={person} open={open} />
+          <RecapNotes recaps={recaps} person={person} canOpen={person === viewer} open={open} />
         </section>
       ))}
     </>
@@ -213,9 +213,11 @@ describe("sticky notes on Home", () => {
   });
 
   it("says which goals a note is about, on every board, and opens that period", async () => {
-    render(<Boards />);
+    render(<Boards viewer="Lucas" />);
     expect(await screen.findAllByRole("button", { name: /Quarterly goals.*Q4 2026 is a wrap!/ })).toHaveLength(2);
     expect(board("Jaren").getByRole("button", { name: /Monthly goals.*December 2026/ })).toBeInTheDocument();
+    fireEvent.click(board("Jaren").getByRole("button", { name: /Yearly goals/ }));
+    expect(open).not.toHaveBeenCalled(); // only the owner opens a note
     fireEvent.click(board("Lucas").getByRole("button", { name: /Yearly goals.*2026/ }));
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ length: "year", key: "2026" }));
     expect(board("Lucas").getByRole("button", { name: /Yearly goals/ })).toBeInTheDocument();

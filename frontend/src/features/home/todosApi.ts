@@ -40,6 +40,8 @@ export interface HomeTask {
 
 export interface HomeNote {
   id: number;
+  /** Whose board it is on. A note its writer hasn't given yet is still on the writer's. */
+  board: string;
   to: string;
   from: string;
   text: string;
@@ -62,7 +64,16 @@ export function taskOf(todo: ServerTodo): HomeTask {
 }
 
 export function noteOf(note: ServerNote): HomeNote {
-  return { id: note.id, to: note.to_name, from: note.from_name, text: note.text, x: note.x, y: note.y, rot: note.rot };
+  return {
+    id: note.id,
+    board: note.to_name,
+    to: note.to_name,
+    from: note.from_name,
+    text: note.text,
+    x: note.x,
+    y: note.y,
+    rot: note.rot,
+  };
 }
 
 /** Every partner's list, each with its to-dos in the order they were made. */
@@ -92,7 +103,7 @@ export function changeTodo(id: number, changes: TodoChanges): Promise<ServerTodo
   return patchJson<ServerTodo>(`/api/tasks/${id}`, changes);
 }
 
-export function addNote(note: Omit<HomeNote, "id">): Promise<ServerNote> {
+export function addNote(note: Omit<HomeNote, "id" | "board">): Promise<ServerNote> {
   const { to, from, text, x, y, rot } = note;
   return postJson<ServerNote>("/api/notes", {
     to_name: to,

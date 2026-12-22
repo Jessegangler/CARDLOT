@@ -7,6 +7,7 @@ import type { Item, ViewProps } from "../../app/types";
 import { DocumentsTab } from "./DocumentsTab";
 import { BusinessHistory } from "./history/BusinessHistory";
 import { MileageLog } from "./mileage/MileageLog";
+import { WhatWeTrack } from "./track/WhatWeTrack";
 
 export function OperationsView({ v }: ViewProps) {
   return (
@@ -43,6 +44,7 @@ export function OperationsView({ v }: ViewProps) {
         {v.opsDocs ? <DocumentsTab v={v} /> : null}
         {v.opsMiles ? <MileageLog v={v} /> : null}
         {v.opsHistory ? <BusinessHistory v={v} /> : null}
+        {v.opsTrack ? <WhatWeTrack openSaboWatches={v.openSaboWatches} /> : null}
       </main>
     </>
   );
