@@ -171,7 +171,7 @@ def test_inventory_sheet_cards_and_statuses(session, approver):
         )
     )
     result = go_live.import_inventory_sheet(session, approver, rows)
-    assert (result.cards, result.unsold_cost_cents, result.difference_cents) == (4, 1500, 0)
+    assert (result.cards, result.unsold_cost_cents, result.books.difference_cents) == (4, 1500, 0)
     from cardlot.models import Card
 
     statuses = {card.description: card.status for card in session.query(Card)}
