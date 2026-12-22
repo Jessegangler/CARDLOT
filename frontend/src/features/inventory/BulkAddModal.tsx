@@ -268,7 +268,7 @@ export function BulkAddModal({ v }: ViewProps) {
               <button className="btn" disabled={v.bSaving} onClick={v.bPublish}>
                 {"Publish "}
                 {v.bulkCount}
-                {" cards to inventory"}
+                {v.bulkCount === 1 ? " card to inventory" : " cards to inventory"}
               </button>
             </div>
           </div>
