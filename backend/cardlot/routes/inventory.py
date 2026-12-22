@@ -9,16 +9,16 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..deps import CurrentUser, DbSession
-from ..errors import NotFound
+from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, User
 from ..services.card_names import use_one_spelling
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -210,7 +210,161 @@ def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentU
     return _with_sale(session, card)
 
 
-def _apply(session: Session, user: User, card: Card, new_values: dict[str, object]) -> None:
+# Bulk edit (issue 147): the fields a person keeps by hand, and Hold <-> Listed. Never cost, purchase date, serial or
+# the statuses that book something (Sold, At grader, Lost / gone): those go through their own events.
+MAX_BULK_CARDS = 2000
+BULK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED)
+NAMED_CARDS = 5
+
+
+class BulkChanges(BaseModel):
+    """Only the fields sent change. ``price_change_percent`` moves each card's own asking price, e.g. -10."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    sport: str = Field(default="", max_length=40)
+    lot: str = Field(default="", max_length=120)
+    listed_price_cents: int | None = Field(default=None, ge=0)
+    price_change_percent: float | None = Field(default=None, ge=-90, le=500)
+    listed_date: date | None = None
+    assigned_to: str = Field(default="", max_length=40)
+    location: str = Field(default="", max_length=60)
+    status: Literal["hold", "listed"] | None = None
+
+
+class BulkEdit(BaseModel):
+    card_ids: list[int] = Field(min_length=1, max_length=MAX_BULK_CARDS)
+    changes: BulkChanges
+
+
+class BulkResult(BaseModel):
+    """``undo``: each card's own old values, to send back to /cards/bulk/undo; ``now``: what was saved."""
+
+    changed: int
+    cards: list[CardOut]
+    undo: list[dict]
+
+
+class UndoItem(BaseModel):
+    id: int
+    old: dict[str, object]
+    now: dict[str, object]
+
+
+class BulkUndo(BaseModel):
+    items: list[UndoItem] = Field(min_length=1, max_length=MAX_BULK_CARDS)
+
+
+def _named(cards: list[Card]) -> str:
+    names = ", ".join(card.serial for card in cards[:NAMED_CARDS])
+    return names + (f" and {len(cards) - NAMED_CARDS} more" if len(cards) > NAMED_CARDS else "")
+
+
+def _bulk_values(card: Card, changes: BulkChanges) -> dict[str, object]:
+    values = changes.model_dump(exclude_unset=True, exclude={"price_change_percent", "status"})
+    if changes.status is not None:
+        values["status"] = CardStatus(changes.status)
+    if changes.price_change_percent is not None:
+        values["listed_price_cents"] = round(card.listed_price_cents * (100 + changes.price_change_percent) / 100)
+    return values
+
+
+def _check_bulk(session: Session, cards: list[Card], changes: BulkChanges) -> None:
+    """Every check before anything changes, so it is all the cards or none of them."""
+    sent = changes.model_dump(exclude_unset=True)
+    if not sent:
+        raise BookkeepingError("Choose at least one thing to change.")
+    if "listed_price_cents" in sent and changes.price_change_percent is not None:
+        raise BookkeepingError("Set a new price or move it by a percentage, not both.")
+    if changes.status is not None:
+        locked = [card for card in cards if card.status not in BULK_STATUSES]
+        if locked:
+            raise BookkeepingError(
+                f"Only Hold and Listed cards can change status here. Sold, at the grader or lost: {_named(locked)}. "
+                "Nothing was changed."
+            )
+    if changes.price_change_percent is not None:
+        unpriced = [card for card in cards if card.listed_price_cents is None]
+        if unpriced:
+            raise BookkeepingError(
+                f"These cards have no asking price to move: {_named(unpriced)}. Nothing was changed."
+            )
+    if "lot" in sent and changes.lot:
+        dates = {card.purchase_date for card in cards if card.purchase_date is not None}
+        if len(dates) > 1:
+            raise BookkeepingError("Cards bought on different dates can't be in the same lot. Nothing was changed.")
+        for card in cards:
+            check_lot_date(session, changes.lot, card.purchase_date, card.id)
+
+
+@router.patch("/cards/bulk")
+def bulk_edit(body: BulkEdit, session: DbSession, user: CurrentUser) -> BulkResult:
+    """Change many cards at once: all of them or none. One audit log entry per card, as a single edit makes.
+    Nothing here touches the books."""
+    require_writer(user, "edit cards")
+    ids = list(dict.fromkeys(body.card_ids))
+    cards = list(session.scalars(select(Card).where(Card.id.in_(ids))))
+    missing = sorted(set(ids) - {card.id for card in cards})
+    if missing:
+        raise NotFound(f"No card {', '.join(str(card_id) for card_id in missing[:NAMED_CARDS])}.")
+    _check_bulk(session, cards, body.changes)
+    undo, changed = [], 0
+    for card in cards:
+        values = _bulk_values(card, body.changes)
+        old = {field: _plain(getattr(card, field)) for field in values}
+        if _apply(session, user, card, values):
+            changed += 1
+            undo.append({"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in values}})
+    use_one_spelling(session, user)
+    session.commit()
+    return BulkResult(changed=changed, cards=[CardOut.of(card) for card in cards], undo=undo)
+
+
+@router.post("/cards/bulk/undo")
+def bulk_undo(body: BulkUndo, session: DbSession, user: CurrentUser) -> BulkResult:
+    """Put back each card's own old values from a bulk edit. Refuses, and changes nothing, if any of those cards
+    was changed since (its value is no longer what the bulk edit saved)."""
+    require_writer(user, "edit cards")
+    allowed = set(BulkChanges.model_fields) - {"price_change_percent"}
+    cards = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_([i.id for i in body.items])))}
+    moved = []
+    for item in body.items:
+        card = cards.get(item.id)
+        if card is None or not set(item.old) <= allowed or set(item.now) != set(item.old):
+            raise BookkeepingError("This undo doesn't match the bulk edit. Nothing was changed.")
+        if any(_plain(getattr(card, field)) != value for field, value in item.now.items()):
+            moved.append(card)
+    if moved:
+        raise BookkeepingError(f"These cards were changed since: {_named(moved)}. Nothing was undone.")
+    changed = 0
+    for item in body.items:
+        card = cards[item.id]
+        values = {field: _parsed(field, value) for field, value in item.old.items()}
+        changed += _apply(session, user, card, values)
+    session.commit()
+    return BulkResult(changed=changed, cards=[CardOut.of(cards[item.id]) for item in body.items], undo=[])
+
+
+def _plain(value: object) -> object:
+    """A value as JSON carries it, so undo can compare what it sent with what is stored."""
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, CardStatus):
+        return value.value
+    return value
+
+
+def _parsed(field: str, value: object) -> object:
+    if value is None:
+        return None
+    if field == "listed_date":
+        return date.fromisoformat(str(value))
+    if field == "status":
+        return CardStatus(str(value))
+    return value
+
+
+def _apply(session: Session, user: User, card: Card, new_values: dict[str, object]) -> bool:
     """Set the fields that really change, with one audit log entry for the card."""
     changes = []
     for field, value in new_values.items():
@@ -220,6 +374,7 @@ def _apply(session: Session, user: User, card: Card, new_values: dict[str, objec
             changes.append(f"{field}: {_shown(old)} -> {_shown(value)}")
     if changes:
         audit.log(session, user, "card.edit", "card", card.id, f"{card.serial}; " + "; ".join(changes))
+    return bool(changes)
 
 
 def _card(session: Session, card_id: int) -> Card:
