@@ -21,6 +21,7 @@ BANK_FEED_STOPPED = "bank_feed_stopped"
 BACKUP_FAILED = "backup_failed"
 LOW_VALUE_COUNT = "low_value_count"
 SHOW_ENTRIES = "show_entries"
+ACHIEVEMENTS = "achievements"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -33,6 +34,7 @@ KINDS = {
     "sabo_acquisitions": "Sabo: acquisitions",
     "sabo_bookkeeping": "Sabo: bookkeeping",
     "sabo_operations": "Sabo: operations",
+    ACHIEVEMENTS: "A partner reached an achievement",
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
 LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED})
