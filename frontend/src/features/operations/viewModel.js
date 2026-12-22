@@ -32,9 +32,7 @@ export const operationsMethods = {
       closePartnerMoney: () => setO({ partnerMoneyOpen: false }),
       savePartnerMoney: (what, partner, amount, posted, note = "") => {
         setO({ partnerMoneyOpen: false });
-        this.say(
-          `${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."} ${note}`.trim(),
-        );
+        this.say(`${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."} ${note}`.trim());
       },
       sayMileage: (message) => this.say(message),
     };
