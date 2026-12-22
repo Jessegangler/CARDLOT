@@ -102,6 +102,7 @@ WORDINGS = {
     "lot.join": Wording(INVENTORY, "Joined two lots:"),
     "lot.rename": Wording(INVENTORY, "Renamed a lot:"),
     "lot.undo": Wording(INVENTORY, "Undid a change to a lot:"),
+    "low_value.change": Wording(INVENTORY, "Changed low-value cards:"),
     "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),
     "card.written_off": Wording(INVENTORY, "Wrote off a lost or damaged card:"),
     "card.given_away": Wording(INVENTORY, "Gave away a card:"),

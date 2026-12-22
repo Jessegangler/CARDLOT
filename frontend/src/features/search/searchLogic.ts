@@ -65,6 +65,7 @@ export const PAGES: Page[] = [
   { title: "Sabo", where: "Top bar", link: { screen: "sabo" } },
   { title: "Business calendar", where: "Extra tools", link: { screen: "calendar" } },
   { title: "Documents", where: "Extra tools", link: { screen: "ops", ops: "docs" } },
+  { title: "Partner money", where: "Documents", link: { screen: "ops", ops: "docs" } },
   { title: "Mileage log", where: "Extra tools", link: { screen: "ops", ops: "miles" } },
   ...SETTINGS_TABS.map(([key, label]) => ({
     title: label,

@@ -218,3 +218,30 @@ def test_contributed_cards_come_back_in_order_over_http(client):
     assert result["entry"]["status"] == "posted" and result["entry"]["total_cents"] == 2600
     assert [(c["description"], c["cost_cents"]) for c in result["cards"]] == [("TEST one", 2500), ("TEST two", 100)]
     assert client.post(path, json={**body, "cards": []}, headers=headers).status_code == 400
+
+
+def test_partners_put_cash_in_together_and_each_amount_can_be_changed(client):
+    headers = sign_in(client, "test-approver")
+    url = "/api/bookkeeping/events/contributions"
+
+    def put_in():
+        rows = client.get(url, headers=headers).json()
+        return {row["partner"]: (row["value_cents"], row["contribution_type"]) for row in rows}
+
+    body = {"entry_date": str(DAY), "contribution_type": "cash_on_hand", "how_valued": "TEST cash", "post_now": True}
+    assert client.post(url, json=body | {"amounts": {"jesse": 0}}, headers=headers).status_code == 400
+    client.post(url, json=body | {"amounts": {"jesse": 20000, "lucas": 15000, "jaren": 0}}, headers=headers)
+    assert put_in() == {"jesse": (20000, "cash_on_hand"), "lucas": (15000, "cash_on_hand")}
+
+    rows = {row["partner"]: row for row in client.get(url, headers=headers).json()}
+    change = {"entry_date": str(DAY), "partner": "jaren", "contribution_type": "cash", "value_cents": 12500}
+    path = f"{url}/{rows['lucas']['entry_id']}"
+    changed = client.put(path, json=change | {"how_valued": "TEST bank"}, headers=headers).json()["entry"]
+    assert put_in() == {"jesse": (20000, "cash_on_hand"), "jaren": (12500, "cash")}
+    assert client.put(path, json=change | {"how_valued": "TEST"}, headers=headers).status_code == 404  # replaced
+
+    accountant = sign_in(client, "test-accountant")
+    path = f"{url}/{changed['id']}"
+    assert client.put(path, json=change | {"how_valued": "TEST"}, headers=accountant).status_code == 403
+    assert client.delete(path, headers=headers).status_code == 200
+    assert put_in() == {"jesse": (20000, "cash_on_hand")}
