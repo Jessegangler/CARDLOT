@@ -13,8 +13,18 @@ import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
-import { buildDirectSaleRequest, findCard, postDirectSale } from "./saleApi";
-import { SALE_PAYMENT_LABELS, buildSalePreview, type PileCards, type SaleCard, type SalePayment } from "./saleLogic";
+import { CardPicker } from "../cards/CardPicker";
+import type { CardRow } from "../cards/cardsApi";
+import { buildDirectSaleRequest, postDirectSale } from "./saleApi";
+import {
+  SALE_PAYMENT_LABELS,
+  buildSalePreview,
+  saleCardOf,
+  sellableCards,
+  type PileCards,
+  type SaleCard,
+  type SalePayment,
+} from "./saleLogic";
 
 const PAYMENTS: SalePayment[] = ["show_cash", "paypal", "venmo", "zelle"];
 
@@ -34,9 +44,10 @@ export function NewSaleModal({ v }: ViewProps) {
   const [buyerName, setBuyerName] = useState("");
   const [buyerState, setBuyerState] = useState("MI");
   const [date, setDate] = useState(todayLocal);
-  const [cards, setCards] = useState<SaleCard[]>([]);
+  // Cards ticked in the inventory table come in filled in; the ones that can't be sold are named once.
+  const [ticked] = useState(() => sellableCards((v.saleCards ?? []) as CardRow[]));
+  const [cards, setCards] = useState<SaleCard[]>(ticked.cards);
   const [fromPile, setFromPile] = useState<PileCards | null>(null);
-  const [serial, setSerial] = useState("");
   const [shipping, setShipping] = useState("");
   const [payment, setPayment] = useState<SalePayment>("paypal");
   const [busy, setBusy] = useState(false);
@@ -59,18 +70,9 @@ export function NewSaleModal({ v }: ViewProps) {
   const changePrice = (index: number, price: string) =>
     setCards(cards.map((each, i) => (i === index ? { ...each, price } : each)));
 
-  const addCard = () =>
-    run(async () => {
-      const found = await findCard(serial);
-      if (found.status === "sold") throw new ApiError(`${found.serial} is already sold.`, 0);
-      if (found.status === "with_seller")
-        throw new ApiError(`${found.serial} is with ${found.consignment?.name}, who sells it for us.`, 0);
-      if (cards.some((card) => card.cardId === found.id)) throw new ApiError(`${found.serial} is already added.`, 0);
-      const { id, serial: number, description, consignment, lowest_price_cents } = found;
-      const added = { cardId: id, serial: number, description, consignment, lowest_price_cents, price: "" };
-      setCards([...cards, added]);
-      setSerial("");
-    });
+  const addCard = (card: CardRow) => {
+    if (!cards.some((each) => each.cardId === card.id)) setCards([...cards, saleCardOf(card)]);
+  };
 
   const save = () =>
     run(async () => {
@@ -112,17 +114,13 @@ export function NewSaleModal({ v }: ViewProps) {
           </label>
         </div>
 
+        {ticked.leftOut.length ? (
+          <div role="status" className="sale-invoice-note">
+            Left out, as they can't be sold now (sold, at the grader or lost): {ticked.leftOut.join(", ")}.
+          </div>
+        ) : null}
+        <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
         <div className="purchase-card-row">
-          <input
-            className="in purchase-card-name"
-            value={serial}
-            onChange={(e) => setSerial(e.target.value)}
-            placeholder="Serial, e.g. CL-000412"
-            aria-label="Serial"
-          />
-          <button className="btn2" disabled={serial.trim() === "" || busy} onClick={addCard}>
-            Add card
-          </button>
           {fromPile ? null : (
             <button className="btn2" onClick={() => setFromPile({ count: "", price: "", description: "" })}>
               From the low-value pile
@@ -161,6 +159,7 @@ export function NewSaleModal({ v }: ViewProps) {
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">
               {card.serial} {card.description}
+              {card.costCents !== undefined ? <span className="lbl"> · cost {formatCents(card.costCents)}</span> : null}
               {card.consignment ? (
                 <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
               ) : null}
