@@ -26,6 +26,8 @@ export interface WhatnotShow {
   name: string;
   date: string;
   cards: PlannedCard[];
+  /** Low-value cards to give away: the plan before the show, and after it how many really went out. */
+  giveawayCards: number;
 }
 
 /**
@@ -82,7 +84,7 @@ export interface ShowSummary {
   canSave: boolean;
 }
 
-export function summariseShow(show: WhatnotShow): ShowSummary {
+export function summariseShow(show: Pick<WhatnotShow, "cards">): ShowSummary {
   const problems: string[] = [];
   const shares = new Map<number, number>();
   for (const card of show.cards) {
@@ -132,7 +134,7 @@ export function loadWhatnotShow(): WhatnotShow | null {
     const text = localStorage.getItem(STORAGE_KEY);
     if (!text) return null;
     const show = JSON.parse(text) as WhatnotShow;
-    return Array.isArray(show.cards) ? { ...show, id: show.id ?? null } : null;
+    return Array.isArray(show.cards) ? { ...show, id: show.id ?? null, giveawayCards: show.giveawayCards ?? 0 } : null;
   } catch {
     return null;
   }

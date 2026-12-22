@@ -8,6 +8,7 @@ import { InventoryAnalytics } from "./analytics/InventoryAnalytics";
 import { InventoryDashboard } from "./dashboard/InventoryDashboard";
 import { InventoryDatabase } from "./InventoryDatabase";
 import { LotTracker } from "./LotTracker";
+import { LowValueTab } from "./lowValue/LowValueTab";
 import { SalesTab } from "./SalesTab";
 import { SaboSellerButton } from "./saboSeller/SaboSeller";
 
@@ -54,6 +55,7 @@ export function InventoryView({ v }: ViewProps) {
           {v.tDb ? <InventoryDatabase v={v} /> : null}
           {v.tAn ? <InventoryAnalytics v={v} /> : null}
           {v.tLots ? <LotTracker v={v} /> : null}
+          {v.tLow ? <LowValueTab v={v} /> : null}
           {v.tSales ? <SalesTab openBooks={v.openBooks} /> : null}
           {/* BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A). */}
         </main>

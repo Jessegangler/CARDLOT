@@ -47,6 +47,7 @@ export interface SuggestBoxProps<T extends Suggestion> {
   label?: string;
   ariaLabel?: string;
   placeholder?: string;
+  maxLength?: number;
   className?: string;
   inputStyle?: CSSProperties;
 }
@@ -126,6 +127,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
       onKeyDown={onKeyDown}
       onBlur={close}
       placeholder={placeholder}
+      maxLength={props.maxLength}
     />
   );
 

@@ -2,12 +2,12 @@
 // Bulk add: draft batch with a price-sum check (7c), published as one purchase (POST /api/bookkeeping/events/purchase).
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment } from "react";
-import type { Item, ViewProps } from "../../app/types";
+import type { ViewProps } from "../../app/types";
 import "./inventory.css";
-import { ASSIGNED_TO, SPORTS } from "./cards/cardEditLogic";
-import { PARTNER_LABELS, PAYMENT_LABELS } from "./purchase/purchaseLogic";
-import { NameBox, PlayerBox, TitleBox } from "./suggest/FormBoxes";
+import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
+import { CardEntryList } from "./addCards/CardEntryList";
+import { PARTNER_LABELS, PAYMENT_LABELS, PURCHASE_CHANNELS } from "./purchase/purchaseLogic";
+import { NameBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
   return (
@@ -100,11 +100,29 @@ export function BulkAddModal({ v }: ViewProps) {
                   placeholder="Who we bought from"
                 />{" "}
                 <label>
-                  <span className="lbl">Total paid *</span>
+                  <span className="lbl">Paid for the cards *</span>
                   <input className="in" value={v.bPaid ?? ""} onChange={v.bSetPaid} placeholder="$0.00" />
                 </label>{" "}
                 <label>
-                  <span className="lbl">Paid with</span>
+                  <span className="lbl">Shipping paid</span>
+                  <input className="in" value={v.bShipping} onChange={v.bSetShipping} placeholder="$0.00" />
+                </label>
+                <label>
+                  <span className="lbl">Sales tax paid</span>
+                  <input className="in" value={v.bSalesTax} onChange={v.bSetSalesTax} placeholder="$0.00" />
+                </label>
+                <label>
+                  <span className="lbl">Bought through</span>
+                  <select className="in" value={v.bChannel} onChange={v.bSetChannel}>
+                    {Object.entries(PURCHASE_CHANNELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span className="lbl">Paid with *</span>
                   <select className="in" value={v.bMethod} onChange={v.bSetMethod}>
                     {Object.entries(PAYMENT_LABELS).map(([method, label]) => (
                       <option key={method} value={method}>
@@ -149,112 +167,42 @@ export function BulkAddModal({ v }: ViewProps) {
               >
                 <div className="lbl">2. Cards in this batch ({v.bulkCount})</div>
                 <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                  Each row needs a price, and a title or a player. Paste a title and the player fills in from it.
+                  Boxes with a * are required. Type a title and the player fills in from it.
                 </div>
               </div>
-              <div
-                style={{ overflowX: "auto", marginTop: "8px", border: "1px solid var(--line)", borderRadius: "10px" }}
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Card title</th>
-                      <th>Player *</th>
-                      <th>Sport</th>
-                      <th>Price *</th>
-                      <th>Assigned to</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(v.bRows ?? []).map((r: Item, rIndex: number) => (
-                      <Fragment key={rIndex}>
-                        <tr style={{ background: r.bg }}>
-                          <td style={{ color: "var(--muted)" }}>{r.n}</td>
-                          <td style={{ minWidth: "260px" }}>
-                            <TitleBox
-                              ariaLabel={`Card ${r.n} title`}
-                              value={r.title ?? ""}
-                              onChange={r.setTitle}
-                              placeholder="2025 Topps Chrome - Player #1"
-                            />
-                          </td>
-                          <td style={{ minWidth: "150px" }}>
-                            <PlayerBox
-                              ariaLabel={`Card ${r.n} player`}
-                              value={r.player ?? ""}
-                              onChange={r.setPlayer}
-                              placeholder="Required"
-                            />
-                          </td>
-                          <td>
-                            <select
-                              className="in"
-                              style={{ minWidth: "110px" }}
-                              aria-label={`Card ${r.n} sport`}
-                              value={r.sport}
-                              onChange={r.setSport}
-                            >
-                              {SPORTS.map(({ name }) => (
-                                <option key={name} value={name}>
-                                  {name || "—"}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td style={{ minWidth: "90px" }}>
-                            <input
-                              className="in"
-                              value={r.price ?? ""}
-                              onChange={r.setPrice}
-                              placeholder="$0.00"
-                              style={{ borderColor: r.prBorder }}
-                            />
-                          </td>
-                          <td>
-                            <select
-                              className="in"
-                              style={{ minWidth: "120px" }}
-                              aria-label={`Card ${r.n} assigned to`}
-                              value={r.assignedTo}
-                              onChange={r.setAssignedTo}
-                            >
-                              {ASSIGNED_TO.map((name) => (
-                                <option key={name} value={name}>
-                                  {name || "Not assigned"}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
-                            <button
-                              className="btn2"
-                              aria-label="Remove card from batch"
-                              onClick={r.remove}
-                              style={{ minHeight: "36px", padding: "4px 10px" }}
-                            >
-                              ×
-                            </button>
-                          </td>
-                        </tr>
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="entry-grid">
+                <label>
+                  <span className="lbl">Sport for all of them</span>
+                  <SportPicker
+                    label="Sport for all cards"
+                    value={v.bShared.sport}
+                    onPick={(sport) => v.bShare("sport", sport)}
+                  />
+                </label>
+                <label>
+                  <span className="lbl">Assign all of them to</span>
+                  <AssignedToPicker
+                    label="Assign all cards to"
+                    value={v.bShared.assignedTo}
+                    onPick={(name) => v.bShare("assignedTo", name)}
+                  />
+                </label>
+                <label>
+                  <span className="lbl">Location for all of them</span>
+                  <input
+                    className="in"
+                    maxLength={60}
+                    value={v.bShared.location}
+                    placeholder="Binder 2"
+                    onChange={(e) => v.bShare("location", e.target.value)}
+                  />
+                </label>
               </div>
-              <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
-                <button className="btn2" onClick={v.bAdd}>
-                  + Add a card
-                </button>
-                <button className="btn2" onClick={v.bAdd5}>
-                  + Add 5 rows
-                </button>
-              </div>
+              <CardEntryList entries={v.bRows} change={v.bChangeRows} shared={v.bShared} many askCount />
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
               <div style={{ background: v.bSumBg, borderRadius: "10px", padding: "12px" }}>
-                <div className="lbl">Card prices vs total paid</div>
+                <div className="lbl">Card prices vs paid for the cards</div>
                 <div style={{ font: "400 28px 'Bebas Neue', Impact, sans-serif" }}>
                   {v.bSum}
                   {" of "}
@@ -265,17 +213,17 @@ export function BulkAddModal({ v }: ViewProps) {
               <div style={{ background: v.bReqBg, borderRadius: "10px", padding: "12px" }}>
                 <div className="lbl">Required fields</div>
                 <div style={{ font: "400 28px 'Bebas Neue', Impact, sans-serif" }}>{v.bReqText}</div>
-                <div style={{ fontSize: "12px" }}>Rows missing something are shaded red.</div>
+                <div style={{ fontSize: "12px" }}>Each card says what it still needs.</div>
               </div>
               <div style={{ background: "var(--soft)", borderRadius: "10px", padding: "12px" }}>
                 <div className="lbl">When you publish</div>
                 <div style={{ fontSize: "13px", lineHeight: "1.5", marginTop: "4px" }}>
-                  {"Cards get the next serials and status Hold. "}
+                  {"Cards get the next serials, and status Hold (Listed if you gave a listed date). "}
                   {v.bLot
                     ? `They are one new lot: ${v.bLot} Purchase, with the next number`
                     : "Several cards from one vendor are a new lot"}
                   {". Bookkeeping gets one purchase of "}
-                  {v.bPaidText}.
+                  {v.bTotalText}.
                 </div>
               </div>
             </div>

@@ -8,6 +8,8 @@
  * Money is whole cents everywhere in this file.
  */
 
+import type { CardFacts } from "../cards/cardFacts";
+
 /** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
 export type PaymentMethod = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
 export type PartnerName = "jesse" | "lucas" | "jaren";
@@ -58,7 +60,27 @@ export interface PurchaseCardInput {
   count?: string;
   sport?: string;
   assignedTo?: string;
+  /** Everything else the add-inventory forms ask about a card. */
+  details?: PurchaseCardDetails;
 }
+
+/** In the server's names and units (`NewCardIn` in backend/cardlot/routes/events.py). */
+export interface PurchaseCardDetails extends CardFacts {
+  location: string;
+  listed_price_cents: number | null;
+  /** Set for a card that is already up for sale: it comes in as Listed instead of Hold. */
+  listed_date: string | null;
+}
+
+/** Where the cards were bought (`Channel` in the backend), for the purchases summary on Performance. */
+export const PURCHASE_CHANNELS = {
+  none: "Not sure / other",
+  ebay: "eBay",
+  whatnot: "Whatnot",
+  in_person: "In person (show, shop)",
+  direct: "Direct (DM, social media)",
+};
+export type PurchaseChannel = keyof typeof PURCHASE_CHANNELS;
 
 export interface PurchaseInput {
   cards: PurchaseCardInput[];

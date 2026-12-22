@@ -75,8 +75,10 @@ describe("New purchase", () => {
     render(<NewPurchaseModal v={{ role: "partner", savePurchase }} />);
     type("Vendor *", "TEST Vendor");
     for (let card = 1; card <= cards; card += 1) {
-      if (card > 1) press("+ Add another card");
-      type(`Card ${card} name`, `TEST card ${card}`);
+      if (card > 1) press("+ Add a card");
+      type(`Card ${card} title`, `TEST card ${card}`);
+      type(`Card ${card} player`, "Sam Testman");
+      type(`Card ${card} sport`, "Hockey");
       type(`Card ${card} price`, "5");
     }
     type("Card total on the receipt *", String(cards * 5));

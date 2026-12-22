@@ -1,0 +1,139 @@
+// Low-value cards: thousands of cards kept as one count and one total cost, never listed one by one. They leave by
+// count, into a binder to sell or as a giveaway. The rules live in the server's services/low_value_cards.py.
+
+import { useState } from "react";
+import type { ViewProps } from "../../../app/types";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { formatCents } from "../purchase/purchaseLogic";
+import "../inventory.css";
+import { AddCardsForm } from "./AddCardsForm";
+import { BinderForm, GiveawayForm } from "./TakeOutForms";
+import "./lowValue.css";
+import { loadLowValueCards, undoMove, type LowValueCards, type LowValueMove } from "./lowValueApi";
+import { averageCost, describeMove, signedCards } from "./lowValueLogic";
+
+type OpenForm = "add" | "binder" | "giveaway" | null;
+
+export function LowValueTab({ v }: ViewProps) {
+  const pool = useLoad(loadLowValueCards);
+  const [form, setForm] = useState<OpenForm>(null);
+  const saved = (message: string) => {
+    setForm(null);
+    pool.reload();
+    v.inventoryChanged(message);
+  };
+  return (
+    <>
+      <h1 className="h2">Low-value cards</h1>
+      <div className="low-value-intro">
+        Cards not worth listing one by one. Only their count and total cost are kept, so they stay out of figures such
+        as sell-through.
+      </div>
+      {pool.error ? (
+        <div role="alert" className="purchase-error">
+          {pool.error}
+        </div>
+      ) : null}
+      {pool.loading && !pool.data ? <div className="lbl">Loading…</div> : null}
+      {pool.data ? (
+        <>
+          <PoolFigures pool={pool.data} />
+          <div className="low-value-buttons">
+            <button className="btn2" onClick={() => setForm("binder")} disabled={pool.data.cards === 0}>
+              Make a binder to sell
+            </button>
+            <button className="btn2" onClick={() => setForm("giveaway")} disabled={pool.data.cards === 0}>
+              Give some away
+            </button>
+            <button className={pool.data.cards === 0 ? "btn" : "btn2"} onClick={() => setForm("add")}>
+              Add cards
+            </button>
+          </div>
+          {form === "add" ? (
+            <AddCardsForm
+              pool={pool.data}
+              canPost={v.role === "approver"}
+              onSaved={saved}
+              onClose={() => setForm(null)}
+            />
+          ) : null}
+          {form === "binder" ? <BinderForm pool={pool.data} onSaved={saved} onClose={() => setForm(null)} /> : null}
+          {form === "giveaway" ? (
+            <GiveawayForm
+              pool={pool.data}
+              canPost={v.role === "approver"}
+              onSaved={saved}
+              onClose={() => setForm(null)}
+            />
+          ) : null}
+          <History moves={pool.data.moves} onUndone={() => saved("Undone. The cards and their cost are back.")} />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function PoolFigures({ pool }: { pool: LowValueCards }) {
+  const figures = [
+    { label: "Cards left", value: pool.cards.toLocaleString("en-US") },
+    { label: "Their total cost", value: formatCents(pool.cost_cents) },
+    { label: "Average cost per card", value: averageCost(pool) },
+  ];
+  return (
+    <div className="low-value-figures">
+      {figures.map((figure) => (
+        <div key={figure.label} className="card">
+          <div className="lbl">{figure.label}</div>
+          <div className="low-value-figure">{figure.value}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => void }) {
+  const [asking, setAsking] = useState<number | null>(null);
+  const { busy, error, run } = useAction();
+  if (moves.length === 0) return <div className="card-table-count">No low-value cards added yet.</div>;
+  return (
+    <section className="card">
+      <div className="lbl">History</div>
+      {error ? (
+        <div role="alert" className="purchase-error">
+          {error}
+        </div>
+      ) : null}
+      <table className="purchase-lines">
+        <tbody>
+          {moves.map((move) => (
+            <tr key={move.id}>
+              <td className="memo">{move.move_date}</td>
+              <td>
+                {describeMove(move)}
+                {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
+              </td>
+              <td className="amount">{signedCards(move.cards)}</td>
+              <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
+              <td className="amount">
+                {asking === move.id ? (
+                  <>
+                    <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
+                      Yes, undo
+                    </button>{" "}
+                    <button className="btn2" onClick={() => setAsking(null)}>
+                      Keep
+                    </button>
+                  </>
+                ) : (
+                  <button className="btn2" aria-label={`Undo ${describeMove(move)}`} onClick={() => setAsking(move.id)}>
+                    Undo
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}

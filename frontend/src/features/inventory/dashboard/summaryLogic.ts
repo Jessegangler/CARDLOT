@@ -25,9 +25,23 @@ export interface Tile {
 export function tiles(summary: InventorySummary): Tile[] {
   const { sold_this_month: sold, sell_through_percent: sellThrough, average_days_to_sell: days } = summary;
   const unpriced = summary.listed_without_price;
+  const lowValue = summary.low_value;
   return [
     { label: "Cards in stock", value: String(summary.cards_in_stock), note: "Hold, Listed, At grader" },
-    { label: "Cost in stock", value: formatCents(summary.cost_in_stock_cents), note: "what we paid" },
+    {
+      label: "Cost in stock",
+      value: formatCents(summary.cost_in_stock_cents),
+      note: lowValue.cards > 0 ? "low-value cards included" : "what we paid",
+    },
+    ...(lowValue.cards > 0
+      ? [
+          {
+            label: "Low-value cards",
+            value: lowValue.cards.toLocaleString("en-US"),
+            note: `kept by count · ${formatCents(lowValue.cost_cents)}`,
+          },
+        ]
+      : []),
     { label: "Cards listed", value: String(summary.cards_listed), note: "on any channel" },
     {
       label: "Listed value",

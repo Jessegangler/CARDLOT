@@ -11,6 +11,7 @@ interface FormBoxProps {
   label?: string;
   ariaLabel?: string;
   placeholder?: string;
+  maxLength?: number;
   className?: string;
   inputStyle?: CSSProperties;
 }

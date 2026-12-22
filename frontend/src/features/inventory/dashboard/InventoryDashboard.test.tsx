@@ -7,6 +7,7 @@ import { ageBars, bestAndWorstLots, signedCents, sportBars, tiles } from "./summ
 const EMPTY: InventorySummary = {
   cards_in_stock: 0,
   cost_in_stock_cents: 0,
+  low_value: { cards: 0, cost_cents: 0 },
   cards_listed: 0,
   listed_value_cents: 0,
   listed_without_price: 0,
@@ -61,6 +62,15 @@ describe("inventory summary wording", () => {
     const values = Object.fromEntries(tiles(EMPTY).map((tile) => [tile.label, tile.value]));
     expect(values["Sell-through, 90 days"]).toBe("—");
     expect(values["Avg days to sell"]).toBe("—");
+  });
+
+  it("shows the low-value cards apart, and only when there are some", () => {
+    const labels = (summary: InventorySummary) => tiles(summary).map((tile) => tile.label);
+    expect(labels(EMPTY)).not.toContain("Low-value cards");
+    const tile = tiles({ ...EMPTY, low_value: { cards: 9500, cost_cents: 47500 } }).find(
+      (each) => each.label === "Low-value cards",
+    );
+    expect(tile).toMatchObject({ value: "9,500", note: "kept by count · $475.00" });
   });
 
   it("shows losses with a minus sign", () => {

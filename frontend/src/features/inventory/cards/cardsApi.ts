@@ -6,7 +6,7 @@
  */
 
 import { getJson, getPage, putJson } from "../../../lib/apiClient";
-import type { CardRecord } from "./cardEditLogic";
+import type { CardChanges, CardRecord } from "./cardEditLogic";
 import { NO_FILTERS } from "./cardTableLogic";
 
 export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
@@ -161,7 +161,7 @@ export async function countPlayerCards(player: string): Promise<number | null> {
 }
 
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */
-export function saveCard(cardId: number, body: Record<string, string | number | null>): Promise<CardRecord> {
+export function saveCard(cardId: number, body: CardChanges): Promise<CardRecord> {
   return putJson<CardRecord>(`/api/inventory/cards/${cardId}`, body);
 }
 

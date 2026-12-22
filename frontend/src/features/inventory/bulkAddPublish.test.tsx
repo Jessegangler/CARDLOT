@@ -38,17 +38,21 @@ describe("publishing a bulk add", () => {
     expect(screen.getByText("Add at least one card first.")).toHaveAttribute("role", "alert");
 
     fireEvent.click(screen.getByRole("button", { name: "+ Add a card" }));
+    fireEvent.change(screen.getByLabelText("Card 1 player"), { target: { value: "Sam Testman" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Publish/ }));
+    expect(screen.getByText("Still needs: sport, price")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Sport for all cards"), { target: { value: "Hockey" } });
     fireEvent.click(screen.getByRole("button", { name: "+ Add a card" }));
-    for (const box of screen.getAllByPlaceholderText("Required")) {
-      fireEvent.change(box, { target: { value: "Sam Testman" } });
-    }
+    fireEvent.change(screen.getByLabelText("Card 2 player"), { target: { value: "Pat Testman" } });
     fireEvent.change(screen.getByPlaceholderText("Who we bought from"), { target: { value: "TEST show" } });
-    const [paid, ...prices] = screen.getAllByPlaceholderText("$0.00");
-    fireEvent.change(paid, { target: { value: "10" } });
-    for (const box of prices) fireEvent.change(box, { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Paid for the cards *"), { target: { value: "10" } });
+    for (const name of ["Card 1 price", "Card 2 price"]) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value: "5" } });
+    }
     fireEvent.click(screen.getByRole("button", { name: /^Publish/ }));
     await waitFor(() => expect(screen.queryByText(/BULK ADD/)).not.toBeInTheDocument());
     expect(sent).toHaveLength(1);
+    expect(sent[0].cards[0]).toMatchObject({ description: "Sam Testman", player: "Sam Testman", sport: "Hockey" });
     expect(sent[0].lot).toBe("TEST show Purchase 2");
     expect(screen.getByText(/1 card added \(CL-000001\)/)).toBeInTheDocument();
   });

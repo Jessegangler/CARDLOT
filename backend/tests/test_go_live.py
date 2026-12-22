@@ -14,6 +14,8 @@ from cardlot.imports.spreadsheet import xlsx_rows
 from cardlot.manage import backup_database
 from cardlot.models import Account, CardStatus, Channel, EntryStatus
 from cardlot.services import ebay_payouts, feeds, go_live, ledger, reports
+from cardlot.services.completed_sales import latest_sale
+from cardlot.services.uploads import import_upload
 
 POSTED = datetime(2026, 12, 19, 12, 0)
 
@@ -301,3 +303,72 @@ def test_the_sheets_lots_ignore_capitals(session, approver):
     sheet[2][1] = "TEST LOT"
     go_live.import_inventory_sheet(session, approver, xlsx_rows(workbook_bytes(sheet)))
     assert {card.lot for card in session.query(Card)} == {"TEST lot"}
+
+
+def card_named(session, description):
+    from cardlot.models import Card
+
+    return session.query(Card).filter_by(description=description).one()
+
+
+def detailed_sheet():
+    bought, listed, sold = datetime(2026, 3, 17), datetime(2026, 4, 1), datetime(2026, 5, 1)
+    note = "lost in mail but returned, so re listed"
+    return [
+        FULL_HEADER,
+        [
+            "2025 Topps Chrome - Mike Trout #7 /99",
+            "TEST",
+            bought,
+            20.0,
+            23.5,
+            listed,
+            50.0,
+            sold,
+            40.0,
+            33.0,
+            9.5,
+            None,
+        ],
+        ["TEST slip", "TEST", bought, 20.0, 5.0, None, None, None, None, None, None, None],
+        ["TEST back", "TEST", bought, 5.0, 5.0, listed, 10.0, sold, 0.0, 0.0, 0.0, note],
+    ]
+
+
+def test_the_sheet_fills_in_fees_notes_and_the_titles_details(session, approver):
+    go_live.import_inventory_sheet(session, approver, detailed_sheet())
+    trout, slip, back = (card_named(session, row[0]) for row in detailed_sheet()[1:])
+    assert (trout.cost_cents, trout.purchase_fees_cents) == (2000, 350)
+    assert (trout.player, trout.sport, trout.set_name, trout.print_run) == ("Mike Trout", "Baseball", "Chrome", "/99")
+    sale = latest_sale(session, trout)
+    assert (sale.cost_cents, sale.profit_before_fees_cents, sale.profit_cents) == (2350, 2000, 950)
+    # Fees never make a card cheaper.
+    assert (slip.cost_cents, slip.purchase_fees_cents, latest_sale(session, slip)) == (2000, None, None)
+    assert (back.status, back.sheet_sold_date, back.notes) == (CardStatus.LISTED, None, detailed_sheet()[3][11])
+
+
+def test_the_sheet_again_keeps_what_a_person_typed(session, approver):
+    go_live.import_inventory_sheet(session, approver, detailed_sheet())
+    trout = card_named(session, detailed_sheet()[1][0])
+    trout.player, trout.set_name, trout.purchase_fees_cents, trout.purchase_date = "TEST typed", "", None, None
+    trout.listed_price_cents = 0
+    session.flush()
+    result = go_live.import_inventory_sheet(session, approver, detailed_sheet())
+    assert (result.updated, result.cards) == (1, 3)
+    assert (trout.player, trout.set_name, trout.purchase_fees_cents) == ("TEST typed", "Chrome", 350)
+    assert (trout.purchase_date, trout.listed_price_cents) == (date(2026, 3, 17), 0)
+
+
+def test_the_sheet_as_csv_reads_the_same(session, approver):
+    text = (
+        "Card Details , Details ,Purchase Date ,Purchase Price,Price after fees ,Listed Date ,Listed Price,Sold Date,"
+        "Sold Price,Sold Price After Fee,Profit (+/-),\n"
+        '2025 Topps Chrome - Mike Trout #7,TEST,3/17/2026,"$1,020.00","$1,023.50",NA,NA,5/1/2026,$40.00,$33.00,,TEST note\n'
+        "TEST slip,TEST,3/17/2026,$2.00,,.,.,.,,,,\n"
+    )
+    upload = import_upload(session, approver, text.encode(), "sheet.csv", None)
+    assert upload.kind == "inventory_sheet" and upload.summary.startswith("2 cards")
+    trout = card_named(session, "2025 Topps Chrome - Mike Trout #7")
+    assert (trout.cost_cents, trout.purchase_fees_cents, trout.sheet_sold_date) == (102000, 350, date(2026, 5, 1))
+    assert trout.notes == "TEST note"
+    assert card_named(session, "TEST slip").status == CardStatus.HOLD

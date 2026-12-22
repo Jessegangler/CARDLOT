@@ -7,7 +7,9 @@
 // the Venmo or PayPal line); saved by anyone else, it waits as a Draft for Jesse.
 // BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
-// Several cards bought together are a lot named after the vendor and numbered (nextLotName in purchaseLogic.ts), for the lot tracker.
+// Several cards bought together are a lot named after the vendor and numbered (nextLotName in purchaseLogic.ts), for
+// the lot tracker.
+// The card boxes and scanning are in ../addCards. Card pictures are saved after the purchase, like the receipt.
 // The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
 // kept (saving again would book it twice) and the message says so.
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
@@ -17,21 +19,24 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import "../inventory.css";
-import { NameBox, TitleBox } from "../suggest/FormBoxes";
+import { CardEntryList } from "../addCards/CardEntryList";
+import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../addCards/cardEntryLogic";
+import { savePictures } from "../addCards/cardScanApi";
+import { NameBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
   PARTNER_LABELS,
   PAYMENT_LABELS,
+  PURCHASE_CHANNELS,
   buildPurchasePreview,
   countCards,
   formatCents,
   type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
-  type PurchaseCardInput,
+  type PurchaseChannel,
 } from "./purchaseLogic";
 
-const BLANK_CARD: PurchaseCardInput = { description: "", price: "" };
 const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
 type PurchaseType = "cards" | "bulk_lot";
 const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
@@ -51,7 +56,8 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const [payment, setPayment] = useState<PaymentMethod>("bank");
   const [partner, setPartner] = useState<PartnerName>("lucas");
   const [personalChoice, setPersonalChoice] = useState<PersonalPaymentChoice>(null);
-  const [cards, setCards] = useState<PurchaseCardInput[]>([{ ...BLANK_CARD }]);
+  const [channel, setChannel] = useState<PurchaseChannel>("none");
+  const [entries, setEntries] = useState<CardEntry[]>(() => [newEntry()]);
   const [receiptCardTotal, setReceiptCardTotal] = useState("");
   const [shippingPaid, setShippingPaid] = useState("");
   const [salesTaxPaid, setSalesTaxPaid] = useState("");
@@ -61,7 +67,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const [serverError, setServerError] = useState<string | null>(null);
 
   const form = {
-    cards,
+    cards: entries.map(purchaseCard),
     receiptCardTotal,
     shippingPaid,
     salesTaxPaid,
@@ -72,31 +78,25 @@ export function NewPurchaseModal({ v }: ViewProps) {
   };
   const preview = buildPurchasePreview(form);
   const vendorMissing = vendor.trim() === "";
-  const cannotSave = !preview.canSave || vendorMissing || saving;
+  const unfinished = entries.filter((entry) => entryProblems(entry).length > 0).length;
+  const reading = entries.some((entry) => entry.scan === "reading");
+  const cannotSave = !preview.canSave || unfinished > 0 || reading || vendorMissing || saving;
 
   const isBulk = purchaseType === "bulk_lot";
   const changeType = (type: PurchaseType) => {
     setPurchaseType(type);
     // Single cards have no group counts, so clear any typed while this was a bulk lot.
-    if (type === "cards") setCards(cards.map((card) => ({ description: card.description, price: card.price })));
+    if (type === "cards") setEntries(entries.map((entry) => ({ ...entry, count: "" })));
   };
-
-  const changeCard = (index: number, change: Partial<PurchaseCardInput>) =>
-    setCards(cards.map((card, cardIndex) => (cardIndex === index ? { ...card, ...change } : card)));
 
   const save = async () => {
     setSaving(true);
     setServerError(null);
     try {
-      const lot = await newLotFor(vendor, countCards(cards));
+      const lot = await newLotFor(vendor, countCards(form.cards));
       const response = await postPurchase(
         buildPurchaseRequest(
-          {
-            ...form,
-            entryDate: date,
-            reference: `Purchase from ${vendor.trim()}`,
-            lot,
-          },
+          { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot, channel },
           v.role === "approver",
         ),
       );
@@ -108,7 +108,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
           receiptProblem = error instanceof ApiError ? error.message : "The receipt did not upload.";
         }
       }
-      const warnings = [...response.warnings];
+      const warnings = [...response.warnings, ...(await savePictures(entries, response.cards))];
       if (receiptProblem) warnings.push(`The receipt did not save: ${receiptProblem}`);
       v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, lot);
     } catch (error) {
@@ -148,6 +148,16 @@ export function NewPurchaseModal({ v }: ViewProps) {
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
           <label>
+            <span className="lbl">Bought through</span>
+            <select className="in" value={channel} onChange={(e) => setChannel(e.target.value as PurchaseChannel)}>
+              {Object.entries(PURCHASE_CHANNELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             <span className="lbl">Payment method *</span>
             <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as PaymentMethod)}>
               {PAYMENT_ORDER.map((method) => (
@@ -185,46 +195,11 @@ export function NewPurchaseModal({ v }: ViewProps) {
           ) : null}
         </div>
 
-        <div className="lbl">{isBulk ? "Valuable cards one per row. Group cheap similar cards." : "Cards bought"}</div>
-        {cards.map((card, index) => (
-          <div key={index} className="purchase-card-row">
-            <TitleBox
-              className="purchase-card-name"
-              value={card.description}
-              onChange={(description) => changeCard(index, { description })}
-              placeholder={isBulk ? "Card, or a group such as 2024 Topps base" : "Year, set, player, number, variation"}
-              ariaLabel={`Card ${index + 1} name`}
-            />
-            {isBulk ? (
-              <input
-                className="in purchase-card-count"
-                value={card.count ?? ""}
-                onChange={(e) => changeCard(index, { count: e.target.value })}
-                placeholder="Count (1)"
-                inputMode="numeric"
-                aria-label={`Card ${index + 1} count`}
-              />
-            ) : null}
-            <input
-              className="in purchase-card-price"
-              value={card.price}
-              onChange={(e) => changeCard(index, { price: e.target.value })}
-              placeholder={isBulk ? "Cost (group total)" : "Price paid"}
-              aria-label={`Card ${index + 1} price`}
-            />
-            <button
-              className="btn2"
-              onClick={() => setCards(cards.filter((_, cardIndex) => cardIndex !== index))}
-              disabled={cards.length === 1}
-              aria-label={`Remove card ${index + 1}`}
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-        <button className="btn2" onClick={() => setCards([...cards, { ...BLANK_CARD }])}>
-          {isBulk ? "+ Add a card or group" : "+ Add another card"}
-        </button>
+        <div className="lbl">
+          {isBulk ? "Valuable cards one per row. Group cheap similar cards." : "Cards bought."} Boxes with a * are
+          required.
+        </div>
+        <CardEntryList entries={entries} change={setEntries} many={isBulk} askCount={isBulk} />
 
         <div className="purchase-grid narrow">
           <label>
@@ -313,6 +288,12 @@ export function NewPurchaseModal({ v }: ViewProps) {
             {saving ? "Saving…" : "Save purchase"}
           </button>
         </div>
+        {unfinished ? (
+          <div className="lbl purchase-hint">
+            {`${unfinished} card${unfinished === 1 ? "" : "s"} still ${unfinished === 1 ? "needs" : "need"} a required box.`}
+          </div>
+        ) : null}
+        {reading ? <div className="lbl purchase-hint">Still reading a card.</div> : null}
         {vendorMissing ? <div className="lbl purchase-hint">Pick a vendor to save.</div> : null}
       </div>
     </div>

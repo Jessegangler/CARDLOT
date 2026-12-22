@@ -17,15 +17,17 @@ function fakeServer(input: RequestInfo | URL): Promise<Response> {
   );
 }
 
-/** Opens bulk add with a fresh row at the bottom, and returns that row's title and player boxes. */
+/** Opens bulk add with a fresh card, and returns that card's title and player boxes. */
 async function openBulkAddWithNewRow() {
   render(<App />);
   fireEvent.click((await screen.findAllByRole("button", { name: "Inventory" }))[0]);
   fireEvent.click(await screen.findByRole("button", { name: "Inventory database" }));
   fireEvent.click(await screen.findByRole("button", { name: "+ Add bulk inventory" }));
   fireEvent.click(screen.getByRole("button", { name: "+ Add a card" }));
-  const lastBox = (placeholder: string) => screen.getAllByPlaceholderText<HTMLInputElement>(placeholder).at(-1)!;
-  return { title: () => lastBox("2025 Topps Chrome - Player #1"), player: () => lastBox("Required") };
+  return {
+    title: () => screen.getByLabelText<HTMLInputElement>("Card 1 title"),
+    player: () => screen.getByLabelText<HTMLInputElement>("Card 1 player"),
+  };
 }
 
 describe("BulkAddModal", () => {

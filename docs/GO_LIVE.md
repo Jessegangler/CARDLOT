@@ -71,11 +71,16 @@ file of another kind. Beside it, the go-live steps below show what is already in
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
    today, and export it to Excel. Give the same dates in the form; a journal outside them refuses the file. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
-2. **Inventory sheet** (`.xlsx`, the Google Sheet downloaded as Excel). Sold cards keep their sold date, price
-   and price after fees, for Performance. Importing the sheet again adds no cards: it only fills in sales and listed
-   prices that are still blank.
+2. **Inventory sheet** (the Google Sheet downloaded as Excel or CSV). Every column comes in, and sold cards keep their
+   sold date, price and price after fees, for Performance. The app also reads the year, maker, set, player, parallel,
+   grade and more from each card's title. What it is not sure of stays blank. Importing the sheet again adds no cards
+   and changes nothing that is filled in: it only fills in blanks. A "Price after fees" lower than the purchase price
+   is taken as a typing slip and left out.
    The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they
    differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
+   **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
+   total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
+   has no room for it. Do this before you book a journal for the difference.
 3. **Bank statement CSVs** covering the months already in Xero. In **Reconcile**, lines that agree with a Xero
    journal show it as the suggestion: click "OK every suggested match", then code anything left.
 
@@ -128,6 +133,16 @@ Sold prices come from eBay's Marketplace Insights API, which eBay opens only to 
 Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
+
+### Card pictures and scanning
+
+**Scan card / add photos**, on "Add new inventory" and "Add bulk inventory", puts pictures on the cards: take them with
+a phone, pick many at once, or drop them on the form. iPhone photos (HEIC) are kept as JPEGs.
+
+- **A card scanner:** set its software to save JPEG pictures, one file per side, in one folder. In Chrome or Edge, press
+  **Connect card scanner** and pick that folder. Connect it again each time the form is opened.
+- **Filling in the card from its picture** waits for the image recognition program that is being written separately. It
+  plugs in at `backend/cardlot/card_reader.py`, which says how. Until then a person fills in the boxes.
 
 ## 6. Every month
 

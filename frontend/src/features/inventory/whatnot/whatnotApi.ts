@@ -26,6 +26,7 @@ export interface ServerShow {
   name: string;
   show_date: string;
   status: "open" | "done";
+  giveaway_cards: number;
   cards: { card: FoundCard; listed_cents: number }[];
 }
 
@@ -33,6 +34,7 @@ export function createShow(show: WhatnotShow): Promise<ServerShow> {
   return postJson<ServerShow>("/api/whatnot/shows", {
     name: show.name.trim(),
     show_date: show.date,
+    giveaway_cards: show.giveawayCards,
     cards: show.cards.map((card) => ({ card_id: card.cardId, listed_cents: card.listedCents })),
   });
 }
@@ -47,6 +49,7 @@ export function fromServer(show: ServerShow): WhatnotShow {
     id: show.id,
     name: show.name,
     date: show.show_date,
+    giveawayCards: show.giveaway_cards,
     cards: show.cards.map((row) => ({
       cardId: row.card.id,
       serial: row.card.serial,
@@ -60,9 +63,16 @@ export function fromServer(show: ServerShow): WhatnotShow {
   };
 }
 
-/** One result per card. `sold_cents` is each card's own share, so a 2-for-1 is already split. */
-export function saveResults(showId: number, summary: ShowSummary): Promise<ServerShow> {
+/** One result per card, and how many giveaway cards went out (booked as advertising). `sold_cents` is each card's own share, so a 2-for-1 is already split. */
+export function saveResults(
+  showId: number,
+  summary: ShowSummary,
+  giveawayCards: number,
+  postNow: boolean,
+): Promise<ServerShow> {
   return postJson<ServerShow>(`/api/whatnot/shows/${showId}/results`, {
+    giveaway_cards: giveawayCards,
+    post_now: postNow,
     results: summary.outcomes.map((outcome) => ({
       card_id: outcome.cardId,
       result: outcome.result,

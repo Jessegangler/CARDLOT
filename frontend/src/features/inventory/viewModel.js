@@ -2,10 +2,10 @@
 // Methods run with `this` = the AppLogic instance (state, setState, log, say).
 
 import { ApiError } from "../../lib/apiClient";
-import { BLANK_ROW, batchRequest, checkBatch, emptyBatch, rowMissing } from "./bulkAddLogic";
-import { playerAfterTitleChange } from "./playerInTitle";
+import { savePictures } from "./addCards/cardScanApi";
+import { batchRequest, checkBatch, emptyBatch, shareWithRows } from "./bulkAddLogic";
 import { newLotFor, postPurchase } from "./purchase/purchaseApi";
-import { formatCents, isLot } from "./purchase/purchaseLogic";
+import { countCards, formatCents, isLot } from "./purchase/purchaseLogic";
 
 export const inventoryMethods = {
   /** Inventory: the side menu, which entry screens are open, and the bulk-add form. */
@@ -17,6 +17,7 @@ export const inventoryMethods = {
       ["db", "Inventory database"],
       ["an", "Inventory analytics"],
       ["lots", "Lot tracker"],
+      ["low", "Low-value cards"],
       ["sales", "Sales"],
     ];
     const side = sideDefs.map(([k, l]) => ({ label: l, cls: s.tab === k ? "sp spOn" : "sp", go: set({ tab: k }) }));
@@ -25,9 +26,7 @@ export const inventoryMethods = {
       ...(() => {
         const b = s.bulk;
         const setB = (o) => this.setState({ bulk: { ...this.state.bulk, error: "", ...o } });
-        const setRow = (id, o) => setB({ rows: b.rows.map((r) => (r.id === id ? Object.assign({}, r, o) : r)) });
         const check = checkBatch(b);
-        const newRow = (i) => ({ ...BLANK_ROW, id: "b" + Date.now() + "_" + i });
         return {
           showBulk: s.bulkOpen,
           hasDraft: b.rows.length > 0,
@@ -101,33 +100,24 @@ export const inventoryMethods = {
           bSetPartner: (e) => setB({ partner: e.target.value }),
           bChoice: b.personalChoice ?? "",
           bSetChoice: (e) => setB({ personalChoice: e.target.value || null }),
-          bRows: b.rows.map((r, i) => {
-            const bad = rowMissing(r);
-            return {
-              n: i + 1,
-              title: r.title,
-              player: r.player,
-              price: r.price,
-              bg: bad ? "#fff1f2" : "transparent",
-              setTitle: (title) => setRow(r.id, { title, player: playerAfterTitleChange(r, title) }),
-              setPlayer: (player) => setRow(r.id, { player }),
-              setPrice: (e) => setRow(r.id, { price: e.target.value }),
-              sport: r.sport,
-              setSport: (e) => setRow(r.id, { sport: e.target.value }),
-              assignedTo: r.assignedTo,
-              setAssignedTo: (e) => setRow(r.id, { assignedTo: e.target.value }),
-              remove: () => setB({ rows: b.rows.filter((x) => x.id !== r.id) }),
-            };
-          }),
-          bAdd: () => setB({ rows: b.rows.concat([newRow(0)]) }),
-          bAdd5: () => setB({ rows: b.rows.concat([0, 1, 2, 3, 4].map(newRow)) }),
+          bRows: b.rows,
+          bShared: b.shared,
+          bShare: (field, value) => this.setState({ bulk: { ...shareWithRows(this.state.bulk, field, value), error: "" } }),
+          bChangeRows: (update) => setB({ rows: update(this.state.bulk.rows) }),
+          bShipping: b.shipping,
+          bSetShipping: (e) => setB({ shipping: e.target.value }),
+          bSalesTax: b.salesTax,
+          bSetSalesTax: (e) => setB({ salesTax: e.target.value }),
+          bChannel: b.channel,
+          bSetChannel: (e) => setB({ channel: e.target.value }),
+          bTotalText: formatCents(check.totalCents),
           bSum: formatCents(check.sumCents),
           bPaidText: formatCents(check.paidCents),
           bSumBg: check.matches ? "#dcfce7" : "#fdecd3",
           bSumNote: check.sumNote,
           bReqText: check.missing ? `${check.missing} card${check.missing > 1 ? "s" : ""} missing` : "All filled",
           bReqBg: check.missing ? "#fee2e2" : "#dcfce7",
-          bLot: isLot(b.rows.length) ? b.from.trim() : "",
+          bLot: isLot(countCards(b.rows)) ? b.from.trim() : "",
           bError: b.error,
           bSaving: b.saving,
           bDiscard: () => this.setState({ bulk: emptyBatch(), bulkOpen: false }),
@@ -135,16 +125,17 @@ export const inventoryMethods = {
             if (check.problem) return setB({ error: check.problem });
             this.setState({ bulk: { ...b, error: "", saving: true } });
             try {
-              const lot = await newLotFor(b.from, b.rows.length);
+              const lot = await newLotFor(b.from, countCards(b.rows));
               const saved = await postPurchase(batchRequest(b, lot, s.role === "approver"));
+              const warnings = [...saved.warnings, ...(await savePictures(b.rows, saved.cards))];
               this.setState({ bulk: emptyBatch(), bulkOpen: false, cardsAdded: this.state.cardsAdded + 1 });
               const serials = saved.cards.map((card) => card.serial);
               const range = serials.length > 1 ? `${serials[0]} to ${serials.at(-1)}` : serials[0];
               const cards = `${serials.length} card${serials.length === 1 ? "" : "s"}`;
               this.say(
                 [
-                  `${cards} added (${range}), bought for ${formatCents(check.paidCents)}${lot ? `, in the lot ${lot}` : ""}.`,
-                  ...saved.warnings,
+                  `${cards} added (${range}), bought for ${formatCents(check.totalCents)}${lot ? `, in the lot ${lot}` : ""}.`,
+                  ...warnings,
                 ].join(" "),
               );
             } catch (problem) {
@@ -164,6 +155,7 @@ export const inventoryMethods = {
       tDb: s.tab === "db",
       tAn: s.tab === "an",
       tLots: s.tab === "lots",
+      tLow: s.tab === "low",
       tSales: s.tab === "sales",
       goDb: set({ tab: "db" }),
       goLots: set({ tab: "lots" }),

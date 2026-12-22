@@ -4,7 +4,10 @@ Before a show, cards are picked with a listed price. After it, each card is Sold
 * sold: the card is Sold on Whatnot and waits for the Whatnot payout, which books the sale and its cost (B3 B);
 * no bids: shown once more; from the third showing it lives in the Bundle box (never sent to eBay);
 * cancelled: nothing changes.
-No money moves here, so nothing is booked: the payout is the money.
+No money moves for these cards, so nothing is booked: the payout is the money.
+
+A show can also plan low-value cards as giveaways, by count. The results say how many really went out, and that books
+their cost as advertising (services/low_value_cards.py).
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import CardStatus, Channel, ShowResult, ShowStatus, User, WhatnotShow, WhatnotShowCard
+from . import low_value_cards
 from .cards import load_card, load_sellable_card
 from .ledger import require_writer
 
@@ -40,7 +44,7 @@ class CardResult:
 
 
 def create_show(
-    session: Session, user: User | None, name: str, show_date: date, cards: list[PickedCard]
+    session: Session, user: User | None, name: str, show_date: date, cards: list[PickedCard], giveaway_cards: int = 0
 ) -> WhatnotShow:
     require_writer(user, "plan Whatnot shows")
     if not name.strip():
@@ -49,7 +53,12 @@ def create_show(
         raise BookkeepingError("Pick at least one card for the show.")
     if len({picked.card_id for picked in cards}) != len(cards):
         raise BookkeepingError("A card is picked twice.")
-    show = WhatnotShow(name=name.strip(), show_date=show_date)
+    if giveaway_cards < 0:
+        raise BookkeepingError("The number of giveaway cards cannot be negative.")
+    in_pool = low_value_cards.pool(session).cards
+    if giveaway_cards > in_pool:
+        raise BookkeepingError(f"Only {in_pool:,} low-value cards are left to give away.")
+    show = WhatnotShow(name=name.strip(), show_date=show_date, giveaway_cards=giveaway_cards)
     for picked in cards:
         card = load_sellable_card(session, picked.card_id)
         if card.group_count > 1:
@@ -77,8 +86,18 @@ def load_show(session: Session, show_id: int) -> WhatnotShow:
     return show
 
 
-def record_results(session: Session, user: User | None, show: WhatnotShow, results: list[CardResult]) -> WhatnotShow:
-    """Every card in the show gets exactly one result; then the show is done. All or nothing."""
+def record_results(
+    session: Session,
+    user: User | None,
+    show: WhatnotShow,
+    results: list[CardResult],
+    giveaway_cards: int | None = None,
+    post_now: bool = False,
+) -> WhatnotShow:
+    """Every card in the show gets exactly one result; then the show is done. All or nothing.
+
+    ``giveaway_cards`` is how many low-value cards were really given away, which may differ from the plan.
+    ``post_now`` posts their entry at once (approver only)."""
     require_writer(user, "save Whatnot results")
     if show.status != ShowStatus.OPEN:
         raise BookkeepingError(f"The results for '{show.name}' are already saved.")
@@ -90,11 +109,23 @@ def record_results(session: Session, user: User | None, show: WhatnotShow, resul
         if result.result == ShowResult.SOLD and (result.sold_cents is None or result.sold_cents < 0):
             card = load_card(session, result.card_id)
             raise BookkeepingError(f"{card.serial} is sold: enter its price.")
+    if giveaway_cards is None and show.giveaway_cards:
+        raise BookkeepingError("Say how many giveaway cards went out, 0 if none did.")
     for result in results:
         row = by_card[result.card_id]
         row.result, row.bundle = result.result, result.bundle
         row.sold_cents = result.sold_cents if result.result == ShowResult.SOLD else None
         _apply(row)
+    if giveaway_cards:
+        low_value_cards.give_away(
+            session,
+            user,
+            move_date=show.show_date,
+            cards=giveaway_cards,
+            note=show.name,
+            show_id=show.id,
+            post_now=post_now,
+        )
     show.status = ShowStatus.DONE
     audit.log(session, user, "whatnot.results_saved", "whatnot_show", show.id, show.name)
     return show

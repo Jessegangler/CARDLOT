@@ -1,8 +1,9 @@
 """The Google Sheet inventory (File > Download > Excel or CSV), flowchart B10 D 'Load the cards'.
 
 Columns used (header row starts with 'Card Details'): Card Details, Details (the lot), Purchase Date,
-Purchase Price, Listed Date, Sold Date, Sold Price. Read when present: Listed Price, Sold Price After Fee, and the
-notes, which are in the column without a heading after Profit. Blank rows are skipped.
+Purchase Price, Listed Date, Sold Date, Sold Price. Read when present: Price after fees (what the card cost with
+shipping and tax), Listed Price, Sold Price After Fee, and the notes, which are in the column without a heading after
+Profit. Profit itself is not read: the app works it out. Capitals in the headings do not matter. Blank rows are skipped.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from datetime import date, datetime
 
 from ..errors import ImportRefused
 from ..money import MoneyError, to_cents
+from .common import parse_date
 
 HEADER_FIRST = "Card Details"
 COLUMNS = {
@@ -23,9 +25,11 @@ COLUMNS = {
     "sold_date": "Sold Date",
     "sold_price": "Sold Price",
 }
+COST_AFTER_FEES = "Price after fees"
 LISTED_PRICE = "Listed Price"
 SOLD_NET = "Sold Price After Fee"
 PROFIT = "Profit (+/-)"
+CSV_DATE_FORMATS = ("%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d")
 NOT_APPLICABLE = {"", "NA", "N/A", "--"}
 
 
@@ -36,6 +40,7 @@ class SheetCard:
     lot: str
     purchase_date: date | None
     cost_cents: int
+    purchase_fees_cents: int | None  # None when the sheet does not say, or gives less than the price
     listed_date: date | None
     listed_price_cents: int | None
     sold_date: date | None
@@ -49,7 +54,12 @@ class SheetCard:
 
     @property
     def sold(self) -> bool:
-        return self.sold_date is not None
+        return self.sold_date is not None and not self.came_back
+
+    @property
+    def came_back(self) -> bool:
+        """The sale fell through and the card is ours again: "lost in mail but returned, so re listed"."""
+        return self.sold_date is not None and self.sold_price_cents == 0 and "returned" in self.note.lower()
 
     @property
     def lost(self) -> bool:
@@ -63,18 +73,20 @@ class SheetCard:
 
 
 def looks_like(rows: list[list[object]]) -> bool:
-    return bool(rows) and str(rows[0][0] or "").strip() == HEADER_FIRST
+    return bool(rows and rows[0]) and _heading(rows[0][0]) == _heading(HEADER_FIRST)
 
 
 def parse(rows: list[list[object]]) -> list[SheetCard]:
     if not looks_like(rows):
         raise ImportRefused("This is not the inventory sheet: the first column must be 'Card Details'.")
-    header = {str(name or "").strip(): i for i, name in enumerate(rows[0])}
-    missing = [name for name in COLUMNS.values() if name not in header]
+    header = {_heading(name): i for i, name in enumerate(rows[0])}
+    missing = [name for name in COLUMNS.values() if _heading(name) not in header]
     if missing:
         raise ImportRefused(f"The inventory sheet is missing columns: {', '.join(missing)}. Nothing was imported.")
-    index = {key: header[name] for key, name in COLUMNS.items()}
-    listed_price_index, net_index = header.get(LISTED_PRICE), header.get(SOLD_NET)
+    index = {key: header[_heading(name)] for key, name in COLUMNS.items()}
+    after_fees_index, listed_price_index, net_index = (
+        header.get(_heading(name)) for name in (COST_AFTER_FEES, LISTED_PRICE, SOLD_NET)
+    )
     note_index = _note_index(rows[0], header)
     cards = []
     for number, row in enumerate(rows[1:], start=2):
@@ -95,8 +107,9 @@ def parse(rows: list[list[object]]) -> list[SheetCard]:
                 lot=_text(row, index["lot"]),
                 purchase_date=_date(row[index["purchase_date"]]),
                 cost_cents=cost,
+                purchase_fees_cents=_purchase_fees(row, after_fees_index, cost),
                 listed_date=_date(row[index["listed_date"]]),
-                listed_price_cents=_listed_price(row, listed_price_index),
+                listed_price_cents=_optional_cents(row, listed_price_index),
                 sold_date=_date(row[index["sold_date"]]),
                 sold_price_cents=sold_price,
                 sold_net_cents=sold_net,
@@ -110,14 +123,25 @@ def parse(rows: list[list[object]]) -> list[SheetCard]:
 
 def _note_index(header_row: list[object], header: dict[str, int]) -> int | None:
     """The notes column has no heading: it is the one right after Profit."""
-    index = header.get(PROFIT, len(header_row)) + 1
+    index = header.get(_heading(PROFIT), len(header_row)) + 1
     return index if index < len(header_row) and not str(header_row[index] or "").strip() else None
 
 
-def _listed_price(row: list[object], index: int | None) -> int | None:
-    """None when there is no price. The asking price is not in the books, so a typing slip in it (the sheet has a
+def _heading(value: object) -> str:
+    return " ".join(str(value or "").replace("\ufeff", "").split()).casefold()
+
+
+def _purchase_fees(row: list[object], index: int | None, cost_cents: int) -> int | None:
+    """What was paid on top of the price. Fees never make a card cheaper, so a lower price after fees is a typing
+    slip and is left out."""
+    after_fees = _optional_cents(row, index)
+    return None if after_fees is None or after_fees < cost_cents else after_fees - cost_cents
+
+
+def _optional_cents(row: list[object], index: int | None) -> int | None:
+    """None when there is no price. These prices are not in the books, so a typing slip in one (the sheet has a
     lone ".") leaves it blank instead of refusing the whole sheet."""
-    value = _blank_if_na(row[index]) if index is not None else None
+    value = _blank_if_na(row[index]) if index is not None and index < len(row) else None
     if value is None:
         return None
     try:
@@ -139,4 +163,7 @@ def _date(value: object) -> date | None:
         return value.date()
     if isinstance(value, date):
         return value
-    return None
+    try:
+        return parse_date(value, CSV_DATE_FORMATS)
+    except ImportRefused:
+        return None  # "NA", or a typing slip such as a lone "."

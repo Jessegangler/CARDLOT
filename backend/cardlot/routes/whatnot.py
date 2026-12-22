@@ -24,6 +24,8 @@ class ShowIn(BaseModel):
     name: str
     show_date: date
     cards: list[PickedCardIn]
+    # Low-value cards to give away during the show, by count.
+    giveaway_cards: int = 0
 
 
 class ResultIn(BaseModel):
@@ -35,6 +37,9 @@ class ResultIn(BaseModel):
 
 class ResultsIn(BaseModel):
     results: list[ResultIn]
+    # How many low-value cards were given away. Required when the show planned some.
+    giveaway_cards: int | None = None
+    post_now: bool = False
 
 
 class ShowCardOut(BaseModel):
@@ -50,6 +55,7 @@ class ShowOut(BaseModel):
     name: str
     show_date: date
     status: str
+    giveaway_cards: int
     cards: list[ShowCardOut]
 
     @classmethod
@@ -59,6 +65,7 @@ class ShowOut(BaseModel):
             name=show.name,
             show_date=show.show_date,
             status=show.status.value,
+            giveaway_cards=show.giveaway_cards,
             cards=[
                 ShowCardOut(
                     card=CardOut.of(row.card),
@@ -75,7 +82,7 @@ class ShowOut(BaseModel):
 @router.post("/shows", status_code=201)
 def create_show(body: ShowIn, session: DbSession, user: CurrentUser) -> ShowOut:
     picked = [whatnot.PickedCard(card.card_id, card.listed_cents) for card in body.cards]
-    show = whatnot.create_show(session, user, body.name, body.show_date, picked)
+    show = whatnot.create_show(session, user, body.name, body.show_date, picked, body.giveaway_cards)
     session.commit()
     return ShowOut.of(show)
 
@@ -92,8 +99,9 @@ def get_show(show_id: int, session: DbSession, _user: CurrentUser) -> ShowOut:
 
 @router.post("/shows/{show_id}/results")
 def save_results(show_id: int, body: ResultsIn, session: DbSession, user: CurrentUser) -> ShowOut:
-    """One result per card. Sold cards wait for the Whatnot payout; nothing is booked here."""
+    """One result per card. Sold cards wait for the Whatnot payout. Only the giveaways' cost is booked here."""
     results = [whatnot.CardResult(r.card_id, r.result, r.sold_cents, r.bundle) for r in body.results]
-    show = whatnot.record_results(session, user, whatnot.load_show(session, show_id), results)
+    show = whatnot.load_show(session, show_id)
+    whatnot.record_results(session, user, show, results, body.giveaway_cards, body.post_now)
     session.commit()
     return ShowOut.of(show)
