@@ -152,6 +152,20 @@
   font-size: 14px;
   color: var(--muted);
 }
+/* Said once on Overview when the inventory database is empty (#199). */
+.perf-empty-database {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.perf-empty-database b {
+  color: var(--warning);
+}
+.perf-empty-database p {
+  margin: 0;
+}
 .perf-insight {
   display: flex;
   align-items: center;

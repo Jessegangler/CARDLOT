@@ -5,9 +5,8 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary, type InventorySummary } from "../inventory/dashboard/summaryApi";
 import { loadLowValueCards } from "../inventory/lowValue/lowValueApi";
 import { giveawayTotals, type GiveawayTotals } from "../inventory/lowValue/lowValueLogic";
-import { MissingNote } from "./MissingNote";
+import { EmptyDatabase } from "./MissingNote";
 import { OutsideAnalytics } from "./OutsideAnalytics";
-import { NO_INVENTORY } from "./missingData";
 import { Figure, Problem, type PageProps } from "./page";
 import { money } from "./salesLogic";
 
@@ -18,7 +17,7 @@ export function MarketingPage({ check, openBooks, openInventory }: PageProps) {
   return (
     <>
       <Problem error={summary.error || lowValue.error} />
-      {check.cards === 0 ? <MissingNote missing={NO_INVENTORY} openBooks={openBooks} /> : null}
+      {check.cards === 0 ? <EmptyDatabase openBooks={openBooks} /> : null}
       {check.cards > 0 && summary.data ? <Listings summary={summary.data} open={() => openInventory("db")} /> : null}
       {giveaways.cards > 0 ? <Giveaways totals={giveaways} open={() => openInventory("low")} /> : null}
       <OutsideAnalytics openBooks={openBooks} />
