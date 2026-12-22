@@ -4,6 +4,7 @@
 import { useState, type ComponentType } from "react";
 import type { ViewProps } from "../../app/types";
 import { useLoad } from "../bookkeeping/useLoad";
+import { CardsPage } from "./CardsPage";
 import { ChannelsPage } from "./ChannelsPage";
 import { DateRangePicker } from "./DateRangePicker";
 import { FeesPage } from "./FeesPage";
@@ -20,6 +21,7 @@ import { loadDataCheck, loadSales } from "./performanceApi";
 const PAGES: { label: string; Page: ComponentType<PageProps>; usesDates: boolean }[] = [
   { label: "Overview", Page: OverviewPage, usesDates: true },
   { label: "Sales and profit", Page: ProfitPage, usesDates: true },
+  { label: "What sells best", Page: CardsPage, usesDates: true },
   { label: "Fees and expenses", Page: FeesPage, usesDates: true },
   { label: "Channels", Page: ChannelsPage, usesDates: true },
   { label: "Lots and collections", Page: LotsPage, usesDates: false },
