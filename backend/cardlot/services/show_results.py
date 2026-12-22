@@ -1,15 +1,34 @@
-"""What a card show made (#233): read from the books, so it follows every sale, undo and correction."""
+"""What a card show made (#233, #273): read from the books, so it follows every sale, undo and correction.
+
+The stats page and the animated recap (#235) both use ``results``, so their figures are always the same.
+"""
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import CardShow, LowValueMove, Sale, SaleItem
-from .accounts import COST_OF_GOODS_SOLD, SALE_OF_GOODS
-from .card_shows import standing_buys, standing_sales
+from ..models import CardShow, CardShowBuy, CardShowSale, FeedMatch, JournalLine, LowValueMove, Sale, SaleItem
+from . import show_posting
+from .accounts import COST_OF_GOODS_SOLD, SALE_OF_GOODS, SALES_TAX, PaymentMethod
+from .card_shows import (
+    bought_cards,
+    expected_cash_cents,
+    sale_tax_cents,
+    sale_total_cents,
+    standing_buys,
+    standing_sales,
+    traded_cards,
+)
+from .show_changes import time_of
+
+# These land in an account of ours later, where a line from the bank or a statement confirms them.
+ARRIVES_LATER = (PaymentMethod.ZELLE.value, PaymentMethod.VENMO.value, PaymentMethod.PAYPAL.value)
 
 
 @dataclass(frozen=True)
@@ -49,3 +68,206 @@ def profit(session: Session, show: CardShow) -> Profit:
             if line.account.code in (SALE_OF_GOODS, COST_OF_GOODS_SOLD):
                 made += line.credit_cents - line.debit_cents
     return Profit(made, left_out)
+
+
+@dataclass(frozen=True)
+class Paid:
+    payment_method: str
+    count: int
+    cents: int
+
+
+@dataclass(frozen=True)
+class SalesTotals:
+    count: int
+    cards: int
+    from_inventory: int
+    from_pile: int
+    total_cents: int  # what the buyers handed over
+    tax_cents: int
+    net_cents: int
+    paid: list[Paid]
+
+
+@dataclass(frozen=True)
+class BuyTotals:
+    count: int
+    cards: int
+    total_cents: int
+    paid: list[Paid]
+
+
+@dataclass(frozen=True)
+class TradeTotals:
+    count: int
+    cards_out: int
+    cards_in: int
+    even: int
+    they_paid: int
+    we_paid: int
+    cash_in_cents: int
+    cash_out_cents: int
+    value_out_cents: int  # what our cards counted for, with the tax in it
+    tax_cents: int
+
+
+@dataclass(frozen=True)
+class BestSale:
+    description: str
+    serial: str
+    price_cents: int
+    profit_cents: int
+
+
+@dataclass(frozen=True)
+class BestPickup:
+    description: str
+    serial: str
+    cost_cents: int
+
+
+@dataclass(frozen=True)
+class BestHour:
+    starts_at: datetime
+    sales: int
+    total_cents: int
+
+
+@dataclass(frozen=True)
+class CashCount:
+    """The last two are empty until the show is finished."""
+
+    start_cents: int
+    expected_cents: int
+    counted_cents: int | None
+    difference_cents: int | None
+
+
+@dataclass(frozen=True)
+class Results:
+    people: int
+    sales: SalesTotals
+    buys: BuyTotals
+    trades: TradeTotals
+    profit_cents: int
+    cards_without_cost: int
+    best_sale: BestSale | None
+    best_pickup: BestPickup | None
+    best_hour: BestHour | None
+    cash: CashCount
+    waiting_entries: int
+    money_to_arrive: list[Paid]
+    previous_show_id: int | None
+
+
+def results(session: Session, show: CardShow) -> Results:
+    sold, booked = standing_sales(show), standing_buys(show)
+    trades = [each for each in booked if traded_cards(each)]
+    buys = [each for each in booked if each not in trades]
+    made = profit(session, show)
+    counted, expected = show.counted_cash_cents, expected_cash_cents(show)
+    return Results(
+        people=len(sold) + len(booked),
+        sales=_sales_totals(sold),
+        buys=BuyTotals(
+            count=len(buys),
+            cards=sum(each.pile_count or len(bought_cards(each)) or 1 for each in buys),
+            total_cents=sum(each.price_cents for each in buys),
+            paid=_by_way_of_paying((each.payment_method, each.price_cents) for each in buys),
+        ),
+        trades=_trade_totals(trades),
+        profit_cents=made.cents,
+        cards_without_cost=made.left_out,
+        best_sale=_best_sale(session, sold),
+        best_pickup=_best_pickup(booked),
+        best_hour=_best_hour(sold),
+        cash=CashCount(show.start_cash_cents, expected, counted, None if counted is None else counted - expected),
+        waiting_entries=len(show_posting.waiting(session, show)),
+        money_to_arrive=_money_to_arrive(session, sold),
+        previous_show_id=_previous_show_id(session, show),
+    )
+
+
+def _sales_totals(sales: list[CardShowSale]) -> SalesTotals:
+    lines = [line for sale in sales for line in sale.lines]
+    cards = sum(line.count for line in lines)
+    from_inventory = sum(line.count for line in lines if line.card_id is not None)
+    total, tax = sum(map(sale_total_cents, sales)), sum(map(sale_tax_cents, sales))
+    paid = _by_way_of_paying((sale.payment_method, sale_total_cents(sale)) for sale in sales)
+    return SalesTotals(len(sales), cards, from_inventory, cards - from_inventory, total, tax, total - tax, paid)
+
+
+def _trade_totals(trades: list[CardShowBuy]) -> TradeTotals:
+    they_paid = sum(1 for each in trades if each.received_cents)
+    we_paid = sum(1 for each in trades if each.price_cents)
+    tax = sum(_credited(each, SALES_TAX) for each in trades)
+    return TradeTotals(
+        count=len(trades),
+        cards_out=sum(len(traded_cards(each)) for each in trades),
+        cards_in=sum(len(bought_cards(each)) for each in trades),
+        even=len(trades) - they_paid - we_paid,
+        they_paid=they_paid,
+        we_paid=we_paid,
+        cash_in_cents=sum(each.received_cents for each in trades),
+        cash_out_cents=sum(each.price_cents for each in trades),
+        value_out_cents=sum(_credited(each, SALE_OF_GOODS) for each in trades) + tax,
+        tax_cents=tax,
+    )
+
+
+def _credited(row: CardShowBuy, account_code: str) -> int:
+    return sum(line.credit_cents for line in row.entry.lines if line.account.code == account_code)
+
+
+def _by_way_of_paying(amounts: Iterable[tuple[str, int]]) -> list[Paid]:
+    """Cash first, then as they are listed everywhere else."""
+    counts, cents = Counter(), Counter()
+    for method, amount in amounts:
+        counts[method] += 1
+        cents[method] += amount
+    order = [PaymentMethod.SHOW_CASH, *PaymentMethod]
+    return [Paid(method, counts[method], cents[method]) for method in sorted(counts, key=order.index)]
+
+
+def _best_sale(session: Session, sales: list[CardShowSale]) -> BestSale | None:
+    """The card that sold for the most, without the tax. Cards from the pile have no title of their own."""
+    items = select(SaleItem).join(Sale).where(Sale.entry_id.in_([sale.entry_id for sale in sales]))
+    best = session.scalars(items.order_by(SaleItem.price_cents.desc(), SaleItem.id)).first()
+    if best is None:
+        return None
+    card, price = best.card, best.price_cents
+    return BestSale(card.description, card.serial, price, price - best.cost_cents)
+
+
+def _best_pickup(rows: list[CardShowBuy]) -> BestPickup | None:
+    """The priciest card we brought home, bought or traded for."""
+    lines: list[JournalLine] = [line for row in rows for line in bought_cards(row)]
+    best = max(lines, key=lambda line: line.debit_cents, default=None)
+    return best and BestPickup(best.card.description, best.card.serial, best.debit_cents)
+
+
+def _best_hour(sales: list[CardShowSale]) -> BestHour | None:
+    counts, cents = Counter(), Counter()
+    for sale in sales:
+        hour = time_of(sale).replace(minute=0, second=0, microsecond=0)
+        counts[hour] += 1
+        cents[hour] += sale_total_cents(sale)
+    best = max(cents, key=lambda hour: (cents[hour], counts[hour]), default=None)
+    return best and BestHour(best, counts[best], cents[best])
+
+
+def _money_to_arrive(session: Session, sales: list[CardShowSale]) -> list[Paid]:
+    """What no line from the bank or a statement has confirmed yet."""
+    seen = set(session.scalars(select(FeedMatch.entry_id).where(FeedMatch.entry_id.in_([s.entry_id for s in sales]))))
+    return _by_way_of_paying(
+        (sale.payment_method, sale_total_cents(sale))
+        for sale in sales
+        if sale.payment_method in ARRIVES_LATER and sale.entry_id not in seen
+    )
+
+
+def _previous_show_id(session: Session, show: CardShow) -> int | None:
+    before = select(CardShow.id).where(CardShow.closed_at.is_not(None), CardShow.id != show.id)
+    if show.closed_at is not None:
+        before = before.where(CardShow.closed_at < show.closed_at)
+    return session.scalars(before.order_by(CardShow.closed_at.desc())).first()

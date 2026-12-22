@@ -13,9 +13,6 @@ const ICONS = {
   sell: "M4 4h8l8 8-8 8-8-8z M8.5 8.5h.01",
   trade: "M4 8h14l-4-4 M20 16H6l4 4",
   grading: "M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6L12 16.4 6.6 19.4l1.2-6L3.4 9.3l6-.7z",
-  whatnot: "M3 6h12v12H3z M15 10.5l6-3.5v10l-6-3.5",
-  show: "M3 10l2-6h14l2 6 M5 10v10h14V10 M3 10h18 M10 20v-6h4v6",
-  cash: "M3 7h18v10H3z M12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5",
 };
 
 interface ToolProps {
@@ -74,19 +71,6 @@ export function InventoryDatabase({ v }: ViewProps) {
           </Tool>
           <Tool icon="grading" onClick={v.openGrading} title="Send cards to a grader, or mark them back">
             Grading
-          </Tool>
-          <Tool
-            icon="whatnot"
-            onClick={() => v.openInventory("whatnot")}
-            title="Plan a Whatnot stream, run it, and save how it went"
-          >
-            Whatnot show
-          </Tool>
-          <Tool icon="show" onClick={v.openShowMode} title="Sell and buy at a card show">
-            Show mode
-          </Tool>
-          <Tool icon="cash" onClick={v.openShowCash} title="Take cash out for a show, count it, and put it back">
-            Show cash
           </Tool>
         </div>
       </div>

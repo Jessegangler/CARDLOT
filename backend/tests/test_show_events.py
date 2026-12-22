@@ -1,0 +1,247 @@
+"""Events: planning a show, changing anything in it, and what it made (#273). Every card and show is made up."""
+
+import pytest
+from conftest import TEST_PASSWORD, sign_in
+from sqlalchemy import select
+from test_card_shows import URL, balances, bought, buy, cards_now, opened, pile_of, sale
+
+from cardlot.models import AuditLog, Card, CardStatus, JournalEntry, Role
+from cardlot.services.auth import create_user
+
+PLAN = {"client_id": "test-plan-1", "name": "TEST Novi", "show_date": "2027-01-10", "place": "TEST hall"}
+
+
+@pytest.fixture
+def headers(client):
+    return sign_in(client, "test-approver")
+
+
+@pytest.fixture
+def partner(client):
+    with client.app.state.session_factory() as session:
+        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
+        session.commit()
+    return sign_in(client, "test-partner")
+
+
+def pile_sale(count, total=1060, key="test-sale-1", buyer=""):
+    cards = [{"count": count}]
+    return {"client_id": key, "payment_method": "show_cash", "total_cents": total, "cards": cards, "buyer": buyer}
+
+
+def trade(ours, theirs="TEST theirs", value=3000, key="test-trade-1", **cash):
+    cards_in = [{"description": theirs, "price_cents": value + cash.get("cash_paid_cents", 0)}]
+    cards_in[0]["price_cents"] -= cash.get("cash_received_cents", 0)
+    cards_out = [{"card_id": ours, "credit_cents": value}]
+    return {"client_id": key, "vendor": "TEST Sam", "cards_out": cards_out, "cards_in": cards_in} | cash
+
+
+def pile_now(client, headers):
+    pile = client.get("/api/inventory/low-value", headers=headers).json()
+    return pile["cards"], pile["cost_cents"]
+
+
+def test_a_planned_show_is_listed_started_and_then_takes_sales(client, headers):
+    [card] = bought(client, headers, "TEST A")
+    planned = client.post(f"{URL}/plan", json=PLAN, headers=headers).json()
+    assert client.post(f"{URL}/plan", json=PLAN, headers=headers).json()["id"] == planned["id"]  # sent twice
+    path = f"{URL}/{planned['id']}"
+    assert client.get(f"{URL}/open", headers=headers).json() is None
+    refused = client.post(f"{path}/sales", json=sale(card), headers=headers)
+    assert refused.status_code == 400 and "hasn't started" in refused.json()["detail"]
+
+    change = {"name": "TEST Novi 2", "show_date": "2027-01-11", "place": ""}
+    assert client.put(path, json=change, headers=headers).json()["name"] == "TEST Novi 2"
+    [event] = client.get("/api/events", headers=headers).json()
+    assert (event["type"], event["state"], event["name"]) == ("card_show", "planned", "TEST Novi 2")
+
+    started = client.post(f"{path}/start", json={"start_cash_cents": 5000}, headers=headers).json()
+    assert (started["state"], started["expected_cash_cents"]) == ("open", 5000)
+    assert client.delete(path, headers=headers).status_code == 400  # it runs now
+    client.post(f"{path}/sales", json=sale(card), headers=headers)
+    [event] = client.get("/api/events", headers=headers).json()
+    assert (event["state"], event["sales"], event["sold_cents"]) == ("open", 1, 2120)
+
+
+def test_a_plan_can_be_dropped_and_a_second_show_cant_start_beside_an_open_one(client, headers):
+    first = client.post(f"{URL}/plan", json=PLAN, headers=headers).json()
+    second = client.post(f"{URL}/plan", json=PLAN | {"client_id": "test-plan-2"}, headers=headers).json()
+    start = {"start_cash_cents": 0}
+    assert client.post(f"{URL}/{first['id']}/start", json=start, headers=headers).status_code == 200
+    assert client.post(f"{URL}/{second['id']}/start", json=start, headers=headers).status_code == 400
+    assert client.delete(f"{URL}/{second['id']}", headers=headers).status_code == 200
+    assert client.get(f"{URL}/{second['id']}", headers=headers).status_code == 404
+    assert (
+        client.post(f"{URL}/plan", json=PLAN | {"client_id": "test-plan-3", "name": " "}, headers=headers).status_code
+        == 400
+    )
+
+
+def test_5_typed_after_50_ends_up_as_if_5_was_typed_first(client, headers):
+    pile_of(client, headers, 1000, 5000)
+    path = f"{URL}/{opened(client, headers)['id']}"
+    before, pile = balances(client), pile_now(client, headers)
+    client.post(f"{path}/sales", json=pile_sale(5), headers=headers)
+    right = balances(client), pile_now(client, headers)
+    client.delete(f"{path}/sales/test-sale-1", headers=headers)
+    assert (balances(client), pile_now(client, headers)) == (before, pile)
+
+    client.post(f"{path}/sales", json=pile_sale(50, key="test-sale-2"), headers=headers)
+    fixed = pile_sale(5, key="test-sale-3", buyer="TEST Pat")
+    shown = client.put(f"{path}/sales/test-sale-2", json=fixed, headers=headers).json()
+    assert (balances(client), pile_now(client, headers)) == right
+    [only] = shown["sales"]
+    assert (only["buyer"], only["lines"][0]["count"]) == ("TEST Pat", 5)
+    assert [change["was"].startswith("Sold 50 x ") for change in only["changes"]] == [True]
+    again = client.put(f"{path}/sales/test-sale-2", json=fixed, headers=headers)  # its answer got lost
+    assert again.status_code == 200 and len(again.json()["sales"][0]["changes"]) == 1
+    late = client.put(f"{path}/sales/test-sale-2", json=pile_sale(7, key="test-sale-4"), headers=headers)
+    assert late.status_code == 400 and "Someone else" in late.json()["detail"]
+
+
+def test_a_change_that_is_refused_changes_nothing(client, headers):
+    [first, second] = bought(client, headers, "TEST A", "TEST B")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    client.post(f"{path}/sales", json=sale(first), headers=headers)
+    client.post(f"{path}/sales", json=sale(second, key="test-sale-2"), headers=headers)
+    before = balances(client), client.get(path, headers=headers).json()
+    refused = client.put(f"{path}/sales/test-sale-1", json=sale(second, key="test-sale-3"), headers=headers)
+    assert refused.status_code == 400
+    assert (balances(client), client.get(path, headers=headers).json()) == before
+
+
+def test_a_changed_buy_keeps_the_serial_and_the_details_of_its_cards(client, headers):
+    path = f"{URL}/{opened(client, headers)['id']}"
+    [made] = client.post(f"{path}/buys", json=buy("TEST A", "TEST B"), headers=headers).json()["buys"]
+    old_id = made["cards"][0]["card_id"]
+    with client.app.state.session_factory() as session:
+        card = session.get(Card, old_id)
+        card.notes = "TEST note"
+        serial = card.serial
+        session.commit()
+    fixed = buy("TEST A", "TEST B again", "TEST C", total=2000, key="test-buy-2")
+    [now] = client.put(f"{path}/buys/test-buy-1", json=fixed, headers=headers).json()["buys"]
+    assert (now["price_cents"], len(now["cards"]), len(now["changes"])) == (2000, 3, 1)
+    with client.app.state.session_factory() as session:
+        cards = [session.get(Card, card["card_id"]) for card in now["cards"]]
+        assert (cards[0].serial, cards[0].notes) == (serial, "TEST note")
+        assert len({card.serial for card in cards}) == 3
+        assert not any(card.serial.startswith("changing") for card in cards)
+        assert session.get(Card, old_id) is None or cards[0].id == old_id
+
+
+def test_a_trade_is_changed_from_cash_to_us_to_an_even_swap(client, headers):
+    [ours] = bought(client, headers, "TEST ours")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    shown = client.post(f"{path}/trades", json=trade(ours, cash_received_cents=1000), headers=headers).json()
+    assert shown["expected_cash_cents"] == 11000
+    shown = client.put(f"{path}/trades/test-trade-1", json=trade(ours, key="test-trade-2"), headers=headers).json()
+    [now] = shown["buys"]
+    assert (shown["expected_cash_cents"], now["received_cents"], now["cards_out"][0]["credit_cents"]) == (
+        10000,
+        0,
+        3000,
+    )
+    assert "they paid $10.00" in now["changes"][0]["was"]
+    [card] = cards_now(client, ours)
+    assert card[0] == CardStatus.SOLD
+
+
+def test_small_cards_bought_at_the_booth_go_in_the_pile_without_a_name(client, headers):
+    pile_of(client, headers, 100, 500)
+    path = f"{URL}/{opened(client, headers)['id']}"
+    small = {**buy(total=2000), "vendor": "", "pile_count": 300}
+    shown = client.post(f"{path}/buys", json=small, headers=headers).json()
+    assert (shown["buys"][0]["pile_count"], shown["expected_cash_cents"]) == (300, 8000)
+    assert pile_now(client, headers) == (400, 2500)
+    client.delete(f"{path}/buys/test-buy-1", headers=headers)
+    assert pile_now(client, headers) == (100, 500)
+    both = {**buy("TEST A", key="test-buy-2"), "pile_count": 5}
+    assert client.post(f"{path}/buys", json=both, headers=headers).status_code == 400
+
+
+def test_a_buy_a_partner_paid_says_who_and_what_for(client, headers):
+    path = f"{URL}/{opened(client, headers)['id']}"
+    paid = buy("TEST A", paid="partner_personal", partner="jaren", personal_choice="pay_back")
+    [made] = client.post(f"{path}/buys", json=paid, headers=headers).json()["buys"]
+    assert (made["partner"], made["personal_choice"]) == ("jaren", "pay_back")
+
+
+def test_changing_a_closed_show_books_its_cash_count_again(client, headers):
+    [first] = bought(client, headers, "TEST A")
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}"
+    client.post(f"{path}/sales", json=sale(first), headers=headers)
+    closed = client.post(f"{path}/close", json={"counted_cash_cents": 11060}, headers=headers).json()
+    assert closed["entry_id"] is not None  # $10.60 short
+    wrong = balances(client)
+    changed = client.put(
+        f"{path}/sales/test-sale-1", json=sale(first, total=1060, key="test-sale-2"), headers=headers
+    ).json()
+    assert (changed["closed"], changed["entry_id"], changed["expected_cash_cents"]) == (True, None, 11060)
+    assert balances(client)["Cash-on-Hand"] == wrong["Cash-on-Hand"]  # the box holds what was counted
+    with client.app.state.session_factory() as session:
+        [line] = session.scalars(select(AuditLog).where(AuditLog.action == "card_show.change"))
+        assert "Sold TEST A for $21.20" in line.detail and "$10.60" in line.detail
+        dates = set(session.scalars(select(JournalEntry.entry_date).where(JournalEntry.reference.like("Show%"))))
+    assert {str(each) for each in dates} == {"2026-12-20"}
+
+
+def test_a_partner_changes_own_drafts_but_not_what_jesse_posted(client, headers, partner):
+    [first, second] = bought(client, headers, "TEST A", "TEST B")
+    path = f"{URL}/{opened(client, partner)['id']}"
+    client.post(f"{path}/sales", json=sale(first), headers=partner)
+    fixed = sale(first, total=1060, key="test-sale-2")
+    assert client.put(f"{path}/sales/test-sale-1", json=fixed, headers=partner).status_code == 200
+    client.post(f"{path}/sales", json=sale(second, key="test-sale-3"), headers=headers)  # posted
+    refused = client.put(f"{path}/sales/test-sale-3", json=sale(second, key="test-sale-4"), headers=partner)
+    assert refused.status_code == 403 and "only Jesse" in refused.json()["detail"]
+    assert client.get(path, headers=headers).json()["sales"][1]["client_id"] == "test-sale-3"
+
+
+def test_the_results_of_a_whole_show(client, headers):
+    [first, second, swap] = bought(client, headers, "TEST A", "TEST B", "TEST swap")
+    show = opened(client, headers, place="TEST hall")
+    path = f"{URL}/{show['id']}"
+    client.post(f"{path}/sales", json=sale(first), headers=headers)
+    client.post(f"{path}/sales", json=sale(second, total=5300, key="test-sale-2", paid="venmo"), headers=headers)
+    client.post(f"{path}/buys", json=buy("TEST C", ("TEST D", 2500)), headers=headers)
+    client.post(f"{path}/trades", json=trade(swap, cash_received_cents=1000), headers=headers)
+    made = client.get(f"{path}/results", headers=headers).json()
+    assert (made["state"], made["people"], made["place"]) == ("open", 4, "TEST hall")
+    assert made["cash"] == {
+        "start_cents": 10000,
+        "expected_cents": 10120,
+        "counted_cents": None,
+        "difference_cents": None,
+    }
+    client.post(f"{path}/close", json={"counted_cash_cents": 10100}, headers=headers)
+
+    made = client.get(f"{path}/results", headers=headers).json()
+    assert made["cash"]["difference_cents"] == -20
+    sales = made["sales"]
+    assert (sales["count"], sales["cards"], sales["total_cents"], sales["tax_cents"]) == (2, 2, 7420, 420)
+    assert sales["paid"] == [
+        {"payment_method": "show_cash", "count": 1, "cents": 2120},
+        {"payment_method": "venmo", "count": 1, "cents": 5300},
+    ]
+    assert (made["buys"]["count"], made["buys"]["cards"], made["buys"]["total_cents"]) == (1, 2, 3000)
+    trades = made["trades"]
+    assert (trades["count"], trades["they_paid"], trades["even"], trades["cash_in_cents"]) == (1, 1, 0, 1000)
+    assert (trades["value_out_cents"], trades["tax_cents"]) == (3000, 170)
+    # 20 + 50 for two sales and 28.30 for the trade, after tax, minus 10 each for what the cards cost.
+    assert (made["profit_cents"], made["cards_without_cost"]) == (2000 + 5000 + 2830 - 3000, 0)
+    assert (made["best_sale"]["description"], made["best_sale"]["profit_cents"]) == ("TEST B", 4000)
+    assert made["best_pickup"]["cost_cents"] == 2500
+    assert (made["best_hour"]["sales"], made["best_hour"]["total_cents"]) == (2, 7420)
+    assert made["money_to_arrive"] == [{"payment_method": "venmo", "count": 1, "cents": 5300}]
+    assert (made["waiting_entries"], made["previous_show_id"]) == (0, None)
+
+    after = f"{URL}/{opened(client, headers, key='test-show-2')['id']}/results"
+    assert client.get(after, headers=headers).json()["previous_show_id"] == show["id"]
+
+
+def test_an_empty_show_has_results_and_one_that_does_not_exist_has_none(client, headers):
+    made = client.get(f"{URL}/{opened(client, headers)['id']}/results", headers=headers).json()
+    assert (made["people"], made["best_sale"], made["best_pickup"], made["best_hour"]) == (0, None, None, None)
+    assert client.get(f"{URL}/999/results", headers=headers).status_code == 404

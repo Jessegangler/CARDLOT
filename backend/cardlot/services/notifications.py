@@ -92,7 +92,7 @@ def show_entries_waiting(session: Session, show_name: str, entries: int) -> None
     session.add(
         Notification(
             title=f"{show_name}: {entries} {'entry waits' if entries == 1 else 'entries wait'} for Jesse",
-            body="The show is closed. Post all of it with one button in Show mode.",
+            body="The show is closed. Post all of it with one button, in Events.",
             screen="inventory",
             kind=SHOW_ENTRIES,
         )

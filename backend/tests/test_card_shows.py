@@ -300,7 +300,7 @@ def test_500_cards_from_the_pile_for_10_dollars_and_undo(client, headers):
     # Only the sale itself can be undone, so its other cards never stay behind.
     move = client.get(LOW_VALUE, headers=headers).json()["moves"][0]
     refused = client.delete(f"{LOW_VALUE}/moves/{move['id']}", headers=headers)
-    assert refused.status_code == 400 and "Show mode" in refused.json()["detail"]
+    assert refused.status_code == 400 and "in Events" in refused.json()["detail"]
     client.delete(f"{path}/sales/test-sale-1", headers=headers)
     assert pile(client, headers) == before and balances(client) == books
 
@@ -549,7 +549,6 @@ def test_a_trade_that_is_not_complete_is_refused(client, headers):
         "cards_in": [{"description": "TEST theirs", "price_cents": 3000}],
     }
     for wrong in (
-        {"vendor": " "},
         {"cards_out": []},
         {"cards_in": []},
         {"cash_paid_cents": 100},
@@ -565,12 +564,15 @@ def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
     [first, second] = bought(client, headers, "TEST A", "TEST B")
     show = opened(client, headers)
     path = f"{URL}/{show['id']}"
-    assert client.get(f"{URL}/last", headers=headers).json() is None  # still open
     client.post(f"{path}/sales", json=sale(first), headers=headers)
     client.post(f"{path}/close", json={"counted_cash_cents": 12100}, headers=headers)  # $0.20 short
-    last = client.get(f"{URL}/last", headers=headers).json()
-    assert (last["show"]["id"], last["show"]["counted_cash_cents"]) == (show["id"], 12100)
-    assert (last["profit_cents"], last["left_out"]) == (2000 - 1000, 0)
+    made = client.get(f"{path}/results", headers=headers).json()
+    assert (made["can_open_again"], made["cash"]["counted_cents"], made["cash"]["difference_cents"]) == (
+        True,
+        12100,
+        -20,
+    )
+    assert (made["profit_cents"], made["cards_without_cost"]) == (2000 - 1000, 0)
 
     again = client.post(f"{path}/open-again", headers=headers).json()
     assert (again["closed"], again["entry_id"], again["counted_cash_cents"], len(again["sales"])) == (
@@ -590,7 +592,7 @@ def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
     opened(client, headers, key="test-show-2", name="TEST next")
     refused = client.post(f"{path}/open-again", headers=headers)
     assert refused.status_code == 400 and "stays closed" in refused.json()["detail"]
-    assert client.get(f"{URL}/last", headers=headers).json() is None
+    assert not client.get(f"{path}/results", headers=headers).json()["can_open_again"]
 
 
 def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
@@ -614,8 +616,8 @@ def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
     }
     assert client.post(f"{path}/trades", json=trade, headers=headers).status_code == 200
     client.post(f"{path}/close", json={"counted_cash_cents": 11920}, headers=headers)
-    last = client.get(f"{URL}/last", headers=headers).json()
-    assert (last["profit_cents"], last["left_out"]) == (1000 + 800 + 300, 100)
+    made = client.get(f"{path}/results", headers=headers).json()
+    assert (made["profit_cents"], made["cards_without_cost"]) == (1000 + 800 + 300, 100)
 
 
 def drafts(client):

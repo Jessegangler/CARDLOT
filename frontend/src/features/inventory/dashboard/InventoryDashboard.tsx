@@ -43,7 +43,13 @@ export function InventoryDashboard({ v }: ViewProps) {
         <MissingNote missing={NO_INVENTORY} openBooks={v.openBooks} />
       ) : null}
       {summary.data ? (
-        <Figures summary={summary.data} openCard={setOpenId} openTab={v.openInventory} goLots={v.goLots} />
+        <Figures
+          summary={summary.data}
+          openCard={setOpenId}
+          openTab={v.openInventory}
+          openStream={() => v.openEvents("whatnot")}
+          goLots={v.goLots}
+        />
       ) : null}
       {openId !== null ? (
         <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={summary.reload} spotOf={() => null} />
@@ -56,10 +62,11 @@ interface FiguresProps {
   summary: InventorySummary;
   openCard: (cardId: number) => void;
   openTab: (tab: string) => void;
+  openStream: () => void;
   goLots: () => void;
 }
 
-function Figures({ summary, openCard, openTab, goLots }: FiguresProps) {
+function Figures({ summary, openCard, openTab, openStream, goLots }: FiguresProps) {
   const sports = sportBars(summary);
   const noSports = sports.length > 0 && summary.stock_by_sport.every(({ sport }) => !sport);
   const lots = bestAndWorstLots(summary);
@@ -76,7 +83,7 @@ function Figures({ summary, openCard, openTab, goLots }: FiguresProps) {
             {" · "}
             {show.cards} {show.cards === 1 ? "card" : "cards"}
           </div>
-          <button className="btn" onClick={() => openTab("whatnot")}>
+          <button className="btn" onClick={openStream}>
             Open the stream page
           </button>
         </section>

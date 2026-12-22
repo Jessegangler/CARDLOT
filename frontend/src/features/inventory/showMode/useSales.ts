@@ -3,17 +3,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
-import { loadLowValueCards } from "../lowValue/lowValueApi";
-import { bookSale, findCard, undoSale } from "./showModeApi";
-import { hasSaved, type OpenShow, type ShowSale } from "./showModeLogic";
+import { bookSale, undoSale } from "./showModeApi";
+import { hasSaved, type OpenShow } from "./showModeLogic";
 import {
   checkSale,
-  draftOf,
   emptyDraft,
   keepSales,
   keptSales,
-  pileCard,
-  saleCard,
   toSend,
   type Draft,
   type KeptSales,
@@ -29,8 +25,7 @@ export interface Sales {
   setHideCosts: (hide: boolean) => void;
   sell: () => void;
   tryAgain: (sale: WaitingSale) => void;
-  /** Takes the sale back and opens it again, filled in. */
-  fix: (sale: ShowSale) => Promise<void>;
+  /** Opens a sale that could not be saved again, filled in. */
   fixWaiting: (sale: WaitingSale) => Promise<void>;
 }
 
@@ -87,18 +82,6 @@ export function useSales(show: OpenShow, update: (send: () => Promise<OpenShow>)
       send(draft);
     },
     tryAgain: (sale) => send(sale.draft),
-    fix: async (sale) => {
-      await update(() => undoSale(showId, sale.client_id));
-      const pile = sale.lines.some((line) => !line.serial) ? await loadLowValueCards() : null;
-      const cards = await Promise.all(
-        sale.lines.map(async (line) =>
-          pile && !line.serial
-            ? pileCard(pile, line.count, line.description, line.paid_cents)
-            : saleCard(await findCard(line.serial), line.paid_cents),
-        ),
-      );
-      setDraft(draftOf(sale, cards));
-    },
     fixWaiting: async (sale) => {
       // It may have been saved after all.
       await update(() => undoSale(showId, sale.draft.id));

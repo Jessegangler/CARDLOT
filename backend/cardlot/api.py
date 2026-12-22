@@ -58,6 +58,7 @@ from .routes import (
     sale_records,
     search,
     setup,
+    show_events,
     tasks,
     users,
     whatnot,
@@ -152,6 +153,7 @@ def create_app(
     app.include_router(receipts.router)
     app.include_router(whatnot.router)
     app.include_router(card_shows.router)
+    app.include_router(show_events.router)
     app.include_router(events.router)
     app.include_router(sale_records.router)
     app.include_router(payouts.router)
