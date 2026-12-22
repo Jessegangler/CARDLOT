@@ -3,6 +3,8 @@
 
 import { addDays, todayLocal } from "../performance/dateRange";
 
+const PARTNERS = ["Jesse", "Lucas", "Jaren"];
+
 export const homeMethods = {
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
   goToLink(link) {
@@ -20,6 +22,12 @@ export const homeMethods = {
   drag(e, kind, owner, id) {
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target && e.target.tagName === "TEXTAREA") return;
+    const pressed = kind === "note" ? this.state.notes.find((n) => n.id === id) : null;
+    // A note is its owner's alone once it is written. Whoever is still writing it can move it.
+    if (pressed && this.state.me !== owner && !pressed.editing) {
+      this.say("Only " + owner + " can use " + owner + "'s sticky notes. Use + Note to leave a new one.");
+      return;
+    }
     e.preventDefault();
     const src = e.currentTarget,
       board = src.closest(".board");
@@ -98,13 +106,7 @@ export const homeMethods = {
       if (!moved) return;
       const note = s.notes.find((n) => n.id === id);
       if (under && under.closest("[data-trash]")) {
-        // The metal trash can: a note is thrown away when it's done. Only the person it's for, or who wrote it.
-        if (s.me !== note.to && s.me !== note.from) {
-          el.style.left = x0 + "px";
-          el.style.top = y0 + "px";
-          this.say("Only " + note.to + " or " + note.from + " can throw this note away.");
-          return;
-        }
+        // The metal trash can: a note is thrown away when it's done.
         this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
         this.say("Thrown away. Done!");
         return;
@@ -150,12 +152,16 @@ export const homeMethods = {
   /** Home: partner switcher, each partner's to-do list and sticky notes, highlights. */
   homeVals() {
     const s = this.state;
+    // Trying the app as another partner is for testing. With real sign-in, you are only ever yourself. signInOn is null
+    // until the server has answered.
+    const canSwitchPartner = s.signInOn === false;
+    const nobodyPicked = !PARTNERS.includes(s.me);
     return {
       goTo: (link) => this.goToLink(link),
       cardSerial: s.cardSerial || "",
       closeCardSerial: () => this.setState({ cardSerial: "" }),
       trashBump: s.trashBump || 0,
-      meBtns: ["Jesse", "Lucas", "Jaren"].map((n) => ({
+      meBtns: (canSwitchPartner ? PARTNERS : []).map((n) => ({
         name: n,
         on: s.me === n ? "true" : "false",
         go: () => this.setState({ me: n }),
@@ -165,7 +171,7 @@ export const homeMethods = {
           "; color: " +
           (s.me === n ? "var(--page)" : "var(--ink)"),
       })),
-      members: ["Jesse", "Lucas", "Jaren"].map((who, wi) => {
+      members: PARTNERS.map((who, wi) => {
         const today = todayLocal(),
           MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         const setTask = (tid, o) => {
@@ -247,7 +253,7 @@ export const homeMethods = {
               from: n.from,
               editing: !!n.editing,
               showText: !n.editing,
-              cls: n.fresh ? "dayPop" : "",
+              cls: (n.fresh ? "dayPop" : "") + (s.me === who || n.editing ? "" : " stickyLocked"),
               style:
                 "left: " +
                 n.x +
@@ -307,12 +313,14 @@ export const homeMethods = {
           noteCount: notes.length
             ? notes.length +
               (notes.length === 1 ? " note" : " notes") +
-              (s.me === who ? " · drag one up into your to-do" : "")
+              (s.me === who ? " · drag one up into your to-do" : " · 🔒 only " + who + " can use them")
             : "Drag the yellow pad out to leave a note",
           dropHint:
             s.me === who
               ? "Drag a sticky note up here to take it on."
               : "Only " + who + " can move notes into this list.",
+          // While testing, nobody is picked at first: whoever clicks a recap note is then taken to be its owner.
+          canOpenRecap: s.me === who || (canSwitchPartner && nobodyPicked),
           padDown: (e) => this.drag(e, "pad", who),
         };
       }),

@@ -36,8 +36,6 @@ export function HomeView({ v }: ViewProps) {
   const unconnected = notConnected(outside);
   const highlights = [...(own.data ? ownHighlights(own.data, today) : []), ...outsideHighlights(outside)];
   const recaps = useRecapNotes();
-  // With sign-in switched off nobody is picked at first. Whoever clicks a note is then taken to be its owner.
-  const nobodyPicked = !(v.members ?? []).some((m: Item) => m.name === v.me);
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
@@ -126,16 +124,18 @@ export function HomeView({ v }: ViewProps) {
                 {"Game day, "}
                 {v.meName}
               </h1>
-              <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "6px", flexWrap: "wrap" }}>
-                <span className="lbl">Signed in as:</span>
-                {(v.meBtns ?? []).map((u: Item, uIndex: number) => (
-                  <Fragment key={uIndex}>
-                    <button onClick={u.go} aria-pressed={u.on} style={css(u.style)}>
-                      {u.name}
-                    </button>
-                  </Fragment>
-                ))}
-              </div>
+              {(v.meBtns ?? []).length ? (
+                <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "6px", flexWrap: "wrap" }}>
+                  <span className="lbl">Signed in as:</span>
+                  {v.meBtns.map((u: Item, uIndex: number) => (
+                    <Fragment key={uIndex}>
+                      <button onClick={u.go} aria-pressed={u.on} style={css(u.style)}>
+                        {u.name}
+                      </button>
+                    </Fragment>
+                  ))}
+                </div>
+              ) : null}
             </div>
             <DateRangePicker range={range} today={today} change={setRange} />
           </div>
@@ -146,7 +146,7 @@ export function HomeView({ v }: ViewProps) {
             openPerformance={() => v.goTo({ screen: "performance" })}
           />
           <SaboBanner me={String(v.meName ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
-          {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
+          {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move, take on or throw away a note, and any partner may write one to another (server checks both, and takes from from the signed-in user). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
           <NotConnected
             kind="build"
@@ -322,7 +322,8 @@ export function HomeView({ v }: ViewProps) {
                     <RecapNotes
                       recaps={recaps}
                       person={m.name}
-                      open={(period) => v.openRecap(period, nobodyPicked ? m.name : v.me)}
+                      canOpen={m.canOpenRecap}
+                      open={(period) => v.openRecap(period, m.name)}
                     />
                     <div className="board" data-board={m.name}>
                       {(m.notes ?? []).map((n: Item, nIndex: number) => (

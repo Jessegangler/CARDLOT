@@ -95,8 +95,12 @@
   font-family: "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive;
   transition: transform 0.12s;
 }
-.sticky:hover {
+.sticky:not(.stickyLocked):hover {
   transform: rotate(0deg) scale(1.03) !important;
+}
+/* On another partner's board: you can read it, but only its owner can use it. */
+.stickyLocked {
+  cursor: not-allowed;
 }
 .sticky textarea {
   width: 100%;
