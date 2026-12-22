@@ -10,3 +10,14 @@
 .not-connected span {
   color: var(--muted);
 }
+.not-connected a,
+.not-connected .linkish {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #1f4fd1;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}

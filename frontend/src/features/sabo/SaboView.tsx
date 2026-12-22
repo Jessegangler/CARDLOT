@@ -13,8 +13,8 @@ import { WhatnotTab } from "./WhatnotTab";
 const TABS = {
   home: "Overview",
   sell: "Sell on eBay",
-  deals: "Closing soon",
-  buy: "Buy check",
+  deals: "Closing soon (not yet)",
+  buy: "Buy check (not yet)",
   ops: "Operations",
   wn: "Whatnot (later)",
 };

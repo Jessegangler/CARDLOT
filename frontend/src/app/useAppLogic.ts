@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { AppLogic } from "./appLogic.js";
+import { GO_EVENT, type AppLink } from "../lib/goTo";
 import type { ViewModel } from "./types";
 
 /**
@@ -10,5 +11,10 @@ export function useAppLogic(): ViewModel {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [logic] = useState(() => new AppLogic(() => rerender()));
   useEffect(() => logic.followBrowser(), [logic]);
+  useEffect(() => {
+    const follow = (event: Event) => logic.goToLink((event as CustomEvent<AppLink>).detail);
+    window.addEventListener(GO_EVENT, follow);
+    return () => window.removeEventListener(GO_EVENT, follow);
+  }, [logic]);
   return logic.renderVals();
 }

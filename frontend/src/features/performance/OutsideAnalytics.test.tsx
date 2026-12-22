@@ -38,8 +38,9 @@ describe("outside analytics", () => {
 
   it("has one Whatnot box, and says what is not connected or did not load", async () => {
     open({ youtube: answer({ state: "error", error: "YouTube refused: API key not valid." }) });
-    expect(await screen.findAllByText("Requires Whatnot hookup")).toHaveLength(1);
-    expect(await screen.findAllByText("Requires eBay hookup")).toHaveLength(2);
+    expect(await screen.findByText(/Figures from Whatnot will show here/)).toBeInTheDocument();
+    expect(screen.getByText(/Figures from eBay will show here/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Go there" })).toHaveLength(1); // eBay has a page; Whatnot a key
     expect(await screen.findAllByText("Could not load from YouTube")).toHaveLength(2);
     expect(screen.getAllByText("YouTube refused: API key not valid.")).toHaveLength(2);
     expect(screen.queryByText(/Avg viewers|Followers/)).toBeNull();

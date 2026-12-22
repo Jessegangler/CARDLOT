@@ -12,10 +12,7 @@ export function KeepingUp() {
       <div className="home-box-head">
         <span>Who's keeping up</span>
       </div>
-      <NotConnected
-        what="How often each partner finishes on time will show here."
-        connection="our own database, once it keeps each to-do's owner and due date"
-      />
+      <NotConnected kind="build" what="How often each partner finishes on time will show here." plan={149} />
     </section>
   );
 }

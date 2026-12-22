@@ -16,8 +16,9 @@ export function DocumentsTab({ v }: ViewProps) {
         </button>
       </div>
       <NotConnected
+        kind="build"
         what="Company papers, such as formation, tax, bank and insurance files, will be uploaded, searched and opened here."
-        connection="our own database and private file storage"
+        plan={151}
       />
     </div>
   );

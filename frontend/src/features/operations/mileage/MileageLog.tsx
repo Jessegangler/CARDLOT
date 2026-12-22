@@ -225,8 +225,9 @@ export function MileageLog({ v }: ViewProps) {
         </div>
       </div>
       <NotConnected
+        kind="build"
         what="Until they are posted, legs are kept in this browser only. Your partners will see them here too."
-        connection="our own database"
+        plan={76}
       />
 
       <div className="card mileage-form">

@@ -17,10 +17,7 @@ describe("home page news from eBay, Whatnot and YouTube", () => {
   it("names what is not connected instead of making news up", () => {
     const now = { ebay: NOT_CONNECTED, whatnot: ready({}), youtube: NOT_CONNECTED };
     expect(texts(now)).toEqual([]);
-    expect(notConnected(now)).toEqual({
-      names: "eBay and YouTube",
-      connection: "Jesse's eBay sign-in and a YouTube API key",
-    });
+    expect(notConnected(now)).toEqual({ names: "eBay and YouTube", needs: ["ebay", "youtube"] });
     expect(notConnected({ ebay: FAILED, whatnot: ready({}), youtube: null })).toBeNull();
   });
 
