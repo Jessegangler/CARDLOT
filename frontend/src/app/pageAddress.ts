@@ -27,7 +27,7 @@ const PAGES: Record<string, string[]> = {
   home: [],
   calendar: [],
   performance: ["overview", "profit", "best", "fees", "channels", "lots", "marketing", "goals"],
-  inventory: ["dash", "db", "an", "lots", "grading", "low", "sales", "returns"],
+  inventory: ["dash", "db", "an", "lots", "grading", "consignment", "low", "sales", "returns"],
   events: ["all", "shows", "whatnot"],
   bookkeeping: Object.keys(SCREEN_TITLES),
   ops: ["miles", "docs", "history"],

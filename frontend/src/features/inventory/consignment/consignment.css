@@ -1,0 +1,94 @@
+/* consignment.css: Inventory › Consignment. One box per person, their deals under each other. */
+.consign-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.consign-person,
+.consign-form {
+  display: grid;
+  gap: 12px;
+}
+.consign-head,
+.consign-deal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.consign-head > :first-child,
+.consign-deal-head > :first-child {
+  flex: 1 1 220px;
+}
+.consign-head .h2,
+.consign-note {
+  margin: 0;
+}
+.consign-note,
+.consign-cards small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.consign-owed {
+  font-size: 18px;
+}
+.consign-deal {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.consign-late {
+  color: #c21f35;
+}
+:is(.th-dim, .th-night, .th-lights) .consign-late {
+  color: #ff8a98;
+}
+.consign-cards {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.consign-cards li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 150px;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--track);
+}
+.consign-cards label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.consign-back {
+  justify-self: start;
+}
+.consign-line,
+.consign-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px auto;
+  align-items: center;
+  gap: 8px;
+}
+.consign-add {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.consign-fee {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6px;
+}
+@media (max-width: 600px) {
+  .consign-cards li {
+    grid-template-columns: 1fr auto;
+    padding: 8px 0;
+  }
+  .consign-cards label {
+    grid-column: 1 / -1;
+  }
+}
