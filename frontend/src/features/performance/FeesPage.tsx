@@ -56,7 +56,7 @@ export function FeesPage({ sales, check, range, before, openBooks }: PageProps) 
           hint={before?.label ?? "all time has nothing before it"}
         />
       </div>
-      <div className="perf-columns">
+      <div className="perf-columns even">
         <ExpensesCard
           rows={now}
           dates={range.label}
