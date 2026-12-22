@@ -69,7 +69,7 @@ def test_posting_a_month_marks_its_legs_so_none_is_paid_twice_or_deleted(client)
     again = post_month(client, headers, [first])
     assert again.status_code == 400 and "already posted" in again.json()["detail"]
     assert client.delete(f"{LEGS}/{first}", headers=headers).status_code == 400
-    assert client.delete(f"{LEGS}/{jarens}", headers=headers).status_code == 204
+    assert client.delete(f"{LEGS}/{jarens}", headers=headers).json() == {"deleted": True}
     assert post_month(client, headers, [9999]).status_code == 404
 
 
