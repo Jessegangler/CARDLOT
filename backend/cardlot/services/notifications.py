@@ -23,6 +23,8 @@ LOW_VALUE_COUNT = "low_value_count"
 SHOW_ENTRIES = "show_entries"
 ACHIEVEMENTS = "achievements"
 CALENDAR_REMINDER = "calendar_reminder"
+STICKY_NOTE = "sticky_note"
+TODO_OVERDUE = "todo_overdue"
 SHOW_MONEY = "show_money"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
@@ -33,6 +35,8 @@ KINDS = {
     SHOW_ENTRIES: "A card show waits for your OK",
     ACHIEVEMENTS: "A partner reached an achievement",
     CALENDAR_REMINDER: "Calendar reminders",
+    STICKY_NOTE: "A sticky note for you",
+    TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
