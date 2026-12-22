@@ -91,22 +91,10 @@ def import_xero_journals(
             "The chart of accounts is empty. Import your chart from Xero or use the recommended chart first "
             "(Accounting › Imports and exports), then import the Journal Report."
         )
-    journals = xero_journals.parse(rows)
+    journals = read_journal_report(rows, covering, "Nothing was imported.")
     dates = sorted(journal.journal_date for journal in journals if journal.journal_date)
-    if covering and dates and (dates[0] < covering[0] or dates[-1] > covering[1]):
-        raise ImportRefused(
-            f"The file has journals from {dates[0]:%b %d, %Y} to {dates[-1]:%b %d, %Y}, outside the dates you gave "
-            f"({covering[0]:%b %d, %Y} to {covering[1]:%b %d, %Y}). Nothing was imported."
-        )
     _refuse_already_imported(session, [journal.journal_id for journal in journals])
-    unbalanced = [
-        str(journal.journal_id)
-        for journal in journals
-        if sum(line.debit_cents for line in journal.lines) != sum(line.credit_cents for line in journal.lines)
-    ]
-    if unbalanced:
-        raise ImportRefused(f"Journals {', '.join(unbalanced[:10])} do not balance. Nothing was imported.")
-    accounts = _account_lookup(session)
+    accounts = account_lookup(session)
     added_accounts = _add_deleted_xero_accounts(session, accounts, journals)
     line_count = 0
     for journal in sorted(journals, key=lambda j: j.journal_id):
@@ -119,7 +107,7 @@ def import_xero_journals(
             posted_by_id=user.id,
             lines=[
                 JournalLine(
-                    account_id=_find(accounts, line).id,
+                    account_id=find_account(accounts, line).id,
                     debit_cents=line.debit_cents,
                     credit_cents=line.credit_cents,
                     description=journal.title,
@@ -139,6 +127,27 @@ def import_xero_journals(
         first_date=dates[0] if dates else None,
         last_date=dates[-1] if dates else None,
     )
+
+
+def read_journal_report(
+    rows: list[list[object]], covering: tuple[date, date] | None, nothing_changed: str
+) -> list[xero_journals.XeroJournal]:
+    """The file's journals, once they balance and fit the dates given. ``nothing_changed`` ends each refusal."""
+    journals = xero_journals.parse(rows)
+    dates = sorted(journal.journal_date for journal in journals if journal.journal_date)
+    if covering and dates and (dates[0] < covering[0] or dates[-1] > covering[1]):
+        raise ImportRefused(
+            f"The file has journals from {dates[0]:%b %d, %Y} to {dates[-1]:%b %d, %Y}, outside the dates you gave "
+            f"({covering[0]:%b %d, %Y} to {covering[1]:%b %d, %Y}). {nothing_changed}"
+        )
+    unbalanced = [
+        str(journal.journal_id)
+        for journal in journals
+        if sum(line.debit_cents for line in journal.lines) != sum(line.credit_cents for line in journal.lines)
+    ]
+    if unbalanced:
+        raise ImportRefused(f"Journals {', '.join(unbalanced[:10])} do not balance. {nothing_changed}")
+    return journals
 
 
 def import_inventory_sheet(session: Session, user: User | None, rows: list[list[object]]) -> CardImportResult:
@@ -194,10 +203,13 @@ def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventor
 
 
 def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
-    """Only blanks are filled. The sale is only for a card that came in as sold from this sheet: one sold in the
-    app has a channel, and its sale is already recorded."""
+    """Only blanks are filled. Tick boxes are left alone: an unticked one may have been unticked by a person. The
+    sale is only for a card that came in as sold from this sheet: one sold in the app has a channel, and its sale is
+    already recorded."""
     changed = False
     for field, value in _details(sheet_card).items():
+        if isinstance(value, bool):
+            continue
         if _is_blank(getattr(card, field)) and not _is_blank(value):
             setattr(card, field, value)
             changed = True
@@ -211,8 +223,8 @@ def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
 
 
 def _is_blank(value: object) -> bool:
-    """An unticked box counts as blank. A price of 0 does not."""
-    return value is None or value is False or value == ""
+    """A price of 0 is not blank."""
+    return value is None or value == ""
 
 
 def _details(sheet_card: inventory_sheet.SheetCard) -> dict[str, object]:
@@ -274,7 +286,8 @@ def _refuse_already_imported(session: Session, journal_ids: list[int]) -> None:
         raise ImportRefused(f"Xero journals {', '.join(repeats[:10])} are already imported. Nothing was imported.")
 
 
-def _account_lookup(session: Session) -> dict[str, Account]:
+def account_lookup(session: Session) -> dict[str, Account]:
+    """The chart by code and by name, for ``find_account``."""
     lookup = {}
     for account in session.scalars(select(Account)):
         lookup[f"name:{account.name}"] = account
@@ -289,7 +302,7 @@ def _add_deleted_xero_accounts(
     added = []
     for journal in journals:
         for line in journal.lines:
-            if _find(accounts, line) is not None:
+            if find_account(accounts, line) is not None:
                 continue
             kind = KIND_BY_FIRST_DIGIT.get((line.account_code or "")[:1])
             if kind is None:
@@ -316,7 +329,8 @@ def _free_name(accounts: dict[str, Account], name: str) -> str:
     return name if f"name:{name}" not in accounts else f"{name} (deleted in Xero)"
 
 
-def _find(accounts: dict[str, Account], line: xero_journals.XeroLine) -> Account | None:
+def find_account(accounts: dict[str, Account], line: xero_journals.XeroLine) -> Account | None:
+    """The account a Journal Report line belongs to: by code, or by name when it has none (bank accounts)."""
     if line.account_code:
         return accounts.get(f"code:{line.account_code}")
     return accounts.get(f"name:{line.account_name}")

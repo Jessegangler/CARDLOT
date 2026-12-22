@@ -15,7 +15,6 @@ import { AppHeader } from "./AppHeader";
 import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
-import { CardDetailsModal } from "../features/sabo/CardDetailsModal";
 import { HomeView } from "../features/home/HomeView";
 import { InventoryView } from "../features/inventory/InventoryView";
 import { LoginView } from "./LoginView";
@@ -24,6 +23,7 @@ import { OperationsView } from "../features/operations/OperationsView";
 import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMoneyModal";
 import { PerformanceView } from "../features/performance/PerformanceView";
 import { PlaceholderView } from "./PlaceholderView";
+import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { StartingView } from "./StartingView";
@@ -33,6 +33,7 @@ export function AppView({ v }: ViewProps) {
   return (
     <>
       <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.isHome ? <HomeView v={v} /> : null}
@@ -72,7 +73,6 @@ export function AppView({ v }: ViewProps) {
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {/* BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport. */}
-        {v.showCard ? <CardDetailsModal v={v} /> : null}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}

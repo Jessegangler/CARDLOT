@@ -13,7 +13,7 @@ import { LotsPage } from "./LotsPage";
 import { MarketingPage } from "./MarketingPage";
 import { OverviewPage } from "./OverviewPage";
 import { ProfitPage } from "./ProfitPage";
-import { presets, rangeBefore, todayLocal, type DateRange } from "./dateRange";
+import { firstRange, rangeBefore, todayLocal } from "./dateRange";
 import { Problem, type PageProps } from "./page";
 import "./performance.css";
 import { loadDataCheck, loadSales } from "./performanceApi";
@@ -30,7 +30,6 @@ const PAGES: { label: string; Page: ComponentType<PageProps>; usesDates: boolean
   { label: "Goals", Page: GoalsPage, usesDates: false },
 ];
 const GOALS_PAGE = PAGES[PAGES.length - 1];
-const FIRST_RANGE = "Last 90 days";
 
 export function PerformanceView({ v }: ViewProps) {
   const today = todayLocal();
@@ -38,9 +37,7 @@ export function PerformanceView({ v }: ViewProps) {
   const [recap, setRecap] = useState<Period | null>(v.recapToOpen?.period ?? null);
   const [viewer] = useState<string>(v.recapToOpen?.viewer ?? v.me);
   const [open, setOpen] = useState(recap ? GOALS_PAGE : PAGES[0]);
-  const [range, setRange] = useState<DateRange>(
-    () => presets(today).find((preset) => preset.label === FIRST_RANGE) as DateRange,
-  );
+  const [range, setRange] = useState(() => firstRange(today));
   const before = rangeBefore(range);
   const from = before?.from ?? range.from;
   const sales = useLoad(() => loadSales(from, range.to), `${from} ${range.to}`);

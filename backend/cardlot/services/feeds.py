@@ -30,6 +30,7 @@ from ..models import (
     Payout,
     PayoutStatus,
     User,
+    as_utc,
 )
 from . import accounts as acct
 from . import ledger
@@ -395,7 +396,7 @@ def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
     balance_date = latest.line_date if latest else None
     live = session.scalars(select(BankConnection).where(BankConnection.account_id == account_id)).first()
     if live is not None and live.balance_date and (balance_date is None or live.balance_date >= balance_date):
-        balance_cents, balance_date = live.balance_cents, live.balance_date
+        balance_cents, balance_date = _live_balance_at(session, live, live.balance_date), live.balance_date
     return ReconcileSummary(
         account_id=account_id,
         statement_balance_cents=balance_cents,
@@ -408,15 +409,44 @@ def reconcile_summary(session: Session, account_id: int) -> ReconcileSummary:
 def bank_balance_at(session: Session, account_id: int, day: date) -> int | None:
     """What the bank says the account held at the end of ``day``; None when no statement or live feed tells.
 
-    A live feed gives only the balance of now, so the lines that came in after ``day`` are taken off it."""
+    A statement that gives a balance for that very day is the bank's own word, unless the live feed has lines that
+    day which the statement doesn't. A live feed gives only the balance of when it last read the bank, so that one is
+    worked back to ``day``."""
     live = session.scalars(select(BankConnection).where(BankConnection.account_id == account_id)).first()
     if live is not None and live.balance_date and live.start_date <= day <= live.balance_date:
-        later = select(func.coalesce(func.sum(FeedLine.amount_cents), 0)).where(
-            FeedLine.account_id == account_id, FeedLine.line_date > day
-        )
-        return live.balance_cents - session.scalar(later)
+        if day < live.balance_date and _statement_covers(session, account_id, day):
+            return _closing_line(session, account_id, day).balance_cents
+        return _live_balance_at(session, live, day)
     line = _closing_line(session, account_id, day)
     return line.balance_cents if line else None
+
+
+def _statement_covers(session: Session, account_id: int, day: date) -> bool:
+    lines = session.scalars(select(FeedLine).where(FeedLine.account_id == account_id, FeedLine.line_date == day)).all()
+    return bool(lines) and all(line.balance_cents is not None for line in lines)
+
+
+def _live_balance_at(session: Session, live: BankConnection, day: date) -> int:
+    """The live balance less the lines after ``day`` that are in it. Lines dated after the feed last read the bank are
+    not in it. Nor are lines of that same day that only a statement imported since then has; those come on top when
+    ``day`` is the day the feed last read the bank."""
+    balance_cents = live.balance_cents
+    lines = session.scalars(
+        select(FeedLine).where(
+            FeedLine.account_id == live.account_id, FeedLine.line_date.between(day, live.balance_date)
+        )
+    )
+    for line in lines:
+        came_since = (
+            line.line_date == live.balance_date
+            and line.external_id is None
+            and (live.last_synced_at is None or as_utc(line.imported_at) > as_utc(live.last_synced_at))
+        )
+        if came_since and day == live.balance_date:
+            balance_cents += line.amount_cents
+        elif not came_since and line.line_date > day:
+            balance_cents -= line.amount_cents
+    return balance_cents
 
 
 def _closing_line(session: Session, account_id: int, up_to: date) -> FeedLine | None:

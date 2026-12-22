@@ -9,6 +9,7 @@
  */
 
 const TOKEN_STORAGE_KEY = "cardlot_auth_token";
+const SERVER_RETRY_MS = 1000;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -128,4 +129,21 @@ export function saveFile(contents: Blob, name: string): void {
   link.download = name;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/** Repeats the call until the server is up: the browser often opens before the server has started. */
+export async function onceServerIsUp<Answer>(call: () => Promise<Answer>): Promise<Answer> {
+  for (;;) {
+    try {
+      return await call();
+    } catch (error) {
+      if (!isServerDown(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, SERVER_RETRY_MS));
+    }
+  }
+}
+
+/** Not reachable at all (status 0), or Vite answering 5xx for a backend that is not running yet. */
+function isServerDown(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
 }

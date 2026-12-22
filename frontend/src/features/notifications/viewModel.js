@@ -39,7 +39,7 @@ export const notificationsMethods = {
     if (arrived.length) this.say(arrived[0].title);
   },
 
-  /** Keeps read or unread on the server for its own notifications; the mock ones live only in this tab. */
+  /** Keeps read or unread on the server for its own notifications; the ones made in the app live only in this tab. */
   async saveNotificationsRead(notifications, read) {
     const serverIds = notifications.filter((n) => n.serverId && !!n.read !== read).map((n) => n.serverId);
     if (!serverIds.length) return;
@@ -83,6 +83,7 @@ export const notificationsMethods = {
             o.screen = n.link.screen;
             if (n.link.tab) o.tab = n.link.tab;
             if (n.link.books) o.bk = n.link.books;
+            if (n.link.settingsTab) o.settingsTab = n.link.settingsTab;
             if (n.link.cal) o.cal = Object.assign({}, s.cal, n.link.cal, { view: "month" });
           }
           this.setState(o);
@@ -177,7 +178,12 @@ export const notificationsMethods = {
           notifTypes,
           bellAll: s.bellAll,
           toggleBellAll: () => this.setState({ bellAll: !s.bellAll }),
-          bellAllLabel: s.bellAll ? "Hide breakdown ▴" : "See all " + mine.length + " notifications by type ▾",
+          bellEmpty: mine.length === 0,
+          bellAllLabel: !mine.length
+            ? "Open the notifications page →"
+            : s.bellAll
+              ? "Hide breakdown ▴"
+              : "See all " + mine.length + " notifications by type ▾",
           unreadCount: unread > 9 ? "9+" : String(unread),
           hasUnread: unread > 0,
           bellAria: "Notifications, " + unread + " unread",
