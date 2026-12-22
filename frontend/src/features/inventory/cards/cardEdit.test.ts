@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { BLANK_FACTS } from "./cardFacts";
 import { changedFields, draftOf, draftProblems, updateBody, type CardRecord } from "./cardEditLogic";
 
 const card: CardRecord = {
+  ...BLANK_FACTS,
   id: 5,
   serial: "CL-000139",
   description: "2025 Topps Chrome Ben Rice #139 RC",

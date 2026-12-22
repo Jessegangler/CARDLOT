@@ -15,6 +15,7 @@ import {
   FIELD_LABELS,
   MULTI_SPORT,
   SPORTS,
+  YES,
   changedFields,
   sportIcon,
   draftOf,
@@ -24,6 +25,7 @@ import {
   type CardRecord,
   type EditableField,
 } from "./cardEditLogic";
+import { FLAG_FIELDS, TEXT_FACT_FIELDS } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { STATUS_LABELS } from "./cardTableLogic";
@@ -128,6 +130,12 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
   const textInput = (name: EditableField, type = "text") => (
     <input className="in" type={type} value={values[name]} onChange={(e) => set(name, e.target.value)} />
   );
+  const factInput = ({ name, maxLength, choices }: (typeof TEXT_FACT_FIELDS)[number]) =>
+    choices ? (
+      pick(name, choices)
+    ) : (
+      <input className="in" maxLength={maxLength} value={values[name]} onChange={(e) => set(name, e.target.value)} />
+    );
   const pick = (name: EditableField, options: string[]) => (
     <select className="in" value={values[name]} onChange={(e) => set(name, e.target.value)}>
       {[...new Set(["", ...options, values[name]])].map((option) => (
@@ -222,6 +230,8 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
             card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents),
           )}
           {field("assigned_to", pick("assigned_to", ASSIGNED_TO), card.assigned_to)}
+          {TEXT_FACT_FIELDS.map((fact) => field(fact.name, factInput(fact), values[fact.name]))}
+          {FLAG_FIELDS.map(({ name }) => field(name, pick(name, [YES]), values[name]))}
           <div className="card-field">
             <span className="lbl">Total cost (changes only through bookkeeping)</span>
             <span className="card-field-value">

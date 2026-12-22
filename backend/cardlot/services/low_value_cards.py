@@ -15,13 +15,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
+    CardPhoto,
     CardStatus,
     Channel,
     EntrySource,
@@ -310,5 +311,6 @@ def _delete_binder(session: Session, card_id: int) -> None:
     )
     if in_use:
         raise BookkeepingError(f"{binder.serial} is listed, sold or in a Whatnot show, so it cannot be taken apart.")
+    session.execute(delete(CardPhoto).where(CardPhoto.card_id == card_id))
     session.delete(binder)
     session.flush()

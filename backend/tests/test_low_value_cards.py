@@ -9,7 +9,7 @@ import pytest
 from conftest import get_user, lines_by_account, sign_in
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import CardStatus, Channel, EntryStatus, JournalEntry, ShowResult, ShowStatus
+from cardlot.models import CardPhoto, CardStatus, Channel, EntryStatus, JournalEntry, PhotoSide, ShowResult, ShowStatus
 from cardlot.services import (
     clear_inventory,
     ledger,
@@ -137,6 +137,8 @@ def test_undo_puts_the_cards_and_the_books_back(session, approver):
     )
     with pytest.raises(BookkeepingError, match="Undo those first"):
         low_value_cards.undo(session, approver, added.id, TODAY)
+    front = CardPhoto(card_id=binder.card_id, side=PhotoSide.FRONT, stored_name="TEST.jpg", content_type="image/jpeg")
+    session.add(front)
     for move_id in (draft.id, posted.id, binder.id):
         low_value_cards.undo(session, approver, move_id, TODAY)
     assert low_value_cards.pool(session) == Pool(1000, 10_000)

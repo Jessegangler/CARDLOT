@@ -1,0 +1,112 @@
+/* addCards.css: scanning and the card boxes on the add-inventory forms (New purchase and Bulk add). */
+.scan-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.scan-bar.over {
+  border: 2px dashed var(--danger);
+}
+.scan-bar-note {
+  flex: 1 1 240px;
+  font-size: 13px;
+}
+.entry {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 10px 0;
+}
+.entry-missing {
+  border-left: 4px solid var(--danger);
+}
+.entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.entry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-top: 8px;
+}
+.entry-box {
+  display: block;
+  border-radius: 8px;
+}
+.entry-box.wide {
+  grid-column: 1 / -1;
+}
+.entry-unsure {
+  background: #f7d774;
+  color: #3d2f00;
+  box-shadow: 0 0 0 4px #f7d774;
+  border-radius: 6px;
+}
+.entry-unsure .lbl {
+  color: inherit;
+}
+.entry-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.entry-more {
+  margin-top: 12px;
+}
+.entry-group {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.entry-group summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.entry-pictures {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.entry-picture {
+  position: relative;
+  width: 76px;
+  height: 104px;
+  border: 2px dashed var(--line);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 13px;
+  cursor: pointer;
+}
+.entry-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.entry-picture-name {
+  padding: 4px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.entry-picture input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.scan-bar-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

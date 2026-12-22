@@ -2,8 +2,8 @@
 // Methods run with `this` = the AppLogic instance (state, setState, log, say).
 
 import { ApiError } from "../../lib/apiClient";
-import { BLANK_ROW, batchRequest, checkBatch, emptyBatch, lotName, rowMissing } from "./bulkAddLogic";
-import { playerAfterTitleChange } from "./playerInTitle";
+import { savePictures } from "./addCards/cardScanApi";
+import { batchRequest, checkBatch, emptyBatch, lotName, shareWithRows } from "./bulkAddLogic";
 import { postPurchase } from "./purchase/purchaseApi";
 import { formatCents } from "./purchase/purchaseLogic";
 
@@ -26,9 +26,7 @@ export const inventoryMethods = {
       ...(() => {
         const b = s.bulk;
         const setB = (o) => this.setState({ bulk: { ...this.state.bulk, error: "", ...o } });
-        const setRow = (id, o) => setB({ rows: b.rows.map((r) => (r.id === id ? Object.assign({}, r, o) : r)) });
         const check = checkBatch(b);
-        const newRow = (i) => ({ ...BLANK_ROW, id: "b" + Date.now() + "_" + i });
         return {
           showBulk: s.bulkOpen,
           hasDraft: b.rows.length > 0,
@@ -96,29 +94,17 @@ export const inventoryMethods = {
           bSetPartner: (e) => setB({ partner: e.target.value }),
           bChoice: b.personalChoice ?? "",
           bSetChoice: (e) => setB({ personalChoice: e.target.value || null }),
-          bRows: b.rows.map((r, i) => {
-            const bad = rowMissing(r);
-            return {
-              n: i + 1,
-              title: r.title,
-              player: r.player,
-              price: r.price,
-              bg: bad ? "#fff1f2" : "transparent",
-              setTitle: (e) => {
-                const title = e.target.value;
-                setRow(r.id, { title, player: playerAfterTitleChange(r, title) });
-              },
-              setPlayer: (e) => setRow(r.id, { player: e.target.value }),
-              setPrice: (e) => setRow(r.id, { price: e.target.value }),
-              sport: r.sport,
-              setSport: (e) => setRow(r.id, { sport: e.target.value }),
-              assignedTo: r.assignedTo,
-              setAssignedTo: (e) => setRow(r.id, { assignedTo: e.target.value }),
-              remove: () => setB({ rows: b.rows.filter((x) => x.id !== r.id) }),
-            };
-          }),
-          bAdd: () => setB({ rows: b.rows.concat([newRow(0)]) }),
-          bAdd5: () => setB({ rows: b.rows.concat([0, 1, 2, 3, 4].map(newRow)) }),
+          bRows: b.rows,
+          bShared: b.shared,
+          bShare: (field, value) => this.setState({ bulk: { ...shareWithRows(this.state.bulk, field, value), error: "" } }),
+          bChangeRows: (update) => setB({ rows: update(this.state.bulk.rows) }),
+          bShipping: b.shipping,
+          bSetShipping: (e) => setB({ shipping: e.target.value }),
+          bSalesTax: b.salesTax,
+          bSetSalesTax: (e) => setB({ salesTax: e.target.value }),
+          bChannel: b.channel,
+          bSetChannel: (e) => setB({ channel: e.target.value }),
+          bTotalText: formatCents(check.totalCents),
           bSum: formatCents(check.sumCents),
           bPaidText: formatCents(check.paidCents),
           bSumBg: check.matches ? "#dcfce7" : "#fdecd3",
@@ -134,12 +120,13 @@ export const inventoryMethods = {
             this.setState({ bulk: { ...b, error: "", saving: true } });
             try {
               const saved = await postPurchase(batchRequest(b, s.role === "approver"));
+              const warnings = [...saved.warnings, ...(await savePictures(b.rows, saved.cards))];
               this.setState({ bulk: emptyBatch(), bulkOpen: false, cardsAdded: this.state.cardsAdded + 1 });
               const serials = saved.cards.map((card) => card.serial);
               const range = serials.length > 1 ? `${serials[0]} to ${serials.at(-1)}` : serials[0];
               const cards = `${serials.length} card${serials.length === 1 ? "" : "s"}`;
               this.say(
-                [`${cards} added (${range}), bought for ${formatCents(check.paidCents)}.`, ...saved.warnings].join(" "),
+                [`${cards} added (${range}), bought for ${formatCents(check.totalCents)}.`, ...warnings].join(" "),
               );
             } catch (problem) {
               const error = problem instanceof ApiError ? problem.message : "Something went wrong. Try again.";

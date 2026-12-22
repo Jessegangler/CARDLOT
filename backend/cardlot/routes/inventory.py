@@ -12,7 +12,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from ..services.cards import sold_in_app
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from ..services.text_search import contains_text, match_rank
+from .card_facts import CardFacts
 from .events import CardOut
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
@@ -137,10 +138,8 @@ def get_contents(session: DbSession, _user: CurrentUser) -> dict:
     return {"cards": session.scalar(select(func.count(Card.id))), "sold_in_app": session.scalar(sold)}
 
 
-class CardChanges(BaseModel):
+class CardChanges(CardFacts):
     """Only the fields being changed are sent. Text fields cannot be null; a cleared date or price is null."""
-
-    model_config = ConfigDict(str_strip_whitespace=True)
 
     description: str = Field(default="", min_length=1, max_length=255)
     sport: str = Field(default="", max_length=40)

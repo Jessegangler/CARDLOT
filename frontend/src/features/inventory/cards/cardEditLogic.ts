@@ -5,9 +5,10 @@
  */
 
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
+import { FLAG_FIELDS, TEXT_FACT_FIELDS, type CardFacts, type FlagFact, type TextFact } from "./cardFacts";
 
 /** A card as GET /api/inventory/cards/:id sends it (`CardOut` in backend/cardlot/routes/events.py). */
-export interface CardRecord {
+export interface CardRecord extends CardFacts {
   id: number;
   serial: string;
   description: string;
@@ -25,7 +26,19 @@ export interface CardRecord {
 }
 
 export type EditableField =
-  "description" | "sport" | "lot" | "purchase_date" | "listed_price" | "listed_date" | "assigned_to" | "location";
+  | "description"
+  | "sport"
+  | "lot"
+  | "purchase_date"
+  | "listed_price"
+  | "listed_date"
+  | "assigned_to"
+  | "location"
+  | TextFact
+  | FlagFact;
+
+/** What a ticked field, such as Rookie, holds in the form. Not ticked is "". */
+export const YES = "Yes";
 
 /** The form keeps every field as typed text. */
 export type CardDraft = Record<EditableField, string>;
@@ -39,6 +52,10 @@ export const FIELD_LABELS: Record<EditableField, string> = {
   listed_date: "Listed date",
   assigned_to: "Assigned to",
   location: "Location",
+  ...(Object.fromEntries([...TEXT_FACT_FIELDS, ...FLAG_FIELDS].map(({ name, label }) => [name, label])) as Record<
+    TextFact | FlagFact,
+    string
+  >),
 };
 
 /** For a card that shows more than one sport. */
@@ -85,6 +102,10 @@ export function draftOf(card: CardRecord): CardDraft {
     listed_date: card.listed_date ?? "",
     assigned_to: card.assigned_to,
     location: card.location,
+    ...(Object.fromEntries([
+      ...TEXT_FACT_FIELDS.map(({ name }) => [name, card[name]]),
+      ...FLAG_FIELDS.map(({ name }) => [name, card[name] ? YES : ""]),
+    ]) as Record<TextFact | FlagFact, string>),
   };
 }
 
@@ -113,12 +134,16 @@ export function draftProblems(draft: CardDraft): string[] {
   return problems;
 }
 
+/** The body of PUT /api/inventory/cards/:id. */
+export type CardChanges = Record<string, string | number | boolean | null>;
+
 /** Only the changed fields, in the server's names and units. */
-export function updateBody(card: CardRecord, draft: CardDraft): Record<string, string | number | null> {
-  const body: Record<string, string | number | null> = {};
+export function updateBody(card: CardRecord, draft: CardDraft): CardChanges {
+  const body: CardChanges = {};
   for (const field of changedFields(card, draft)) {
     if (field === "listed_price") body.listed_price_cents = listedCents(draft.listed_price);
     else if (field === "purchase_date" || field === "listed_date") body[field] = draft[field] || null;
+    else if (FLAG_FIELDS.some(({ name }) => name === field)) body[field] = draft[field] === YES;
     else body[field] = draft[field].trim();
   }
   return body;

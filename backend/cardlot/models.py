@@ -151,6 +151,24 @@ class Card(Base):
     # Where the card physically is, e.g. 'Bundle box' after its third Whatnot showing with no bids (B3 A).
     location: Mapped[str] = mapped_column(String(60), default="", server_default="")
     times_shown: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # What is printed on the card and what shape it is in (blueprint page 7, 'Card details' and 'Grading').
+    player: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    year: Mapped[str] = mapped_column(String(10), default="", server_default="")  # text, for "2025-26"
+    manufacturer: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    set_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    card_number: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    insert_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    variation: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    team: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    print_run: Mapped[str] = mapped_column(String(20), default="", server_default="")  # "/399" or "20/25"
+    is_rookie: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_autographed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_relic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    grader: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    grade: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    cert_number: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    condition: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    notes: Mapped[str] = mapped_column(String(500), default="", server_default="")
     # A sale from before the app, as the inventory sheet recorded it (blueprint: "stored as history"). Sales made
     # in the app are Sale rows instead; services/completed_sales.py reads both.
     sheet_sold_date: Mapped[date | None] = mapped_column(Date, nullable=True)
