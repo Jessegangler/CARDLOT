@@ -16,6 +16,7 @@ from .card_names import name_key, same_name
 from .completed_sales import net_cents, sheet_net_cents
 from .lot_history import CameFrom, came_from
 from .lot_shares import LotShare, lot_shares
+from .trades import TradedOut, traded_out
 
 IN_STOCK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
 WRITTEN_OFF = (CardStatus.LOST, CardStatus.GIVEN_AWAY)
@@ -27,7 +28,7 @@ GONE_OUTCOMES = (SaleItemOutcome.SOLD, SaleItemOutcome.LOST_OR_REFUNDED)
 class LotFigures:
     lot: str
     bought_on: date | None  # the first purchase date in the lot
-    cards_sold: int
+    cards_sold: int  # or traded away
     cards_lost: int  # or given away
     cards_in_stock: int
     cost_cents: int  # the whole lot: sold, lost and still here, with the fees paid when buying and low_value_cost_cents
@@ -36,7 +37,7 @@ class LotFigures:
     low_value_cost_cents: int  # the part of it that is in low-value cards, never logged one by one (lot_shares.py)
     low_value_cards: int | None  # how many those are, when somebody counted them
     low_value_worth_cents: int  # what those may bring in, at what low-value cards sold for so far; else their cost
-    received_cents: int  # what its sales brought in, after fees
+    received_cents: int  # what its sales brought in, after fees, and what its traded cards counted for
     in_stock_cost_cents: int
     listed_value_cents: int  # asking prices of its cards that are listed now
     paid_back_on: date | None  # the day the money received passed the whole cost
@@ -51,6 +52,9 @@ def lot_figures(session: Session) -> list[LotFigures]:
     gone = select(SaleItem).where(SaleItem.outcome.in_(GONE_OUTCOMES)).options(joinedload(SaleItem.sale))
     for item in session.scalars(gone):
         items_by_card[item.card_id].append(item)
+    trades_by_card: dict[int, list[TradedOut]] = defaultdict(list)
+    for out in traded_out(session):
+        trades_by_card[out.card.id].append(out)
     cards_by_lot: dict[str, list[Card]] = defaultdict(list)
     for card in session.scalars(select(Card).where(Card.lot != "").order_by(Card.id)):
         cards_by_lot[card.lot].append(card)
@@ -64,6 +68,7 @@ def lot_figures(session: Session) -> list[LotFigures]:
             lot,
             cards_by_lot[lot],
             items_by_card,
+            trades_by_card,
             grading,
             shares.get(name_key(lot)),
             months,
@@ -107,33 +112,35 @@ def _figures(
     lot: str,
     cards: list[Card],
     items_by_card: dict[int, list[SaleItem]],
+    trades_by_card: dict[int, list[TradedOut]],
     grading: dict[int, int],
     share: LotShare | None,
     months: list[pile_prices.MonthSold],
     origin: CameFrom | None,
 ) -> LotFigures:
     items = [item for card in cards for item in items_by_card.get(card.id, [])]
+    trades = [out for card in cards for out in trades_by_card.get(card.id, [])]
+    with_sale = items_by_card.keys() | trades_by_card.keys()
     sheet_sold = [card for card in cards if _sold_before_the_app(card)]
     in_stock = [card for card in cards if card.status in IN_STOCK_STATUSES]
-    # A sold or lost card keeps its cost on the card, so count it once: from its sale when it has one.
-    kept_cost = sum(
-        card.cost_cents for card in cards if card.status in IN_STOCK_STATUSES or card.id not in items_by_card
-    )
+    # A sold or lost card keeps its cost on the card, so count it once: from its sale or trade when it has one.
+    kept_cost = sum(card.cost_cents for card in cards if card.status in IN_STOCK_STATUSES or card.id not in with_sale)
     fees = sum(card.purchase_fees_cents or 0 for card in cards)
     low_value_cost = share.cost_cents if share else 0
-    cards_cost = kept_cost + sum(item.cost_cents for item in items)
+    cards_cost = kept_cost + sum(item.cost_cents for item in items) + sum(out.cost_cents for out in trades)
     cost = cards_cost + fees + low_value_cost
     graded = sum(grading.get(card.id, 0) for card in cards)
     counted = share.cards if share and low_value_cost else None
     worth = None if counted is None else pile_prices.worth_cents(months, counted)
     receipts = [(item.sale.sale_date, net_cents(item)) for item in items]
+    receipts += [(out.trade_date, out.price_cents) for out in trades]
     receipts += [(card.sheet_sold_date, sheet_net_cents(card)) for card in sheet_sold]
     return LotFigures(
         lot=lot,
         bought_on=min((card.purchase_date for card in cards if card.purchase_date), default=None),
-        cards_sold=sum(item.outcome == SaleItemOutcome.SOLD for item in items) + len(sheet_sold),
+        cards_sold=sum(item.outcome == SaleItemOutcome.SOLD for item in items) + len(trades) + len(sheet_sold),
         cards_lost=sum(item.outcome == SaleItemOutcome.LOST_OR_REFUNDED for item in items)
-        + sum(card.group_count for card in cards if card.status in WRITTEN_OFF and card.id not in items_by_card),
+        + sum(card.group_count for card in cards if card.status in WRITTEN_OFF and card.id not in with_sale),
         cards_in_stock=sum(card.group_count for card in in_stock),
         cost_cents=cost,
         logged_paid_cents=cards_cost - graded,
@@ -148,7 +155,7 @@ def _figures(
         listed_value_cents=sum(card.listed_price_cents or 0 for card in in_stock if card.status == CardStatus.LISTED),
         paid_back_on=_paid_back_on(receipts, cost),
         sales_missing=sum(
-            card.status == CardStatus.SOLD and card.id not in items_by_card and not _sold_before_the_app(card)
+            card.status == CardStatus.SOLD and card.id not in with_sale and not _sold_before_the_app(card)
             for card in cards
         ),
     )
