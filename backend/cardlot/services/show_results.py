@@ -8,13 +8,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import CardShow, LowValueMove, Sale, SaleItem
-from .card_shows import standing_sales
+from .accounts import COST_OF_GOODS_SOLD, SALE_OF_GOODS
+from .card_shows import standing_buys, standing_sales
 
 
 @dataclass(frozen=True)
 class Profit:
-    """What the sales brought in after tax, minus what the cards cost. ``left_out`` cards aren't in it, because their
-    cost isn't known: more low-value cards than the pile held, or a sale that isn't in the books yet."""
+    """What our cards brought in after tax, sold or traded, minus what they cost. ``left_out`` cards aren't in it,
+    because their cost isn't known: more low-value cards than the pile held, or a sale that isn't in the books yet."""
 
     cents: int
     left_out: int
@@ -42,4 +43,9 @@ def profit(session: Session, show: CardShow) -> Profit:
             left_out += sold
         else:
             made += sum(line.price_cents for line in pile) - cost
+    # A trade sells our card for what it counted for. A plain buy has neither account.
+    for traded in standing_buys(show):
+        for line in traded.entry.lines:
+            if line.account.code in (SALE_OF_GOODS, COST_OF_GOODS_SOLD):
+                made += line.credit_cents - line.debit_cents
     return Profit(made, left_out)

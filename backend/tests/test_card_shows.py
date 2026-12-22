@@ -567,7 +567,7 @@ def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
 
 
 def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
-    [card] = bought(client, headers, "TEST A")
+    [card, ours] = bought(client, headers, "TEST A", "TEST ours")
     pile_of(client, headers, 100, 500)
     show = opened(client, headers)
     path = f"{URL}/{show['id']}"
@@ -578,6 +578,14 @@ def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
     }.items():
         saved = client.post(f"{path}/sales", json=body | {"client_id": key}, headers=headers)
         assert saved.status_code == 200, saved.text
-    client.post(f"{path}/close", json={"counted_cash_cents": 12120}, headers=headers)
+    trade = {
+        "client_id": "test-trade-1",
+        "vendor": "TEST Sam",
+        "cards_out": [{"card_id": ours, "credit_cents": 1300}],  # it cost $10.00
+        "cards_in": [{"description": "TEST theirs", "price_cents": 1500}],
+        "cash_paid_cents": 200,
+    }
+    assert client.post(f"{path}/trades", json=trade, headers=headers).status_code == 200
+    client.post(f"{path}/close", json={"counted_cash_cents": 11920}, headers=headers)
     last = client.get(f"{URL}/last", headers=headers).json()
-    assert (last["profit_cents"], last["left_out"]) == (1000 + 800, 100)
+    assert (last["profit_cents"], last["left_out"]) == (1000 + 800 + 300, 100)

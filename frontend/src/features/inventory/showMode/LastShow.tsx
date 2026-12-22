@@ -1,9 +1,9 @@
 // What the show that was just closed made, with "Open again" for a sale someone forgot.
 
 import { signedCents } from "../dashboard/summaryLogic";
-import { formatCents } from "../purchase/purchaseLogic";
+import { formatCents, PAYMENT_LABELS } from "../purchase/purchaseLogic";
 import { keptSales } from "./saleLogic";
-import type { ShowResult } from "./showModeLogic";
+import { showTotals, type ShowResult } from "./showModeLogic";
 import { TotalsBar } from "./TotalsBar";
 
 interface LastShowProps {
@@ -17,8 +17,11 @@ function countedAs(difference: number): string {
   return `${formatCents(Math.abs(difference))} ${difference > 0 ? "over" : "short"}. It is in the books for Jesse to explain.`;
 }
 
+const cards = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "card" : "cards"}`;
+
 export function LastShow({ result, busy, onOpenAgain }: LastShowProps) {
   const { show, profit_cents, left_out } = result;
+  const totals = showTotals(show);
   // Another device closed the show while sales on this one hadn't been saved.
   const unsaved = keptSales(show.id).waiting.filter(
     (sale) => !show.sales.some(({ client_id }) => client_id === sale.draft.id),
@@ -35,11 +38,16 @@ export function LastShow({ result, busy, onOpenAgain }: LastShowProps) {
       <div className="show-last-profit">
         {signedCents(profit_cents)}
         <small>
-          {profit_cents < 0 ? "loss" : "profit"} on what we sold
-          {left_out > 0
-            ? `, without ${left_out.toLocaleString("en-US")} ${left_out === 1 ? "card" : "cards"} whose cost we don't know`
-            : ""}
+          {profit_cents < 0 ? "loss" : "profit"} on what we sold{totals.tradedAway > 0 ? " and traded away" : ""}
+          {left_out > 0 ? `, without ${cards(left_out)} whose cost we don't know` : ""}
         </small>
+      </div>
+      <div>
+        {cards(totals.cardsSold)} sold, {cards(totals.cardsBought)} bought
+        {totals.tradedAway > 0 ? `, ${totals.tradedAway} traded away for ${totals.tradedIn}` : ""}.
+        {totals.spent.length > 0
+          ? ` Paid for buys: ${totals.spent.map(({ payment, cents }) => `${formatCents(cents)} ${PAYMENT_LABELS[payment]}`).join(", ")}.`
+          : ""}
       </div>
       <TotalsBar show={show} />
       {show.counted_cash_cents === null ? null : (
