@@ -174,6 +174,7 @@ export class AppLogic {
       isPerf: s.screen === "performance",
       showChrome: s.screen !== "login" && s.screen !== "starting",
       toggleMenu: () => this.setState({ menu: !s.menu, bell: false, themePick: false }),
+      closeMenu: set({ menu: false, themePick: false }),
       menuOpen: s.menu,
       themeCls: "th-" + (s.themes[s.me] || "light"),
       themePickOpen: s.themePick,
