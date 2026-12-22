@@ -54,7 +54,9 @@ export function NotificationsView({ v }: ViewProps) {
                 </button>
               </Fragment>
             ))}
-            <button className="btn2">Notification settings</button>
+            <button className="btn2" onClick={() => v.openSettings("notifications")}>
+              Notification settings
+            </button>
           </div>
         </div>
         {v.tabInbox ? <InboxTab v={v} /> : null}

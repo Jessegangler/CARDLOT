@@ -111,7 +111,6 @@ export function AppHeader({ v }: ViewProps) {
               </>
             ) : null}
           </button>
-          {/* BACKEND (bell): GET /notifications?user=me -> latest, unread count. Open = PATCH /notifications/:id {read:true} + navigate to link. Mark all = POST /notifications/read-all (needs the confirm step). Every action also writes audit_log (shown in History). */}
           {v.bellOpen ? (
             <>
               <div
@@ -162,6 +161,11 @@ export function AppHeader({ v }: ViewProps) {
                   </button>
                 </div>
                 <div style={{ maxHeight: "400px", overflowY: "auto" }}>
+                  {v.bellEmpty ? (
+                    <div style={{ padding: "22px 14px", textAlign: "center", color: "var(--muted)", fontSize: "13px" }}>
+                      Nothing here yet. New notifications show up on their own.
+                    </div>
+                  ) : null}
                   {(v.notifTop ?? []).map((n: Item, nIndex: number) => (
                     <Fragment key={nIndex}>
                       <button
@@ -223,7 +227,7 @@ export function AppHeader({ v }: ViewProps) {
                   ))}
                 </div>
                 <button
-                  onClick={v.toggleBellAll}
+                  onClick={v.bellEmpty ? v.openAllNotifs : v.toggleBellAll}
                   style={{
                     width: "100%",
                     border: "0",

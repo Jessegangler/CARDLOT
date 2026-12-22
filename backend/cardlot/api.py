@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import __version__
+from .backup_schedule import keep_backed_up
 from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
 from .config import load_settings
@@ -25,9 +26,11 @@ from .ebay import EbayClient
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
+from .practice_copy import open_practice_folder
 from .routes import (
     accounts,
     auth,
+    backups,
     bank_connections,
     bookkeeping,
     card_scans,
@@ -36,6 +39,7 @@ from .routes import (
     dashboard,
     events,
     feeds,
+    history,
     inventory,
     journals,
     low_value_cards,
@@ -50,7 +54,9 @@ from .routes import (
     setup,
     tasks,
     whatnot,
+    xero_comparison,
 )
+from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
 from .services.outside_analytics import OutsideAnalytics
@@ -76,6 +82,8 @@ def create_app(
     backups_dir: Path | None = None,
     whatnot_api: WhatnotClient | None = None,
     youtube_api: YouTubeClient | None = None,
+    practice_copy: bool = False,
+    second_backup_dir: Path | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -85,8 +93,10 @@ def create_app(
     ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs.
     ``ebay`` lets Sabo look up prices on eBay and list cards there.
     ``card_reader`` fills in the add-inventory form from a card's pictures.
-    ``backups_dir`` is where the database is copied before the inventory is emptied for testing.
-    ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing."""
+    ``backups_dir`` is where the books are backed up by themselves while the server runs (only from SQLite), and
+    ``second_backup_dir`` gets a copy of each backup.
+    ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
+    ``practice_copy`` tells the browser to say "Practice copy" on every page."""
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -94,10 +104,16 @@ def create_app(
         fill_missing_tax_rates(session)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
+    backup_plan = None
+    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
+        if backup_plan is not None:
+            threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
         stop.set()
 
@@ -105,6 +121,7 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
+    app.state.backup_plan = backup_plan
     app.state.sign_in_required = sign_in_required
     app.state.plaid = plaid
     app.state.ebay = ebay
@@ -129,6 +146,8 @@ def create_app(
     app.include_router(periods.router)
     app.include_router(reports.router)
     app.include_router(notifications.router)
+    app.include_router(backups.router)
+    app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(low_value_cards.router)
     app.include_router(card_scans.router)
@@ -136,11 +155,12 @@ def create_app(
     app.include_router(performance.router)
     app.include_router(sabo.router)
     app.include_router(names.router)
+    app.include_router(xero_comparison.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "version": __version__}
+    def health() -> dict[str, str | bool]:
+        return {"status": "ok", "version": __version__, "practice_copy": practice_copy}
 
     return app
 
@@ -151,6 +171,8 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 
 
 settings = load_settings()
+if settings.practice_copy:
+    open_practice_folder(settings.data_dir)
 settings.data_dir.mkdir(parents=True, exist_ok=True)
 app = create_app(
     settings.db_url,
@@ -162,4 +184,6 @@ app = create_app(
     settings.backups_dir,
     settings.whatnot,
     settings.youtube,
+    settings.practice_copy,
+    settings.second_backup_dir,
 )

@@ -1,6 +1,5 @@
 // Under the rolling calendar: a badge for what's on today, or what's coming up next (a Whatnot stream, a card
 // show, a deadline...). Comes from the same upcoming list as the calendar box.
-// BACKEND (calendar): the calendar is still the mockup's; GET /api/calendar/events will feed both.
 
 import type { Item } from "../../app/types";
 import "./home.css";

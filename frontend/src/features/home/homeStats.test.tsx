@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { DateRangePicker } from "../performance/DateRangePicker";
+import { firstRange } from "../performance/dateRange";
+import { ListingsBox, SalesBox } from "./HomeStats";
+
+const TODAY = "2026-12-21";
+const SALES = [
+  { sold_date: "2026-12-18", price_cents: 5000, channel: "ebay" },
+  { sold_date: "2026-12-02", price_cents: 1000, channel: "whatnot" },
+  { sold_date: "2026-10-05", price_cents: 4000, channel: "ebay" },
+];
+
+function Home() {
+  const [range, setRange] = useState(() => firstRange(TODAY));
+  return (
+    <>
+      <DateRangePicker range={range} today={TODAY} change={setRange} />
+      <SalesBox range={range} today={TODAY} />
+    </>
+  );
+}
+
+function choose(label: string) {
+  fireEvent.click(screen.getByRole("button", { expanded: false }));
+  fireEvent.click(screen.getByRole("button", { name: label }));
+}
+
+describe("Home's boxes", () => {
+  let goal: number | null;
+
+  beforeEach(() => {
+    goal = 10000;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => {
+        const { pathname, searchParams } = new URL(path, "http://test");
+        const [from, to] = [searchParams.get("date_from") ?? "", searchParams.get("date_to") ?? ""];
+        const answers: Record<string, unknown> = {
+          "/api/performance/goals": { sales: goal, profit: null, cards: null },
+          "/api/performance/sales": SALES.filter((sale) => sale.sold_date >= from && sale.sold_date <= to),
+          "/api/inventory/summary": { cards_listed: 12 },
+        };
+        return new Response(JSON.stringify(answers[pathname]));
+      }),
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("changes the total, the split, the bars and the tag with the dates", async () => {
+    render(<Home />);
+    const box = within(screen.getByRole("region", { name: "Total sales" }));
+    expect(await box.findByRole("img", { name: "$100 sold" })).toBeInTheDocument();
+    expect(box.getByText("$90")).toBeInTheDocument();
+    expect(box.getByText("Last 90 days")).toBeInTheDocument();
+    expect(box.getByText("Week by week")).toBeInTheDocument();
+
+    choose("Last 7 days");
+    expect(await box.findByRole("img", { name: "$50 sold" })).toBeInTheDocument();
+    expect(box.getByText("Last 7 days")).toBeInTheDocument();
+    expect(box.getByText("Day by day")).toBeInTheDocument();
+    expect(box.queryByText("Whatnot")).toBeNull();
+    // The goal keeps to this month: $60 so far, whatever the dates.
+    expect(box.getByText("$60 of $100")).toBeInTheDocument();
+
+    choose("All time");
+    expect(await box.findByText("Week by week")).toBeInTheDocument();
+    expect(box.getByRole("img", { name: /^Oct 5/ })).toBeInTheDocument();
+  });
+
+  it("says so when there are no sales or no goal", async () => {
+    goal = null;
+    render(<Home />);
+    choose("Q1 2026");
+    expect(await screen.findByText("No sales in these dates.")).toBeInTheDocument();
+    expect(await screen.findByText(/No goal yet/)).toBeInTheDocument();
+  });
+
+  it("counts the listed cards, right now", async () => {
+    render(<ListingsBox impressions={null} />);
+    expect(await screen.findByRole("img", { name: "12 listed" })).toBeInTheDocument();
+    expect(screen.getByText("Right now")).toBeInTheDocument();
+  });
+});
