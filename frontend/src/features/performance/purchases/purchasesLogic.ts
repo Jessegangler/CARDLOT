@@ -46,6 +46,7 @@ export const CHANNEL_LABELS: Record<string, string> = {
   direct: "Direct",
   in_person: "In person",
   trade: "Trade",
+  consignment: "Consignment",
   none: "No channel",
 };
 
