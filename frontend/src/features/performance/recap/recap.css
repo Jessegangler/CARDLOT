@@ -289,6 +289,9 @@
   gap: 8px;
   margin: 12px 0;
 }
+.recap-shelf-shows {
+  margin-top: 16px;
+}
 
 /* Sticky notes on Home: the top of each partner's board (.board in home.css), above the notes that can be dragged. */
 .recap-notes {

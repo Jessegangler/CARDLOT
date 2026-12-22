@@ -325,6 +325,7 @@ export function HomeView({ v }: ViewProps) {
                     <RecapNotes
                       recaps={recaps}
                       person={m.name}
+                      viewer={nobodyPicked ? m.name : v.me}
                       open={(period) => v.openRecap(period, nobodyPicked ? m.name : v.me)}
                     />
                     <div className="board" data-board={m.name}>

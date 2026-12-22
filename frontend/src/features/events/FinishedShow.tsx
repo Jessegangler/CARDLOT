@@ -56,7 +56,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
               ? "Nothing of this event is in the books yet. Check the bookkeeping and say OK."
               : "This event is in the books."}
           </span>
-          {made.waiting_entries > 0 ? null : <PlayRecap showId={show.id} />}
+          {made.waiting_entries > 0 ? null : <PlayRecap showId={show.id} viewer={v.me} />}
           <button className={made.waiting_entries > 0 ? "btn" : "btn2"} onClick={() => setOnBooks(true)}>
             {made.waiting_entries > 0 ? "Next: bookkeeping" : "See the bookkeeping"}
           </button>

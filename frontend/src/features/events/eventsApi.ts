@@ -156,6 +156,20 @@ export function loadShowsToWrapUp(): Promise<
   return getJson(`${SHOWS}/to-wrap-up`);
 }
 
+/** A finished card show that is in the books: its recap can be played (#235). */
+export interface WrappedShow {
+  id: number;
+  name: string;
+  date: string;
+}
+
+/** The latest first. */
+export async function loadWrappedShows(): Promise<WrappedShow[]> {
+  const [events, waiting] = await Promise.all([getJson<EventRow[]>("/api/events"), loadShowsToWrapUp()]);
+  const notYet = new Set(waiting.map((show) => show.show_id));
+  return events.filter((event) => event.type === "card_show" && event.state === "done" && !notYet.has(event.id));
+}
+
 /** What is typed so far. Refused once another device took it over, unless this one takes it over. */
 export function saveDraft(
   showId: number,

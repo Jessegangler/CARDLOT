@@ -45,7 +45,7 @@ export function BookkeepingPage({ v, show, update, back }: BookkeepingPageProps)
               ? "All of this is in the books. If you change something now, the books follow."
               : "Nothing is in the books yet. Check it, tap a line to correct it, and say OK."}
           </div>
-          {made.booked ? <PlayRecap showId={show.id} /> : null}
+          {made.booked ? <PlayRecap showId={show.id} viewer={v.me} /> : null}
           <div className="card" role="group" aria-label="In all">
             <div className="lbl">In all</div>
             {made.totals.length ? null : "Nothing to book: no sales, buys or trades, and the cash is right."}
