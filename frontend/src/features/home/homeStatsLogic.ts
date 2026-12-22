@@ -1,7 +1,7 @@
 // The numbers behind Home's two boxes when opened (#137), kept apart from the components (HomeStatsOpen.tsx).
 
 import type { CardRow } from "../inventory/cards/cardsApi";
-import { BEGINNING, buckets, daysIn, type DateRange } from "../performance/dateRange";
+import { BEGINNING, buckets, datesLabel, dayLabel, daysIn, type DateRange } from "../performance/dateRange";
 import type { Sale } from "../performance/performanceApi";
 import { total } from "../performance/salesLogic";
 
@@ -40,4 +40,11 @@ export function listingsSummary(cards: CardRow[], today: string) {
     cost: cards.reduce((sum, card) => sum + card.cost_cents, 0),
     long: cards.filter((card) => (daysListed(card, today) ?? 0) >= LONG_LISTED_DAYS).length,
   };
+}
+
+/** When there really are no sales in the chosen dates, the dates are named, so a new period visibly changes the box. */
+export function noSalesWords(range: Pick<DateRange, "from" | "to">): string {
+  if (range.from === BEGINNING) return "No sales yet.";
+  if (range.from === range.to) return `No sales on ${dayLabel(range.to, true)}.`;
+  return `No sales from ${datesLabel(range).replace(" – ", " to ")}.`;
 }
