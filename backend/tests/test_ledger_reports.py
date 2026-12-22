@@ -27,6 +27,13 @@ def test_every_account_adds_up_to_the_profit_and_loss(session, books):
     assert (cost.debit_cents,) == statements.profit_and_loss(session, *DECEMBER).amounts("Total Cost of Goods Sold")
 
 
+def test_daily_balances_carry_over_quiet_days(session, books):
+    days = (date(2026, 12, 4), date(2026, 12, 8))
+    balances = ledger_reports.daily_balances(session, account_id(session, BANK), *days)
+    assert [day.day for day, _ in balances] == [4, 5, 6, 7, 8]
+    assert [balance for _, balance in balances] == [40000, 90000, 45000, 36000, 36000]
+
+
 def test_journals_come_newest_first_and_drafts_stay_out(session, books):
     ledger.create_draft(
         session,
@@ -78,5 +85,7 @@ def test_over_http(client):
     one = {**dates, "account_id": accounts["6000"]}
     (single,) = client.get(f"{reports}/account-transactions", params=one, headers=headers).json()
     assert single["closing_balance_cents"] == 500
+    (day,) = client.get(f"{reports}/daily-balances", params={**one, "date_from": "2026-12-31"}, headers=headers).json()
+    assert day == {"day": "2026-12-31", "balance_cents": 500}
     download = client.get(f"{reports}/journals", params={**dates, "format": "xlsx"}, headers=headers)
     assert 'filename="journal-report.xlsx"' in download.headers["content-disposition"]

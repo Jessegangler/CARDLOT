@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -103,6 +104,21 @@ def journals(session: Session, date_from: date, date_to: date) -> list[JournalEn
             .order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
         )
     )
+
+
+def daily_balances(session: Session, account_id: int, date_from: date, date_to: date) -> list[tuple[date, int]]:
+    """The account's balance at the end of each day, for the line on its Bank accounts card."""
+    (activity,) = account_activity(session, [account_id], date_from, date_to)
+    change_by_day: dict[date, int] = defaultdict(int)
+    for row in activity.rows:
+        change_by_day[row.entry_date] += row.debit_cents - row.credit_cents
+    balance = activity.opening_balance_cents
+    balances = []
+    for offset in range((date_to - date_from).days + 1):
+        day = date_from + timedelta(days=offset)
+        balance += change_by_day[day]
+        balances.append((day, balance))
+    return balances
 
 
 def usernames(session: Session) -> dict[int | None, str]:
