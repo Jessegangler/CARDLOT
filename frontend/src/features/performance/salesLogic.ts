@@ -140,7 +140,10 @@ export function change(metric: Metric, now: number | null, before: number | null
 /** The group a sale falls in, in the words the screen uses. */
 export function groupOf(sale: Sale, split: Split): string {
   if (split === "channel") {
-    return sale.channel === "unknown" ? "Imported, unknown" : (CHANNEL_LABELS[sale.channel] ?? sale.channel);
+    if (sale.channel === "unknown") return "Imported, unknown";
+    // The business sells on eBay, on Whatnot and in person. The books keep a sale we take ourselves as "direct".
+    const channel = sale.channel === "direct" ? "in_person" : sale.channel;
+    return CHANNEL_LABELS[channel] ?? channel;
   }
   return sale[split] || (split === "sport" ? "No sport" : "No lot");
 }

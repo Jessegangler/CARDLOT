@@ -2,6 +2,7 @@
 
 import type { Bucket } from "./dateRange";
 import type { ExpenseRow, Sale } from "./performanceApi";
+import { CHANNEL_LABELS } from "./purchases/purchasesLogic";
 import { groupOf, metricOf, salesBetween, total, type Split } from "./salesLogic";
 
 export interface BreakdownRow {
@@ -63,6 +64,21 @@ export function byGroup(sales: Sale[], split: Split): BreakdownRow[] {
     groups.set(group, [...(groups.get(group) ?? []), sale]);
   }
   return [...groups].map(([label, group]) => breakdownRow(label, group)).sort((a, b) => b.profitCents - a.profitCents);
+}
+
+/** The three places the business sells. */
+export const SELLING_CHANNELS = ["ebay", "whatnot", "in_person"];
+
+/** One row per selling channel, also before its first sale. Trades are not a selling channel, so they are left out. */
+export function byChannel(sales: Sale[]): BreakdownRow[] {
+  const rows = byGroup(
+    sales.filter((sale) => sale.channel !== "trade"),
+    "channel",
+  );
+  const withoutSales = SELLING_CHANNELS.map((channel) => CHANNEL_LABELS[channel])
+    .filter((label) => !rows.some((row) => row.label === label))
+    .map((label) => breakdownRow(label, []));
+  return [...rows, ...withoutSales];
 }
 
 /** The accounts that hold the fees and labels each sale's profit already has taken out (backend services/accounts.py):
