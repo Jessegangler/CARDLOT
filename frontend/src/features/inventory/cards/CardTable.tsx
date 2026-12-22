@@ -322,6 +322,7 @@ function LoadedCardTable({
       {editing && chosen.length ? (
         <BulkEditBar
           cards={chosen}
+          choices={choices.data}
           close={() => setEditing(false)}
           saved={(result, summary) => {
             setEditing(false);
@@ -335,7 +336,11 @@ function LoadedCardTable({
       <div className="card card-table" tabIndex={0} aria-label="Cards. Press ? for keys" onKeyDown={onKey}>
         <div className="card-table-count">
           {cards.loading ? "Loading…" : countLabel(rows.length, total)}
-          <span className="inv-count-hint">Tick cards to change many at once</span>
+          {total && selected.size === 0 ? (
+            <button className="card-table-keys inv-select-all" disabled={bulk.busy} onClick={selectAllMatching}>
+              Select all {total} to change them
+            </button>
+          ) : null}
           <ColumnMenu shown={columnKeys} change={changeColumns} />
           <button className="card-table-keys" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>
             ? Keys

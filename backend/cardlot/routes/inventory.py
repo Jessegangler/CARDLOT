@@ -256,8 +256,9 @@ def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentU
     return _with_sale(session, card)
 
 
-# Bulk edit (issue 147): the fields a person keeps by hand, and Hold <-> Listed. Never cost, purchase date, serial or
-# the statuses that book something (Sold, At grader, Lost / gone): those go through their own events.
+# Bulk edit (issue 147): the fields a person keeps by hand, what is on the card, and Hold <-> Listed.
+# Never cost, purchase date, serial or the statuses that book something (Sold, At grader, Lost / gone): those go
+# through their own events.
 MAX_BULK_CARDS = 2000
 BULK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED)
 NAMED_CARDS = 5
@@ -276,6 +277,23 @@ class BulkChanges(BaseModel):
     assigned_to: str = Field(default="", max_length=40)
     location: str = Field(default="", max_length=60)
     status: Literal["hold", "listed"] | None = None
+    # What is on the card, with the lengths of CardFacts. Not what differs on every card: print run, cert number, notes.
+    player: str = Field(default="", max_length=120)
+    team: str = Field(default="", max_length=60)
+    year: str = Field(default="", max_length=10)
+    manufacturer: str = Field(default="", max_length=40)
+    set_name: str = Field(default="", max_length=80)
+    insert_name: str = Field(default="", max_length=80)
+    variation: str = Field(default="", max_length=80)
+    card_number: str = Field(default="", max_length=20)
+    grader: str = Field(default="", max_length=20)
+    grade: str = Field(default="", max_length=10)
+    condition: str = Field(default="", max_length=30)
+    is_rookie: bool = False
+    is_autographed: bool = False
+    is_relic: bool = False
+    is_color_match: bool = False
+    is_number_match: bool = False
 
 
 class BulkEdit(BaseModel):

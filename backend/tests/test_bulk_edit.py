@@ -79,6 +79,23 @@ def test_one_card_that_cant_change_stops_them_all_and_is_named(client, status):
         assert {card.location for card in session.scalars(select(Card))} == {""}
 
 
+def test_what_is_on_the_card_is_filled_in_at_once_and_undone_card_by_card(client):
+    headers = sign_in(client, "test-approver")
+    first, second = bought(client, headers, ["TEST A", "TEST B"])
+    client.put(f"/api/inventory/cards/{first['id']}", json={"team": "TEST Hawks", "is_rookie": True}, headers=headers)
+    before = books(client)
+    new = {"sport": "Baseball", "team": "TEST Owls", "grader": "PSA", "grade": "10", "is_rookie": False}
+    body = {"card_ids": [first["id"], second["id"]], "changes": new}
+    result = client.patch(BULK, json=body, headers=headers).json()
+    assert [{field: card[field] for field in new} for card in result["cards"]] == [new, new]
+    assert books(client) == before
+    undone = client.post(f"{BULK}/undo", json={"items": result["undo"]}, headers=headers).json()["cards"]
+    assert [(card["team"], card["is_rookie"], card["sport"]) for card in undone] == [
+        ("TEST Hawks", True, ""),
+        ("", False, ""),
+    ]
+
+
 @pytest.mark.parametrize("status", ["sold", "at_grader", "lost"])
 def test_bulk_edit_cant_mark_cards_sold_lost_or_at_the_grader(client, status):
     headers = sign_in(client, "test-approver")
