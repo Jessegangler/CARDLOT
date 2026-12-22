@@ -2,12 +2,13 @@
 // partner's legs to the books (POST /api/bookkeeping/events/mileage, a Draft for Jesse). After a leg is saved the
 // way back is filled in, ready to save, and a route logged before fills in the rest of
 // the form. The rules live in mileageLogic.ts.
-// BACKEND (issue to follow): the server keeps posted trips only as journal lines, so legs are kept on this device
+// BACKEND (#76): the server keeps posted trips only as journal lines, so legs are kept on this device
 // until a legs table exists (GET/POST/DELETE /api/mileage/legs) and all three partners can see each other's.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError, postJson } from "../../../lib/apiClient";
+import { NotConnected } from "../../../lib/NotConnected";
 import "../../inventory/inventory.css";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
@@ -223,6 +224,10 @@ export function MileageLog({ v }: ViewProps) {
           </button>
         </div>
       </div>
+      <NotConnected
+        what="Until they are posted, legs are kept in this browser only. Your partners will see them here too."
+        connection="our own database"
+      />
 
       <div className="card mileage-form">
         <b>Log a leg (one way)</b>

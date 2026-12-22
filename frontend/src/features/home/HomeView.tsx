@@ -2,10 +2,13 @@
 // Home: per-partner to-do lists, sticky-note board, highlights.
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
+import { NotConnected } from "../../lib/NotConnected";
 import { css } from "../../lib/css";
+import { DateRangePicker } from "../performance/DateRangePicker";
+import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
@@ -23,6 +26,9 @@ import { useOutsideNow } from "./useOutsideNow";
 import { WeekReel } from "./WeekReel";
 
 export function HomeView({ v }: ViewProps) {
+  const today = todayLocal();
+  // The dates only change Total sales: listings are always now, and each impressions line names its own dates.
+  const [range, setRange] = useState(() => firstRange(today));
   const outside = useOutsideNow();
   const recaps = useRecapNotes();
   // With sign-in switched off nobody is picked at first. Whoever clicks a note is then taken to be its owner.
@@ -58,6 +64,12 @@ export function HomeView({ v }: ViewProps) {
             <span style={{ fontSize: "13px", color: "var(--link)" }}>Open ›</span>
           </a>
           <div style={{ fontSize: "13px", color: "var(--muted)", marginBottom: "8px" }}>Coming up</div>
+          {(v.upcoming ?? []).length ? null : (
+            <>
+              <p style={{ margin: "0 0 8px", fontSize: "14px" }}>Nothing in the next 2 weeks.</p>
+              <NotConnected what="Saved events will show here." connection="our own database" />
+            </>
+          )}
           {(v.upcoming ?? []).map((e: Item, eIndex: number) => (
             <Fragment key={eIndex}>
               <button
@@ -120,17 +132,11 @@ export function HomeView({ v }: ViewProps) {
                 ))}
               </div>
             </div>
-            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-              <button className="btn2">30 days</button>
-              <button className="btn">90 days</button>
-              <button className="btn2">Quarter</button>
-              <button className="btn2">Year</button>
-              <button className="btn2">Lifetime</button>
-            </div>
+            <DateRangePicker range={range} today={today} change={setRange} />
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "18px" }}>
             <ListingsBox impressions={<OutsideImpressions now={outside} />} />
-            <SalesBox />
+            <SalesBox range={range} today={today} />
           </div>
           <SaboBanner me={String(v.me ?? "")} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}

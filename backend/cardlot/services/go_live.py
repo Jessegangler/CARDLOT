@@ -203,10 +203,13 @@ def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventor
 
 
 def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
-    """Only blanks are filled. The sale is only for a card that came in as sold from this sheet: one sold in the
-    app has a channel, and its sale is already recorded."""
+    """Only blanks are filled. Tick boxes are left alone: an unticked one may have been unticked by a person. The
+    sale is only for a card that came in as sold from this sheet: one sold in the app has a channel, and its sale is
+    already recorded."""
     changed = False
     for field, value in _details(sheet_card).items():
+        if isinstance(value, bool):
+            continue
         if _is_blank(getattr(card, field)) and not _is_blank(value):
             setattr(card, field, value)
             changed = True
@@ -220,8 +223,8 @@ def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
 
 
 def _is_blank(value: object) -> bool:
-    """An unticked box counts as blank. A price of 0 does not."""
-    return value is None or value is False or value == ""
+    """A price of 0 is not blank."""
+    return value is None or value == ""
 
 
 def _details(sheet_card: inventory_sheet.SheetCard) -> dict[str, object]:

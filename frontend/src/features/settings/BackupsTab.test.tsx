@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { BackupsTab } from "./BackupsTab";
+
+const CHECKED = {
+  name: "cardlot-checked-20261221-170000.db",
+  made_at: "2026-12-21T17:00:00Z",
+  size_bytes: 5 * 1024 * 1024,
+  passed_check: true,
+  in_second_folder: true,
+};
+const OLD = { ...CHECKED, name: "cardlot-20261201-170000.db", passed_check: false, in_second_folder: false };
+
+describe("Backups in Settings", () => {
+  const say = vi.fn();
+  let onServer: { second_folder: string | null; second_folder_found: boolean; backups: (typeof CHECKED)[] };
+  let problems: string[];
+  let answer: (() => Response) | null;
+
+  beforeEach(() => {
+    say.mockClear();
+    onServer = { second_folder: null, second_folder_found: false, backups: [] };
+    problems = [];
+    answer = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_path: string, init: RequestInit) => {
+        if (answer) return answer();
+        if (init.method !== "POST") return new Response(JSON.stringify(onServer));
+        if (!problems.length) onServer = { ...onServer, backups: [CHECKED, ...onServer.backups] };
+        return new Response(JSON.stringify({ ...onServer, problems }));
+      }),
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("says plainly that every backup is on this PC, and makes one", async () => {
+    render(<BackupsTab say={say} />);
+    expect(await screen.findByText(/Every backup is on this one PC/)).toBeInTheDocument();
+    expect(screen.getByText("No backups yet.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
+    expect(await screen.findByText("✓ Passed")).toBeInTheDocument();
+    expect(screen.getByText("5.0 MB")).toBeInTheDocument();
+    expect(say).toHaveBeenCalledWith("Backed up.");
+  });
+
+  it("shows which ones were checked and are in the second folder", async () => {
+    onServer = { second_folder: "/synced/CARDLOT-backups", second_folder_found: true, backups: [CHECKED, OLD] };
+    render(<BackupsTab say={say} />);
+    expect(await screen.findByText(/copied to \/synced\/CARDLOT-backups/)).toBeInTheDocument();
+    const [, checked, old] = screen.getAllByRole("row");
+    expect(checked).toHaveTextContent("✓ Passed✓ Yes");
+    expect(old).toHaveTextContent("Not checkedNo");
+    expect(screen.queryByText(/on this one PC/)).not.toBeInTheDocument();
+  });
+
+  it("warns when the second folder is gone", async () => {
+    onServer = { second_folder: "/synced/CARDLOT-backups", second_folder_found: false, backups: [CHECKED] };
+    render(<BackupsTab say={say} />);
+    expect(await screen.findByText(/second folder can't be found/)).toBeInTheDocument();
+  });
+
+  it("says why a backup failed", async () => {
+    problems = ["The backup was not made: No space left on device."];
+    render(<BackupsTab say={say} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Back up now" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No space left on device");
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it("shows a partner the server's reason instead of the backups", async () => {
+    const detail = "Only the approver can see, make and download backups.";
+    answer = () => new Response(JSON.stringify({ detail }), { status: 403 });
+    render(<BackupsTab say={say} />);
+    await waitFor(() => expect(screen.getByText(detail)).toBeInTheDocument());
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});

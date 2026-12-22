@@ -18,6 +18,7 @@ from ..imports.common import csv_rows, decode
 from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
 from ..money import dollars
+from . import accounts as acct
 from . import ebay_payouts, feeds, go_live
 
 UPLOADS_FOLDER = "uploads"
@@ -73,9 +74,16 @@ def import_upload(
     files_dir: Path | None,
     expected_kind: str | None = None,
     covering: tuple[date, date] | None = None,
+    account_name: str | None = None,
 ) -> UploadResult:
     """Import one file. ``expected_kind`` is what the Imports and exports form said it is: another kind of file
-    is refused before anything is read in. ``covering`` is the Journal Report's date range from the same form."""
+    is refused before anything is read in. ``covering`` is the Journal Report's date range from the same form,
+    and ``account_name`` the account a statement is for."""
+    if account_name and account_name != acct.BUSINESS_BANK:
+        raise ImportRefused(
+            f"{file_name}: the app can't read {account_name} statements yet, only those of {acct.BUSINESS_BANK}. "
+            "Nothing was imported."
+        )
     try:
         kind = detect_kind(data)
     except ImportRefused as refused:
@@ -92,7 +100,7 @@ def import_upload(
         feeds.auto_reconcile_payouts(session, user)
         return UploadResult(kind=kind, payouts=payouts, stored_name=stored_name)
     if kind == "bank_statement":
-        result = feeds.import_bank_file(session, user, decode(data), stored_name)
+        result = feeds.import_bank_file(session, user, decode(data), stored_name, account_name or acct.BUSINESS_BANK)
         keep_copy(data, stored_name, files_dir)
         return UploadResult(kind=kind, feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates)
     rows = xlsx_rows(data) if is_xlsx(data) else csv_rows(decode(data))
