@@ -50,6 +50,7 @@ from .routes import (
     setup,
     tasks,
     whatnot,
+    xero_comparison,
 )
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -136,6 +137,7 @@ def create_app(
     app.include_router(performance.router)
     app.include_router(sabo.router)
     app.include_router(names.router)
+    app.include_router(xero_comparison.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")
