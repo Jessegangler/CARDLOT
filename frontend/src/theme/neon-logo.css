@@ -1,0 +1,139 @@
+/* neon-logo.css: makes the top bar logo look like a lit neon sign. Used with .cllogo.
+
+   Two copies of the logo's blue outline sit on the logo:
+     ::before  the light, blurred, behind the logo
+     ::after   the unlit tube, dark, on top. It is see-through until the sign blinks.
+   Only opacity is animated, so the browser never has to redraw the logo.
+
+   To change the look: --glow-steady is how bright the light normally is, --glow-blink and --tube-blink are
+   how far a full blink goes, and --glow-dip and --tube-dip are the same for a faint one. The keyframe times
+   set how often it blinks. Keep blinks at least a third of a second apart: faster flashing can harm people
+   with photosensitive epilepsy. */
+.neonLogo {
+  --glow-steady: 1;
+  --glow-hum: 0.8;
+  --glow-dip: 0.55;
+  --glow-blink: 0.05;
+  --tube-dip: 0.45;
+  --tube-blink: 0.9;
+  position: relative;
+  isolation: isolate;
+}
+.neonLogo::before,
+.neonLogo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../assets/cardlot-logo-tube.webp") center/contain no-repeat;
+  pointer-events: none;
+}
+.neonLogo::before {
+  z-index: -1;
+  filter: blur(4px) saturate(1.7) brightness(1.25) drop-shadow(0 0 7px #35c4ff);
+  opacity: var(--glow-steady);
+  animation: neonGlow 9s linear infinite;
+}
+.neonLogo::after {
+  filter: brightness(0.3) saturate(1.3);
+  opacity: 0;
+  animation: neonTube 9s linear infinite;
+}
+/* Every 9 seconds: a double blink (18%), a faint one (47%), and a blink with a faint echo (76%). */
+@keyframes neonTube {
+  0%,
+  18% {
+    opacity: 0;
+  }
+  18.6% {
+    opacity: var(--tube-blink);
+  }
+  19.8%,
+  22.6% {
+    opacity: 0;
+  }
+  23.2% {
+    opacity: var(--tube-blink);
+  }
+  24.6%,
+  47% {
+    opacity: 0;
+  }
+  47.7% {
+    opacity: var(--tube-dip);
+  }
+  49.4%,
+  76% {
+    opacity: 0;
+  }
+  76.6% {
+    opacity: var(--tube-blink);
+  }
+  78%,
+  81% {
+    opacity: 0;
+  }
+  81.7% {
+    opacity: var(--tube-dip);
+  }
+  83.4%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes neonGlow {
+  0%,
+  18% {
+    opacity: var(--glow-steady);
+  }
+  9% {
+    opacity: var(--glow-hum);
+  }
+  18.6% {
+    opacity: var(--glow-blink);
+  }
+  19.8%,
+  22.6% {
+    opacity: var(--glow-steady);
+  }
+  23.2% {
+    opacity: var(--glow-blink);
+  }
+  24.6%,
+  47% {
+    opacity: var(--glow-steady);
+  }
+  36% {
+    opacity: var(--glow-hum);
+  }
+  47.7% {
+    opacity: var(--glow-dip);
+  }
+  49.4%,
+  76% {
+    opacity: var(--glow-steady);
+  }
+  62% {
+    opacity: var(--glow-hum);
+  }
+  76.6% {
+    opacity: var(--glow-blink);
+  }
+  78%,
+  81% {
+    opacity: var(--glow-steady);
+  }
+  81.7% {
+    opacity: var(--glow-dip);
+  }
+  83.4%,
+  100% {
+    opacity: var(--glow-steady);
+  }
+}
+/* People who ask their device for less motion get a steadily lit sign. */
+@media (prefers-reduced-motion: reduce) {
+  .neonLogo::before,
+  .neonLogo::after {
+    animation: none;
+  }
+}

@@ -3,9 +3,9 @@
 
 import { ApiError } from "../../lib/apiClient";
 import { savePictures } from "./addCards/cardScanApi";
-import { batchRequest, checkBatch, emptyBatch, lotName, shareWithRows } from "./bulkAddLogic";
-import { postPurchase } from "./purchase/purchaseApi";
-import { formatCents } from "./purchase/purchaseLogic";
+import { batchRequest, checkBatch, emptyBatch, shareWithRows } from "./bulkAddLogic";
+import { newLotFor, postPurchase } from "./purchase/purchaseApi";
+import { countCards, formatCents, isLot } from "./purchase/purchaseLogic";
 
 export const inventoryMethods = {
   /** Inventory: the side menu, which entry screens are open, and the bulk-add form. */
@@ -31,7 +31,7 @@ export const inventoryMethods = {
           showBulk: s.bulkOpen,
           hasDraft: b.rows.length > 0,
           bulkCount: b.rows.length,
-          bulkName: lotName(b) || "New batch",
+          bulkName: b.from.trim() || "New batch",
           openBulk: () => this.setState({ bulkOpen: true }),
           closeBulk: () => this.setState({ bulkOpen: false }),
           showPurchase: s.purchaseOpen,
@@ -63,15 +63,21 @@ export const inventoryMethods = {
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),
           closeTrade: () => this.setState({ tradeOpen: false }),
-          saveTrade: (outCount, inCount) => {
+          saveTrade: (outCount, inCount, note) => {
             this.setState({ tradeOpen: false });
-            this.say(`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`);
+            this.say(
+              [`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`, note]
+                .filter(Boolean)
+                .join(" "),
+            );
           },
-          savePurchase: (cardCount, total, warnings = []) => {
+          savePurchase: (cardCount, total, warnings, lot) => {
             this.setState({ purchaseOpen: false, cardsAdded: this.state.cardsAdded + 1 });
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
             const note = warnings.length ? " " + warnings.join(" ") : "";
-            this.say(`Purchase saved as a draft: ${cards}, ${total}. Jesse posts it.${note}`);
+            this.say(
+              `Purchase saved as a draft: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}. Jesse posts it.${note}`,
+            );
           },
           showShowCash: s.showCashOpen,
           openShowCash: () => this.setState({ showCashOpen: true }),
@@ -85,7 +91,7 @@ export const inventoryMethods = {
           bFrom: b.from,
           bPaid: b.paid,
           bSetDate: (e) => setB({ date: e.target.value }),
-          bSetFrom: (e) => setB({ from: e.target.value }),
+          bSetFrom: (from) => setB({ from }),
           bSetPaid: (e) => setB({ paid: e.target.value }),
           bMethod: b.method,
           bSetMethod: (e) => setB({ method: e.target.value }),
@@ -111,7 +117,7 @@ export const inventoryMethods = {
           bSumNote: check.sumNote,
           bReqText: check.missing ? `${check.missing} card${check.missing > 1 ? "s" : ""} missing` : "All filled",
           bReqBg: check.missing ? "#fee2e2" : "#dcfce7",
-          bLot: lotName(b),
+          bLot: isLot(countCards(b.rows)) ? b.from.trim() : "",
           bError: b.error,
           bSaving: b.saving,
           bDiscard: () => this.setState({ bulk: emptyBatch(), bulkOpen: false }),
@@ -119,14 +125,18 @@ export const inventoryMethods = {
             if (check.problem) return setB({ error: check.problem });
             this.setState({ bulk: { ...b, error: "", saving: true } });
             try {
-              const saved = await postPurchase(batchRequest(b, s.role === "approver"));
+              const lot = await newLotFor(b.from, countCards(b.rows));
+              const saved = await postPurchase(batchRequest(b, lot, s.role === "approver"));
               const warnings = [...saved.warnings, ...(await savePictures(b.rows, saved.cards))];
               this.setState({ bulk: emptyBatch(), bulkOpen: false, cardsAdded: this.state.cardsAdded + 1 });
               const serials = saved.cards.map((card) => card.serial);
               const range = serials.length > 1 ? `${serials[0]} to ${serials.at(-1)}` : serials[0];
               const cards = `${serials.length} card${serials.length === 1 ? "" : "s"}`;
               this.say(
-                [`${cards} added (${range}), bought for ${formatCents(check.totalCents)}.`, ...warnings].join(" "),
+                [
+                  `${cards} added (${range}), bought for ${formatCents(check.totalCents)}${lot ? `, in the lot ${lot}` : ""}.`,
+                  ...warnings,
+                ].join(" "),
               );
             } catch (problem) {
               const error = problem instanceof ApiError ? problem.message : "Something went wrong. Try again.";

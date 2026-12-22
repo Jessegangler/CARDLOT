@@ -5,8 +5,10 @@
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { useClickAway } from "../../lib/useClickAway";
 
 export function CardDetailsModal({ v }: ViewProps) {
+  const sportPicker = useClickAway(v.sportPickOpen, v.closeSportPick);
   return (
     <>
       <div
@@ -34,7 +36,7 @@ export function CardDetailsModal({ v }: ViewProps) {
               </span>
             </div>
             <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
-              <div style={{ position: "relative" }}>
+              <div ref={sportPicker} style={{ position: "relative" }}>
                 <button
                   onClick={v.sportClick}
                   aria-label={v.sportAria}

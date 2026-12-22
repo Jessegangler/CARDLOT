@@ -3,6 +3,7 @@
 import type { OpenBooks } from "./MissingNote";
 import type { DateRange } from "./dateRange";
 import type { DataCheck, Sale } from "./performanceApi";
+import type { Period } from "./periods";
 
 export interface PageProps {
   /** Sales in the chosen dates and in the period before them. */
@@ -14,6 +15,10 @@ export interface PageProps {
   openInventory: (tab: string) => void;
   /** Loads the sales again after a change. */
   reload: () => void;
+  /** The recap to play when the page opens, from a sticky note on Home. Only Goals uses it. */
+  recap: Period | null;
+  /** Who is watching the recaps: their own sticky note comes down after one. */
+  viewer: string;
 }
 
 export function Problem({ error }: { error: string }) {

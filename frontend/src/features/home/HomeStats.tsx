@@ -3,6 +3,7 @@
 // BACKEND (home stats): GET /api/home/summary?period=90d -> {listings: {ebay, whatnot}, impressions: {ebay, whatnot,
 // youtube}, sales_cents: {ebay, whatnot, direct}, goal: {month, target_cents, sold_cents}}.
 
+import type { ReactNode } from "react";
 import "./home.css";
 
 interface Part {
@@ -91,7 +92,8 @@ function Bars({ parts, show }: { parts: Part[]; show: (value: number) => string 
   );
 }
 
-export function ListingsBox() {
+/** `impressions` is the live eBay, Whatnot and YouTube block (OutsideImpressions); the mock bars stand in without it. */
+export function ListingsBox({ impressions }: { impressions?: ReactNode }) {
   return (
     <section className="card home-stat home-box">
       <div className="home-box-head">
@@ -107,7 +109,7 @@ export function ListingsBox() {
         <Bars parts={LISTINGS} show={String} />
       </div>
       <div className="lbl home-stat-sub">Impressions, last 90 days</div>
-      <Bars parts={IMPRESSIONS} show={compact} />
+      {impressions ?? <Bars parts={IMPRESSIONS} show={compact} />}
     </section>
   );
 }

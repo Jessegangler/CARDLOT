@@ -74,10 +74,54 @@ export interface EntryLine {
   debit_cents: number;
   credit_cents: number;
   description: string;
+  /** The account's tax rate, as Xero shows it beside each line. */
+  tax_rate: string;
+  card_id: number | null;
+  contact_id: number | null;
 }
 
 export interface Entry extends EntrySummary {
   lines: EntryLine[];
+}
+
+export type JournalStatus = "draft" | "posted" | "voided";
+
+/** Accounting › Manual journals (backend routes/journals.py). `source` "manual" can be edited and voided. */
+export interface Journal {
+  id: number;
+  /** Its number in Xero, for one that came over from there. */
+  xero_journal_id: number | null;
+  narration: string;
+  entry_date: string;
+  status: JournalStatus;
+  source: string;
+  total_cents: number;
+  files: number;
+  lines: EntryLine[];
+}
+
+/** What New, Edit and Copy send. */
+export interface JournalInput {
+  entry_date: string;
+  reference: string;
+  post_now: boolean;
+  lines: {
+    account_id: number;
+    debit_cents: number;
+    credit_cents: number;
+    description: string;
+    card_id: number | null;
+    contact_id: number | null;
+  }[];
+}
+
+export type JournalBulkAction = "post" | "delete" | "void";
+
+export interface HistoryRow {
+  at: string;
+  username: string;
+  action: string;
+  detail: string;
 }
 
 export interface BooksSummary {
@@ -176,6 +220,38 @@ export interface MatchCandidate {
   amount_cents: number;
 }
 
+/** One payout from the files dropped on Reconcile, before anything is booked (backend services/payout_batch.py). */
+export interface BatchReview {
+  file_name: string;
+  /** Empty when the file could not be read at all. */
+  payout_ref: string;
+  payout_date: string | null;
+  net_cents: number | null;
+  /**
+   * ready: OK books it. pick_deposit: say which deposit it is first. needs_a_look: OK puts it in Payouts as a draft.
+   * blocked: it can't be booked now; `reason` says why.
+   */
+  status: "ready" | "pick_deposit" | "needs_a_look" | "blocked";
+  reason: string;
+  /** What OK would post: the sales, then the cost of goods. Not saved, so the ids mean nothing. */
+  entries: Entry[];
+  deposits: { id: number; line_date: string; description: string; amount_cents: number }[];
+  deposit_id: number | null;
+}
+
+export interface BatchApproval {
+  payout_ref: string;
+  line_id: number | null;
+}
+
+export interface BatchResult {
+  payout_ref: string;
+  reconciled: boolean;
+  /** Without `reconciled`, the draft now waiting in Payouts. */
+  payout_id: number | null;
+  problem: string;
+}
+
 /** A vendor, buyer, partner or the accountant (backend routes/contacts.py). */
 export interface Contact {
   id: number;
@@ -243,21 +319,31 @@ export interface CloseCheck {
   blocking: boolean;
 }
 
-export interface ReportRow {
-  account_id: number;
-  code: string | null;
-  name: string;
-  kind: string;
-  amount_cents: number;
+/** One amount column of a statement, and the dates its amounts cover, for a click through to the entries. */
+export interface StatementColumn {
+  label: string;
+  date_from: string;
+  date_to: string;
 }
 
-export interface Report {
-  key: string;
+/** A line of a statement, already in reading order. `amounts` has one per column, or none on a heading. */
+export interface StatementRow {
+  kind: "heading" | "account" | "total" | "result";
+  label: string;
+  level: number;
+  amounts: (number | null)[];
+  account_id: number | null;
+  code: string | null;
+  account_type: string;
+}
+
+/** Profit and Loss, Balance Sheet or Trial Balance (backend services/statements.py). */
+export interface Statement {
+  key: StatementKey;
   title: string;
-  date_from: string | null;
-  date_to: string;
-  sections: { title: string; total_cents: number; rows: ReportRow[] }[];
-  totals: Record<string, number>;
+  period: string;
+  columns: StatementColumn[];
+  rows: StatementRow[];
 }
 
 export interface TransactionRow {
@@ -354,14 +440,25 @@ export interface SetupStatus {
   statement_lines: number;
 }
 
-export type ReportKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
+export type StatementKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
+export type CompareBy = "month" | "quarter" | "year";
+export type FileFormat = "pdf" | "xlsx" | "csv";
 
-/** Query parameters for a report: P&L takes a range, the others a single date. */
-export type ReportRange = { date_from: string; date_to: string } | { as_of: string };
+/** The dates a statement is for (P&L takes a range, the others one day) and how many earlier periods go beside it. */
+export type StatementQuery = ({ date_from: string; date_to: string } | { as_of: string }) & {
+  compare?: number;
+  by?: CompareBy;
+};
 
 function query(params: Record<string, string | number | undefined>): string {
   const pairs = Object.entries(params).filter(([, value]) => value !== undefined && value !== "");
   return pairs.length ? "?" + new URLSearchParams(pairs.map(([k, v]) => [k, String(v)])).toString() : "";
+}
+
+function filesForm(files: File[]): FormData {
+  const form = new FormData();
+  for (const file of files) form.append("files", file);
+  return form;
 }
 
 export const booksApi = {
@@ -399,6 +496,14 @@ export const booksApi = {
   entries: (status?: EntryStatus) => getJson<EntrySummary[]>(`${BOOKS}/entries${query({ status })}`),
   entry: (id: number) => getJson<Entry>(`${BOOKS}/entries/${id}`),
   postEntry: (id: number) => postJson<Entry>(`${BOOKS}/entries/${id}/post`, {}),
+  journals: () => getJson<Journal[]>(`${BOOKS}/journals`),
+  createJournal: (input: JournalInput) => postJson<Entry>(`${BOOKS}/entries`, input),
+  /** Returns the journal that holds the changes: a new one when the old one was already posted. */
+  editJournal: (id: number, input: JournalInput) => putJson<Entry>(`${BOOKS}/entries/${id}`, input),
+  changeJournals: (action: JournalBulkAction, ids: number[]) =>
+    postJson<{ changed: number }>(`${BOOKS}/journals/bulk`, { action, entry_ids: ids }),
+  journalHistory: (id: number) => getJson<HistoryRow[]>(`${BOOKS}/journals/${id}/history`),
+  addJournalNote: (id: number, note: string) => postJson<HistoryRow[]>(`${BOOKS}/journals/${id}/notes`, { note }),
   rules: () => getJson<BankRule[]>(`${BOOKS}/rules`),
   addRule: (input: BankRuleInput) => postJson<BankRule>(`${BOOKS}/rules`, input),
   updateRule: (id: number, input: BankRuleInput) => putJson<BankRule>(`${BOOKS}/rules/${id}`, input),
@@ -413,10 +518,16 @@ export const booksApi = {
     form.append("file", file);
     return postForm<{ reconciled: boolean; payout: PayoutSummary }>(`${BOOKS}/feed-lines/${lineId}/payout-file`, form);
   },
+  reviewPayoutBatch: (files: File[]) => postForm<BatchReview[]>(`${BOOKS}/payout-batch/review`, filesForm(files)),
+  /** The same files again: the review keeps nothing on the server. */
+  approvePayoutBatch: (files: File[], approved: BatchApproval[]) => {
+    const form = filesForm(files);
+    form.append("approved", JSON.stringify(approved));
+    return postForm<BatchResult[]>(`${BOOKS}/payout-batch/approve`, form);
+  },
   /** `expected` comes from the Imports and exports form: the server refuses any other kind of file. */
   upload: (files: File[], expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string }) => {
-    const form = new FormData();
-    for (const file of files) form.append("files", file);
+    const form = filesForm(files);
     if (expected) {
       form.append("expected_kind", expected.kind);
       if (expected.dateFrom && expected.dateTo) {
@@ -477,9 +588,10 @@ export const booksApi = {
   payTax: (quarter: string, entryDate: string, amountCents: number) =>
     postJson<Entry>(`${BOOKS}/tax-quarters/${quarter}/payment`, { entry_date: entryDate, amount_cents: amountCents }),
 
-  report: (key: ReportKey, range: ReportRange) => getJson<Report>(`${BOOKS}/reports/${key}${query(range)}`),
-  downloadReport: (key: ReportKey, range: ReportRange) =>
-    downloadFile(`${BOOKS}/reports/${key}${query({ ...range, format: "csv" })}`, `${key}.csv`),
+  statement: (key: StatementKey, asked: StatementQuery) =>
+    getJson<Statement>(`${BOOKS}/reports/${key}${query({ ...asked })}`),
+  downloadStatement: (key: StatementKey, asked: StatementQuery, format: FileFormat) =>
+    downloadFile(`${BOOKS}/reports/${key}${query({ ...asked, format })}`, `${key}.${format}`),
   accountTransactions: (accountId: number, dateFrom: string, dateTo: string) =>
     getJson<AccountTransactions>(
       `${BOOKS}/reports/account-transactions${query({ account_id: accountId, date_from: dateFrom, date_to: dateTo })}`,

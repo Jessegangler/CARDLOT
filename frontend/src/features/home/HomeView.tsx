@@ -6,17 +6,27 @@ import { Fragment } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { Problem } from "../performance/page";
+import { RecapNotes } from "../performance/recap/RecapNotes";
+import { useRecapNotes } from "../performance/recap/useRecapNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { KeepingUp } from "./KeepingUp";
+import { OutsideImpressions } from "./OutsideImpressions";
+import { currentHighlights } from "./outsideNews";
 import { RecentSales } from "./RecentSales";
 import { ListingsBox, SalesBox } from "./HomeStats";
 import { SaboBanner } from "./SaboBanner";
 import { SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
+import { useOutsideNow } from "./useOutsideNow";
 import { WeekReel } from "./WeekReel";
 
 export function HomeView({ v }: ViewProps) {
+  const outside = useOutsideNow();
+  const recaps = useRecapNotes();
+  // With sign-in switched off nobody is picked at first. Whoever clicks a note is then taken to be its owner.
+  const nobodyPicked = !(v.members ?? []).some((m: Item) => m.name === v.me);
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
@@ -119,11 +129,12 @@ export function HomeView({ v }: ViewProps) {
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "18px" }}>
-            <ListingsBox />
+            <ListingsBox impressions={<OutsideImpressions now={outside} />} />
             <SalesBox />
           </div>
           <SaboBanner me={String(v.me ?? "")} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
+          <Problem error={recaps.error} />
           <div className="home-work">
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
@@ -295,6 +306,11 @@ export function HomeView({ v }: ViewProps) {
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteCount}</span>
                     </div>
+                    <RecapNotes
+                      recaps={recaps}
+                      person={m.name}
+                      open={(period) => v.openRecap(period, nobodyPicked ? m.name : v.me)}
+                    />
                     <div className="board" data-board={m.name}>
                       {(m.notes ?? []).map((n: Item, nIndex: number) => (
                         <Fragment key={nIndex}>
@@ -366,7 +382,7 @@ export function HomeView({ v }: ViewProps) {
             Posted automatically when a tracked metric is hit
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {(v.highlights ?? []).map((h: Item, hIndex: number) => (
+            {currentHighlights(v.highlights ?? [], outside).map((h, hIndex) => (
               <Fragment key={hIndex}>
                 <div
                   style={{
@@ -380,7 +396,10 @@ export function HomeView({ v }: ViewProps) {
                 >
                   <div style={{ fontSize: "14px", lineHeight: "1.4" }}>{h.text}</div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ fontSize: "12px", color: "var(--muted)" }}>{h.date}</span>
+                    <span style={{ fontSize: "12px", color: "var(--muted)" }}>
+                      {h.date}
+                      {h.example ? " · example" : ""}
+                    </span>
                     {h.up ? (
                       <>
                         <svg

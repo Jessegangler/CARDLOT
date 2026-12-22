@@ -18,6 +18,7 @@ import {
   type PaymentMethod,
   type PersonalPaymentChoice,
 } from "../../inventory/purchase/purchaseLogic";
+import { NameBox } from "../../inventory/suggest/FormBoxes";
 import { buildExpenseRequest, postExpense } from "./expenseApi";
 import { CATEGORIES, buildExpensePreview, type ExpenseCategory } from "./expenseLogic";
 
@@ -105,10 +106,7 @@ export function ExpenseModal({ v }: ViewProps) {
               ))}
             </select>
           </label>
-          <label>
-            <span className="lbl">Vendor</span>
-            <input className="in" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Amazon" />
-          </label>
+          <NameBox kind="vendor" label="Vendor" value={vendor} onChange={setVendor} placeholder="Amazon" />
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />

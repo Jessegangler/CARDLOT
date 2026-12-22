@@ -22,13 +22,18 @@ export function findCard(serial: string): Promise<FoundCard> {
   return getJson<FoundCard>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim().toUpperCase())}`);
 }
 
-/** Books one card bought at the show, paid from show cash. Returns the draft entry's id. */
-export async function bookBuy(show: OpenShow, description: string, priceCents: number): Promise<number> {
+/** Books one card bought at the show, paid from show cash. `lot` is "" for the first card from a vendor. */
+export async function bookBuy(
+  show: OpenShow,
+  buy: { description: string; priceCents: number; vendor: string; lot: string },
+): Promise<{ entryId: number; cardId: number }> {
+  const { description, priceCents, vendor, lot } = buy;
   const price = formatCents(priceCents);
   const response = await postPurchase(
     buildPurchaseRequest({
       entryDate: show.date,
-      reference: `Bought at ${show.name}`,
+      reference: `Bought at ${show.name} from ${vendor}`,
+      lot,
       cards: [{ description, price }],
       receiptCardTotal: price,
       shippingPaid: "",
@@ -39,7 +44,7 @@ export async function bookBuy(show: OpenShow, description: string, priceCents: n
       vendorAcceptsResaleCertificate: false,
     }),
   );
-  return response.entry.id;
+  return { entryId: response.entry.id, cardId: response.cards[0].id };
 }
 
 /** Closes the show: all sales and the cash count in one entry, or only the count when nothing was sold. */

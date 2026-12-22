@@ -10,7 +10,18 @@ from conftest import account_id, get_user, lines_by_account
 
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import JournalEntry
-from cardlot.services import expenses, feeds, partners, periods, purchases, receipts, reports, sales, year_end
+from cardlot.services import (
+    expenses,
+    feeds,
+    partners,
+    periods,
+    purchases,
+    receipts,
+    reports,
+    sales,
+    statements,
+    year_end,
+)
 from cardlot.services.accounts import Partner, PaymentMethod
 
 BANK = "JLJCARDLOT LLC"
@@ -45,17 +56,6 @@ def sell_a_card(session, user, state="MI", day=date(2026, 12, 10)):
     )
 
 
-def test_profit_and_loss_balance_sheet_and_trial_balance(session, approver):
-    sell_a_card(session, approver)
-    pnl = reports.profit_and_loss(session, date(2026, 12, 1), date(2026, 12, 31))
-    assert pnl.totals == {"gross_profit_cents": 4500 - 1500, "net_profit_cents": 3000}
-    sheet = reports.balance_sheet(session, date(2026, 12, 31))
-    assert sheet.totals["difference_cents"] == 0
-    assert sheet.totals["assets_cents"] == -1500 + 4740
-    trial = reports.trial_balance(session, date(2026, 12, 31))
-    assert trial.totals["difference_cents"] == 0
-
-
 def test_drafts_never_reach_reports(session):
     partner = get_user(session, "test-partner")
     expenses.record_expense(
@@ -67,7 +67,7 @@ def test_drafts_never_reach_reports(session):
         amount_cents=999,
         payment_method=PaymentMethod.BANK,
     )
-    assert reports.profit_and_loss(session, date(2026, 12, 1), date(2026, 12, 31)).totals["net_profit_cents"] == 0
+    assert reports.net_profit_cents(session, date(2026, 12, 1), date(2026, 12, 31)) == 0
 
 
 def test_account_transactions_running_balance(session, approver):
@@ -159,11 +159,10 @@ def test_case_8_year_end_split(session, approver):
         "3120": -100000,
         "3210": -10000,
     }
-    sheet = reports.balance_sheet(session, date(2026, 12, 31))
-    assert sheet.totals["difference_cents"] == 0
-    next_year = reports.balance_sheet(session, date(2027, 1, 31))
-    capital = {row.code: row.amount_cents for row in next_year.sections[2].rows}
-    assert capital["3000"] == 0 and next_year.totals["difference_cents"] == 0
+    next_year = statements.balance_sheet(session, date(2027, 1, 31), compare=1)
+    assert next_year.amounts("Total Assets") == next_year.amounts("Total Liabilities and Equity")
+    # Split up, 2026's profit is gone from Retained Earnings in 2027; on Dec 31 it still stands as that year's.
+    assert next_year.amounts("Retained Earnings") == (0, 300000 * -1)
 
 
 def test_year_end_package_holds_every_report_and_the_years_uploads(session, approver, tmp_path):

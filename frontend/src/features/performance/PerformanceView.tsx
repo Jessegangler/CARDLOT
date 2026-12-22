@@ -1,7 +1,7 @@
 // Performance: the side menu, the dates, and the page that is open. Every figure comes from the sales, expenses and
 // cards on record (performanceApi.ts); where one cannot be shown, the page says what to import or connect.
 
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import type { ViewProps } from "../../app/types";
 import { useLoad } from "../bookkeeping/useLoad";
 import { CardsPage } from "./CardsPage";
@@ -17,6 +17,7 @@ import { presets, rangeBefore, todayLocal, type DateRange } from "./dateRange";
 import { Problem, type PageProps } from "./page";
 import "./performance.css";
 import { loadDataCheck, loadSales } from "./performanceApi";
+import type { Period } from "./periods";
 
 const PAGES: { label: string; Page: ComponentType<PageProps>; usesDates: boolean }[] = [
   { label: "Overview", Page: OverviewPage, usesDates: true },
@@ -28,11 +29,15 @@ const PAGES: { label: string; Page: ComponentType<PageProps>; usesDates: boolean
   { label: "Marketing", Page: MarketingPage, usesDates: false },
   { label: "Goals", Page: GoalsPage, usesDates: false },
 ];
+const GOALS_PAGE = PAGES[PAGES.length - 1];
 const FIRST_RANGE = "Last 90 days";
 
 export function PerformanceView({ v }: ViewProps) {
   const today = todayLocal();
-  const [open, setOpen] = useState(PAGES[0]);
+  // Set when a recap's sticky note on Home was clicked: the view then starts on Goals with that recap playing.
+  const [recap, setRecap] = useState<Period | null>(v.recapToOpen?.period ?? null);
+  const [viewer] = useState<string>(v.recapToOpen?.viewer ?? v.me);
+  const [open, setOpen] = useState(recap ? GOALS_PAGE : PAGES[0]);
   const [range, setRange] = useState<DateRange>(
     () => presets(today).find((preset) => preset.label === FIRST_RANGE) as DateRange,
   );
@@ -40,12 +45,19 @@ export function PerformanceView({ v }: ViewProps) {
   const from = before?.from ?? range.from;
   const sales = useLoad(() => loadSales(from, range.to), `${from} ${range.to}`);
   const check = useLoad(loadDataCheck);
+  useEffect(() => {
+    if (v.recapToOpen) v.recapOpened();
+  }, [v]);
+  const goTo = (page: (typeof PAGES)[number]) => {
+    setOpen(page);
+    setRecap(null);
+  };
   return (
     <div className="perf">
       <aside className="perf-side">
         <div className="lbl">Performance</div>
         {PAGES.map((page) => (
-          <button key={page.label} className={page === open ? "sp spOn" : "sp"} onClick={() => setOpen(page)}>
+          <button key={page.label} className={page === open ? "sp spOn" : "sp"} onClick={() => goTo(page)}>
             {page.label}
           </button>
         ))}
@@ -70,6 +82,8 @@ export function PerformanceView({ v }: ViewProps) {
               openBooks={v.openBooks}
               openInventory={v.openInventory}
               reload={sales.reload}
+              recap={recap}
+              viewer={viewer}
             />
           </div>
         ) : null}

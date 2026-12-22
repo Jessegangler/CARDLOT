@@ -6,8 +6,11 @@ import { Fragment } from "react";
 import "./calendar.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { useClickAway } from "../../lib/useClickAway";
 
 export function CalendarView({ v }: ViewProps) {
+  // The open day and its Add event form close together. The form keeps what was typed for the next time it opens.
+  const dayPanel = useClickAway(v.dayPanelOpen, v.closeDayPanel);
   return (
     <>
       <main
@@ -219,6 +222,7 @@ export function CalendarView({ v }: ViewProps) {
                         {d.isOpen ? (
                           <>
                             <div
+                              ref={dayPanel}
                               className="dayPop dayPopBox"
                               style={css(d.popStyle)}
                               onClick={v.stop}
@@ -378,7 +382,13 @@ export function CalendarView({ v }: ViewProps) {
             ) : null}
             {v.showForm ? (
               <>
-                <div className="formGrow fbox" role="dialog" aria-label="Add event" style={css(v.formStyle)}>
+                <div
+                  ref={dayPanel}
+                  className="formGrow fbox"
+                  role="dialog"
+                  aria-label="Add event"
+                  style={css(v.formStyle)}
+                >
                   <div
                     className={v.shineCls}
                     style={{

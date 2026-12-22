@@ -1,7 +1,9 @@
-/** Progress against the monthly goals. Pure functions. */
+/** Progress against the goals for a month, a quarter or a year. Pure functions. */
 
-import { addDays, buckets, daysIn, type Bucket } from "./dateRange";
+import { daysIn } from "./dateRange";
 import type { GoalMetric, Goals, Sale } from "./performanceApi";
+import { latestPeriods, periodOf, type Period } from "./periods";
+import type { PeriodLength } from "./purchases/purchasesLogic";
 import { salesBetween, show, total } from "./salesLogic";
 
 export const GOALS: { key: GoalMetric; label: string }[] = [
@@ -10,32 +12,36 @@ export const GOALS: { key: GoalMetric; label: string }[] = [
   { key: "cards", label: "Cards sold" },
 ];
 
-/** How many months the page looks at, this one included. */
-export const MONTHS_SHOWN = 6;
+/** How many periods the history lists, the current one included. */
+const PERIODS_SHOWN: Record<PeriodLength, number> = { month: 6, quarter: 4, year: 2 };
 
-/** The first day of the oldest month shown. */
-export function historyStart(today: string): string {
-  const [year, month] = today.split("-").map(Number);
-  return new Date(Date.UTC(year, month - MONTHS_SHOWN, 1)).toISOString().slice(0, 10);
-}
+export const HISTORY_TITLES: Record<PeriodLength, string> = {
+  month: "The last six months against today's goals",
+  quarter: "The last four quarters against today's goals",
+  year: "This year and last year against today's goals",
+};
 
 export interface Progress {
   value: number;
   target: number;
   percent: number;
-  /** Where the month ends at the pace so far. */
+  /** Where the period ends at the pace so far. */
   heading: number;
   daysLeft: number;
   text: string;
 }
 
-export function progress(metric: GoalMetric, target: number, sales: Sale[], today: string): Progress {
-  const [year, month] = today.split("-").map(Number);
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const monthEnd = addDays(new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10), -1);
-  const value = total(salesBetween(sales, { from: monthStart, to: today }), metric);
-  const daysGone = daysIn({ from: monthStart, to: today });
-  const daysLeft = daysIn({ from: today, to: monthEnd }) - 1;
+export function progress(
+  metric: GoalMetric,
+  target: number,
+  sales: Sale[],
+  today: string,
+  length: PeriodLength,
+): Progress {
+  const { from, to } = periodOf(length, today);
+  const value = total(salesBetween(sales, { from, to: today }), metric);
+  const daysGone = daysIn({ from, to: today });
+  const daysLeft = daysIn({ from: today, to }) - 1;
   const heading = Math.round((value * (daysGone + daysLeft)) / daysGone);
   const togo = `${show(metric, target - value)} to go`;
   const text =
@@ -44,7 +50,7 @@ export function progress(metric: GoalMetric, target: number, sales: Sale[], toda
       : daysLeft === 0
         ? `${togo}, last day.`
         : `${togo} with ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left. ` +
-          `At this pace the month ends at ${show(metric, heading)}.`;
+          `At this pace the ${length} ends at ${show(metric, heading)}.`;
   return {
     value,
     target,
@@ -55,27 +61,24 @@ export function progress(metric: GoalMetric, target: number, sales: Sale[], toda
   };
 }
 
-export interface MonthRow {
+export interface HistoryRow {
   label: string;
   values: Record<GoalMetric, { value: number; reached: boolean | null }>;
 }
 
-/** The last months against today's goals, newest first. `reached` is null without a goal, and for this month until it
- * is reached. */
-export function monthHistory(sales: Sale[], goals: Goals, today: string): MonthRow[] {
-  const { bars } = buckets({ from: historyStart(today), to: today });
-  const cell = (metric: GoalMetric, bar: Bucket) => {
-    const value = total(salesBetween(sales, bar), metric);
+/** The last periods against today's goals, newest first. `reached` is null without a goal, and for the current period
+ * until it is reached. */
+export function goalHistory(sales: Sale[], goals: Goals, today: string, length: PeriodLength): HistoryRow[] {
+  const cell = (metric: GoalMetric, period: Period) => {
+    const value = total(salesBetween(sales, period), metric);
     const target = goals[metric];
-    if (target === null || (bar.to === today && value < target)) return { value, reached: null };
+    if (target === null || (period.to >= today && value < target)) return { value, reached: null };
     return { value, reached: value >= target };
   };
-  return bars
-    .map((bar) => ({
-      label: bar.label,
-      values: { sales: cell("sales", bar), profit: cell("profit", bar), cards: cell("cards", bar) },
-    }))
-    .reverse();
+  return latestPeriods(length, today, PERIODS_SHOWN[length]).map((period) => ({
+    label: period.label,
+    values: { sales: cell("sales", period), profit: cell("profit", period), cards: cell("cards", period) },
+  }));
 }
 
 /** What was typed, as cents or cards. null takes the goal away; undefined is not a goal. */

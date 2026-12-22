@@ -3,12 +3,13 @@
 from conftest import sign_in
 from sqlalchemy import select
 
-from cardlot.models import AuditLog
+from cardlot.models import AuditLog, Card
 
 
-def bought_card(client, headers, title="TEST Rookie"):
+def bought_card(client, headers, title="TEST Rookie", bought="2026-12-01", lot=""):
     purchase = {
-        "entry_date": "2026-12-01",
+        "entry_date": bought,
+        "lot": lot,
         "reference": "TEST stock",
         "cards": [{"description": title, "price_cents": 1500}],
         "cards_total_cents": 1500,
@@ -94,6 +95,7 @@ def test_title_suggestions_are_capped_and_take_odd_input_literally(client):
     headers = sign_in(client, "test-approver")
     stock_titles(client, headers, [f"TEST Card {number}" for number in range(10)])
     assert len(suggested(client, headers, "test")) == 8
+    assert len(suggested(client, headers, "test", limit=9)) == 9
     for search in ("", "  ", "%", "_", "zzz"):
         assert suggested(client, headers, search) == []
 
@@ -126,3 +128,61 @@ def test_a_player_name_too_short_to_be_one_is_refused(client):
     card = bought_card(client, headers)
     body = {"sport": "Hockey", "sport_for_player": " a "}
     assert client.put(f"/api/inventory/cards/{card['id']}", json=body, headers=headers).status_code == 422
+
+
+def test_a_lot_never_mixes_purchase_dates(client):
+    headers = sign_in(client, "test-approver")
+    first = bought_card(client, headers, lot="TEST Purchase 1")
+    same_day = bought_card(client, headers)
+    later = bought_card(client, headers, bought="2026-12-02")
+
+    def change(card, **changes):
+        return client.put(f"/api/inventory/cards/{card['id']}", json=changes, headers=headers)
+
+    assert change(same_day, lot="test purchase 1").json()["lot"] == "TEST Purchase 1"
+    refused = change(later, lot="TEST purchase 1")
+    assert refused.status_code == 400 and "bought on 2026-12-01" in refused.json()["detail"]
+    assert client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json() == later | {"sale": None}
+    assert change(first, purchase_date="2026-12-02").status_code == 400
+    # Out of the lot, the date can change. A card alone in its lot can change too.
+    assert change(same_day, lot="", purchase_date="2026-12-02").status_code == 200
+    assert change(first, purchase_date="2026-12-02").status_code == 200
+
+
+def test_a_purchase_on_another_date_cannot_go_in_an_existing_lot(client):
+    headers = sign_in(client, "test-approver")
+    bought_card(client, headers, lot="TEST Purchase 1")
+    purchase = {
+        "entry_date": "2026-12-02",
+        "reference": "TEST stock",
+        "cards": [{"description": "TEST late card", "price_cents": 1500}],
+        "cards_total_cents": 1500,
+        "payment": {"method": "bank"},
+        "lot": "TEST Purchase 1",
+    }
+    refused = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers)
+    assert refused.status_code == 400
+    assert len(client.get("/api/inventory/cards", headers=headers).json()) == 1
+
+
+def test_a_sheet_lot_with_mixed_dates_works_as_before(client):
+    headers = sign_in(client, "test-approver")
+    card, other = bought_card(client, headers), bought_card(client, headers, bought="2026-12-02")
+    with client.app.state.session_factory() as session:
+        for card_id in (card["id"], other["id"]):
+            session.get(Card, card_id).lot = "TEST sheet lot"
+        session.commit()
+    details = {"lot": "TEST sheet lot", "purchase_date": "2026-12-01", "location": "Binder 2"}
+    details |= {"sport": "Hockey", "listed_price_cents": 2500}
+    saved = client.put(f"/api/inventory/cards/{card['id']}", json=details, headers=headers)
+    assert saved.status_code == 200 and saved.json() == card | details | {"sale": None}
+    sale = {
+        "entry_date": "2026-12-05",
+        "reference": "TEST sale",
+        "cards": [{"card_id": card["id"], "price_cents": 2500}],
+        "payment_method": "paypal",
+        "buyer_state": "OH",
+    }
+    assert client.post("/api/bookkeeping/events/direct-sale", json=sale, headers=headers).status_code == 200
+    kept = client.get("/api/inventory/cards", params={"lot": "TEST sheet lot"}, headers=headers).json()
+    assert len(kept) == 2

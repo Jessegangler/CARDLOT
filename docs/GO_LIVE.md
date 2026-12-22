@@ -134,6 +134,20 @@ Application Growth Check. Until then Sabo uses the cheapest matching card listed
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
+### Outside analytics (optional)
+
+Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, the home
+page shows an example marked "example" in its place. CARDLOT only reads them, and each one works
+without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
+
+- **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
+- **YouTube**: in the [Google Cloud console](https://console.cloud.google.com), make a project, turn on the YouTube
+  Data API v3 and create an API key limited to that API. Set `YOUTUBE_API_KEY`, and `YOUTUBE_CHANNEL` to the channel's
+  @name.
+- **Whatnot**: the account owner makes a personal access token on
+  [Whatnot's developer page](https://www.whatnot.com/dashboard/developer?tab=tokens) with only `read:shows` and
+  `read:reports`. Set `WHATNOT_API_TOKEN`. When the token expires, make a new one.
+
 ### Card pictures and scanning
 
 **Scan card / add photos**, on "Add new inventory" and "Add bulk inventory", puts pictures on the cards: take them with

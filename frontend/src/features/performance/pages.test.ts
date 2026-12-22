@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byGroup, byPeriod, byPrice, compareAccounts, profitSteps } from "./breakdownLogic";
 import { buckets } from "./dateRange";
-import { historyStart, monthHistory, progress, readTarget } from "./goalLogic";
+import { goalHistory, progress, readTarget } from "./goalLogic";
 import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover } from "./lotLogic";
 import type { ExpenseRow, Lot, Sale } from "./performanceApi";
 
@@ -103,20 +103,31 @@ describe("goals", () => {
   const sales = [sale("2026-11-30", 7000), sale("2026-12-01", 3000), sale("2026-12-10", 1000)];
 
   it("counts this month only and projects the pace", () => {
-    const now = progress("sales", 10000, sales, "2026-12-10");
+    const now = progress("sales", 10000, sales, "2026-12-10", "month");
     expect([now.value, now.percent, now.daysLeft, now.heading]).toEqual([4000, 40, 21, 12400]);
     expect(now.text).toBe("$60 to go with 21 days left. At this pace the month ends at $124.");
-    expect(progress("cards", 2, sales, "2026-12-31")).toMatchObject({ percent: 100, text: "Goal reached." });
-    expect(progress("cards", 3, sales, "2026-12-31").text).toBe("1 to go, last day.");
+    expect(progress("cards", 2, sales, "2026-12-31", "month")).toMatchObject({ percent: 100, text: "Goal reached." });
+    expect(progress("cards", 3, sales, "2026-12-31", "month").text).toBe("1 to go, last day.");
   });
 
   it("lists six months, newest first, with a mark only where there is a goal", () => {
-    expect(historyStart("2026-03-15")).toBe("2025-10-01");
-    const months = monthHistory(sales, { sales: 5000, profit: null, cards: null }, "2026-12-21");
-    expect([months.length, months[0].label, months[5].label]).toEqual([6, "Dec", "Jul"]);
+    const months = goalHistory(sales, { sales: 5000, profit: null, cards: null }, "2026-12-21", "month");
+    expect([months.length, months[0].label, months[5].label]).toEqual([6, "Dec 2026", "Jul 2026"]);
     expect(months.slice(0, 2).map((month) => month.values.sales.reached)).toEqual([null, true]);
     expect(months[5].values.sales.reached).toBe(false);
     expect(months[0].values.profit).toEqual({ value: 3200, reached: null });
+  });
+
+  it("counts the whole quarter or year so far", () => {
+    const quarter = progress("sales", 20000, sales, "2026-12-10", "quarter");
+    expect([quarter.value, quarter.daysLeft]).toEqual([11000, 21]);
+    expect(quarter.text).toContain("At this pace the quarter ends at");
+    expect(progress("sales", 11000, sales, "2026-12-10", "year").text).toBe("Goal reached.");
+    const goals = { sales: 5000, profit: null, cards: null };
+    const labels = (length: "quarter" | "year") =>
+      goalHistory(sales, goals, "2026-12-10", length).map((row) => row.label);
+    expect(labels("quarter")).toEqual(["Q4 2026", "Q3 2026", "Q2 2026", "Q1 2026"]);
+    expect(labels("year")).toEqual(["2026", "2025"]);
   });
 
   it("reads what was typed as cents, or as whole cards", () => {

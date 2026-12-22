@@ -7,6 +7,7 @@ import "./inventory.css";
 import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
 import { PARTNER_LABELS, PAYMENT_LABELS, PURCHASE_CHANNELS } from "./purchase/purchaseLogic";
+import { NameBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
   return (
@@ -91,15 +92,13 @@ export function BulkAddModal({ v }: ViewProps) {
                   <span className="lbl">Purchase date *</span>
                   <input className="in" type="date" value={v.bDate ?? ""} onChange={v.bSetDate} />
                 </label>{" "}
-                <label>
-                  <span className="lbl">Bought from (Details) *</span>
-                  <input
-                    className="in"
-                    value={v.bFrom ?? ""}
-                    onChange={v.bSetFrom}
-                    placeholder="e.g. Sag Card Show 3"
-                  />
-                </label>{" "}
+                <NameBox
+                  kind="vendor"
+                  label="Vendor *"
+                  value={v.bFrom ?? ""}
+                  onChange={v.bSetFrom}
+                  placeholder="Who we bought from"
+                />{" "}
                 <label>
                   <span className="lbl">Paid for the cards *</span>
                   <input className="in" value={v.bPaid ?? ""} onChange={v.bSetPaid} placeholder="$0.00" />
@@ -219,8 +218,10 @@ export function BulkAddModal({ v }: ViewProps) {
               <div style={{ background: "var(--soft)", borderRadius: "10px", padding: "12px" }}>
                 <div className="lbl">When you publish</div>
                 <div style={{ fontSize: "13px", lineHeight: "1.5", marginTop: "4px" }}>
-                  {"Cards get the next serials, status Hold (Listed if you gave a listed date), and the lot "}
-                  {v.bLot || "named after where it was bought"}
+                  {"Cards get the next serials, and status Hold (Listed if you gave a listed date). "}
+                  {v.bLot
+                    ? `They are one new lot: ${v.bLot} Purchase, with the next number`
+                    : "Several cards from one vendor are a new lot"}
                   {". Bookkeeping gets one purchase of "}
                   {v.bTotalText}.
                 </div>

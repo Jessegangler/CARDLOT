@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PerformanceView } from "./PerformanceView";
 import { addDays, todayLocal } from "./dateRange";
+import { periodBefore, periodOf } from "./periods";
 
 const today = todayLocal();
 const sale = (card_id: number, days_ago: number, lot: string) => ({
@@ -51,7 +52,7 @@ const tile = (label: string) => screen.getByText(label, { selector: ".perf-tile-
 const openPage = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("performance", () => {
-  const open = async () => {
+  const open = async (more = {}) => {
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
       if (init?.method === "PUT") {
         sent.push(JSON.parse(String(init.body)));
@@ -64,11 +65,13 @@ describe("performance", () => {
       if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
       if (url.pathname.endsWith("/goals")) return new Response('{"sales":null,"profit":null,"cards":null}');
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
+      if (url.pathname.includes("/outside-analytics/"))
+        return new Response('{"state":"not_connected","error":"","figures":{},"show_title":"","show_date":""}');
       if (!url.pathname.endsWith("/performance/sales")) return new Response("[]");
       return new Response(JSON.stringify(sales.filter((one) => one.sold_date >= from && one.sold_date <= to)));
     });
-    render(<PerformanceView v={{ openInventory, openBooks }} />);
-    await screen.findByText("Transactions", { selector: ".perf-tile-label" });
+    render(<PerformanceView v={{ openInventory, openBooks, ...more }} />);
+    if (!("recapToOpen" in more)) await screen.findByText("Transactions", { selector: ".perf-tile-label" });
   };
   beforeEach(() => {
     sales = SALES;
@@ -132,7 +135,7 @@ describe("performance", () => {
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     expect(screen.getByText("Requires purchases booked in the app")).toBeInTheDocument();
     openPage("Marketing");
-    expect(screen.getAllByText("Requires eBay hookup")).toHaveLength(2);
+    expect(await screen.findAllByText("Requires eBay hookup")).toHaveLength(2);
     openPage("Goals");
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     openPage("Sales and profit");
@@ -179,11 +182,40 @@ describe("performance", () => {
   it("saves a goal in cents on Goals", async () => {
     await open();
     openPage("Goals");
-    const box = await screen.findByLabelText("Monthly goal for sales");
+    const box = await screen.findByLabelText("Goal for sales each month");
     fireEvent.change(box, { target: { value: "lots" } });
     expect(within(box.closest("form")!).getByRole("button")).toBeDisabled();
     fireEvent.change(box, { target: { value: "1,500" } });
     fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Save goal" }));
     await waitFor(() => expect(sent).toEqual([{ sales: 150000 }]));
+  });
+
+  it("keeps a goal for the quarter apart from the monthly one", async () => {
+    localStorage.clear();
+    await open();
+    openPage("Goals");
+    fireEvent.click(await screen.findByRole("button", { name: "Quarter" }));
+    const box = await screen.findByLabelText("Goal for cards sold each quarter");
+    fireEvent.change(box, { target: { value: "40" } });
+    fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Save goal" }));
+    expect(await screen.findByText("of 40")).toBeInTheDocument();
+    expect(screen.getByText(/saved on this computer only/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    expect(await screen.findByLabelText("Goal for cards sold each month")).toHaveValue("");
+  });
+
+  it("starts on Goals with the recap whose sticky note was clicked, once", async () => {
+    localStorage.clear();
+    const recapOpened = vi.fn();
+    await open({ recapToOpen: { period: periodBefore(periodOf("quarter", today)), viewer: "Jaren" }, recapOpened });
+    expect(await screen.findByRole("dialog", { name: /^Recap of Q\d/ })).toBeInTheDocument();
+    expect(recapOpened).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close the recap" }));
+    expect(screen.getByRole("button", { name: "Quarter" })).toHaveAttribute("aria-pressed", "true");
+    openPage("Marketing");
+    openPage("Goals");
+    expect(await screen.findByLabelText("Goal for sales each month")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
