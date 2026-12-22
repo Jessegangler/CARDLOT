@@ -404,10 +404,10 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
         raise BookkeepingError("Paste the link of the listing on eBay, such as https://www.ebay.com/itm/123456789012.")
     if price_cents < LOWEST_PRICE_CENTS:
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
-    if card.status not in (CardStatus.HOLD, CardStatus.LISTED) or (
-        card.ebay_item_id and card.status == CardStatus.LISTED
-    ):
-        raise BookkeepingError(f"Card {card.serial} is {card.status.value} and already has its listing.")
+    if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
+        raise BookkeepingError(f"Card {card.serial} is {card.status.value}; only a Hold or Listed card can be listed.")
+    if card.status == CardStatus.LISTED and card.ebay_item_id:
+        raise BookkeepingError(f"Card {card.serial} already has its listing.")
     _mark_listed(card, found.group(1), price_cents)
     audit.log(
         session,
