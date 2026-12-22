@@ -13,7 +13,8 @@ import { saveSheetChannel, type Sale } from "./performanceApi";
 import { CHANNEL_LABELS } from "./purchases/purchasesLogic";
 import { money, salesBetween } from "./salesLogic";
 
-const CHOICES = ["ebay", "whatnot", "direct", "in_person", "trade"];
+// The three places the business sells.
+const CHOICES = ["ebay", "whatnot", "in_person"];
 
 export function ChannelsPage({ sales, check, range, openBooks, reload }: PageProps) {
   const current = salesBetween(sales, range);

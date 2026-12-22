@@ -164,6 +164,8 @@ describe("performance", () => {
     await open();
     openPage("Channels");
     fireEvent.click(screen.getByLabelText("Pick TEST card 1"));
+    const choices = within(screen.getByLabelText("Channel")).getAllByRole("option");
+    expect(choices.map((choice) => choice.textContent)).toEqual(["eBay", "Whatnot", "In person"]);
     fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "whatnot" } });
     fireEvent.click(screen.getByRole("button", { name: "Set 1 to Whatnot" }));
     await waitFor(() => expect(sent).toEqual([{ card_ids: [1], channel: "whatnot" }]));
