@@ -142,6 +142,36 @@ def _hold_worth_selling(session: Session, today: date, percent: int | None) -> i
     )
 
 
+def _listed_and_worth(session: Session, today: date) -> list[tuple[Card, int | None]]:
+    """Each listed card of ours with what it's worth: our newest own sale of the same card away from eBay (#265)."""
+    listed = [card for card in _in_status(session, CardStatus.LISTED) if not card.is_someone_elses]
+    worth = {check.card_id: check.market_cents for check in check_prices(session, None, listed, today).checks}
+    return [(card, worth.get(card.id)) for card in listed] if listed else []
+
+
+def _listed_too_low(session: Session, today: date, percent: int | None) -> int:
+    """Asking this percent or more under what the card is worth. With nothing to go by, no opinion."""
+    under = 1 - (percent or 15) / 100
+    return _cards(
+        [
+            card
+            for card, worth in _listed_and_worth(session, today)
+            if worth and card.listed_price_cents is not None and card.listed_price_cents <= worth * under
+        ]
+    )
+
+
+def _listed_too_high(session: Session, today: date, percent: int | None) -> int:
+    over = 1 + (percent or 25) / 100
+    return _cards(
+        [
+            card
+            for card, worth in _listed_and_worth(session, today)
+            if worth and card.listed_price_cents is not None and card.listed_price_cents >= worth * over
+        ]
+    )
+
+
 def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
     """Lots at least this percent paid back that still have cards here, or paid back in the last week."""
     share = (percent or 80) / 100
@@ -304,6 +334,30 @@ WATCHES: list[Watch] = [
         number=20,
         number_words="% over cost",
         number_range=(0, 1000),
+    ),
+    Watch(
+        "listed_too_low",
+        "sales",
+        "Listed cards that look priced too low",
+        lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too low",
+        _listed_too_low,
+        INVENTORY,
+        "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
+        number=15,
+        number_words="% under",
+        number_range=(1, 90),
+    ),
+    Watch(
+        "listed_too_high",
+        "sales",
+        "Listed cards that look priced too high",
+        lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too high",
+        _listed_too_high,
+        INVENTORY,
+        "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
+        number=25,
+        number_words="% over",
+        number_range=(1, 500),
     ),
     Watch(
         "lots_paid_back",

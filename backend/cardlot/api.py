@@ -39,6 +39,7 @@ from .routes import (
     calendar,
     card_scans,
     card_shows,
+    connections,
     consignments,
     contacts,
     dashboard,
@@ -72,7 +73,7 @@ from .routes import (
     whatnot,
     xero_comparison,
 )
-from .sabo_checking import keep_watching
+from .sabo_checking import keep_reminding, keep_watching
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -135,6 +136,7 @@ def create_app(
         stop = threading.Event()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
         threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
+        threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
@@ -158,6 +160,7 @@ def create_app(
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
     app.include_router(achievements.router)
+    app.include_router(connections.router)
     app.include_router(waiting_sales.router)
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)

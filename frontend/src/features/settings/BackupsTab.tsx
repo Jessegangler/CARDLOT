@@ -17,10 +17,8 @@ import {
 const BYTES_PER_MB = 1024 * 1024;
 /** Where CARDLOT itself runs. One spot, so the online version (#81) changes one word. */
 const HOME_PLACE = "this PC";
-/** Kept only in one browser, or not saved anywhere yet. Take each off when it's saved on the server. */
-const NOT_IN_A_BACKUP_YET =
-  "No backup can hold these yet: quarterly and yearly goals, a Whatnot show still being planned, a card show sale " +
-  "that's typed but not saved, calendar events, to-dos and sticky notes.";
+/** Kept only in one browser, on purpose (#262): everything else is on the server, so in every backup. */
+const NOT_IN_A_BACKUP_YET = "No backup can hold a card show sale that's typed but not saved yet: save it first.";
 
 const when = (stamp: string) =>
   serverTime(stamp).toLocaleString("en-US", {
