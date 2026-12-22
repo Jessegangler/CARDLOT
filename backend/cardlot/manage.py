@@ -4,7 +4,8 @@
     python -m cardlot.manage backup
 
 add-user asks for the password on the terminal, so it never lands in shell history.
-backup copies the SQLite database to data/backups/cardlot-<date-time>.db (safe while the app is running).
+backup makes a checked backup now, in data/backups and in the second folder if there is one (safe while the app is
+running, which also makes one a day by itself).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from .db import init_db, make_engine, make_session_factory, session_scope
 from .errors import BookkeepingError
 from .models import Role
 from .services.auth import create_user
-from .services.backups import save_backup
+from .services.backups import BackupPlan, back_up, copy_to_second_folder
 
 
 def main() -> None:
@@ -28,7 +29,7 @@ def main() -> None:
     add_user.add_argument("username")
     add_user.add_argument("role", choices=[role.value for role in Role])
     add_user.add_argument("--name", default="")
-    commands.add_parser("backup", help="copy the database to data/backups")
+    commands.add_parser("backup", help="back up the database and files now")
     args = parser.parse_args()
 
     settings = load_settings()
@@ -45,10 +46,16 @@ def main() -> None:
 
 
 def backup_database(settings: Settings) -> Path:
+    plan = BackupPlan(settings.db_url, settings.files_dir, settings.backups_dir, settings.second_backup_dir)
     try:
-        return save_backup(settings.db_url, settings.backups_dir)
+        path = back_up(plan).path
     except BookkeepingError as refused:
         raise SystemExit(str(refused)) from refused
+    try:
+        copy_to_second_folder(plan)
+    except BookkeepingError as refused:
+        raise SystemExit(f"Saved {path}. {refused}") from refused
+    return path
 
 
 if __name__ == "__main__":

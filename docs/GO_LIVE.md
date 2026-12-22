@@ -16,8 +16,8 @@ cd ../frontend
 npm install
 ```
 
-Pick a data folder outside the repo, in a place that is backed up (for example a synced cloud folder), and
-use it every time:
+Pick a data folder outside the repo and use it every time. Not a synced cloud folder: syncing the database while it is
+in use can damage it. Its backups go to one instead (see [Backups](#backups)).
 
 ```
 export CARDLOT_DATA_DIR=~/CARDLOT-data
@@ -183,12 +183,32 @@ payment.
 
 ## Backups
 
+CARDLOT backs itself up while it runs: when it starts, and then every hour, it makes a backup if the newest good one is
+more than a day old. Each backup is the whole database and every uploaded file (receipts, card photos, imports), and
+counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
+
+- `cardlot-checked-<date-time>.db` (UTC) is one backup of the database.
+- `files` holds the uploaded files. Files never change once saved, so all backups share it.
+
+The last 14 daily ones and the last 12 month-end ones are kept. To make one yourself, for example before a big import:
+
 ```
 cd backend && . .venv/bin/activate && python -m cardlot.manage backup
 ```
 
-This saves a copy of the database in `$CARDLOT_DATA_DIR/backups/`. Run it daily, and before any big import.
-To restore, stop the API and copy a backup over `$CARDLOT_DATA_DIR/cardlot.db`.
+**Keep a second copy off the computer.** Without it, a broken disk takes the books and every backup. Make a folder in a
+**private** OneDrive or Google Drive that syncs by itself (the backups hold bank and buyer details, so never a shared
+one), and set `CARDLOT_BACKUP_DIR` to it. On Windows, once, then close both CARDLOT windows and start it again:
+
+```
+mkdir "%USERPROFILE%\OneDrive\CARDLOT-backups"
+setx CARDLOT_BACKUP_DIR "%USERPROFILE%\OneDrive\CARDLOT-backups"
+```
+
+CARDLOT refuses to start when that folder is inside the repo or the data folder.
+
+To restore, stop the API, delete `cardlot.db-wal` and `cardlot.db-shm` in `$CARDLOT_DATA_DIR` if they are there, and copy
+a backup over `cardlot.db`. Copy the backup's `files` folder over the data folder's `files`.
 
 ## Never in git
 

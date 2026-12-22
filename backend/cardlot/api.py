@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import __version__
+from .backup_schedule import keep_backed_up
 from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
 from .config import load_settings
@@ -51,6 +52,7 @@ from .routes import (
     tasks,
     whatnot,
 )
+from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
 from .services.outside_analytics import OutsideAnalytics
@@ -76,6 +78,7 @@ def create_app(
     backups_dir: Path | None = None,
     whatnot_api: WhatnotClient | None = None,
     youtube_api: YouTubeClient | None = None,
+    second_backup_dir: Path | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -85,7 +88,8 @@ def create_app(
     ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs.
     ``ebay`` lets Sabo look up prices on eBay and list cards there.
     ``card_reader`` fills in the add-inventory form from a card's pictures.
-    ``backups_dir`` is where the database is copied before the inventory is emptied for testing.
+    ``backups_dir`` is where the books are backed up by themselves while the server runs (only from SQLite), and
+    ``second_backup_dir`` gets a copy of each backup.
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing."""
     engine = make_engine(db_url)
     init_db(engine)
@@ -94,10 +98,16 @@ def create_app(
         fill_missing_tax_rates(session)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
+    backup_plan = None
+    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
+        if backup_plan is not None:
+            threading.Thread(target=keep_backed_up, args=(backup_plan, stop), daemon=True).start()
         yield
         stop.set()
 
@@ -105,6 +115,7 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
+    app.state.backup_plan = backup_plan
     app.state.sign_in_required = sign_in_required
     app.state.plaid = plaid
     app.state.ebay = ebay
@@ -162,4 +173,5 @@ app = create_app(
     settings.backups_dir,
     settings.whatnot,
     settings.youtube,
+    settings.second_backup_dir,
 )
