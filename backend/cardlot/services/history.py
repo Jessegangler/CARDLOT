@@ -88,6 +88,7 @@ WORDINGS = {
     "low_value.binder": Wording(INVENTORY, "Made a binder:"),
     "low_value.giveaway": Wording(INVENTORY, "Gave away low-value cards:"),
     "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),
+    "card.lost": Wording(INVENTORY, "Marked a sold card as lost or damaged:"),
     "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
     "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
@@ -95,9 +96,12 @@ WORDINGS = {
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
     "task.add": Wording(TASKS, "Added the task"),
     "task.done": Wording(TASKS, "Crossed off"),
+    "backup.restore": Wording(SYSTEM, "Put back the backup"),
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "user.create": Wording(SYSTEM, "Added the user"),
+    "user.password_change": Wording(SYSTEM, "Changed their password:"),
+    "user.rename": Wording(SYSTEM, "Changed a name:"),
     "user.sign_in": Wording(SYSTEM, "Signed in"),
 }
 

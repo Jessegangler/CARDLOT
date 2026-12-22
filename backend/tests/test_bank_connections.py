@@ -399,3 +399,40 @@ def test_an_account_nobody_chose_is_brought_up(session, plaid, connect):
     connect()
     bank_connections.check_all(session, plaid)
     assert warnings(session) == ["Choose the account at Test Bank"]
+
+
+def feed_that_stopped(session, plaid, connect):
+    """The live feed last read the bank on Dec 16: a $6.00 line that day, and $94.00 in the account."""
+    plaid.shared = [{**CHECKING, "balances": {"current": 94}}]
+    plaid.will_send([transaction(1, 4, "2026-12-14"), transaction(2, 6)])
+    connection = connect()
+    connection.balance_date = date(2026, 12, 16)
+    session.flush()
+    return lambda day: feeds.bank_balance_at(session, account_id(session, BANK), date(2026, 12, day))
+
+
+def test_a_statement_newer_than_the_feed_leaves_earlier_balances_alone(session, plaid, approver, connect):
+    balance_on = feed_that_stopped(session, plaid, connect)
+    feeds.import_bank_file(session, approver, bank_file('"12/20/2026","USPS","","","-$20.00","$74.00"'))
+    assert [balance_on(day) for day in (13, 14, 15, 16, 20)] == [10400, 10000, 10000, 9400, 7400]
+
+
+def test_a_line_that_came_after_the_feed_read_the_bank_that_day(session, plaid, approver, connect):
+    balance_on = feed_that_stopped(session, plaid, connect)
+    data = bank_file('"12/16/2026","USPS LATE","","","-$5.00","$89.00"', '"12/16/2026","USPS","","","-$6.00","$94.00"')
+    assert len(feeds.import_bank_file(session, approver, data).added) == 1
+    assert [balance_on(day) for day in (15, 16)] == [10000, 8900]
+    assert feeds.reconcile_summary(session, account_id(session, BANK)).statement_balance_cents == 8900
+
+
+def test_a_line_already_in_the_feeds_balance_is_not_counted_again(session, plaid, approver, connect):
+    """The file came first: the bank's balance has its line in it, though the feed doesn't list the line yet."""
+    feeds.import_bank_file(session, approver, bank_file('"12/16/2026","USPS","","","-$5.00","$89.00"'))
+    balance_on = feed_that_stopped(session, plaid, connect)
+    assert [balance_on(day) for day in (15, 16)] == [10500, 9400]
+
+
+def test_a_statement_balance_for_the_day_asked_for_comes_first(session, plaid, approver, connect):
+    balance_on = feed_that_stopped(session, plaid, connect)
+    feeds.import_bank_file(session, approver, bank_file('"12/15/2026","USPS","","","-$1.00","$99.50"'))
+    assert balance_on(15) == 9950

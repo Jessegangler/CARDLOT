@@ -19,6 +19,7 @@ export const inventoryMethods = {
       ["lots", "Lot tracker"],
       ["low", "Low-value cards"],
       ["sales", "Sales"],
+      ["returns", "Returns and lost cards"],
     ];
     const side = sideDefs.map(([k, l]) => ({ label: l, cls: s.tab === k ? "sp spOn" : "sp", go: set({ tab: k }) }));
     return {
@@ -157,6 +158,7 @@ export const inventoryMethods = {
       tLots: s.tab === "lots",
       tLow: s.tab === "low",
       tSales: s.tab === "sales",
+      tReturns: s.tab === "returns",
       goDb: set({ tab: "db" }),
       goLots: set({ tab: "lots" }),
       openInventory: (tab) => this.setState({ screen: "inventory", tab }),
