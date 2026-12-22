@@ -76,7 +76,7 @@ export function NewSaleModal({ v }: ViewProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">Sell cards</h2>
+          <h2 className="h2">Sell to a buyer</h2>
           <button className="btn2" onClick={v.closeSale} aria-label="Close">
             ✕
           </button>
