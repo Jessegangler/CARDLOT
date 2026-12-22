@@ -130,6 +130,6 @@ export function undoBuy(showId: number, clientId: string): Promise<OpenShow> {
 }
 
 /** Books the cash count. The sales are in the books already. */
-export function closeShow(showId: number, countedCashCents: number): Promise<OpenShow> {
+export function closeShow(showId: number, countedCashCents: number | null): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/close`, { counted_cash_cents: countedCashCents });
 }

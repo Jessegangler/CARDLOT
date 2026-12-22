@@ -24,6 +24,7 @@ class SuggestionOut(BaseModel):
     entry_ids: list[int]
     rule_id: int | None
     account_id: int | None
+    show_id: int | None  # kind "show": wrap up this card show first, its payments are not in the books yet
 
 
 class FeedLineOut(BaseModel):
@@ -239,6 +240,7 @@ def _line_out(session: DbSession, line: FeedLine) -> FeedLineOut:
             entry_ids=list(suggestion.entry_ids),
             rule_id=suggestion.rule_id,
             account_id=suggestion.account_id,
+            show_id=suggestion.show_id,
         )
         if suggestion
         else None,
