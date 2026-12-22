@@ -44,6 +44,7 @@ from .routes import (
     inventory,
     journals,
     low_value_cards,
+    mileage,
     names,
     notifications,
     payouts,
@@ -168,6 +169,7 @@ def create_app(
     app.include_router(sabo.router)
     app.include_router(sabo_watches.router)
     app.include_router(names.router)
+    app.include_router(mileage.router)
     app.include_router(xero_comparison.router)
     app.include_router(search.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
