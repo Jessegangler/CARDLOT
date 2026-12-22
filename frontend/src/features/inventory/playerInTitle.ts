@@ -129,6 +129,18 @@ export function playerInTitle(title: string): string {
   return oneName ? tidyCapitals(oneName.parts) : "";
 }
 
+const TEAM_IN_TITLE = new RegExp(`(?<![\\p{L}\\d'.])${TEAM}(?![\\p{L}\\d'])`, "giu");
+/** Nicknames that are mostly card words ("Future Stars"): a team only with its city in front. */
+const CITY_NEEDED = new Set(["stars", "star"]);
+
+/** The team named in `title` ("Detroit Lions", "Lakers"), tidied, or "" when the title names none. */
+export function teamInTitle(title: string): string {
+  for (const [found] of title.replace(/[‘’]/g, "'").matchAll(TEAM_IN_TITLE)) {
+    if (!CITY_NEEDED.has(found.toLowerCase())) return tidyCapitals(found.split(/[\s-]+/));
+  }
+  return "";
+}
+
 /**
  * The Player box after the title changes. It follows the title until someone types their own name in it;
  * a name typed by hand is never replaced.
