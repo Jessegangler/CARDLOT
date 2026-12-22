@@ -168,7 +168,7 @@ export const notificationsMethods = {
                 "; border: 2px solid " +
                 (on ? TC[c][1] : "var(--line)") +
                 "; box-shadow: " +
-                (on ? "0 8px 18px rgba(0,0,0,.12)" : "none"),
+                "var(--raised-rim), var(--raised-box)",
             };
           })
           .filter((t) => t.n > 0)
