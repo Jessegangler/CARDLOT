@@ -1,0 +1,224 @@
+"""The audit log as History shows it: which area each row belongs to, and one plain sentence for it.
+
+Rows keep short codes such as ``entry.post``. The words are chosen here, when they are read, so that rows already
+saved read better too when the wording improves. A code without words still shows, under System.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import ColumnElement, Integer, Select, and_, case, cast, func, or_, select
+from sqlalchemy.orm import Session
+
+from ..models import AuditLog, EntrySource, JournalEntry, User
+
+BOOKKEEPING, INVENTORY, SYSTEM = "Bookkeeping", "Inventory", "System"
+LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS = "Listings", "Performance", "Purchases", "Sales", "Tasks"
+
+THE_APP = "CARDLOT"
+SYSTEM_USERNAME = "system"
+# Written each time a browser opens the app while sign-in is off: nobody did anything.
+LEFT_OUT_ACTIONS = ("user.auto_sign_in",)
+
+ENTRY_AREAS = {
+    EntrySource.PURCHASE: PURCHASES,
+    EntrySource.SALE: SALES,
+    EntrySource.REFUND: SALES,
+    EntrySource.WRITE_OFF: INVENTORY,
+    EntrySource.MILEAGE: "Mileage",
+}
+
+
+@dataclass(frozen=True)
+class Wording:
+    """``words`` start the sentence. Then comes the entry's reference, for entries, and the row's own detail."""
+
+    area: str
+    words: str
+    with_detail: bool = True
+
+
+# Journal entries: the area comes from what kind of entry it is (ENTRY_AREAS), the name from its reference.
+ENTRY_WORDS = {
+    "entry.draft": "Drafted",
+    "entry.update": "Changed the draft",
+    "entry.post": "Posted",
+    "entry.delete_draft": "Deleted the draft",
+    "entry.reverse": "Reversed",
+    "entry.replace": "Posted a changed version of",
+    "entry.void": "Voided",
+    "entry.note": "Added a note to",
+}
+
+WORDINGS = {
+    "account.archive": Wording(BOOKKEEPING, "Archived the account"),
+    "account.create": Wording(BOOKKEEPING, "Added the account"),
+    "account.delete": Wording(BOOKKEEPING, "Deleted the account"),
+    "account.restore": Wording(BOOKKEEPING, "Restored the account"),
+    "account.tax_rate": Wording(BOOKKEEPING, "Changed the tax rate of"),
+    "account.update": Wording(BOOKKEEPING, "Changed the account"),
+    "bank.choose_account": Wording(BOOKKEEPING, "Chose the account for the live bank feed", with_detail=False),
+    "bank.connect": Wording(BOOKKEEPING, "Connected the bank"),
+    "bank.disconnect": Wording(BOOKKEEPING, "Disconnected the bank"),
+    "feed.changed_after_reconcile": Wording(BOOKKEEPING, "Found a reconciled bank line the bank changed:"),
+    "feed.import": Wording(BOOKKEEPING, "Imported a bank statement:"),
+    "feed.live": Wording(BOOKKEEPING, "Received"),
+    "feed.note": Wording(BOOKKEEPING, "Wrote a note on a bank line:"),
+    "feed.reconcile": Wording(BOOKKEEPING, "Reconciled a bank line", with_detail=False),
+    "feed.removed": Wording(BOOKKEEPING, "Removed a bank line the bank took back:"),
+    "feed.removed_after_reconcile": Wording(BOOKKEEPING, "Found a reconciled bank line to check:"),
+    "period.lock": Wording(BOOKKEEPING, "Locked a month"),
+    "period.unlock": Wording(BOOKKEEPING, "Unlocked a month:"),
+    "receipt.attach": Wording(BOOKKEEPING, "Attached the file"),
+    "rule.create": Wording(BOOKKEEPING, "Added a bank rule", with_detail=False),
+    "rule.delete": Wording(BOOKKEEPING, "Deleted a bank rule", with_detail=False),
+    "rule.update": Wording(BOOKKEEPING, "Changed a bank rule", with_detail=False),
+    "xero.import": Wording(BOOKKEEPING, "Imported the Xero history:"),
+    "card.edit": Wording(INVENTORY, "Changed"),
+    "card.one_spelling": Wording(INVENTORY, "Made one spelling of"),
+    "card.photo": Wording(INVENTORY, "Added a photo:"),
+    "cards.clear": Wording(INVENTORY, "Emptied the inventory:"),
+    "cards.fill_in": Wording(INVENTORY, "Filled in card details:"),
+    "cards.import": Wording(INVENTORY, "Added"),
+    "low_value.added": Wording(INVENTORY, "Added low-value cards:"),
+    "low_value.binder": Wording(INVENTORY, "Made a binder:"),
+    "low_value.giveaway": Wording(INVENTORY, "Gave away low-value cards:"),
+    "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),
+    "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
+    "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
+    "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
+    "whatnot.show_created": Wording(SALES, "Created the Whatnot show"),
+    "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
+    "task.add": Wording(TASKS, "Added the task"),
+    "task.done": Wording(TASKS, "Crossed off"),
+    "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
+    "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
+    "user.create": Wording(SYSTEM, "Added the user"),
+    "user.sign_in": Wording(SYSTEM, "Signed in"),
+}
+
+
+@dataclass(frozen=True)
+class HistoryFilter:
+    search: str = ""
+    who: str = ""
+    area: str = ""
+    since: datetime | None = None
+    until: datetime | None = None
+
+
+@dataclass(frozen=True)
+class HistoryEvent:
+    id: int
+    at: datetime
+    who: str
+    area: str
+    text: str
+
+
+@dataclass(frozen=True)
+class HistoryPage:
+    """``area_counts`` counts every event the filter finds, whatever its area. ``total`` keeps to the asked area."""
+
+    events: list[HistoryEvent]
+    total: int
+    area_counts: dict[str, int]
+    people: list[str]
+
+
+def _area_column() -> ColumnElement[str]:
+    entry_area = case(
+        *[(JournalEntry.source == source, area) for source, area in ENTRY_AREAS.items()], else_=BOOKKEEPING
+    )
+    actions_by_area: dict[str, list[str]] = {}
+    for action, wording in WORDINGS.items():
+        actions_by_area.setdefault(wording.area, []).append(action)
+    return case(
+        (AuditLog.action.in_(ENTRY_WORDS), entry_area),
+        *[(AuditLog.action.in_(actions), area) for area, actions in actions_by_area.items()],
+        else_=SYSTEM,
+    )
+
+
+WHO = case(
+    (AuditLog.username == SYSTEM_USERNAME, THE_APP),
+    else_=func.coalesce(func.nullif(User.display_name, ""), AuditLog.username),
+)
+AREA = _area_column()
+
+
+def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | None = None) -> HistoryPage:
+    """Newest first. ``before_id`` is the last event already shown, to load the ones before it."""
+    found = _conditions(wanted)
+    in_area = [*found, AREA == wanted.area] if wanted.area else found
+    page = in_area if before_id is None else [*in_area, AuditLog.id < before_id]
+    rows = session.execute(
+        _joined(select(AuditLog, WHO, AREA, JournalEntry.reference))
+        .where(*page)
+        .order_by(AuditLog.id.desc())
+        .limit(limit)
+    )
+    counts = {
+        area: count for area, count in session.execute(_joined(select(AREA, func.count())).where(*found).group_by(AREA))
+    }
+    return HistoryPage(
+        events=[
+            HistoryEvent(row.id, row.at, who, area, _sentence(row, reference or ""))
+            for row, who, area, reference in rows
+        ],
+        total=counts.get(wanted.area, 0) if wanted.area else sum(counts.values()),
+        area_counts=counts,
+        people=sorted(session.scalars(_joined(select(WHO).distinct()).where(*_conditions(HistoryFilter())))),
+    )
+
+
+def _joined(query: Select) -> Select:
+    is_its_entry = and_(AuditLog.object_type == "journal_entry", JournalEntry.id == cast(AuditLog.object_id, Integer))
+    return (
+        query.select_from(AuditLog).outerjoin(User, User.id == AuditLog.user_id).outerjoin(JournalEntry, is_its_entry)
+    )
+
+
+def _conditions(wanted: HistoryFilter) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [AuditLog.action.not_in(LEFT_OUT_ACTIONS)]
+    if wanted.who:
+        conditions.append(WHO == wanted.who)
+    if wanted.since:
+        conditions.append(AuditLog.at >= wanted.since.astimezone(UTC))
+    if wanted.until:
+        conditions.append(AuditLog.at < wanted.until.astimezone(UTC))
+    words = wanted.search.strip()
+    if words:
+        places = (AuditLog.detail, JournalEntry.reference, WHO, AREA)
+        conditions.append(
+            or_(
+                *[place.icontains(words, autoescape=True) for place in places],
+                AuditLog.action.in_(_actions_worded(words)),
+            )
+        )
+    return conditions
+
+
+def _actions_worded(search: str) -> Sequence[str]:
+    sentences = ENTRY_WORDS | {action: wording.words for action, wording in WORDINGS.items()}
+    return [action for action, words in sentences.items() if search.lower() in words.lower()]
+
+
+def _sentence(row: AuditLog, reference: str) -> str:
+    if row.action in ENTRY_WORDS:
+        sentence = f"{ENTRY_WORDS[row.action]} {reference or row.detail}"
+        return f"{sentence}: {row.detail}" if row.action == "entry.note" else sentence
+    wording = WORDINGS.get(row.action)
+    if wording is None:
+        words = re.sub(r"[._]", " ", row.action).capitalize()
+        wording = Wording(SYSTEM, f"{words}:" if row.detail else words)
+    detail = _cents_as_dollars(row.detail) if wording.with_detail else ""
+    return f"{wording.words} {detail}".strip()
+
+
+def _cents_as_dollars(detail: str) -> str:
+    return re.sub(r"\b(\d+) cents\b", lambda match: f"${int(match[1]) / 100:,.2f}", detail)

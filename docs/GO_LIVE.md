@@ -81,7 +81,8 @@ file of another kind. Beside it, the go-live steps below show what is already in
    **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
    total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
    has no room for it. Do this before you book a journal for the difference.
-3. **Bank statement CSVs** covering the months already in Xero. In **Reconcile**, lines that agree with a Xero
+3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for. Only the
+   business bank's layout is known so far: PayPal and Venmo statements are refused. In **Reconcile**, lines that agree with a Xero
    journal show it as the suggestion: click "OK every suggested match", then code anything left.
 
 eBay payout files that Xero already booked are refused with "already in the Xero history". That is expected.
