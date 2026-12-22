@@ -22,6 +22,7 @@ from ..money import dollars, fmt, to_cents
 from . import card_photos, ebay_account
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
+from .ebay_ending import is_live_offer
 from .ledger import require_writer
 from .price_check import LOWEST_PRICE_CENTS
 
@@ -151,10 +152,11 @@ def list_card(
         photos = _photo_files(session, card, files_dir)
         token = ebay_account.seller_token(session, ebay)
         shipping = _shipping_policy(ebay, token, connected, shipping_policy_id)
-        listing_id, live_price_cents = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
+        published = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
+        listing_id, live_price_cents = published.listing_id, published.price_cents
         is_test = ebay.environment != REAL_SITE
         if not is_test:
-            _mark_listed(card, listing_id, live_price_cents)
+            _mark_listed(card, listing_id, live_price_cents, published.offer_id)
         detail = f"{card.serial} at {dollars(live_price_cents)}, {ebay.environment} item {listing_id}"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
         # Saved before the next click can get in: the listing is already live.
@@ -272,6 +274,13 @@ def _shipping_policy(ebay: EbayClient, token: str, connected: EbayConnection, as
     return asked
 
 
+@dataclass(frozen=True)
+class _Published:
+    offer_id: str
+    listing_id: str
+    price_cents: int
+
+
 def _publish(
     ebay: EbayClient,
     token: str,
@@ -281,13 +290,14 @@ def _publish(
     condition: Condition,
     photos: list[card_photos.PhotoFile],
     shipping_policy_id: str,
-) -> tuple[str, int]:
-    """The listing's eBay item number and price. When an earlier try stopped halfway, this carries on from where it
-    got to; a listing that did go live is taken over as it is, instead of made twice."""
+) -> _Published:
+    """The listing's offer, eBay item number and price. When an earlier try stopped halfway, this carries on from where
+    it got to; a listing that did go live is taken over as it is, instead of made twice."""
     offers = ebay.offers_for(token, card.serial)
-    live = next((offer for offer in offers if _is_live(offer)), None)
+    live = next((offer for offer in offers if is_live_offer(offer)), None)
     if live:
-        return live["listing"]["listingId"], to_cents(live["pricingSummary"]["price"]["value"])
+        live_price_cents = to_cents(live["pricingSummary"]["price"]["value"])
+        return _Published(live["offerId"], live["listing"]["listingId"], live_price_cents)
     image_urls = [ebay.upload_image(token, photo.data, photo.content_type) for photo in photos]
     ebay.save_item(token, card.serial, item_details(card, condition, image_urls))
     offer = offer_details(connected, card, price_cents, shipping_policy_id)
@@ -296,17 +306,14 @@ def _publish(
         ebay.update_offer(token, offer_id, offer)
     else:
         offer_id = ebay.create_offer(token, offer)
-    return ebay.publish_offer(token, offer_id), price_cents
+    return _Published(offer_id, ebay.publish_offer(token, offer_id), price_cents)
 
 
-def _is_live(offer: dict[str, Any]) -> bool:
-    listing = offer.get("listing") or {}
-    return offer.get("status") == "PUBLISHED" and listing.get("listingStatus") == "ACTIVE"
-
-
-def _mark_listed(card: Card, listing_id: str, price_cents: int) -> None:
+def _mark_listed(card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:
+    """``offer_id`` is empty for a listing made on eBay by hand, which CARDLOT can't end."""
     card.status = CardStatus.LISTED
     card.ebay_item_id = listing_id
+    card.ebay_offer_id = offer_id
     card.listed_price_cents = price_cents
     card.listed_date = date.today()
 

@@ -16,8 +16,17 @@ from sqlalchemy import select
 from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardPhoto, PhotoSide
-from ..services import card_photos, ebay_account, ebay_listing, price_check, sabo_watches, sat_too_long, still_live
+from ..models import Card, CardPhoto, PhotoSide, Role, User
+from ..services import (
+    card_photos,
+    ebay_account,
+    ebay_ending,
+    ebay_listing,
+    price_check,
+    sabo_watches,
+    sat_too_long,
+    still_live,
+)
 from ..services.ledger import require_writer
 from .events import CardOut
 
@@ -267,12 +276,55 @@ class StillLiveOut(BaseModel):
     ebay_item_id: str
     link: str
     say: str
+    can_end: bool
+    end_problem: str
 
 
 @router.get("/still-live")
-def list_still_live(session: DbSession, _user: CurrentUser) -> list[StillLiveOut]:
-    """Cards that left us while Listed, whose eBay listing may still be for sale (#231, step 1)."""
-    return [StillLiveOut(**vars(row)) for row in still_live.still_live(session)]
+def list_still_live(request: Request, session: DbSession, _user: CurrentUser) -> list[StillLiveOut]:
+    """Cards that left us while Listed, whose eBay listing may still be for sale (#231, step 1). ``can_end``: the
+    "End the listing" button is offered (step 2)."""
+    ebay = request.app.state.ebay
+    connected = ebay is not None and ebay_account.connection(session, ebay) is not None
+    return [StillLiveOut(**vars(row)) for row in still_live.still_live(session, connected)]
+
+
+@router.post("/still-live/{row_id}/end")
+def end_still_live(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    """A person clicked "End the listing": CARDLOT ends it on eBay, checks that it ended, and takes it off the list.
+    When eBay can't be reached or refuses, the answer says so and it stays on the list."""
+    ebay_ending.end_listing(session, request.app.state.ebay, user, row_id)
+    session.commit()
+    return {"ended": True}
+
+
+class AutoEndOut(BaseModel):
+    """Jesse's switch "End a listing by itself when its card is sold somewhere else" (#231, step 2)."""
+
+    on: bool
+    changed_at: datetime | None
+    changed_by: str
+    can_change: bool  # only the approver may
+
+
+class AutoEndIn(BaseModel):
+    on: bool
+
+
+def _auto_end_out(setting: ebay_ending.AutoEndSetting, user: User) -> AutoEndOut:
+    return AutoEndOut(**vars(setting), can_change=user.role == Role.APPROVER)
+
+
+@router.get("/ebay-auto-end")
+def get_auto_end(session: DbSession, user: CurrentUser) -> AutoEndOut:
+    return _auto_end_out(ebay_ending.auto_end_setting(session), user)
+
+
+@router.put("/ebay-auto-end")
+def put_auto_end(body: AutoEndIn, session: DbSession, user: CurrentUser) -> AutoEndOut:
+    setting = ebay_ending.set_auto_end(session, user, body.on)
+    session.commit()
+    return _auto_end_out(setting, user)
 
 
 @router.post("/still-live/{row_id}/ended")
