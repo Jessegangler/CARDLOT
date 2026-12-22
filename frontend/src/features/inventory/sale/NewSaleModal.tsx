@@ -21,6 +21,7 @@ import {
   buildSalePreview,
   saleCardOf,
   sellableCards,
+  type PileCards,
   type SaleCard,
   type SalePayment,
 } from "./saleLogic";
@@ -46,12 +47,13 @@ export function NewSaleModal({ v }: ViewProps) {
   // Cards ticked in the inventory table come in filled in; the ones that can't be sold are named once.
   const [ticked] = useState(() => sellableCards((v.saleCards ?? []) as CardRow[]));
   const [cards, setCards] = useState<SaleCard[]>(ticked.cards);
+  const [fromPile, setFromPile] = useState<PileCards | null>(null);
   const [shipping, setShipping] = useState("");
   const [payment, setPayment] = useState<SalePayment>("paypal");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const input = { buyerName, buyerState, cards, shipping };
+  const input = { buyerName, buyerState, cards, fromPile, shipping };
   const preview = buildSalePreview(input);
 
   const run = async (work: () => Promise<void>) => {
@@ -82,7 +84,7 @@ export function NewSaleModal({ v }: ViewProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">Sell cards</h2>
+          <h2 className="h2">Sell to a buyer</h2>
           <button className="btn2" onClick={v.closeSale} aria-label="Close">
             ✕
           </button>
@@ -118,6 +120,41 @@ export function NewSaleModal({ v }: ViewProps) {
           </div>
         ) : null}
         <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
+        <div className="purchase-card-row">
+          {fromPile ? null : (
+            <button className="btn2" onClick={() => setFromPile({ count: "", price: "", description: "" })}>
+              From the low-value pile
+            </button>
+          )}
+        </div>
+        {fromPile ? (
+          <div className="purchase-card-row">
+            <input
+              className="in purchase-card-price"
+              value={fromPile.count}
+              onChange={(e) => setFromPile({ ...fromPile, count: e.target.value })}
+              placeholder="How many"
+              aria-label="How many low-value cards"
+            />
+            <input
+              className="in purchase-card-name"
+              value={fromPile.description}
+              onChange={(e) => setFromPile({ ...fromPile, description: e.target.value })}
+              placeholder="Low-value cards (a name if you like)"
+              aria-label="Name for the low-value cards"
+            />
+            <input
+              className="in purchase-card-price"
+              value={fromPile.price}
+              onChange={(e) => setFromPile({ ...fromPile, price: e.target.value })}
+              placeholder="For all"
+              aria-label="Price for all the low-value cards"
+            />
+            <button className="btn2" aria-label="Remove the low-value cards" onClick={() => setFromPile(null)}>
+              ✕
+            </button>
+          </div>
+        ) : null}
         {cards.map((card, index) => (
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">

@@ -32,6 +32,10 @@ describe("transfers", () => {
     { id: 9, code: "1280", name: "Cash-on-Hand", is_bank: true, active: true },
   ]);
 
+  it("says where to set the chart up when the books have no accounts yet", () => {
+    expect(() => findCashAccounts([])).toThrow("Your chart of accounts isn't set up yet.");
+  });
+
   it("takes cash out from the bank into cash on hand", () => {
     expect(buildTransferRequest("take_out", accounts, "2026-12-22", "$500")).toEqual({
       entry_date: "2026-12-22",

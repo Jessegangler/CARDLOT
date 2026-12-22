@@ -11,6 +11,7 @@ from cardlot.errors import BookkeepingError
 from cardlot.models import Card, CardStatus, JournalEntry, JournalLine, Sale
 from cardlot.services import entry_undo, low_value_cards, periods, problems, purchases, reports, sales
 from cardlot.services.accounts import PaymentMethod
+from cardlot.services.completed_sales import completed_sales
 
 DAY = date(2026, 12, 15)
 BANK_PAYMENT = purchases.Payment(PaymentMethod.BANK)
@@ -151,7 +152,9 @@ def test_reversing_a_trade_swaps_the_cards_back(session, approver, buy, books_ma
         cards_in=[purchases.NewCard("TEST in", 1000)],
         post_now=True,
     )
+    assert [(sale.channel, sale.cost_cents) for sale in completed_sales(session, DAY, DAY)] == [("trade", 100)] * 2
     entry_undo.reverse_entry(session, approver, trade.entry, DAY)
+    assert completed_sales(session, DAY, DAY) == []
     assert (group.group_count, group.cost_cents) == (10, 1000)
     assert cards_left(session) == 1 and books_match_cards()
 

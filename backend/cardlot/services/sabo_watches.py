@@ -44,6 +44,7 @@ from .ledger import require_writer
 from .lots import lot_figures
 from .price_check import check_prices
 from .receipts import count_by_entry
+from .still_live import count_still_live
 
 HIDE_DAYS = 7
 JOBS = ("sales", "acquisitions", "bookkeeping", "operations")
@@ -87,6 +88,23 @@ def _listed_too_long(session: Session, today: date, days: int | None) -> int:
 
 def _listed_without_price(session: Session, _today: date, _number: int | None) -> int:
     return _cards([card for card in _in_status(session, CardStatus.LISTED) if card.listed_price_cents is None])
+
+
+def _sat_too_long(session: Session, today: date, days: int | None, cheap: bool) -> list:
+    from .sat_too_long import NO_SEASON_DAYS, sat_too_long  # here, so the two modules never import each other
+
+    found = sat_too_long(session, today, no_season_days=days or NO_SEASON_DAYS)
+    return [purchase for purchase in found if purchase.cheap is cheap]
+
+
+def _purchases_sat_too_long(session: Session, today: date, days: int | None) -> int:
+    """Purchases with cards that sat unsold through a season, or the days for sports without one (#264): one each."""
+    return len(_sat_too_long(session, today, days, cheap=False))
+
+
+def _cheap_cards_sat_too_long(session: Session, today: date, days: int | None) -> int:
+    """Cards under the cheap line that sat too long, for the weekly summary (#264)."""
+    return sum(purchase.cards for purchase in _sat_too_long(session, today, days, cheap=True))
 
 
 def _hold_unassigned(session: Session, _today: date, _number: int | None) -> int:
@@ -182,6 +200,10 @@ def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
     return grading.due_soon(session, today, 7 if days is None else days)
 
 
+def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> int:
+    return count_still_live(session)
+
+
 def _grading_late(session: Session, today: date, _number: int | None) -> int:
     return grading.late(session, today)
 
@@ -193,6 +215,7 @@ def _consignments_late(session: Session, today: date, _number: int | None) -> in
 INVENTORY = {"screen": "inventory", "tab": "db"}
 WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
+STILL_LIVE = {"screen": "sabo", "tab": "ops"}
 
 WATCHES: list[Watch] = [
     Watch(
@@ -214,6 +237,28 @@ WATCHES: list[Watch] = [
         _listed_without_price,
         INVENTORY,
         "Inventory: listed cards' asking price",
+    ),
+    Watch(
+        "sat_too_long",
+        "sales",
+        "Purchases with cards that sat unsold through a season",
+        lambda n, _: f"{_plural(n, 'purchase has', 'purchases have')} cards that sat unsold too long",
+        _purchases_sat_too_long,
+        INVENTORY,
+        "Inventory: each card's purchase date, sport and lot; the seasons on Sabo's page",
+        number=365,
+        number_words="days",
+    ),
+    Watch(
+        "sat_too_long_cheap",
+        "sales",
+        "Cheap cards that sat unsold too long",
+        lambda n, _: f"{_plural(n, 'card under $20 has', 'cards under $20 have')} sat too long",
+        _cheap_cards_sat_too_long,
+        INVENTORY,
+        "Inventory: cards under $20 by asking price, or cost when there is none",
+        number=365,
+        number_words="days",
     ),
     Watch(
         "hold_unassigned",
@@ -371,6 +416,16 @@ WATCHES: list[Watch] = [
         _consignments_late,
         {"screen": "inventory", "tab": "consignment"},
         "Inventory › Consignment: the date each one ends",
+        bell=True,
+    ),
+    Watch(
+        "still_live_on_ebay",
+        "operations",
+        "Cards that left us while still listed on eBay",
+        lambda n, _: f"{_plural(n, 'card has', 'cards have')} left us but may still be on sale on eBay",
+        _still_live_on_ebay,
+        STILL_LIVE,
+        "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
         bell=True,
     ),
 ]

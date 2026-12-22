@@ -192,6 +192,10 @@
   align-items: start;
   gap: 18px;
 }
+/* Boxes side by side that end at the same height. */
+.perf-columns.even {
+  align-items: stretch;
+}
 .perf-card-head {
   display: flex;
   flex-wrap: wrap;

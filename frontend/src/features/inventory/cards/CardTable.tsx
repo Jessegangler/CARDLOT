@@ -20,6 +20,7 @@ import { landOn } from "./cardMotion";
 import { CardSearchBox } from "./CardSearchBox";
 import { LowValueRow } from "../lowValue/LowValueRow";
 import { showsPile } from "../lowValue/lowValueLogic";
+import { WriteOffCardsForm, type LeavingCard } from "../returns/WriteOffCardsForm";
 import { SheetDrop } from "./SheetDrop";
 import {
   bulkUndo,
@@ -50,6 +51,8 @@ interface CardTableProps {
   onImported: (message: string) => void;
   /** A search to start with, e.g. from "See all 38 cards" in the search bar. */
   initialSearch?: string;
+  /** Whether what this person books posts at once. */
+  canPost?: boolean;
   /** Opens the Low-value cards tab. Without it, their row above the table is left out. */
   openLowValue?: () => void;
   /** "Sell to a buyer" for the ticked cards (#272). Without it, the button is left out. */
@@ -75,6 +78,7 @@ function LoadedCardTable({
   cardsAdded = 0,
   onImported,
   initialSearch = "",
+  canPost = false,
   openLowValue,
   onSell,
   settings,
@@ -106,6 +110,8 @@ function LoadedCardTable({
   const [anchor, setAnchor] = useState<number | null>(null);
   const [cursor, setCursor] = useState(-1);
   const [editing, setEditing] = useState(false);
+  /** The cards that are lost, damaged or given away, while their form is open. */
+  const [leaving, setLeaving] = useState<LeavingCard[] | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const [undo, setUndo] = useState<{ items: BulkUndoItem[]; summary: string } | null>(null);
   const bulk = useAction();
@@ -312,6 +318,9 @@ function LoadedCardTable({
                   Sell to a buyer
                 </button>
               ) : null}
+              <button className="btn2" onClick={() => setLeaving(chosen)}>
+                Lost, damaged or given away
+              </button>
               <button className="btn2" onClick={() => setSelected(new Set())}>
                 Clear
               </button>
@@ -344,6 +353,21 @@ function LoadedCardTable({
             saved();
           }}
         />
+      ) : null}
+
+      {leaving ? (
+        <div className="purchase-overlay">
+          <WriteOffCardsForm
+            cards={leaving}
+            canPost={canPost}
+            onClose={() => setLeaving(null)}
+            onSaved={(message) => {
+              setLeaving(null);
+              setSelected(new Set());
+              onImported(message);
+            }}
+          />
+        </div>
       ) : null}
 
       <div className="card card-table" tabIndex={0} aria-label="Cards. Press ? for keys" onKeyDown={onKey}>
@@ -502,7 +526,18 @@ function LoadedCardTable({
         ) : null}
       </div>
       {openId === null ? <CardPeek /> : null}
-      {openId !== null ? <CardDetails cardId={openId} onClose={closeDetails} onSaved={saved} spotOf={spotOf} /> : null}
+      {openId !== null ? (
+        <CardDetails
+          cardId={openId}
+          onClose={closeDetails}
+          onSaved={saved}
+          spotOf={spotOf}
+          onLeaving={(card) => {
+            setOpenId(null);
+            setLeaving([card]);
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -8,6 +8,8 @@ import { CardDetails } from "../inventory/cards/CardDetails";
 import { loadCards, type CardRow } from "../inventory/cards/cardsApi";
 import { NO_FILTERS } from "../inventory/cards/cardTableLogic";
 import { dayLabel, type DateRange } from "../performance/dateRange";
+import type { Missing } from "../performance/missingData";
+import type { OpenBooks } from "../performance/MissingNote";
 import type { Sale } from "../performance/performanceApi";
 import { SalesChart } from "../performance/SalesChart";
 import { money, salesBetween } from "../performance/salesLogic";
@@ -15,6 +17,7 @@ import {
   LONG_LISTED_DAYS,
   daysListed,
   listingsSummary,
+  noSalesWords,
   salesBars,
   salesSummary,
   sortListings,
@@ -27,11 +30,14 @@ const ALL_LISTED = 100_000;
 interface SalesOpenProps {
   range: DateRange;
   sales: Sale[];
+  /** Why there are no sales, when it isn't just the dates (#267). */
+  missing: Missing | null;
   startBar: string | null;
   openPerformance: () => void;
+  openBooks: OpenBooks;
 }
 
-export function SalesOpen({ range, sales, startBar, openPerformance }: SalesOpenProps) {
+export function SalesOpen({ range, sales, missing, startBar, openPerformance, openBooks }: SalesOpenProps) {
   const { unit, bars } = salesBars(range, sales);
   const [chosen, setChosen] = useState<string | null>(startBar);
   const bar = bars.find((b) => b.from === chosen);
@@ -57,15 +63,15 @@ export function SalesOpen({ range, sales, startBar, openPerformance }: SalesOpen
               : `${bar.label} – ${dayLabel(bar.to)}`}
         </span>
       </div>
-      {sales.length === 0 ? <p className="home-stat-note">No sales in these dates.</p> : null}
+      {sales.length === 0 && !missing ? <p className="home-stat-note">{noSalesWords(range)}</p> : null}
       <SalesChart
         title="Sales"
         metric="sales"
         sales={sales}
         unit={unit}
         bars={bars}
-        missing={null}
-        openBooks={() => undefined}
+        missing={missing}
+        openBooks={openBooks}
         initialOpen={startBar}
         onOpen={setChosen}
         saleFigures={SaleFigures}
