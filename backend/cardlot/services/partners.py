@@ -11,9 +11,9 @@ from ..errors import BookkeepingError
 from ..models import Account, EntrySource, JournalEntry, User
 from . import accounts as acct
 from .booking import book
-from .cards import create_card
+from .card_names import use_one_spelling
 from .ledger import LineInput, require_approver, require_writer
-from .purchases import NewCard
+from .purchases import NewCard, create_new_card
 
 
 class ContributionType(enum.StrEnum):
@@ -74,7 +74,8 @@ def contribute_cards(
     total = sum(card.price_cents for card in cards)
     _check_value_and_reason(total, how_valued)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
-    created = [create_card(session, card.description, card.price_cents, card.group_count, entry_date) for card in cards]
+    created = [create_new_card(session, card, entry_date) for card in cards]
+    use_one_spelling(session, user)
     lines = [
         LineInput(inventory_id, debit_cents=c.cost_cents, description=c.description, card_id=c.id) for c in created
     ]

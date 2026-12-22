@@ -129,6 +129,16 @@ Application Growth Check. Until then Sabo uses the cheapest matching card listed
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
+### Card pictures and scanning
+
+**Scan card / add photos**, on "Add new inventory" and "Add bulk inventory", puts pictures on the cards: take them with
+a phone, pick many at once, or drop them on the form. iPhone photos (HEIC) are kept as JPEGs.
+
+- **A card scanner:** set its software to save JPEG pictures, one file per side, in one folder. In Chrome or Edge, press
+  **Connect card scanner** and pick that folder. Connect it again each time the form is opened.
+- **Filling in the card from its picture** waits for the image recognition program that is being written separately. It
+  plugs in at `backend/cardlot/card_reader.py`, which says how. Until then a person fills in the boxes.
+
 ## 6. Every month
 
 **Month end**: pick the month and run the checks. Fix anything marked ✗; each check says what it found.

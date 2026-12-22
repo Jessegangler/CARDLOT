@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 
 from sqlalchemy import CompoundSelect, func, select
@@ -23,9 +24,16 @@ def next_serial(session: Session) -> str:
 
 
 def create_card(
-    session: Session, description: str, cost_cents: int, group_count: int = 1, purchase_date: date | None = None
+    session: Session,
+    description: str,
+    cost_cents: int,
+    group_count: int = 1,
+    purchase_date: date | None = None,
+    details: Mapping[str, object] | None = None,
 ) -> Card:
-    """A new card on Hold with the next serial. ``purchase_date`` is the day it came into stock."""
+    """A new card with the next serial: Listed when ``details`` has a listed date, otherwise on Hold.
+    ``purchase_date`` is the day it came into stock. ``details`` are more ``Card`` columns to fill in."""
+    details = details or {}
     if group_count < 1:
         raise BookkeepingError(f"{description}: a group needs at least one card.")
     card = Card(
@@ -34,7 +42,8 @@ def create_card(
         cost_cents=cost_cents,
         group_count=group_count,
         purchase_date=purchase_date,
-        status=CardStatus.HOLD,
+        status=CardStatus.LISTED if details.get("listed_date") else CardStatus.HOLD,
+        **details,
     )
     session.add(card)
     session.flush()
