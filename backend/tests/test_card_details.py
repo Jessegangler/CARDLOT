@@ -220,3 +220,23 @@ def test_every_condition_choice(client, saved, shown):
 
 def test_a_graded_card_has_no_condition_to_pick(client):
     assert preview(client, add_card(client, condition="Mint", grader="PSA", grade="10"))["condition"] == ""
+
+
+def test_one_listing_can_use_another_of_the_sellers_shipping_policies(client, ebay):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    refused = list_it(client, card_id, shipping_policy_id="TEST-not-ours")
+    assert refused.status_code == 400 and "isn't one of yours" in refused.json()["detail"]
+    assert ebay.items == {} and ebay.offers == []
+
+    assert list_it(client, card_id, shipping_policy_id="TEST-fulfillment").status_code == 201
+    assert ebay.offers[0]["listingPolicies"]["fulfillmentPolicyId"] == "TEST-fulfillment"
+
+
+def test_the_usual_shipping_policy_stays_the_default(client, ebay):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    assert list_it(client, card_id).status_code == 201
+    assert ebay.offers[0]["listingPolicies"]["fulfillmentPolicyId"] == "TEST-ship"

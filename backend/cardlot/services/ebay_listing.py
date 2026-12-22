@@ -114,7 +114,10 @@ def list_card(
     price_cents: int,
     condition: Condition,
     files_dir: Path | None,
+    shipping_policy_id: str = "",
 ) -> Listed:
+    """``shipping_policy_id``: one of the seller's other shipping policies on eBay, for this listing only. Left out,
+    the usual one saved in the listing settings is used."""
     require_writer(user, "list cards on eBay")
     if price_cents < LOWEST_PRICE_CENTS:
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
@@ -127,7 +130,8 @@ def list_card(
         assert connected is not None  # what_is_missing checked it
         photos = _photo_files(session, card, files_dir)
         token = ebay_account.seller_token(session, ebay)
-        listing_id, live_price_cents = _publish(ebay, token, connected, card, price_cents, condition, photos)
+        shipping = _shipping_policy(ebay, token, connected, shipping_policy_id)
+        listing_id, live_price_cents = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
         is_test = ebay.environment != REAL_SITE
         if not is_test:
             _mark_listed(card, listing_id, live_price_cents)
@@ -199,6 +203,14 @@ def _photo_files(session: Session, card: Card, files_dir: Path | None) -> list[c
     return [card_photos.read_photo(photos[side], files_dir) for side in PhotoSide if side in photos]
 
 
+def _shipping_policy(ebay: EbayClient, token: str, connected: EbayConnection, asked: str) -> str:
+    if not asked or asked == connected.fulfillment_policy_id:
+        return connected.fulfillment_policy_id
+    if asked not in {policy["fulfillmentPolicyId"] for policy in ebay.policies(token, "fulfillment")}:
+        raise BookkeepingError("That shipping policy isn't one of yours on eBay. Pick another, or use the usual one.")
+    return asked
+
+
 def _publish(
     ebay: EbayClient,
     token: str,
@@ -207,6 +219,7 @@ def _publish(
     price_cents: int,
     condition: Condition,
     photos: list[card_photos.PhotoFile],
+    shipping_policy_id: str,
 ) -> tuple[str, int]:
     """The listing's eBay item number and price. When an earlier try stopped halfway, this carries on from where it
     got to; a listing that did go live is taken over as it is, instead of made twice."""
@@ -216,7 +229,7 @@ def _publish(
         return live["listing"]["listingId"], to_cents(live["pricingSummary"]["price"]["value"])
     image_urls = [ebay.upload_image(token, photo.data, photo.content_type) for photo in photos]
     ebay.save_item(token, card.serial, item_details(card, condition, image_urls))
-    offer = offer_details(connected, card, price_cents)
+    offer = offer_details(connected, card, price_cents, shipping_policy_id)
     if offers:
         offer_id = offers[0]["offerId"]
         ebay.update_offer(token, offer_id, offer)
@@ -237,7 +250,9 @@ def _mark_listed(card: Card, listing_id: str, price_cents: int) -> None:
     card.listed_date = date.today()
 
 
-def offer_details(connected: EbayConnection, card: Card, price_cents: int) -> dict[str, Any]:
+def offer_details(
+    connected: EbayConnection, card: Card, price_cents: int, shipping_policy_id: str = ""
+) -> dict[str, Any]:
     return {
         "sku": card.serial,
         "marketplaceId": MARKETPLACE,
@@ -248,7 +263,7 @@ def offer_details(connected: EbayConnection, card: Card, price_cents: int) -> di
         "listingPolicies": {
             "paymentPolicyId": connected.payment_policy_id,
             "returnPolicyId": connected.return_policy_id,
-            "fulfillmentPolicyId": connected.fulfillment_policy_id,
+            "fulfillmentPolicyId": shipping_policy_id or connected.fulfillment_policy_id,
         },
         "merchantLocationKey": connected.location_key,
         "pricingSummary": {"price": {"currency": "USD", "value": fmt(price_cents).replace(",", "")}},

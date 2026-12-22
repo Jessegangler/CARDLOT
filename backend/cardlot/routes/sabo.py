@@ -60,6 +60,8 @@ class ListingIn(BaseModel):
     card_id: int
     price_cents: int
     condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
+    # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
+    shipping_policy_id: str = Field(default="", max_length=40)
 
 
 @router.get("/ebay")
@@ -158,7 +160,9 @@ def list_card(body: ListingIn, request: Request, session: DbSession, user: Curre
     card = _card(session, body.card_id)
     files_dir = request.app.state.files_dir
     return asdict(
-        ebay_listing.list_card(session, _ebay(request), user, card, body.price_cents, body.condition, files_dir)
+        ebay_listing.list_card(
+            session, _ebay(request), user, card, body.price_cents, body.condition, files_dir, body.shipping_policy_id
+        )
     )
 
 
