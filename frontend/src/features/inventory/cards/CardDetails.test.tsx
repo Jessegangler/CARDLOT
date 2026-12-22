@@ -65,4 +65,15 @@ describe("picking a sport in Card details", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Something went wrong");
     screen.getByText(/Lock and save/);
   });
+
+  it("closes the sport list on a click elsewhere, and keeps the edit open", async () => {
+    await openAndPickBasketball();
+    fireEvent.click(screen.getByRole("button", { name: /^Sport: / }));
+    const choice = screen.getByRole("button", { name: /No sport/ });
+    fireEvent.mouseDown(choice);
+    expect(choice).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByText("CL-000007"));
+    expect(choice).not.toBeInTheDocument();
+    screen.getByText(/Lock and save/);
+  });
 });

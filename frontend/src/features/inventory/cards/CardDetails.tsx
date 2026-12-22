@@ -6,6 +6,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { useClickAway } from "../../../lib/useClickAway";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { playerInTitle } from "../playerInTitle";
@@ -56,6 +57,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
   const [flash, setFlash] = useState<{ fields: EditableField[]; run: number }>({ fields: [], run: 0 });
   const [player, setPlayer] = useState("");
   const [pickingSport, setPickingSport] = useState(false);
+  const sportPicker = useClickAway(pickingSport, () => setPickingSport(false));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -150,7 +152,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
             </span>
           </div>
           <div className="card-details-actions">
-            <div className="card-sport">
+            <div className="card-sport" ref={sportPicker}>
               <button
                 key={`sport-${flash.run}`}
                 className={[

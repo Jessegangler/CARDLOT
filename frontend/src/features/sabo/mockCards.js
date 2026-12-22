@@ -241,6 +241,7 @@ export const saboCardMethods = {
           selSport: label === "No sport" ? "—" : label,
           sportIcon: icon,
           sportPickOpen: s.editing && s.sportPick,
+          closeSportPick: () => this.setState({ sportPick: false }),
           sportAria: "Sport: " + label + (s.editing ? ". Click to change" : ". Unlock edit to change"),
           sportBadgeStyle:
             "width: 48px; height: 48px; border-radius: 999px; font-size: 26px; line-height: 1; cursor: " +
