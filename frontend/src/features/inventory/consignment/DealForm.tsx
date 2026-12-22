@@ -81,7 +81,7 @@ function TermsFields({ direction, boxes, change, start }: TermsFieldsProps) {
             value={boxes.feeKind}
             onChange={(e) => set({ feeKind: e.target.value as FeeKind })}
           >
-            <option value="percent">% of the price</option>
+            <option value="percent">% of price</option>
             <option value="amount">$ per card</option>
           </select>
         </span>
