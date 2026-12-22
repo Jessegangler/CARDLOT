@@ -220,6 +220,38 @@ export interface MatchCandidate {
   amount_cents: number;
 }
 
+/** One payout from the files dropped on Reconcile, before anything is booked (backend services/payout_batch.py). */
+export interface BatchReview {
+  file_name: string;
+  /** Empty when the file could not be read at all. */
+  payout_ref: string;
+  payout_date: string | null;
+  net_cents: number | null;
+  /**
+   * ready: OK books it. pick_deposit: say which deposit it is first. needs_a_look: OK puts it in Payouts as a draft.
+   * blocked: it can't be booked now; `reason` says why.
+   */
+  status: "ready" | "pick_deposit" | "needs_a_look" | "blocked";
+  reason: string;
+  /** What OK would post: the sales, then the cost of goods. Not saved, so the ids mean nothing. */
+  entries: Entry[];
+  deposits: { id: number; line_date: string; description: string; amount_cents: number }[];
+  deposit_id: number | null;
+}
+
+export interface BatchApproval {
+  payout_ref: string;
+  line_id: number | null;
+}
+
+export interface BatchResult {
+  payout_ref: string;
+  reconciled: boolean;
+  /** Without `reconciled`, the draft now waiting in Payouts. */
+  payout_id: number | null;
+  problem: string;
+}
+
 /** A vendor, buyer, partner or the accountant (backend routes/contacts.py). */
 export interface Contact {
   id: number;
@@ -408,6 +440,12 @@ function query(params: Record<string, string | number | undefined>): string {
   return pairs.length ? "?" + new URLSearchParams(pairs.map(([k, v]) => [k, String(v)])).toString() : "";
 }
 
+function filesForm(files: File[]): FormData {
+  const form = new FormData();
+  for (const file of files) form.append("files", file);
+  return form;
+}
+
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
@@ -465,10 +503,16 @@ export const booksApi = {
     form.append("file", file);
     return postForm<{ reconciled: boolean; payout: PayoutSummary }>(`${BOOKS}/feed-lines/${lineId}/payout-file`, form);
   },
+  reviewPayoutBatch: (files: File[]) => postForm<BatchReview[]>(`${BOOKS}/payout-batch/review`, filesForm(files)),
+  /** The same files again: the review keeps nothing on the server. */
+  approvePayoutBatch: (files: File[], approved: BatchApproval[]) => {
+    const form = filesForm(files);
+    form.append("approved", JSON.stringify(approved));
+    return postForm<BatchResult[]>(`${BOOKS}/payout-batch/approve`, form);
+  },
   /** `expected` comes from the Imports and exports form: the server refuses any other kind of file. */
   upload: (files: File[], expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string }) => {
-    const form = new FormData();
-    for (const file of files) form.append("files", file);
+    const form = filesForm(files);
     if (expected) {
       form.append("expected_kind", expected.kind);
       if (expected.dateFrom && expected.dateTo) {
