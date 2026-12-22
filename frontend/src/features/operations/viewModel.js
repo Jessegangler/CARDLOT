@@ -260,8 +260,8 @@ export const operationsMethods = {
       opsDocs: o.tab === "docs",
       opsMiles: o.tab === "miles",
       opsTabs: [
-        ["docs", "Documents"],
         ["miles", "Mileage log"],
+        ["docs", "Documents"],
       ].map(([k, l]) => ({ l, cls: o.tab === k ? "acctTab acctTabOn" : "acctTab", go: () => setO({ tab: k }) })),
       opsFolders: [["All", "🗂️"]].concat(FOLDERS).map(([l, i]) => ({
         l,

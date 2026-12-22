@@ -47,6 +47,17 @@ describe("App", () => {
     vi.unstubAllGlobals();
   });
 
+  it("opens Operations on the mileage log, with its tab ahead of Documents", async () => {
+    await signIn();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Operations" }))[0]);
+    const mileageTab = screen.getByRole("button", { name: "Mileage log" });
+    const documentsTab = screen.getByRole("button", { name: "Documents" });
+    expect(mileageTab).toHaveClass("acctTabOn");
+    expect(mileageTab.nextElementSibling).toBe(documentsTab);
+    fireEvent.click(documentsTab);
+    expect(documentsTab).toHaveClass("acctTabOn");
+  });
+
   it("shows the neon logo as a home button", async () => {
     await signIn();
     const inventory = (await screen.findAllByRole("button", { name: "Inventory" }))[0];
