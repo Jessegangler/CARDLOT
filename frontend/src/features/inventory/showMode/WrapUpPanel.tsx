@@ -1,4 +1,4 @@
-// "Done, wrap it up": anything that isn't finished comes first, then the cash is counted, then the show closes.
+// "Finish event": anything that isn't finished comes first, then the cash is counted, then the show closes.
 
 import { useState } from "react";
 import { signedCents } from "../dashboard/summaryLogic";
@@ -6,11 +6,12 @@ import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
 
 interface WrapUpPanelProps {
-  expectedCents: number;
+  /** What should be in the box. Null without one: then nothing is counted. */
+  expectedCents: number | null;
   /** What still has to be finished, each with the button that goes there. */
   unfinished: { what: string; button: string; go: () => void }[];
   busy: boolean;
-  onClose: (countedCents: number) => void;
+  onClose: (countedCents: number | null) => void;
 }
 
 export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUpPanelProps) {
@@ -29,6 +30,16 @@ export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUp
           </div>
         ))}
       </div>
+    );
+  }
+  if (expectedCents === null) {
+    return (
+      <>
+        <div>This event has no cash box, so there is nothing to count.</div>
+        <button className="btn show-mode-big" disabled={busy} onClick={() => onClose(null)}>
+          {busy ? "Finishing…" : "Finish event"}
+        </button>
+      </>
     );
   }
   return (
@@ -52,7 +63,7 @@ export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUp
         disabled={cents === null || cents < 0 || busy}
         onClick={() => onClose(cents ?? 0)}
       >
-        {busy ? "Closing…" : "Close the show"}
+        {busy ? "Finishing…" : "Finish event"}
       </button>
     </>
   );

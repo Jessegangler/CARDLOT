@@ -73,6 +73,8 @@ class CardOut(CardFacts):
     # The eBay listing, kept for good once a card is listed (#228): its item number and the page to see it on.
     ebay_item_id: str = ""
     ebay_url: str = ""
+    # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
+    show_to_wrap_up: str = ""
 
     @classmethod
     def of(cls, card: Card) -> CardOut:

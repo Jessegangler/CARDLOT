@@ -1,0 +1,198 @@
+// Pull a card out: one low-value card gets logged on its own, on the same boxes as new inventory, pictures included. Its
+// cost comes out of the pile and out of its lot's part, so the lot still costs the same. When it is sold already, the
+// sale is saved with it.
+
+import { useState } from "react";
+import { useEscapeToClose } from "../../../lib/useEscape";
+import { useAction } from "../../bookkeeping/useLoad";
+import { todayLocal } from "../../performance/dateRange";
+import type { Lot } from "../../performance/performanceApi";
+import { CardBasics, CardMore, ScanNote } from "../addCards/CardEntryFields";
+import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../addCards/cardEntryLogic";
+import { savePictures } from "../addCards/cardScanApi";
+import "../inventory.css";
+import { requestCard } from "../purchase/purchaseApi";
+import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { SALE_PAYMENT_LABELS, buildSalePreview, type SalePayment } from "../sale/saleLogic";
+import { NameBox } from "../suggest/FormBoxes";
+import { Field } from "./FormCard";
+import { LotSelect } from "./LotSelect";
+import { pullCardOut, type LowValueCards } from "./lowValueApi";
+import { amountText, mostItCanCost, startingCost, withLowValue } from "./lowValueLogic";
+
+interface PullCardModalProps {
+  pool: LowValueCards;
+  lots: Lot[];
+  startLot?: string;
+  /** Only the approver's sales post at once. */
+  canPost: boolean;
+  onSaved: (message: string) => void;
+  onClose: () => void;
+}
+
+export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onClose }: PullCardModalProps) {
+  useEscapeToClose(onClose);
+  const priced = (entry: CardEntry, lot: Lot | null): CardEntry => {
+    const cost = startingCost(pool, lot);
+    return { ...entry, price: cost === null ? "" : amountText(cost) };
+  };
+  const find = (name: string) => lots.find((each) => each.lot === name) ?? null;
+  const [lotName, setLotName] = useState(startLot);
+  const [entry, setEntry] = useState<CardEntry>(() => priced(newEntry(), find(startLot)));
+  const [boughtOn, setBoughtOn] = useState("");
+  const [sold, setSold] = useState(false);
+  const [price, setPrice] = useState("");
+  const [buyerName, setBuyerName] = useState("");
+  const [buyerState, setBuyerState] = useState("MI");
+  const [payment, setPayment] = useState<SalePayment>("show_cash");
+  const [date, setDate] = useState(todayLocal);
+  const { busy, error, run } = useAction();
+
+  const lot = find(lotName);
+  const cost = entry.price.trim() ? parseDollarsToCents(entry.price) : null;
+  const most = mostItCanCost(pool, lot);
+  const card = purchaseCard(entry);
+  const sale = buildSalePreview({
+    buyerName,
+    buyerState,
+    shipping: "",
+    cards: [{ cardId: 0, serial: "The card", description: card.description, price }],
+  });
+  // One from the pile can have cost less than a cent. With a buyer waiting, the player and sport can come later.
+  const canWait = sold ? ["price", "player", "sport"] : ["price"];
+  const missing = entryProblems(entry).filter((each) => !canWait.includes(each));
+  if (cost === null) missing.push("cost");
+  const problems = [
+    ...(missing.length ? [`Still needs: ${missing.join(", ")}.`] : []),
+    ...(cost !== null && cost > most
+      ? [`Only ${formatCents(most)} is left ${lot ? "in low-value cards from this lot" : "without a lot"}.`]
+      : []),
+    ...(sold ? sale.problems : []),
+  ];
+
+  const pickLot = (name: string) => {
+    setLotName(name);
+    setEntry(priced(entry, find(name)));
+  };
+  const save = () =>
+    run(async () => {
+      const made = await pullCardOut({
+        move_date: sold ? date : todayLocal(),
+        card: requestCard(card),
+        lot: lotName,
+        bought_on: boughtOn || null,
+        sale: sold
+          ? {
+              price_cents: sale.cardsCents,
+              payment_method: payment,
+              buyer_state: buyerState.trim().toUpperCase(),
+              reference: `Direct sale to ${buyerName.trim()}`,
+              post_now: canPost,
+            }
+          : null,
+      });
+      const warnings = await savePictures([entry], [{ id: made.card_id, serial: made.serial }]);
+      const done = sold
+        ? `${made.serial} is logged and sold for ${formatCents(sale.cardsCents)}.`
+        : `${made.serial} is in the inventory now.`;
+      onSaved([done, ...warnings].join(" "));
+    });
+
+  return (
+    <div className="purchase-overlay">
+      <div className="card purchase-card" role="dialog" aria-label="Pull a card out">
+        <div className="purchase-head">
+          <h2 className="h2">Pull a card out</h2>
+          <button className="btn2" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        <div className="low-value-intro">
+          One low-value card becomes a card of its own. Its cost comes out of the pile, so nothing is booked.
+        </div>
+        <div className="purchase-grid">
+          <LotSelect
+            label="Which lot is it from?"
+            none="No known lot"
+            lots={withLowValue(lots)}
+            value={lotName}
+            onPick={pickLot}
+          />
+          {lot?.bought_on ? null : (
+            <Field label="Date bought, if you know" type="date" value={boughtOn} onChange={setBoughtOn} />
+          )}
+        </div>
+        <ScanNote entry={entry} />
+        <div className="entry-grid">
+          <CardBasics entry={entry} name="Card" change={setEntry} askCount={false} priceLabel="Its cost" />
+        </div>
+        <div className="low-value-intro">
+          {lot && startingCost(pool, lot) === null
+            ? "Nobody counted this lot's low-value cards, so type what this one cost."
+            : "The cost starts at the average per card. You can change it."}{" "}
+          {formatCents(most)} is left.
+        </div>
+        <CardMore entry={entry} name="Card" change={setEntry} startOpen={false} />
+
+        <label className="purchase-check">
+          <input type="checkbox" checked={sold} onChange={(e) => setSold(e.target.checked)} />
+          <span>It's sold already. Save the sale too</span>
+        </label>
+        {sold ? (
+          <>
+            <div className="purchase-grid">
+              <Field label="Sold for *" value={price} onChange={setPrice} placeholder="$0.00" />
+              <NameBox
+                kind="buyer"
+                label="Buyer *"
+                value={buyerName}
+                onChange={setBuyerName}
+                placeholder="Name or handle"
+              />
+              <Field label="Buyer's state *" value={buyerState} onChange={setBuyerState} placeholder="MI" />
+              <label>
+                <span className="lbl">Paid with *</span>
+                <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
+                  {Object.entries(SALE_PAYMENT_LABELS).map(([method, label]) => (
+                    <option key={method} value={method}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Field label="Date sold *" type="date" value={date} onChange={setDate} />
+            </div>
+            <div className="low-value-intro">
+              The buyer pays {formatCents(sale.totalCents)}
+              {sale.taxCents ? `, ${formatCents(sale.taxCents)} of it Michigan sales tax` : ""}. At a card show, use
+              Show mode instead, because its price has the tax inside.
+            </div>
+          </>
+        ) : null}
+
+        {problems.map((problem) => (
+          <div key={problem} className="purchase-error">
+            {problem}
+          </div>
+        ))}
+        {error ? (
+          <div role="alert" className="purchase-error">
+            {error}
+          </div>
+        ) : null}
+        <div className="purchase-actions">
+          <button className="btn2" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="btn"
+            disabled={busy || problems.length > 0 || entry.scan === "reading" || (sold && !date)}
+            onClick={save}
+          >
+            {busy ? "Saving…" : sold ? "Log it and save the sale" : "Log the card"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

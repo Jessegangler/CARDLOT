@@ -4,15 +4,29 @@
 import { useEffect, useRef } from "react";
 import { CardPicker } from "../cards/CardPicker";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { NameBox } from "../suggest/FormBoxes";
 import { PileForm } from "./PileForm";
-import { checkSale, isBelowCost, lineName, saleCard, usedUp } from "./saleLogic";
+import { checkSale, isBelowCost, lineName, saleCard, usedUp, type Draft } from "./saleLogic";
 import { SHOW_PAYMENT_LABELS, type ShowPayment } from "./showModeLogic";
-import type { Sales } from "./useSales";
 
 const PAYMENTS: ShowPayment[] = ["show_cash", "venmo", "paypal", "zelle"];
 
-export function SellPanel({ sales }: { sales: Sales }) {
-  const { draft, setDraft, hideCosts } = sales;
+interface SellPanelProps {
+  draft: Draft;
+  setDraft: (change: Partial<Draft>) => void;
+  /** Sales on their way to the server: their cards can't be sold again. */
+  onTheirWay?: Draft[];
+  /** The buyer can see the screen. */
+  hideCosts: boolean;
+  setHideCosts?: (hide: boolean) => void;
+  onSell: () => void;
+  /** Correcting a sale that is in the books. */
+  changing?: boolean;
+  busy?: boolean;
+}
+
+export function SellPanel(props: SellPanelProps) {
+  const { draft, setDraft, onTheirWay = [], hideCosts, setHideCosts, onSell, changing, busy } = props;
   const search = useRef<HTMLDivElement>(null);
   const total = useRef<HTMLInputElement>(null);
   // Ready to type for each new buyer.
@@ -21,7 +35,7 @@ export function SellPanel({ sales }: { sales: Sales }) {
   const { shares, totalCents, problem } = checkSale(draft);
   const handed = parseDollarsToCents(draft.handed);
   const sellOnEnter = (key: string) => {
-    if (key === "Enter" && !problem) sales.sell();
+    if (key === "Enter" && !problem && !busy) onSell();
   };
   const change = (index: number, paid: string) =>
     setDraft({ cards: draft.cards.map((card, at) => (at === index ? { ...card, paid } : card)) });
@@ -31,7 +45,7 @@ export function SellPanel({ sales }: { sales: Sales }) {
       <div ref={search}>
         <CardPicker
           label="Find a card"
-          picked={usedUp([draft, ...sales.waiting.map((sale) => sale.draft)])}
+          picked={usedUp([draft, ...onTheirWay])}
           onPick={(card) => setDraft({ cards: [...draft.cards, saleCard(card)] })}
           enterPicks
           hideCosts={hideCosts}
@@ -39,7 +53,7 @@ export function SellPanel({ sales }: { sales: Sales }) {
         />
       </div>
       <PileForm
-        soldCount={sales.waiting.length}
+        soldCount={onTheirWay.length}
         onAdd={(card) => {
           setDraft({ cards: [...draft.cards, card] });
           total.current?.focus();
@@ -63,9 +77,11 @@ export function SellPanel({ sales }: { sales: Sales }) {
         <div>
           <div className="show-mode-row show-mode-between">
             <span className="lbl">This buyer&apos;s cards ({draft.cards.length})</span>
-            <button className="btn2" onClick={() => sales.setHideCosts(!hideCosts)}>
-              {hideCosts ? "Show costs" : "Hide costs"}
-            </button>
+            {setHideCosts ? (
+              <button className="btn2" onClick={() => setHideCosts(!hideCosts)}>
+                {hideCosts ? "Show costs" : "Hide costs"}
+              </button>
+            ) : null}
           </div>
           {draft.cards.map((card, index) => (
             <div key={`${card.id}-${index}`} className="show-mode-line">
@@ -137,8 +153,16 @@ export function SellPanel({ sales }: { sales: Sales }) {
         </div>
       ) : null}
 
-      <button className="btn show-mode-big" disabled={problem !== ""} onClick={sales.sell}>
-        {problem ? "Sold" : `Sold for ${formatCents(totalCents)}`}
+      <NameBox
+        kind="buyer"
+        value={draft.buyer}
+        onChange={(buyer) => setDraft({ buyer })}
+        placeholder="Buyer, only if you want it"
+        ariaLabel="Buyer"
+      />
+
+      <button className="btn show-mode-big" disabled={problem !== "" || busy} onClick={onSell}>
+        {changing ? "Save the change" : problem ? "Sold" : `Sold for ${formatCents(totalCents)}`}
       </button>
       {problem && draft.cards.length && (draft.total.trim() || draft.cards.some((card) => card.paid.trim())) ? (
         <div role="alert" className="purchase-error">
