@@ -1297,3 +1297,32 @@ class MileageLeg(Base):
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Achievement(Base):
+    """A goal a partner can reach (#202, part 5), such as 20 bank lines reconciled in a day. ``step`` is an audit
+    action where one row is one thing (``STEPS`` in services/achievements.py); ``per`` is day, week or month."""
+
+    __tablename__ = "achievements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    step: Mapped[str] = mapped_column(String(80))
+    target: Mapped[int] = mapped_column(Integer)
+    per: Mapped[str] = mapped_column(String(5))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AchievementReached(Base):
+    """A partner reached an achievement in one period ("2026-12-22", "2026-W52", "2026-12"): said once."""
+
+    __tablename__ = "achievements_reached"
+    __table_args__ = (UniqueConstraint("achievement_id", "user_id", "period"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    achievement_id: Mapped[int] = mapped_column(ForeignKey("achievements.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    period: Mapped[str] = mapped_column(String(10))
+    reached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

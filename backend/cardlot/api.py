@@ -31,6 +31,7 @@ from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
 from .routes import (
     accounts,
+    achievements,
     auth,
     backups,
     bank_connections,
@@ -157,6 +158,7 @@ def create_app(
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
+    app.include_router(achievements.router)
     app.include_router(waiting_sales.router)
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
