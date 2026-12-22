@@ -489,6 +489,7 @@
   color: #fff;
   background: #d7263d;
 }
+.inv-db .card-status-given_away,
 .inv-db .card-status-lost {
   color: #26304a;
   background: #c2cad9;

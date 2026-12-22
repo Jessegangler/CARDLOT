@@ -5,6 +5,7 @@ eBay and Whatnot sales are booked by the payout import (B2, B3), not here.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -12,7 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, User
+from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, SalePileItem, User
 from . import accounts as acct
 from . import consigned_sales
 from .booking import book
@@ -53,6 +54,7 @@ class SoldCard:
 class SoldFromPile:
     """Low-value cards sold by count: they have no row of their own, only a price and a cost."""
 
+    count: int
     description: str
     price_cents: int
     cost_cents: int
@@ -79,13 +81,15 @@ def record_direct_sale(
     buyer_state: str,
     shipping_cents: int = 0,
     buyer_id: int | None = None,
+    from_pile: Sequence[SoldFromPile] = (),
     post_now: bool = False,
 ) -> Sale:
     """B4 A, once paid: debit the payment account; credit 4000 per card, 4110 shipping, 2230 tax; COGS per card."""
     require_writer(user, "record sales")
     _check_payment_method(payment_method)
-    if not cards:
+    if not cards and not from_pile:
         raise BookkeepingError("A sale needs at least one card.")
+    price_cents = sum(sold.price_cents for sold in [*cards, *from_pile])
     sale = Sale(
         channel=Channel.DIRECT,
         sale_date=entry_date,
@@ -93,15 +97,15 @@ def record_direct_sale(
         buyer_state=buyer_state.upper(),
         payment_method=payment_method.value,
         shipping_cents=shipping_cents,
-        tax_cents=michigan_sales_tax_cents(sum(card.price_cents for card in cards), buyer_state),
+        tax_cents=michigan_sales_tax_cents(price_cents, buyer_state),
     )
-    lines = _sold_card_lines(session, sale, cards)
+    lines = _sold_card_lines(session, sale, cards) + _pile_lines(session, sale, from_pile)
     lines += [
         LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), credit_cents=shipping_cents),
         LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=sale.tax_cents),
         LineInput(
             acct.payment_account_id(session, payment_method),
-            debit_cents=sum(card.price_cents for card in cards) + shipping_cents + sale.tax_cents,
+            debit_cents=price_cents + shipping_cents + sale.tax_cents,
         ),
     ]
     sale.entry_id = _book_sale(session, user, entry_date, reference, Channel.DIRECT, lines, buyer_id, post_now).id
@@ -117,11 +121,10 @@ def record_show_sale(
     cards: list[SoldCard],
     tax_cents: int,
     payment_method: acct.PaymentMethod,
-    from_pile: list[SoldFromPile] | None = None,
+    from_pile: Sequence[SoldFromPile] = (),
     post_now: bool = False,
 ) -> JournalEntry:
     """One buyer at a show, booked when they pay (#233). The prices are without ``tax_cents``."""
-    from_pile = from_pile or []
     require_writer(user, "record show sales")
     _check_payment_method(payment_method)
     sale = Sale(
@@ -131,25 +134,7 @@ def record_show_sale(
         payment_method=payment_method.value,
         tax_cents=tax_cents,
     )
-    lines = _sold_card_lines(session, sale, cards)
-    for sold in from_pile:
-        lines += [
-            LineInput(
-                acct.account_id(session, acct.SALE_OF_GOODS),
-                credit_cents=sold.price_cents,
-                description=sold.description,
-            ),
-            LineInput(
-                acct.account_id(session, acct.COST_OF_GOODS_SOLD),
-                debit_cents=sold.cost_cents,
-                description=sold.description,
-            ),
-            LineInput(
-                acct.account_id(session, acct.CARD_INVENTORY),
-                credit_cents=sold.cost_cents,
-                description=sold.description,
-            ),
-        ]
+    lines = _sold_card_lines(session, sale, cards) + _pile_lines(session, sale, from_pile)
     lines += [
         LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=tax_cents),
         LineInput(
@@ -249,6 +234,31 @@ def _sold_card_lines(session: Session, sale: Sale, cards: list[SoldCard]) -> lis
             ),
             LineInput(cogs_id, debit_cents=cost, description=card.description, card_id=card.id),
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
+        ]
+    session.flush()
+    return lines
+
+
+def _pile_lines(session: Session, sale: Sale, from_pile: Sequence[SoldFromPile]) -> list[LineInput]:
+    """The same for low-value cards sold by count. What leaves the pile itself is saved by the caller."""
+    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
+    cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
+    inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
+    lines = []
+    for sold in from_pile:
+        sale.pile_items.append(
+            SalePileItem(
+                description=sold.description,
+                count=sold.count,
+                price_cents=sold.price_cents,
+                cost_cents=sold.cost_cents,
+            )
+        )
+        description = f"{sold.count:,} x {sold.description}"
+        lines += [
+            LineInput(sales_id, credit_cents=sold.price_cents, description=description),
+            LineInput(cogs_id, debit_cents=sold.cost_cents, description=description),
+            LineInput(inventory_id, credit_cents=sold.cost_cents, description=description),
         ]
     session.flush()
     return lines

@@ -6,12 +6,14 @@ import { todayLocal } from "../../performance/dateRange";
 import { CHANNEL_LABELS } from "../../performance/purchases/purchasesLogic";
 import { formatCents } from "../purchase/purchaseLogic";
 import { RefundForm } from "./RefundForm";
-import { leftToRefund, openItems } from "./refundLogic";
-import { postReturn, type SaleRecord, type SaleRecordItem } from "./returnsApi";
+import { leftToRefund, openItems, openPileItems } from "./refundLogic";
+import { postReturn, type SaleRecord, type SaleRecordItem, type SaleRecordPileItem } from "./returnsApi";
 
 interface SaleCardProps {
   sale: SaleRecord;
   items: SaleRecordItem[];
+  /** Left out where only the cards that are waited for are listed. */
+  pileItems?: SaleRecordPileItem[];
   canPost: boolean;
   onSaved: (message: string) => void;
 }
@@ -24,11 +26,19 @@ function outcomeOf(item: SaleRecordItem): string {
   return item.refunded_cents > 0 ? `Sold, ${formatCents(item.refunded_cents)} refunded` : "Sold";
 }
 
-export function SaleCard({ sale, items, canPost, onSaved }: SaleCardProps) {
+function pileOutcome(item: SaleRecordPileItem): string {
+  const refunded = item.refunded_cents > 0 ? `, ${formatCents(item.refunded_cents)} refunded` : "";
+  if (item.returned === item.count) return `All back in the pile${refunded}`;
+  return `Sold${item.returned ? `, ${item.returned} came back` : ""}${refunded}`;
+}
+
+export function SaleCard({ sale, items, pileItems = [], canPost, onSaved }: SaleCardProps) {
   const [refunding, setRefunding] = useState(false);
   const refundable =
     sale.can_refund &&
-    (openItems(sale).some((item) => leftToRefund(item) > 0) || sale.shipping_refunded_cents < sale.shipping_cents);
+    (openItems(sale).some((item) => leftToRefund(item) > 0) ||
+      openPileItems(sale).length > 0 ||
+      sale.shipping_refunded_cents < sale.shipping_cents);
   const saved = (message: string) => {
     setRefunding(false);
     onSaved(message);
@@ -58,6 +68,15 @@ export function SaleCard({ sale, items, canPost, onSaved }: SaleCardProps) {
           {item.waiting || (item.outcome === "sold" && !sale.can_refund) ? (
             <ReturnButtons item={item} canPost={canPost} onSaved={saved} />
           ) : null}
+        </div>
+      ))}
+      {pileItems.map((item) => (
+        <div key={`pile-${item.id}`} className="returns-item">
+          <span className="returns-item-name">
+            {item.count.toLocaleString("en-US")} × {item.description}
+          </span>
+          <span>{formatCents(item.price_cents)}</span>
+          <span className="chip">{pileOutcome(item)}</span>
         </div>
       ))}
       {refunding ? (

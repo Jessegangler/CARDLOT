@@ -1,4 +1,5 @@
-// Taking low-value cards out by count: a binder becomes one card to sell; a giveaway is booked as advertising.
+// Taking low-value cards out by count: a binder becomes one card to sell; a giveaway is booked as advertising; lost ones
+// as cost of goods sold.
 
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
@@ -6,7 +7,7 @@ import { todayLocal } from "../../performance/dateRange";
 import type { Lot } from "../../performance/performanceApi";
 import { Field, FormCard } from "./FormCard";
 import { LotSelect } from "./LotSelect";
-import { giveAway, makeBinder, type LowValueCards } from "./lowValueApi";
+import { giveAway, makeBinder, writeOffLowValue, type LowValueCards } from "./lowValueApi";
 import { parseCards, takeOutNote, withLowValue } from "./lowValueLogic";
 
 interface TakeOutProps {
@@ -80,6 +81,37 @@ export function GiveawayForm({ pool, canPost, onSaved, onClose }: TakeOutProps &
       <div className="low-value-intro">
         For a Whatnot stream, enter the giveaways on its show list instead, so they are not counted twice.
       </div>
+    </FormCard>
+  );
+}
+
+export function LostForm({ pool, canPost, onSaved, onClose }: TakeOutProps & { canPost: boolean }) {
+  const [count, setCount] = useState("");
+  const [reason, setReason] = useState("");
+  const [date, setDate] = useState(todayLocal);
+  const { busy, error, run } = useAction();
+  const cards = parseCards(count);
+  const note = takeOutNote(pool, cards);
+  const save = () =>
+    run(async () => {
+      await writeOffLowValue(date, cards!, reason.trim(), canPost);
+      onSaved(`${cards!.toLocaleString("en-US")} low-value cards written off.`);
+    });
+  return (
+    <FormCard
+      title="Lost, damaged or thrown away"
+      saveLabel="Write them off"
+      canSave={note.ok && reason.trim() !== "" && date !== ""}
+      {...{ busy, error, onClose }}
+      onSave={save}
+    >
+      <div className="purchase-grid">
+        <Field label="Cards *" value={count} onChange={setCount} placeholder="200" />
+        <Field label="What happened *" value={reason} onChange={setReason} placeholder="Water damage" />
+        <Field label="Date *" type="date" value={date} onChange={setDate} />
+      </div>
+      <div className={note.ok ? "low-value-intro" : "purchase-error"}>{note.text}</div>
+      <div className="low-value-intro">Their cost goes to Cost of Goods Sold.</div>
     </FormCard>
   );
 }
