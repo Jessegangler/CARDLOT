@@ -9,7 +9,18 @@ from fastapi.testclient import TestClient
 from cardlot.api import create_app
 from cardlot.config import load_settings
 from cardlot.db import session_scope
-from cardlot.ebay import CONNECTION_FAILED, NOT_APPROVED, EbayError
+from cardlot.ebay import (
+    BASIC_SIGN_IN_SCOPES,
+    CONNECTION_FAILED,
+    NOT_APPROVED,
+    SCOPE_MESSAGES,
+    SCOPE_ORDERS,
+    SCOPE_ORDERS_CHANGE,
+    SCOPE_PAYOUTS,
+    SELLER_SCOPES,
+    SIGN_IN_SCOPES,
+    EbayError,
+)
 from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, Role
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
@@ -62,7 +73,8 @@ class FakeEbay:
             raise found
         return found
 
-    def sign_in_url(self, state):
+    def sign_in_url(self, state, scopes=()):
+        self.scopes_asked = list(scopes)
         return f"https://ebay.test/authorize?state={state}"
 
     def exchange_code(self, code):
@@ -242,6 +254,21 @@ def test_only_jesse_connects_and_the_sign_in_must_be_ours(client):
         assert client.post("/api/sabo/ebay/finish", json={"address": address}).status_code == 400
 
 
+def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_listing_only(client):
+    client.post("/api/sabo/ebay/sign-in")
+    assert client.app.state.ebay.scopes_asked == list(SIGN_IN_SCOPES)
+    assert {SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES} <= set(SIGN_IN_SCOPES)
+
+    state = client.post("/api/sabo/ebay/sign-in", json={"basic": True}).json()["url"].split("state=")[1]
+    assert client.app.state.ebay.scopes_asked == list(BASIC_SIGN_IN_SCOPES)
+    assert set(SELLER_SCOPES) <= set(BASIC_SIGN_IN_SCOPES) and SCOPE_PAYOUTS not in BASIC_SIGN_IN_SCOPES
+
+    refused = client.post(
+        "/api/sabo/ebay/finish", json={"address": f"https://ebay.test/?state={state}&error=invalid_scope"}
+    )
+    assert refused.status_code == 400 and "connect with listing only" in refused.json()["detail"]
+
+
 def test_the_sign_in_is_stored_encrypted(client):
     connect(client)
     with client.app.state.session_factory() as session:
@@ -263,9 +290,11 @@ def test_the_first_location_needs_a_zip_code(client):
 def test_one_click_lists_the_card_from_the_database(client, ebay):
     connect(client)
     card_id = add_card(client, sport="Basketball")
+    assert client.get(f"/api/inventory/cards/{card_id}").json()["photos"] == []
     add_photo(client, card_id, "back", JPEG + b"b")
     add_photo(client, card_id, "front", JPEG + b"f")
     assert client.get(f"/api/sabo/cards/{card_id}/photos/front").content == JPEG + b"f"
+    assert client.get(f"/api/inventory/cards/{card_id}").json()["photos"] == ["front", "back"]
 
     done = list_it(client, card_id, 123456, condition="excellent")
     assert done.status_code == 201, done.text

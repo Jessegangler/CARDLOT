@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import Card, Channel, JournalEntry
 from ..services import accounts as acct
-from ..services import expenses, partners, problems, purchases, sales
+from ..services import expenses, mileage_legs, partners, problems, purchases, sales
 from ..services.cards import load_card
 from .bookkeeping import EntryOut, entry_detail
 from .card_facts import CardFacts
@@ -60,6 +60,7 @@ class CardOut(CardFacts):
     lot: str
     purchase_date: date | None
     listed_price_cents: int | None
+    seen_sold_price_cents: int | None
     listed_date: date | None
     sport: str
     assigned_to: str
@@ -79,6 +80,7 @@ class CardOut(CardFacts):
             lot=card.lot,
             purchase_date=card.purchase_date,
             listed_price_cents=card.listed_price_cents,
+            seen_sold_price_cents=card.seen_sold_price_cents,
             listed_date=card.listed_date,
             sport=card.sport,
             assigned_to=card.assigned_to,
@@ -392,10 +394,14 @@ class TripIn(BaseModel):
 
 
 class MileageIn(BaseModel):
+    """``leg_ids``: the Mileage log's legs these trips come from (issue 76). They are marked paid with the entry,
+    so none is paid twice; all must be this partner's and not yet posted, or nothing is booked."""
+
     entry_date: date
     partner: acct.Partner
     trips: list[TripIn]
     post_now: bool = False
+    leg_ids: list[int] = []
 
 
 class OtherIncomeIn(EventIn):
@@ -468,9 +474,11 @@ def expense(body: ExpenseIn, session: DbSession, user: CurrentUser) -> EventOut:
 def mileage(body: MileageIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B6 B: post one partner's trips for the month, owed to them in 2220."""
     trips = [expenses.Trip(**trip.model_dump()) for trip in body.trips]
+    legs = mileage_legs.legs_to_post(session, body.leg_ids, body.partner) if body.leg_ids else []
     entry = expenses.post_monthly_mileage(
         session, user, entry_date=body.entry_date, partner=body.partner, trips=trips, post_now=body.post_now
     )
+    mileage_legs.mark_paid(legs, entry)
     return _done(session, entry)
 
 

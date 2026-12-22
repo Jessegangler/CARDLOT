@@ -96,7 +96,7 @@ export function checkBatch(batch: Batch): BatchCheck {
   function problem(): string | null {
     if (!batch.rows.length) return "Add at least one card first.";
     if (batch.rows.some((row) => row.scan === "reading")) return "Still reading a card. Try again in a moment.";
-    if (missing) return "Fill in the required boxes on the cards marked red first.";
+    if (missing) return "Fill in what each card still needs first.";
     if (!batch.from.trim() || !batch.date) return "Add the vendor and the purchase date.";
     if (parseDollarsToCents(batch.paid) === null) return "Total paid is not a dollar amount.";
     if (shippingCents === null) return "Shipping paid is not a dollar amount.";

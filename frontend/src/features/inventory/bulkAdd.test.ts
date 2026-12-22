@@ -40,7 +40,7 @@ describe("bulk add", () => {
   it("says what is in the way of saving", () => {
     const problem = (changes: Partial<Batch>) => checkBatch({ ...batch, ...changes }).problem;
     expect(problem({ rows: [] })).toMatch(/at least one card/);
-    expect(problem({ rows: [...batch.rows, newEntry()] })).toMatch(/marked red/);
+    expect(problem({ rows: [...batch.rows, newEntry()] })).toMatch(/what each card still needs/);
     expect(problem({ rows: [{ ...batch.rows[0], scan: "reading" }] })).toMatch(/Still reading/);
     expect(problem({ shipping: "lots" })).toMatch(/Shipping paid/);
     expect(problem({ from: "" })).toMatch(/Add the vendor/);

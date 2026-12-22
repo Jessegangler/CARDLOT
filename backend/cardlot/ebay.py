@@ -34,9 +34,18 @@ SELLER_SCOPES = (
     "https://api.ebay.com/oauth/api_scope/sell.account.readonly",
 )
 SCOPE_ANALYTICS = "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly"
+# For what comes next (#227 step 1), asked for now so Jesse signs in only once:
+SCOPE_ORDERS = "https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly"  # see orders (#231)
+# Cancelling an order (#231) goes through eBay's Post-Order API, which takes OAuth tokens but names no scope of its
+# own; the Fulfillment scope is the one eBay uses for changing orders, so it is asked for here.
+SCOPE_ORDERS_CHANGE = "https://api.ebay.com/oauth/api_scope/sell.fulfillment"
+SCOPE_PAYOUTS = "https://api.ebay.com/oauth/api_scope/sell.finances"  # payouts and fees (#229)
+SCOPE_MESSAGES = "https://api.ebay.com/oauth/api_scope/commerce.message"  # a note to the buyer (#231)
+# What listing needs. If eBay refuses a sign-in over a permission our keys don't have, this is offered instead.
+BASIC_SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
 # Everything the seller agrees to when signing in. Each token then asks only for what it needs, so a sign-in from
-# before the analytics scope was added can still list cards.
-SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
+# before a scope was added can still list cards, and a missing one never breaks listing.
+SIGN_IN_SCOPES = (*BASIC_SIGN_IN_SCOPES, SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES)
 
 REQUEST_TIMEOUT_SECONDS = 30
 RESULTS_PER_SEARCH = 200
@@ -104,13 +113,13 @@ class EbayClient:
 
     # Signing in
 
-    def sign_in_url(self, state: str) -> str:
+    def sign_in_url(self, state: str, scopes: Sequence[str] = SIGN_IN_SCOPES) -> str:
         """eBay's page where the seller allows CARDLOT to list for them. eBay hands ``state`` back unchanged."""
         query = {
             "client_id": self._client_id,
             "redirect_uri": self._redirect_name,
             "response_type": "code",
-            "scope": " ".join(SIGN_IN_SCOPES),
+            "scope": " ".join(scopes),
             "state": state,
         }
         return f"{self._addresses.sign_in}?{urllib.parse.urlencode(query)}"

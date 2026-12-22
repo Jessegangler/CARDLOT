@@ -144,11 +144,13 @@ def record_trade(
     cards_out: list[TradedCard],
     cards_in: list[NewCard],
     cash_paid_cents: int = 0,
+    paid_from: acct.PaymentMethod = acct.PaymentMethod.BANK,
+    lot: str = "",
     store_id: int | None = None,
     post_now: bool = False,
 ) -> PurchaseResult:
     """B1 D: credit 4000 for the credit given on our cards, move their cost 1290 -> 5000,
-    debit 1290 for the new cards at credit + cash, credit the bank for the cash."""
+    debit 1290 for the new cards at credit + cash, credit the bank for the cash, or the box at a card show."""
     require_writer(user, "record trades")
     credit_total = sum(card.credit_cents for card in cards_out)
     new_total = sum(card.price_cents for card in cards_in)
@@ -156,6 +158,7 @@ def record_trade(
         raise BookkeepingError(
             f"New cards cost {new_total} cents but credit plus cash is {credit_total + cash_paid_cents}."
         )
+    check_lot_date(session, lot, entry_date)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
     sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
@@ -169,11 +172,13 @@ def record_trade(
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
         ]
     created = [create_new_card(session, card, entry_date) for card in cards_in]
+    for card in created:
+        card.lot = lot
     use_one_spelling(session, user)
     lines += [
         LineInput(inventory_id, debit_cents=c.cost_cents, description=c.description, card_id=c.id) for c in created
     ]
-    lines.append(LineInput(acct.account_id(session, acct.BUSINESS_BANK), credit_cents=cash_paid_cents))
+    lines.append(LineInput(acct.payment_account_id(session, paid_from), credit_cents=cash_paid_cents))
     entry = book(
         session,
         user,

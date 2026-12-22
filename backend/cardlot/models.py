@@ -300,9 +300,8 @@ class WhatnotShowCard(Base):
 
 
 class CardShow(Base):
-    """A card show we sell and buy at (#220). Its sales are logged here and booked when it is closed; its buys are
-    booked at once. ``client_id`` is made on the device, here and on each sale and buy, so sending one twice does
-    nothing."""
+    """A card show we sell and buy at (#220). Its sales and buys are booked at once (#233). ``client_id`` is made on
+    the device, here and on each sale and buy, so sending one twice does nothing."""
 
     __tablename__ = "card_shows"
 
@@ -330,16 +329,20 @@ class CardShowSale(Base):
     show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
     client_id: Mapped[str] = mapped_column(String(60), unique=True)
     payment_method: Mapped[str] = mapped_column(String(30))
-    # Set when the sale has its own entry (#233). Closing the show then leaves it out.
+    # The sales tax that was inside what the buyer paid. None on a sale logged before #233: its tax comes on top.
+    tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The sale's own entry. None on a sale logged before #233: closing the show books it.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     show: Mapped[CardShow] = relationship(back_populates="sales")
     lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
+    entry: Mapped[JournalEntry | None] = relationship()
 
 
 class CardShowSaleLine(Base):
-    """What was sold. ``card_id`` is empty for cards CARDLOT doesn't know one by one, such as low-value cards."""
+    """What was sold. ``card_id`` is empty for ``count`` cards from the low-value pile, which also stands for every card
+    that isn't in the inventory, and for a card that is no longer in CARDLOT."""
 
     __tablename__ = "card_show_sale_lines"
 
@@ -349,12 +352,17 @@ class CardShowSaleLine(Base):
     description: Mapped[str] = mapped_column(String(255), default="")
     count: Mapped[int] = mapped_column(Integer, default=1)
     price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax
+    was_listed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # maybe still on eBay
+    # What the buyer paid for this card, tax included, when the seller set it. "Fix" fills it in again.
+    paid_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     card: Mapped[Card | None] = relationship()
 
 
 class CardShowBuy(Base):
-    """A card bought at the show. Its entry is booked at once; deleting that draft takes the buy away too."""
+    """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
+    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash part.
+    Deleting a draft takes the buy away too."""
 
     __tablename__ = "card_show_buys"
 
@@ -365,6 +373,8 @@ class CardShowBuy(Base):
     description: Mapped[str] = mapped_column(String(255))
     price_cents: Mapped[int] = mapped_column(Integer)
     payment_method: Mapped[str] = mapped_column(String(30))
+    # The serials of our traded cards that were Listed, so they may still be on eBay. With a space between them.
+    listed_out: Mapped[str] = mapped_column(Text, default="", server_default="")
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
     entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
 
@@ -412,6 +422,7 @@ class LowValueMoveKind(enum.StrEnum):
     ADDED = "added"
     BINDER = "binder"
     GIVEAWAY = "giveaway"
+    SOLD = "sold"
 
 
 class LowValueMove(Base):
@@ -537,6 +548,7 @@ class JournalLine(Base):
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship()
+    card: Mapped[Card | None] = relationship()
 
 
 class Receipt(Base):
@@ -849,7 +861,8 @@ class SaboWatchSetting(Base):
 
 class SaboFinding(Base):
     """Something one of Sabo's watches found: one row per watch while it applies, with how many things it covers.
-    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now"."""
+    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now".
+    ``rang_at`` is when it got its notice under the bell, which happens once."""
 
     __tablename__ = "sabo_findings"
 
@@ -860,6 +873,7 @@ class SaboFinding(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hidden_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    rang_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SaboCheck(Base):
@@ -881,3 +895,30 @@ class EbayRequiredDetails(Base):
     environment: Mapped[str] = mapped_column(String(20), unique=True)
     names: Mapped[list[str]] = mapped_column(JSON, default=list)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MileageLeg(Base):
+    """One one-way drive in the Mileage log (issue 76), shared by all partners. Once its month is posted for the
+    driver (POST /api/bookkeeping/events/mileage with its id), ``entry_id`` is set, and it can't be posted twice or
+    deleted. ``show_key`` optionally ties it to the card show it was for (#237), such as "calendar:12"."""
+
+    __tablename__ = "mileage_legs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trip_date: Mapped[date] = mapped_column(Date, index=True)
+    driver: Mapped[str] = mapped_column(String(20))
+    category: Mapped[str] = mapped_column(String(60), default="")
+    event: Mapped[str] = mapped_column(String(120), default="")
+    from_place: Mapped[str] = mapped_column(String(160))
+    to_place: Mapped[str] = mapped_column(String(160))
+    miles_tenths: Mapped[int] = mapped_column(Integer)  # 32.4 miles is 324, so sums never pick up float error
+    miles_source: Mapped[str] = mapped_column(String(120), default="")
+    parking_cents: Mapped[int] = mapped_column(Integer, default=0)
+    tolls_cents: Mapped[int] = mapped_column(Integer, default=0)
+    purpose: Mapped[str] = mapped_column(String(255), default="")
+    show_key: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Emptied when a draft month's entry is deleted, so deleting it is never blocked and a later entry that reuses its
+    # id can't look like this leg's. A leg whose entry is reversed counts as not posted (services/mileage_legs.py).
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

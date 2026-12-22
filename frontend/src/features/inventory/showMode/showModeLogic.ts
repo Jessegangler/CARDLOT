@@ -1,9 +1,9 @@
 /**
  * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show). The open show is on the server, so any
- * device can pick it up. Each buy is booked straight away (paid from show cash). Sales are logged, and booked together
- * when the show is closed, with the cash count. Pure functions in whole cents.
+ * device can pick it up. Each buy and each sale is booked straight away. A sale's price has the sales tax in it. Pure functions in whole cents.
  */
 
+import type { PaymentMethod } from "../purchase/purchaseLogic";
 import type { ShowIn } from "./showModeApi";
 
 export type ShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
@@ -16,31 +16,41 @@ export const SHOW_PAYMENT_LABELS: Record<ShowPayment, string> = {
 };
 
 export interface ShowSaleLine {
-  /** Null for a card CARDLOT doesn't know one by one. */
+  /** Null for cards from the low-value pile, which also stands for any card that isn't in CARDLOT. */
   card_id: number | null;
   serial: string;
   description: string;
   count: number;
+  /** Without the sales tax. */
   price_cents: number;
-  /** Michigan sales tax collected on top of the price (B4 C). */
-  tax_cents: number;
+  /** It was Listed when it was sold, so it may still be on eBay. */
+  was_listed: boolean;
+  /** What the buyer paid for this one, when the seller set it. */
+  paid_cents: number | null;
 }
 
 export interface ShowSale {
   /** Made on the device, so sending the sale twice logs it once. */
   client_id: string;
   payment_method: ShowPayment;
+  /** What the buyer handed over, the tax included. */
+  total_cents: number;
+  tax_cents: number;
   lines: ShowSaleLine[];
 }
 
+/** Everything bought from one person, for one price. In a trade, that is the cash we paid on top. */
 export interface ShowBuy {
   client_id: string;
+  /** The card's title, or "3 cards". */
   description: string;
   price_cents: number;
-  /** The draft entry the purchase was booked as. */
+  payment_method: PaymentMethod;
   entry_id: number;
   vendor: string;
-  card_id: number | null;
+  cards: { card_id: number; description: string; price_cents: number }[];
+  /** Our cards, when it was a trade. */
+  cards_out: { serial: string; description: string; was_listed: boolean }[];
   /** The lot the card is in: one for everything bought from a vendor at this show. */
   lot: string;
 }
@@ -53,25 +63,20 @@ export interface OpenShow {
   show_date: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
   start_cash_cents: number;
-  /** What should be in the box now: start + cash sales (with tax) - cash buys. */
+  /** What should be in the box now: start + cash sales - cash buys. */
   expected_cash_cents: number;
   sales: ShowSale[];
   buys: ShowBuy[];
 }
 
-/** B4 C: 6% of the card price for a Michigan buyer, rounded half up, the same as the server. */
-export function michiganTaxCents(priceCents: number): number {
-  return Math.floor((priceCents * 6 + 50) / 100);
+/** The 6% Michigan tax inside what a buyer pays, the same as the server: $0.57 of $10.00. */
+export function taxInsideCents(totalCents: number): number {
+  return totalCents - Math.floor((totalCents * 100 + 53) / 106);
 }
 
+/** What the buyers handed over. */
 export function salesCents(show: OpenShow): number {
-  return show.sales.flatMap((sale) => sale.lines).reduce((sum, line) => sum + line.price_cents, 0);
-}
-
-/** This show's buys from the vendor, however the name was capitalised. */
-export function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
-  const name = vendor.trim().toLowerCase();
-  return show.buys.filter((buy) => buy.vendor.toLowerCase() === name);
+  return show.sales.reduce((sum, sale) => sum + sale.total_cents, 0);
 }
 
 /** Did the server save what was sent with this id? */

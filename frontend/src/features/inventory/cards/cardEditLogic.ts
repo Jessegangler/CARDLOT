@@ -37,6 +37,8 @@ export interface CardRecord extends CardFacts {
   times_shown: number;
   /** Null when the card is not sold, or its sale is not recorded. */
   sale: CardSale | null;
+  /** The sides that have a picture. */
+  photos: ("front" | "back")[];
 }
 
 export type EditableField =
