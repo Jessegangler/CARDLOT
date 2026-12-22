@@ -25,5 +25,5 @@ export function claimStatus(card: LostCard, today: string): string {
   if (card.claim === "paid") return "Claim paid";
   if (card.claim === "not_paid") return "No claim";
   const due = claimDue(card, today);
-  return due ? `Claim to file. ${due.text}` : "Lost before claims were tracked";
+  return due ? `Claim to file. ${due.text}` : "No claim tracked. eBay takes one up to 90 days after the label";
 }

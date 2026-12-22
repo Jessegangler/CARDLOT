@@ -43,7 +43,7 @@ describe("when a claim is due", () => {
       null,
     ]);
     expect(claimStatus(back, "2026-12-22")).toContain("Back since Dec 20");
-    expect(claimStatus(OLD, "2026-12-22")).toBe("Lost before claims were tracked");
+    expect(claimStatus(OLD, "2026-12-22")).toContain("No claim tracked");
   });
 });
 
