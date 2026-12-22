@@ -1,7 +1,10 @@
 // Home: on every partner's sticky note board, a note for each month, quarter or year that just ended. Green when its
-// goals were reached and red when not. Clicking one opens Performance, Goals and plays its recap. The note stays until that
-// recap was watched to the end (RecapShelf.tsx).
+// goals were reached and red when not. Clicking one opens Performance, Goals and plays its recap. A card show that is in the
+// books gets a note too, and its recap plays right here. A note stays until that recap was watched to the end
+// (RecapShelf.tsx, events/PlayRecap.tsx).
 
+import { useCallback, useState } from "react";
+import { ShowRecap } from "../../events/PlayRecap";
 import type { Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
 import { periodName, type NoteColor } from "./recapLogic";
@@ -32,7 +35,14 @@ interface RecapNotesProps {
 
 export function RecapNotes({ recaps, person, canOpen, open }: RecapNotesProps) {
   const notes = recaps.notesFor(person);
-  if (!notes.length) return null;
+  const shows = recaps.showsFor(person);
+  const [playing, setPlaying] = useState<number | null>(null);
+  const { reread } = recaps;
+  const stop = useCallback(() => {
+    setPlaying(null);
+    reread();
+  }, [reread]);
+  if (!notes.length && !shows.length) return null;
   return (
     <div className="recap-notes">
       {notes.map(({ period, color }) => (
@@ -48,6 +58,20 @@ export function RecapNotes({ recaps, person, canOpen, open }: RecapNotesProps) {
           </button>
         </div>
       ))}
+      {shows.map((show) => (
+        <div key={`show-${show.id}`} className="recap-note recap-note-yellow">
+          <button
+            className="recap-note-open"
+            title={canOpen ? "Click for the recap." : `Only ${person} can open this.`}
+            disabled={!canOpen}
+            onClick={() => setPlaying(show.id)}
+          >
+            <span>🎉 Card show</span>
+            <b>{show.name} is a wrap!</b>
+          </button>
+        </div>
+      ))}
+      {playing ? <ShowRecap showId={playing} viewer={person} close={stop} /> : null}
     </div>
   );
 }

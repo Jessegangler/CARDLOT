@@ -11,6 +11,8 @@ export interface HistoryEvent {
   text: string;
   /** The card show it is about, if any. */
   cardShowId?: number | null;
+  /** The line that plays the recap of that card show. */
+  recap?: boolean;
 }
 
 /** Newest day first, newest event first within a day. */

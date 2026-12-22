@@ -454,6 +454,10 @@ class CardShow(Base):
     money_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The entry made at closing. None when nothing was sold and the cash was right.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    # The expense that paid for the table, once someone linked it (services/show_table_fee.py).
+    table_fee_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
