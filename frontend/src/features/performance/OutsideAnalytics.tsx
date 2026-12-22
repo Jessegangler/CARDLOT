@@ -1,6 +1,7 @@
-// Figures that live on eBay, Whatnot and YouTube (GET /api/performance/outside-analytics/<source>). A box whose
-// service is not connected yet says what it requires.
+// Figures that live on eBay, Whatnot and YouTube (GET /api/performance/outside-analytics/<source>). A service that
+// is not connected yet gets the same note as everywhere else, saying where to connect it (issue 199).
 
+import { NotConnected } from "../../lib/NotConnected";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import type { Missing } from "./missingData";
 import { OUTSIDE_SOURCES, outsideHint, outsideValue, type OutsideSource } from "./outsideAnalyticsLogic";
@@ -24,9 +25,15 @@ export function OutsideAnalytics({ openBooks }: { openBooks: OpenBooks }) {
 function SourceBoxes({ source, openBooks }: { source: OutsideSource; openBooks: OpenBooks }) {
   const { data, error } = useOutsideFigures(source.key);
   const problem = error || data?.error;
-  let missing: Missing | null = null;
-  if (problem) missing = { short: `Could not load from ${source.name}`, how: problem };
-  else if (data?.state === "not_connected") missing = { short: `Requires ${source.name} hookup`, how: source.how };
+  const missing: Missing | null = problem ? { short: `Could not load from ${source.name}`, how: problem } : null;
+  if (!missing && data?.state === "not_connected") {
+    return (
+      <div className="perf-outside-wide">
+        <div className="lbl">{source.name}</div>
+        <NotConnected kind="connect" what={`Figures from ${source.name} will show here.`} needs={[source.key]} />
+      </div>
+    );
+  }
 
   return source.figures.map((figure) => (
     <div key={figure.key}>

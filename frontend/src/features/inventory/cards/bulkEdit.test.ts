@@ -8,6 +8,7 @@ import {
   preview,
   refused,
   toggled,
+  writtenOver,
 } from "./bulkEditLogic";
 import type { CardRow } from "./cardsApi";
 
@@ -54,6 +55,26 @@ describe("the edit bar", () => {
     expect(changesFrom({ ...EMPTY_FORM, price: "-10", priceMode: "percent" })).toEqual({
       changes: { price_change_percent: -10 },
     });
+  });
+
+  it("fills in what is on the card, and says what it would write over", () => {
+    const form = {
+      ...EMPTY_FORM,
+      sport: "Baseball",
+      texts: { team: " TEST Owls ", year: "" },
+      flags: { is_rookie: "no" },
+    };
+    const { changes } = changesFrom(form as typeof EMPTY_FORM) as { changes: object };
+    expect(changes).toEqual({ sport: "Baseball", team: "TEST Owls", is_rookie: false });
+    expect(say(changes)).toBe("sport to Baseball, team to TEST Owls, rookie (RC) to no");
+    const cards = [card(1, { team: "TEST Hawks", is_rookie: true }), card(2, { team: "TEST Owls" }), card(3)];
+    expect(preview(cards[0], changes)).toEqual([
+      "sport (blank) → Baseball",
+      "team TEST Hawks → TEST Owls",
+      "rookie (RC) yes → no",
+    ]);
+    expect(writtenOver(cards, changes)).toEqual(["team on 1 card"]);
+    expect(changesFrom({ ...EMPTY_FORM, texts: { year: "2025-2026 season" } })).toHaveProperty("problem");
   });
 
   it("explains what's missing or wrong instead of sending it", () => {

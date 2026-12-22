@@ -3,10 +3,11 @@
  * status only moves between Hold and Listed. Pure functions. */
 
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import type { CardRow } from "./cardsApi";
+import { FLAG_FIELDS, GRADING_FIELDS, TEXT_FACT_FIELDS, type FlagFact, type TextFact } from "./cardFacts";
+import type { CardRow, FilterChoices } from "./cardsApi";
 
 /** What the server takes. A price is either set or moved by a percentage, not both. */
-export interface BulkChanges {
+export interface BulkChanges extends Partial<Record<BulkText, string> & Record<FlagFact, boolean>> {
   listed_price_cents?: number;
   price_change_percent?: number;
   listed_date?: string;
@@ -16,6 +17,23 @@ export interface BulkChanges {
   sport?: string;
   status?: "hold" | "listed";
 }
+
+/** What is on the card that many cards can share. The print run and cert number differ on every card. */
+type BulkText = Exclude<TextFact, "print_run" | "cert_number" | "notes">;
+export const BULK_TEXTS: { name: BulkText; label: string; suggest?: keyof FilterChoices; choices?: string[] }[] = [
+  { name: "player", label: "Player", suggest: "players" },
+  { name: "team", label: "Team", suggest: "teams" },
+  { name: "year", label: "Year", suggest: "years" },
+  { name: "manufacturer", label: "Brand", suggest: "manufacturers" },
+  { name: "set_name", label: "Set", suggest: "set_names" },
+  { name: "insert_name", label: "Insert", suggest: "insert_names" },
+  { name: "variation", label: "Parallel", suggest: "variations" },
+  { name: "card_number", label: "Card number" },
+  ...GRADING_FIELDS.flatMap(({ name, label, choices }) =>
+    name === "grader" || name === "grade" || name === "condition" ? [{ name, label, choices }] : [],
+  ),
+];
+const LONGEST = new Map(TEXT_FACT_FIELDS.map(({ name, maxLength }) => [name, maxLength]));
 
 /** The edit bar as typed. Empty means "leave it". */
 export interface BulkForm {
@@ -27,6 +45,8 @@ export interface BulkForm {
   lot: string;
   sport: string;
   status: "" | "hold" | "listed";
+  texts: Partial<Record<BulkText, string>>;
+  flags: Partial<Record<FlagFact, "" | "yes" | "no">>;
 }
 
 export const EMPTY_FORM: BulkForm = {
@@ -38,6 +58,8 @@ export const EMPTY_FORM: BulkForm = {
   lot: "",
   sport: "",
   status: "",
+  texts: {},
+  flags: {},
 };
 
 /** The ids from one row to another, either way round, in the order shown. Shift-click and Shift+arrows. */
@@ -85,10 +107,21 @@ export function changesFrom(form: BulkForm): { changes: BulkChanges } | { proble
     }
     changes.status = form.status;
   }
+  for (const { name, label } of BULK_TEXTS) {
+    const text = form.texts[name]?.trim();
+    if (!text) continue;
+    const longest = LONGEST.get(name) ?? Infinity;
+    if (text.length > longest) return { problem: `${label} can have ${longest} letters at most.` };
+    changes[name] = text;
+  }
+  for (const { name } of FLAG_FIELDS) if (form.flags[name]) changes[name] = form.flags[name] === "yes";
   if (Object.keys(changes).length === 0) return { problem: "Fill in at least one thing to change." };
   return { changes };
 }
 
+const yesNo = (ticked: boolean | undefined) => (ticked ? "yes" : "no");
+/** A label inside a sentence: "Card number" is "card number". */
+const inText = (label: string) => label[0].toLowerCase() + label.slice(1);
 const STATUS_WORDS = { hold: "Hold", listed: "Listed" };
 
 /** "location to Box 3, price down 10%". */
@@ -105,6 +138,10 @@ export function describe(changes: BulkChanges): string {
   if (changes.lot) parts.push(`lot to ${changes.lot}`);
   if (changes.sport) parts.push(`sport to ${changes.sport}`);
   if (changes.status) parts.push(`status to ${STATUS_WORDS[changes.status]}`);
+  for (const { name, label } of BULK_TEXTS) if (changes[name]) parts.push(`${inText(label)} to ${changes[name]}`);
+  for (const { name, label } of FLAG_FIELDS) {
+    if (changes[name] !== undefined) parts.push(`${inText(label)} to ${yesNo(changes[name])}`);
+  }
   return parts.join(", ");
 }
 
@@ -127,7 +164,22 @@ export function preview(card: CardRow, changes: BulkChanges): string[] {
   if (changes.lot) lines.push(`lot ${shown(card.lot)} → ${changes.lot}`);
   if (changes.sport) lines.push(`sport ${shown(card.sport)} → ${changes.sport}`);
   if (changes.status) lines.push(`status ${card.status} → ${changes.status}`);
+  for (const { name, label } of BULK_TEXTS) {
+    if (changes[name]) lines.push(`${inText(label)} ${shown(card[name])} → ${changes[name]}`);
+  }
+  for (const { name, label } of FLAG_FIELDS) {
+    if (changes[name] !== undefined) lines.push(`${inText(label)} ${yesNo(card[name])} → ${yesNo(changes[name])}`);
+  }
   return lines;
+}
+
+/** "team on 3 cards": what someone filled in before that this would write over with something else. */
+export function writtenOver(cards: CardRow[], changes: BulkChanges): string[] {
+  const texts = [{ name: "sport" as const, label: "Sport" }, ...BULK_TEXTS];
+  return texts.flatMap(({ name, label }) => {
+    const count = cards.filter((card) => changes[name] && card[name] && card[name] !== changes[name]).length;
+    return count ? [`${inText(label)} on ${count} card${count === 1 ? "" : "s"}`] : [];
+  });
 }
 
 /** Cards the server will refuse, so the check can name them before anything is sent. */

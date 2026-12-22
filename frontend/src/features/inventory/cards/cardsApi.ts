@@ -8,12 +8,13 @@
 import { getJson, getPage, patchJson, postJson, putJson } from "../../../lib/apiClient";
 import type { BulkChanges } from "./bulkEditLogic";
 import type { CardChanges, CardRecord } from "./cardEditLogic";
+import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
 import { NO_FILTERS } from "./cardTableLogic";
 
 export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
 
 /** One row of the card table: everything `CardOut` sends. */
-export interface CardRow {
+export interface CardRow extends Partial<CardFacts> {
   id: number;
   serial: string;
   description: string;
@@ -30,6 +31,7 @@ export interface CardRow {
   times_shown: number;
 }
 
+/** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */
 export type SortKey =
   | "serial"
   | "description"
@@ -40,27 +42,36 @@ export type SortKey =
   | "assigned_to"
   | "purchase_date"
   | "listed_price_cents"
+  | "listed_date"
   | "days_in_stock"
-  | "location";
+  | "location"
+  | "times_shown"
+  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">
+  | FlagFact;
 
 export interface Sort {
   key: SortKey;
   ascending: boolean;
 }
 
-/** The filter panel. In the drop-downs null means any, and "" means the cards where it isn't filled in. */
-export interface CardFilters {
-  sport: string | null;
-  lot: string | null;
-  assigned_to: string | null;
-  location: string | null;
-  cost_min_cents: number | null;
-  cost_max_cents: number | null;
-  listed_price_min_cents: number | null;
-  listed_price_max_cents: number | null;
-  purchased_from: string | null;
-  purchased_to: string | null;
-}
+/** Filters that take several values: any one may match, and "" means the cards where it isn't filled in. */
+export type ListFilter =
+  "sport" | "lot" | "assigned_to" | "location" | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
+/** Yes, no, or null for any. "numbered" is a card with a print run, such as /299. */
+export type FlagFilter = FlagFact | "numbered";
+
+/** The filter panel. Every filter that is set must match; null and [] are not set. */
+export type CardFilters = Record<ListFilter, string[]> &
+  Record<FlagFilter, boolean | null> & {
+    cost_min_cents: number | null;
+    cost_max_cents: number | null;
+    listed_price_min_cents: number | null;
+    listed_price_max_cents: number | null;
+    purchased_from: string | null;
+    purchased_to: string | null;
+    listed_from: string | null;
+    listed_to: string | null;
+  };
 
 export interface CardQuery {
   statuses: CardStatus[];
@@ -70,12 +81,22 @@ export interface CardQuery {
   limit: number;
 }
 
-/** What the filter drop-downs offer: the values cards have now. */
+/** What the filter panel offers: the values cards have now. */
 export interface FilterChoices {
   sports: string[];
   lots: string[];
   assigned_to: string[];
   locations: string[];
+  players: string[];
+  teams: string[];
+  years: string[];
+  manufacturers: string[];
+  set_names: string[];
+  card_numbers: string[];
+  insert_names: string[];
+  variations: string[];
+  graders: string[];
+  grades: string[];
 }
 
 /** The most cards the server sends at once (MAX_CARDS_PER_PAGE in backend/cardlot/routes/inventory.py). */
@@ -86,7 +107,8 @@ export function cardsPath(query: CardQuery, offset = 0): string {
   for (const status of query.statuses) params.append("status", status);
   if (query.search.trim()) params.set("search", query.search.trim());
   for (const [name, value] of Object.entries(query.filters)) {
-    if (value !== null) params.set(name, String(value));
+    if (Array.isArray(value)) value.forEach((each) => params.append(name, each));
+    else if (value !== null) params.set(name, String(value));
   }
   params.set("sort", query.sort.key);
   if (!query.sort.ascending) params.set("descending", "true");

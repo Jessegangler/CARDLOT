@@ -3,7 +3,10 @@
 * Xero history: every journal from Xero's Journal Report is copied as a read-only entry (status Locked, source
   xero_history), so reports and month-end in the app start from the same books as Xero.
 * Cards: every row of the inventory sheet becomes a card with a CL- serial and its cost. No entries are made:
-  the cost is already in 1290 through the Xero history. The result shows 1290 against the unsold card cost.
+  the cost comes into 1290 through the Xero history.
+
+The two do not need each other and can come in either order. Whichever comes second shows 1290 against the unsold
+card cost.
 
 Both are all or nothing. The Xero history refuses to run twice. The inventory sheet again only fills in what is blank
 on its cards: their sale history, dates, prices, notes, and the details their title gives (imports/card_title.py).
@@ -64,19 +67,28 @@ class XeroImportResult:
     added_accounts: list[str]
     first_date: date | None = None
     last_date: date | None = None
+    inventory: InventoryComparison | None = None  # None while there are no cards to compare with
+
+
+@dataclass(frozen=True)
+class InventoryComparison:
+    """The cost of the unsold cards, the low-value ones included, and 1290 in the books."""
+
+    unsold_cost_cents: int
+    inventory_account_cents: int
+
+    @property
+    def difference_cents(self) -> int:
+        return self.inventory_account_cents - self.unsold_cost_cents
 
 
 @dataclass(frozen=True)
 class CardImportResult:
     cards: int
     unsold_cost_cents: int
-    inventory_account_cents: int
+    books: InventoryComparison | None  # None while the books have nothing booked to compare with
     updated: int | None = None  # set when the cards were already there and only their details were filled in
     not_matched: int = 0
-
-    @property
-    def difference_cents(self) -> int:
-        return self.inventory_account_cents - self.unsold_cost_cents
 
 
 def import_xero_journals(
@@ -126,6 +138,7 @@ def import_xero_journals(
         added_accounts=added_accounts,
         first_date=dates[0] if dates else None,
         last_date=dates[-1] if dates else None,
+        inventory=_compare_inventory(session),
     )
 
 
@@ -257,15 +270,29 @@ def _sale_history(card: inventory_sheet.SheetCard) -> dict[str, object]:
 
 
 def _import_result(session: Session, cards: int, **filled_in: int) -> CardImportResult:
-    """Compares the cost of the unsold cards, the low-value ones included, with 1290 in the books."""
     unsold = low_value_cards.unsold_cost_cents(session)
-    inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
+    return CardImportResult(cards=cards, unsold_cost_cents=unsold, books=_compare_inventory(session), **filled_in)
+
+
+def _compare_inventory(session: Session) -> InventoryComparison | None:
+    """The cards against 1290 in the books, or None until both are in: before that, a difference means nothing."""
+    inventory_id = acct.find_account_id(session, acct.CARD_INVENTORY)
+    has_cards = session.scalar(select(Card.id).limit(1)) is not None
+    if inventory_id is None or not has_cards or not _has_booked_entries(session):
+        return None
     in_books = session.scalar(
         select(func.coalesce(func.sum(JournalLine.debit_cents - JournalLine.credit_cents), 0))
         .join(JournalEntry)
         .where(JournalLine.account_id == inventory_id, JournalEntry.status.in_(reports.BOOKED_STATUSES))
     )
-    return CardImportResult(cards=cards, unsold_cost_cents=unsold, inventory_account_cents=int(in_books), **filled_in)
+    return InventoryComparison(
+        unsold_cost_cents=low_value_cards.unsold_cost_cents(session), inventory_account_cents=int(in_books)
+    )
+
+
+def _has_booked_entries(session: Session) -> bool:
+    booked = select(JournalEntry.id).where(JournalEntry.status.in_(reports.BOOKED_STATUSES))
+    return session.scalar(booked.limit(1)) is not None
 
 
 def _status(card: inventory_sheet.SheetCard) -> CardStatus:

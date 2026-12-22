@@ -590,10 +590,7 @@ export function CalendarView({ v }: ViewProps) {
                         style={{ resize: "vertical" }}
                       />
                     </label>
-                    <NotConnected
-                      what="Reminders for you or a partner will be set here."
-                      connection="our own database, and phone push"
-                    />
+                    <NotConnected kind="build" what="Reminders for you or a partner will be set here." plan={150} />
                     {v.formProblem ? (
                       <div role="alert" style={{ color: "#d7263d", fontSize: "13px", fontWeight: "700" }}>
                         {v.formProblem}
@@ -761,8 +758,9 @@ export function CalendarView({ v }: ViewProps) {
               + Add event
             </button>
             <NotConnected
+              kind="build"
               what="Events stay until you close or refresh CARDLOT. Saving them comes next."
-              connection="our own database"
+              plan={150}
             />
           </section>
         </aside>

@@ -102,9 +102,11 @@ def unsold_cost_cents(session: Session) -> int:
 
 
 def compare_with_books(session: Session, today: date) -> BooksComparison:
-    inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
+    """The inventory does not need the books: while the chart has no 1290, the books hold nothing."""
+    inventory_id = acct.find_account_id(session, acct.CARD_INVENTORY)
+    booked = reports.net_by_account(session, None, today)
     return BooksComparison(
-        inventory_account_cents=reports.net_by_account(session, None, today).get(inventory_id, 0),
+        inventory_account_cents=0 if inventory_id is None else booked.get(inventory_id, 0),
         cards_cost_cents=_unsold_cards_cost(session),
         pool_cost_cents=pool(session).cost_cents,
     )

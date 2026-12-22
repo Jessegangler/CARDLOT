@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -42,12 +43,34 @@ class ResultsIn(BaseModel):
     post_now: bool = False
 
 
+class MarkIn(BaseModel):
+    """What happened to a card during the stream; ``mark`` null takes it back. With ``with_card_id`` the two cards
+    were sold together, and ``sold_cents`` is the price of both."""
+
+    mark: ShowResult | None
+    sold_cents: int | None = None
+    with_card_id: int | None = None
+
+
+class OrderIn(BaseModel):
+    card_ids: list[int]
+
+
+class GiveawayIn(BaseModel):
+    change: Literal[1, -1]
+
+
 class ShowCardOut(BaseModel):
     card: CardOut
     listed_cents: int
     result: str | None
     sold_cents: int | None
     bundle: int | None
+    # Notes from the stream, until the results are saved. In a 2-for-1 each card has its share of the price.
+    mark: str | None
+    mark_cents: int | None
+    mark_bundle: int | None
+    marked_at: datetime | None
 
 
 class ShowOut(BaseModel):
@@ -56,6 +79,7 @@ class ShowOut(BaseModel):
     show_date: date
     status: str
     giveaway_cards: int
+    giveaways_given: int
     cards: list[ShowCardOut]
 
     @classmethod
@@ -66,6 +90,7 @@ class ShowOut(BaseModel):
             show_date=show.show_date,
             status=show.status.value,
             giveaway_cards=show.giveaway_cards,
+            giveaways_given=show.giveaways_given,
             cards=[
                 ShowCardOut(
                     card=CardOut.of(row.card),
@@ -73,6 +98,10 @@ class ShowOut(BaseModel):
                     result=row.result.value if row.result else None,
                     sold_cents=row.sold_cents,
                     bundle=row.bundle,
+                    mark=row.mark.value if row.mark else None,
+                    mark_cents=row.mark_cents,
+                    mark_bundle=row.mark_bundle,
+                    marked_at=row.marked_at,
                 )
                 for row in show.cards
             ],
@@ -95,6 +124,31 @@ def list_shows(session: DbSession, _user: CurrentUser, status: ShowStatus | None
 @router.get("/shows/{show_id}")
 def get_show(show_id: int, session: DbSession, _user: CurrentUser) -> ShowOut:
     return ShowOut.of(whatnot.load_show(session, show_id))
+
+
+@router.put("/shows/{show_id}/cards/{card_id}/mark")
+def mark_card(show_id: int, card_id: int, body: MarkIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Only a note, saved as the stream goes on. No card changes and nothing is booked."""
+    show = whatnot.load_show(session, show_id)
+    whatnot.mark_card(session, user, show, card_id, body.mark, body.sold_cents, body.with_card_id)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.put("/shows/{show_id}/order")
+def reorder(show_id: int, body: OrderIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    show = whatnot.load_show(session, show_id)
+    whatnot.reorder(session, user, show, body.card_ids)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/shows/{show_id}/giveaways")
+def count_giveaway(show_id: int, body: GiveawayIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    show = whatnot.load_show(session, show_id)
+    whatnot.count_giveaway(session, user, show, body.change)
+    session.commit()
+    return ShowOut.of(show)
 
 
 @router.post("/shows/{show_id}/results")

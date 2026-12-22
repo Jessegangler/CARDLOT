@@ -11,6 +11,8 @@ export const homeMethods = {
     if (link.tab) o.tab = link.tab;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });
+    if (link.screen === "sabo" && link.tab) o.sabo = Object.assign({}, s.sabo, { tab: link.tab });
+    if (link.screen === "performance") o.perfPage = "overview";
     this.setState(o);
     window.scrollTo?.(0, 0);
   },
@@ -316,7 +318,8 @@ export const homeMethods = {
       }),
       isHome: s.screen === "home",
       // A recap's sticky note opens Performance, Goals with that recap playing (PerformanceView.tsx).
-      openRecap: (period, viewer) => this.setState({ screen: "performance", recapToOpen: { period, viewer } }),
+      openRecap: (period, viewer) =>
+        this.setState({ screen: "performance", perfPage: "goals", recapToOpen: { period, viewer } }),
       recapToOpen: s.recapToOpen,
       recapOpened: () => this.setState({ recapToOpen: null }),
     };

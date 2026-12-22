@@ -1,9 +1,10 @@
 /**
- * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show), for a phone at the table.
- * A show is kept on the phone while it is open, so a closed browser or a dead battery loses nothing. Each buy is
- * booked straight away (paid from show cash). Sales are kept and sent together when the show is closed, with the
- * cash count, as /show-sales wants. Pure functions in whole cents.
+ * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show). The open show is on the server, so any
+ * device can pick it up. Each buy is booked straight away (paid from show cash). Sales are logged, and booked together
+ * when the show is closed, with the cash count. Pure functions in whole cents.
  */
+
+import type { ShowIn } from "./showModeApi";
 
 export type ShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
 
@@ -14,33 +15,46 @@ export const SHOW_PAYMENT_LABELS: Record<ShowPayment, string> = {
   zelle: "Zelle",
 };
 
-export interface ShowSale {
-  cardId: number;
+export interface ShowSaleLine {
+  /** Null for a card CARDLOT doesn't know one by one. */
+  card_id: number | null;
   serial: string;
   description: string;
-  priceCents: number;
+  count: number;
+  price_cents: number;
   /** Michigan sales tax collected on top of the price (B4 C). */
-  taxCents: number;
-  payment: ShowPayment;
+  tax_cents: number;
+}
+
+export interface ShowSale {
+  /** Made on the device, so sending the sale twice logs it once. */
+  client_id: string;
+  payment_method: ShowPayment;
+  lines: ShowSaleLine[];
 }
 
 export interface ShowBuy {
+  client_id: string;
   description: string;
-  priceCents: number;
+  price_cents: number;
   /** The draft entry the purchase was booked as. */
-  entryId: number;
-  /** Missing on buys kept on the phone from before these were recorded. */
-  vendor?: string;
-  cardId?: number;
+  entry_id: number;
+  vendor: string;
+  card_id: number | null;
   /** The lot the card is in: one for everything bought from a vendor at this show. */
-  lot?: string;
+  lot: string;
 }
 
 export interface OpenShow {
+  id: number;
+  client_id: string;
+  closed: boolean;
   name: string;
-  date: string;
+  show_date: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
-  startCashCents: number;
+  start_cash_cents: number;
+  /** What should be in the box now: start + cash sales (with tax) - cash buys. */
+  expected_cash_cents: number;
   sales: ShowSale[];
   buys: ShowBuy[];
 }
@@ -50,61 +64,76 @@ export function michiganTaxCents(priceCents: number): number {
   return Math.floor((priceCents * 6 + 50) / 100);
 }
 
-export interface ShowTotals {
-  salesCents: number;
-  taxCents: number;
-  cashFromSalesCents: number;
-  cashSpentCents: number;
-  /** What should be in the box now: start + cash sales (with tax) - cash buys. */
-  expectedCashCents: number;
-}
-
-export function showTotals(show: OpenShow): ShowTotals {
-  const salesCents = show.sales.reduce((sum, sale) => sum + sale.priceCents, 0);
-  const taxCents = show.sales.reduce((sum, sale) => sum + sale.taxCents, 0);
-  const cashFromSalesCents = show.sales
-    .filter((sale) => sale.payment === "show_cash")
-    .reduce((sum, sale) => sum + sale.priceCents + sale.taxCents, 0);
-  const cashSpentCents = show.buys.reduce((sum, buy) => sum + buy.priceCents, 0);
-  return {
-    salesCents,
-    taxCents,
-    cashFromSalesCents,
-    cashSpentCents,
-    expectedCashCents: show.startCashCents + cashFromSalesCents - cashSpentCents,
-  };
-}
-
-/** A card can be sold once per show. */
-export function alreadySold(show: OpenShow, cardId: number): boolean {
-  return show.sales.some((sale) => sale.cardId === cardId);
-}
-
-const STORAGE_KEY = "cardlot_open_show";
-
-/** The show kept on this phone, or null. Storage can be blocked or hold junk: both mean no show. */
-export function loadShow(): OpenShow | null {
-  try {
-    const text = localStorage.getItem(STORAGE_KEY);
-    if (!text) return null;
-    const show = JSON.parse(text) as OpenShow;
-    return Array.isArray(show.sales) && Array.isArray(show.buys) ? show : null;
-  } catch {
-    return null;
-  }
-}
-
-export function storeShow(show: OpenShow | null): void {
-  try {
-    if (show === null) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, JSON.stringify(show));
-  } catch {
-    // Storage blocked: the show still works until the page is closed.
-  }
+export function salesCents(show: OpenShow): number {
+  return show.sales.flatMap((sale) => sale.lines).reduce((sum, line) => sum + line.price_cents, 0);
 }
 
 /** This show's buys from the vendor, however the name was capitalised. */
 export function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
   const name = vendor.trim().toLowerCase();
-  return show.buys.filter((buy) => buy.vendor?.toLowerCase() === name);
+  return show.buys.filter((buy) => buy.vendor.toLowerCase() === name);
+}
+
+/** Did the server save what was sent with this id? */
+export function hasSaved(show: OpenShow, clientId: string): boolean {
+  return [show, ...show.sales, ...show.buys].some((one) => one.client_id === clientId);
+}
+
+/** An id the server hasn't seen. `crypto.randomUUID` is missing on a phone that opens CARDLOT without https. */
+export function newClientId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+const STORAGE_KEY = "cardlot_open_show";
+
+/** The show as CARDLOT kept it in the browser before it was on the server. */
+interface BrowserShow {
+  name: string;
+  date: string;
+  startCashCents: number;
+  sales: { cardId: number; priceCents: number; payment: ShowPayment }[];
+  buys: { description: string; priceCents: number; entryId: number; vendor?: string; cardId?: number }[];
+  /** Added the first time it is sent, so sending it again opens it once. */
+  clientId?: string;
+}
+
+/** A show still open in this browser, ready to send to the server, or null. */
+export function browserShow(): ShowIn | null {
+  try {
+    const show = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as BrowserShow | null;
+    if (!show || !Array.isArray(show.sales) || !Array.isArray(show.buys)) return null;
+    const clientId = show.clientId ?? newClientId();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...show, clientId }));
+    return {
+      client_id: clientId,
+      name: show.name,
+      show_date: show.date,
+      start_cash_cents: show.startCashCents,
+      sales: show.sales.map(({ cardId, priceCents, payment }, index) => ({
+        client_id: `${clientId}-sale-${index}`,
+        payment_method: payment,
+        cards: [{ card_id: cardId, price_cents: priceCents }],
+      })),
+      buys: show.buys.map(({ description, priceCents, entryId, vendor, cardId }, index) => ({
+        client_id: `${clientId}-buy-${index}`,
+        description,
+        price_cents: priceCents,
+        entry_id: entryId,
+        vendor: vendor ?? "",
+        card_id: cardId ?? null,
+      })),
+    };
+  } catch {
+    // Storage blocked or holding junk: no show.
+    return null;
+  }
+}
+
+export function forgetBrowserShow(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage blocked: there was nothing to forget.
+  }
 }

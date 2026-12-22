@@ -18,7 +18,7 @@ const cardsText = (count: number) => (count === 1 ? "1 sold card" : `${count} so
 export const NO_INVENTORY: Missing = {
   short: "The inventory database is empty",
   how:
-    "These figures read your inventory database. Fill it by dragging the inventory spreadsheet (.xlsx) onto the empty " +
+    "These figures read your inventory database. Fill it by dragging the inventory spreadsheet (.xlsx or CSV) onto the empty " +
     "table there, or import it as “Inventory sheet” in Imports and exports.",
   screen: IMPORTS,
 };

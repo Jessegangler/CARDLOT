@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 
 from fastapi import APIRouter, Request
 
@@ -25,7 +26,8 @@ def clear(request: Request, session: DbSession, user: CurrentUser) -> dict:
         raise BookkeepingError("The inventory can only be emptied while testing, with the sign-in screen off.")
     if state.backups_dir is None:
         raise BookkeepingError("There is no backups folder, so the inventory was not emptied.")
-    backup = save_backup(session.get_bind().url.render_as_string(hide_password=False), state.backups_dir)
+    # The path itself, not the address written out: SQLAlchemy writes C:\ as C%3A%5C there, which is no folder at all.
+    backup = save_backup(Path(session.get_bind().url.database), state.backups_dir)
     cleared = clear_inventory(session, user)
     session.commit()
     return asdict(cleared) | {"backup": backup.name}

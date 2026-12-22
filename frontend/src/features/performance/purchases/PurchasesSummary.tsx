@@ -146,38 +146,40 @@ export function PurchasesSummary({ emptyNote = null }: { emptyNote?: ReactNode }
         : null}
 
       {periods.length > 0 ? (
-        <table className="purchase-lines purchases-table">
-          <thead>
-            <tr>
-              <th>{period === "month" ? "Month" : period === "quarter" ? "Quarter" : "Year"}</th>
-              <th className="amount">Buys</th>
-              <th className="amount">Cards</th>
-              <th className="amount">Cards $</th>
-              <th className="amount">Shipping</th>
-              <th className="amount">Sales tax</th>
-              <th className="amount">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {periods.map((p) => (
-              <PeriodRows
-                key={p.period}
-                period={p}
-                share={p.totalCents / biggest}
-                open={open === p.period}
-                toggle={() => setOpen(open === p.period ? null : p.period)}
-              />
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td>
-                <b>Total</b>
-              </td>
-              <Money totals={totals} />
-            </tr>
-          </tfoot>
-        </table>
+        <div className="wide-table">
+          <table className="purchase-lines purchases-table">
+            <thead>
+              <tr>
+                <th>{period === "month" ? "Month" : period === "quarter" ? "Quarter" : "Year"}</th>
+                <th className="amount">Buys</th>
+                <th className="amount">Cards</th>
+                <th className="amount">Cards $</th>
+                <th className="amount">Shipping</th>
+                <th className="amount">Sales tax</th>
+                <th className="amount">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {periods.map((p) => (
+                <PeriodRows
+                  key={p.period}
+                  period={p}
+                  share={p.totalCents / biggest}
+                  open={open === p.period}
+                  toggle={() => setOpen(open === p.period ? null : p.period)}
+                />
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>
+                  <b>Total</b>
+                </td>
+                <Money totals={totals} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       ) : null}
     </section>
   );

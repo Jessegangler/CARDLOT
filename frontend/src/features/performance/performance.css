@@ -519,6 +519,9 @@
   gap: 12px;
   margin-top: 10px;
 }
+.perf-outside-tiles > .perf-outside-wide {
+  grid-column: span 2;
+}
 .perf-outside-tiles > div {
   padding: 12px;
   border: 1px solid var(--line);

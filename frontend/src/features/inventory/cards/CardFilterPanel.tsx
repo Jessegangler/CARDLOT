@@ -1,13 +1,12 @@
-// The card database's filter panel: a drop-down for sport, lot, assigned to and location, and ranges for cost, listed
-// price and purchase date. Every filter set must match.
+// The filter panel, for the card database and Inventory analytics: sports as balls, lists to tick, patches for what is
+// special about a card, and ranges for money and dates. Every filter set must match.
 
 import { useState, type ReactNode } from "react";
-import { CHOICE_FILTERS, centsLimit } from "./cardTableLogic";
+import { sportIcon } from "./cardEditLogic";
+import { FLAG_FILTERS, LIST_FILTERS, NO_CHOICES, NOT_FILLED_IN, centsLimit, nextFlag } from "./cardTableLogic";
 import type { CardFilters, FilterChoices } from "./cardsApi";
-
-const ANY = "any";
-/** Marks a real choice, so a card with nothing filled in ("") is not mistaken for "Any". */
-const CHOICE_MARK = "=";
+import "./cardFilters.css";
+import { FilterPicker } from "./FilterPicker";
 
 interface CardFilterPanelProps {
   filters: CardFilters;
@@ -15,59 +14,94 @@ interface CardFilterPanelProps {
   change: (filters: CardFilters) => void;
 }
 
+const FLAG_WORDS = new Map<boolean | null, string>([
+  [null, "any"],
+  [true, "yes"],
+  [false, "no"],
+]);
+const DATES = [
+  { label: "Bought", from: "purchased_from", to: "purchased_to" },
+  { label: "Listed", from: "listed_from", to: "listed_to" },
+] as const;
+
 export function CardFilterPanel({ filters, choices, change }: CardFilterPanelProps) {
   const set = (changed: Partial<CardFilters>) => change({ ...filters, ...changed });
+  const offered = choices ?? NO_CHOICES;
+  const toggleSport = (sport: string) =>
+    set({
+      sport: filters.sport.includes(sport) ? filters.sport.filter((each) => each !== sport) : [...filters.sport, sport],
+    });
   return (
     <div className="card-filter-panel">
-      {CHOICE_FILTERS.map(({ key, label, choices: list }) => (
-        <label key={key}>
-          <span className="lbl">{label}</span>
-          <select
-            className="in"
-            value={filters[key] === null ? ANY : CHOICE_MARK + filters[key]}
-            onChange={(e) => set({ [key]: e.target.value === ANY ? null : e.target.value.slice(CHOICE_MARK.length) })}
+      <div className="card-filter-line">
+        {[...new Set([...offered.sports, ...filters.sport])].map((sport) => (
+          <button
+            key={sport}
+            className={filters.sport.includes(sport) ? "card-filter-ball on" : "card-filter-ball"}
+            aria-pressed={filters.sport.includes(sport)}
+            aria-label={sport || `Sport ${NOT_FILLED_IN.toLowerCase()}`}
+            title={sport || NOT_FILLED_IN}
+            onClick={() => toggleSport(sport)}
           >
-            <option value={ANY}>Any</option>
-            {(choices?.[list] ?? []).map((choice) => (
-              <option key={choice} value={CHOICE_MARK + choice}>
-                {choice || "Not filled in"}
-              </option>
+            <span>{sport ? sportIcon(sport) : "?"}</span>
+          </button>
+        ))}
+        <span className="card-filter-split" />
+        {FLAG_FILTERS.map(({ key, label }) => (
+          <button
+            key={key}
+            className={`card-filter-patch ${FLAG_WORDS.get(filters[key])}`}
+            aria-label={`${label}: ${FLAG_WORDS.get(filters[key])}`}
+            title="Click once for only these, twice for none of these"
+            onClick={() => set({ [key]: nextFlag(filters[key]) })}
+          >
+            {filters[key] === false ? `No ${label.toLowerCase()}` : label}
+          </button>
+        ))}
+      </div>
+      <div className="card-filter-pickers">
+        {LIST_FILTERS.filter(({ key }) => key !== "sport").map(({ key, label, choices: list }) => (
+          <FilterPicker
+            key={key}
+            label={label}
+            choices={offered[list] ?? []}
+            picked={filters[key]}
+            change={(picked) => set({ [key]: picked })}
+          />
+        ))}
+      </div>
+      <div className="card-filter-ranges">
+        <Range label="Cost">
+          <Amount cents={filters.cost_min_cents} label="Lowest cost" set={(cents) => set({ cost_min_cents: cents })} />
+          <Amount cents={filters.cost_max_cents} label="Highest cost" set={(cents) => set({ cost_max_cents: cents })} />
+        </Range>
+        <Range label="Listed price">
+          <Amount
+            cents={filters.listed_price_min_cents}
+            label="Lowest listed price"
+            set={(cents) => set({ listed_price_min_cents: cents })}
+          />
+          <Amount
+            cents={filters.listed_price_max_cents}
+            label="Highest listed price"
+            set={(cents) => set({ listed_price_max_cents: cents })}
+          />
+        </Range>
+        {DATES.map(({ label, from, to }) => (
+          <Range key={label} label={label}>
+            {[from, to].map((key) => (
+              <input
+                key={key}
+                className="in"
+                type="date"
+                aria-label={`${label} ${key === from ? "from" : "to"}`}
+                value={filters[key] ?? ""}
+                onChange={(e) => set({ [key]: e.target.value || null })}
+              />
             ))}
-          </select>
-        </label>
-      ))}
-      <Range label="Cost">
-        <Amount cents={filters.cost_min_cents} label="Lowest cost" set={(cents) => set({ cost_min_cents: cents })} />
-        <Amount cents={filters.cost_max_cents} label="Highest cost" set={(cents) => set({ cost_max_cents: cents })} />
-      </Range>
-      <Range label="Listed price">
-        <Amount
-          cents={filters.listed_price_min_cents}
-          label="Lowest listed price"
-          set={(cents) => set({ listed_price_min_cents: cents })}
-        />
-        <Amount
-          cents={filters.listed_price_max_cents}
-          label="Highest listed price"
-          set={(cents) => set({ listed_price_max_cents: cents })}
-        />
-      </Range>
-      <Range label="Purchased">
-        <input
-          className="in"
-          type="date"
-          aria-label="Purchased from"
-          value={filters.purchased_from ?? ""}
-          onChange={(e) => set({ purchased_from: e.target.value || null })}
-        />
-        <input
-          className="in"
-          type="date"
-          aria-label="Purchased to"
-          value={filters.purchased_to ?? ""}
-          onChange={(e) => set({ purchased_to: e.target.value || null })}
-        />
-      </Range>
+          </Range>
+        ))}
+      </div>
     </div>
   );
 }
