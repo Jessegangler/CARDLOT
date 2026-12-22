@@ -33,7 +33,7 @@ from ..models import (
 )
 from . import entry_undo, low_value_cards, notifications, sales, show_posting, show_prices
 from .accounts import CARD_INVENTORY, PaymentMethod
-from .cards import card_leaving, load_sellable_card
+from .cards import back_with_us, card_leaving, load_sellable_card
 from .ledger import require_writer
 from .purchases import NewCard, Payment, TradedCard, record_purchase, record_trade
 
@@ -241,7 +241,7 @@ def undo_sale(session: Session, user: User | None, show: CardShow, client_id: st
         session.delete(sale)
     else:
         _undo_entry(session, user, sale.entry, show)
-    _list_again(listed)
+    _list_again(session, listed)
     session.flush()
     session.expire(show, ["sales"])
 
@@ -331,7 +331,7 @@ def undo_buy(session: Session, user: User | None, show: CardShow, client_id: str
         return  # Already undone, maybe on another device.
     listed = [card for card in traded_cards(found) if card.serial in found.listed_out.split()]
     _undo_entry(session, user, found.entry, show)
-    _list_again(listed)
+    _list_again(session, listed)
     session.flush()
     session.expire(show, ["buys"])
 
@@ -416,8 +416,9 @@ def _may_post(user: User | None) -> bool:
     return user is not None and user.role == Role.APPROVER
 
 
-def _list_again(cards: list[Card]) -> None:
+def _list_again(session: Session, cards: list[Card]) -> None:
     """The cards of something undone that were Listed before it."""
+    back_with_us(session, cards)
     for card in cards:
         if card.status == CardStatus.HOLD:
             card.status = CardStatus.LISTED

@@ -17,7 +17,7 @@ from ..models import CardStatus, Channel, EntrySource, JournalEntry, Sale, SaleI
 from ..money import split_proportional
 from . import accounts as acct
 from .booking import book
-from .cards import load_card, put_back, take_one_sold
+from .cards import card_leaving, load_card, put_back, take_one_sold
 from .ledger import LineInput, require_writer
 
 OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
@@ -148,6 +148,7 @@ def write_off_card(
     if card.status in {CardStatus.SOLD, CardStatus.LOST}:
         raise BookkeepingError(f"Card {card.serial} is already {card.status.value}.")
     was_single = card.group_count == 1
+    card_leaving(session, [card], Channel.NONE)
     cost = take_one_sold(card, Channel.NONE)
     if was_single:
         card.status, card.sold_channel = CardStatus.LOST, None

@@ -90,6 +90,8 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
     Listed, so whoever is selling can check eBay, and puts each on the "Still live on eBay" list (#231, step 1) until
     a person ticks that its listing is ended. It never blocks the sale: the buyer is standing there."""
     listed = [card for card in cards if card.status == CardStatus.LISTED]
+    if how == Channel.EBAY:  # eBay sold it: its listing is over
+        return listed
     already = set(
         session.scalars(
             select(StillLiveOnEbay.card_id).where(
@@ -101,6 +103,15 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
         if card.id not in already:
             session.add(StillLiveOnEbay(card_id=card.id, how=how.value, ebay_item_id=card.ebay_item_id))
     return listed
+
+
+def back_with_us(session: Session, cards: Sequence[Card]) -> None:
+    """Undo card_leaving: what left is back, so its listing stands and it comes off "Still live on eBay"."""
+    ids = [card.id for card in cards]
+    for row in session.scalars(
+        select(StillLiveOnEbay).where(StillLiveOnEbay.card_id.in_(ids), StillLiveOnEbay.ended_at.is_(None))
+    ):
+        session.delete(row)
 
 
 def put_back(card: Card, cost_cents: int) -> None:

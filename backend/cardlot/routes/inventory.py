@@ -19,11 +19,11 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardStatus, PhotoSide, User
+from ..models import Card, CardStatus, Channel, PhotoSide, User
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
-from ..services.cards import sold_in_app
+from ..services.cards import card_leaving, sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
@@ -438,6 +438,8 @@ def _parsed(field: str, value: object) -> object:
 def _apply(session: Session, user: User, card: Card, new_values: dict[str, object]) -> bool:
     """Set the fields that really change, with one audit log entry for the card."""
     changes = []
+    if card.status == CardStatus.LISTED and new_values.get("status", CardStatus.LISTED) != CardStatus.LISTED:
+        card_leaving(session, [card], Channel.NONE)  # taken off Listed: its eBay listing may still be up
     for field, value in new_values.items():
         old = getattr(card, field)
         if value != old:

@@ -70,3 +70,14 @@ def test_an_undone_sale_puts_the_card_back_and_off_the_list(client, headers):
     client.delete(f"{path}/sales/test-sale-1", headers=headers)
     assert client.get(LIST, headers=headers).json() == []
     assert watch_count(client) == 0
+
+
+def test_moving_a_listed_card_to_hold_puts_it_on_the_list_once(client, headers):
+    [card_id] = bought(client, headers, "TEST A")
+    listed(client, card_id, "123456789012")
+    moved = client.put(f"/api/inventory/cards/{card_id}", json={"status": "hold"}, headers=headers)
+    assert moved.status_code == 200, moved.text
+    [row] = client.get(LIST, headers=headers).json()
+    assert (row["card_id"], row["how"]) == (card_id, "taken off")
+    client.put(f"/api/inventory/cards/{card_id}", json={"description": "TEST A renamed"}, headers=headers)
+    assert len(client.get(LIST, headers=headers).json()) == 1

@@ -15,7 +15,7 @@ from ..errors import BookkeepingError
 from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, User
 from . import accounts as acct
 from .booking import book
-from .cards import load_sellable_card, take_one_sold
+from .cards import card_leaving, load_sellable_card, take_one_sold
 from .ledger import LineInput, require_writer
 
 MICHIGAN = "MI"
@@ -236,6 +236,7 @@ def _sold_card_lines(session: Session, sale: Sale, cards: list[SoldCard]) -> lis
     lines = []
     for sold in cards:
         card = load_sellable_card(session, sold.card_id)
+        card_leaving(session, [card], sale.channel)
         cost = take_one_sold(card, sale.channel)
         session.add(SaleItem(sale_id=sale.id, card_id=card.id, price_cents=sold.price_cents, cost_cents=cost))
         lines += [

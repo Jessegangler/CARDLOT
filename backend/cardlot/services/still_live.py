@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardStatus, StillLiveOnEbay, User, utcnow
+from ..models import StillLiveOnEbay, User, utcnow
 from .ledger import require_writer
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
@@ -60,12 +60,8 @@ def _shown(row: StillLiveOnEbay) -> StillLive:
 
 
 def _waiting():
-    """Not ticked off yet. A card that is Listed again (its sale undone) is with us, so its listing stands."""
-    return (
-        select(StillLiveOnEbay)
-        .join(Card, Card.id == StillLiveOnEbay.card_id)
-        .where(StillLiveOnEbay.ended_at.is_(None), Card.status != CardStatus.LISTED)
-    )
+    """Not ticked off yet."""
+    return select(StillLiveOnEbay).where(StillLiveOnEbay.ended_at.is_(None))
 
 
 def still_live(session: Session) -> list[StillLive]:
