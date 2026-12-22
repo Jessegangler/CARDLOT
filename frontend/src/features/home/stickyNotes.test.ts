@@ -20,7 +20,8 @@ describe("Sticky notes belong to one partner", () => {
       vi.fn(async (path: string, init: RequestInit = {}) => {
         if (path.startsWith("/api/auth/")) return new Response("{}", { status: 404 }); // nobody signs in by itself
         const change = init.method && init.method !== "GET";
-        if (change) sent.push(`${init.method} ${path}`);
+        const whose = init.body ? ` for ${JSON.stringify(JSON.parse(String(init.body)).to_name)}` : "";
+        if (change) sent.push(`${init.method} ${path}${whose}`);
         if (change && serverIsDown) return new Response('{"detail":"TEST down."}', { status: 500 });
         return new Response(JSON.stringify(change ? { id: 7 } : []));
       }),
@@ -69,11 +70,7 @@ describe("Sticky notes belong to one partner", () => {
     expect(logic.state.notes).toHaveLength(1);
   });
 
-  it("hides a note from the others until it is given, then it is its new owner's alone", () => {
-    logic.setState({ me: "Lucas" });
-    expect(board("Jaren").notes).toEqual([]);
-
-    logic.setState({ me: "Jaren" });
+  it("makes a given note its new owner's alone", () => {
     drag("Jaren", "[data-board=Lucas]");
     expect(logic.state.notes).toMatchObject([{ board: "Lucas", to: "Lucas", from: "Jaren" }]);
     expect(logic.state.notifs[0]).toMatchObject({ for: "Lucas", body: expect.stringContaining("TEST note") });
@@ -94,13 +91,14 @@ describe("Sticky notes belong to one partner", () => {
     expect(logic.state.notes).toEqual([GIVEN]);
   });
 
-  it("saves a note for a partner only once it is given", async () => {
+  it("saves a note on your own board first, and moves it when it is given", async () => {
     logic.setNote("n1", { editing: true });
     logic.finishNote("n1");
-    expect(sent).toEqual([]);
+    await vi.waitFor(() => expect(logic.state.notes).toMatchObject([{ id: 7, board: "Jaren", to: "Lucas" }]));
+    expect(sent).toEqual(['POST /api/notes for "Jaren"']);
     drag("Jaren", "[data-board=Lucas]");
-    await vi.waitFor(() => expect(logic.state.notes).toMatchObject([{ id: 7, board: "Lucas" }]));
-    expect(sent).toEqual(["POST /api/notes"]);
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent.slice(1)).toEqual(['POST /api/notes for "Lucas"', "DELETE /api/notes/7"]);
   });
 
   it("keeps the note on its writer's board when giving it fails", async () => {

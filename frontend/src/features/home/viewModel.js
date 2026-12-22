@@ -2,7 +2,7 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import { addDays, todayLocal } from "../performance/dateRange";
-import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, noteOf, PARTNERS, taskOf } from "./todosApi";
+import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, PARTNERS, taskOf } from "./todosApi";
 
 /** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
 const NOTE_FORM_WIDTH = 236;
@@ -20,8 +20,8 @@ function failed(logic, what) {
 const saved = (id) => typeof id === "number";
 
 export const homeMethods = {
-  /** Every partner's to-dos and sticky notes, from the server (#149). Notes not given yet are only on this screen, so
-   * they stay. */
+  /** Every partner's to-dos and sticky notes, from the server (#149). Notes still being written or saved are only on
+   * this screen, so they stay. */
   loadHomeBoard() {
     return loadBoard().then(
       (board) =>
@@ -49,16 +49,19 @@ export const homeMethods = {
     this.setState({ notes: this.state.notes.map((n) => (n.id === id ? Object.assign({}, n, change) : n)) });
   },
 
-  /** Keeps a new note on the server, which gives it its number. */
+  /** Keeps a new note on the server, on the board it is on, and it gets its number. The server doesn't know who a note
+   * that isn't given yet is for, so after a refresh you pick that again. */
   keepNote(note) {
-    return addNote(note).then((kept) =>
+    return addNote(Object.assign({}, note, { to: note.board })).then((kept) => {
+      // Given or thrown away while it was being saved: this copy is one too many.
+      if (!this.state.notes.some((n) => n.id === note.id)) return deleteNote(kept.id);
       this.setState({
-        notes: this.state.notes.map((n) => (n.id === note.id ? Object.assign({}, n, { id: noteOf(kept).id }) : n)),
-      }),
-    );
+        notes: this.state.notes.map((n) => (n.id === note.id ? Object.assign({}, n, { id: kept.id }) : n)),
+      });
+    });
   },
 
-  /** Done writing: an empty note goes away. One for you is saved; one for a partner is saved once it is given. */
+  /** Done writing: an empty note goes away, any other is saved on your own board until you give it. */
   finishNote(id) {
     const note = this.state.notes.find((n) => n.id === id);
     if (!note || !note.editing) return; // "Give to" may have moved the note already.
@@ -70,8 +73,7 @@ export const homeMethods = {
     }
     this.setNote(id, { text, editing: false, fresh: false });
     if (saved(id)) changeNote(id, { text }).catch(failed(this, "The note was not saved."));
-    else if (note.to === note.board)
-      this.keepNote(Object.assign({}, note, { text })).catch(failed(this, "The note was not saved."));
+    else this.keepNote(Object.assign({}, note, { text })).catch(failed(this, "The note was not saved."));
   },
 
   /** A new note on your own board, at this spot. It is for you until you say otherwise. */
@@ -418,8 +420,7 @@ export const homeMethods = {
           };
         });
         const notes = s.notes
-          // A note you haven't given away yet is nobody else's business.
-          .filter((n) => n.board === who && (s.me === who || n.to === who))
+          .filter((n) => n.board === who)
           .map((n) => {
             const L = n.text.length,
               w = n.editing ? NOTE_FORM_WIDTH : Math.max(130, Math.min(240, 110 + L * 1.4)),
@@ -439,9 +440,12 @@ export const homeMethods = {
               give: () => this.giveNote(n.id, n.to, 20 + Math.random() * 60, 16 + Math.random() * 40),
               cls: (n.fresh ? "dayPop" : "") + (s.me === who ? "" : " stickyLocked"),
               style:
-                "left: " +
+                // Never past the right edge: boards are narrower on a small screen than where the note was placed.
+                "left: max(0px, min(" +
                 n.x +
-                "px; top: " +
+                "px, 100% - " +
+                w +
+                "px)); top: " +
                 n.y +
                 "px; width: " +
                 w +
