@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { changesFrom, describe as say, EMPTY_FORM, idsBetween, isTyping, preview, refused, toggled } from "./bulkEditLogic";
+import {
+  changesFrom,
+  describe as say,
+  EMPTY_FORM,
+  idsBetween,
+  isTyping,
+  preview,
+  refused,
+  toggled,
+} from "./bulkEditLogic";
 import type { CardRow } from "./cardsApi";
 
 function card(id: number, changes: Partial<CardRow> = {}): CardRow {

@@ -35,7 +35,10 @@ export function BulkEditBar({ cards, close, saved }: BulkEditBarProps) {
     }
     const wontChange = refused(cards, made.changes);
     if (wontChange.length) {
-      const named = wontChange.slice(0, 5).map((card) => card.serial).join(", ");
+      const named = wontChange
+        .slice(0, 5)
+        .map((card) => card.serial)
+        .join(", ");
       const more = wontChange.length > 5 ? ` and ${wontChange.length - 5} more` : "";
       setProblem(`These can't change, so nothing will: ${named}${more}. Unselect them first.`);
       return;
@@ -53,7 +56,10 @@ export function BulkEditBar({ cards, close, saved }: BulkEditBarProps) {
     setBusy(true);
     setProblem(null);
     try {
-      const result = await bulkEdit(cards.map((card) => card.id), checking);
+      const result = await bulkEdit(
+        cards.map((card) => card.id),
+        checking,
+      );
       saved(result, describe(checking));
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Nothing was changed.");

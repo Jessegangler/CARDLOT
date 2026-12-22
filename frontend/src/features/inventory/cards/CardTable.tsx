@@ -115,13 +115,16 @@ export function CardTable({ cardsAdded = 0, onImported }: CardTableProps) {
   const filterCount = countFilters(filters);
 
   // A new search, view or filter clears the selection, so nobody changes cards they can't see.
+  // Reset while rendering, as React suggests for state that follows a prop, not in an effect.
   const matchKey = JSON.stringify({ statuses, search, filters });
-  useEffect(() => {
+  const [selectionKey, setSelectionKey] = useState(matchKey);
+  if (selectionKey !== matchKey) {
+    setSelectionKey(matchKey);
     setSelected(new Set());
     setKnown(new Map());
     setAnchor(null);
     setEditing(false);
-  }, [matchKey]);
+  }
   const select = (ids: number[], on = true) => {
     const next = new Set(selected);
     for (const id of ids) {
@@ -332,7 +335,12 @@ export function CardTable({ cardsAdded = 0, onImported }: CardTableProps) {
                   type="checkbox"
                   aria-label="Select the cards shown"
                   checked={rows.length > 0 && rows.every((card) => selected.has(card.id))}
-                  onChange={(e) => select(rows.map((card) => card.id), e.target.checked)}
+                  onChange={(e) =>
+                    select(
+                      rows.map((card) => card.id),
+                      e.target.checked,
+                    )
+                  }
                 />
               </th>
               {COLUMNS.map((column) => (
