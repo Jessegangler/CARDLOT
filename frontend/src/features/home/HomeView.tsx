@@ -156,11 +156,6 @@ export function HomeView({ v }: ViewProps) {
           <SaboBanner me={String(v.meName ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, board, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner of a board may write, move, take on or throw away its notes. The one thing a partner may do with another's board is put a note they wrote on it. A note not given yet goes to its writer only. (The server checks all three, and takes from from the signed-in user.) Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
-          <NotConnected
-            kind="build"
-            what="To-dos and sticky notes are not saved yet: they are gone when you refresh, and your partners don't see them."
-            plan={149}
-          />
           <div className="home-work">
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
