@@ -39,7 +39,7 @@ export interface ShowSale {
   lines: ShowSaleLine[];
 }
 
-/** Everything bought from one person, for one price. */
+/** Everything bought from one person, for one price. In a trade, that is the cash we paid on top. */
 export interface ShowBuy {
   client_id: string;
   /** The card's title, or "3 cards". */
@@ -49,6 +49,8 @@ export interface ShowBuy {
   entry_id: number;
   vendor: string;
   cards: { card_id: number; description: string; price_cents: number }[];
+  /** Our cards, when it was a trade. */
+  cards_out: { serial: string; description: string; was_listed: boolean }[];
   /** The lot the card is in: one for everything bought from a vendor at this show. */
   lot: string;
 }

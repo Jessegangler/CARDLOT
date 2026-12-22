@@ -25,22 +25,29 @@ export interface TradeForm extends TradeInput {
   reference: string;
 }
 
+/** The cards and the cash as the server takes them, also for a trade at a card show. */
+export function tradedCards(trade: TradeInput) {
+  return {
+    cards_out: trade.cardsOut.map(({ card, credit }) => ({
+      card_id: card.id,
+      credit_cents: parseDollarsToCents(credit) ?? 0,
+    })),
+    cards_in: trade.cardsIn.map((card) => ({
+      description: card.description.trim(),
+      price_cents: parseDollarsToCents(card.price) ?? 0,
+      group_count: parseCount(card.count) ?? 1,
+    })),
+    cash_paid_cents: parseDollarsToCents(trade.cashPaid) ?? 0,
+  };
+}
+
 /** Builds the body. `postNow` is for the approver: anyone else's trade waits as a draft. */
 export function buildTradeRequest(form: TradeForm, postNow: boolean): TradeRequest {
   return {
     entry_date: form.entryDate,
     reference: form.reference.trim(),
     post_now: postNow,
-    cards_out: form.cardsOut.map(({ card, credit }) => ({
-      card_id: card.id,
-      credit_cents: parseDollarsToCents(credit) ?? 0,
-    })),
-    cards_in: form.cardsIn.map((card) => ({
-      description: card.description.trim(),
-      price_cents: parseDollarsToCents(card.price) ?? 0,
-      group_count: parseCount(card.count) ?? 1,
-    })),
-    cash_paid_cents: parseDollarsToCents(form.cashPaid) ?? 0,
+    ...tradedCards(form),
     store_id: null,
   };
 }

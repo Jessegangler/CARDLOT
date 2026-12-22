@@ -462,3 +462,74 @@ def test_a_buy_that_does_not_add_up_or_has_since_been_sold_is_refused(client, he
     client.post(f"{path}/sales", json=sale(bought["cards"][0]["card_id"]), headers=headers)
     refused = client.delete(f"{path}/buys/test-buy-1", headers=headers)
     assert refused.status_code == 400 and "Undo that first" in refused.json()["detail"]
+
+
+def test_a_trade_at_the_show_takes_its_cash_from_the_box(client, headers):
+    ours, other = bought(client, headers, "TEST ours", "TEST other")
+    with client.app.state.session_factory() as session:
+        session.get(Card, ours).status = CardStatus.LISTED
+        session.commit()
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}"
+    trade = {
+        "client_id": "test-trade-1",
+        "vendor": "TEST Vendor",
+        "cards_out": [{"card_id": ours, "credit_cents": 3000}, {"card_id": other, "credit_cents": 500}],
+        "cards_in": [
+            {"description": "TEST theirs", "price_cents": 4000},
+            {"description": "TEST theirs too", "price_cents": 500},
+        ],
+        "cash_paid_cents": 1000,
+        "lot": "TEST Vendor Purchase 1",
+    }
+    entries = count_entries(client)
+    for _ in range(2):
+        saved = client.post(f"{path}/trades", json=trade, headers=headers).json()
+    assert count_entries(client) == entries + 1
+    [traded] = saved["buys"]
+    assert (saved["expected_cash_cents"], traded["price_cents"], traded["lot"]) == (9000, 1000, trade["lot"])
+    assert [card["description"] for card in traded["cards"]] == ["TEST theirs", "TEST theirs too"]
+    assert [(card["description"], card["was_listed"]) for card in traded["cards_out"]] == [
+        ("TEST ours", True),
+        ("TEST other", False),
+    ]
+    # The same entry as Trade makes outside a show, with the cash from the box and not from the bank.
+    assert [line[:3] for line in entry_lines(client, traded["entry_id"])] == [
+        ("Sale of Goods", 0, 3000),
+        ("Cost of Goods Sold", 1000, 0),
+        ("Card Inventory", 0, 1000),
+        ("Sale of Goods", 0, 500),
+        ("Cost of Goods Sold", 1000, 0),
+        ("Card Inventory", 0, 1000),
+        ("Card Inventory", 4000, 0),
+        ("Card Inventory", 500, 0),
+        ("Cash-on-Hand", 0, 1000),
+    ]
+
+    after = client.delete(f"{path}/buys/test-trade-1", headers=headers).json()
+    assert (after["buys"], after["expected_cash_cents"]) == ([], 10000)
+    with client.app.state.session_factory() as session:
+        cards = {card.id: card.status for card in session.scalars(select(Card))}
+    assert cards == {ours: CardStatus.LISTED, other: CardStatus.HOLD}
+
+
+def test_a_trade_that_is_not_complete_is_refused(client, headers):
+    [ours] = bought(client, headers, "TEST ours")
+    show = opened(client, headers)
+    good = {
+        "client_id": "test-trade-1",
+        "vendor": "TEST Vendor",
+        "cards_out": [{"card_id": ours, "credit_cents": 3000}],
+        "cards_in": [{"description": "TEST theirs", "price_cents": 3000}],
+    }
+    for wrong in (
+        {"vendor": " "},
+        {"cards_out": []},
+        {"cards_in": []},
+        {"cash_paid_cents": 100},
+        {"cash_paid_cents": -100, "cards_in": [{"description": "TEST theirs", "price_cents": 2900}]},
+        {"cards_out": [{"card_id": ours, "credit_cents": 3000}] * 2},
+    ):
+        assert client.post(f"{URL}/{show['id']}/trades", json=good | wrong, headers=headers).status_code == 400, wrong
+    with client.app.state.session_factory() as session:
+        assert session.get(Card, ours).status == CardStatus.HOLD

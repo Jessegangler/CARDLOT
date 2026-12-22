@@ -11,8 +11,9 @@ from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowSale
 from ..services import accounts as acct
 from ..services import card_shows
+from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
-from .events import PaymentIn
+from .events import NewCardIn, PaymentIn, TradedCardIn
 
 router = APIRouter(prefix="/api/card-shows", tags=["card shows"])
 
@@ -104,6 +105,27 @@ class BuyIn(BaseModel):
         )
 
 
+class TradeIn(BaseModel):
+    """Our cards for theirs. ``cash_paid_cents`` is what we paid on top, from the box."""
+
+    client_id: str = ClientId
+    vendor: str = Field(max_length=120)
+    cards_out: list[TradedCardIn]
+    cards_in: list[NewCardIn]
+    cash_paid_cents: int = 0
+    lot: str = Field(default="", max_length=120)
+
+    def to_service(self) -> card_shows.NewTrade:
+        return card_shows.NewTrade(
+            self.client_id,
+            self.vendor,
+            [TradedCard(card.card_id, card.credit_cents) for card in self.cards_out],
+            [card.to_service() for card in self.cards_in],
+            self.cash_paid_cents,
+            self.lot,
+        )
+
+
 class CloseIn(BaseModel):
     counted_cash_cents: int
 
@@ -156,13 +178,22 @@ class BoughtCardOut(BaseModel):
     price_cents: int
 
 
+class TradedCardOut(BaseModel):
+    serial: str
+    description: str
+    was_listed: bool
+
+
 class BuyOut(BaseModel):
+    """In a trade ``cards_out`` are our cards that went into it, and ``price_cents`` is the cash we paid on top."""
+
     client_id: str
     vendor: str
     description: str
     price_cents: int
     payment_method: str
     cards: list[BoughtCardOut]
+    cards_out: list[TradedCardOut]
     lot: str
     entry_id: int
 
@@ -177,6 +208,12 @@ class BuyOut(BaseModel):
             cards=[
                 BoughtCardOut(card_id=line.card_id, description=line.description, price_cents=line.debit_cents)
                 for line in card_shows.bought_cards(buy)
+            ],
+            cards_out=[
+                TradedCardOut(
+                    serial=card.serial, description=card.description, was_listed=card.serial in buy.listed_out.split()
+                )
+                for card in card_shows.traded_cards(buy)
             ],
             lot=buy.card.lot if buy.card else "",
             entry_id=buy.entry_id,
@@ -257,6 +294,15 @@ def buy(show_id: int, body: BuyIn, session: DbSession, user: CurrentUser) -> Sho
     """Booked at once. Only a buy paid in cash changes what should be in the box."""
     show = card_shows.load_show(session, show_id)
     card_shows.buy(session, user, show, body.to_service())
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/{show_id}/trades")
+def trade(show_id: int, body: TradeIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Booked at once. It shows with the buys, and is undone like one."""
+    show = card_shows.load_show(session, show_id)
+    card_shows.trade(session, user, show, body.to_service())
     session.commit()
     return ShowOut.of(show)
 

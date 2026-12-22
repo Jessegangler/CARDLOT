@@ -11,6 +11,9 @@ import { putInLot } from "../cards/cardsApi";
 import { newLotFor } from "../purchase/purchaseApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
+import { tradedCards } from "../trade/tradeApi";
+import type { TradeInput } from "../trade/tradeLogic";
+import { TradeModal } from "../trade/TradeModal";
 import {
   buysFrom,
   buyToSend,
@@ -22,13 +25,14 @@ import {
   type BuyDraft,
 } from "./buyLogic";
 import { BuyPanel } from "./BuyPanel";
-import { bookBuy, closeShow, loadOpenShow, openShow, undoBuy, undoSale } from "./showModeApi";
+import { bookBuy, bookTrade, closeShow, loadOpenShow, openShow, undoBuy, undoSale } from "./showModeApi";
 import { browserShow, forgetBrowserShow, hasSaved, newClientId, salesCents, type OpenShow } from "./showModeLogic";
 import { SellPanel } from "./SellPanel";
 import { SoldList } from "./SoldList";
 import { useSales } from "./useSales";
 
 type Panel = "sell" | "buy" | "close";
+const TABS = { sell: "Sell", buy: "Buy", trade: "Trade", close: "Close" };
 const LOOK_AGAIN_MS = 5000;
 
 function todayLocal(): string {
@@ -189,6 +193,8 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
   const [counted, setCounted] = useState("");
   const [buy, setBuy] = useState(() => keptBuy(show.id));
   useEffect(() => keepBuy(show.id, buy), [show.id, buy]);
+  // The id of the trade being typed, so sending it twice books it once. Null while the trade screen is closed.
+  const [tradeId, setTradeId] = useState<string | null>(null);
   const { busy, error, setError, run } = useRun();
   const sales = useSales(show, update);
 
@@ -201,37 +207,52 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
   const countedCents = parseDollarsToCents(counted);
   const unfinished = sales.waiting.length > 0 || sales.draft.cards.length > 0;
 
+  /** Books what came from a vendor. Everything from one vendor at this show is one purchase, so several cards are a lot,
+   * and later ones go in it, together with a first card that came alone. */
+  const bookFrom = async (typed: string, count: number, book: (vendor: string, lot: string) => Promise<OpenShow>) => {
+    const earlier = buysFrom(show, typed);
+    const vendor = earlier[0]?.vendor ?? typed.trim();
+    const cardCount = earlier.reduce((sum, one) => sum + one.cards.length, count);
+    const lot = earlier.find((one) => one.lot)?.lot ?? (await newLotFor(vendor, cardCount));
+    await update(() => book(vendor, lot));
+    return { lot, loose: lot ? earlier.filter((one) => !one.lot).flatMap((one) => one.cards) : [] };
+  };
+  const joinLot = async ({ lot, loose }: Awaited<ReturnType<typeof bookFrom>>) => {
+    if (loose.length === 0) return;
+    try {
+      await putInLot(
+        loose.map((card) => card.card_id),
+        lot,
+      );
+    } catch {
+      // Tried again with the next cards from this vendor.
+      throw new ApiError(`It is booked, but an earlier card is not in the ${lot} lot yet.`, 0);
+    }
+    await look().catch(() => undefined); // Only to show the lot sooner.
+  };
+
   const addBuy = () =>
     run(async () => {
       if (checkBuy(buy).problem) return;
-      // Everything from one vendor at this show is one purchase, so several cards are a lot, and a later buy from the
-      // same vendor goes in it, together with a first card that was bought alone.
-      const earlier = buysFrom(show, buy.vendor);
-      const vendor = earlier[0]?.vendor ?? buy.vendor.trim();
-      const earlierCards = earlier.reduce((sum, one) => sum + one.cards.length, 0);
-      const cardCount = buyToSend(buy, vendor, "").cards.length + earlierCards;
-      const lot = earlier.find((one) => one.lot)?.lot ?? (await newLotFor(vendor, cardCount));
-      await update(() => bookBuy(show.id, buyToSend(buy, vendor, lot)));
-      setBuy(emptyBuy(vendor));
-      const loose = lot ? earlier.filter((one) => !one.lot).flatMap((one) => one.cards) : [];
-      if (loose.length === 0) return;
-      try {
-        await putInLot(
-          loose.map((card) => card.card_id),
-          lot,
-        );
-      } catch {
-        // Tried again with the next buy from this vendor.
-        throw new ApiError(`The buy is booked, but an earlier card is not in the ${lot} lot yet.`, 0);
-      }
-      await look().catch(() => undefined); // Only to show the lot sooner.
+      const count = buyToSend(buy, "", "").cards.length;
+      const booked = await bookFrom(buy.vendor, count, (vendor, lot) => bookBuy(show.id, buyToSend(buy, vendor, lot)));
+      setBuy(emptyBuy(buy.vendor.trim()));
+      await joinLot(booked);
     });
+
+  const saveTrade = async (typed: string, trade: TradeInput) => {
+    const booked = await bookFrom(typed, trade.cardsIn.length, (vendor, lot) =>
+      bookTrade(show.id, { client_id: tradeId ?? "", vendor, lot, ...tradedCards(trade) }),
+    );
+    setTradeId(null);
+    await run(() => joinLot(booked));
+  };
 
   const close = () =>
     run(async () => {
       await closeShow(show.id, countedCents ?? 0);
       v.closeShowMode();
-      v.sayShowMode(`Show closed: ${show.sales.length} sold, ${show.buys.length} bought.`);
+      v.sayShowMode(`Show closed: ${show.sales.length} sold, ${show.buys.length} bought or traded.`);
     });
 
   return (
@@ -250,16 +271,18 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
 
       <div className="show-mode-side">
         <div className="show-mode-tabs">
-          {(["sell", "buy", "close"] as Panel[]).map((each) => (
+          {(Object.keys(TABS) as (keyof typeof TABS)[]).map((each) => (
             <button
               key={each}
               className={panel === each ? "btn show-mode-big" : "btn2 show-mode-big"}
               onClick={() => {
-                setPanel(each);
                 setError(null);
+                // A trade has a screen of its own, over this one.
+                if (each === "trade") setTradeId(newClientId());
+                else setPanel(each);
               }}
             >
-              {each === "sell" ? "Sell" : each === "buy" ? "Buy" : "Close"}
+              {TABS[each]}
             </button>
           ))}
         </div>
@@ -319,22 +342,30 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
           undo={(sale) => update(() => undoSale(show.id, sale.client_id))}
           onFix={() => setPanel("sell")}
         />
-        <div className="lbl show-mode-list-head">Bought ({show.buys.length})</div>
+        <div className="lbl show-mode-list-head">Bought and traded ({show.buys.length})</div>
         {[...show.buys].reverse().map((one) => (
           <div key={one.client_id} className="show-mode-line">
             <div className="show-mode-what">
               {one.cards.map((card) => (
                 <div key={card.card_id}>{card.description}</div>
               ))}
-              <small>{one.lot || one.vendor}</small>
+              <small>
+                {one.lot || one.vendor}
+                {one.cards_out.length
+                  ? ` · Traded for our ${one.cards_out.map((card) => `${card.description} (${card.serial})`).join(", ")}`
+                  : ""}
+                {one.cards_out.some((card) => card.was_listed) ? <b> · Marked Listed. Check eBay.</b> : null}
+              </small>
             </div>
             <span className="show-mode-paid">
-              {formatCents(one.price_cents)}
-              <small>{BUY_PAYMENT_LABELS[one.payment_method]}</small>
+              {one.cards_out.length && !one.price_cents ? "Trade" : formatCents(one.price_cents)}
+              <small>
+                {one.cards_out.length && !one.price_cents ? "no cash" : BUY_PAYMENT_LABELS[one.payment_method]}
+              </small>
             </span>
             <button
               className="btn2"
-              aria-label={`Undo buy ${one.description} from ${one.vendor}`}
+              aria-label={`Undo ${one.cards_out.length ? "trade" : "buy"} ${one.description} from ${one.vendor}`}
               disabled={busy}
               onClick={() => run(() => update(() => undoBuy(show.id, one.client_id)))}
             >
@@ -343,6 +374,17 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
           </div>
         ))}
       </div>
+      {tradeId ? (
+        <TradeModal
+          v={v}
+          atShow={{
+            name: show.name,
+            hideCosts: sales.hideCosts,
+            close: () => setTradeId(null),
+            save: saveTrade,
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -36,6 +36,7 @@ function savedBuy(body: Record<string, unknown>) {
     price_cents: body.total_cents,
     payment_method: payment.method,
     cards: cards.map(({ description }) => ({ card_id: description.length, description, price_cents: 0 })),
+    cards_out: [] as object[],
     lot: body.lot,
     entry_id: 5,
   };
@@ -84,6 +85,15 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
     open = { ...show, sales: [...(open?.sales ?? []), savedSale(body)] };
   } else if (path.endsWith("/buys")) {
     open = { ...show, buys: [...(open?.buys ?? []), savedBuy(body)] };
+  } else if (path.endsWith("/trades")) {
+    const buy = savedBuy({
+      ...body,
+      cards: body.cards_in,
+      total_cents: body.cash_paid_cents,
+      payment: { method: "show_cash" },
+    });
+    const cards_out = [{ serial: judge.serial, description: judge.description, was_listed: true }];
+    open = { ...show, buys: [{ ...buy, cards_out }] };
   } else if (!path.endsWith("/close") && path.startsWith("/api/card-shows"))
     open = { ...show, client_id: String(body.client_id) };
   return new Response(JSON.stringify(open));
@@ -289,7 +299,7 @@ it("buys several cards from one person for one price, paid any way", async () =>
   expect(document.activeElement).toBe(screen.getByLabelText("Card bought 1"));
 
   press("Undo buy 2 cards from TEST Dealer");
-  await screen.findByText("Bought (0)");
+  await screen.findByText("Bought and traded (0)");
   expect(calls[1].path).toMatch(/\/buys\/[0-9a-f]+$/);
 });
 
@@ -305,9 +315,39 @@ it("asks which partner paid, and what for, before it books their own money", asy
   type("Which partner paid", "jaren");
   type("Pay back, or add to capital?", "pay_back");
   press("Buy for $30.00");
-  await screen.findByText("Bought (1)");
+  await screen.findByText("Bought and traded (1)");
   expect(calls[0].body).toMatchObject({
     payment: { method: "partner_personal", partner: "jaren", personal_choice: "pay_back" },
     lot: "",
   });
+});
+
+it("trades cards at the show, with the cash on top from the box", async () => {
+  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn(), role: "approver" }} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  press("Trade");
+  await screen.findByRole("heading", { name: "Trade at TEST show" });
+  expect(screen.queryByLabelText("Date *")).toBeNull(); // the show's own
+  type("Vendor *", "TEST Dealer");
+  type("Our cards going out *", "judge");
+  fireEvent.click(await screen.findByRole("option", { name: /TEST Judge/ }));
+  type("CL-000009 credit", "25");
+  type("New card 1 name", "TEST theirs");
+  type("Cash we paid on top, from the box", "5");
+  expect(screen.getByText("Credit 1280 Cash-on-Hand")).toBeTruthy();
+  press("Save and post trade");
+  await screen.findByText("Bought and traded (1)");
+  expect(calls[0]).toMatchObject({
+    path: "/api/card-shows/4/trades",
+    body: {
+      vendor: "TEST Dealer",
+      cards_out: [{ card_id: 9, credit_cents: 2500 }],
+      cards_in: [{ description: "TEST theirs", price_cents: 3000 }],
+      cash_paid_cents: 500,
+      lot: "",
+    },
+  });
+  expect(screen.queryByRole("heading", { name: "Trade at TEST show" })).toBeNull();
+  expect(screen.getByText(/Traded for our TEST Judge \(CL-000009\)/)).toBeTruthy();
+  expect(screen.getByText(/Marked Listed. Check eBay/)).toBeTruthy();
 });
