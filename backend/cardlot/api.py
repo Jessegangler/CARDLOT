@@ -24,7 +24,7 @@ from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
-from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
+from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
@@ -74,6 +74,7 @@ HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
     (PermissionDenied, 403),
     (NotFound, 404),
+    (ChangedMeanwhile, 409),
     (BookkeepingError, 400),
 ]
 
