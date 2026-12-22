@@ -6,11 +6,12 @@ from datetime import date
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowSale
 from ..services import accounts as acct
-from ..services import card_shows
+from ..services import card_shows, show_posting, show_results
 from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
 from .events import NewCardIn, PaymentIn, TradedCardIn
@@ -106,13 +107,14 @@ class BuyIn(BaseModel):
 
 
 class TradeIn(BaseModel):
-    """Our cards for theirs. ``cash_paid_cents`` is what we paid on top, from the box."""
+    """Our cards for theirs. The cash on top is what we paid from the box, or what they paid into it: never both."""
 
     client_id: str = ClientId
     vendor: str = Field(max_length=120)
     cards_out: list[TradedCardIn]
     cards_in: list[NewCardIn]
     cash_paid_cents: int = 0
+    cash_received_cents: int = 0
     lot: str = Field(default="", max_length=120)
 
     def to_service(self) -> card_shows.NewTrade:
@@ -122,6 +124,7 @@ class TradeIn(BaseModel):
             [TradedCard(card.card_id, card.credit_cents) for card in self.cards_out],
             [card.to_service() for card in self.cards_in],
             self.cash_paid_cents,
+            self.cash_received_cents,
             self.lot,
         )
 
@@ -185,12 +188,14 @@ class TradedCardOut(BaseModel):
 
 
 class BuyOut(BaseModel):
-    """In a trade ``cards_out`` are our cards that went into it, and ``price_cents`` is the cash we paid on top."""
+    """In a trade ``cards_out`` are our cards that went into it, ``price_cents`` is the cash we paid on top, and
+    ``received_cents`` the cash they paid us."""
 
     client_id: str
     vendor: str
     description: str
     price_cents: int
+    received_cents: int
     payment_method: str
     cards: list[BoughtCardOut]
     cards_out: list[TradedCardOut]
@@ -204,6 +209,7 @@ class BuyOut(BaseModel):
             vendor=buy.vendor,
             description=buy.description,
             price_cents=buy.price_cents,
+            received_cents=buy.received_cents,
             payment_method=buy.payment_method,
             cards=[
                 BoughtCardOut(card_id=line.card_id, description=line.description, price_cents=line.debit_cents)
@@ -228,6 +234,7 @@ class ShowOut(BaseModel):
     start_cash_cents: int
     expected_cash_cents: int
     closed: bool
+    counted_cash_cents: int | None
     entry_id: int | None
     sales: list[SaleOut]
     buys: list[BuyOut]
@@ -242,6 +249,7 @@ class ShowOut(BaseModel):
             start_cash_cents=show.start_cash_cents,
             expected_cash_cents=card_shows.expected_cash_cents(show),
             closed=show.closed_at is not None,
+            counted_cash_cents=show.counted_cash_cents,
             entry_id=show.entry_id,
             sales=[SaleOut.of(sale) for sale in card_shows.standing_sales(show)],
             buys=[BuyOut.of(buy) for buy in card_shows.standing_buys(show)],
@@ -253,6 +261,55 @@ def open_show(session: DbSession, _user: CurrentUser) -> ShowOut | None:
     """The show that is open now, on any device, or null."""
     shows = card_shows.open_shows(session)
     return ShowOut.of(shows[0]) if shows else None
+
+
+class ResultOut(BaseModel):
+    """The show that was closed last, and what it made. ``left_out`` cards aren't in the profit: we don't know their
+    cost."""
+
+    show: ShowOut
+    profit_cents: int
+    left_out: int
+
+
+@router.get("/last")
+def last_show(session: DbSession, _user: CurrentUser) -> ResultOut | None:
+    """The show that was closed last, or null. It can be opened again until the next one is opened."""
+    show = card_shows.last_show(session)
+    if show is None:
+        return None
+    made = show_results.profit(session, show)
+    return ResultOut(show=ShowOut.of(show), profit_cents=made.cents, left_out=made.left_out)
+
+
+class WaitingOut(BaseModel):
+    """A closed show with drafts. ``entries`` is how many Jesse still has to post."""
+
+    show_id: int
+    name: str
+    show_date: date
+    entries: int
+
+    @classmethod
+    def all(cls, session: Session) -> list[WaitingOut]:
+        return [
+            cls(show_id=show.id, name=show.name, show_date=show.show_date, entries=len(entries))
+            for show in show_posting.shows_waiting(session)
+            if (entries := show_posting.waiting(session, show))
+        ]
+
+
+@router.get("/waiting")
+def waiting(session: DbSession, _user: CurrentUser) -> list[WaitingOut]:
+    return WaitingOut.all(session)
+
+
+@router.post("/{show_id}/post-all")
+def post_all(show_id: int, session: DbSession, user: CurrentUser) -> list[WaitingOut]:
+    """Posts the show's drafts, and answers with the shows that still have some."""
+    show_posting.post_all(session, user, card_shows.load_show(session, show_id))
+    session.commit()
+    return WaitingOut.all(session)
 
 
 @router.post("", status_code=201)
@@ -320,5 +377,14 @@ def undo_buy(show_id: int, client_id: str, session: DbSession, user: CurrentUser
 def close(show_id: int, body: CloseIn, session: DbSession, user: CurrentUser) -> ShowOut:
     show = card_shows.load_show(session, show_id)
     card_shows.close(session, user, show, body.counted_cash_cents)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/{show_id}/open-again")
+def open_again(show_id: int, session: DbSession, user: CurrentUser) -> ShowOut:
+    """For a sale someone forgot. The cash is counted again at the next closing."""
+    show = card_shows.load_show(session, show_id)
+    card_shows.open_again(session, user, show)
     session.commit()
     return ShowOut.of(show)

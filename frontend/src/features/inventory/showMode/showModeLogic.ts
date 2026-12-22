@@ -39,12 +39,14 @@ export interface ShowSale {
   lines: ShowSaleLine[];
 }
 
-/** Everything bought from one person, for one price. In a trade, that is the cash we paid on top. */
+/** Everything bought from one person, for one price. In a trade, that is the cash we paid on top, if we did. */
 export interface ShowBuy {
   client_id: string;
   /** The card's title, or "3 cards". */
   description: string;
   price_cents: number;
+  /** The cash they paid us in a trade. */
+  received_cents: number;
   payment_method: PaymentMethod;
   entry_id: number;
   vendor: string;
@@ -63,8 +65,10 @@ export interface OpenShow {
   show_date: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
   start_cash_cents: number;
-  /** What should be in the box now: start + cash sales - cash buys. */
+  /** What should be in the box now: start + cash sales and cash from trades - cash we paid. */
   expected_cash_cents: number;
+  /** Only once it is closed. */
+  counted_cash_cents: number | null;
   sales: ShowSale[];
   buys: ShowBuy[];
 }
@@ -74,9 +78,71 @@ export function taxInsideCents(totalCents: number): number {
   return totalCents - Math.floor((totalCents * 100 + 53) / 106);
 }
 
-/** What the buyers handed over. */
-export function salesCents(show: OpenShow): number {
-  return show.sales.reduce((sum, sale) => sum + sale.total_cents, 0);
+/** A closed show and what it made. */
+export interface ShowResult {
+  show: OpenShow;
+  /** What our cards brought in after tax, sold or traded, minus what they cost. */
+  profit_cents: number;
+  /** Cards that aren't in the profit, because we don't know their cost. */
+  left_out: number;
+}
+
+/** A closed show with entries Jesse still has to post. */
+export interface WaitingShow {
+  show_id: number;
+  name: string;
+  show_date: string;
+  entries: number;
+}
+
+export interface ShowTotals {
+  sales: number;
+  /** What the buyers handed over, tax included. */
+  soldCents: number;
+  /** The same, by way of paying: only the ones that were used, cash first. */
+  paid: { payment: ShowPayment; cents: number }[];
+  taxCents: number;
+  /** On buys, however it was paid. A trade has its own numbers. */
+  spentCents: number;
+  /** The same, by way of paying. */
+  spent: { payment: PaymentMethod; cents: number }[];
+  /** Cards, counting everything from the low-value pile. */
+  cardsSold: number;
+  cardsBought: number;
+  tradedAway: number;
+  tradedIn: number;
+  /** What we paid on top in trades. */
+  tradeCashCents: number;
+  /** What they paid us on top in trades. */
+  tradeCashInCents: number;
+}
+
+export function showTotals(show: OpenShow): ShowTotals {
+  const total = (sales: ShowSale[]) => sales.reduce((sum, sale) => sum + sale.total_cents, 0);
+  const payments = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
+  const trades = show.buys.filter((buy) => buy.cards_out.length > 0);
+  const buys = show.buys.filter((buy) => buy.cards_out.length === 0);
+  const price = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + buy.price_cents, 0);
+  const cards = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + buy.cards.length, 0);
+  return {
+    sales: show.sales.length,
+    soldCents: total(show.sales),
+    paid: payments
+      .map((payment) => ({ payment, cents: total(show.sales.filter((sale) => sale.payment_method === payment)) }))
+      .filter(({ cents }) => cents > 0),
+    taxCents: show.sales.reduce((sum, sale) => sum + sale.tax_cents, 0),
+    spentCents: price(buys),
+    spent: [...new Set(buys.map((buy) => buy.payment_method))].map((payment) => ({
+      payment,
+      cents: price(buys.filter((buy) => buy.payment_method === payment)),
+    })),
+    cardsSold: show.sales.flatMap((sale) => sale.lines).reduce((sum, line) => sum + line.count, 0),
+    cardsBought: cards(buys),
+    tradedAway: trades.reduce((sum, trade) => sum + trade.cards_out.length, 0),
+    tradedIn: cards(trades),
+    tradeCashCents: price(trades),
+    tradeCashInCents: trades.reduce((sum, trade) => sum + trade.received_cents, 0),
+  };
 }
 
 /** Did the server save what was sent with this id? */

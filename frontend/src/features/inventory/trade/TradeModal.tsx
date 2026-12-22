@@ -1,9 +1,9 @@
-// Trade screen (flowchart page B1, section D: trade-in at a store for credit).
-// Pick our cards going out and the credit given for each, add the new cards coming in, enter any cash paid on top.
+// Trade screen (flowchart page B1, section D, and #271).
+// Pick our cards going out and what each counts for, add the new cards coming in, and say who pays cash on top, if any.
 // The rules live in tradeLogic.ts; the request lives in tradeApi.ts.
 // Save sends POST /api/bookkeeping/events/trade: posted at once when Jesse saves it, a Draft for Jesse otherwise.
 // Several cards coming in are a lot named after the vendor and numbered, set on the cards once the trade is saved.
-// At a card show (Show mode) the show books it: the date is the show's, and the cash comes out of the box.
+// At a card show (Show mode) the show books it: the date is the show's, and the cash goes through the box.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
 import { useState } from "react";
@@ -13,7 +13,13 @@ import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { todayLocal } from "../../performance/dateRange";
 import { newLotFor } from "../purchase/purchaseApi";
-import { countCards, formatCents, PAYMENT_ACCOUNTS, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import {
+  countCards,
+  formatCents,
+  PAYMENT_LABELS,
+  type PaymentMethod,
+  type PurchaseCardInput,
+} from "../purchase/purchaseLogic";
 import { CardPicker } from "../cards/CardPicker";
 import { putInLot } from "../cards/cardsApi";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
@@ -21,12 +27,25 @@ import { buildTradeRequest, postTrade } from "./tradeApi";
 import {
   buildTradePreview,
   costLeavingCents,
+  describeTrade,
   withKnownValue,
+  type CashDirection,
   type TradedCardInput,
   type TradeInput,
 } from "./tradeLogic";
 
 const BLANK_IN: PurchaseCardInput = { description: "", price: "" };
+
+const DIRECTIONS: { value: CashDirection; label: string }[] = [
+  { value: "none", label: "No cash" },
+  { value: "we_pay", label: "↗ We pay them" },
+  { value: "they_pay", label: "↙ They pay us" },
+];
+const CASH_METHODS: PaymentMethod[] = ["show_cash", "bank", "venmo", "paypal", "zelle"];
+const TRADERS = [
+  { toReseller: false, label: "A collector" },
+  { toReseller: true, label: "A store or dealer that will resell it" },
+];
 
 interface TradeModalProps extends ViewProps {
   /** Opened from a card show. `save` books it there, and closes this. */
@@ -46,12 +65,17 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   const [date, setDate] = useState(todayLocal);
   const [cardsOut, setCardsOut] = useState<TradedCardInput[]>([]);
   const [typedCardsIn, setCardsIn] = useState<PurchaseCardInput[]>([{ ...BLANK_IN }]);
-  const [cashPaid, setCashPaid] = useState("");
+  const [direction, setDirection] = useState<CashDirection>("none");
+  const [cash, setCash] = useState("");
+  const [cashMethod, setCashMethod] = useState<PaymentMethod>("show_cash");
+  // At a show everyone counts as a collector.
+  const [toReseller, setToReseller] = useState<boolean | null>(atShow ? false : null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const cardsIn = withKnownValue({ cardsOut, cardsIn: typedCardsIn, cashPaid });
-  const preview = buildTradePreview({ cardsOut, cardsIn, cashPaid }, atShow && PAYMENT_ACCOUNTS.show_cash);
+  const cardsIn = withKnownValue({ cardsOut, cardsIn: typedCardsIn, direction, cash });
+  const trade: TradeInput = { cardsOut, cardsIn, direction, cash, cashMethod, toReseller };
+  const preview = buildTradePreview(trade);
   const canPost = v.role === "approver";
   const storeMissing = store.trim() === "";
 
@@ -59,8 +83,8 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
     setSaving(true);
     setServerError(null);
     try {
-      if (atShow) return await atShow.save(store, { cardsOut, cardsIn, cashPaid });
-      const form = { cardsOut, cardsIn, cashPaid, entryDate: date, reference: `Trade at ${store.trim()}` };
+      if (atShow) return await atShow.save(store, trade);
+      const form = { ...trade, entryDate: date, reference: `Trade at ${store.trim()}` };
       const lot = await newLotFor(store, countCards(cardsIn));
       const saved = await postTrade(buildTradeRequest(form, canPost));
       let note = lot ? `The new cards are in the lot ${lot}.` : "";
@@ -129,7 +153,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
               className="in purchase-card-price"
               value={credit}
               onChange={(e) => changeCredit(card.id, e.target.value)}
-              placeholder="Credit given"
+              placeholder="Counts for"
               aria-label={`${card.serial} credit`}
             />
             <button
@@ -156,7 +180,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
               className="in purchase-card-price"
               value={card.price}
               onChange={(e) => changeIn(index, { price: e.target.value })}
-              placeholder="Value (credit + cash)"
+              placeholder="Value"
               aria-label={`New card ${index + 1} value`}
             />
             <button
@@ -173,12 +197,80 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
           + Add a new card
         </button>
 
-        <div className="purchase-grid narrow">
-          <label>
-            <span className="lbl">{atShow ? "Cash we paid on top, from the box" : "Cash paid on top"}</span>
-            <input className="in" value={cashPaid} onChange={(e) => setCashPaid(e.target.value)} placeholder="$0.00" />
-          </label>
+        <div className="lbl trade-section">Cash on top?</div>
+        <div className="trade-choices" role="group" aria-label="Cash on top?">
+          {DIRECTIONS.map(({ value, label }) => (
+            <button
+              key={value}
+              className={direction === value ? "btn" : "btn2"}
+              aria-pressed={direction === value}
+              onClick={() => {
+                setDirection(value);
+                if (value === "none") setCash("");
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </div>
+        {direction === "none" ? null : (
+          <div className="purchase-grid narrow">
+            <label>
+              <span className="lbl">
+                {direction === "we_pay" ? "Cash we pay them" : "Cash they pay us"}
+                {atShow ? (direction === "we_pay" ? ", from the box" : ", into the box") : ""}
+              </span>
+              <input
+                className="in"
+                value={cash}
+                onChange={(e) => setCash(e.target.value)}
+                placeholder="$0.00"
+                inputMode="decimal"
+              />
+            </label>
+            {atShow ? null : (
+              <label>
+                <span className="lbl">How it&apos;s paid</span>
+                <select
+                  className="in"
+                  value={cashMethod}
+                  onChange={(e) => setCashMethod(e.target.value as PaymentMethod)}
+                >
+                  {CASH_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {PAYMENT_LABELS[method]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
+
+        {atShow ? null : (
+          <>
+            <div className="lbl trade-section">Who did we trade with? *</div>
+            <div className="trade-choices" role="group" aria-label="Who did we trade with?">
+              {TRADERS.map((trader) => (
+                <button
+                  key={trader.label}
+                  className={toReseller === trader.toReseller ? "btn" : "btn2"}
+                  aria-pressed={toReseller === trader.toReseller}
+                  onClick={() => setToReseller(trader.toReseller)}
+                >
+                  {trader.label}
+                </button>
+              ))}
+            </div>
+            {toReseller ? <div className="lbl">No sales tax. Keep a copy of their resale certificate.</div> : null}
+          </>
+        )}
+
+        {preview.canSave ? (
+          <p role="status" className="trade-result">
+            {describeTrade(trade, preview, atShow?.hideCosts)}
+          </p>
+        ) : null}
 
         {atShow?.hideCosts ? null : (
           <>
