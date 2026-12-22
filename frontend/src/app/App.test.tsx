@@ -150,7 +150,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Extra tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Business calendar" }));
     const openDay = async () => {
-      fireEvent.doubleClick(screen.getByRole("button", { name: "December 9" }));
+      fireEvent.doubleClick(screen.getByRole("button", { name: / 9$/ }));
       return screen.findByRole("dialog", { name: "Add event" });
     };
     const form = await openDay();
@@ -161,5 +161,30 @@ describe("App", () => {
     expect(form).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close day" })).not.toBeInTheDocument();
     expect(within(await openDay()).getByDisplayValue("Test show")).toBeInTheDocument();
+  });
+
+  it("adds and changes a calendar event with everything typed in the form", async () => {
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Extra tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Business calendar" }));
+    expect(screen.getByText("Nothing on this day.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add event" }));
+    const form = await screen.findByRole("dialog", { name: "Add event" });
+    fireEvent.click(within(form).getByRole("button", { name: "Save event" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("Give the event a name.");
+    fireEvent.change(within(form).getByLabelText("Event name"), { target: { value: "Test show" } });
+    fireEvent.change(within(form).getByLabelText("Starts"), { target: { value: "5:00 PM" } });
+    fireEvent.change(within(form).getByLabelText("Ends"), { target: { value: "8:00 PM" } });
+    fireEvent.change(within(form).getByLabelText("Location"), { target: { value: "Test hall" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Yearly" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save event" }));
+    expect(screen.getAllByText("5:00 PM to 8:00 PM · Yearly · Test hall")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const edit = screen.getByRole("dialog", { name: "Change event" });
+    expect(within(edit).getByLabelText("Location")).toHaveValue("Test hall");
+    fireEvent.click(within(edit).getByRole("checkbox", { name: "All day" }));
+    fireEvent.click(within(edit).getByRole("button", { name: "Save changes" }));
+    expect(screen.getByText("All day · Yearly · Test hall")).toBeInTheDocument();
   });
 });
