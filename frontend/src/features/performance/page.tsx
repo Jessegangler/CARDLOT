@@ -17,6 +17,8 @@ export interface PageProps {
   reload: () => void;
   /** The recap to play when the page opens, from a sticky note on Home. Only Goals uses it. */
   recap: Period | null;
+  /** Who is watching the recaps: their own sticky note comes down after one. */
+  viewer: string;
 }
 
 export function Problem({ error }: { error: string }) {

@@ -15,7 +15,7 @@ import type { PeriodLength } from "./purchases/purchasesLogic";
 import { RecapShelf } from "./recap/RecapShelf";
 import { show } from "./salesLogic";
 
-export function GoalsPage({ check, openBooks, recap }: PageProps) {
+export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
   const today = todayLocal();
   const [length, setLength] = useState<PeriodLength>(recap?.length ?? "month");
   // The length is loaded with its goals, so the page never shows one period's goals against another's sales.
@@ -59,7 +59,7 @@ export function GoalsPage({ check, openBooks, recap }: PageProps) {
           Goals for a {shown} are saved on this computer only for now, so your partners won't see them.
         </div>
       ) : null}
-      <RecapShelf length={shown} sales={sales.data} goals={targets} today={today} startWith={recap} />
+      <RecapShelf length={shown} sales={sales.data} goals={targets} today={today} startWith={recap} viewer={viewer} />
       <section className="card">
         <div className="lbl">{HISTORY_TITLES[shown]}</div>
         <div className="perf-table">

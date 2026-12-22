@@ -350,7 +350,7 @@ export const homeMethods = {
       ],
       isHome: s.screen === "home",
       // A recap's sticky note opens Performance, Goals with that recap playing (PerformanceView.tsx).
-      openRecap: (period) => this.setState({ screen: "performance", recapToOpen: period }),
+      openRecap: (period, viewer) => this.setState({ screen: "performance", recapToOpen: { period, viewer } }),
       recapToOpen: s.recapToOpen,
       recapOpened: () => this.setState({ recapToOpen: null }),
     };

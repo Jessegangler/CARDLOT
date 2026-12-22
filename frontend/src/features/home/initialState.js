@@ -77,7 +77,7 @@ export function homeInitialState(_logic) {
         cost: 700,
       },
     ],
-    /** The recap whose sticky note was clicked, until Performance has opened it. */
+    /** The recap whose sticky note was clicked and who is watching it ({period, viewer}), until Performance has opened it. */
     recapToOpen: null,
     notes: [
       {

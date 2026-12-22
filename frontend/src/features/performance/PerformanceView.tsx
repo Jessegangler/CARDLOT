@@ -33,7 +33,8 @@ const FIRST_RANGE = "Last 90 days";
 export function PerformanceView({ v }: ViewProps) {
   const today = todayLocal();
   // Set when a recap's sticky note on Home was clicked: the view then starts on Goals with that recap playing.
-  const [recap, setRecap] = useState<Period | null>(v.recapToOpen ?? null);
+  const [recap, setRecap] = useState<Period | null>(v.recapToOpen?.period ?? null);
+  const [viewer] = useState<string>(v.recapToOpen?.viewer ?? v.me);
   const [open, setOpen] = useState(recap ? GOALS_PAGE : PAGES[0]);
   const [range, setRange] = useState<DateRange>(
     () => presets(today).find((preset) => preset.label === FIRST_RANGE) as DateRange,
@@ -80,6 +81,7 @@ export function PerformanceView({ v }: ViewProps) {
               openInventory={v.openInventory}
               reload={sales.reload}
               recap={recap}
+              viewer={viewer}
             />
           </div>
         ) : null}

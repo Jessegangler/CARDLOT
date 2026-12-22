@@ -3,20 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Goals, Sale } from "../performanceApi";
 import { finishedPeriods, periodOf } from "../periods";
 import { RecapNotes } from "./RecapNotes";
+import { RecapShelf } from "./RecapShelf";
 import { RecapStory } from "./RecapStory";
 import { buildRecap, goalResults, noteColor, recapsForNotes } from "./recapLogic";
 import { useRecapNotes } from "./useRecapNotes";
+import { markWatched, readWatched } from "./watched";
 
 const open = vi.fn();
 
-/** Two of the three boards on Home, looked at by Jaren. */
+/** Two of the three boards on Home. */
 function Boards() {
   const recaps = useRecapNotes();
   return (
     <>
       {["Lucas", "Jaren"].map((person) => (
         <section key={person} aria-label={person}>
-          <RecapNotes recaps={recaps} person={person} mine={person === "Jaren"} open={open} />
+          <RecapNotes recaps={recaps} person={person} open={open} />
         </section>
       ))}
     </>
@@ -138,12 +140,12 @@ describe("sticky notes on Home", () => {
     vi.unstubAllGlobals();
   });
 
-  it("puts up one note for each period that ended, until it is old or put away", () => {
-    const keys = (today: string, putAway: string[] = []) => recapsForNotes(today, putAway).map((period) => period.key);
+  it("puts up one note for each period that ended, until it was watched", () => {
+    const keys = (today: string, watched: string[] = []) => recapsForNotes(today, watched).map((period) => period.key);
     expect(keys("2027-01-01")).toEqual(["2026-12", "2026-Q4", "2026"]);
     expect(keys("2027-01-01", ["2026-Q4"])).toEqual(["2026-12", "2026"]);
-    expect(keys("2026-12-21")).toEqual(["2026-11"]);
-    expect(keys("2027-02-15")).toEqual(["2027-01"]);
+    expect(keys("2026-12-21")).toEqual(["2026-11", "2026-Q3", "2025"]);
+    expect(keys("2027-02-15", ["2026-Q4", "2026"])).toEqual(["2027-01"]);
   });
 
   it("is green when every goal was reached, red when one was not, and yellow without goals", () => {
@@ -163,20 +165,44 @@ describe("sticky notes on Home", () => {
     expect(board("Lucas").getByRole("button", { name: /Yearly goals/ })).toBeInTheDocument();
   });
 
-  it("takes your own note down once you clicked it, and leaves the others theirs", async () => {
+  it("leaves the note up when it is clicked", async () => {
     render(<Boards />);
     await screen.findAllByRole("button", { name: /Quarterly goals/ });
     fireEvent.click(board("Jaren").getByRole("button", { name: /Quarterly goals/ }));
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({ key: "2026-Q4" }));
-    expect(board("Jaren").queryByRole("button", { name: /Quarterly goals/ })).toBeNull();
-    expect(board("Jaren").getByRole("button", { name: /Monthly goals/ })).toBeInTheDocument();
-    expect(board("Lucas").getByRole("button", { name: /Quarterly goals/ })).toBeInTheDocument();
+    expect(board("Jaren").getByRole("button", { name: /Quarterly goals/ })).toBeInTheDocument();
+  });
+
+  it("takes the note down only for whoever watched to the end", () => {
+    render(
+      <RecapShelf
+        length="month"
+        sales={[sale("2026-12-05", 2000)]}
+        goals={NO_GOALS}
+        today="2027-01-01"
+        startWith={periodOf("month", "2026-12-05")}
+        viewer="Jaren"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close the recap" }));
+    expect(readWatched()).toEqual({});
+    fireEvent.click(screen.getByRole("button", { name: /December/ }));
+    while (screen.queryByRole("button", { name: "Next" }))
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(readWatched()).toEqual({ Jaren: [periodOf("month", "2026-12-05").key] });
   });
 
   it("plays the recap a slide at a time and closes with Escape", () => {
     const close = vi.fn();
     const { container } = render(
-      <RecapStory period={november} sales={[sale("2026-11-05", 2000)]} goals={NO_GOALS} close={close} />,
+      <RecapStory
+        period={november}
+        sales={[sale("2026-11-05", 2000)]}
+        goals={NO_GOALS}
+        close={close}
+        watched={vi.fn()}
+      />,
     );
     expect(container.querySelector(".recap-confetti")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -186,11 +212,8 @@ describe("sticky notes on Home", () => {
     expect(close).toHaveBeenCalled();
   });
 
-  it("lets everyone put away their own note only, and remembers it", async () => {
-    render(<Boards />);
-    fireEvent.click(await screen.findByRole("button", { name: "Put away the Q4 2026 note" }));
-    expect(board("Lucas").queryByRole("button", { name: /Put away/ })).toBeNull();
-    cleanup();
+  it("leaves the board of whoever watched the recap, and stays on the others", async () => {
+    markWatched("Jaren", periodOf("quarter", "2026-12-05"));
     render(<Boards />);
     expect(await screen.findAllByRole("button", { name: /is a wrap!/ })).toHaveLength(5);
     expect(board("Jaren").queryByRole("button", { name: /Q4 2026/ })).toBeNull();

@@ -264,14 +264,12 @@ function mostCommon(values: string[]): [string, number] {
   return [...counts].reduce((best, one) => (one[1] > best[1] ? one : best));
 }
 
-/** How long a recap's sticky note stays on Home after the period ends. */
-const NOTE_DAYS = 31;
 const NOTE_LENGTHS: PeriodLength[] = ["month", "quarter", "year"];
 
-/** The recaps that get a sticky note today: a month, quarter and year that end together get one each. */
-export function recapsForNotes(today: string, putAway: string[]): Period[] {
+/** The recaps that get a sticky note: the last month, quarter and year to end, until they were watched. */
+export function recapsForNotes(today: string, watched: string[]): Period[] {
   return NOTE_LENGTHS.map((length) => periodBefore(periodOf(length, today))).filter(
-    (period) => daysIn({ from: period.to, to: today }) - 1 <= NOTE_DAYS && !putAway.includes(period.key),
+    (period) => !watched.includes(period.key),
   );
 }
 

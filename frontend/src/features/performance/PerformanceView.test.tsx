@@ -187,7 +187,7 @@ describe("performance", () => {
   it("starts on Goals with the recap whose sticky note was clicked, once", async () => {
     localStorage.clear();
     const recapOpened = vi.fn();
-    await open({ recapToOpen: periodBefore(periodOf("quarter", today)), recapOpened });
+    await open({ recapToOpen: { period: periodBefore(periodOf("quarter", today)), viewer: "Jaren" }, recapOpened });
     expect(await screen.findByRole("dialog", { name: /^Recap of Q\d/ })).toBeInTheDocument();
     expect(recapOpened).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Close the recap" }));

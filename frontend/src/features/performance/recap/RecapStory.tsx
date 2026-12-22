@@ -16,9 +16,11 @@ interface RecapStoryProps {
   sales: Sale[];
   goals: Goals;
   close: () => void;
+  /** Called when the last slide is reached: the recap was watched. */
+  watched: () => void;
 }
 
-export function RecapStory({ period, sales, goals, close }: RecapStoryProps) {
+export function RecapStory({ period, sales, goals, close, watched }: RecapStoryProps) {
   const slides = buildRecap(period, sales, goals);
   const last = slides.length - 1;
   const [index, setIndex] = useState(0);
@@ -28,6 +30,9 @@ export function RecapStory({ period, sales, goals, close }: RecapStoryProps) {
   const next = () => (index === last ? close() : setIndex(index + 1));
 
   useEffect(() => nextButton.current?.focus(), []);
+  useEffect(() => {
+    if (index === last) watched();
+  }, [index, last, watched]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") close();
