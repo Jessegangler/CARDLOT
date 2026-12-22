@@ -35,6 +35,7 @@ from .routes import (
     backups,
     bank_connections,
     bookkeeping,
+    calendar,
     card_scans,
     card_shows,
     consignments,
@@ -46,6 +47,7 @@ from .routes import (
     history,
     inventory,
     journals,
+    lots,
     low_value_cards,
     mileage,
     names,
@@ -154,6 +156,7 @@ def create_app(
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
     app.include_router(what_we_track.router)
+    app.include_router(calendar.router)
     app.include_router(todos.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
@@ -176,6 +179,7 @@ def create_app(
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(low_value_cards.router)
+    app.include_router(lots.router)
     app.include_router(grading.router)
     app.include_router(card_scans.router)
     app.include_router(development_router)  # DEVELOPMENT TOOLS: delete this line and the import (#258)
