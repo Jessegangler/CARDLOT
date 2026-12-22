@@ -22,6 +22,7 @@ const LINK_LABELS: Record<string, string> = {
   sabo: "Open Sabo",
   calendar: "Open Calendar",
   home: "Open Home",
+  mileage: "Open the Mileage log",
 };
 
 interface ServerNotification {
@@ -58,6 +59,7 @@ export interface InboxItem {
     | { screen: "events" }
     | { screen: "calendar" }
     | { screen: "home" }
+    | { screen: "ops"; ops: string }
     | { screen: "sabo"; sabo: string };
   linkLabel: string;
 }
@@ -99,6 +101,7 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
 /** Where a notice opens: Backups in Settings, Inventory's card table, Sabo's page, or a Bookkeeping screen. */
 function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.screen === "backups") return { screen: "settings", settingsTab: "backups" };
+  if (notification.screen === "mileage") return { screen: "ops", ops: "miles" };
   if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
   if (notification.kind === "show_entries") return { screen: "events" };
   if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
