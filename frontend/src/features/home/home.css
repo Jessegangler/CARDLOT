@@ -466,6 +466,11 @@
   margin-top: 14px;
   margin-bottom: 6px;
 }
+.home-stat-note {
+  margin: 8px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
 .home-ring {
   flex: none;
   width: 116px;
@@ -489,7 +494,7 @@
 }
 .home-bar {
   display: grid;
-  grid-template-columns: minmax(70px, auto) 1fr auto;
+  grid-template-columns: minmax(min-content, auto) minmax(24px, 1fr) auto;
   align-items: center;
   gap: 8px;
   font-size: 13px;
@@ -499,9 +504,9 @@
   align-items: center;
   gap: 6px;
   color: var(--text);
-  white-space: nowrap;
 }
 .home-bar-label i {
+  flex: none;
   width: 9px;
   height: 9px;
   border-radius: 3px;

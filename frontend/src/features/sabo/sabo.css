@@ -1,4 +1,4 @@
-/* sabo.css: ported from the mockup. */
+/* The Sabo page (SaboView.tsx) and Sabo's round picture. */
 .sbAv {
   display: inline-block;
   width: 1.25em;
@@ -12,10 +12,6 @@
   width: 72px;
   height: 72px;
   box-shadow: 0 6px 16px rgba(10, 31, 68, 0.25);
-}
-.sbAvM {
-  width: 32px;
-  height: 32px;
 }
 .pil {
   display: grid;
@@ -43,42 +39,8 @@
   display: grid;
   gap: 12px;
 }
-.sbSecH {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 .sbWhat {
   font-size: 13px;
   color: var(--muted2);
   max-width: 760px;
-}
-.sbTag {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 7px;
-  border-radius: 3px;
-  background: #f1ebff;
-  color: #5b21b6;
-  border: 1px solid #d9c8ff;
-  font: 600 11px Inter;
-  white-space: nowrap;
-}
-.sbFill {
-  background: #faf7ff !important;
-  box-shadow: inset 3px 0 0 #8b5cf6;
-}
-.sbBar {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  background: #faf7ff;
-  border: 1px solid #d9c8ff;
-  border-left: 4px solid #7c3aed;
-  border-radius: 4px;
-  padding: 10px 12px;
-  font-size: 13px;
 }
