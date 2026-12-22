@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -21,6 +21,7 @@ BANK_FEED_STOPPED = "bank_feed_stopped"
 BACKUP_FAILED = "backup_failed"
 LOW_VALUE_COUNT = "low_value_count"
 SHOW_ENTRIES = "show_entries"
+CALENDAR_REMINDER = "calendar_reminder"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -33,6 +34,7 @@ KINDS = {
     "sabo_acquisitions": "Sabo: acquisitions",
     "sabo_bookkeeping": "Sabo: bookkeeping",
     "sabo_operations": "Sabo: operations",
+    CALENDAR_REMINDER: "Calendar reminders",
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
 LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED})
@@ -103,7 +105,11 @@ def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
     """Newest first, each with whether this person has read it. Kinds this person switched off are left out in the
     query itself, so a run of hidden notices can't push a warning out of the newest 50."""
     read_ids = set(session.scalars(select(NotificationRead.notification_id).where(NotificationRead.user_id == user.id)))
-    newest = select(Notification).order_by(Notification.id.desc())
+    newest = (
+        select(Notification)
+        .where(or_(Notification.for_username == "", Notification.for_username == user.username))
+        .order_by(Notification.id.desc())
+    )
     hidden = hidden_kinds(session, user)
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))

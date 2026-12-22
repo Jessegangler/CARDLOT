@@ -89,3 +89,49 @@ def test_the_accountant_only_reads_and_strangers_see_nothing(client):
     accountant = sign_in(client, "test-accountant")
     assert client.post(URL, json=EVENT, headers=accountant).status_code == 403
     assert client.get(URL).status_code == 401
+
+
+# Reminders in the bell (#150)
+
+
+def _notices(client, username):
+    return client.get("/api/notifications", headers=sign_in(client, username)).json()
+
+
+def test_a_reminder_shows_once_for_its_partner_and_again_on_the_next_repeat(client, headers):
+    from datetime import UTC, datetime
+
+    from cardlot.services.calendar_events import announce_reminders
+
+    body = {
+        **EVENT,
+        "repeat": "weekly",
+        "weekdays": [6],  # Saturdays
+        "stop": "never",
+        "start_date": "2026-12-05",
+        "reminders": [{"username": "test-approver", "minutes_before": 60}],
+    }
+    assert client.post(URL, json=body, headers=headers).status_code == 201
+    with client.app.state.session_factory() as session:
+        early = datetime(2026, 12, 12, 13, 0, tzinfo=UTC)  # 8 AM in Michigan, the show starts at 9
+        due = datetime(2026, 12, 12, 13, 30, tzinfo=UTC)
+        assert announce_reminders(session, early) == 0
+        assert announce_reminders(session, due) == 1
+        assert announce_reminders(session, due) == 0  # once, even after a restart
+        assert announce_reminders(session, datetime(2026, 12, 19, 13, 30, tzinfo=UTC)) == 1  # the next Saturday
+        session.commit()
+    titles = [notice["title"] for notice in _notices(client, "test-approver")]
+    assert titles[-1] == "TEST card show: today at 9:00 AM, TEST hall"
+    assert not [notice for notice in _notices(client, "test-accountant") if "TEST card show" in notice["title"]]
+
+
+def test_a_reminder_that_came_due_while_the_app_was_off_shows_at_the_next_start(client, headers):
+    from datetime import UTC, datetime
+
+    from cardlot.services.calendar_events import announce_reminders
+
+    body = {**EVENT, "repeat": "none", "start_date": "2026-12-12", "reminders": [{"minutes_before": 1440}]}
+    client.post(URL, json=body, headers=headers)
+    with client.app.state.session_factory() as session:
+        assert announce_reminders(session, datetime(2026, 12, 12, 20, 0, tzinfo=UTC)) == 1  # late, but the same day
+        assert announce_reminders(session, datetime(2026, 12, 20, 20, 0, tzinfo=UTC)) == 0

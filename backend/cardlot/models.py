@@ -856,6 +856,8 @@ class Notification(Base):
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
     # Empty or unknown kinds are always shown.
     kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Who it is for: a username, or empty for everyone (#150). A calendar reminder can be for one partner only.
+    for_username: Mapped[str] = mapped_column(String(80), default="", server_default="")
 
 
 class NotificationSetting(Base):
@@ -1016,6 +1018,17 @@ class EventReminder(Base):
     minutes_before: Mapped[int] = mapped_column(Integer)
 
     event: Mapped[CalendarEvent] = relationship(back_populates="reminders")
+
+
+class ReminderSent(Base):
+    """A reminder already put in the bell for one day of its event, so a restart or a repeat never says it twice."""
+
+    __tablename__ = "calendar_reminders_sent"
+    __table_args__ = (UniqueConstraint("reminder_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reminder_id: Mapped[int] = mapped_column(ForeignKey("event_reminders.id"))
+    day: Mapped[date] = mapped_column(Date)
 
 
 class SaboWatchSetting(Base):

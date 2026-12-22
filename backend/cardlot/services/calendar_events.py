@@ -8,20 +8,28 @@ Each change writes the audit log. Deleting removes the whole series, as the scre
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import CalendarEvent, EventReminder, User, utcnow
+from ..models import CalendarEvent, EventReminder, Notification, ReminderSent, User, utcnow
 from .ledger import require_writer
+from .notifications import CALENDAR_REMINDER
 
 TYPES = ("show", "stream", "dead", "tax", "renew", "meet")
 REPEATS = ("none", "weekly", "biweekly", "monthly", "quarterly", "yearly")
 STOPS = ("never", "date", "count")
 LONGEST_REMINDER_MINUTES = 60 * 24 * 60  # 60 days
+# The business's own clock, for event times typed on the calendar.
+LOCAL = ZoneInfo("America/New_York")
+# An event with no start time reminds as if it started at the start of the working day.
+DAY_STARTS = time(9, 0)
+# A reminder that came due while the app was off still shows at the next start, unless its event is over by a day.
+LATE_BY_AT_MOST = timedelta(days=1)
 
 
 @dataclass
@@ -177,3 +185,55 @@ def delete_event(session: Session, user: User, event_id: int) -> None:
     event.deleted_at = utcnow()
     audit.log(session, user, "calendar.delete", "calendar_event", event.id, f"{event.title}, {event.start_date}")
     session.flush()
+
+
+def _starts_at(event: CalendarEvent, day: date) -> datetime:
+    clock = DAY_STARTS
+    if event.start_time and not event.all_day:
+        hours, minutes = event.start_time.split(":")
+        clock = time(int(hours), int(minutes))
+    return datetime.combine(day, clock, tzinfo=LOCAL)
+
+
+def _when_words(event: CalendarEvent, starts: datetime, now: datetime) -> str:
+    day = starts.date()
+    today = now.astimezone(LOCAL).date()
+    named = "today" if day == today else "tomorrow" if day == today + timedelta(days=1) else f"{day:%a %b} {day.day}"
+    if event.all_day or not event.start_time:
+        return named
+    return f"{named} at {starts.strftime('%I:%M %p').lstrip('0')}"
+
+
+def announce_reminders(session: Session, now: datetime) -> int:
+    """Puts each reminder that has come due in the bell, once for each day of its event, for its partner or for
+    everyone. One that came due while the app was off shows now. Gives back how many were new."""
+    sent = 0
+    for event in events(session):
+        if not event.reminders:
+            continue
+        first = (now - LATE_BY_AT_MOST).astimezone(LOCAL).date()
+        longest = max(reminder.minutes_before for reminder in event.reminders)
+        last = (now + timedelta(minutes=longest)).astimezone(LOCAL).date()
+        for day in days_between(event, first, last):
+            starts = _starts_at(event, day)
+            for reminder in event.reminders:
+                due = starts - timedelta(minutes=reminder.minutes_before)
+                if not due <= now < starts + LATE_BY_AT_MOST:
+                    continue
+                said = select(ReminderSent.id).where(ReminderSent.reminder_id == reminder.id, ReminderSent.day == day)
+                if session.scalar(said) is not None:
+                    continue
+                session.add(ReminderSent(reminder_id=reminder.id, day=day))
+                where = f", {event.location}" if event.location else ""
+                session.add(
+                    Notification(
+                        title=f"{event.title}: {_when_words(event, starts, now)}{where}",
+                        body=event.notes[:500],
+                        screen="calendar",
+                        kind=CALENDAR_REMINDER,
+                        for_username=reminder.username,
+                    )
+                )
+                sent += 1
+    session.flush()
+    return sent
