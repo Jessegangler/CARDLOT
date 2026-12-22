@@ -7,26 +7,22 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { CardDetails } from "../inventory/cards/CardDetails";
 import { loadCards, type CardRow } from "../inventory/cards/cardsApi";
 import { NO_FILTERS } from "../inventory/cards/cardTableLogic";
-import { BEGINNING, buckets, dayLabel, daysIn, type DateRange } from "../performance/dateRange";
+import { dayLabel, type DateRange } from "../performance/dateRange";
 import type { Sale } from "../performance/performanceApi";
 import { SalesChart } from "../performance/SalesChart";
-import { money, salesBetween, total } from "../performance/salesLogic";
+import { money, salesBetween } from "../performance/salesLogic";
+import {
+  LONG_LISTED_DAYS,
+  daysListed,
+  listingsSummary,
+  salesBars,
+  salesSummary,
+  sortListings,
+  type ListingSort,
+} from "./homeStatsLogic";
 
-/** A card listed this long may need a new price. */
-export const LONG_LISTED_DAYS = 30;
 /** More than the inventory will hold for years; loadCards fetches them 500 at a time. */
 const ALL_LISTED = 100_000;
-
-/** The chart's bars for the chosen dates. "All time" starts at the first sale, not at the beginning of the calendar. */
-export function salesBars(range: DateRange, sales: Sale[]) {
-  const firstSale = sales.reduce((first, sale) => (sale.sold_date < first ? sale.sold_date : first), range.to);
-  return buckets({ from: range.from === BEGINNING ? firstSale : range.from, to: range.to });
-}
-
-/** Sales, profit and cards for the chosen bar's sales, or for all of them. */
-export function salesSummary(sales: Sale[]) {
-  return { sold: total(sales, "sales"), profit: total(sales, "profit"), cards: sales.length };
-}
 
 interface SalesOpenProps {
   range: DateRange;
@@ -54,7 +50,11 @@ export function SalesOpen({ range, sales, startBar, openPerformance }: SalesOpen
           <b>{cards}</b> {cards === 1 ? "card" : "cards"}
         </span>
         <span className="home-open-for">
-          {!bar ? range.label : bar.from === bar.to || unit === "month" ? bar.label : `${bar.label} – ${dayLabel(bar.to)}`}
+          {!bar
+            ? range.label
+            : bar.from === bar.to || unit === "month"
+              ? bar.label
+              : `${bar.label} – ${dayLabel(bar.to)}`}
         </span>
       </div>
       {sales.length === 0 ? <p className="home-stat-note">No sales in these dates.</p> : null}
@@ -105,33 +105,11 @@ function SaleFigures(sale: Sale) {
   );
 }
 
-type ListingSort = "days" | "price" | "cost";
 const SORTS: { key: ListingSort; label: string }[] = [
   { key: "days", label: "Days listed" },
   { key: "price", label: "Asking price" },
   { key: "cost", label: "Cost" },
 ];
-
-/** Days from the listed date to today; null when the date isn't set. */
-export function daysListed(card: CardRow, today: string): number | null {
-  return card.listed_date ? daysIn({ from: card.listed_date, to: today }) - 1 : null;
-}
-
-/** Longest listed first by default; cards with nothing set go last whichever way. */
-export function sortListings(cards: CardRow[], sort: ListingSort, today: string): CardRow[] {
-  const value = (card: CardRow) =>
-    sort === "days" ? daysListed(card, today) : sort === "price" ? card.listed_price_cents : card.cost_cents;
-  return [...cards].sort((a, b) => (value(b) ?? -Infinity) - (value(a) ?? -Infinity) || a.id - b.id);
-}
-
-export function listingsSummary(cards: CardRow[], today: string) {
-  return {
-    count: cards.length,
-    asking: cards.reduce((sum, card) => sum + (card.listed_price_cents ?? 0), 0),
-    cost: cards.reduce((sum, card) => sum + card.cost_cents, 0),
-    long: cards.filter((card) => (daysListed(card, today) ?? 0) >= LONG_LISTED_DAYS).length,
-  };
-}
 
 export function ListingsOpen({ today }: { today: string }) {
   const loaded = useLoad(() =>

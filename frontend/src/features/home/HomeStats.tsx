@@ -10,7 +10,8 @@ import { dayLabel, type DateRange } from "../performance/dateRange";
 import { loadGoals, loadSales, type Sale } from "../performance/performanceApi";
 import { money, salesBetween, slices, total } from "../performance/salesLogic";
 import "./home.css";
-import { ListingsOpen, SalesOpen, salesBars } from "./HomeStatsOpen";
+import { ListingsOpen, SalesOpen } from "./HomeStatsOpen";
+import { salesBars } from "./homeStatsLogic";
 
 /** How a box is shown: as usual, opened across the row, or as a narrow strip beside the open one. */
 export type BoxMode = "normal" | "open" | "strip";

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { HomeStatsRow } from "./HomeStatsRow";
-import { daysListed, listingsSummary, sortListings } from "./HomeStatsOpen";
+import { daysListed, listingsSummary, sortListings } from "./homeStatsLogic";
 import type { CardRow } from "../inventory/cards/cardsApi";
 
 const TODAY = "2026-12-07";
