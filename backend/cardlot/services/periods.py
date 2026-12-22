@@ -173,7 +173,7 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:
-        kept_price = sum(item.price_cents - item.refunded_cents for item in sale.items)
+        kept_price = sum(item.price_cents - item.refunded_cents for item in [*sale.items, *sale.pile_items])
         shipping += sale.shipping_cents - sale.shipping_refunded_cents
         if sale.buyer_state == MICHIGAN:
             michigan += kept_price

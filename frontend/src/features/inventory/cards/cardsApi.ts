@@ -11,7 +11,7 @@ import type { CardChanges, CardRecord } from "./cardEditLogic";
 import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
 import { NO_FILTERS } from "./cardTableLogic";
 
-export type CardStatus = "hold" | "listed" | "at_grader" | "with_seller" | "sold" | "lost";
+export type CardStatus = "hold" | "listed" | "at_grader" | "with_seller" | "sold" | "lost" | "given_away";
 
 /** Someone else's card that we sell ("in"), or one of ours that someone else sells ("out"), with the fee agreed. */
 export interface CardConsignment {

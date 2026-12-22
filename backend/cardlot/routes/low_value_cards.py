@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date
 
 from fastapi import APIRouter
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import LowValueMove
 from ..services import accounts as acct
-from ..services import lot_shares, low_value_cards, sales
+from ..services import lot_shares, low_value_cards, pile_prices, sales
 from .events import NewCardIn, PaymentIn
 
 router = APIRouter(prefix="/api/inventory/low-value", tags=["low-value cards"])
@@ -55,11 +56,23 @@ class BooksOut(BaseModel):
     difference_cents: int
 
 
+class MonthSoldOut(BaseModel):
+    month: str
+    cards: int
+    price_cents: int
+
+
 class LowValueOut(BaseModel):
     cards: int
     cost_cents: int
     # How much of the cost ever added is not marked as from a lot.
     no_lot_cents: int
+    # Sold by count and in binders, the oldest month first.
+    sold: list[MonthSoldOut]
+    # The last day any left to be sold or given away, when that is long ago.
+    idle_since: date | None
+    # Serials of binders that are still here long after they were made.
+    old_binders: list[str]
     books: BooksOut
     moves: list[MoveOut]
 
@@ -123,6 +136,27 @@ class GiveawayIn(BaseModel):
     post_now: bool = False
 
 
+class LostIn(BaseModel):
+    move_date: date
+    cards: int
+    note: str = Field(max_length=120)
+    post_now: bool = False
+
+
+class ExpectedOut(BaseModel):
+    cards: int
+    cost_cents: int
+
+
+class CountIn(BaseModel):
+    """``are_gone``: the missing cards are written off. Otherwise only the number changes."""
+
+    count_date: date
+    counted: int
+    are_gone: bool
+    post_now: bool = False
+
+
 @router.get("")
 def get_low_value_cards(session: DbSession, _user: CurrentUser) -> LowValueOut:
     """The pool, every change to it (newest first), and how 1290 in the books compares with the cards in the app."""
@@ -132,6 +166,9 @@ def get_low_value_cards(session: DbSession, _user: CurrentUser) -> LowValueOut:
         cards=pool.cards,
         cost_cents=pool.cost_cents,
         no_lot_cents=max(lot_shares.unclaimed_cost_cents(session), 0),
+        sold=[MonthSoldOut(**asdict(month)) for month in pile_prices.sold_by_month(session)],
+        idle_since=pile_prices.idle_since(session, date.today()),
+        old_binders=[binder.serial for binder in pile_prices.old_binders(session, date.today())],
         books=BooksOut(
             inventory_account_cents=books.inventory_account_cents,
             cards_cost_cents=books.cards_cost_cents,
@@ -173,6 +210,37 @@ def give_away(body: GiveawayIn, session: DbSession, user: CurrentUser) -> MoveOu
     """Cards given away outside a Whatnot show. A show's own are saved with its results."""
     move = low_value_cards.give_away(
         session, user, move_date=body.move_date, cards=body.cards, note=body.note.strip(), post_now=body.post_now
+    )
+    session.commit()
+    return MoveOut.of(move)
+
+
+@router.post("/lost", status_code=201)
+def write_off(body: LostIn, session: DbSession, user: CurrentUser) -> MoveOut:
+    """Cards that were lost, damaged or thrown away."""
+    move = low_value_cards.write_off(
+        session, user, move_date=body.move_date, cards=body.cards, note=body.note, post_now=body.post_now
+    )
+    session.commit()
+    return MoveOut.of(move)
+
+
+@router.get("/count")
+def get_expected_count(on: date, session: DbSession, _user: CurrentUser) -> ExpectedOut:
+    """What the pile should have held at the end of a day, to compare a count with."""
+    pool = low_value_cards.pool(session, on)
+    return ExpectedOut(cards=pool.cards, cost_cents=pool.cost_cents)
+
+
+@router.post("/count", status_code=201)
+def recount(body: CountIn, session: DbSession, user: CurrentUser) -> MoveOut:
+    move = low_value_cards.recount(
+        session,
+        user,
+        count_date=body.count_date,
+        counted=body.counted,
+        are_gone=body.are_gone,
+        post_now=body.post_now,
     )
     session.commit()
     return MoveOut.of(move)

@@ -45,6 +45,21 @@ def test_the_others_share_what_is_left_of_a_price_that_was_set():
     assert split_total(3000, [Part(300, 1000), Part(300, 2000)]) == ([943, 1887], 170)
 
 
+@pytest.mark.parametrize(
+    ("total", "fixed"),
+    [
+        (3000, [3000]),
+        (3000, [1000, 2000]),
+        (18, [9, 9]),  # rounding the tax leaves a cent
+        (9, [8]),  # a cent is left of what the buyer pays, but none once the tax is out
+        (9, [3, 3, 3]),  # the parts without tax round to a cent more than the whole
+    ],
+)
+def test_a_card_is_never_sold_for_nothing_because_the_others_took_the_whole_price(total, fixed):
+    with pytest.raises(BookkeepingError, match="Nothing is left"):
+        split_total(total, [*(Part(300, paid) for paid in fixed), Part(300)])
+
+
 def test_prices_that_dont_add_up_are_refused():
     for parts in ([Part(300, 1000), Part(300, 1000)], [Part(300, 3001), Part(300)], [Part(300, -1), Part(300)]):
         with pytest.raises(BookkeepingError):

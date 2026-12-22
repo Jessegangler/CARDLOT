@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import Card, Channel, JournalEntry
 from ..services import accounts as acct
-from ..services import expenses, mileage_legs, partners, problems, purchases, sales
+from ..services import expenses, mileage_legs, partners, pile_sales, problems, purchases, sales
 from ..services.cards import load_card
 from .bookkeeping import EntryOut, entry_detail
 from .card_facts import CardFacts
@@ -253,8 +253,17 @@ class SoldCardIn(BaseModel):
     price_cents: int
 
 
+class PileCardsIn(BaseModel):
+    """Low-value cards sold by count, with one price for all of them."""
+
+    count: int
+    price_cents: int
+    description: str = Field(default="", max_length=120)
+
+
 class DirectSaleIn(EventIn):
     cards: list[SoldCardIn]
+    from_pile: list[PileCardsIn] = []
     payment_method: acct.PaymentMethod
     buyer_state: str
     shipping_cents: int = 0
@@ -284,8 +293,17 @@ class ItemRefundIn(BaseModel):
     amount_cents: int
 
 
+class PileRefundIn(BaseModel):
+    """``cards_back`` of the low-value cards sold are in the pile again."""
+
+    pile_item_id: int
+    amount_cents: int = 0
+    cards_back: int = 0
+
+
 class RefundIn(CancelIn):
     refunds: list[ItemRefundIn]
+    pile_refunds: list[PileRefundIn] = []
     shipping_refund_cents: int = 0
     card_coming_back: bool = True
     fee_returned_cents: int = 0
@@ -301,15 +319,32 @@ class WriteOffIn(CancelIn):
     reason: str
 
 
+class WriteOffSeveralIn(CancelIn):
+    card_ids: list[int] = Field(min_length=1, max_length=2000)
+    reason: str = Field(max_length=100)
+    given_away: bool = False
+
+
+class WrittenOffOut(BaseModel):
+    """Serials. ``left_out`` are sold, already gone, at the grader, or have no cost. ``listed`` may still be on eBay."""
+
+    entry: EntryOut
+    cards: list[str]
+    cost_cents: int
+    left_out: list[str]
+    listed: list[str]
+
+
 @router.post("/direct-sale")
 def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> SaleOut:
     """B4 A: a paid DM sale. Michigan buyers get 6% tax on the card price."""
-    sale = sales.record_direct_sale(
+    sale = pile_sales.record_direct_sale(
         session,
         user,
         entry_date=body.entry_date,
         reference=body.reference,
         cards=[sales.SoldCard(card.card_id, card.price_cents) for card in body.cards],
+        from_pile=[pile_sales.PileCards(each.count, each.price_cents, each.description) for each in body.from_pile],
         payment_method=body.payment_method,
         buyer_state=body.buyer_state,
         shipping_cents=body.shipping_cents,
@@ -379,6 +414,7 @@ def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentU
         sale_id=sale_id,
         entry_date=body.entry_date,
         refunds=[problems.ItemRefund(r.sale_item_id, r.amount_cents) for r in body.refunds],
+        pile_refunds=[problems.PileRefund(r.pile_item_id, r.amount_cents, r.cards_back) for r in body.pile_refunds],
         shipping_refund_cents=body.shipping_refund_cents,
         card_coming_back=body.card_coming_back,
         fee_returned_cents=body.fee_returned_cents,
@@ -414,6 +450,28 @@ def write_off(body: WriteOffIn, session: DbSession, user: CurrentUser) -> EventO
     )
     session.commit()
     return EventOut(entry=entry_detail(entry))
+
+
+@router.post("/write-off/several")
+def write_off_several(body: WriteOffSeveralIn, session: DbSession, user: CurrentUser) -> WrittenOffOut:
+    """Cards that are lost or damaged, or were given away. The ones that can't be are left out, and named."""
+    done = problems.write_off_cards(
+        session,
+        user,
+        card_ids=body.card_ids,
+        reason=body.reason,
+        entry_date=body.entry_date,
+        given_away=body.given_away,
+        post_now=body.post_now,
+    )
+    session.commit()
+    return WrittenOffOut(
+        entry=entry_detail(done.entry),
+        cards=[card.serial for card in done.cards],
+        cost_cents=done.entry.debit_total_cents,
+        left_out=[card.serial for card in done.left_out],
+        listed=[card.serial for card in done.listed],
+    )
 
 
 def _entry(session: DbSession, entry_id: int | None) -> JournalEntry:

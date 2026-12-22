@@ -34,7 +34,7 @@ from ..models import (
 from ..money import split_proportional
 from . import entry_undo, low_value_cards, notifications, sales, show_posting, show_prices
 from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
-from .cards import card_leaving, load_sellable_card
+from .cards import back_with_us, card_leaving, load_sellable_card
 from .ledger import post_entry, require_writer
 from .lots import check_lot_date
 from .purchases import NewCard, Payment, TradedCard, record_purchase, record_trade
@@ -279,7 +279,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
         reference=_sale_reference(show, lines, sale.buyer.strip()),
         cards=[sales.SoldCard(line.card.id, line.price_cents) for line in lines if line.card is not None],
         from_pile=[
-            sales.SoldFromPile(f"{line.count:,} x {line.description}", line.price_cents, cost)
+            sales.SoldFromPile(line.count, line.description, line.price_cents, cost)
             for line, (_, cost) in zip(from_pile, taken, strict=True)
         ],
         tax_cents=tax_cents,
@@ -287,7 +287,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
     )
     for count, cost in taken:
         if count:
-            low_value_cards.sold_at_show(session, user, entry=entry, cards=count, cost_cents=cost, note=show.name)
+            low_value_cards.sold_by_count(session, user, entry=entry, cards=count, cost_cents=cost, note=show.name)
     sold = sum(line.count for line in from_pile)
     if sold > pile.cards:
         notifications.low_value_pile_short(session, sold, pile.cards)
@@ -322,7 +322,7 @@ def take_back_sale(session: Session, user: User | None, show: CardShow, sale: Ca
         session.delete(sale)
     else:
         _undo_entry(session, user, sale.entry, show)
-    _list_again(listed)
+    _list_again(session, listed)
     session.flush()
     session.expire(show, ["sales"])
 
@@ -455,7 +455,7 @@ def take_back_buy(session: Session, user: User | None, show: CardShow, found: Ca
     _check_can_take_back(show, found.entry)
     listed = [card for card in traded_cards(found) if card.serial in found.listed_out.split()]
     _undo_entry(session, user, found.entry, show)
-    _list_again(listed)
+    _list_again(session, listed)
     session.flush()
     session.expire(show, ["buys"])
 
@@ -618,8 +618,9 @@ def _sale_reference(show: CardShow, lines: list[CardShowSaleLine], buyer: str) -
     return f"{start}{what[:room]}{more}{to[: PERSON_LENGTH // 2]}"
 
 
-def _list_again(cards: list[Card]) -> None:
+def _list_again(session: Session, cards: list[Card]) -> None:
     """The cards of something undone that were Listed before it."""
+    back_with_us(session, cards)
     for card in cards:
         if card.status == CardStatus.HOLD:
             card.status = CardStatus.LISTED
