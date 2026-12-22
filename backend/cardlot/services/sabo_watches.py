@@ -346,7 +346,7 @@ WATCHES: list[Watch] = [
         lambda n, _: f"{_plural(n, 'grading submission is', 'grading submissions are')} past the expected return date",
         _grading_late,
         AT_GRADER,
-        "Inventory › At grader: expected return dates",
+        "Inventory › At grader: return dates that have passed",
         bell=True,
     ),
 ]
@@ -434,6 +434,7 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
     """Look once at everything Sabo watches and save what changed. Returns the findings that are new this time.
     Only reads the books: it adds or closes rows in sabo_findings, and adds a notice for a new finding whose watch
     rings the bell. A finding that stays gets no second notice; one that is sorted out and comes back gets a new one.
+    One that was found before someone ticked Bell gets its notice at the next check, unless it is put off.
     So even the first look at a full inventory sends at most one notice per watch."""
     now = now or utcnow()
     still_open = select(SaboFinding).where(SaboFinding.resolved_at.is_(None))
@@ -450,11 +451,23 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
                 session.add(_notice(state, count))
         elif count and row is not None:
             row.count, row.last_seen_at = count, now
+            put_off = row.hidden_until is not None and row.hidden_until > today
+            if state.bell and not put_off and not _rang(session, state, row):
+                session.add(_notice(state, count))
         elif row is not None:
             row.resolved_at = now
     session.add(SaboCheck(checked_at=now))
     session.flush()
     return new
+
+
+def _rang(session: Session, state: WatchState, row: SaboFinding) -> bool:
+    """Whether this finding already had its notice. The title follows the count, so the body is what stays the same:
+    it names the watch's ``source``, which no two watches share."""
+    sent = select(Notification.id).where(
+        Notification.body == _notice(state, row.count).body, Notification.created_at >= row.first_seen_at
+    )
+    return session.scalar(sent.limit(1)) is not None
 
 
 def _notice(state: WatchState, count: int) -> Notification:

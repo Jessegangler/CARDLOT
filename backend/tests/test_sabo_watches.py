@@ -235,6 +235,24 @@ def test_a_bell_watch_sends_one_notice_when_found_and_again_only_after_it_came_b
     assert notices(client) == [expected, expected]
 
 
+def test_no_two_watches_share_a_source():
+    """The bell tells their notices apart by it."""
+    assert len({watch.source for watch in sabo_watches.BY_KEY.values()}) == len(sabo_watches.BY_KEY)
+
+
+def test_ticking_the_bell_on_something_already_found_sends_one_notice(client):
+    last_month_locked(client)
+    add(client, listed("CL-000001", 45))
+    check(client)
+    assert notices(client) == []
+
+    headers = sign_in(client, "test-approver")
+    client.patch("/api/sabo/watches/listed_too_long", json={"bell": True}, headers=headers)
+    add(client, listed("CL-000002", 45))  # the count in the title changes, but it is the same finding
+    check(client)
+    assert notices(client) == [("sabo_sales", "inventory", "Sabo: 1 listing has sat 30 days or more")]
+
+
 def test_the_bell_is_chosen_per_watch_and_each_person_can_switch_sabos_kinds_off(client):
     last_month_locked(client)
     add(client, listed("CL-000001", 45))
