@@ -22,6 +22,7 @@ from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .ebay import EbayClient
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
+from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 from .routes import (
     accounts,
@@ -46,6 +47,7 @@ from .routes import (
 )
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
+from .services.outside_analytics import OutsideAnalytics
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
@@ -65,6 +67,8 @@ def create_app(
     plaid: PlaidClient | None = None,
     ebay: EbayClient | None = None,
     backups_dir: Path | None = None,
+    whatnot_api: WhatnotClient | None = None,
+    youtube_api: YouTubeClient | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -73,7 +77,8 @@ def create_app(
     ``sign_in_required`` is the setting CARDLOT_SIGN_IN (see config.py).
     ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs.
     ``ebay`` lets Sabo look up prices on eBay and list cards there.
-    ``backups_dir`` is where the database is copied before the inventory is emptied for testing."""
+    ``backups_dir`` is where the database is copied before the inventory is emptied for testing.
+    ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing."""
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -96,6 +101,7 @@ def create_app(
     app.state.sign_in_required = sign_in_required
     app.state.plaid = plaid
     app.state.ebay = ebay
+    app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
@@ -134,5 +140,12 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 settings = load_settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
 app = create_app(
-    settings.db_url, settings.files_dir, settings.sign_in_required, settings.plaid, settings.ebay, settings.backups_dir
+    settings.db_url,
+    settings.files_dir,
+    settings.sign_in_required,
+    settings.plaid,
+    settings.ebay,
+    settings.backups_dir,
+    settings.whatnot,
+    settings.youtube,
 )
