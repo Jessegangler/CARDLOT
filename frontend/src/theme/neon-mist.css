@@ -1,0 +1,79 @@
+/* neon-mist.css: a low mist in the logo's neon blue that breathes along the top bar's red line.
+
+   .neonMist fills the bar behind its buttons and holds three layers:
+     ::before, ::after  two sheets of the same mist picture, breathing out of step
+     .neonMistEdge      the light where the mist meets the red line
+   Only opacity and transform are animated, so the browser never has to redraw the bar.
+
+   To change the look: --mist-strength is how bright the mist gets, and --breath-in is how long one breath in
+   takes (a breath out takes the same). Before raising the strength, check that the menu words can still be
+   read at the top of a breath. */
+.neonMist {
+  --mist-strength: 0.72;
+  --breath-in: 6s;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: var(--mist-strength);
+  pointer-events: none;
+}
+.neonMist::before,
+.neonMist::after {
+  content: "";
+  position: absolute;
+  inset: -10% -8% 0;
+  background: url("../assets/neon-mist.webp") 0 0/900px 225px;
+  mask: linear-gradient(0deg, #000 5%, rgba(0, 0, 0, 0.53) 45%, transparent 95%);
+  transform-origin: 50% 100%;
+  animation: mistBreath var(--breath-in) ease-in-out infinite alternate;
+}
+.neonMist::after {
+  background-position: 430px 90px;
+  background-size: 1300px 325px;
+  animation-duration: calc(var(--breath-in) * 4 / 3);
+  animation-delay: calc(var(--breath-in) / -2);
+}
+.neonMistEdge {
+  position: absolute;
+  inset: auto 0 0;
+  height: 26px;
+  background: linear-gradient(0deg, rgba(53, 196, 255, 0.4), transparent);
+  animation: mistEdge var(--breath-in) ease-in-out infinite alternate;
+}
+/* The buttons sit on top of the mist, a little lighter and with a navy shadow so they stay easy to read. */
+.neonMist ~ .nb {
+  position: relative;
+  text-shadow:
+    0 0 5px #0a1f44,
+    0 1px 2px #0a1f44;
+}
+.neonMist ~ .nb:not(.nbOn, :hover) {
+  color: #e8edf8;
+}
+@keyframes mistBreath {
+  from {
+    opacity: 0.4;
+    transform: scaleY(0.45);
+  }
+  to {
+    opacity: 0.72;
+    transform: scale(1.06, 1.1);
+  }
+}
+@keyframes mistEdge {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* People who ask their device for less motion get a still mist. */
+@media (prefers-reduced-motion: reduce) {
+  .neonMist::before,
+  .neonMist::after,
+  .neonMistEdge {
+    animation: none;
+    opacity: 0.5;
+  }
+}
