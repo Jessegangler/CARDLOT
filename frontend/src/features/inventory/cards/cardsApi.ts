@@ -42,6 +42,9 @@ export interface CardRow extends Partial<CardFacts> {
   assigned_to: string;
   location: string;
   times_shown: number;
+  /** The card's eBay listing, kept once it is listed (#228). Empty when it has none. */
+  ebay_item_id?: string;
+  ebay_url?: string;
   /** The card show it came in or went out at, while that show isn't in the books yet. */
   show_to_wrap_up?: string;
 }
@@ -200,6 +203,12 @@ export async function countPlayerCards(player: string): Promise<number | null> {
       limit: 1,
     })
   ).total;
+}
+
+/** Marks a card listed on eBay's own site by hand, from the finished listing's link (#228). */
+export function markListedByHand(cardId: number, link: string, cents: number): Promise<Partial<CardRecord>> {
+  const body = { link, price_cents: cents };
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/listed-by-hand`, body);
 }
 
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */
