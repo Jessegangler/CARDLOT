@@ -19,6 +19,12 @@ export const STATUS_LABELS: Record<CardStatus, string> = {
   lost: "Lost / gone",
 };
 
+/** "Sold, waiting for the wrap-up of Novi" while the show it moved at isn't in the books yet. */
+export function statusLabel({ status, show_to_wrap_up: show }: { status: string; show_to_wrap_up?: string }): string {
+  const label = STATUS_LABELS[status as CardStatus] ?? status;
+  return show ? `${label}, waiting for the wrap-up of ${show}` : label;
+}
+
 /** The filter chips above the table. "In stock" is Hold plus Listed. */
 export const VIEWS: { key: string; label: string; statuses: CardStatus[] }[] = [
   { key: "in_stock", label: "In stock", statuses: ["hold", "listed"] },

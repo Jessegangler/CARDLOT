@@ -168,15 +168,6 @@
 .inv-tool-grading {
   --tint: #ffd84d;
 }
-.inv-tool-whatnot {
-  --tint: #ff9f5a;
-}
-.inv-tool-show {
-  --tint: #ff8fb1;
-}
-.inv-tool-cash {
-  --tint: #b9a3ff;
-}
 .inv-tool svg {
   flex: none;
   width: 18px;

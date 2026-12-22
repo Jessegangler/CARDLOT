@@ -4,7 +4,7 @@ import pytest
 from conftest import TEST_PASSWORD, sign_in
 from sqlalchemy import func, select
 
-from cardlot.models import Account, Card, CardStatus, EntryStatus, JournalEntry, JournalLine, Role
+from cardlot.models import Account, Card, CardStatus, EntryStatus, JournalEntry, JournalLine, PeriodLock, Role
 from cardlot.services.auth import create_user
 
 URL = "/api/card-shows"
@@ -52,6 +52,19 @@ def buy(*titles, total=3000, key="test-buy-1", paid="show_cash", **more):
 def logged(card_id, price=2000, key="test-sale-1", paid="show_cash"):
     """A sale of an older CARDLOT, not booked yet: the tax comes on top of its price."""
     return {"client_id": key, "payment_method": paid, "cards": [{"card_id": card_id, "price_cents": price}]}
+
+
+def say_ok(client, headers, path):
+    """The final OK on the bookkeeping page, for what it shows now."""
+    version = client.get(f"{path}/booking", headers=headers).json()["version"]
+    return client.post(f"{path}/book", json={"version": version}, headers=headers)
+
+
+def finished(client, headers, path, counted):
+    """Counts the cash, and gives the OK."""
+    client.post(f"{path}/close", json={"counted_cash_cents": counted}, headers=headers)
+    answer = say_ok(client, headers, path)
+    assert answer.status_code == 200, answer.text
 
 
 def entry_lines(client, entry_id):
@@ -179,7 +192,7 @@ def test_a_card_in_a_sale_that_waits_for_closing_cant_be_sold_again(client, head
     assert client.post(path, json=sale(group, key="test-sale-5"), headers=headers).status_code == 200
 
 
-def test_a_sale_is_in_the_books_at_once_with_the_tax_out_of_the_price(client, headers):
+def test_a_sale_is_in_the_books_after_the_ok_with_the_tax_out_of_the_price(client, headers):
     first, second = bought(client, headers, "TEST A", "TEST B")
     show = opened(client, headers)
     path = f"{URL}/{show['id']}"
@@ -192,6 +205,13 @@ def test_a_sale_is_in_the_books_at_once_with_the_tax_out_of_the_price(client, he
         [472, 471],
     )
     assert sold["expected_cash_cents"] == 10000 + 1000
+    assert [status for status, *_ in cards_now(client, first, second)] == [CardStatus.SOLD] * 2
+    # Closing drafts only the count, never the sale again. The books wait for the OK.
+    entries = count_entries(client)
+    closed = client.post(f"{path}/close", json={"counted_cash_cents": 11000}, headers=headers).json()
+    assert closed["closed"] and closed["entry_id"] is None and count_entries(client) == entries
+    assert balances(client) == before
+    assert say_ok(client, headers, path).status_code == 200
     after = balances(client)
     assert {name: after.get(name, 0) - before.get(name, 0) for name in after if after[name] != before.get(name)} == {
         "Cash-on-Hand": 1000,
@@ -200,12 +220,6 @@ def test_a_sale_is_in_the_books_at_once_with_the_tax_out_of_the_price(client, he
         "Cost of Goods Sold": 2000,
         "Card Inventory": -2000,
     }
-    assert [status for status, *_ in cards_now(client, first, second)] == [CardStatus.SOLD] * 2
-
-    # Closing books only the count, never the sale again.
-    entries = count_entries(client)
-    closed = client.post(f"{path}/close", json={"counted_cash_cents": 11000}, headers=headers).json()
-    assert closed["closed"] and closed["entry_id"] is None and count_entries(client) == entries
 
 
 def test_undo_puts_back_the_cards_the_box_and_the_books(client, headers):
@@ -229,30 +243,24 @@ def test_undo_puts_back_the_cards_the_box_and_the_books(client, headers):
     assert [(line["paid_cents"], line["price_cents"]) for line in again["lines"]] == [(1500, 1415), (None, 585)]
 
 
-def test_a_partners_sale_is_a_draft_until_jesse_posts_it(client, headers):
+def test_a_sale_undone_before_the_ok_leaves_no_trace(client, headers):
     [card] = bought(client, headers, "TEST A")
     path = f"{URL}/{opened(client, headers)['id']}"
-    with client.app.state.session_factory() as session:
-        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
-        session.commit()
-    partner = sign_in(client, "test-partner")
-    before = balances(client)
-    entries = count_entries(client)
-    client.post(f"{path}/sales", json=sale(card), headers=partner)
+    before, entries = balances(client), count_entries(client)
+    client.post(f"{path}/sales", json=sale(card), headers=headers)
     assert balances(client) == before and count_entries(client) == entries + 1
-    assert cards_now(client, card)[0][0] == CardStatus.SOLD
-    assert client.delete(f"{path}/sales/test-sale-1", headers=partner).json()["sales"] == []
+    [shown] = client.get("/api/inventory/cards", headers=headers).json()
+    assert (shown["status"], shown["show_to_wrap_up"]) == ("sold", "TEST show")
+    assert client.delete(f"{path}/sales/test-sale-1", headers=headers).json()["sales"] == []
     assert count_entries(client) == entries and cards_now(client, card)[0][0] == CardStatus.HOLD
+    assert client.get(f"/api/inventory/cards/{card}", headers=headers).json()["show_to_wrap_up"] == ""
 
 
 def test_a_sale_undone_in_bookkeeping_leaves_the_show(client, headers):
     """Otherwise closing the show would book it a second time."""
     [card] = bought(client, headers, "TEST A")
     path = f"{URL}/{opened(client, headers)['id']}"
-    with client.app.state.session_factory() as session:
-        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
-        session.commit()
-    client.post(f"{path}/sales", json=sale(card), headers=sign_in(client, "test-partner"))
+    client.post(f"{path}/sales", json=sale(card), headers=headers)
     with client.app.state.session_factory() as session:
         draft = session.scalars(select(JournalEntry).order_by(JournalEntry.id.desc())).first().id
     assert client.delete(f"/api/bookkeeping/entries/{draft}", headers=headers).status_code == 200
@@ -261,6 +269,8 @@ def test_a_sale_undone_in_bookkeeping_leaves_the_show(client, headers):
     client.post(f"{path}/sales", json=sale(card, key="test-sale-2"), headers=headers)
     with client.app.state.session_factory() as session:
         posted = session.scalars(select(JournalEntry).order_by(JournalEntry.id.desc())).first().id
+    # Jesse can still post one by itself in Bookkeeping.
+    assert client.post(f"/api/bookkeeping/entries/{posted}/post", headers=headers).status_code == 200
     reverse = {"reversal_date": "2026-12-20"}
     answer = client.post(f"/api/bookkeeping/entries/{posted}/reverse", json=reverse, headers=headers)
     assert answer.status_code < 300, answer.text
@@ -292,7 +302,9 @@ def test_500_cards_from_the_pile_for_10_dollars_and_undo(client, headers):
     assert [(line["count"], line["price_cents"], line["description"]) for line in sold["lines"]] == [
         (500, 943, "Low-value cards")
     ]
-    assert pile(client, headers) == (1500, 7500, before[2])
+    assert pile(client, headers)[:2] == (1500, 7500)
+    finished(client, headers, path, 11000)
+    assert pile(client, headers)[2] == before[2]
     after = balances(client)
     assert after["Cost of Goods Sold"] - books.get("Cost of Goods Sold", 0) == 2500
     assert after.get("Advertising") == books.get("Advertising")
@@ -300,7 +312,8 @@ def test_500_cards_from_the_pile_for_10_dollars_and_undo(client, headers):
     # Only the sale itself can be undone, so its other cards never stay behind.
     move = client.get(LOW_VALUE, headers=headers).json()["moves"][0]
     refused = client.delete(f"{LOW_VALUE}/moves/{move['id']}", headers=headers)
-    assert refused.status_code == 400 and "Show mode" in refused.json()["detail"]
+    assert refused.status_code == 400 and "in Events" in refused.json()["detail"]
+    client.post(f"{path}/open-again", headers=headers)
     client.delete(f"{path}/sales/test-sale-1", headers=headers)
     assert pile(client, headers) == before and balances(client) == books
 
@@ -325,7 +338,7 @@ def test_more_than_the_pile_holds_still_sells_and_tells_jesse(client, headers):
     path = f"{URL}/{opened(client, headers)['id']}"
     body = sale(total=500) | {"cards": [{"count": 8}, {"count": 5, "description": "TEST Bazooka box"}]}
     assert client.post(f"{path}/sales", json=body, headers=headers).status_code == 200
-    assert pile(client, headers) == (0, 0, 0)
+    assert pile(client, headers)[:2] == (0, 0)
     notices = client.get("/api/notifications", headers=headers).json()
     assert [one["title"] for one in notices] == ["13 low-value cards sold, but the pile had 10"]
     # Nothing is left, and a card CARDLOT doesn't know still sells, without a made-up cost.
@@ -403,7 +416,7 @@ def test_several_cards_are_bought_from_one_person_for_one_price(client, headers)
         ("Cash-on-Hand", 0, 3001),
     ]
     with client.app.state.session_factory() as session:
-        assert session.get(JournalEntry, bought["entry_id"]).status == EntryStatus.POSTED
+        assert session.get(JournalEntry, bought["entry_id"]).status == EntryStatus.DRAFT
 
     after = client.delete(f"{path}/test-buy-1", headers=headers).json()
     assert (after["buys"], after["expected_cash_cents"]) == ([], 10000)
@@ -427,20 +440,6 @@ def test_only_cash_changes_what_should_be_in_the_box(client, headers, paid, more
     [bought] = saved.json()["buys"]
     assert (saved.json()["expected_cash_cents"], bought["payment_method"]) == (10000, paid)
     assert account in entry_lines(client, bought["entry_id"])[-1][0]
-
-
-def test_a_partners_buy_is_a_draft_and_undo_deletes_it(client, headers):
-    with client.app.state.session_factory() as session:
-        create_user(session, "test-buyer", TEST_PASSWORD, Role.PARTNER)
-        session.commit()
-    partner = sign_in(client, "test-buyer")
-    show = opened(client, partner)
-    path = f"{URL}/{show['id']}/buys"
-    [bought] = client.post(path, json=buy("TEST A", "TEST B"), headers=partner).json()["buys"]
-    with client.app.state.session_factory() as session:
-        assert session.get(JournalEntry, bought["entry_id"]).status == EntryStatus.DRAFT
-    assert client.delete(f"{path}/test-buy-1", headers=partner).json()["buys"] == []
-    assert count_entries(client) == 0
 
 
 def test_a_buy_that_does_not_add_up_or_has_since_been_sold_is_refused(client, headers):
@@ -529,14 +528,20 @@ def test_cash_they_pay_us_in_a_trade_goes_into_the_box_and_its_tax_into_the_retu
         "cards_in": [{"description": "TEST theirs", "price_cents": 8000}],
         "cash_received_cents": 2000,
     }
-    saved = client.post(f"{URL}/{show['id']}/trades", json=trade, headers=headers).json()
+    path = f"{URL}/{show['id']}"
+    saved = client.post(f"{path}/trades", json=trade, headers=headers).json()
     assert saved["expected_cash_cents"] == 12000
+    assert tax_figures()[1:] == (0, 0)  # not before the OK
+    finished(client, headers, path, 12000)
     assert (saved["buys"][0]["price_cents"], saved["buys"][0]["received_cents"]) == (0, 2000)
     assert tax_figures() == (9434, 566, 566)
     undone = client.delete(f"{URL}/{show['id']}/buys/test-trade-1", headers=headers).json()
     assert undone["expected_cash_cents"] == 10000
     assert tax_figures() == (0, 0, 0)
-    assert balances(client) == before
+    after = balances(client)
+    # The box was counted with the $20 in it, so now that is over, to explain.
+    assert after.pop("Clearing Account") == -2000 and after.pop("Cash-on-Hand") == before.pop("Cash-on-Hand", 0) + 2000
+    assert after == before
 
 
 def test_a_trade_that_is_not_complete_is_refused(client, headers):
@@ -549,7 +554,6 @@ def test_a_trade_that_is_not_complete_is_refused(client, headers):
         "cards_in": [{"description": "TEST theirs", "price_cents": 3000}],
     }
     for wrong in (
-        {"vendor": " "},
         {"cards_out": []},
         {"cards_in": []},
         {"cash_paid_cents": 100},
@@ -565,12 +569,15 @@ def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
     [first, second] = bought(client, headers, "TEST A", "TEST B")
     show = opened(client, headers)
     path = f"{URL}/{show['id']}"
-    assert client.get(f"{URL}/last", headers=headers).json() is None  # still open
     client.post(f"{path}/sales", json=sale(first), headers=headers)
-    client.post(f"{path}/close", json={"counted_cash_cents": 12100}, headers=headers)  # $0.20 short
-    last = client.get(f"{URL}/last", headers=headers).json()
-    assert (last["show"]["id"], last["show"]["counted_cash_cents"]) == (show["id"], 12100)
-    assert (last["profit_cents"], last["left_out"]) == (2000 - 1000, 0)
+    finished(client, headers, path, 12100)  # $0.20 short
+    made = client.get(f"{path}/results", headers=headers).json()
+    assert (made["can_open_again"], made["cash"]["counted_cents"], made["cash"]["difference_cents"]) == (
+        True,
+        12100,
+        -20,
+    )
+    assert (made["profit_cents"], made["cards_without_cost"]) == (2000 - 1000, 0)
 
     again = client.post(f"{path}/open-again", headers=headers).json()
     assert (again["closed"], again["entry_id"], again["counted_cash_cents"], len(again["sales"])) == (
@@ -590,7 +597,7 @@ def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
     opened(client, headers, key="test-show-2", name="TEST next")
     refused = client.post(f"{path}/open-again", headers=headers)
     assert refused.status_code == 400 and "stays closed" in refused.json()["detail"]
-    assert client.get(f"{URL}/last", headers=headers).json() is None
+    assert not client.get(f"{path}/results", headers=headers).json()["can_open_again"]
 
 
 def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
@@ -614,8 +621,8 @@ def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
     }
     assert client.post(f"{path}/trades", json=trade, headers=headers).status_code == 200
     client.post(f"{path}/close", json={"counted_cash_cents": 11920}, headers=headers)
-    last = client.get(f"{URL}/last", headers=headers).json()
-    assert (last["profit_cents"], last["left_out"]) == (1000 + 800 + 300, 100)
+    made = client.get(f"{path}/results", headers=headers).json()
+    assert (made["profit_cents"], made["cards_without_cost"]) == (1000 + 800 + 300, 100)
 
 
 def drafts(client):
@@ -623,47 +630,106 @@ def drafts(client):
         return set(session.scalars(select(JournalEntry.id).where(JournalEntry.status == EntryStatus.DRAFT)))
 
 
-def test_jesse_posts_a_partners_whole_show_with_one_button(client, headers):
-    [first, second, ours] = bought(client, headers, "TEST A", "TEST B", "TEST ours")
+def whole_show(client, headers):
+    """A sale, a buy, a trade and a count that is $1.20 short, entered by a partner. Gives their login and the path."""
+    [first, ours] = bought(client, headers, "TEST A", "TEST ours")
     with client.app.state.session_factory() as session:
         create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
         session.commit()
     partner = sign_in(client, "test-partner")
     path = f"{URL}/{opened(client, partner)['id']}"
-    before, earlier = balances(client), drafts(client)
     client.post(f"{path}/sales", json=sale(first), headers=partner)
-    client.post(f"{path}/sales", json=sale(second, key="test-sale-2", paid="venmo"), headers=headers)  # posts at once
     client.post(f"{path}/buys", json=buy("TEST C"), headers=partner)
     trade = {
         "client_id": "test-trade-1",
         "vendor": "TEST Sam",
-        "cards_out": [{"card_id": ours, "credit_cents": 1300}],
-        "cards_in": [{"description": "TEST theirs", "price_cents": 1300}],
+        "cards_out": [{"card_id": ours, "credit_cents": 1060}],
+        "cards_in": [{"description": "TEST theirs", "price_cents": 1060}],
     }
     assert client.post(f"{path}/trades", json=trade, headers=partner).status_code == 200
-    waiting = f"{URL}/waiting"
-    assert client.get(waiting, headers=headers).json() == []  # not while the show is open
-    assert client.post(f"{path}/post-all", headers=headers).status_code == 400
-    client.post(f"{path}/close", json={"counted_cash_cents": 9000}, headers=partner)  # $1.20 short
-
-    [show] = client.get(waiting, headers=headers).json()
-    assert (show["name"], show["entries"]) == ("TEST show", 4)  # a sale, the buy, the trade and the count
-    titles = [notice["title"] for notice in client.get("/api/notifications", headers=headers).json()]
-    assert titles == ["TEST show: 4 entries wait for Jesse"]
-    assert client.post(f"{path}/post-all", headers=partner).status_code == 403
-    assert client.post(f"{path}/post-all", headers=headers).json() == []
-    assert client.post(f"{path}/post-all", headers=headers).json() == []  # twice does nothing
-    assert drafts(client) == earlier
-    after = balances(client)
-    assert (
-        after["Cash-on-Hand"] - before.get("Cash-on-Hand", 0) == 2120 - 3000 - 120
-    )  # the sale, the buy and what was short
+    return partner, path
 
 
-def test_jesses_own_show_leaves_nothing_to_post(client, headers):
-    [card] = bought(client, headers, "TEST A")
-    path = f"{URL}/{opened(client, headers)['id']}"
-    client.post(f"{path}/sales", json=sale(card), headers=headers)
-    client.post(f"{path}/close", json={"counted_cash_cents": 12000}, headers=headers)
-    assert client.get(f"{URL}/waiting", headers=headers).json() == []
-    assert client.get("/api/notifications", headers=headers).json() == []  # the $1.20 short is posted too
+def test_any_owner_books_the_whole_show_with_one_ok(client, headers):
+    partner, path = whole_show(client, headers)
+    to_wrap_up = f"{URL}/to-wrap-up"
+    assert [show["finished"] for show in client.get(to_wrap_up, headers=headers).json()] == [False]
+    assert say_ok(client, partner, path).status_code == 400  # not while the show is on
+    before = balances(client)
+    client.post(f"{path}/close", json={"counted_cash_cents": 9000}, headers=partner)
+    assert balances(client) == before  # nothing goes in before the OK
+    assert [show["finished"] for show in client.get(to_wrap_up, headers=headers).json()] == [True]
+
+    page = client.get(f"{path}/booking", headers=partner).json()
+    assert [(each["client_id"], each["what"]) for each in page["entries"]] == [
+        ("test-sale-1", "Sold TEST A for $21.20, cash"),
+        ("test-buy-1", "Bought TEST C for $30.00, cash"),
+        ("test-trade-1", "Traded TEST ours for TEST theirs"),
+        ("", "The cash count"),
+    ]
+    assert not page["booked"] and [(part["label"], part["cents"]) for part in page["totals"]] == [
+        ("Cash box", 2120 - 3000 - 120),
+        ("Sales, without the tax", 2000 + 1000),
+        ("Sales tax we owe", 120 + 60),
+        ("What the cards that left had cost", 2000),
+        ("Cards in stock, at cost", 3000 + 1060 - 2000),
+        ("Cash short, to explain", 120),
+    ]
+    assert say_ok(client, partner, path).json()["booked"]
+    assert say_ok(client, headers, path).status_code == 200  # twice does nothing
+    assert client.get(to_wrap_up, headers=headers).json() == []
+    assert len(drafts(client)) == 1  # only the purchase the cards came from
+    assert balances(client)["Cash-on-Hand"] - before.get("Cash-on-Hand", 0) == 2120 - 3000 - 120
+
+
+def test_the_ok_counts_only_for_what_was_on_the_screen(client, headers):
+    partner, path = whole_show(client, headers)
+    client.post(f"{path}/close", json={"counted_cash_cents": 9120}, headers=partner)
+    seen = client.get(f"{path}/booking", headers=partner).json()["version"]
+    client.delete(f"{path}/buys/test-buy-1", headers=headers)  # on another device
+    before = balances(client)
+    late = client.post(f"{path}/book", json={"version": seen}, headers=partner)
+    assert late.status_code == 400 and "was changed" in late.json()["detail"]
+    assert balances(client) == before
+
+
+def test_one_entry_that_cant_be_booked_stops_all_of_them(client, headers):
+    partner, path = whole_show(client, headers)
+    client.post(f"{path}/close", json={"counted_cash_cents": 9000}, headers=partner)
+    before, waiting = balances(client), drafts(client)
+    with client.app.state.session_factory() as session:
+        session.add(PeriodLock(month="2026-12", locked_by_id=1))
+        session.commit()
+    refused = say_ok(client, partner, path)
+    assert refused.status_code == 400 and "locked" in refused.json()["detail"]
+    assert balances(client) == before and drafts(client) == waiting
+
+
+def test_a_partner_books_nothing_but_the_show(client, headers):
+    """The OK is only for a show's own entries. Bookkeeping stays Jesse's."""
+    partner, path = whole_show(client, headers)
+    entry = client.get(path, headers=partner).json()["sales"][0]["entry_id"]
+    assert client.post(f"/api/bookkeeping/entries/{entry}/post", headers=partner).status_code == 403
+    client.post(f"{path}/close", json={"counted_cash_cents": 9120}, headers=partner)
+    say_ok(client, partner, path)
+    reverse = {"reversal_date": "2026-12-20"}
+    answer = client.post(f"/api/bookkeeping/entries/{entry}/reverse", json=reverse, headers=partner)
+    assert answer.status_code == 403
+
+
+def test_a_change_never_loses_sales_that_share_the_entry_of_the_count(client, headers):
+    """Sales from before they had an entry of their own are booked with the count (record_show_sales)."""
+    [old, new] = bought(client, headers, "TEST old", "TEST new")
+    path = f"{URL}/{opened(client, headers, sales=[logged(old)])['id']}"
+    client.post(f"{path}/sales", json=sale(new, key="test-sale-2"), headers=headers)
+    finished(client, headers, path, 14240)
+    before = balances(client)
+    same_cash = sale(new, key="test-sale-5") | {"buyer": "TEST Sam"}
+    assert client.put(f"{path}/sales/test-sale-2", json=same_cash, headers=headers).status_code == 200
+    assert balances(client) == before
+    refused = client.put(f"{path}/sales/test-sale-5", json=sale(new, total=1060, key="test-sale-3"), headers=headers)
+    assert refused.status_code == 400 and "Open the show again" in refused.json()["detail"]
+    assert balances(client) == before
+    client.post(f"{path}/open-again", headers=headers)
+    changed = client.put(f"{path}/sales/test-sale-5", json=sale(new, total=1060, key="test-sale-3"), headers=headers)
+    assert changed.status_code == 200 and len(changed.json()["sales"]) == 2

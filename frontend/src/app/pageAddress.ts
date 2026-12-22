@@ -3,10 +3,17 @@
 
 import { SCREEN_TITLES } from "../features/bookkeeping/navigation";
 
+/** A tab of Events, or with `showId` the page of that card show. */
+export interface EventsPage {
+  tab: string;
+  showId?: number | null;
+}
+
 /** The parts of the app's state (appLogic.js) that say which page is open. */
 export interface PageState {
   screen: string;
   tab: string;
+  eventsPage: EventsPage;
   perfPage: string;
   bk: { tab: string; focus?: number | string | null };
   ops: { tab: string };
@@ -20,7 +27,8 @@ const PAGES: Record<string, string[]> = {
   home: [],
   calendar: [],
   performance: ["overview", "profit", "best", "fees", "channels", "lots", "marketing", "goals"],
-  inventory: ["dash", "db", "an", "lots", "grading", "whatnot", "low", "sales", "returns"],
+  inventory: ["dash", "db", "an", "lots", "grading", "low", "sales", "returns"],
+  events: ["all", "shows", "whatnot"],
   bookkeeping: Object.keys(SCREEN_TITLES),
   ops: ["miles", "docs", "history"],
   sabo: ["home", "sell", "deals", "buy", "ops", "wn"],
@@ -34,6 +42,8 @@ function openPage(state: PageState): string | undefined {
       return state.perfPage;
     case "inventory":
       return state.tab;
+    case "events":
+      return state.eventsPage.tab;
     case "bookkeeping":
       return state.bk.tab;
     case "ops":
@@ -51,7 +61,7 @@ function openPage(state: PageState): string | undefined {
 export function addressOf(state: PageState): string | null {
   if (!(state.screen in PAGES)) return null;
   if (state.screen === "home") return "#/";
-  const focus = state.screen === "bookkeeping" ? state.bk.focus : null;
+  const focus = { bookkeeping: state.bk.focus, events: state.eventsPage.showId }[state.screen];
   const parts = [state.screen, openPage(state), focus].filter((part) => part !== undefined && part !== null);
   return `#/${parts.map((part) => encodeURIComponent(part as string | number)).join("/")}`;
 }
@@ -60,12 +70,16 @@ export function addressOf(state: PageState): string | null {
 export function pageAt(address: string, state: PageState): Partial<PageState> {
   const [screen, named, focusText] = address.replace(/^#\/?/, "").split("/").map(decoded);
   if (!(screen in PAGES)) return { screen: "home" };
+  // Where the streams were before Events (#273).
+  if (screen === "inventory" && named === "whatnot") return { screen: "events", eventsPage: { tab: "whatnot" } };
   const page = PAGES[screen].includes(named) ? named : PAGES[screen][0];
   switch (screen) {
     case "performance":
       return { screen, perfPage: page };
     case "inventory":
       return { screen, tab: page };
+    case "events":
+      return { screen, eventsPage: { tab: page, showId: /^\d+$/.test(focusText) ? Number(focusText) : null } };
     case "bookkeeping": {
       const focus = page === named && focusText ? (/^\d+$/.test(focusText) ? Number(focusText) : focusText) : undefined;
       return { screen, bk: { tab: page, focus } };

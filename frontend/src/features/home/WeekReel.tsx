@@ -59,6 +59,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
   const at = shown % count;
   const slide = slides[at];
   const info = areaInfo(slide.cat);
+  const { cardShowId } = slide.events[0];
   const step = (by: number) => setShown((at + by + count) % count);
   const text = /^[A-Z][a-z]/.test(slide.text) ? slide.text[0].toLowerCase() + slide.text.slice(1) : slide.text;
   return (
@@ -80,7 +81,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
         className="week-reel-slide"
         aria-live="polite"
         style={{ borderLeftColor: COLORS[slide.who] ?? "var(--line)" }}
-        onClick={() => goTo(linkFor(slide.cat, slide.events.length > 1 ? "" : slide.text))}
+        onClick={() => goTo(linkFor(slide.cat, slide.events.length > 1 ? "" : slide.text, cardShowId))}
       >
         <span className="week-reel-icon" aria-hidden="true">
           {info.icon}
@@ -91,7 +92,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
           </div>
           <div className="week-reel-extra">
             {weekday(slide.ts)} {timeLabel(slide.ts)}
-            <span className="week-reel-open">Open {info.opens} ›</span>
+            <span className="week-reel-open">Open {cardShowId ? "Event" : info.opens} ›</span>
           </div>
         </div>
       </button>

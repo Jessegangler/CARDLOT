@@ -18,6 +18,7 @@ import { operationsInitialState } from "../features/operations/initialState.js";
 import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
+import { ALL_EVENTS, eventsMethods } from "../features/events/viewModel.js";
 import { homeInitialState } from "../features/home/initialState.js";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
@@ -59,6 +60,7 @@ export class AppLogic {
       ...notificationsInitialState(this),
       ...bookkeepingInitialState(this),
       ...homeInitialState(this),
+      eventsPage: ALL_EVENTS,
     };
     this.resumeSession();
   }
@@ -169,6 +171,7 @@ export class AppLogic {
     if (link.tab) o.tab = link.tab;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, this.state.ops, { tab: link.ops });
+    if (link.screen === "events") o.eventsPage = link.events ?? ALL_EVENTS;
     if (link.screen === "performance") o.perfPage = "overview";
     this.setState(o);
     window.scrollTo?.(0, 0);
@@ -201,7 +204,7 @@ export class AppLogic {
         ops: { ...(page.ops ?? this.state.ops), expenseOpen: false, partnerMoneyOpen: false },
         ...{ menu: false, settingsMenu: false, bell: false, foundCardId: null, foundEntryId: null },
         ...{ bulkOpen: false, purchaseOpen: false, tradeOpen: false, gradingOpen: false, saleOpen: false },
-        ...{ showModeOpen: false, whatnotOpen: false, showCashOpen: false },
+        ...{ whatnotOpen: false, showCashOpen: false },
       });
     };
     window.addEventListener("popstate", follow);
@@ -244,6 +247,7 @@ export class AppLogic {
       ...this.notificationsVals(),
       ...this.calendarVals(),
       ...this.inventoryVals(),
+      ...this.eventsVals(),
       ...this.booksVals(s),
       ...this.saboVals(s),
       ...this.opsVals(s),
@@ -257,6 +261,7 @@ export class AppLogic {
     const navDefs = [
       ["performance", "Performance"],
       ["inventory", "Inventory"],
+      ["events", "Events"],
       ["bookkeeping", "Bookkeeping"],
       ["ops", "Operations"],
       ["sabo", "Sabo"],
@@ -264,7 +269,7 @@ export class AppLogic {
     const nav = navDefs.map(([k, l]) => ({
       label: l,
       cls: s.screen === k ? "nb nbOn" : "nb",
-      go: set({ screen: k, tab: "dash", perfPage: "overview" }),
+      go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
     }));
     const others = {};
     const o = others[s.screen] || ["", ""];
@@ -371,6 +376,7 @@ Object.assign(
   calendarMethods,
   notificationsMethods,
   inventoryMethods,
+  eventsMethods,
   bookkeepingMethods,
   saboMethods,
   operationsMethods,
