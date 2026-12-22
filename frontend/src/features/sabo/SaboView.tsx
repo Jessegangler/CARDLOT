@@ -9,6 +9,7 @@ import { ClosingSoonTab } from "./ClosingSoonTab";
 import { SaboOperationsTab } from "./SaboOperationsTab";
 import { SaboOverviewTab } from "./SaboOverviewTab";
 import { SaboWatchesTab } from "./SaboWatchesTab";
+import { SatTooLong } from "./SatTooLong";
 import { WhatnotTab } from "./WhatnotTab";
 
 const TABS = {
@@ -63,7 +64,18 @@ export function SaboView({ v }: ViewProps) {
       {tab === "home" ? (
         <SaboOverviewTab openTab={v.openSaboTab} openBooks={v.openBooks} goTo={v.goTo} canChange={canChange} />
       ) : null}
-      {tab === "sell" ? <SaboSeller /> : null}
+      {tab === "sell" ? (
+        <>
+          <section className="sbSec" aria-label="Sat too long" style={{ marginBottom: "10px" }}>
+            <h2 className="h2" style={{ margin: "0", fontSize: "26px" }}>
+              Sat too long
+            </h2>
+            <div className="sbWhat">Cards we've had through a season, or a year, without selling.</div>
+            <SatTooLong />
+          </section>
+          <SaboSeller />
+        </>
+      ) : null}
       {tab === "deals" ? <ClosingSoonTab /> : null}
       {tab === "buy" ? <BuyCheckTab /> : null}
       {tab === "ops" ? <SaboOperationsTab openOperations={v.goOps} /> : null}

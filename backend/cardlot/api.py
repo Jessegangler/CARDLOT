@@ -39,6 +39,7 @@ from .routes import (
     calendar,
     card_scans,
     card_shows,
+    connections,
     consignments,
     contacts,
     dashboard,
@@ -72,7 +73,8 @@ from .routes import (
     whatnot,
     xero_comparison,
 )
-from .sabo_checking import keep_watching
+from .sabo_checking import keep_reminding, keep_watching
+from .services import restore_pending
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -118,6 +120,12 @@ def create_app(
     ``second_backup_dir`` gets a copy of each backup.
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
     ``practice_copy`` tells the browser to say "Practice copy" on every page."""
+    backup_plan = None
+    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
+    # A restore asked for on the screen is done now, before anything opens the database (#263).
+    restore_pending.at_start(backup_plan)
+
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -126,15 +134,12 @@ def create_app(
         fill_missing_kinds(session)  # notices saved before they had a kind (#146)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
-    backup_plan = None
-    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
-        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
-
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
         threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
+        threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
@@ -158,6 +163,7 @@ def create_app(
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
     app.include_router(achievements.router)
+    app.include_router(connections.router)
     app.include_router(waiting_sales.router)
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)

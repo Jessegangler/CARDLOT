@@ -16,6 +16,7 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome, User
 from .ledger import require_writer
+from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
 from .trades import TradedOut, traded_out
 
 # The sheet does not say where a card sold (blueprint: 'Imported, unknown').
@@ -134,8 +135,10 @@ def _app_sale(item: SaleItem) -> CompletedSale:
         price=item.price_cents - item.refunded_cents - item.owner_cents,
         net=net_cents(item),
         cost=item.cost_cents,
-        # A direct or show sale has no selling fees; a platform sale has them once its payout is in.
-        fees_known=item.net_after_fees_cents is not None or channel not in PLATFORMS,
+        # A platform sale has its fees once its payout is in. Cash and Zelle keep nothing; a PayPal or Venmo sale we
+        # took ourselves has its fee once someone enters it (#272), and until then its profit is before fees.
+        fees_known=item.net_after_fees_cents is not None
+        or (channel not in PLATFORMS and item.sale.payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD),
     )
 
 

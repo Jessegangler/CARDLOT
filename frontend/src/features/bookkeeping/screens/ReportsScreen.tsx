@@ -4,12 +4,13 @@ import type { ScreenProps } from "../navigation";
 import { AccountTransactionsReport } from "./reports/AccountTransactionsReport";
 import { AllReports } from "./reports/AllReports";
 import { JournalReport } from "./reports/JournalReport";
-import { REPORTS, type ReportKey } from "./reports/reportList";
+import { reportOf, type ReportKey } from "./reports/reportList";
+import type { DateRange } from "./reports/reportDates";
 import { StatementReport } from "./reports/StatementReport";
 
 export function ReportsScreen({ isApprover, focus, go }: ScreenProps) {
-  const report = REPORTS.find((item) => item.key === focus);
-  if (!report) return <AllReports onOpen={(key) => go("reports", key)} />;
+  const { key, ...opening } = reportOf(focus);
+  if (!key) return <AllReports onOpen={(picked) => go("reports", picked)} />;
   return (
     <>
       <div>
@@ -17,15 +18,20 @@ export function ReportsScreen({ isApprover, focus, go }: ScreenProps) {
           ‹ All reports
         </button>
       </div>
-      <Report reportKey={report.key} isApprover={isApprover} go={go} />
+      <Report reportKey={key} opening={opening} isApprover={isApprover} go={go} />
     </>
   );
 }
 
-function Report({ reportKey, isApprover, go }: { reportKey: ReportKey } & Pick<ScreenProps, "isApprover" | "go">) {
+interface ReportProps extends Pick<ScreenProps, "isApprover" | "go"> {
+  reportKey: ReportKey;
+  opening: { accountId?: number; dates?: DateRange };
+}
+
+function Report({ reportKey, opening, isApprover, go }: ReportProps) {
   switch (reportKey) {
     case "account-transactions":
-      return <AccountTransactionsReport isApprover={isApprover} />;
+      return <AccountTransactionsReport {...opening} isApprover={isApprover} />;
     case "journal-report":
       return <JournalReport go={go} />;
     default:

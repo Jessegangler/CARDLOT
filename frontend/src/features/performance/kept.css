@@ -1,0 +1,186 @@
+/* Performance › What we kept (KeptPage.tsx). */
+.kept-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.kept-pick button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.kept-switch {
+  display: flex;
+  gap: 4px;
+  margin-right: 8px;
+}
+.kept-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kept-shown {
+  min-width: 124px;
+  color: var(--ink);
+  text-align: center;
+}
+.kept-sentence {
+  margin: 0 0 14px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.kept-drafts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.kept-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-size: 14px;
+}
+.kept-empty p {
+  margin: 0;
+}
+.kept-scroll {
+  overflow-x: auto;
+}
+.kept-table {
+  width: 100%;
+  max-width: 640px;
+  border-collapse: collapse;
+  color: var(--text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+/* One column per month. */
+.kept-table:has(th:nth-child(4)) {
+  max-width: none;
+  font-size: 13px;
+}
+.kept-table th,
+.kept-table td {
+  padding: 8px 6px;
+  border-top: 1px solid var(--track);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+.kept-table thead th,
+.kept-table thead td {
+  border-top: 0;
+  vertical-align: bottom;
+  white-space: normal;
+  font-weight: 700;
+}
+/* The names stay in sight while the months scroll by. */
+.kept-table tr > :first-child {
+  position: sticky;
+  left: 0;
+  min-width: 118px;
+  background: var(--card);
+  color: var(--text);
+  font-size: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.kept-table .kept-strong > * {
+  color: var(--ink);
+  font-weight: 700;
+}
+.kept-table .kept-sum > * {
+  border-top: 2px solid var(--line2);
+}
+.kept-table .kept-result > * {
+  font-size: 1.15em;
+}
+.kept-table .kept-result .minus {
+  color: var(--danger);
+}
+.kept-table .kept-category > :first-child {
+  padding-left: 18px;
+}
+.kept-table .acctLink {
+  text-align: inherit;
+}
+.kept-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kept-beside {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--track);
+  color: var(--ink);
+  font-size: 14px;
+}
+.kept-beside > span {
+  display: grid;
+  gap: 2px;
+}
+.kept-beside > span span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.kept-bars {
+  display: flex;
+  gap: 6px;
+  height: 150px;
+  margin: 8px 0 18px;
+}
+.kept-bars.with-loss {
+  height: 230px;
+}
+.kept-bars button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.kept-gain,
+.kept-loss {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  border-bottom: 2px solid var(--ink);
+}
+.kept-loss {
+  flex-direction: column-reverse;
+  border: 0;
+}
+.kept-bars .perf-bar-value {
+  font-size: 10px;
+}
+.kept-fill {
+  border-radius: 5px 5px 0 0;
+  background: #1f4fd1;
+}
+.kept-loss .kept-fill {
+  border-radius: 0 0 5px 5px;
+  background: #d7263d;
+}
+.kept-bars button:hover .kept-fill {
+  filter: brightness(1.15);
+}
+.kept-bars .perf-bar-label {
+  font-size: 13px;
+}

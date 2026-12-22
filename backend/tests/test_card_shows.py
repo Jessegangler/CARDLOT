@@ -600,6 +600,30 @@ def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
     assert not client.get(f"{path}/results", headers=headers).json()["can_open_again"]
 
 
+def test_history_plays_the_recap_once_a_show_is_in_the_books(client, headers):
+    [first, second] = bought(client, headers, "TEST A", "TEST B")
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}"
+
+    def closings():
+        events = client.get("/api/audit-log", headers=headers).json()["events"]
+        return [(each["text"], each["recap"]) for each in events if each["text"].startswith("Closed the card show")]
+
+    client.post(f"{path}/sales", json=sale(first), headers=headers)
+    client.post(f"{path}/close", json={"counted_cash_cents": 12120}, headers=headers)
+    before = ("Closed the card show TEST show, 1 sales", False)
+    assert closings() == [before]
+    say_ok(client, headers, path)
+    assert closings() == [("Closed the card show TEST show, 1 sales. It's a wrap!", True)]
+
+    client.post(f"{path}/open-again", headers=headers)
+    assert closings() == [before]
+    client.post(f"{path}/sales", json=sale(second, key="test-sale-2"), headers=headers)
+    client.post(f"{path}/close", json={"counted_cash_cents": 14240}, headers=headers)
+    say_ok(client, headers, path)
+    assert closings() == [("Closed the card show TEST show, 2 sales. It's a wrap!", True), before]
+
+
 def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
     [card, ours] = bought(client, headers, "TEST A", "TEST ours")
     pile_of(client, headers, 100, 500)

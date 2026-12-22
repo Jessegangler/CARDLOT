@@ -1,6 +1,6 @@
 /** The Mileage log's legs on the server, shared by all partners (backend routes/mileage.py, #76). */
 
-import { deleteJson, getJson, postJson } from "../../../lib/apiClient";
+import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
 import type { PartnerName } from "../../inventory/purchase/purchaseLogic";
 import { milesLabel, type Leg } from "./mileageLogic";
 
@@ -45,8 +45,35 @@ export async function loadLegs(year: string): Promise<Leg[]> {
   return (await getJson<ServerLeg[]>(`${LEGS}?year=${year}`)).map(fromServer);
 }
 
-export async function addLeg(leg: Leg): Promise<Leg> {
-  const saved = await postJson<ServerLeg>(LEGS, {
+/** The drives to and from a card show (#237), also the ones logged by hand. */
+export async function loadShowLegs(showId: number): Promise<Leg[]> {
+  return (await getJson<ServerLeg[]>(`/api/mileage/shows/${showId}/legs`)).map(fromServer);
+}
+
+/** A finished card show nobody logged a drive for yet. */
+export interface ShowWithoutDrive {
+  id: number;
+  name: string;
+  show_date: string;
+  place: string;
+}
+
+export function loadShowsWithoutDrive(): Promise<ShowWithoutDrive[]> {
+  return getJson<ShowWithoutDrive[]>("/api/mileage/shows-without-drive");
+}
+
+/** Nobody is reminded any more, or with false everyone is again. */
+export function sayNoDrive(showId: number, noDrive: boolean): Promise<unknown> {
+  return putJson(`/api/mileage/shows/${showId}/no-drive`, { no_drive: noDrive });
+}
+
+/** All of them or none. One that was saved before is skipped. */
+export function logDrive(showId: number, legs: Leg[]): Promise<unknown> {
+  return postJson(`/api/mileage/shows/${showId}/legs`, legs.map(toServer));
+}
+
+function toServer(leg: Leg) {
+  return {
     trip_date: leg.date,
     driver: leg.driver,
     category: leg.category,
@@ -59,8 +86,11 @@ export async function addLeg(leg: Leg): Promise<Leg> {
     tolls_cents: leg.tollsCents,
     purpose: leg.purpose,
     entry_id: leg.postedEntryId,
-  });
-  return fromServer(saved);
+  };
+}
+
+export async function addLeg(leg: Leg): Promise<Leg> {
+  return fromServer(await postJson<ServerLeg>(LEGS, toServer(leg)));
 }
 
 export function deleteLeg(id: string): Promise<unknown> {

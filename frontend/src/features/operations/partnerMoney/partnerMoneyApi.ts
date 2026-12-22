@@ -1,14 +1,16 @@
 /**
  * Partner money requests to the backend (field names from backend/cardlot/routes/events.py):
  * POST /api/bookkeeping/events/contribution (`ContributionIn`), /draw (`DrawIn`), /pay-back (`PayBackIn`).
- * Contributions and pay-backs are saved as Drafts. A draw is always posted at once by the server.
- * Cards go to /contribution-cards (`CardContributionIn`). Those post at once when Jesse saves them, as a purchase does.
+ * Pay-backs are saved as Drafts. A draw is always posted at once by the server. What a partner puts in posts at once
+ * when Jesse saves it, and is a Draft for Jesse otherwise.
+ * Cash from several partners goes to /contributions, which also lists, changes and undoes what was put in.
+ * Cards go to /contribution-cards (`CardContributionIn`).
  */
 
-import { postJson } from "../../../lib/apiClient";
+import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
 import { requestCard, type PurchaseResponse } from "../../inventory/purchase/purchaseApi";
 import { parseDollarsToCents, type PartnerName, type PurchaseCardInput } from "../../inventory/purchase/purchaseLogic";
-import { cardsNote, type PartnerMoneyInput } from "./partnerMoneyLogic";
+import { cardsNote, type ContributionType, type PartnerMoneyInput } from "./partnerMoneyLogic";
 
 const BOOKS_EVENTS = "/api/bookkeeping/events";
 
@@ -30,7 +32,7 @@ export function buildPartnerMoneyRequest(input: PartnerMoneyInput, entryDate: st
         contribution_type: input.contributionType,
         value_cents: amountCents,
         how_valued: note,
-        post_now: false,
+        post_now: input.isApprover,
       },
     };
   }
@@ -48,6 +50,46 @@ export function buildPartnerMoneyRequest(input: PartnerMoneyInput, entryDate: st
 
 export function postPartnerMoney(request: PartnerMoneyRequest): Promise<unknown> {
   return postJson(request.path, request.body);
+}
+
+/** Something a partner put in, their own cards left out. */
+export interface Contribution {
+  entry_id: number;
+  entry_date: string;
+  status: string;
+  partner: PartnerName;
+  contribution_type: Exclude<ContributionType, "cards">;
+  value_cents: number;
+  how_valued: string;
+}
+
+export function loadContributions(): Promise<Contribution[]> {
+  return getJson<Contribution[]>(`${BOOKS_EVENTS}/contributions`);
+}
+
+/** Cash from one or more partners, each their own amount in cents. */
+export function postTogether(
+  entryDate: string,
+  contributionType: ContributionType,
+  amounts: Partial<Record<PartnerName, number>>,
+  note: string,
+  postNow: boolean,
+): Promise<unknown> {
+  return postJson(`${BOOKS_EVENTS}/contributions`, {
+    entry_date: entryDate,
+    contribution_type: contributionType,
+    amounts,
+    how_valued: note,
+    post_now: postNow,
+  });
+}
+
+export function changeContribution(entryId: number, changed: Omit<Contribution, "entry_id" | "status">) {
+  return putJson<unknown>(`${BOOKS_EVENTS}/contributions/${entryId}`, changed);
+}
+
+export function undoContribution(entryId: number): Promise<unknown> {
+  return deleteJson(`${BOOKS_EVENTS}/contributions/${entryId}`);
 }
 
 export interface CardContribution {

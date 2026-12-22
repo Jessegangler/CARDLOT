@@ -21,6 +21,7 @@ import { CardSearchBox } from "./CardSearchBox";
 import { LowValueRow } from "../lowValue/LowValueRow";
 import { showsPile } from "../lowValue/lowValueLogic";
 import { WriteOffCardsForm, type LeavingCard } from "../returns/WriteOffCardsForm";
+import { SaboSeller } from "../saboSeller/SaboSeller";
 import { SheetDrop } from "./SheetDrop";
 import {
   bulkUndo,
@@ -55,6 +56,8 @@ interface CardTableProps {
   canPost?: boolean;
   /** Opens the Low-value cards tab. Without it, their row above the table is left out. */
   openLowValue?: () => void;
+  /** "Sell to a buyer" for the ticked cards (#272). Without it, the button is left out. */
+  onSell?: (cards: CardRow[]) => void;
 }
 
 /** Opens the table the way this person left it: their filters, status tab and columns. */
@@ -78,6 +81,7 @@ function LoadedCardTable({
   initialSearch = "",
   canPost = false,
   openLowValue,
+  onSell,
   settings,
   problem = "",
 }: LoadedCardTableProps) {
@@ -109,6 +113,7 @@ function LoadedCardTable({
   const [editing, setEditing] = useState(false);
   /** The cards that are lost, damaged or given away, while their form is open. */
   const [leaving, setLeaving] = useState<LeavingCard[] | null>(null);
+  const [toEbay, setToEbay] = useState<CardRow[] | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const [undo, setUndo] = useState<{ items: BulkUndoItem[]; summary: string } | null>(null);
   const bulk = useAction();
@@ -310,6 +315,16 @@ function LoadedCardTable({
               <button className="btn" onClick={() => setEditing(true)}>
                 Change selected (E)
               </button>
+              {onSell ? (
+                <button className="btn2" onClick={() => onSell(chosen)}>
+                  Sell to a buyer
+                </button>
+              ) : null}
+              {chosen.some((card) => card.status === "hold") ? (
+                <button className="btn2" onClick={() => setToEbay(chosen.filter((card) => card.status === "hold"))}>
+                  Sell on eBay
+                </button>
+              ) : null}
               <button className="btn2" onClick={() => setLeaving(chosen)}>
                 Lost, damaged or given away
               </button>
@@ -347,6 +362,15 @@ function LoadedCardTable({
         />
       ) : null}
 
+      {toEbay ? (
+        <SaboSeller
+          only={toEbay}
+          onClose={() => {
+            setToEbay(null);
+            saved(); // listed ones say Listed now
+          }}
+        />
+      ) : null}
       {leaving ? (
         <div className="purchase-overlay">
           <WriteOffCardsForm

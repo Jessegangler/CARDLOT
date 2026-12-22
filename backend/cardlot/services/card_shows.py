@@ -32,7 +32,7 @@ from ..models import (
     utcnow,
 )
 from ..money import split_proportional
-from . import entry_undo, low_value_cards, notifications, sales, show_posting, show_prices
+from . import entry_undo, low_value_cards, notifications, sales, show_drives, show_posting, show_prices
 from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import back_with_us, card_leaving, load_sellable_card
 from .ledger import post_entry, require_writer
@@ -548,6 +548,7 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     session.flush()
     if show_posting.waiting(session, show):
         notifications.show_waits_for_ok(session, show.name)
+    show_drives.remind(session)
     return entry
 
 
@@ -655,6 +656,7 @@ def open_again(session: Session, user: User | None, show: CardShow) -> None:
         _undo_entry(session, user, entry, show)
     audit.log(session, user, "card_show.open_again", "card_show", show.id, show.name)
     session.flush()
+    show_drives.remind(session)
 
 
 def _check_not_waiting(show: CardShow, cards: list[Card]) -> None:

@@ -19,7 +19,7 @@ from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayEr
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
-from . import card_photos, ebay_account
+from . import card_photos, ebay_account, restore_pending
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .ledger import require_writer
@@ -139,6 +139,7 @@ def list_card(
     """``shipping_policy_id``: one of the seller's other shipping policies on eBay, for this listing only. Left out,
     the usual one saved in the listing settings is used."""
     require_writer(user, "list cards on eBay")
+    restore_pending.check_ebay_allowed(session)
     if price_cents < LOWEST_PRICE_CENTS:
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
     with _one_at_a_time:

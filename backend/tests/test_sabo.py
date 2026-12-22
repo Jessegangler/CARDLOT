@@ -418,3 +418,22 @@ def test_the_keys_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("EBAY_CLIENT_ID", "TEST-id")
     monkeypatch.setenv("EBAY_CLIENT_SECRET", "TEST-secret")
     assert load_settings().ebay.environment == "sandbox"
+
+
+def test_listed_cards_priced_too_low_or_too_high_against_our_own_sales(client):
+    """#265, part 2: only against what a card is worth from our own sales; Sabo never changes a price."""
+    from cardlot.services.sabo_watches import BY_KEY
+
+    our_sale(client, Channel.WHATNOT, 4000, days_ago=5)
+    low = add_card(client, status=CardStatus.LISTED, listed_price_cents=3000)  # 25% under
+    fair = add_card(client, status=CardStatus.LISTED, listed_price_cents=4200)
+    high = add_card(client, status=CardStatus.LISTED, listed_price_cents=5500)  # 37.5% over
+    add_card(client, "2025 TEST - Nobody Sold #9", status=CardStatus.LISTED, listed_price_cents=100)  # nothing to go by
+    today = date.today()
+    with client.app.state.session_factory() as session:
+        assert BY_KEY["listed_too_low"].count(session, today, 15) == 1
+        assert BY_KEY["listed_too_low"].count(session, today, 30) == 0
+        assert BY_KEY["listed_too_high"].count(session, today, 25) == 1
+        assert BY_KEY["listed_too_high"].count(session, today, 40) == 0
+        prices = {card.id: card.listed_price_cents for card in session.query(Card)}
+    assert (prices[low], prices[fair], prices[high]) == (3000, 4200, 5500)  # nothing changed

@@ -13,7 +13,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
-from ..models import Card, Channel, JournalEntry
+from ..errors import NotFound
+from ..models import Card, Channel, JournalEntry, Sale
 from ..services import accounts as acct
 from ..services import expenses, mileage_legs, partners, pile_sales, problems, purchases, sales
 from ..services.cards import load_card
@@ -268,6 +269,13 @@ class DirectSaleIn(EventIn):
     buyer_state: str
     shipping_cents: int = 0
     buyer_id: int | None = None
+    fee_cents: int | None = None  # what PayPal or Venmo kept; leave out when not known yet (#272)
+
+
+class FeeIn(BaseModel):
+    fee_cents: int
+    entry_date: date
+    post_now: bool = False
 
 
 class ShowSaleIn(BaseModel):
@@ -350,6 +358,7 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         shipping_cents=body.shipping_cents,
         buyer_id=body.buyer_id,
         post_now=body.post_now,
+        fee_cents=body.fee_cents,
     )
     session.commit()
     return SaleOut(
@@ -358,6 +367,17 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         entry=entry_detail(_entry(session, sale.entry_id)),
         sale_item_ids=[item.id for item in sale.items],
     )
+
+
+@router.post("/sales/{sale_id}/fee")
+def add_sale_fee(sale_id: int, body: FeeIn, session: DbSession, user: CurrentUser) -> dict[str, int | None]:
+    """The PayPal or Venmo fee of a sale saved without it (#272, part 5). Booked once."""
+    sale = session.get(Sale, sale_id)
+    if sale is None:
+        raise NotFound(f"There is no sale number {sale_id}.")
+    entry = sales.add_fee(session, user, sale, body.fee_cents, body.entry_date, body.post_now)
+    session.commit()
+    return {"entry_id": entry.id if entry else None}
 
 
 @router.post("/show-sales")
@@ -522,6 +542,34 @@ class ContributionIn(BaseModel):
     post_now: bool = False
 
 
+class ContributionsIn(BaseModel):
+    """Money from several partners at once, by partner."""
+
+    entry_date: date
+    contribution_type: partners.ContributionType
+    amounts: dict[acct.Partner, int]
+    how_valued: str
+    post_now: bool = False
+
+
+class ContributionChange(BaseModel):
+    entry_date: date
+    partner: acct.Partner
+    contribution_type: partners.ContributionType
+    value_cents: int
+    how_valued: str
+
+
+class ContributionOut(BaseModel):
+    entry_id: int
+    entry_date: date
+    status: str
+    partner: str
+    contribution_type: str
+    value_cents: int
+    how_valued: str
+
+
 class CardContributionIn(BaseModel):
     entry_date: date
     partner: acct.Partner
@@ -605,6 +653,43 @@ def contribution(body: ContributionIn, session: DbSession, user: CurrentUser) ->
     """B6 C: cash, equipment, computer or services put in by a partner."""
     entry = partners.record_contribution(session, user, **body.model_dump())
     return _done(session, entry)
+
+
+@router.get("/contributions")
+def list_contributions(session: DbSession, _user: CurrentUser) -> list[ContributionOut]:
+    """What the partners put in, newest first, without their own cards."""
+    return [
+        ContributionOut(
+            entry_id=each.entry.id,
+            entry_date=each.entry.entry_date,
+            status=each.entry.status.value,
+            partner=each.partner.value,
+            contribution_type=each.contribution_type.value,
+            value_cents=each.value_cents,
+            how_valued=each.how_valued,
+        )
+        for each in partners.contributions(session)
+    ]
+
+
+@router.post("/contributions")
+def contributions(body: ContributionsIn, session: DbSession, user: CurrentUser) -> list[EntryOut]:
+    entries = partners.record_contributions(session, user, **body.model_dump())
+    session.commit()
+    return [entry_detail(entry) for entry in entries]
+
+
+@router.put("/contributions/{entry_id}")
+def change_contribution(entry_id: int, body: ContributionChange, session: DbSession, user: CurrentUser) -> EventOut:
+    """Returns the entry that holds the changes: a new one when the old one was already posted."""
+    return _done(session, partners.change_contribution(session, user, entry_id, **body.model_dump()))
+
+
+@router.delete("/contributions/{entry_id}")
+def undo_contribution(entry_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    partners.undo_contribution(session, user, entry_id)
+    session.commit()
+    return {"undone": True}
 
 
 @router.post("/contribution-cards")

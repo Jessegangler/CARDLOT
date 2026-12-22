@@ -3,9 +3,9 @@ and backups that fail."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -22,7 +22,11 @@ BACKUP_FAILED = "backup_failed"
 LOW_VALUE_COUNT = "low_value_count"
 SHOW_ENTRIES = "show_entries"
 ACHIEVEMENTS = "achievements"
+CALENDAR_REMINDER = "calendar_reminder"
+STICKY_NOTE = "sticky_note"
+TODO_OVERDUE = "todo_overdue"
 SHOW_MONEY = "show_money"
+SHOW_DRIVE = "show_drive"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -31,7 +35,11 @@ KINDS = {
     LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
     SHOW_ENTRIES: "A card show waits for your OK",
     ACHIEVEMENTS: "A partner reached an achievement",
+    CALENDAR_REMINDER: "Calendar reminders",
+    STICKY_NOTE: "A sticky note for you",
+    TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
+    SHOW_DRIVE: "Log the drive to a card show",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -115,11 +123,29 @@ def show_money_missing(session: Session, show_name: str, payments: int, cents: i
     )
 
 
+def keep_show_drives(session: Session, shows: list[tuple[str, date]]) -> None:
+    """One notice per show without a drive in the Mileage log. It goes away, for everyone, once there is one."""
+    wanted = {
+        (f"Log the drive to {name}", f"{day:%B} {day.day}, {day.year}. The miles count, but only once they're logged.")
+        for name, day in shows
+    }
+    said = session.scalars(select(Notification).where(Notification.kind == SHOW_DRIVE)).all()
+    stale = [notice.id for notice in said if (notice.title, notice.body) not in wanted]
+    session.execute(delete(NotificationRead).where(NotificationRead.notification_id.in_(stale)))
+    session.execute(delete(Notification).where(Notification.id.in_(stale)))
+    for title, body in sorted(wanted - {(notice.title, notice.body) for notice in said}):
+        session.add(Notification(title=title, body=body, screen="mileage", kind=SHOW_DRIVE))
+
+
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
     """Newest first, each with whether this person has read it. Kinds this person switched off are left out in the
     query itself, so a run of hidden notices can't push a warning out of the newest 50."""
     read_ids = set(session.scalars(select(NotificationRead.notification_id).where(NotificationRead.user_id == user.id)))
-    newest = select(Notification).order_by(Notification.id.desc())
+    newest = (
+        select(Notification)
+        .where(or_(Notification.for_username == "", Notification.for_username == user.username))
+        .order_by(Notification.id.desc())
+    )
     hidden = hidden_kinds(session, user)
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))

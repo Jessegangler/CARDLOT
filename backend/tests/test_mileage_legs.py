@@ -99,3 +99,76 @@ def test_a_leg_brought_over_from_a_browser_keeps_the_entry_that_paid_it(client):
     jarens = client.post(LEGS, json=leg(driver="jaren", entry_id=entry_id), headers=headers)
     assert jarens.status_code == 400 and "isn't jaren's mileage" in jarens.json()["detail"]
     assert client.post(LEGS, json=leg(entry_id=99999), headers=headers).status_code == 400
+
+
+def test_the_drive_to_a_show_is_saved_both_ways_and_once(client):
+    headers, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
+    show = {"client_id": "test-show-1", "name": "TEST Novi", "show_date": "2026-12-20", "start_cash_cents": 0}
+    show_id = client.post("/api/card-shows", json=show | {"place": "TEST Hall"}, headers=headers).json()["id"]
+    path = f"/api/mileage/shows/{show_id}/legs"
+    there = leg(day="2026-12-20", event="TEST Novi")
+    back = there | {"from_place": "TEST Hall", "to_place": "TEST Meeting spot", "parking_cents": 0}
+    refused = client.post(path, json=[there, back], headers=headers)
+    assert refused.status_code == 400 and "Finish the event" in refused.json()["detail"]
+    client.post(f"/api/card-shows/{show_id}/close", json={"counted_cash_cents": 0}, headers=headers)
+
+    assert client.post(path, json=[there, back | {"from_place": " "}], headers=headers).status_code == 400
+    assert client.get(path, headers=headers).json() == []  # all of it or nothing
+    assert client.post(path, json=[there, back], headers=accountant).status_code == 403
+    for _ in range(2):
+        saved = client.post(path, json=[there, back], headers=headers).json()
+        assert [(each["to_place"], each["show_key"]) for each in saved] == [
+            ("TEST Hall", f"card_show:{show_id}"),
+            ("TEST Meeting spot", f"card_show:{show_id}"),
+        ]
+    other = client.post(path, json=[there | {"driver": "jaren"}], headers=headers).json()
+    assert [each["driver"] for each in other] == ["lucas", "lucas", "jaren"]
+
+
+def test_a_drive_logged_by_hand_counts_for_its_show(client):
+    headers = sign_in(client, "test-approver")
+    show = {"client_id": "test-show-1", "name": "TEST Novi", "show_date": "2026-12-20", "start_cash_cents": 0}
+    show_id = client.post("/api/card-shows", json=show | {"place": "TEST Hall"}, headers=headers).json()["id"]
+    by_place = leg(day="2026-12-20", event="", to_place="test  hall")
+    for each in (by_place, leg(day="2026-12-20", event="", to_place="TEST Shop"), leg(day="2026-12-19")):
+        client.post(LEGS, json=each, headers=headers)
+    found = client.get(f"/api/mileage/shows/{show_id}/legs", headers=headers).json()
+    assert [each["to_place"] for each in found] == ["test  hall"]
+
+
+def test_a_show_without_a_drive_is_remembered_until_it_is_logged_or_there_was_none(client):
+    headers, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
+
+    def finished_show(number, day):
+        show = {"client_id": f"test-show-{number}", "name": f"TEST show {number}", "show_date": day}
+        show_id = client.post("/api/card-shows", json=show | {"start_cash_cents": 0}, headers=headers).json()["id"]
+        client.post(f"/api/card-shows/{show_id}/close", json={"counted_cash_cents": 0}, headers=headers)
+        return show_id
+
+    def reminded():
+        lines = client.get("/api/mileage/shows-without-drive", headers=accountant).json()
+        bell = [each["title"] for each in client.get("/api/notifications", headers=accountant).json()]
+        drives = sorted(title for title in bell if title.startswith("Log the drive"))
+        assert drives == [f"Log the drive to {line['name']}" for line in lines]
+        return [line["id"] for line in lines]
+
+    first, second = finished_show(1, "2026-12-13"), finished_show(2, "2026-12-20")
+    assert reminded() == [first, second]
+    notice = client.get("/api/notifications", headers=headers).json()[0]["id"]
+    client.post("/api/notifications/read", json={"notification_ids": [notice], "read": True}, headers=headers)
+
+    by_hand = client.post(LEGS, json=leg(day="2026-12-20", event="test show 2"), headers=headers).json()["id"]
+    assert reminded() == [first]
+    client.delete(f"{LEGS}/{by_hand}", headers=headers)
+    assert reminded() == [first, second]
+
+    none = f"/api/mileage/shows/{first}/no-drive"
+    assert client.put(none, json={"no_drive": True}, headers=accountant).status_code == 403
+    client.put(none, json={"no_drive": True}, headers=headers)
+    assert reminded() == [second]
+    events = client.get("/api/audit-log", headers=headers).json()["events"]
+    assert events[0]["text"] == "Said there was no drive to log for the card show TEST show 1"
+    client.put(none, json={"no_drive": False}, headers=headers)
+    assert reminded() == [first, second]
+    client.post(f"/api/card-shows/{second}/open-again", headers=headers)
+    assert reminded() == [first]  # it isn't over yet

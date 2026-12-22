@@ -15,7 +15,7 @@ from .. import audit
 from ..backup_schedule import back_up_now, copy_to_second_folder_now
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..services import backup_places, backup_zip, backups, restore_check
+from ..services import backup_places, backup_zip, backups, restore_check, restore_pending
 from ..services.backups import BackupPlan
 from ..services.ledger import require_approver
 
@@ -215,3 +215,89 @@ def check_listed(name: str, plan: ApproversPlan) -> dict:
     if found is None:
         raise NotFound("There is no backup with that name.")
     return asdict(restore_check.check(found, backups.sqlite_path(plan.db_url)))
+
+
+# Restoring from the screen (#263), step 2: the swap itself happens at the next start (services/restore_pending.py).
+
+# "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+def _on_this_pc(request: Request) -> None:
+    host = request.client.host if request.client else ""
+    if host not in LOCAL_HOSTS:
+        raise BookkeepingError("Restoring is only done on the PC that runs CARDLOT.")
+
+
+class RestoreIn(BaseModel):
+    name: str = ""  # a backup in the list, or empty for the file dropped last
+    confirm: str = ""
+
+
+class RestoreStatusOut(BaseModel):
+    pending: str | None  # the backup that goes back at the next start
+    last: dict | None  # what the last restore did: ok, backup, saved_first, reason, at
+    ebay_on_hold: bool
+
+
+def _backup_named(plan: BackupPlan, name: str) -> Path:
+    if not name:
+        dropped = sorted((plan.backups_dir / UPLOADED_FOLDER).glob("*"))
+        if not dropped:
+            raise NotFound("Drop a backup file first.")
+        return dropped[-1]
+    found = next((backup.path for backup in backups.all_copies(plan.backups_dir) if backup.path.name == name), None)
+    found = found or next((path for path in backup_zip.zips(plan.backups_dir) if path.name == name), None)
+    if found is None:
+        raise NotFound("There is no backup with that name.")
+    return found
+
+
+@router.post("/restore")
+def ask_to_restore(
+    body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
+) -> RestoreStatusOut:
+    """Saves today first, then restores at the next start. Type RESTORE: an OK button is not enough."""
+    _on_this_pc(request)
+    restore_pending.ask(session, plan, user, _backup_named(plan, body.name), body.confirm)
+    session.commit()
+    return restore_status(plan, session)
+
+
+@router.post("/restore/undo")
+def undo_restore(
+    body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
+) -> RestoreStatusOut:
+    """Puts back the books saved just before the last restore, the same way."""
+    _on_this_pc(request)
+    last = restore_pending.last_done(plan)
+    if not last or not last.get("ok") or not last.get("saved_first"):
+        raise BookkeepingError("There is no restore to undo.")
+    restore_pending.ask(session, plan, user, Path(last["saved_first"]), body.confirm)
+    session.commit()
+    return restore_status(plan, session)
+
+
+@router.delete("/restore")
+def cancel_restore(plan: ApproversPlan, session: DbSession) -> RestoreStatusOut:
+    """Takes back a restore asked for but not done yet."""
+    restore_pending.cancel(plan)
+    return restore_status(plan, session)
+
+
+@router.get("/restore")
+def restore_status(plan: ApproversPlan, session: DbSession) -> RestoreStatusOut:
+    asked = restore_pending.pending(plan)
+    return RestoreStatusOut(
+        pending=Path(asked.backup).name if asked else None,
+        last=restore_pending.last_done(plan),
+        ebay_on_hold=restore_pending.ebay_on_hold(session),
+    )
+
+
+@router.delete("/restore/ebay-hold")
+def lift_ebay_hold(plan: ApproversPlan, session: DbSession, user: CurrentUser) -> RestoreStatusOut:
+    """After the cards sold, listed or added since the backup are checked: eBay may be used again."""
+    restore_pending.lift_ebay_hold(session, user)
+    session.commit()
+    return restore_status(plan, session)
