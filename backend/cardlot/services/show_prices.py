@@ -14,6 +14,7 @@ from ..errors import BookkeepingError
 from ..models import Card
 from ..money import dollars, split_proportional
 from .cards import cost_per_card_cents
+from .low_value_cards import Pool
 from .sales import take_tax_out
 
 # A card worth up to the first amount counts as the second. Above the last one it counts as its own price.
@@ -32,6 +33,11 @@ def card_weight(card: Card) -> int:
     """By its asking price, or without one what it was last seen selling for, or its cost."""
     worth = card.listed_price_cents or card.seen_sold_price_cents or cost_per_card_cents(card)
     return next((weight for highest, weight in PRICE_RANGES if worth <= highest), worth)
+
+
+def pile_weight(pile: Pool, count: int) -> int:
+    """Low-value cards count for what they cost on average."""
+    return pile.cost_cents * count // pile.cards if pile.cards else 0
 
 
 def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int]:

@@ -30,17 +30,23 @@ from ..models import (
     User,
     utcnow,
 )
-from . import entry_undo, sales, show_prices
+from . import entry_undo, low_value_cards, notifications, sales, show_prices
 from .accounts import PaymentMethod
 from .cards import card_leaving, load_sellable_card
 from .ledger import require_writer
 from .purchases import NewCard, Payment, record_purchase
 
+PILE = "Low-value cards"
+
 
 @dataclass(frozen=True)
 class CardToSell:
-    card_id: int
+    """Without a ``card_id`` it is ``count`` cards from the low-value pile, or one that isn't in CARDLOT."""
+
+    card_id: int | None
     paid_cents: int | None = None  # what the buyer pays for this one, tax included, when the seller set it
+    count: int = 1
+    description: str = ""
 
 
 @dataclass(frozen=True)
@@ -130,34 +136,55 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale) -> 
         raise BookkeepingError("Add at least one card to the sale.")
     if sale.total_cents <= 0:
         raise BookkeepingError("Type what the buyer pays.")
-    cards = [load_sellable_card(session, each.card_id) for each in sale.cards]
-    _check_not_waiting(show, cards)
+    cards = {each.card_id: load_sellable_card(session, each.card_id) for each in sale.cards if each.card_id is not None}
+    _check_not_waiting(show, [cards[each.card_id] for each in sale.cards if each.card_id is not None])
+    if any(each.count < 1 or (each.card_id is not None and each.count != 1) for each in sale.cards):
+        raise BookkeepingError("Say how many cards there are.")
+    pile = low_value_cards.pool(session)
     parts = [
-        show_prices.Part(show_prices.card_weight(card), each.paid_cents)
-        for card, each in zip(cards, sale.cards, strict=True)
+        show_prices.Part(
+            show_prices.pile_weight(pile, each.count)
+            if each.card_id is None
+            else show_prices.card_weight(cards[each.card_id]),
+            each.paid_cents,
+        )
+        for each in sale.cards
     ]
     prices, tax_cents = show_prices.split_total(sale.total_cents, parts)
-    listed = {card.id for card in card_leaving(session, cards, Channel.IN_PERSON)}
+    listed = {card.id for card in card_leaving(session, list(cards.values()), Channel.IN_PERSON)}
+    lines = [
+        CardShowSaleLine(
+            card=cards.get(each.card_id),
+            description=cards[each.card_id].description if each.card_id else each.description.strip() or PILE,
+            count=each.count,
+            price_cents=price,
+            was_listed=each.card_id in listed,
+            paid_cents=each.paid_cents,
+        )
+        for each, price in zip(sale.cards, prices, strict=True)
+    ]
+    from_pile = [line for line in lines if line.card is None]
+    taken = _take_from_pile(pile, [line.count for line in from_pile])
     entry = sales.record_show_sale(
         session,
         user,
         show_date=show.show_date,
         reference=f"Show sale: {show.name}",
-        cards=[sales.SoldCard(card.id, price) for card, price in zip(cards, prices, strict=True)],
+        cards=[sales.SoldCard(line.card.id, line.price_cents) for line in lines if line.card is not None],
+        from_pile=[
+            sales.SoldFromPile(f"{line.count:,} x {line.description}", line.price_cents, cost)
+            for line, (_, cost) in zip(from_pile, taken, strict=True)
+        ],
         tax_cents=tax_cents,
         payment_method=sale.payment_method,
         post_now=user is not None and user.role == Role.APPROVER,
     )
-    lines = [
-        CardShowSaleLine(
-            card=card,
-            description=card.description,
-            price_cents=price,
-            was_listed=card.id in listed,
-            paid_cents=each.paid_cents,
-        )
-        for card, price, each in zip(cards, prices, sale.cards, strict=True)
-    ]
+    for count, cost in taken:
+        if count:
+            low_value_cards.sold_at_show(session, user, entry=entry, cards=count, cost_cents=cost, note=show.name)
+    sold = sum(line.count for line in from_pile)
+    if sold > pile.cards:
+        notifications.low_value_pile_short(session, sold, pile.cards)
     show.sales.append(
         CardShowSale(
             client_id=sale.client_id,
@@ -296,6 +323,18 @@ def _check_not_waiting(show: CardShow, cards: list[Card]) -> None:
     for card in cards:
         if card.id in taken and taken.count(card.id) + cards.count(card) > card.group_count:
             raise BookkeepingError(f"{card.serial} is already sold at this show.")
+
+
+def _take_from_pile(pile: low_value_cards.Pool, counts: list[int]) -> list[tuple[int, int]]:
+    """How many of each count the pile still has, and their cost. The buyer is standing there, so more than it holds
+    still sells: the rest has no cost, because we don't know one."""
+    taken = []
+    for count in counts:
+        cards = min(count, pile.cards)
+        cost = pile.cost_of(cards) if cards else 0
+        taken.append((cards, cost))
+        pile = low_value_cards.Pool(pile.cards - cards, pile.cost_cents - cost)
+    return taken
 
 
 def _keep_logged_sale(session: Session, show: CardShow, sale: LoggedSale) -> None:

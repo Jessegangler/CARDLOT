@@ -27,8 +27,12 @@ const searched = (path: string) => new URL(path, "http://x").searchParams.get("s
 
 /** What the server keeps of a sale. */
 function savedSale(body: Record<string, unknown>) {
-  const cards = body.cards as { card_id: number; paid_cents: number | null }[];
-  const lines = cards.map(({ card_id, paid_cents }) => {
+  const cards = body.cards as { card_id: number | null; count: number; paid_cents: number | null }[];
+  const lines = cards.map(({ card_id, count, paid_cents }) => {
+    if (card_id === null) {
+      const description = "Low-value cards";
+      return { card_id, serial: "", description, count, price_cents: 0, was_listed: false, paid_cents };
+    }
     const { serial, description, status } = card_id === 9 ? judge : trout;
     return { card_id, serial, description, count: 1, price_cents: 0, was_listed: status === "listed", paid_cents };
   });
@@ -41,6 +45,7 @@ let calls: { path: string; body: Record<string, unknown> }[] = [];
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.includes("/by-serial/")) return new Response(JSON.stringify(path.endsWith("CL-000009") ? judge : trout));
+  if (path === "/api/inventory/low-value") return new Response(JSON.stringify({ cards: 1000, cost_cents: 5000 }));
   if (path.startsWith("/api/inventory/cards")) {
     const found = [judge, trout].filter((card) => card.description.toLowerCase().includes(searched(path)));
     return new Response(JSON.stringify(found));
@@ -125,6 +130,21 @@ it("sells several cards for one price from the keyboard, and is ready for the ne
       ],
     },
   ]);
+});
+
+it("sells low-value cards by count, and fixes the sale", async () => {
+  render(<ShowModeView v={{}} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  type("How many low-value cards", "500");
+  press("Add");
+  await screen.findByText("500 low-value cards");
+  expect(screen.getByLabelText(TOTAL)).toHaveFocus();
+  type(TOTAL, "10");
+  press("Sold for $10.00");
+  fireEvent.click(await screen.findByRole("button", { name: "Fix sale 500 low-value cards" }));
+  await waitFor(() => expect(screen.getByLabelText(TOTAL)).toHaveValue("10.00"));
+  screen.getByText(/cost \$25.00/);
+  expect(sent()).toMatchObject([{ total_cents: 1000, cards: [{ card_id: null, count: 500, paid_cents: null }] }]);
 });
 
 it("keeps a sale that isn't saved, also after a refresh, and sends it again with the same id", async () => {

@@ -341,8 +341,8 @@ class CardShowSale(Base):
 
 
 class CardShowSaleLine(Base):
-    """What was sold. ``card_id`` is empty when the card is no longer in CARDLOT. Selling cards CARDLOT doesn't know
-    one by one, such as low-value cards, comes with the next part of #233."""
+    """What was sold. ``card_id`` is empty for ``count`` cards from the low-value pile, which also stands for every card
+    that isn't in the inventory, and for a card that is no longer in CARDLOT."""
 
     __tablename__ = "card_show_sale_lines"
 
@@ -418,6 +418,7 @@ class LowValueMoveKind(enum.StrEnum):
     ADDED = "added"
     BINDER = "binder"
     GIVEAWAY = "giveaway"
+    SOLD = "sold"
 
 
 class LowValueMove(Base):

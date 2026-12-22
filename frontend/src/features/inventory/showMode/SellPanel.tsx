@@ -4,7 +4,8 @@
 import { useEffect, useRef } from "react";
 import { CardPicker } from "../cards/CardPicker";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { checkSale, isBelowCost, saleCard, usedUp } from "./saleLogic";
+import { PileForm } from "./PileForm";
+import { checkSale, isBelowCost, lineName, saleCard, usedUp } from "./saleLogic";
 import { SHOW_PAYMENT_LABELS, type ShowPayment } from "./showModeLogic";
 import type { Sales } from "./useSales";
 
@@ -36,6 +37,13 @@ export function SellPanel({ sales }: { sales: Sales }) {
           onDone={() => total.current?.focus()}
         />
       </div>
+      <PileForm
+        soldCount={sales.waiting.length}
+        onAdd={(card) => {
+          setDraft({ cards: [...draft.cards, card] });
+          total.current?.focus();
+        }}
+      />
 
       <label>
         <span className="lbl">What the buyer pays, for everything</span>
@@ -61,9 +69,9 @@ export function SellPanel({ sales }: { sales: Sales }) {
           {draft.cards.map((card, index) => (
             <div key={`${card.id}-${index}`} className="show-mode-line">
               <span className="show-mode-what">
-                {card.description}
+                {lineName(card)}
                 <small>
-                  {card.serial}
+                  {card.serial || "From the low-value pile"}
                   {hideCosts ? null : (
                     <span className={shares.length && isBelowCost(card, shares[index]) ? "show-mode-loss" : undefined}>
                       {` · cost ${formatCents(card.cost_cents)}`}
@@ -80,11 +88,11 @@ export function SellPanel({ sales }: { sales: Sales }) {
                 onKeyDown={(e) => sellOnEnter(e.key)}
                 placeholder={shares.length ? formatCents(shares[index]) : "Price"}
                 inputMode="decimal"
-                aria-label={`Price of ${card.serial}`}
+                aria-label={`Price of ${card.serial || lineName(card)}`}
               />
               <button
                 className="btn2"
-                aria-label={`Take out ${card.serial}`}
+                aria-label={`Take out ${card.serial || lineName(card)}`}
                 onClick={() => setDraft({ cards: draft.cards.filter((_, at) => at !== index) })}
               >
                 ✕

@@ -93,6 +93,7 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
 /** Where a notice opens: Backups in Settings, Inventory's card table, Sabo's page, or a Bookkeeping screen. */
 function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.screen === "backups") return { screen: "settings", settingsTab: "backups" };
+  if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
   if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
   if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
   return { screen: "bookkeeping", books: { tab: notification.screen, focus: notification.account_id } };

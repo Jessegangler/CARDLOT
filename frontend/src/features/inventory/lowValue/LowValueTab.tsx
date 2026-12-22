@@ -131,7 +131,7 @@ function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => v
                 <td className="amount">{signedCards(move.cards)}</td>
                 <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
                 <td className="amount">
-                  {asking === move.id ? (
+                  {move.kind === "sold" ? null : asking === move.id ? (
                     <>
                       <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
                         Yes, undo

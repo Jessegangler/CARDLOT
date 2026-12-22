@@ -16,7 +16,7 @@ export const SHOW_PAYMENT_LABELS: Record<ShowPayment, string> = {
 };
 
 export interface ShowSaleLine {
-  /** Null for a card CARDLOT doesn't know one by one. */
+  /** Null for cards from the low-value pile, which also stands for any card that isn't in CARDLOT. */
   card_id: number | null;
   serial: string;
   description: string;

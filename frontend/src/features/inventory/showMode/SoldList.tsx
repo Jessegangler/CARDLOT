@@ -1,7 +1,7 @@
 // The sales of this show, newest first: the ones still being saved, then the ones in the books, each with Undo and Fix.
 
 import { formatCents } from "../purchase/purchaseLogic";
-import { checkSale } from "./saleLogic";
+import { checkSale, lineName } from "./saleLogic";
 import { SHOW_PAYMENT_LABELS, type OpenShow, type ShowSale } from "./showModeLogic";
 import type { Sales } from "./useSales";
 
@@ -26,7 +26,7 @@ export function SoldList({ show, sales, busy, run, undo, onFix }: SoldListProps)
         <div key={sale.draft.id} className={sale.problem ? "show-mode-line show-mode-failed" : "show-mode-line"}>
           <div className="show-mode-what">
             {sale.draft.cards.map((card, index) => (
-              <div key={index}>{card.description}</div>
+              <div key={index}>{lineName(card)}</div>
             ))}
             <small role={sale.problem ? "alert" : undefined}>
               {sale.problem ? `Not saved. ${sale.problem}` : "Saving…"}
@@ -59,15 +59,15 @@ export function SoldList({ show, sales, busy, run, undo, onFix }: SoldListProps)
         </div>
       ))}
       {[...show.sales].reverse().map((sale) => {
-        const name = sale.lines[0]?.serial || sale.lines[0]?.description;
+        const name = sale.lines[0].serial || lineName(sale.lines[0]);
         return (
           <div key={sale.client_id} className="show-mode-line">
             <div className="show-mode-what">
               {sale.lines.map((line, index) => (
-                <div key={index}>{line.description}</div>
+                <div key={index}>{lineName(line)}</div>
               ))}
               <small>
-                {sale.lines.map((line) => line.serial).join(", ")}
+                {sale.lines.flatMap((line) => line.serial || []).join(", ")}
                 {sale.lines.some((line) => line.was_listed) ? <b> · Marked Listed. Check eBay.</b> : null}
               </small>
             </div>
@@ -86,7 +86,7 @@ export function SoldList({ show, sales, busy, run, undo, onFix }: SoldListProps)
             <button
               className="btn2"
               aria-label={`Fix sale ${name}`}
-              disabled={busy || typing || sale.lines.some((line) => line.card_id === null)}
+              disabled={busy || typing}
               title={fixTitle}
               onClick={() =>
                 run(async () => {
