@@ -34,8 +34,12 @@
   background: #14713c;
 }
 .recap-bestDay,
+.recap-fastestFlip,
 .recap-favourite {
   background: #a83f16;
+}
+.recap-priciest {
+  background: #6a2fb5;
 }
 .recap-goals,
 .recap-finale {
@@ -127,13 +131,15 @@
 .recap-headline.long {
   font-size: clamp(38px, 9vmin, 56px);
 }
-/* These two carry a list under the headline, so the rest is smaller to fit the square. */
+/* These carry a list or bars under the headline, so the rest is smaller to fit the square. */
 .recap-goals .recap-icon,
-.recap-finale .recap-icon {
+.recap-finale .recap-icon,
+.recap-year-months .recap-icon {
   font-size: 56px;
 }
 .recap-goals .recap-headline,
-.recap-finale .recap-headline {
+.recap-finale .recap-headline,
+.recap-year-months .recap-headline {
   font-size: clamp(44px, 10vmin, 60px);
 }
 .recap-slide p {
@@ -181,6 +187,43 @@
 }
 .recap-goal-track .reached {
   background: #4ade80;
+}
+.recap-months {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 600 13px Inter;
+}
+.recap-months li {
+  flex: 1;
+  min-width: 0;
+}
+.recap-month-bar {
+  display: flex;
+  align-items: flex-end;
+  height: 150px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+}
+.recap-month-bar span {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+  background: rgba(255, 255, 255, 0.5);
+}
+.recap-months .best .recap-month-bar span {
+  background: #ffd23f;
+}
+@media (max-width: 480px) {
+  .recap-months {
+    gap: 4px;
+    font-size: 10px;
+  }
+}
+/* Keeps the number of "Riverside Purchase 1" from standing alone on a line. */
+.recap-bestLot .recap-headline {
+  text-wrap: balance;
 }
 .recap-buttons {
   padding-top: 14px;
