@@ -85,6 +85,7 @@ def test_case_4_trade_in(session):
         cards_out=[purchases.TradedCard(old[0].id, 10000), purchases.TradedCard(old[1].id, 6000)],
         cards_in=[purchases.NewCard("TEST in", 28720)],
         cash_paid_cents=12720,
+        to_reseller=True,
         post_now=True,
     )
     assert lines_by_account(result.entry) == {
@@ -109,6 +110,56 @@ def test_trading_one_card_of_a_group_leaves_the_others_in_stock(session):
     )
     assert (group.group_count, group.cost_cents, group.status) == (9, 900, CardStatus.HOLD)
     assert lines_by_account(result.entry)["5000"] == 100
+
+
+@pytest.mark.parametrize(
+    ("paid", "received", "new_card", "cash"), [(0, 0, 10000, 0), (2000, 0, 12000, -2000), (0, 2000, 8000, 2000)]
+)
+@pytest.mark.parametrize(("to_reseller", "price", "tax"), [(False, 9434, 566), (True, 10000, 0)])
+def test_a_trade_with_cash_either_way_has_the_tax_inside_our_cards_value(
+    session, paid, received, new_card, cash, to_reseller, price, tax
+):
+    """The cases of #271: our card cost $40 and counts for $100."""
+    ours = buy(session, [purchases.NewCard("TEST ours", 4000)], 4000).cards[0]
+    entry = purchases.record_trade(
+        session,
+        get_user(session, "test-approver"),
+        entry_date=DAY,
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(ours.id, 10000)],
+        cards_in=[purchases.NewCard("TEST theirs", new_card)],
+        cash_paid_cents=paid,
+        cash_received_cents=received,
+        cash_method=purchases.acct.PaymentMethod.SHOW_CASH,
+        to_reseller=to_reseller,
+    ).entry
+    booked = {"4000": -price, "5000": 4000, "1290": new_card - 4000, "1280": cash, "2230": -tax}
+    assert lines_by_account(entry) == {code: cents for code, cents in booked.items() if cents}
+
+
+@pytest.mark.parametrize(
+    ("paid", "received", "new_card", "problem"),
+    [
+        (100, 100, 1000, "one way"),
+        (0, -100, 1100, "can't be negative"),
+        (0, 1000, 0, "a sale, not a trade"),
+        (0, 100, 1000, "come to \\$9.00"),
+    ],
+)
+def test_a_trade_whose_cash_makes_no_sense_is_refused(session, paid, received, new_card, problem):
+    ours = buy(session, [purchases.NewCard("TEST ours", 1000)], 1000).cards[0]
+    with pytest.raises(BookkeepingError, match=problem):
+        purchases.record_trade(
+            session,
+            get_user(session, "test-approver"),
+            entry_date=DAY,
+            reference="TEST trade",
+            cards_out=[purchases.TradedCard(ours.id, 1000)],
+            cards_in=[purchases.NewCard("TEST theirs", new_card)],
+            cash_paid_cents=paid,
+            cash_received_cents=received,
+        )
+    assert ours.status == CardStatus.HOLD
 
 
 def test_trade_refuses_card_already_sold(session):

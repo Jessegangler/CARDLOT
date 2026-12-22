@@ -1,17 +1,16 @@
 // Mileage (flowchart B6 B) in Operations: log each one-way leg, see the year's totals, and once a month post each
 // partner's legs to the books (POST /api/bookkeeping/events/mileage, a Draft for Jesse). After a leg is saved the
 // way back is filled in, ready to save, and a route logged before fills in the rest of
-// the form. The rules live in mileageLogic.ts.
-// BACKEND (#76): the server keeps posted trips only as journal lines, so legs are kept on this device
-// until a legs table exists (GET/POST/DELETE /api/mileage/legs) and all three partners can see each other's.
+// the form. The rules live in mileageLogic.ts. The legs are kept on the server and shared by all three partners
+// (/api/mileage/legs, #76); legs kept in this browser before that are brought over once.
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError, postJson } from "../../../lib/apiClient";
-import { NotConnected } from "../../../lib/NotConnected";
 import "../../inventory/inventory.css";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
+import { addLeg, deleteLeg, loadLegs } from "./mileageApi";
 import {
   fillFromRepeat,
   findRepeatLeg,
@@ -35,7 +34,8 @@ const PARTNERS: PartnerName[] = ["jesse", "lucas", "jaren"];
 const CATEGORIES = ["Card show", "Card shop", "Post office", "Supplies", "Other"];
 const MEETING_PLACE = "Meeting place (Lucas's)";
 
-function loadLegs(): Leg[] {
+/** Legs kept in this browser before the log was on the server (#76), to bring over once. */
+function legsKeptHere(): Leg[] {
   try {
     const legs = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
     return Array.isArray(legs) ? legs : [];
@@ -44,12 +44,36 @@ function loadLegs(): Leg[] {
   }
 }
 
-function storeLegs(legs: Leg[]) {
+function forgetLegsKeptHere() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(legs));
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // Storage blocked: the legs stay until the page is closed.
+    // Storage blocked: nothing was kept there either.
   }
+}
+
+let bringing: Promise<void> | null = null;
+
+/** Bring the browser's legs to the server, each once; a leg already paid keeps its entry. Then forget them here. */
+function bringOver(): Promise<void> {
+  // One at a time, even when the screen opens twice at once, so no leg is sent twice.
+  bringing ??= sendKeptLegs().finally(() => (bringing = null));
+  return bringing;
+}
+
+async function sendKeptLegs(): Promise<void> {
+  const kept = legsKeptHere();
+  if (!kept.length) return;
+  const left: Leg[] = [];
+  for (const leg of kept) {
+    try {
+      await addLeg(leg);
+    } catch {
+      left.push(leg); // tried again next time; nothing is lost
+    }
+  }
+  if (left.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(left));
+  else forgetLegsKeptHere();
 }
 
 function todayLocal(): string {
@@ -120,7 +144,8 @@ export function MileageLog({ v }: ViewProps) {
     .trim()
     .split(" ")[0]
     .toLowerCase() as PartnerName;
-  const [legs, setLegs] = useState<Leg[]>(loadLegs);
+  const [legs, setLegs] = useState<Leg[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState<LegDraft>(() => blankDraft(PARTNERS.includes(me) ? me : "lucas"));
   /** Fields the user typed in for this leg: a repeat trip never overwrites them. */
   const [typed, setTyped] = useState<ReadonlySet<keyof LegDraft>>(new Set());
@@ -129,6 +154,17 @@ export function MileageLog({ v }: ViewProps) {
   const [error, setError] = useState<string | null>(null);
 
   const year = todayLocal().slice(0, 4);
+  const reload = useCallback(async () => {
+    try {
+      setLegs(await loadLegs(year));
+      setLoaded(true);
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "The mileage log could not be loaded.");
+    }
+  }, [year]);
+  useEffect(() => {
+    void bringOver().finally(() => void reload());
+  }, [reload]);
   const thisYear = legs.filter((leg) => leg.date.startsWith(year));
   const problems = legProblems(draft);
   const groups = groupByMonth(legs);
@@ -136,10 +172,6 @@ export function MileageLog({ v }: ViewProps) {
   const routes = [...new Map(legs.map((leg) => [`${leg.from}→${leg.to}`, leg])).values()].slice(-6).reverse();
   const places = [...new Set(legs.flatMap((leg) => [leg.from, leg.to]))].sort();
 
-  const update = (next: Leg[]) => {
-    setLegs(next);
-    storeLegs(next);
-  };
   const change = (field: keyof LegDraft, value: string) => {
     setDraft({ ...draft, [field]: value });
     setTyped(new Set([...typed, field]));
@@ -170,12 +202,20 @@ export function MileageLog({ v }: ViewProps) {
     setNote(null);
   };
 
-  const save = () => {
-    if (problems.length > 0) return;
-    update([...legs, legFromDraft(draft, `leg-${Date.now()}`)]);
-    setDraft(returnLeg(draft));
-    setTyped(new Set());
-    setNote("Saved. The way back is filled in below: save it too, or change it.");
+  const save = async () => {
+    if (problems.length > 0 || busy) return;
+    setBusy("save");
+    setError(null);
+    try {
+      const saved = await addLeg(legFromDraft(draft, "new"));
+      setLegs([...legs, saved]);
+      setDraft(returnLeg(draft));
+      setTyped(new Set());
+      setNote("Saved. The way back is filled in below: save it too, or change it.");
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "The leg was not saved. Try again.");
+    }
+    setBusy(null);
   };
 
   const post = async (group: MonthGroup) => {
@@ -183,12 +223,12 @@ export function MileageLog({ v }: ViewProps) {
     setBusy(key);
     setError(null);
     try {
-      const response = await postJson<{ entry: { id: number } }>(
-        "/api/bookkeeping/events/mileage",
-        mileageRequest(group),
-      );
-      const ids = new Set(group.legs.map((leg) => leg.id));
-      update(legs.map((leg) => (ids.has(leg.id) ? { ...leg, postedEntryId: response.entry.id } : leg)));
+      const legIds = group.legs.filter((leg) => leg.postedEntryId === null).map((leg) => Number(leg.id));
+      await postJson<{ entry: { id: number } }>("/api/bookkeeping/events/mileage", {
+        ...mileageRequest(group),
+        leg_ids: legIds,
+      });
+      await reload();
       v.sayMileage?.(`Mileage for ${PARTNER_LABELS[group.driver]} saved as a draft. Jesse posts it.`);
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
@@ -196,7 +236,15 @@ export function MileageLog({ v }: ViewProps) {
     setBusy(null);
   };
 
-  const remove = (id: string) => update(legs.filter((leg) => leg.id !== id));
+  const remove = async (id: string) => {
+    setError(null);
+    try {
+      await deleteLeg(id);
+      setLegs(legs.filter((leg) => leg.id !== id));
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "The leg was not removed. Try again.");
+    }
+  };
 
   return (
     <div className="mileage">
@@ -224,11 +272,7 @@ export function MileageLog({ v }: ViewProps) {
           </button>
         </div>
       </div>
-      <NotConnected
-        kind="build"
-        what="Until they are posted, legs are kept in this browser only. Your partners will see them here too."
-        plan={76}
-      />
+      {!loaded && !error ? <div className="lbl">Loading the mileage log…</div> : null}
 
       <div className="card mileage-form">
         <b>Log a leg (one way)</b>
@@ -354,8 +398,8 @@ export function MileageLog({ v }: ViewProps) {
           <button className="btn2" onClick={clear}>
             Clear
           </button>
-          <button className="btn" disabled={problems.length > 0} onClick={save}>
-            Save leg
+          <button className="btn" disabled={problems.length > 0 || busy !== null} onClick={() => void save()}>
+            {busy === "save" ? "Saving…" : "Save leg"}
           </button>
         </div>
       </div>
@@ -395,7 +439,11 @@ export function MileageLog({ v }: ViewProps) {
                   <td className="amount">{formatCents(legCents(leg))}</td>
                   <td className="amount">
                     {leg.postedEntryId === null ? (
-                      <button className="btn2" onClick={() => remove(leg.id)} aria-label={`Remove leg ${leg.date}`}>
+                      <button
+                        className="btn2"
+                        onClick={() => void remove(leg.id)}
+                        aria-label={`Remove leg ${leg.date}`}
+                      >
                         ✕
                       </button>
                     ) : null}

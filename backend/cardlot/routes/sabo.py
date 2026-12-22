@@ -60,6 +60,8 @@ class ListingIn(BaseModel):
     card_id: int
     price_cents: int
     condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
+    # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
+    shipping_policy_id: str = Field(default="", max_length=40)
 
 
 @router.get("/ebay")
@@ -164,8 +166,19 @@ def list_card(body: ListingIn, request: Request, session: DbSession, user: Curre
     card = _card(session, body.card_id)
     files_dir = request.app.state.files_dir
     return asdict(
-        ebay_listing.list_card(session, _ebay(request), user, card, body.price_cents, body.condition, files_dir)
+        ebay_listing.list_card(
+            session, _ebay(request), user, card, body.price_cents, body.condition, files_dir, body.shipping_policy_id
+        )
     )
+
+
+@router.get("/cards/{card_id}/listing-preview")
+def listing_preview(card_id: int, request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """What would go to eBay for this card, and ``missing``: what to fix first (#227). Sends nothing to eBay, so it
+    works before eBay is connected, for listing by hand."""
+    preview = ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id))
+    session.commit()  # keeps eBay's list of required details for a day
+    return asdict(preview)
 
 
 def _ebay(request: Request) -> EbayClient:

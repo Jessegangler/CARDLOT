@@ -20,6 +20,7 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, PhotoSide, User
+from ..services import show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -142,7 +143,12 @@ def list_cards(
     matching = matching_cards(filters)
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
     page = in_order(matching, sort, descending).limit(limit).offset(offset)
-    return [CardOut.of(card) for card in session.scalars(page)]
+    return _with_shows(session, [CardOut.of(card) for card in session.scalars(page)])
+
+
+def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
+    names = show_posting.names_by_card(session, [card.id for card in cards])
+    return [card.model_copy(update={"show_to_wrap_up": names.get(card.id, "")}) for card in cards]
 
 
 class TitleSuggestion(BaseModel):
@@ -237,7 +243,8 @@ def _with_sale(session: Session, card: Card) -> CardDetailsOut:
     sale = latest_sale(session, card)
     sale_out = CardSaleOut(**{name: getattr(sale, name) for name in CardSaleOut.model_fields}) if sale else None
     photos = [side for side in PhotoSide if side in photos_of(session, card.id)]
-    return CardDetailsOut(**CardOut.of(card).model_dump(), sale=sale_out, photos=photos)
+    [shown] = _with_shows(session, [CardOut.of(card)])
+    return CardDetailsOut(**shown.model_dump(), sale=sale_out, photos=photos)
 
 
 @router.put("/cards/{card_id}")

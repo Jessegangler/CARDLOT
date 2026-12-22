@@ -38,6 +38,12 @@ class CompletedSale:
     profit_cents: int
     profit_before_fees_cents: int  # the two prices alone, without any fees
     days_to_sell: int | None  # from purchase to sale; None without a purchase date
+    # The card's saved details, for What sells best (#100). Blank when nobody filled them in: the screen then reads
+    # them from the title, as before.
+    player: str = ""
+    team: str = ""
+    year: str = ""
+    rookie: bool = False
 
 
 def completed_sales(session: Session, date_from: date, date_to: date) -> list[CompletedSale]:
@@ -158,4 +164,8 @@ def _completed(
         profit_cents=net - cost_with_fees,
         profit_before_fees_cents=price - cost,
         days_to_sell=(sold_date - card.purchase_date).days if card.purchase_date else None,
+        player=card.player,
+        team=card.team,
+        year=card.year,
+        rookie=card.is_rookie,
     )

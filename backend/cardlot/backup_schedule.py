@@ -54,6 +54,11 @@ def back_up_now(plan: BackupPlan, session_factory: sessionmaker[Session]) -> lis
     return [found for found in (problem, _copy_to_second_folder(plan, session_factory)) if found]
 
 
+def copy_to_second_folder_now(plan: BackupPlan, session_factory: sessionmaker[Session]) -> str:
+    """Right after a second folder is picked (#256): what went wrong, or nothing."""
+    return _copy_to_second_folder(plan, session_factory)
+
+
 def _copy_to_second_folder(plan: BackupPlan, session_factory: sessionmaker[Session]) -> str:
     problem = _problem_with(backups.copy_to_second_folder, plan)
     if problem:

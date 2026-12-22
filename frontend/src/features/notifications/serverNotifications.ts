@@ -53,6 +53,7 @@ export interface InboxItem {
     | { screen: "bookkeeping"; books: { tab: string; focus: number | null } }
     | { screen: "settings"; settingsTab: SettingsTab }
     | { screen: "inventory"; tab: string }
+    | { screen: "events" }
     | { screen: "sabo"; sabo: string };
   linkLabel: string;
 }
@@ -86,7 +87,7 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
     body: notification.body,
     read: notification.read,
     link: linkFor(notification),
-    linkLabel: LINK_LABELS[notification.screen] ?? "Open",
+    linkLabel: notification.kind === "show_entries" ? "Open Events" : (LINK_LABELS[notification.screen] ?? "Open"),
   };
 }
 
@@ -94,6 +95,7 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
 function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.screen === "backups") return { screen: "settings", settingsTab: "backups" };
   if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
+  if (notification.kind === "show_entries") return { screen: "events" };
   if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
   if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
   return { screen: "bookkeeping", books: { tab: notification.screen, focus: notification.account_id } };

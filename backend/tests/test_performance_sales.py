@@ -66,6 +66,20 @@ def test_sales_from_the_sheet_and_from_the_app_are_one_list(session):
     assert [sale.serial for sale in completed_sales(session, date(2026, 12, 6), TODAY)] == ["CL-000001"]
 
 
+def test_each_sale_carries_the_cards_saved_details(session):
+    card = sheet_card(1, player="TEST Player", team="TEST Team", year="2024-25", is_rookie=True)
+    session.add_all([card, sheet_card(2)])
+    session.flush()
+    found = {sale.serial: sale for sale in completed_sales(session, date(2026, 5, 1), TODAY)}
+    assert (found["CL-000001"].player, found["CL-000001"].team, found["CL-000001"].year) == (
+        "TEST Player",
+        "TEST Team",
+        "2024-25",
+    )
+    assert found["CL-000001"].rookie is True
+    assert (found["CL-000002"].player, found["CL-000002"].rookie) == ("", False)
+
+
 def test_the_inventory_dashboard_counts_sheet_sales(session):
     session.add_all([sheet_card(1), sheet_card(2, status=CardStatus.HOLD, sheet_sold_date=None, cost_cents=300)])
     session.flush()
@@ -163,6 +177,9 @@ def test_a_lot_is_paid_back_on_the_day_its_sales_pass_its_cost(session):
         cards_lost=0,
         cards_in_stock=3,
         cost_cents=900,
+        logged_paid_cents=900,
+        low_value_cost_cents=0,
+        low_value_cards=None,
         received_cents=1500,
         in_stock_cost_cents=500,
         listed_value_cents=700,

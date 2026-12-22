@@ -9,8 +9,9 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import LowValueMove
-from ..services import low_value_cards
-from .events import PaymentIn
+from ..services import accounts as acct
+from ..services import lot_shares, low_value_cards, sales
+from .events import NewCardIn, PaymentIn
 
 router = APIRouter(prefix="/api/inventory/low-value", tags=["low-value cards"])
 
@@ -25,6 +26,8 @@ class MoveOut(BaseModel):
     cost_cents: int
     note: str
     show_id: int | None
+    lot: str
+    # The binder or the card they became.
     binder_serial: str | None
     binder_description: str | None
     entry_status: str | None
@@ -39,6 +42,7 @@ class MoveOut(BaseModel):
             cost_cents=move.cost_cents,
             note=move.note,
             show_id=move.show_id,
+            lot=move.lot,
             binder_serial=move.card.serial if move.card else None,
             binder_description=move.card.description if move.card else None,
             entry_status=move.entry.status.value if move.entry else None,
@@ -54,6 +58,8 @@ class BooksOut(BaseModel):
 class LowValueOut(BaseModel):
     cards: int
     cost_cents: int
+    # How much of the cost ever added is not marked as from a lot.
+    no_lot_cents: int
     books: BooksOut
     moves: list[MoveOut]
 
@@ -65,6 +71,7 @@ class AddIn(BaseModel):
     note: str = Field(default="", max_length=120)
     # How a new purchase was paid. null: the cost is already in the books, so nothing is booked.
     payment: PaymentIn | None
+    lot: str = Field(default="", max_length=120)
     post_now: bool = False
 
 
@@ -72,6 +79,41 @@ class BinderIn(BaseModel):
     move_date: date
     cards: int
     description: str = Field(max_length=255)
+    # The lot all of them came from. Empty when they are mixed.
+    lot: str = Field(default="", max_length=120)
+
+
+class LotShareIn(BaseModel):
+    lot: str = Field(max_length=120)
+    # Only the part in low-value cards, not the cards of the lot that are logged. 0 takes it off.
+    cost_cents: int
+    cards: int | None = None
+
+
+class SoldForIn(BaseModel):
+    """The card is sold already: book that too."""
+
+    price_cents: int
+    payment_method: acct.PaymentMethod
+    buyer_state: str
+    reference: str = Field(max_length=120)
+    post_now: bool = False
+
+
+class PullOutIn(BaseModel):
+    move_date: date
+    # ``price_cents`` is the cost that comes out of the pile.
+    card: NewCardIn
+    lot: str = Field(default="", max_length=120)
+    # Only used when the lot's own date is not known.
+    bought_on: date | None = None
+    sale: SoldForIn | None = None
+
+
+class PulledOut(BaseModel):
+    move: MoveOut
+    card_id: int
+    serial: str
 
 
 class GiveawayIn(BaseModel):
@@ -89,6 +131,7 @@ def get_low_value_cards(session: DbSession, _user: CurrentUser) -> LowValueOut:
     return LowValueOut(
         cards=pool.cards,
         cost_cents=pool.cost_cents,
+        no_lot_cents=max(lot_shares.unclaimed_cost_cents(session), 0),
         books=BooksOut(
             inventory_account_cents=books.inventory_account_cents,
             cards_cost_cents=books.cards_cost_cents,
@@ -108,6 +151,7 @@ def add_cards(body: AddIn, session: DbSession, user: CurrentUser) -> MoveOut:
         cost_cents=body.cost_cents,
         note=body.note,
         payment=body.payment.to_service() if body.payment else None,
+        lot=body.lot,
         post_now=body.post_now,
     )
     session.commit()
@@ -118,7 +162,7 @@ def add_cards(body: AddIn, session: DbSession, user: CurrentUser) -> MoveOut:
 def make_binder(body: BinderIn, session: DbSession, user: CurrentUser) -> MoveOut:
     """Turns cards from the pool into one card to sell, with their share of the cost."""
     move = low_value_cards.make_binder(
-        session, user, move_date=body.move_date, cards=body.cards, description=body.description
+        session, user, move_date=body.move_date, cards=body.cards, description=body.description, lot=body.lot
     )
     session.commit()
     return MoveOut.of(move)
@@ -132,6 +176,35 @@ def give_away(body: GiveawayIn, session: DbSession, user: CurrentUser) -> MoveOu
     )
     session.commit()
     return MoveOut.of(move)
+
+
+@router.put("/lots")
+def put_lot_share(body: LotShareIn, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    """Marks part of the pile's cost as from a lot. Nothing is booked, and the pile stays as it is."""
+    lot_shares.set_share(session, user, body.lot, body.cost_cents, body.cards)
+    session.commit()
+    return {"saved": True}
+
+
+@router.post("/cards", status_code=201)
+def pull_out(body: PullOutIn, session: DbSession, user: CurrentUser) -> PulledOut:
+    """Logs one card from the pile on its own, and books its sale too when it is sold already: both or neither."""
+    move = low_value_cards.pull_out(
+        session, user, body.card.to_service(), move_date=body.move_date, lot=body.lot, bought_on=body.bought_on
+    )
+    if body.sale:
+        sales.record_direct_sale(
+            session,
+            user,
+            entry_date=body.move_date,
+            reference=body.sale.reference,
+            cards=[sales.SoldCard(move.card.id, body.sale.price_cents)],
+            payment_method=body.sale.payment_method,
+            buyer_state=body.sale.buyer_state,
+            post_now=body.sale.post_now,
+        )
+    session.commit()
+    return PulledOut(move=MoveOut.of(move), card_id=move.card.id, serial=move.card.serial)
 
 
 @router.delete("/moves/{move_id}")
