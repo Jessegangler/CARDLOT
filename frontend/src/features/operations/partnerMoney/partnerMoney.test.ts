@@ -21,6 +21,11 @@ describe("buildPartnerMoneyPreview", () => {
     ]);
   });
 
+  it("puts cash brought to a show in cash on hand, not the bank", () => {
+    const preview = buildPartnerMoneyPreview({ ...base, contributionType: "cash_on_hand" });
+    expect(preview.lines[0].account).toBe("1280 Cash-on-Hand");
+  });
+
   it("needs to know how a contribution was valued", () => {
     expect(buildPartnerMoneyPreview({ ...base, note: " " }).canSave).toBe(false);
   });

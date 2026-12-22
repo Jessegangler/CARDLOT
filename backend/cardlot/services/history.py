@@ -90,6 +90,8 @@ WORDINGS = {
     "cards.import": Wording(INVENTORY, "Added"),
     "low_value.added": Wording(INVENTORY, "Added low-value cards:"),
     "low_value.binder": Wording(INVENTORY, "Made a binder:"),
+    "low_value.card": Wording(INVENTORY, "Pulled a card out of the low-value cards:"),
+    "low_value.lot": Wording(INVENTORY, "Set the low-value cards of a lot:"),
     "low_value.giveaway": Wording(INVENTORY, "Gave away low-value cards:"),
     "low_value.sold": Wording(INVENTORY, "Sold low-value cards:"),
     "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),

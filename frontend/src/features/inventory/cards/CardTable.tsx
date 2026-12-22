@@ -18,6 +18,8 @@ import { ColumnMenu } from "./ColumnMenu";
 import { FIXED_COLUMN, columnsFor, moveColumn, type ColumnKey } from "./columns";
 import { landOn } from "./cardMotion";
 import { CardSearchBox } from "./CardSearchBox";
+import { LowValueRow } from "../lowValue/LowValueRow";
+import { showsPile } from "../lowValue/lowValueLogic";
 import { SheetDrop } from "./SheetDrop";
 import {
   bulkUndo,
@@ -48,6 +50,8 @@ interface CardTableProps {
   onImported: (message: string) => void;
   /** A search to start with, e.g. from "See all 38 cards" in the search bar. */
   initialSearch?: string;
+  /** Opens the Low-value cards tab. Without it, their row above the table is left out. */
+  openLowValue?: () => void;
 }
 
 /** Opens the table the way this person left it: their filters, status tab and columns. */
@@ -69,6 +73,7 @@ function LoadedCardTable({
   cardsAdded = 0,
   onImported,
   initialSearch = "",
+  openLowValue,
   settings,
   problem = "",
 }: LoadedCardTableProps) {
@@ -370,6 +375,9 @@ function LoadedCardTable({
           <div role="alert" className="purchase-error card-table-count">
             {cards.error}
           </div>
+        ) : null}
+        {openLowValue && showsPile(viewKey, search, filters) ? (
+          <LowValueRow lot={filters.lot[0] ?? ""} changes={cardsAdded} open={openLowValue} />
         ) : null}
         {isEmpty ? <SheetDrop onImported={onImported} /> : null}
         <div className="card-table-scroll">

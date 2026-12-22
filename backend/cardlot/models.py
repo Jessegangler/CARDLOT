@@ -573,6 +573,7 @@ class GradingCard(Base):
 class LowValueMoveKind(enum.StrEnum):
     ADDED = "added"
     BINDER = "binder"
+    CARD = "card"  # one card, logged on its own
     GIVEAWAY = "giveaway"
     SOLD = "sold"
 
@@ -581,7 +582,7 @@ class LowValueMove(Base):
     """Cards going into or out of the low-value pool, which is the sum of these rows (services/low_value_cards.py).
 
     ``cards`` and ``cost_cents`` are below zero when cards leave. The database deletes a move with its draft entry or
-    its binder, which puts the cards back.
+    its card, which puts the cards back.
     """
 
     __tablename__ = "low_value_moves"
@@ -593,13 +594,28 @@ class LowValueMove(Base):
     cost_cents: Mapped[int] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(String(255), default="")
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
-    # The binder these cards became.
+    # The lot these cards came from, when it is known (services/lot_shares.py). Never set on a giveaway or a sale.
+    lot: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # The binder these cards became, or the card that was logged on its own.
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
     show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     entry: Mapped[JournalEntry | None] = relationship()
     card: Mapped[Card | None] = relationship()
+
+
+class LowValueLotShare(Base):
+    """How much of the low-value pool came from one lot, as marked by a person (services/lot_shares.py). What has been
+    taken out for the lot since is in its ``LowValueMove`` rows, not here."""
+
+    __tablename__ = "low_value_lot_shares"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lot: Mapped[str] = mapped_column(String(120))
+    lot_key: Mapped[str] = mapped_column(String(120), unique=True)  # the same for every spelling (card_names.name_key)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    cards: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None: not counted
 
 
 class ContactKind(enum.StrEnum):

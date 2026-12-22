@@ -21,17 +21,20 @@ type CostSource = "" | typeof IN_BOOKS | PaymentMethod;
 
 interface AddCardsFormProps {
   pool: LowValueCards;
+  /** Lots to suggest. */
+  lots: string[];
   /** Only the approver's entries post at once. */
   canPost: boolean;
   onSaved: (message: string) => void;
   onClose: () => void;
 }
 
-export function AddCardsForm({ pool, canPost, onSaved, onClose }: AddCardsFormProps) {
+export function AddCardsForm({ pool, lots, canPost, onSaved, onClose }: AddCardsFormProps) {
   const [count, setCount] = useState("");
   const [cost, setCost] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [note, setNote] = useState("");
+  const [lot, setLot] = useState("");
   const [source, setSource] = useState<CostSource>("");
   const [partner, setPartner] = useState<PartnerName>("jesse");
   const [choice, setChoice] = useState<PersonalPaymentChoice>(null);
@@ -52,6 +55,7 @@ export function AddCardsForm({ pool, canPost, onSaved, onClose }: AddCardsFormPr
         cards,
         cost_cents: costCents,
         note: note.trim(),
+        lot: lot.trim(),
         payment:
           source === IN_BOOKS
             ? null
@@ -72,6 +76,13 @@ export function AddCardsForm({ pool, canPost, onSaved, onClose }: AddCardsFormPr
         <Field label="How many cards *" value={count} onChange={setCount} placeholder="How many you counted" />
         <Field label="Total cost of all of them *" value={cost} onChange={setCost} placeholder="$0.00" />
         <Field label="Date bought *" type="date" value={date} onChange={setDate} />
+        <Field
+          label="Lot, if they are all from one"
+          value={lot}
+          onChange={setLot}
+          choices={lots}
+          placeholder="Leave empty if mixed"
+        />
         <Field label="Note" value={note} onChange={setNote} placeholder="Where they came from" />
         <label>
           <span className="lbl">Is that cost in the books already? *</span>

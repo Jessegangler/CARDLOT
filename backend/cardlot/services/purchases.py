@@ -51,8 +51,8 @@ class PurchaseResult:
     warnings: list[str] = field(default_factory=list)
 
 
-def create_new_card(session: Session, card: NewCard, entry_date: date) -> Card:
-    """Put a card that came in on ``entry_date`` in inventory, with everything the form said about it."""
+def create_new_card(session: Session, card: NewCard, entry_date: date | None) -> Card:
+    """Put a card that came in on ``entry_date`` (None: nobody knows) in inventory, with everything the form said."""
     details = {"sport": card.sport, "assigned_to": card.assigned_to, **card.details}
     return create_card(session, card.description, card.price_cents, card.group_count, entry_date, details)
 
