@@ -76,6 +76,9 @@ file of another kind. Beside it, the go-live steps below show what is already in
    prices that are still blank.
    The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they
    differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
+   **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
+   total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
+   has no room for it. Do this before you book a journal for the difference.
 3. **Bank statement CSVs** covering the months already in Xero. In **Reconcile**, lines that agree with a Xero
    journal show it as the suggestion: click "OK every suggested match", then code anything left.
 
