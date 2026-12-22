@@ -385,7 +385,7 @@
   width: 100%;
   aspect-ratio: 1 / 0.88;
   /* Lets a little of the column through, so the wall sits softly behind the page. */
-  opacity: 0.84;
+  opacity: 0.59;
 }
 /* The 2.5D effect: a slow loop in which the layers of each scene slide by their own depth. */
 @media (prefers-reduced-motion: no-preference) {
