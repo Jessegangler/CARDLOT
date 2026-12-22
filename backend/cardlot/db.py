@@ -61,6 +61,15 @@ def _new_column_definition(column: Column, engine: Engine) -> str:
     return f"{column.name} {column_type} NOT NULL DEFAULT '{default}'"
 
 
+def start_transaction(session: Session) -> None:
+    """Call before a savepoint (``session.begin_nested``) whose work must wait for ``session.commit()``. Python's
+    sqlite3 only opens a transaction at the first write, so SQLite would take the savepoint for the whole
+    transaction, and save its work for good as soon as it ended."""
+    connection = session.connection()
+    if connection.dialect.name == "sqlite" and not connection.connection.driver_connection.in_transaction:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, expire_on_commit=False)
 

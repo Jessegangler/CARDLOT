@@ -1004,3 +1004,30 @@
 .jrnFormFoot {
   margin-top: 14px;
 }
+
+/* Several eBay payouts at once in Reconcile (screens/reconcile/PayoutBatch.tsx). */
+.recBatch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 14px 0;
+}
+.acct .recBatch .bkDrop {
+  margin-top: 0;
+  gap: 4px;
+  box-sizing: border-box;
+}
+.recBatchFoot {
+  justify-content: flex-end;
+}
+.acct .recBatch-ready {
+  color: #1d7a3a;
+  background: #e8f5ec;
+  border-color: #b9dfc5;
+}
+.acct .recBatch-pick_deposit,
+.acct .recBatch-needs_a_look {
+  color: #8a4b00;
+  background: #fdf0df;
+  border-color: #efcf9f;
+}

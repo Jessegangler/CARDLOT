@@ -85,7 +85,7 @@ def import_upload(
             f"{file_name} is {KIND_NAMES[kind]}, not {KIND_NAMES.get(expected_kind, expected_kind)}. "
             "Nothing was imported."
         )
-    stored_name = _stored_name(file_name)
+    stored_name = stored_name_for(file_name)
     if kind == "ebay_payout":
         payouts = ebay_payouts.import_ebay_file(session, user, decode(data), stored_name)
         keep_copy(data, stored_name, files_dir)
@@ -118,7 +118,8 @@ def import_upload(
     return UploadResult(kind=kind, summary=summary, stored_name=stored_name)
 
 
-def _stored_name(file_name: str) -> str:
+def stored_name_for(file_name: str) -> str:
+    """The name a file is kept under: when it came in, then its own name made safe."""
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     return f"{stamp}-{SAFE_NAME_PATTERN.sub('_', Path(file_name).name) or 'upload.csv'}"
 

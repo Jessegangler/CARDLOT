@@ -7,13 +7,14 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import select
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import FeedLine, Payout, PayoutLine, PayoutStatus, SaleItem
-from ..services import ebay_payouts, payout_reconcile, uploads
+from ..services import ebay_payouts, payout_batch, payout_reconcile, uploads
+from .bookkeeping import EntryOut, entry_detail
 from .events import CardOut
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping payouts"])
@@ -70,6 +71,43 @@ class UploadOut(BaseModel):
     summary: str
 
 
+class DepositOut(BaseModel):
+    id: int
+    line_date: date
+    description: str
+    amount_cents: int
+
+
+class BatchReviewOut(BaseModel):
+    """One payout of a batch, before it is booked. ``entries`` is what OK would post: nothing is saved yet, so
+    their ids mean nothing."""
+
+    file_name: str
+    payout_ref: str
+    payout_date: date | None
+    net_cents: int | None
+    status: payout_batch.BatchStatus
+    reason: str
+    entries: list[EntryOut]
+    deposits: list[DepositOut]
+    deposit_id: int | None
+
+
+class BatchApprovalIn(BaseModel):
+    payout_ref: str
+    line_id: int | None = None
+
+
+class BatchResultOut(BaseModel):
+    payout_ref: str
+    reconciled: bool
+    payout_id: int | None
+    problem: str
+
+
+APPROVALS = TypeAdapter(list[BatchApprovalIn])
+
+
 class MatchIn(BaseModel):
     card_id: int
 
@@ -115,6 +153,69 @@ async def upload_files(
         )
     session.commit()
     return results
+
+
+@router.post("/payout-batch/review")
+async def review_payout_batch(files: list[UploadFile], session: DbSession, user: CurrentUser) -> list[BatchReviewOut]:
+    """Reconcile: drop several eBay payout CSVs at once. Says which deposit each payout is and what OK would book.
+    Saves nothing. Jesse only."""
+    rows = payout_batch.review_files(session, user, await _payout_files(files))
+    return [_review_out(row) for row in rows]
+
+
+@router.post("/payout-batch/approve")
+async def approve_payout_batch(
+    files: list[UploadFile],
+    approved: Annotated[str, Form()],
+    request: Request,
+    session: DbSession,
+    user: CurrentUser,
+) -> list[BatchResultOut]:
+    """The same files again, with ``approved``: a JSON list of ``{payout_ref, line_id}`` from the review."""
+    try:
+        choices = APPROVALS.validate_json(approved)
+    except ValueError as problem:
+        raise BookkeepingError("The list of approved payouts could not be read.") from problem
+    results = payout_batch.approve_payouts(
+        session,
+        user,
+        await _payout_files(files),
+        [payout_batch.ApprovedPayout(**choice.model_dump()) for choice in choices],
+        request.app.state.files_dir,
+    )
+    session.commit()
+    return [
+        BatchResultOut(
+            payout_ref=result.payout_ref,
+            reconciled=result.reconciled,
+            payout_id=result.payout.id if result.payout else None,
+            problem=result.problem,
+        )
+        for result in results
+    ]
+
+
+async def _payout_files(files: list[UploadFile]) -> list[payout_batch.PayoutFile]:
+    return [payout_batch.PayoutFile(file.filename or "", await file.read()) for file in files]
+
+
+def _review_out(row: payout_batch.ReviewedPayout) -> BatchReviewOut:
+    return BatchReviewOut(
+        file_name=row.file_name,
+        payout_ref=row.payout_ref,
+        payout_date=row.payout.payout_date if row.payout else None,
+        net_cents=row.payout.net_cents if row.payout else None,
+        status=row.status,
+        reason=row.reason,
+        entries=[entry_detail(entry) for entry in row.entries],
+        deposits=[
+            DepositOut(
+                id=line.id, line_date=line.line_date, description=line.description, amount_cents=line.amount_cents
+            )
+            for line in row.deposits
+        ],
+        deposit_id=row.deposit.id if row.deposit else None,
+    )
 
 
 @router.post("/feed-lines/{line_id}/payout-file")

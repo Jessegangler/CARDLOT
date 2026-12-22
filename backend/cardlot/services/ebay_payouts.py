@@ -58,11 +58,18 @@ REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for Jesse."
 REVIEW_RESIDUAL = "Line parts do not add up to its net amount: {cents} cents held in 9000."
 
 
-def import_ebay_file(session: Session, user: User | None, data: bytes | str, file_name: str = "") -> list[Payout]:
-    """Import every payout in the file, all or nothing. Raises ImportRefused with the reason."""
+def import_ebay_file(
+    session: Session, user: User | None, data: bytes | str, file_name: str = "", only_payout: str | None = None
+) -> list[Payout]:
+    """Import every payout in the file, or only the one named, all or nothing. Raises ImportRefused with the reason."""
     ledger.require_writer(user, "import payouts")
     parsed = ebay_payout.parse(data)
     rows_by_payout = _group_rows_by_payout(parsed)
+    single_payout = len(rows_by_payout) == 1
+    if only_payout is not None:
+        if only_payout not in rows_by_payout:
+            raise ImportRefused(f"{file_name} has no payout {only_payout}. Nothing was imported.")
+        rows_by_payout = {only_payout: rows_by_payout[only_payout]}
     already = session.scalars(
         select(Payout.payout_ref).where(Payout.channel == Channel.EBAY, Payout.payout_ref.in_(rows_by_payout))
     ).all()
@@ -71,7 +78,6 @@ def import_ebay_file(session: Session, user: User | None, data: bytes | str, fil
     in_xero = _payouts_in_xero_history(session, list(rows_by_payout))
     if in_xero:
         raise ImportRefused(f"Payout {', '.join(in_xero)} is already in the Xero history. Nothing was imported.")
-    single_payout = len(rows_by_payout) == 1
     payouts = []
     for ref, rows in rows_by_payout.items():
         payout = _create_payout(session, ref, rows, parsed.file_amount if single_payout else None, file_name)
@@ -80,6 +86,11 @@ def import_ebay_file(session: Session, user: User | None, data: bytes | str, fil
         rebuild_entries(session, user, payout)
         payouts.append(payout)
     return payouts
+
+
+def payout_refs(data: bytes | str) -> list[str]:
+    """The payouts a file holds. Raises ImportRefused when it holds none, or rows that belong to no payout."""
+    return list(_group_rows_by_payout(ebay_payout.parse(data)))
 
 
 def match_line(session: Session, user: User | None, payout: Payout, line_id: int, card_id: int) -> Payout:
