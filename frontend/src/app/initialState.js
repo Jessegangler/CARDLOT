@@ -13,8 +13,8 @@ export function appInitialState(logic) {
     meName: "",
     /** The signed-in person's picture_url, or null for their letter. */
     mePicture: null,
-    /** From /api/auth/me: whether sign-in is on (CARDLOT_SIGN_IN). Off shows no Log out. */
-    signInOn: false,
+    /** From /api/auth/me: whether sign-in is on (CARDLOT_SIGN_IN), or null before it answers. Only on shows Log out. */
+    signInOn: null,
     /** Server role (B0): "approver" posts, reverses and locks; "partner" drafts; "accountant" reads. */
     role: "",
     toast: "",

@@ -25,17 +25,24 @@ interface RecapNotesProps {
   recaps: RecapNotesState;
   /** Whose board this is. */
   person: string;
+  /** Only the owner opens a recap note. The other partners see it, but can't click it. */
+  canOpen: boolean;
   open: (period: Period) => void;
 }
 
-export function RecapNotes({ recaps, person, open }: RecapNotesProps) {
+export function RecapNotes({ recaps, person, canOpen, open }: RecapNotesProps) {
   const notes = recaps.notesFor(person);
   if (!notes.length) return null;
   return (
     <div className="recap-notes">
       {notes.map(({ period, color }) => (
         <div key={period.key} className={`recap-note recap-note-${color}`}>
-          <button className="recap-note-open" title={COLOR_HINTS[color]} onClick={() => open(period)}>
+          <button
+            className="recap-note-open"
+            title={canOpen ? COLOR_HINTS[color] : `Only ${person} can open this.`}
+            disabled={!canOpen}
+            onClick={() => open(period)}
+          >
             <span>🎉 {GOALS_LABELS[period.length]}</span>
             <b>{periodName(period)} is a wrap!</b>
           </button>
