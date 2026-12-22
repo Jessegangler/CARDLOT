@@ -1,9 +1,9 @@
 // Performance › Fees and expenses: everything booked, next to the period before, and how much of sales it takes.
-// Every box shows even with nothing booked yet.
+// Selling fees that are not booked yet come from the inventory sheet's sales. Every box shows even with nothing to count.
 
 import { useLoad } from "../bookkeeping/useLoad";
 import { ExpensesCard } from "./ExpensesCard";
-import { compareAccounts } from "./breakdownLogic";
+import { compareAccounts, unbookedFees } from "./breakdownLogic";
 import type { DateRange } from "./dateRange";
 import { Figure, Problem, type PageProps } from "./page";
 import { loadExpenses, type ExpenseRow } from "./performanceApi";
@@ -22,15 +22,19 @@ export function FeesPage({ sales, check, range, before, openBooks }: PageProps) 
   const loaded = useLoad(() => loadBoth(range, before), `${range.from} ${range.to}`);
   if (!loaded.data) return <Problem error={loaded.error} />;
 
-  const [now, earlier] = loaded.data;
+  const [bookedNow, bookedEarlier] = loaded.data;
+  const booked = [...bookedNow, ...bookedEarlier];
   const current = salesBetween(sales, range);
+  const fromSheet = unbookedFees(current, booked);
+  const now = [...bookedNow, ...fromSheet];
+  const earlier = before ? [...bookedEarlier, ...unbookedFees(salesBetween(sales, before), booked)] : [];
   const spent = sumOf(now);
   const sold = total(current, "sales");
   return (
     <>
       <Problem error={loaded.error} />
       <div className="perf-figure-row">
-        <Figure label="Booked" value={money(spent)} hint="fees and expenses, without the cost of cards" />
+        <Figure label="Total" value={money(spent)} hint="fees and expenses, without the cost of cards" />
         <Figure
           label="Out of every $1 sold"
           value={sold ? money(spent / (sold / 100), true) : "—"}
@@ -48,7 +52,13 @@ export function FeesPage({ sales, check, range, before, openBooks }: PageProps) 
         />
       </div>
       <div className="perf-columns">
-        <ExpensesCard rows={now} dates={range.label} check={check} openBooks={openBooks} />
+        <ExpensesCard
+          rows={now}
+          dates={range.label}
+          check={check}
+          openBooks={openBooks}
+          hasSheetFees={fromSheet.length > 0}
+        />
         <Compared now={now} earlier={before ? earlier : null} />
       </div>
     </>

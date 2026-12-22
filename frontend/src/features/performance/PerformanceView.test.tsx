@@ -221,13 +221,27 @@ describe("performance", () => {
     await open();
     openPage("Fees and expenses");
     const figure = async (label: string) => (await screen.findByText(label)).parentElement;
-    expect(await figure("Booked")).toHaveTextContent("$0");
+    expect(await figure("Total")).toHaveTextContent("$0");
     expect(await figure("Out of every $1 sold")).toHaveTextContent("—");
     expect(await figure("Per card sold")).toHaveTextContent("—");
     expect(await figure("Period before")).toHaveTextContent("$0");
     expect(screen.getByText("Fees and expenses, Last 90 days")).toBeInTheDocument();
     expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
     expect(screen.getByText("Nothing booked in either period.")).toBeInTheDocument();
+  });
+
+  it("fills Fees and expenses with the sheet's fees until they are booked", async () => {
+    check = { ...CHECK, booked_expenses: 0 };
+    await open();
+    openPage("Fees and expenses");
+    // Two sales of $10 with $2 of fees each in these dates, and one in the dates before.
+    expect(await screen.findAllByText("eBay fees and shipping (spreadsheet)")).toHaveLength(2);
+    expect(screen.getByText("Total").parentElement).toHaveTextContent("$4");
+    expect(screen.getByText("Out of every $1 sold").parentElement).toHaveTextContent("$0.20");
+    expect(screen.getByText("Period before").parentElement).toHaveTextContent("$2");
+    expect(screen.getByText(/Fees marked “spreadsheet”/)).toBeInTheDocument();
+    // The other expenses are still missing.
+    expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
   });
 
   it("has nothing to compare all time with on Fees and expenses", async () => {

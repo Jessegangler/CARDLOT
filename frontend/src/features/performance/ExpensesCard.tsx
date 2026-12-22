@@ -11,22 +11,30 @@ interface ExpensesCardProps {
   dates: string;
   check: DataCheck;
   openBooks: OpenBooks;
+  /** Some rows are selling fees from the inventory sheet, which are not booked. */
+  hasSheetFees?: boolean;
 }
 
-export function ExpensesCard({ rows, dates, check, openBooks }: ExpensesCardProps) {
+export function ExpensesCard({ rows, dates, check, openBooks, hasSheetFees = false }: ExpensesCardProps) {
   const [openId, setOpenId] = useState<number | null>(null);
   const accounts = expenseAccounts(rows);
   const whole = accounts.reduce((total, account) => total + account.cents, 0);
   const biggest = Math.max(1, ...accounts.map((account) => account.cents));
   const neverBooked = accounts.length === 0 && check.booked_expenses === 0;
+  const onlySheetFees = hasSheetFees && check.booked_expenses === 0;
   return (
     <section className="card">
       <div className="perf-card-head">
         <div className="lbl">Fees and expenses, {dates}</div>
         {neverBooked ? null : <span className="perf-big">{money(whole)}</span>}
       </div>
-      <div className="perf-note">Booked in Bookkeeping for the whole business. The cost of cards is not in here.</div>
-      {neverBooked ? <MissingNote missing={NO_EXPENSES} openBooks={openBooks} /> : null}
+      <div className="perf-note">
+        Booked in Bookkeeping for the whole business. The cost of cards is not in here.
+        {hasSheetFees
+          ? " Fees marked “spreadsheet” come from your inventory sheet, for months with no selling fees booked."
+          : null}
+      </div>
+      {neverBooked || onlySheetFees ? <MissingNote missing={NO_EXPENSES} openBooks={openBooks} /> : null}
       {accounts.length === 0 && !neverBooked ? <div className="perf-empty">Nothing booked for these dates.</div> : null}
       {accounts.map((account) => {
         const open = account.id === openId;
