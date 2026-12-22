@@ -150,6 +150,14 @@ Sabo's selling assistant (Inventory, bottom of the left menu) compares cards wit
 4. On eBay, save a payment, a return and a shipping policy (Business policies).
 5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
 
+The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
+policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and cancelling
+orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`) and messaging buyers
+(`commerce.message`). Check under Application Keys, "OAuth Scopes", that the keyset has all of them. If eBay refuses the
+sign-in because one is missing, Sabo offers "Connect with listing only": listing works, and orders, payouts and
+messages stay by hand until the keyset has them. eBay names no scope for cancelling through its Post-Order API, so
+whether `sell.fulfillment` is enough is only known once the first cancellation is tried (#231).
+
 Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
 Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
 
