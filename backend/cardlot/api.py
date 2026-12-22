@@ -36,6 +36,7 @@ from .routes import (
     events,
     feeds,
     inventory,
+    journals,
     low_value_cards,
     notifications,
     payouts,
@@ -110,6 +111,7 @@ def create_app(
     app.include_router(tasks.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
+    app.include_router(journals.router)
     app.include_router(contacts.router)
     app.include_router(receipts.router)
     app.include_router(whatnot.router)

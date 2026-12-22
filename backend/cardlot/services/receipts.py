@@ -9,7 +9,7 @@ from __future__ import annotations
 import secrets
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -74,6 +74,12 @@ def attach_receipt(
 
 def receipts_for(session: Session, entry_id: int) -> list[Receipt]:
     return list(session.scalars(select(Receipt).where(Receipt.entry_id == entry_id).order_by(Receipt.id)))
+
+
+def count_by_entry(session: Session) -> dict[int, int]:
+    """How many files each entry has, for the Files column; entries without any are left out."""
+    counts = session.execute(select(Receipt.entry_id, func.count()).group_by(Receipt.entry_id))
+    return {entry_id: files for entry_id, files in counts}
 
 
 def receipt_path(receipt: Receipt, files_dir: Path | None) -> Path:

@@ -356,6 +356,7 @@ class EntrySource(enum.StrEnum):
     OPENING = "opening"
     XERO_HISTORY = "xero_history"
     MANUAL = "manual"
+    BANK = "bank"  # a statement line coded to an account in Reconcile (Xero's spend and receive money)
     REVERSAL = "reversal"
 
 

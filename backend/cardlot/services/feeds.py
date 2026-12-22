@@ -221,7 +221,7 @@ def create_split_from_line(
         user,
         entry_date=line.line_date,
         reference=line.description,
-        source=EntrySource.TRANSFER if only_transfers else EntrySource.MANUAL,
+        source=EntrySource.TRANSFER if only_transfers else EntrySource.BANK,
         lines=lines,
         contact_id=contact_id,
         post_now=True,

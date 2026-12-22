@@ -6,7 +6,7 @@ import { money, shortDate, todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
-import { EntryCard } from "./JournalsScreen";
+import { EntryCard } from "./EntryCard";
 
 const REPORTS: { key: ReportKey; label: string }[] = [
   { key: "profit-and-loss", label: "Profit and loss" },
