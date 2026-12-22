@@ -10,7 +10,8 @@ import {
   type PaymentMethod,
   type PersonalPaymentChoice,
 } from "../purchase/purchaseLogic";
-import { checkPrices, type CheckedPrices } from "./saleLogic";
+import { parseCards } from "../lowValue/lowValueLogic";
+import { checkPrices, splitByWeight, typedPrice, type CheckedPrices } from "./saleLogic";
 import type { BuyIn } from "./showModeApi";
 import { newClientId, SHOW_PAYMENT_LABELS, type OpenShow, type ShowBuy } from "./showModeLogic";
 
@@ -32,6 +33,8 @@ export interface BuyDraft {
   id: string;
   vendor: string;
   cards: BuyCard[];
+  /** How many small cards for the low-value pile, as typed. A buy of their own, without `cards`. */
+  pileCount: string;
   total: string;
   payment: PaymentMethod;
   partner: PartnerName;
@@ -44,6 +47,7 @@ export function emptyBuy(vendor = ""): BuyDraft {
     id: newClientId(),
     vendor,
     cards: [{ title: "", price: "" }],
+    pileCount: "",
     total: "",
     payment: "show_cash",
     partner: "lucas",
@@ -56,25 +60,61 @@ const filledIn = (draft: BuyDraft) => draft.cards.filter((card) => card.title.tr
 
 /** Is there more in it than who we bought from last? */
 export function isTyped(draft: BuyDraft): boolean {
-  return filledIn(draft).length > 0 || draft.total.trim() !== "";
+  return filledIn(draft).length > 0 || draft.pileCount.trim() !== "" || draft.total.trim() !== "";
 }
 
 /** The shares are those of the rows that are filled in, in order. */
 export function checkBuy(draft: BuyDraft): CheckedPrices {
   const cards = filledIn(draft);
+  if (draft.pileCount.trim()) return checkPileBuy(draft, cards.length > 0);
   const prices = checkPrices(
     draft.total,
     cards.map((card) => ({ price: card.price, weight: 1 })),
     "Type what we pay.",
   );
-  const missing = !draft.vendor.trim()
-    ? "Say who we're buying from."
-    : cards.some((card) => !card.title.trim())
-      ? "Every card needs a title."
-      : draft.payment === "partner_personal" && !draft.personalChoice
-        ? "Pick pay back, or add to capital."
-        : "";
-  return { ...prices, problem: prices.problem || missing };
+  const missing = cards.some((card) => !card.title.trim()) ? "Every card needs a title." : "";
+  return { ...prices, problem: prices.problem || missing || personalProblem(draft) };
+}
+
+function checkPileBuy(draft: BuyDraft, hasCards: boolean): CheckedPrices {
+  const totalCents = parseDollarsToCents(draft.total) ?? 0;
+  const problem = hasCards
+    ? "Book the cards with a title and the ones for the pile as two buys."
+    : parseCards(draft.pileCount) === null
+      ? "Type how many cards, like 300."
+      : totalCents <= 0
+        ? "Type what we pay."
+        : personalProblem(draft);
+  return { totalCents, shares: [], problem };
+}
+
+function personalProblem({ payment, personalChoice }: BuyDraft): string {
+  return payment === "partner_personal" && !personalChoice ? "Pick pay back, or add to capital." : "";
+}
+
+/** Who it was, or "" when nobody typed a name: then the server calls them this (`_person` in services/card_shows.py). */
+export function vendorName({ vendor }: ShowBuy): string {
+  return vendor.startsWith("Unknown seller at ") ? "" : vendor;
+}
+
+/** A buy in the books, ready to correct. Prices that only shared the total are left empty, so they share a new one. */
+export function draftOfBuy(buy: ShowBuy): BuyDraft {
+  const even = splitByWeight(
+    buy.price_cents,
+    buy.cards.map(() => 1),
+  );
+  const shared = buy.cards.every((card, index) => card.price_cents === even[index]);
+  return {
+    ...emptyBuy(vendorName(buy)),
+    cards: buy.pile_count
+      ? [{ title: "", price: "" }]
+      : buy.cards.map((card) => ({ title: card.description, price: shared ? "" : typedPrice(card.price_cents) })),
+    pileCount: buy.pile_count ? String(buy.pile_count) : "",
+    total: typedPrice(buy.price_cents),
+    payment: buy.payment_method,
+    ...(buy.partner ? { partner: buy.partner } : {}),
+    personalChoice: buy.personal_choice || null,
+  };
 }
 
 export function buyToSend(draft: BuyDraft, vendor: string, lot: string): BuyIn {
@@ -87,6 +127,7 @@ export function buyToSend(draft: BuyDraft, vendor: string, lot: string): BuyIn {
       description: card.title.trim(),
       price_cents: card.price.trim() ? parseDollarsToCents(card.price) : null,
     })),
+    pile_count: draft.pileCount.trim() ? (parseCards(draft.pileCount) ?? 0) : 0,
     payment: {
       method: draft.payment,
       partner: personal ? draft.partner : null,
@@ -116,7 +157,7 @@ export function keepBuy(showId: number, draft: BuyDraft): void {
 export function keptBuy(showId: number): BuyDraft {
   try {
     const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as { showId: number; draft: BuyDraft } | null;
-    if (kept?.showId === showId && Array.isArray(kept.draft?.cards)) return kept.draft;
+    if (kept?.showId === showId && Array.isArray(kept.draft?.cards)) return { ...emptyBuy(), ...kept.draft };
   } catch {
     // Storage blocked or holding junk.
   }

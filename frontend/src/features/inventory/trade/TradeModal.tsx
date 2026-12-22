@@ -6,7 +6,7 @@
 // At a card show (Show mode) the show books it: the date is the show's, and the cash goes through the box.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -26,6 +26,7 @@ import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { buildTradeRequest, postTrade } from "./tradeApi";
 import {
   buildTradePreview,
+  cashOnTopCents,
   costLeavingCents,
   describeTrade,
   withKnownValue,
@@ -55,18 +56,21 @@ interface TradeModalProps extends ViewProps {
     hideCosts: boolean;
     close: () => void;
     save: (vendor: string, trade: TradeInput) => Promise<void>;
+    /** A trade in the books, to correct. `note` says what the new cash on top does to the show. */
+    changing?: { vendor: string; trade: TradeInput; note: (cashOnTopCents: number) => ReactNode };
   };
 }
 
 export function TradeModal({ v, atShow }: TradeModalProps) {
   const close = atShow?.close ?? v.closeTrade;
   useEscapeToClose(close);
-  const [store, setStore] = useState("");
+  const before = atShow?.changing;
+  const [store, setStore] = useState(before?.vendor ?? "");
   const [date, setDate] = useState(todayLocal);
-  const [cardsOut, setCardsOut] = useState<TradedCardInput[]>([]);
-  const [typedCardsIn, setCardsIn] = useState<PurchaseCardInput[]>([{ ...BLANK_IN }]);
-  const [direction, setDirection] = useState<CashDirection>("none");
-  const [cash, setCash] = useState("");
+  const [cardsOut, setCardsOut] = useState<TradedCardInput[]>(before?.trade.cardsOut ?? []);
+  const [typedCardsIn, setCardsIn] = useState<PurchaseCardInput[]>(before?.trade.cardsIn ?? [{ ...BLANK_IN }]);
+  const [direction, setDirection] = useState<CashDirection>(before?.trade.direction ?? "none");
+  const [cash, setCash] = useState(before?.trade.cash ?? "");
   const [cashMethod, setCashMethod] = useState<PaymentMethod>("show_cash");
   // At a show everyone counts as a collector.
   const [toReseller, setToReseller] = useState<boolean | null>(atShow ? false : null);
@@ -77,7 +81,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   const trade: TradeInput = { cardsOut, cardsIn, direction, cash, cashMethod, toReseller };
   const preview = buildTradePreview(trade);
   const canPost = v.role === "approver";
-  const storeMissing = store.trim() === "";
+  const storeMissing = !atShow && store.trim() === ""; // At a booth, people walk up.
 
   const save = async () => {
     setSaving(true);
@@ -115,14 +119,20 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">{atShow ? `Trade at ${atShow.name}` : "Trade"}</h2>
+          <h2 className="h2">{before ? "Change the trade" : atShow ? `Trade at ${atShow.name}` : "Trade"}</h2>
           <button className="btn2" onClick={close} aria-label="Close">
             ✕
           </button>
         </div>
 
         <div className="purchase-grid">
-          <NameBox kind="vendor" label="Vendor *" value={store} onChange={setStore} placeholder="Who we traded with" />
+          <NameBox
+            kind="vendor"
+            label={atShow ? "Vendor, if you know the name" : "Vendor *"}
+            value={store}
+            onChange={setStore}
+            placeholder="Who we traded with"
+          />
           {atShow ? null : (
             <label>
               <span className="lbl">Date *</span>
@@ -302,12 +312,13 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
           </div>
         ) : null}
 
+        {before && preview.canSave ? before.note(cashOnTopCents(trade) ?? 0) : null}
         <div className="purchase-actions">
           <button className="btn2" onClick={close}>
             Cancel
           </button>
           <button className="btn" disabled={!preview.canSave || storeMissing || saving} onClick={save}>
-            {saving ? "Saving…" : canPost ? "Save and post trade" : "Save trade"}
+            {saving ? "Saving…" : before ? "Save the change" : canPost ? "Save and post trade" : "Save trade"}
           </button>
         </div>
         {storeMissing ? <div className="lbl purchase-hint">Type the vendor to save.</div> : null}

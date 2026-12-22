@@ -122,6 +122,7 @@ def add_cards(
     cost_cents: int,
     note: str = "",
     payment: Payment | None = None,
+    reference: str = "",
     post_now: bool = False,
 ) -> LowValueMove:
     """Put cards in the pool. ``payment`` is how a new purchase was paid, which books it. None means the cost is
@@ -141,7 +142,7 @@ def add_cards(
             session,
             user,
             move_date,
-            f"{POOL_DESCRIPTION}: {cards:,} bought",
+            reference or f"{POOL_DESCRIPTION}: {cards:,} bought",
             debit=acct.account_id(session, acct.CARD_INVENTORY),
             credit=acct.payment_account_id(session, payment.method, payment.partner, payment.personal_choice),
             cost_cents=cost_cents,
@@ -212,11 +213,9 @@ def undo(session: Session, user: User | None, move_id: int, today: date) -> None
     if move is None:
         raise NotFound("That change does not exist, or it is already undone.")
     if move.kind == LowValueMoveKind.SOLD:
-        raise BookkeepingError("These cards are part of a sale at a card show. Undo that sale in Show mode.")
+        raise BookkeepingError("These cards are part of a sale at a card show. Undo that sale in Events.")
     left = pool(session)
-    cards, cost_cents = left.cards - move.cards, left.cost_cents - move.cost_cents
-    if cards < 0 or cost_cents < 0 or (cards == 0 and cost_cents):
-        raise BookkeepingError("Some of these cards already went into binders, giveaways or sales. Undo those first.")
+    _require_possible(Pool(left.cards - move.cards, left.cost_cents - move.cost_cents))
     detail = f"{move.kind.value}, {move.cards} cards, {move.cost_cents} cents"
     if move.entry_id is not None:
         entry = session.get(JournalEntry, move.entry_id)
@@ -232,6 +231,16 @@ def undo(session: Session, user: User | None, move_id: int, today: date) -> None
             session.delete(move)
             session.flush()
     audit.log(session, user, "low_value.undo", "low_value_move", move_id, detail)
+
+
+def require_possible_pool(session: Session) -> None:
+    """Call after taking out cards that were added: others may have left the pile since."""
+    _require_possible(pool(session))
+
+
+def _require_possible(left: Pool) -> None:
+    if left.cards < 0 or left.cost_cents < 0 or (left.cards == 0 and left.cost_cents):
+        raise BookkeepingError("Some of these cards already went into binders, giveaways or sales. Undo those first.")
 
 
 def _standing(query: Select) -> Select:

@@ -1,4 +1,4 @@
-// "Done, wrap it up": anything that isn't finished comes first, then the cash is counted, then the show closes.
+// "Finish event": anything that isn't finished comes first, then the cash is counted, then the show closes.
 
 import { useState } from "react";
 import { signedCents } from "../dashboard/summaryLogic";
@@ -52,7 +52,7 @@ export function WrapUpPanel({ expectedCents, unfinished, busy, onClose }: WrapUp
         disabled={cents === null || cents < 0 || busy}
         onClick={() => onClose(cents ?? 0)}
       >
-        {busy ? "Closing…" : "Close the show"}
+        {busy ? "Finishing…" : "Finish event"}
       </button>
     </>
   );

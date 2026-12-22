@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, NotFound
+from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import (
     Card,
     CardShow,
@@ -31,13 +31,17 @@ from ..models import (
     User,
     utcnow,
 )
+from ..money import split_proportional
 from . import entry_undo, low_value_cards, notifications, sales, show_posting, show_prices
-from .accounts import CARD_INVENTORY, PaymentMethod
+from .accounts import CARD_INVENTORY, CASH_ON_HAND, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import card_leaving, load_sellable_card
 from .ledger import require_writer
 from .purchases import NewCard, Payment, TradedCard, record_purchase, record_trade
 
 PILE = "Low-value cards"
+# As long as their columns.
+REFERENCE_LENGTH = JournalEntry.reference.type.length
+PERSON_LENGTH = CardShowBuy.vendor.type.length
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,7 @@ class NewSale:
     payment_method: PaymentMethod
     total_cents: int
     cards: list[CardToSell]
+    buyer: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,7 +82,8 @@ class BoughtCard:
 
 @dataclass(frozen=True)
 class NewBuy:
-    """Everything bought from one person, for one price."""
+    """Everything bought from one person, for one price: cards, or ``pile_count`` small ones for the low-value pile.
+    ``vendor`` may be empty: at a booth, people walk up."""
 
     client_id: str
     vendor: str
@@ -85,6 +91,7 @@ class NewBuy:
     cards: list[BoughtCard]
     payment: Payment
     lot: str = ""
+    pile_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -113,7 +120,8 @@ class BookedBuy:
 
 
 def open_shows(session: Session) -> list[CardShow]:
-    return list(session.scalars(select(CardShow).where(CardShow.closed_at.is_(None)).order_by(CardShow.id)))
+    running = CardShow.closed_at.is_(None), CardShow.planned.is_(False)
+    return list(session.scalars(select(CardShow).where(*running).order_by(CardShow.id)))
 
 
 def load_show(session: Session, show_id: int) -> CardShow:
@@ -131,6 +139,7 @@ def open_show(
     name: str,
     show_date: date,
     start_cash_cents: int,
+    place: str = "",
     logged: list[LoggedSale] | None = None,
     booked: list[BookedBuy] | None = None,
 ) -> CardShow:
@@ -139,13 +148,14 @@ def open_show(
     known = session.scalars(select(CardShow).where(CardShow.client_id == client_id)).first()
     if known:
         return known
-    if not name.strip():
-        raise BookkeepingError("Give the show a name.")
-    if start_cash_cents < 0:
-        raise BookkeepingError("The cash in the box can't be negative.")
-    for other in open_shows(session):
-        raise BookkeepingError(f"'{other.name}' is still open. Close it first.")
-    show = CardShow(client_id=client_id, name=name.strip(), show_date=show_date, start_cash_cents=start_cash_cents)
+    _check_can_start(session, start_cash_cents)
+    show = CardShow(
+        client_id=client_id,
+        name=_show_name(name),
+        show_date=show_date,
+        place=place.strip(),
+        start_cash_cents=start_cash_cents,
+    )
     session.add(show)
     session.flush()
     for sale in logged or []:
@@ -158,12 +168,74 @@ def open_show(
     return show
 
 
-def sell(session: Session, user: User | None, show: CardShow, sale: NewSale) -> None:
-    """Book one buyer's sale at once and mark its cards sold. Only Jesse posts, so for anyone else it is a draft."""
+def plan_show(
+    session: Session, user: User | None, *, client_id: str, name: str, show_date: date, place: str = ""
+) -> CardShow:
+    """An event made ahead of time. ``start_show`` opens it on the day."""
+    require_writer(user, "plan card shows")
+    known = session.scalars(select(CardShow).where(CardShow.client_id == client_id)).first()
+    if known:
+        return known
+    show = CardShow(client_id=client_id, planned=True, start_cash_cents=0)
+    change_plan(session, user, show, name=name, show_date=show_date, place=place)
+    audit.log(session, user, "card_show.plan", "card_show", show.id, show.name)
+    return show
+
+
+def change_plan(
+    session: Session, user: User | None, show: CardShow, *, name: str, show_date: date, place: str = ""
+) -> None:
+    require_writer(user, "plan card shows")
+    _require_planned(show)
+    show.name, show.show_date, show.place = _show_name(name), show_date, place.strip()
+    session.add(show)
+    session.flush()
+
+
+def start_show(session: Session, user: User | None, show: CardShow, start_cash_cents: int) -> None:
+    require_writer(user, "open card shows")
+    if not show.planned:
+        return  # Already started, maybe on another device.
+    _check_can_start(session, start_cash_cents)
+    show.planned, show.start_cash_cents = False, start_cash_cents
+    audit.log(session, user, "card_show.open", "card_show", show.id, show.name)
+    session.flush()
+
+
+def drop_plan(session: Session, user: User | None, show: CardShow) -> None:
+    require_writer(user, "delete planned card shows")
+    _require_planned(show)
+    audit.log(session, user, "card_show.drop_plan", "card_show", show.id, show.name)
+    session.delete(show)
+    session.flush()
+
+
+def _require_planned(show: CardShow) -> None:
+    if not show.planned:
+        raise BookkeepingError(f"'{show.name}' has already started.")
+
+
+def _show_name(name: str) -> str:
+    if not name.strip():
+        raise BookkeepingError("Give the show a name.")
+    return name.strip()
+
+
+def _check_can_start(session: Session, start_cash_cents: int) -> None:
+    if start_cash_cents < 0:
+        raise BookkeepingError("The cash in the box can't be negative.")
+    for other in open_shows(session):
+        raise BookkeepingError(f"'{other.name}' is still open. Close it first.")
+
+
+def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, correcting: bool = False) -> None:
+    """Book one buyer's sale at once and mark its cards sold. Only Jesse posts, so for anyone else it is a draft.
+    ``correcting``: it takes the place of another one (show_changes.py), which a closed show allows too."""
     require_writer(user, "log show sales")
     if session.scalars(select(CardShowSale).where(CardShowSale.client_id == sale.client_id)).first():
         return
-    _require_open(show)
+    if not correcting:
+        _require_open(show)
     if not sale.cards:
         raise BookkeepingError("Add at least one card to the sale.")
     if sale.total_cents <= 0:
@@ -201,7 +273,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale) -> 
         session,
         user,
         show_date=show.show_date,
-        reference=f"Show sale: {show.name}",
+        reference=_sale_reference(show, lines, sale.buyer.strip()),
         cards=[sales.SoldCard(line.card.id, line.price_cents) for line in lines if line.card is not None],
         from_pile=[
             sales.SoldFromPile(f"{line.count:,} x {line.description}", line.price_cents, cost)
@@ -221,6 +293,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale) -> 
         CardShowSale(
             client_id=sale.client_id,
             payment_method=sale.payment_method.value,
+            buyer=sale.buyer.strip(),
             tax_cents=tax_cents,
             entry=entry,
             lines=lines,
@@ -231,11 +304,16 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale) -> 
 
 def undo_sale(session: Session, user: User | None, show: CardShow, client_id: str) -> None:
     """Take a sale out of the books and put its cards back. A posted entry is reversed, a draft is deleted."""
-    require_writer(user, "undo show sales")
-    _require_open(show)
     sale = next((each for each in standing_sales(show) if each.client_id == client_id), None)
     if sale is None:
         return  # Already undone, maybe on another device.
+    take_back_sale(session, user, show, sale)
+    count_again(session, user, show)
+
+
+def take_back_sale(session: Session, user: User | None, show: CardShow, sale: CardShowSale) -> None:
+    require_writer(user, "undo show sales")
+    _check_can_take_back(show, sale.entry, user)
     listed = [line.card for line in sale.lines if line.was_listed and line.card is not None]
     if sale.entry is None:
         session.delete(sale)
@@ -246,49 +324,68 @@ def undo_sale(session: Session, user: User | None, show: CardShow, client_id: st
     session.expire(show, ["sales"])
 
 
-def buy(session: Session, user: User | None, show: CardShow, new: NewBuy) -> None:
+def buy(session: Session, user: User | None, show: CardShow, new: NewBuy, *, correcting: bool = False) -> None:
     """Book everything bought from one person at once, for one price. Like a sale, only Jesse's own is posted."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
-    _require_open(show)
-    vendor, names = new.vendor.strip(), [card.description.strip() for card in new.cards]
-    if not vendor or not names or not all(names) or new.total_cents <= 0:
-        raise BookkeepingError("A buy needs the vendor, the cards and the price.")
+    if not correcting:
+        _require_open(show)
+    vendor, names = _person(new.vendor, show), [card.description.strip() for card in new.cards]
+    if bool(names) == bool(new.pile_count) or not all(names) or new.pile_count < 0 or new.total_cents <= 0:
+        raise BookkeepingError("A buy needs the price, and cards or a count for the low-value pile.")
+    reference = f"Bought at {show.name} from {vendor}"[:REFERENCE_LENGTH]
+    row = CardShowBuy(
+        client_id=new.client_id,
+        vendor=vendor,
+        price_cents=new.total_cents,
+        payment_method=new.payment.method.value,
+    )
+    if new.payment.method == PaymentMethod.PARTNER_PERSONAL:
+        row.partner, row.personal_choice = new.payment.partner or "", new.payment.personal_choice or ""
+    if new.pile_count:
+        added = low_value_cards.add_cards(
+            session,
+            user,
+            move_date=show.show_date,
+            cards=new.pile_count,
+            cost_cents=new.total_cents,
+            note=show.name,
+            payment=new.payment,
+            reference=reference,
+            post_now=_may_post(user),
+        )
+        row.description, row.pile_count, row.entry = PILE, new.pile_count, added.entry
+        show.buys.append(row)
+        session.flush()
+        return
     prices = show_prices.split_buy(new.total_cents, [card.price_cents for card in new.cards])
     bought = record_purchase(
         session,
         user,
         entry_date=show.show_date,
-        reference=f"Bought at {show.name} from {vendor}",
+        reference=reference,
         cards=[NewCard(name, price) for name, price in zip(names, prices, strict=True)],
         cards_total_cents=new.total_cents,
         payment=new.payment,
         lot=new.lot.strip(),
         post_now=_may_post(user),
     )
-    show.buys.append(
-        CardShowBuy(
-            client_id=new.client_id,
-            vendor=vendor,
-            description=names[0] if len(names) == 1 else f"{len(names)} cards",
-            price_cents=new.total_cents,
-            payment_method=new.payment.method.value,
-            card=bought.cards[0],
-            entry=bought.entry,
-        )
-    )
+    row.description = names[0] if len(names) == 1 else f"{len(names)} cards"
+    row.card, row.entry = bought.cards[0], bought.entry
+    show.buys.append(row)
     session.flush()
 
 
-def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) -> None:
+def trade(session: Session, user: User | None, show: CardShow, new: NewTrade, *, correcting: bool = False) -> None:
     """Book a trade at once, as Trade does outside a show. The cash part comes out of the box, or goes into it.
     Everyone at a show counts as a collector, so every trade has the sales tax in it."""
     if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
-    _require_open(show)
-    vendor = new.vendor.strip()
-    if not vendor or not new.cards_out or not new.cards_in:
-        raise BookkeepingError("A trade needs who it was with, our cards and theirs.")
+    if not correcting:
+        _require_open(show)
+    vendor = _person(new.vendor, show)
+    if not new.cards_out or not new.cards_in:
+        raise BookkeepingError("A trade needs our cards and theirs.")
     ours = [load_sellable_card(session, each.card_id) for each in new.cards_out]
     _check_not_waiting(show, ours)
     listed = card_leaving(session, ours, Channel.TRADE)
@@ -296,7 +393,7 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) ->
         session,
         user,
         entry_date=show.show_date,
-        reference=f"Trade at {show.name} with {vendor}",
+        reference=f"Trade at {show.name} with {vendor}"[:REFERENCE_LENGTH],
         cards_out=new.cards_out,
         cards_in=new.cards_in,
         cash_paid_cents=new.cash_paid_cents,
@@ -324,11 +421,17 @@ def trade(session: Session, user: User | None, show: CardShow, new: NewTrade) ->
 
 def undo_buy(session: Session, user: User | None, show: CardShow, client_id: str) -> None:
     """Take a buy or a trade out of the books, and its cards out of the inventory. Our traded cards come back."""
-    require_writer(user, "undo show buys")
-    _require_open(show)
     found = next((each for each in standing_buys(show) if each.client_id == client_id), None)
     if found is None:
         return  # Already undone, maybe on another device.
+    take_back_buy(session, user, show, found)
+    low_value_cards.require_possible_pool(session)
+    count_again(session, user, show)
+
+
+def take_back_buy(session: Session, user: User | None, show: CardShow, found: CardShowBuy) -> None:
+    require_writer(user, "undo show buys")
+    _check_can_take_back(show, found.entry, user)
     listed = [card for card in traded_cards(found) if card.serial in found.listed_out.split()]
     _undo_entry(session, user, found.entry, show)
     _list_again(listed)
@@ -344,6 +447,15 @@ def bought_cards(row: CardShowBuy) -> list[JournalLine]:
 def traded_cards(row: CardShowBuy) -> list[Card]:
     """Our cards that went out, when the buy was a trade."""
     return [line.card for line in _inventory_lines(row) if line.credit_cents]
+
+
+def trade_credits(row: CardShowBuy) -> list[tuple[Card, int]]:
+    """Our cards in a trade, and what each counted for: its price in the books plus its share of the tax."""
+    ours = [line for line in row.entry.lines if line.card is not None and line.account.code == SALE_OF_GOODS]
+    prices = [line.credit_cents for line in ours]
+    tax = sum(line.credit_cents for line in row.entry.lines if line.account.code == SALES_TAX)
+    shares = split_proportional(tax, prices) if tax else [0] * len(ours)
+    return [(line.card, price + share) for line, price, share in zip(ours, prices, shares, strict=True)]
 
 
 def _inventory_lines(row: CardShowBuy) -> list[JournalLine]:
@@ -412,6 +524,67 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     return entry
 
 
+def count_again(session: Session, user: User | None, show: CardShow) -> None:
+    """After a change in a closed show: the cash stays as it was counted, but what it should have been may be another
+    amount now. Then what was over or short is booked again."""
+    if show.closed_at is None or show.counted_cash_cents is None:
+        return
+    difference = show.counted_cash_cents - expected_cash_cents(show)
+    entry = session.get(JournalEntry, show.entry_id) if show.entry_id else None
+    if entry is not None and entry.reversed_by_entry_id is not None:
+        entry = None
+    lines = [line for line in entry.lines if line.account.code == CASH_ON_HAND] if entry else []
+    booked = sum(line.debit_cents - line.credit_cents for line in lines)
+    if difference == booked:
+        return
+    show.entry_id = None
+    if entry is not None:
+        _check_may_undo(entry, user)
+        _undo_entry(session, user, entry, show)
+    counted = sales.record_show_cash_count(
+        session,
+        user,
+        show_date=show.show_date,
+        reference=f"Show: {show.name}",
+        expected_cash_cents=expected_cash_cents(show),
+        counted_cash_cents=show.counted_cash_cents,
+        post_now=_may_post(user),
+    )
+    show.entry_id = counted.id if counted else None
+    session.flush()
+
+
+def _check_can_take_back(show: CardShow, entry: JournalEntry | None, user: User | None) -> None:
+    if entry is None:
+        _require_open(show)  # Logged by an older CARDLOT: closing the show booked it together with the others.
+        return
+    _check_may_undo(entry, user)
+
+
+def _check_may_undo(entry: JournalEntry, user: User | None) -> None:
+    if entry.status == EntryStatus.DRAFT:
+        return
+    if not _may_post(user):
+        raise PermissionDenied("This one is posted, so only Jesse can change it.")
+    if entry.status == EntryStatus.RECONCILED:
+        raise BookkeepingError("This one is already matched to a line from the bank, so it can't be changed here.")
+
+
+def _person(typed: str, show: CardShow) -> str:
+    return typed.strip() or f"Unknown seller at {show.name}"[:PERSON_LENGTH]
+
+
+def _sale_reference(show: CardShow, lines: list[CardShowSaleLine], buyer: str) -> str:
+    """Names the cards and the buyer, so two sales of the same amount can be told apart in Reconcile."""
+    first = lines[0]
+    what = f"{first.count:,} x {first.description}" if first.count > 1 else first.description
+    more = f" and {len(lines) - 1} more" if len(lines) > 1 else ""
+    to = f", to {buyer}" if buyer else ""
+    start = f"Show sale: {show.name}: "[: REFERENCE_LENGTH // 2]
+    room = REFERENCE_LENGTH - len(start) - len(more) - len(to[: PERSON_LENGTH // 2])
+    return f"{start}{what[:room]}{more}{to[: PERSON_LENGTH // 2]}"
+
+
 def _may_post(user: User | None) -> bool:
     return user is not None and user.role == Role.APPROVER
 
@@ -435,7 +608,8 @@ def last_show(session: Session) -> CardShow | None:
     """The show that was closed last. Until the next one is opened it can be opened again."""
     if open_shows(session):
         return None
-    return session.scalars(select(CardShow).order_by(CardShow.id.desc())).first()
+    closed = select(CardShow).where(CardShow.closed_at.is_not(None))
+    return session.scalars(closed.order_by(CardShow.closed_at.desc())).first()
 
 
 def open_again(session: Session, user: User | None, show: CardShow) -> None:
@@ -506,5 +680,7 @@ def _keep_booked_buy(session: Session, show: CardShow, buy: BookedBuy) -> None:
 
 
 def _require_open(show: CardShow) -> None:
+    if show.planned:
+        raise BookkeepingError(f"'{show.name}' hasn't started yet.")
     if show.closed_at is not None:
         raise BookkeepingError(f"'{show.name}' is already closed.")
