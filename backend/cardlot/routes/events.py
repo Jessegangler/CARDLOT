@@ -54,6 +54,7 @@ class CardOut(CardFacts):
     description: str
     status: str
     cost_cents: int
+    purchase_fees_cents: int | None
     group_count: int
     lot: str
     purchase_date: date | None
@@ -72,6 +73,7 @@ class CardOut(CardFacts):
             description=card.description,
             status=card.status.value,
             cost_cents=card.cost_cents,
+            purchase_fees_cents=card.purchase_fees_cents,
             group_count=card.group_count,
             lot=card.lot,
             purchase_date=card.purchase_date,

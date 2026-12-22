@@ -19,7 +19,7 @@ export type TextFact =
   | "cert_number"
   | "condition"
   | "notes";
-export type FlagFact = "is_rookie" | "is_autographed" | "is_relic";
+export type FlagFact = "is_rookie" | "is_autographed" | "is_relic" | "is_color_match" | "is_number_match";
 export type CardFacts = Record<TextFact, string> & Record<FlagFact, boolean>;
 
 export interface TextFactField {
@@ -53,6 +53,8 @@ export const FLAG_FIELDS: { name: FlagFact; label: string }[] = [
   { name: "is_rookie", label: "Rookie (RC)" },
   { name: "is_autographed", label: "Autographed" },
   { name: "is_relic", label: "Patch / relic" },
+  { name: "is_color_match", label: "Color match" },
+  { name: "is_number_match", label: "Number match" },
 ];
 
 export const GRADING_FIELDS: TextFactField[] = [
@@ -84,6 +86,8 @@ export const BLANK_FACTS: CardFacts = {
   is_rookie: false,
   is_autographed: false,
   is_relic: false,
+  is_color_match: false,
+  is_number_match: false,
   grader: "",
   grade: "",
   cert_number: "",

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import ImportRefused
 from ..imports import bank_csv, ebay_payout, inventory_sheet, xero_journals
-from ..imports.common import decode
+from ..imports.common import csv_rows, decode
 from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
 from ..money import dollars
@@ -57,6 +57,8 @@ def detect_kind(data: bytes) -> str:
             return "ebay_payout"
         if bank_csv.looks_like(text):
             return "bank_statement"
+        if inventory_sheet.looks_like(csv_rows(text)):
+            return "inventory_sheet"
     raise ImportRefused(
         "Not a file the app knows (eBay payout CSV, bank CSV, Xero Journal Report or inventory sheet). "
         "Nothing was imported."
@@ -93,7 +95,7 @@ def import_upload(
         result = feeds.import_bank_file(session, user, decode(data), stored_name)
         keep_copy(data, stored_name, files_dir)
         return UploadResult(kind=kind, feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates)
-    rows = xlsx_rows(data)
+    rows = xlsx_rows(data) if is_xlsx(data) else csv_rows(decode(data))
     if kind == "xero_journal_report":
         journals = go_live.import_xero_journals(session, user, rows, covering)
         summary = f"{journals.journals} Xero journals, {journals.lines} lines"
@@ -105,7 +107,7 @@ def import_upload(
         cards = go_live.import_inventory_sheet(session, user, rows)
         what = f"{cards.cards} cards"
         if cards.updated is not None:
-            what = f"{cards.updated} existing cards filled in with their sale and listing"
+            what = f"{cards.updated} existing cards filled in where they were blank"
             if cards.not_matched:
                 what += f"; {cards.not_matched} rows of the sheet match no card and were left out"
         summary = (

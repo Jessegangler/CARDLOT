@@ -7,13 +7,25 @@
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import { FLAG_FIELDS, TEXT_FACT_FIELDS, type CardFacts, type FlagFact, type TextFact } from "./cardFacts";
 
-/** A card as GET /api/inventory/cards/:id sends it (`CardOut` in backend/cardlot/routes/events.py). */
+/** How a sold card did. `net_cents` is the price after fees, or the price itself when `fees_known` is false. */
+export interface CardSale {
+  sold_date: string;
+  price_cents: number;
+  net_cents: number;
+  fees_known: boolean;
+  profit_before_fees_cents: number;
+  profit_cents: number;
+}
+
+/** A card as GET /api/inventory/cards/:id sends it (`CardDetailsOut` in backend/cardlot/routes/inventory.py). */
 export interface CardRecord extends CardFacts {
   id: number;
   serial: string;
   description: string;
   status: string;
   cost_cents: number;
+  /** Paid on top of the cost for shipping, tax and fees. Null when not known. */
+  purchase_fees_cents: number | null;
   group_count: number;
   lot: string;
   purchase_date: string | null;
@@ -23,6 +35,8 @@ export interface CardRecord extends CardFacts {
   assigned_to: string;
   location: string;
   times_shown: number;
+  /** Null when the card is not sold, or its sale is not recorded. */
+  sale: CardSale | null;
 }
 
 export type EditableField =

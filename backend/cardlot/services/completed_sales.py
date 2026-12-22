@@ -34,8 +34,9 @@ class CompletedSale:
     price_cents: int  # after any partial refund
     net_cents: int  # what the sale brought in: after fees and labels when they are known, else the price
     fees_known: bool
-    cost_cents: int
+    cost_cents: int  # with the fees paid when buying it, when the sheet gave them
     profit_cents: int
+    profit_before_fees_cents: int  # the two prices alone, without any fees
     days_to_sell: int | None  # from purchase to sale; None without a purchase date
 
 
@@ -44,6 +45,21 @@ def completed_sales(session: Session, date_from: date, date_to: date) -> list[Co
     sales = [_app_sale(item) for item in _app_sale_items(session, date_from, date_to)]
     sales += [_sheet_sale(card) for card in _cards_sold_before_the_app(session, date_from, date_to)]
     return sorted(sales, key=lambda sale: (sale.sold_date, sale.serial))
+
+
+def latest_sale(session: Session, card: Card) -> CompletedSale | None:
+    """The sale that sold this card, or None when it is not sold (or its sale is not recorded)."""
+    if card.status != CardStatus.SOLD:
+        return None
+    item = session.scalars(
+        select(SaleItem)
+        .join(Sale)
+        .where(SaleItem.card_id == card.id, SaleItem.outcome == SaleItemOutcome.SOLD)
+        .order_by(Sale.sale_date.desc(), SaleItem.id.desc())
+    ).first()
+    if item:
+        return _app_sale(item)
+    return _sheet_sale(card) if card.sheet_sold_date else None
 
 
 def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel: Channel) -> int:
@@ -126,6 +142,7 @@ def _sheet_sale(card: Card) -> CompletedSale:
 def _completed(
     card: Card, channel: str, sold_date: date, *, price: int, net: int, cost: int, fees_known: bool
 ) -> CompletedSale:
+    cost_with_fees = cost + (card.purchase_fees_cents or 0)
     return CompletedSale(
         card_id=card.id,
         serial=card.serial,
@@ -137,7 +154,8 @@ def _completed(
         price_cents=price,
         net_cents=net,
         fees_known=fees_known,
-        cost_cents=cost,
-        profit_cents=net - cost,
+        cost_cents=cost_with_fees,
+        profit_cents=net - cost_with_fees,
+        profit_before_fees_cents=price - cost,
         days_to_sell=(sold_date - card.purchase_date).days if card.purchase_date else None,
     )

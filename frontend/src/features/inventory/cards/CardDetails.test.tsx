@@ -15,6 +15,7 @@ const card: CardRecord = {
   description: "2025 TEST Chrome Sam Testman #1",
   status: "hold",
   cost_cents: 500,
+  purchase_fees_cents: null,
   group_count: 1,
   lot: "",
   purchase_date: null,
@@ -24,6 +25,7 @@ const card: CardRecord = {
   assigned_to: "",
   location: "",
   times_shown: 0,
+  sale: null,
 };
 
 async function openAndPickBasketball(onSaved = vi.fn()) {

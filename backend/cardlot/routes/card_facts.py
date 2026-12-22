@@ -23,6 +23,8 @@ class CardFacts(BaseModel):
     is_rookie: bool = False
     is_autographed: bool = False
     is_relic: bool = False
+    is_color_match: bool = False
+    is_number_match: bool = False
     grader: str = Field(default="", max_length=20)
     grade: str = Field(default="", max_length=10)
     cert_number: str = Field(default="", max_length=30)

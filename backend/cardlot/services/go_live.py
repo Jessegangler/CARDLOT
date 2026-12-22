@@ -6,12 +6,12 @@
   the cost is already in 1290 through the Xero history. The result shows 1290 against the unsold card cost.
 
 Both are all or nothing. The Xero history refuses to run twice. The inventory sheet again only fills in what is blank
-on its cards: their sale history, listed date and listed price.
+on its cards: their sale history, dates, prices, notes, and the details their title gives (imports/card_title.py).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 
 from sqlalchemy import func, select
@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import ImportRefused
 from ..imports import inventory_sheet, xero_journals
+from ..imports.card_title import read_card_title
 from ..models import (
     Account,
     AccountKind,
@@ -159,12 +160,9 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
             Card(
                 serial=serial,
                 description=sheet_card.description,
-                lot=sheet_card.lot,
-                purchase_date=sheet_card.purchase_date,
-                listed_date=sheet_card.listed_date,
                 cost_cents=sheet_card.cost_cents,
                 status=_status(sheet_card),
-                listed_price_cents=sheet_card.listed_price_cents,
+                **_details(sheet_card),
                 **_sale_history(sheet_card),
             )
         )
@@ -174,7 +172,7 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
 
 
 def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventory_sheet.SheetCard]) -> CardImportResult:
-    """The sheet again, once its cards are in: fill in the sales, listed dates and listed prices that are still blank.
+    """The sheet again, once its cards are in: fill in what is still blank on them.
 
     No card is added and no cost changes. A card is the same one when its row still gives its serial and title.
     """
@@ -191,7 +189,7 @@ def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventor
             f"Cards already exist, and this sheet has nothing to fill in on them ({matched} of its "
             f"{len(sheet_cards)} rows match a card). Nothing was imported."
         )
-    session.flush()
+    use_one_spelling(session, user)
     audit.log(session, user, "cards.fill_in", "card", "", f"{updated} cards filled in from the inventory sheet")
     return _import_result(session, matched, updated=updated, not_matched=len(sheet_cards) - matched)
 
@@ -200,9 +198,9 @@ def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
     """Only blanks are filled. The sale is only for a card that came in as sold from this sheet: one sold in the
     app has a channel, and its sale is already recorded."""
     changed = False
-    for field in ("listed_date", "listed_price_cents"):
-        if getattr(card, field) is None and getattr(sheet_card, field) is not None:
-            setattr(card, field, getattr(sheet_card, field))
+    for field, value in _details(sheet_card).items():
+        if _is_blank(getattr(card, field)) and not _is_blank(value):
+            setattr(card, field, value)
             changed = True
     came_in_sold = card.status == CardStatus.SOLD and card.sold_channel is None and card.sheet_sold_date is None
     if came_in_sold and sheet_card.sold:
@@ -211,6 +209,24 @@ def _fill_in_card(card: Card, sheet_card: inventory_sheet.SheetCard) -> bool:
             setattr(card, field, value)
         changed = True
     return changed
+
+
+def _is_blank(value: object) -> bool:
+    """An unticked box counts as blank. A price of 0 does not."""
+    return value is None or value is False or value == ""
+
+
+def _details(sheet_card: inventory_sheet.SheetCard) -> dict[str, object]:
+    """The ``Card`` columns the row gives: its own columns, and what its title says."""
+    return {
+        "lot": sheet_card.lot,
+        "purchase_date": sheet_card.purchase_date,
+        "purchase_fees_cents": sheet_card.purchase_fees_cents,
+        "listed_date": sheet_card.listed_date,
+        "listed_price_cents": sheet_card.listed_price_cents,
+        "notes": sheet_card.note[: Card.notes.type.length],
+        **asdict(read_card_title(sheet_card.description)),
+    }
 
 
 def _sheet_serial(number: int) -> str:
