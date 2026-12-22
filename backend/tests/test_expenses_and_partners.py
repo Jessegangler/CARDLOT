@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from conftest import account_id, get_user, lines_by_account
+from conftest import account_id, get_user, lines_by_account, sign_in
 
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import EntryStatus
@@ -176,3 +176,19 @@ def test_draw_is_approver_only_and_posted(session, partner, approver):
 def test_pay_back_partner(session, partner):
     entry = partners.pay_back_partner(session, partner, entry_date=DAY, partner=Partner.LUCAS, amount_cents=8654)
     assert lines_by_account(entry) == {"2220": 8654, BANK: -8654}
+
+
+def test_contributed_cards_come_back_in_order_over_http(client):
+    headers = sign_in(client, "test-approver")
+    body = {
+        "entry_date": "2026-12-15",
+        "partner": "lucas",
+        "cards": [{"description": "TEST one", "price_cents": 2500}, {"description": "TEST two", "price_cents": 100}],
+        "how_valued": "What Lucas paid: TEST receipt",
+        "post_now": True,
+    }
+    path = "/api/bookkeeping/events/contribution-cards"
+    result = client.post(path, json=body, headers=headers).json()
+    assert result["entry"]["status"] == "posted" and result["entry"]["total_cents"] == 2600
+    assert [(c["description"], c["cost_cents"]) for c in result["cards"]] == [("TEST one", 2500), ("TEST two", 100)]
+    assert client.post(path, json={**body, "cards": []}, headers=headers).status_code == 400
