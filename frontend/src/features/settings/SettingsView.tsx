@@ -33,7 +33,7 @@ export function SettingsView({ v }: ViewProps) {
     <main className="set-page">
       <div>
         <h1 className="h2">Settings</h1>
-        <div className="set-sub">Mock-up: changes here are not saved yet.</div>
+        <div className="set-sub">Your name saves. Notification settings and roles are not saved yet (#146).</div>
       </div>
       <div className="set-tabs" role="tablist">
         {SETTINGS_TABS.map(([key, label]) => (
@@ -50,7 +50,9 @@ export function SettingsView({ v }: ViewProps) {
       </div>
 
       {tab === "notifications" ? <NotificationsTab say={say} /> : null}
-      {tab === "account" ? <AccountTab me={String(v.me ?? "")} say={say} /> : null}
+      {tab === "account" ? (
+        <AccountTab me={String(v.me ?? "")} say={say} renamed={v.setMeName} />
+      ) : null}
       {tab === "users" ? <UsersTab isApprover={isApprover} /> : null}
 
       {tab === "backups" ? (

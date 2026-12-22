@@ -89,6 +89,10 @@ export function putJson<Response_>(path: string, body: unknown): Promise<Respons
   return send<Response_>(path, { method: "PUT", body: JSON.stringify(body) });
 }
 
+export function patchJson<Response_>(path: string, body: unknown): Promise<Response_> {
+  return send<Response_>(path, { method: "PATCH", body: JSON.stringify(body) });
+}
+
 export function deleteJson<Response_>(path: string): Promise<Response_> {
   return send<Response_>(path, { method: "DELETE" });
 }

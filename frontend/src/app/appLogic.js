@@ -185,6 +185,7 @@ export class AppLogic {
       isSettings: s.screen === "settings",
       settingsTab: s.settingsTab || "notifications",
       saySettings: (text) => this.say(text),
+      setMeName: (name) => this.setState({ me: name }),
       goOps: (tab) => this.setState({ screen: "ops", ops: Object.assign({}, s.ops, { tab }), menu: false }),
       themeCls: "th-" + (s.themes[s.me] || "light"),
       themePickOpen: s.themePick,
