@@ -278,6 +278,7 @@
   border: 1px solid var(--line2);
   cursor: pointer;
   background: var(--card);
+  color: var(--text);
 }
 .card-table-view.on {
   background: var(--sel);
