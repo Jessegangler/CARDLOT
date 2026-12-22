@@ -3,7 +3,7 @@ and backups that fail."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
@@ -22,6 +22,7 @@ BACKUP_FAILED = "backup_failed"
 LOW_VALUE_COUNT = "low_value_count"
 SHOW_ENTRIES = "show_entries"
 SHOW_MONEY = "show_money"
+SHOW_DRIVE = "show_drive"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -30,6 +31,7 @@ KINDS = {
     LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
     SHOW_ENTRIES: "A card show waits for your OK",
     SHOW_MONEY: "Money from a card show never came",
+    SHOW_DRIVE: "Log the drive to a card show",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -111,6 +113,20 @@ def show_money_missing(session: Session, show_name: str, payments: int, cents: i
             kind=SHOW_MONEY,
         )
     )
+
+
+def keep_show_drives(session: Session, shows: list[tuple[str, date]]) -> None:
+    """One notice per show without a drive in the Mileage log. It goes away, for everyone, once there is one."""
+    wanted = {
+        (f"Log the drive to {name}", f"{day:%B} {day.day}, {day.year}. The miles count, but only once they're logged.")
+        for name, day in shows
+    }
+    said = session.scalars(select(Notification).where(Notification.kind == SHOW_DRIVE)).all()
+    stale = [notice.id for notice in said if (notice.title, notice.body) not in wanted]
+    session.execute(delete(NotificationRead).where(NotificationRead.notification_id.in_(stale)))
+    session.execute(delete(Notification).where(Notification.id.in_(stale)))
+    for title, body in sorted(wanted - {(notice.title, notice.body) for notice in said}):
+        session.add(Notification(title=title, body=body, screen="mileage", kind=SHOW_DRIVE))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:

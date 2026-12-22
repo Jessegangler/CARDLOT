@@ -8,6 +8,9 @@
 
 import { parseDollarsToCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 
+export const PARTNERS: PartnerName[] = ["jesse", "lucas", "jaren"];
+export const MEETING_PLACE = "Meeting place (Lucas's)";
+
 export interface Leg {
   id: string;
   date: string;
@@ -139,6 +142,40 @@ export function findRepeatLeg(legs: Leg[], from: string, to: string): Leg | null
       .filter((leg) => placeKey(leg.from) === legFrom && placeKey(leg.to) === legTo)
       .reduce<Leg | null>((best, leg) => (best === null || leg.date >= best.date ? leg : best), null);
   return newest(start, end) ?? newest(end, start);
+}
+
+/** Where a day's driving started before: the meeting place, then the others, the newest first. */
+export function startingPlaces(legs: Leg[]): string[] {
+  const first = new Map<string, Leg>();
+  for (const leg of legs) {
+    const day = `${leg.date}|${leg.driver}`;
+    const known = first.get(day);
+    if (!known || Number(leg.id) < Number(known.id)) first.set(day, leg);
+  }
+  const newest = [...first.values()].sort((a, b) => b.date.localeCompare(a.date));
+  return [
+    ...new Map([MEETING_PLACE, ...newest.map((leg) => leg.from)].map((place) => [placeKey(place), place])).values(),
+  ];
+}
+
+/** The drive from home to the meeting place is never logged. */
+export function looksLikeHome(place: string): boolean {
+  return /\b(home|house)\b/i.test(place);
+}
+
+/** The way there and the way back on one day. The miles come from the newest drive on that route, or stay empty. */
+export function bothWays(legs: Leg[], there: LegDraft): LegDraft[] {
+  const back = returnLeg(there);
+  const known = findRepeatLeg(legs, there.from, there.to);
+  if (!known) return [there, back];
+  const knownBack = findRepeatLeg(legs, back.from, back.to) ?? known;
+  const filled = (draft: LegDraft, repeat: Leg) => ({
+    ...draft,
+    miles: milesLabel(repeat.tenths),
+    milesSource: repeat.milesSource,
+    purpose: repeat.purpose || draft.purpose,
+  });
+  return [filled(there, known), filled(back, knownBack)];
 }
 
 /** The repeat fields the user hasn't typed in, so they can follow the route. An emptied field counts as untyped. */
