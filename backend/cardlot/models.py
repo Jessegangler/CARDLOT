@@ -241,6 +241,23 @@ class MonthlyGoal(Base):
     target: Mapped[int] = mapped_column(Integer)
 
 
+class GoalPeriod(enum.StrEnum):
+    MONTH = "month"
+    QUARTER = "quarter"
+    YEAR = "year"
+
+
+class PeriodGoal(Base):
+    """What the partners want to reach every quarter or every year (#262), shared like the monthly goals. Monthly
+    goals stay in ``monthly_goals``. No row means no goal set."""
+
+    __tablename__ = "period_goals"
+
+    period: Mapped[GoalPeriod] = mapped_column(Enum(GoalPeriod), primary_key=True)
+    metric: Mapped[GoalMetric] = mapped_column(Enum(GoalMetric), primary_key=True)
+    target: Mapped[int] = mapped_column(Integer)
+
+
 class ShowStatus(enum.StrEnum):
     OPEN = "open"  # cards picked, results not in yet
     DONE = "done"
