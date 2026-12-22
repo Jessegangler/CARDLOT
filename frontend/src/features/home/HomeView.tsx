@@ -13,6 +13,7 @@ import { ListingsBox, SalesBox } from "./HomeStats";
 import { SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
+import { WeekReel } from "./WeekReel";
 
 export function HomeView({ v }: ViewProps) {
   return (
@@ -341,6 +342,7 @@ export function HomeView({ v }: ViewProps) {
             </div>
             <div className="home-work-side">
               <KeepingUp />
+              <WeekReel />
               <TrashCan bump={Number(v.trashBump ?? 0)} />
             </div>
           </div>

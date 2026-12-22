@@ -637,3 +637,82 @@
   color: var(--muted);
   font-style: italic;
 }
+/* This week (WeekReel.tsx): a slideshow of the week's activity. */
+.week-reel {
+  display: grid;
+  gap: 10px;
+}
+.week-reel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.week-reel-slide {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 92px;
+  padding: 12px;
+  border-radius: 10px;
+  border-left: 5px solid;
+  background: var(--soft, #f4f6fb);
+  animation: week-reel-in 0.45s ease-out;
+}
+@keyframes week-reel-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+.week-reel-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+.week-reel-line {
+  font-size: 14px;
+}
+.week-reel-what {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.week-reel-extra {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.week-reel-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.week-reel-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--track);
+  cursor: pointer;
+}
+.week-reel-dot.on {
+  background: var(--accent);
+  width: 20px;
+  border-radius: 5px;
+}
+.week-reel-arrow {
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .week-reel-slide {
+    animation: none;
+  }
+}
