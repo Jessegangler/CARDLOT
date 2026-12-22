@@ -51,6 +51,7 @@ from .routes import (
     receipts,
     reports,
     sabo,
+    sale_records,
     search,
     setup,
     tasks,
@@ -143,6 +144,7 @@ def create_app(
     app.include_router(receipts.router)
     app.include_router(whatnot.router)
     app.include_router(events.router)
+    app.include_router(sale_records.router)
     app.include_router(payouts.router)
     app.include_router(feeds.router)
     app.include_router(bank_connections.router)

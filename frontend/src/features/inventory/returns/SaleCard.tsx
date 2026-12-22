@@ -1,0 +1,121 @@
+// One sale: its cards, what became of each, and the buttons for what can still go wrong with it.
+
+import { useState } from "react";
+import { useAction } from "../../bookkeeping/useLoad";
+import { todayLocal } from "../../performance/dateRange";
+import { CHANNEL_LABELS } from "../../performance/purchases/purchasesLogic";
+import { formatCents } from "../purchase/purchaseLogic";
+import { RefundForm } from "./RefundForm";
+import { leftToRefund, openItems } from "./refundLogic";
+import { postReturn, type SaleRecord, type SaleRecordItem } from "./returnsApi";
+
+interface SaleCardProps {
+  sale: SaleRecord;
+  items: SaleRecordItem[];
+  canPost: boolean;
+  onSaved: (message: string) => void;
+}
+
+function outcomeOf(item: SaleRecordItem): string {
+  if (item.waiting) return "Refunded, not back yet";
+  if (item.outcome === "cancelled") return "Cancelled, back in stock";
+  if (item.outcome === "returned") return "Came back, in stock";
+  if (item.outcome === "lost_or_refunded") return "Lost / gone";
+  return item.refunded_cents > 0 ? `Sold, ${formatCents(item.refunded_cents)} refunded` : "Sold";
+}
+
+export function SaleCard({ sale, items, canPost, onSaved }: SaleCardProps) {
+  const [refunding, setRefunding] = useState(false);
+  const refundable =
+    sale.can_refund &&
+    (openItems(sale).some((item) => leftToRefund(item) > 0) || sale.shipping_refunded_cents < sale.shipping_cents);
+  const saved = (message: string) => {
+    setRefunding(false);
+    onSaved(message);
+  };
+  return (
+    <div className="returns-sale">
+      <div className="returns-sale-head">
+        <span>
+          <b>{sale.reference || `Order ${sale.order_number}`}</b>{" "}
+          <span className="low-value-intro">
+            {CHANNEL_LABELS[sale.channel] ?? sale.channel} · {sale.sale_date}
+          </span>
+        </span>
+        {refundable && !refunding ? (
+          <button className="btn2" onClick={() => setRefunding(true)}>
+            Refund or cancel
+          </button>
+        ) : null}
+      </div>
+      {items.map((item) => (
+        <div key={item.id} className="returns-item">
+          <span className="returns-item-name">
+            <span className="card-table-serial">{item.serial}</span> {item.description}
+          </span>
+          <span>{formatCents(item.price_cents)}</span>
+          <span className={item.waiting ? "chip returns-waiting" : "chip"}>{outcomeOf(item)}</span>
+          {item.waiting || (item.outcome === "sold" && !sale.can_refund) ? (
+            <ReturnButtons item={item} canPost={canPost} onSaved={saved} />
+          ) : null}
+        </div>
+      ))}
+      {refunding ? (
+        <RefundForm sale={sale} canPost={canPost} onSaved={saved} onClose={() => setRefunding(false)} />
+      ) : null}
+    </div>
+  );
+}
+
+type Answer = "back" | "gone" | null;
+
+function ReturnButtons({
+  item,
+  canPost,
+  onSaved,
+}: Pick<SaleCardProps, "canPost" | "onSaved"> & { item: SaleRecordItem }) {
+  const [asking, setAsking] = useState<Answer>(null);
+  const { busy, error, run } = useAction();
+  if (asking === null) {
+    return (
+      <span className="returns-buttons">
+        <button className="btn2" onClick={() => setAsking("back")}>
+          Card is back
+        </button>
+        <button className="btn2" onClick={() => setAsking("gone")}>
+          Damaged or never came back
+        </button>
+      </span>
+    );
+  }
+  const isBack = asking === "back";
+  const save = () =>
+    run(async () => {
+      await postReturn(item.id, isBack, todayLocal(), canPost);
+      onSaved(
+        isBack
+          ? `${item.serial} is back in stock, on Hold.${canPost ? "" : " Jesse posts its cost."}`
+          : `${item.serial} is marked Lost / gone.`,
+      );
+    });
+  return (
+    <div className="returns-confirm">
+      <span>
+        {isBack
+          ? `Put it back in stock today, with its cost of ${formatCents(item.cost_cents)}? There is no undo button.`
+          : "Mark it Lost / gone? Its cost stays in Cost of Goods Sold. There is no undo button."}
+      </span>
+      <button className="btn" disabled={busy} onClick={save}>
+        {busy ? "Saving…" : isBack ? "Yes, it's back" : "Yes, it's gone"}
+      </button>
+      <button className="btn2" disabled={busy} onClick={() => setAsking(null)}>
+        No
+      </button>
+      {error ? (
+        <div role="alert" className="purchase-error">
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}
