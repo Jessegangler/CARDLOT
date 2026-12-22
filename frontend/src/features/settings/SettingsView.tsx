@@ -1,8 +1,10 @@
 // Settings (the gear in the top bar): notification settings, account and password, users and roles, and backups.
-// A mock-up for now: nothing here is saved yet. Each tab's BACKEND note says which call will save it.
+// Backups are real (BackupsTab.tsx). The other tabs are a mock-up: nothing there is saved yet, and each tab's BACKEND
+// note says which call will save it.
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { BackupsTab } from "./BackupsTab";
 import "./settings.css";
 
 export const SETTINGS_TABS = [
@@ -35,13 +37,6 @@ const ROLES: Record<string, string> = {
   partner: "Partner: can enter everything as a draft; the approver posts it",
 };
 
-const BACKUPS = [
-  { when: "Sun, Dec 20, 3:00 AM", size: "18.4 MB", kind: "Weekly" },
-  { when: "Sun, Dec 13, 3:00 AM", size: "18.1 MB", kind: "Weekly" },
-  { when: "Sun, Dec 6, 3:00 AM", size: "17.6 MB", kind: "Weekly" },
-  { when: "Tue, Dec 1, 8:00 AM", size: "17.5 MB", kind: "Month end (November)" },
-];
-
 function Toggle({ on, label, flip }: { on: boolean; label: string; flip: () => void }) {
   return (
     <button
@@ -63,7 +58,6 @@ export function SettingsView({ v }: ViewProps) {
   const [quiet, setQuiet] = useState(true);
   const [digest, setDigest] = useState("daily");
   const [roles, setRoles] = useState(PARTNERS.map((partner) => partner.role));
-  const [schedule, setSchedule] = useState("weekly");
   const isApprover = String(v.role ?? "") === "approver";
   const flip = (row: number, channel: number) =>
     setKinds(kinds.map((k, i) => (i === row ? { ...k, on: k.on.map((on, c) => (c === channel ? !on : on)) } : k)));
@@ -72,7 +66,7 @@ export function SettingsView({ v }: ViewProps) {
     <main className="set-page">
       <div>
         <h1 className="h2">Settings</h1>
-        <div className="set-sub">Mock-up: changes here are not saved yet.</div>
+        {tab !== "backups" ? <div className="set-sub">Mock-up: changes here are not saved yet.</div> : null}
       </div>
       <div className="set-tabs" role="tablist">
         {SETTINGS_TABS.map(([key, label]) => (
@@ -212,53 +206,7 @@ export function SettingsView({ v }: ViewProps) {
         </section>
       ) : null}
 
-      {tab === "backups" ? (
-        // BACKEND (backups): GET /api/backups; POST /api/backups (now); GET /api/backups/:id/download;
-        // the schedule is a setting.
-        <section className="card set-card">
-          <div className="set-row">
-            <div>
-              <b>Automatic backups</b>
-              <div className="set-about">
-                Not running yet. The list below is a sample. Today a copy is saved only before the inventory is cleared.
-              </div>
-            </div>
-            <select className="in set-select" value={schedule} onChange={(e) => setSchedule(e.target.value)}>
-              <option value="daily">Every night</option>
-              <option value="weekly">Every Sunday</option>
-            </select>
-          </div>
-          <table className="set-table">
-            <thead>
-              <tr>
-                <th>Backup</th>
-                <th>Kind</th>
-                <th>Size</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {BACKUPS.map((backup) => (
-                <tr key={backup.when}>
-                  <td>{backup.when}</td>
-                  <td>{backup.kind}</td>
-                  <td>{backup.size}</td>
-                  <td>
-                    <button className="btn2" onClick={() => say("Downloads come with the server (mock-up).")}>
-                      Download
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div>
-            <button className="btn" onClick={() => say("Not built yet: nothing was backed up.")}>
-              Back up now
-            </button>
-          </div>
-        </section>
-      ) : null}
+      {tab === "backups" ? <BackupsTab say={say} /> : null}
     </main>
   );
 }
