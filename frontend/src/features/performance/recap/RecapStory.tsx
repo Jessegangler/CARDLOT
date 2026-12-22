@@ -1,10 +1,8 @@
 // One recap, full screen, a slide at a time: click, or use the arrow keys. Escape or a click outside closes it.
 
 import { useEffect, useRef, useState } from "react";
-import type { Goals, Sale } from "../performanceApi";
-import type { Period } from "../periods";
 import { money } from "../salesLogic";
-import { buildRecap, periodName, type GoalResult } from "./recapLogic";
+import type { GoalResult, RecapSlide } from "./recapLogic";
 import type { MonthBar } from "./yearSlides";
 import "./recap.css";
 
@@ -13,17 +11,15 @@ const CONFETTI_PIECES = 36;
 const CONFETTI_SPREAD = 61.8;
 
 interface RecapStoryProps {
-  period: Period;
-  /** Every sale on record, so the recap can compare with the period before. */
-  sales: Sale[];
-  goals: Goals;
+  /** What it looks back on: "November 2026", or a card show's name. */
+  title: string;
+  slides: RecapSlide[];
   close: () => void;
   /** Called when the last slide is reached: the recap was watched. */
   watched: () => void;
 }
 
-export function RecapStory({ period, sales, goals, close, watched }: RecapStoryProps) {
-  const slides = buildRecap(period, sales, goals);
+export function RecapStory({ title, slides, close, watched }: RecapStoryProps) {
   const last = slides.length - 1;
   const [index, setIndex] = useState(0);
   const slide = slides[index];
@@ -51,7 +47,7 @@ export function RecapStory({ period, sales, goals, close, watched }: RecapStoryP
         className={`recap recap-${slide.key}`}
         role="dialog"
         aria-modal="true"
-        aria-label={`Recap of ${periodName(period)}`}
+        aria-label={`Recap of ${title}`}
         onClick={(event) => event.stopPropagation()}
       >
         {slide.confetti ? <Confetti key={`confetti ${slide.key}`} /> : null}

@@ -8,6 +8,7 @@ import type { Item, ViewProps } from "../../app/types";
 import { NotConnected } from "../../lib/NotConnected";
 import { css } from "../../lib/css";
 import { ShowsToWrapUp } from "../events/ShowsToWrapUp";
+import { ShowsWithoutDrive } from "../operations/mileage/ShowsWithoutDrive";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
@@ -143,6 +144,7 @@ export function HomeView({ v }: ViewProps) {
             <DateRangePicker range={range} today={today} change={setRange} />
           </div>
           <ShowsToWrapUp v={v} />
+          <ShowsWithoutDrive />
           {/* Before changing what these two boxes show, settle issue #268 first: see HomeStats.tsx. */}
           <HomeStatsRow
             range={range}
