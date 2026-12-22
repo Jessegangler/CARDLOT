@@ -920,6 +920,43 @@ class Task(Base):
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class Todo(Base):
+    """A partner's to-do on Home (#149), shared so every partner sees every list. ``owner`` is the partner's name as
+    Home shows it. Not the bookkeeping Tasks card (``tasks``). Deleting sets ``deleted_at``, so History and the
+    scoreboard stay right."""
+
+    __tablename__ = "todos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner: Mapped[str] = mapped_column(String(40), index=True)
+    text: Mapped[str] = mapped_column(String(500), default="")
+    due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    from_name: Mapped[str] = mapped_column(String(40), default="")  # who it came from, for one from a sticky note
+    from_note: Mapped[bool] = mapped_column(Boolean, default=False)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class StickyNote(Base):
+    """A sticky note on Home's board (#149), from one partner to another, by name. ``x``, ``y`` and ``rot`` are where
+    it sits on the board. Throwing it away sets ``deleted_at``."""
+
+    __tablename__ = "sticky_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    to_name: Mapped[str] = mapped_column(String(40), index=True)
+    from_name: Mapped[str] = mapped_column(String(40), default="")
+    text: Mapped[str] = mapped_column(String(500), default="")
+    x: Mapped[int] = mapped_column(Integer, default=30)
+    y: Mapped[int] = mapped_column(Integer, default=24)
+    rot: Mapped[int] = mapped_column(Integer, default=0)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class SaboWatchSetting(Base):
     """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
     No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""

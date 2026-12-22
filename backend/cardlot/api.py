@@ -60,6 +60,7 @@ from .routes import (
     setup,
     show_events,
     tasks,
+    todos,
     users,
     whatnot,
     xero_comparison,
@@ -147,6 +148,7 @@ def create_app(
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
+    app.include_router(todos.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
