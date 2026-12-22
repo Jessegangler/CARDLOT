@@ -6,8 +6,7 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 
 ## app
 
-- `src/app/AppHeader.tsx`: BACKEND (bell): GET /notifications?user=me -> latest, unread count. Open = PATCH /notifications/:id {read:true} + navigate to link. Mark all = POST /notifications/read-all (needs the confirm step). Every action also writes audit_log (shown in History).
-- `src/app/AppHeader.tsx`: BACKEND (waffle): theme = PATCH /users/me {theme}; loaded at sign-in so each partner gets their own theme. Settings pages are not designed yet.
+- `src/app/AppHeader.tsx`: BACKEND (gear): theme = PATCH /users/me {theme}; loaded at sign-in so each partner gets their own theme.
 - `src/app/AppView.tsx`: BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14.
 - `src/app/AppView.tsx`: BACKEND (Calendar): table events {id, title, type, start, end, repeat rule, weekdays, ends, notes, reminders[]}. GET /events?month=; POST/PATCH /events. Repeats expanded server-side. Reminders create notifications.
 - `src/app/AppView.tsx`: BACKEND (Login): username per partner + second step code (B11 B). Session sets 'me' and role (Jesse = bookkeeping approver).
