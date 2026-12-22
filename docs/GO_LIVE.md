@@ -87,6 +87,21 @@ file of another kind. Beside it, the go-live steps below show what is already in
 
 eBay payout files that Xero already booked are refused with "already in the Xero history". That is expected.
 
+### Practice copy
+
+Before trusting CARDLOT without Xero, Jesse does a real month in a practice copy and compares it with Xero. The steps
+are in [issue #141](https://github.com/Jessegangler/CARDLOT/issues/141).
+
+Double-click `scripts\start-practice-copy.bat`. It opens a second CARDLOT at <http://localhost:5273>, with the words
+"Practice copy" in yellow across the top of every page. It is safe to run next to the real one:
+
+- Its data is in `CARDLOT-practice-data` in your user folder. The first time, it makes that folder, and it starts empty.
+  It refuses to open a folder it didn't make.
+- Its web address is its own, so the mileage legs, open shows and goals that the browser keeps are its own too.
+- The bank, eBay, Whatnot and YouTube connections are off in it, even when their keys are set.
+
+To stop it, close its two black windows. To start over, delete `CARDLOT-practice-data`.
+
 ## 5. Every week
 
 1. **Dashboard**: drop the new eBay payout CSVs and bank statement CSVs. You can drop several at once.

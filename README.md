@@ -74,6 +74,8 @@ ruff check . && ruff format .
 ```
 
 On Windows, once both are installed, `scripts\start-cardlot.bat` starts the two together and opens the browser.
+`scripts\start-practice-copy.bat` starts a second CARDLOT next to it, with its own data folder and web address, for
+trying things out without touching the real one ([docs/GO_LIVE.md](docs/GO_LIVE.md#practice-copy)).
 
 Backend settings come from environment variables: `CARDLOT_DATA_DIR` (database, uploads and backups, default
 `./data`) and `CARDLOT_DB_URL` (defaults to SQLite in that folder; for PostgreSQL, run `pip install -e '.[postgres]'` and

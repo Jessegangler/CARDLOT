@@ -26,6 +26,7 @@ from .ebay import EbayClient
 from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
+from .practice_copy import open_practice_folder
 from .routes import (
     accounts,
     auth,
@@ -80,6 +81,7 @@ def create_app(
     backups_dir: Path | None = None,
     whatnot_api: WhatnotClient | None = None,
     youtube_api: YouTubeClient | None = None,
+    practice_copy: bool = False,
     second_backup_dir: Path | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
@@ -92,7 +94,8 @@ def create_app(
     ``card_reader`` fills in the add-inventory form from a card's pictures.
     ``backups_dir`` is where the books are backed up by themselves while the server runs (only from SQLite), and
     ``second_backup_dir`` gets a copy of each backup.
-    ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing."""
+    ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
+    ``practice_copy`` tells the browser to say "Practice copy" on every page."""
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -154,8 +157,8 @@ def create_app(
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "version": __version__}
+    def health() -> dict[str, str | bool]:
+        return {"status": "ok", "version": __version__, "practice_copy": practice_copy}
 
     return app
 
@@ -166,6 +169,8 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 
 
 settings = load_settings()
+if settings.practice_copy:
+    open_practice_folder(settings.data_dir)
 settings.data_dir.mkdir(parents=True, exist_ok=True)
 app = create_app(
     settings.db_url,
@@ -177,5 +182,6 @@ app = create_app(
     settings.backups_dir,
     settings.whatnot,
     settings.youtube,
+    settings.practice_copy,
     settings.second_backup_dir,
 )

@@ -9,6 +9,10 @@ CARDLOT_BACKUP_DIR  a second folder for the automatic backups, such as a private
 CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the sign-in screen, and browsers on this
                     computer are signed in as the approver. "on": everyone signs in with a password. Turn it on
                     before go-live (docs/GO_LIVE.md).
+CARDLOT_PRACTICE_COPY
+                    "on" makes this the practice copy (scripts/start-practice-copy.bat): it keeps to its own data
+                    folder, says "Practice copy" on every page, and ignores CARDLOT_DB_URL and every key below, so it
+                    cannot reach the real books, the bank or a shop. "off" is the default.
 PLAID_CLIENT_ID, PLAID_SECRET
                     keys for the live bank feed, from dashboard.plaid.com. Unset (the default) turns it off. Never
                     commit them. PLAID_SECRET also encrypts the saved bank tokens, so changing it means connecting
@@ -52,6 +56,7 @@ class Settings:
     ebay: EbayClient | None = None
     whatnot: WhatnotClient | None = None
     youtube: YouTubeClient | None = None
+    practice_copy: bool = False
 
     @property
     def files_dir(self) -> Path:
@@ -64,11 +69,14 @@ class Settings:
 
 def load_settings() -> Settings:
     data_dir = Path(os.environ.get("CARDLOT_DATA_DIR", "data")).resolve()
-    db_url = os.environ.get("CARDLOT_DB_URL") or f"sqlite:///{data_dir / 'cardlot.db'}"
+    own_db_url = f"sqlite:///{data_dir / 'cardlot.db'}"
+    sign_in_required = _load_on_or_off("CARDLOT_SIGN_IN")
+    if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
+        return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
     return Settings(
         data_dir=data_dir,
-        db_url=db_url,
-        sign_in_required=_load_sign_in_required(),
+        db_url=os.environ.get("CARDLOT_DB_URL") or own_db_url,
+        sign_in_required=sign_in_required,
         second_backup_dir=_load_second_backup_dir(data_dir),
         plaid=_load_plaid(),
         ebay=_load_ebay(),
@@ -77,11 +85,11 @@ def load_settings() -> Settings:
     )
 
 
-def _load_sign_in_required() -> bool:
-    value = os.environ.get("CARDLOT_SIGN_IN", "").strip().lower() or "off"
+def _load_on_or_off(name: str) -> bool:
+    value = os.environ.get(name, "").strip().lower() or "off"
     if value not in ("on", "off"):
         # Guessing here could leave the books open when someone meant to lock them.
-        raise ValueError(f'CARDLOT_SIGN_IN must be "on" or "off", not "{value}".')
+        raise ValueError(f'{name} must be "on" or "off", not "{value}".')
     return value == "on"
 
 
