@@ -29,7 +29,7 @@ from ..models import (
     Sale,
     User,
 )
-from ..money import split_even
+from ..money import dollars, split_even
 from . import accounts as acct
 from . import feeds, ledger, low_value_cards, reports
 from .booking import book
@@ -87,7 +87,8 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
     inventory_cards = low_value_cards.unsold_cost_cents(session)
     bank_id = acct.account_id(session, acct.BUSINESS_BANK)
     bank_difference = _bank_difference_cents(session, bank_id, last, books.get(bank_id, 0))
-    holds = {code: books.get(acct.account_id(session, code), 0) for code in (acct.EBAY_HOLDS, acct.WHATNOT_HOLDS)}
+    ebay_held = books.get(acct.account_id(session, acct.EBAY_HOLDS), 0)
+    whatnot_held = books.get(acct.account_id(session, acct.WHATNOT_HOLDS), 0)
     owed = -books.get(acct.account_id(session, acct.DUE_TO_MEMBER), 0)
     return [
         CloseCheck(
@@ -99,7 +100,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             bank_difference == 0,
             "no bank balance for this month end: import the bank statement"
             if bank_difference is None
-            else f"difference {bank_difference} cents",
+            else f"difference {dollars(bank_difference)}",
         ),
         CloseCheck("no_drafts", "No drafts dated in the month", drafts == 0, f"{drafts} drafts"),
         CloseCheck(
@@ -108,15 +109,21 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             not open_payouts,
             ", ".join(open_payouts) or "all matched",
         ),
-        CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{clearing} cents in 9000"),
+        CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{dollars(clearing)} in 9000"),
         CloseCheck(
             "inventory_matches",
             "1290 = cost of unsold cards",
             inventory_books == inventory_cards,
-            f"books {inventory_books}, cards {inventory_cards} cents",
+            f"books {dollars(inventory_books)}, cards {dollars(inventory_cards)}",
         ),
-        CloseCheck("holds", "6045 / 6046 holds reviewed", True, f"{holds} cents still held", blocking=False),
-        CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{owed} cents owed", blocking=False),
+        CloseCheck(
+            "holds",
+            "6045 / 6046 holds reviewed",
+            True,
+            f"eBay {dollars(ebay_held)}, Whatnot {dollars(whatnot_held)} still held",
+            blocking=False,
+        ),
+        CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{dollars(owed)} owed", blocking=False),
     ]
 
 

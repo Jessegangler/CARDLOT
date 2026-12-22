@@ -111,7 +111,11 @@ def test_a_sport_can_go_on_every_card_of_the_player(client):
 
     url = f"/api/inventory/cards/{card['id']}"
     body = {"sport": "Basketball", "sport_for_player": "Sam Testman"}
-    assert client.put(url, json=body, headers=headers).json() == card | {"sport": "Basketball", "sale": None, "photos": []}
+    assert client.put(url, json=body, headers=headers).json() == card | {
+        "sport": "Basketball",
+        "sale": None,
+        "photos": [],
+    }
     assert [sport_of(each) for each in (card, same_player, other_player)] == ["Basketball", "Basketball", ""]
     with client.app.state.session_factory() as session:
         details = list(session.scalars(select(AuditLog.detail).where(AuditLog.action == "card.edit")))
@@ -142,7 +146,10 @@ def test_a_lot_never_mixes_purchase_dates(client):
     assert change(same_day, lot="test purchase 1").json()["lot"] == "TEST Purchase 1"
     refused = change(later, lot="TEST purchase 1")
     assert refused.status_code == 400 and "bought on 2026-12-01" in refused.json()["detail"]
-    assert client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json() == later | {"sale": None, "photos": []}
+    assert client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json() == later | {
+        "sale": None,
+        "photos": [],
+    }
     assert change(first, purchase_date="2026-12-02").status_code == 400
     # Out of the lot, the date can change. A card alone in its lot can change too.
     assert change(same_day, lot="", purchase_date="2026-12-02").status_code == 200

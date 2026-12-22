@@ -278,6 +278,7 @@
   border: 1px solid var(--line2);
   cursor: pointer;
   background: var(--card);
+  color: var(--text);
 }
 .card-table-view.on {
   background: var(--sel);
@@ -694,4 +695,11 @@
   height: 260px;
   object-fit: contain;
   border-radius: 8px;
+}
+/* Bulk add's two checks stay light green, orange or red in every theme, so their words stay dark. */
+.bulk-check {
+  color: #1b1f2a;
+}
+.bulk-check .lbl {
+  color: #39415a;
 }

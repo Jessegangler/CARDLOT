@@ -6,6 +6,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import { CardEntryList } from "../../inventory/addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../../inventory/addCards/cardEntryLogic";
 import { savePictures } from "../../inventory/addCards/cardScanApi";
@@ -34,6 +35,7 @@ function todayLocal(): string {
 }
 
 export function PartnerMoneyModal({ v }: ViewProps) {
+  useEscapeToClose(v.closePartnerMoney);
   const [kind, setKind] = useState<PartnerMoneyKind>("contribution");
   const [partner, setPartner] = useState<PartnerName>("lucas");
   const [contributionType, setContributionType] = useState<ContributionType>("cash");
