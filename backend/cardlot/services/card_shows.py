@@ -426,6 +426,28 @@ def _undo_entry(session: Session, user: User | None, entry: JournalEntry, show: 
         entry_undo.reverse_entry(session, user, entry, show.show_date)
 
 
+def last_show(session: Session) -> CardShow | None:
+    """The show that was closed last. Until the next one is opened it can be opened again."""
+    if open_shows(session):
+        return None
+    return session.scalars(select(CardShow).order_by(CardShow.id.desc())).first()
+
+
+def open_again(session: Session, user: User | None, show: CardShow) -> None:
+    """Someone forgot a sale. The cash count is taken out of the books, and is counted again at the next closing."""
+    require_writer(user, "open a card show again")
+    if show.closed_at is None:
+        return
+    if last_show(session) is not show:
+        raise BookkeepingError("Another show was opened since, so this one stays closed.")
+    entry = session.get(JournalEntry, show.entry_id) if show.entry_id else None
+    show.entry_id = show.counted_cash_cents = show.closed_at = None
+    if entry is not None and entry.reversed_by_entry_id is None:
+        _undo_entry(session, user, entry, show)
+    audit.log(session, user, "card_show.open_again", "card_show", show.id, show.name)
+    session.flush()
+
+
 def _check_not_waiting(show: CardShow, cards: list[Card]) -> None:
     """A sale logged before sales were booked at once still has its card, which looks unsold until the show closes."""
     taken = [line.card_id for sale in show.sales if sale.entry_id is None for line in sale.lines]

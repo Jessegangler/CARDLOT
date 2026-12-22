@@ -1,0 +1,35 @@
+// The show at a glance: how much was sold and how it was paid, the tax, what we spent, and the cash that should be in the box.
+
+import { signedCents } from "../dashboard/summaryLogic";
+import { formatCents } from "../purchase/purchaseLogic";
+import { SHOW_PAYMENT_LABELS, showTotals, type OpenShow } from "./showModeLogic";
+
+export function TotalsBar({ show }: { show: OpenShow }) {
+  const { sales, soldCents, paid, taxCents, spentCents } = showTotals(show);
+  return (
+    <dl className="show-totals" aria-label="The show so far">
+      <div>
+        <dt className="lbl">{sales === 1 ? "1 sale" : `${sales} sales`}</dt>
+        <dd>{formatCents(soldCents)}</dd>
+      </div>
+      {paid.map(({ payment, cents }) => (
+        <div key={payment}>
+          <dt className="lbl">{SHOW_PAYMENT_LABELS[payment]}</dt>
+          <dd>{formatCents(cents)}</dd>
+        </div>
+      ))}
+      <div>
+        <dt className="lbl">Tax in it</dt>
+        <dd>{formatCents(taxCents)}</dd>
+      </div>
+      <div>
+        <dt className="lbl">Spent on buys</dt>
+        <dd>{formatCents(spentCents)}</dd>
+      </div>
+      <div className="show-totals-box">
+        <dt className="lbl">{show.closed ? "Should have been in the box" : "Should be in the box"}</dt>
+        <dd>{signedCents(show.expected_cash_cents)}</dd>
+      </div>
+    </dl>
+  );
+}

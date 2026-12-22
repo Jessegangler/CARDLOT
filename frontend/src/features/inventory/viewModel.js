@@ -43,7 +43,6 @@ export const inventoryMethods = {
           showShowMode: s.showModeOpen,
           openShowMode: () => this.setState({ showModeOpen: true }),
           closeShowMode: () => this.setState({ showModeOpen: false }),
-          sayShowMode: (message) => this.say(message),
           showWhatnot: s.whatnotOpen,
           openWhatnot: () => this.setState({ whatnotOpen: true }),
           closeWhatnot: () => this.setState({ whatnotOpen: false }),

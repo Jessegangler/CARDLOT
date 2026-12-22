@@ -10,7 +10,6 @@ import "../inventory.css";
 import { putInLot } from "../cards/cardsApi";
 import { newLotFor } from "../purchase/purchaseApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { describeDifference } from "../showCash/showCashLogic";
 import { tradedCards } from "../trade/tradeApi";
 import type { TradeInput } from "../trade/tradeLogic";
 import { TradeModal } from "../trade/TradeModal";
@@ -19,20 +18,34 @@ import {
   buyToSend,
   checkBuy,
   emptyBuy,
+  isTyped,
   keepBuy,
   keptBuy,
   BUY_PAYMENT_LABELS,
   type BuyDraft,
 } from "./buyLogic";
 import { BuyPanel } from "./BuyPanel";
-import { bookBuy, bookTrade, closeShow, loadOpenShow, openShow, undoBuy, undoSale } from "./showModeApi";
-import { browserShow, forgetBrowserShow, hasSaved, newClientId, salesCents, type OpenShow } from "./showModeLogic";
+import {
+  bookBuy,
+  bookTrade,
+  closeShow,
+  loadLastShow,
+  loadOpenShow,
+  openAgain,
+  openShow,
+  undoBuy,
+  undoSale,
+} from "./showModeApi";
+import { browserShow, forgetBrowserShow, hasSaved, newClientId, type OpenShow, type ShowResult } from "./showModeLogic";
+import { LastShow } from "./LastShow";
 import { SellPanel } from "./SellPanel";
 import { SoldList } from "./SoldList";
+import { TotalsBar } from "./TotalsBar";
+import { WrapUpPanel } from "./WrapUpPanel";
 import { useSales } from "./useSales";
 
 type Panel = "sell" | "buy" | "close";
-const TABS = { sell: "Sell", buy: "Buy", trade: "Trade", close: "Close" };
+const TABS = { sell: "Sell", buy: "Buy", trade: "Trade" };
 const LOOK_AGAIN_MS = 5000;
 
 function todayLocal(): string {
@@ -86,15 +99,23 @@ export function ShowModeView({ v }: ViewProps) {
   const [name, setName] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [startCash, setStartCash] = useState("");
+  // The show that was closed last, while no other is open. Right after closing it comes before the form.
+  const [last, setLast] = useState<ShowResult | null>(null);
+  const [justClosed, setJustClosed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { busy, error, run } = useRun();
 
   const look = useCallback(() => {
     const asked = changes.current;
-    return findShow().then((found) => {
-      if (asked === changes.current) setShow(found);
-      setLoaded(true);
-    });
+    return findShow()
+      .then(async (found) => ({ found, closed: found ? null : await loadLastShow() }))
+      .then(({ found, closed }) => {
+        if (asked === changes.current) {
+          setShow(found);
+          setLast(closed);
+        }
+        setLoaded(true);
+      });
   }, []);
   useEffect(() => {
     // Shown only while there is nothing on screen: later misses are made up for by the next look.
@@ -110,6 +131,14 @@ export function ShowModeView({ v }: ViewProps) {
     changes.current += 1;
     setShow(saved);
   }, []);
+
+  const close = async (showId: number, countedCents: number) => {
+    changes.current += 1;
+    await closeShow(showId, countedCents);
+    changes.current += 1;
+    setJustClosed(true);
+    await look();
+  };
 
   if (!loaded) {
     return (
@@ -129,9 +158,13 @@ export function ShowModeView({ v }: ViewProps) {
 
   if (!show) {
     const startCents = parseDollarsToCents(startCash);
+    const lastShow = last ? (
+      <LastShow result={last} busy={busy} onOpenAgain={() => run(() => update(() => openAgain(last.show.id)))} />
+    ) : null;
     const canOpen = name.trim() !== "" && startCents !== null;
     return (
       <div className="show-mode">
+        {justClosed ? lastShow : null}
         <div className="show-mode-top">
           <h2 className="h2">Open a show</h2>
           <button className="btn2" onClick={v.closeShowMode} aria-label="Close">
@@ -175,22 +208,23 @@ export function ShowModeView({ v }: ViewProps) {
             {error}
           </div>
         ) : null}
+        {justClosed ? null : lastShow}
       </div>
     );
   }
 
-  return <RunningShow key={show.id} v={v} show={show} update={update} look={look} />;
+  return <RunningShow key={show.id} v={v} show={show} update={update} look={look} onClose={close} />;
 }
 
 interface RunningShowProps extends ViewProps {
   show: OpenShow;
   update: Update;
   look: () => Promise<void>;
+  onClose: (showId: number, countedCents: number) => Promise<void>;
 }
 
-function RunningShow({ v, show, update, look }: RunningShowProps) {
+function RunningShow({ v, show, update, look, onClose }: RunningShowProps) {
   const [panel, setPanel] = useState<Panel>("sell");
-  const [counted, setCounted] = useState("");
   const [buy, setBuy] = useState(() => keptBuy(show.id));
   useEffect(() => keepBuy(show.id, buy), [show.id, buy]);
   // The id of the trade being typed, so sending it twice books it once. Null while the trade screen is closed.
@@ -204,8 +238,24 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
     setError(null);
   }
 
-  const countedCents = parseDollarsToCents(counted);
-  const unfinished = sales.waiting.length > 0 || sales.draft.cards.length > 0;
+  const unsaved = sales.waiting.length;
+  const unfinished = [
+    unsaved > 0 && {
+      what: unsaved === 1 ? "1 sale isn't saved yet." : `${unsaved} sales aren't saved yet.`,
+      button: "Try again",
+      go: () => sales.waiting.filter((sale) => sale.problem).forEach(sales.tryAgain),
+    },
+    sales.draft.cards.length > 0 && {
+      what: "A sale is half filled in. Finish it, or take its cards out.",
+      button: "Go to the sale",
+      go: () => setPanel("sell"),
+    },
+    isTyped(buy) && {
+      what: "A buy is half filled in. Finish it, or empty its boxes.",
+      button: "Go to the buy",
+      go: () => setPanel("buy"),
+    },
+  ].filter((one) => one !== false);
 
   /** Books what came from a vendor. Everything from one vendor at this show is one purchase, so several cards are a lot,
    * and later ones go in it, together with a first card that came alone. */
@@ -248,26 +298,22 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
     await run(() => joinLot(booked));
   };
 
-  const close = () =>
-    run(async () => {
-      await closeShow(show.id, countedCents ?? 0);
-      v.closeShowMode();
-      v.sayShowMode(`Show closed: ${show.sales.length} sold, ${show.buys.length} bought or traded.`);
-    });
-
   return (
     <div className="show-mode show-mode-open">
       <div className="show-mode-top">
         <div>
           <h2 className="h2">{show.name}</h2>
-          <div className="lbl">
-            Cash in the box should be {formatCents(show.expected_cash_cents)} · Sold {formatCents(salesCents(show))}
-          </div>
         </div>
-        <button className="btn2" onClick={v.closeShowMode} aria-label="Hide show mode">
-          Hide
-        </button>
+        <div className="show-mode-row">
+          <button className={panel === "close" ? "btn" : "btn2"} onClick={() => setPanel("close")}>
+            Done, wrap it up
+          </button>
+          <button className="btn2" onClick={v.closeShowMode} aria-label="Hide show mode">
+            Hide
+          </button>
+        </div>
       </div>
+      <TotalsBar show={show} />
 
       <div className="show-mode-side">
         <div className="show-mode-tabs">
@@ -299,32 +345,12 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
         ) : null}
 
         {panel === "close" ? (
-          <>
-            <div className="lbl">Should be in the box: {formatCents(show.expected_cash_cents)}</div>
-            <input
-              className="in"
-              value={counted}
-              onChange={(e) => setCounted(e.target.value)}
-              placeholder="Cash counted"
-              inputMode="decimal"
-              aria-label="Cash counted"
-            />
-            {countedCents !== null && counted.trim() !== "" ? (
-              <div className="lbl">{describeDifference(countedCents - show.expected_cash_cents, formatCents)}</div>
-            ) : null}
-            {unfinished ? (
-              <div role="alert" className="purchase-error">
-                A sale isn&apos;t finished or isn&apos;t saved yet. Finish it or take its cards out first.
-              </div>
-            ) : null}
-            <button
-              className="btn show-mode-big"
-              disabled={countedCents === null || counted.trim() === "" || unfinished || busy}
-              onClick={close}
-            >
-              {busy ? "Closing…" : "Close the show"}
-            </button>
-          </>
+          <WrapUpPanel
+            expectedCents={show.expected_cash_cents}
+            unfinished={unfinished}
+            busy={busy}
+            onClose={(countedCents) => run(() => onClose(show.id, countedCents))}
+          />
         ) : null}
 
         {error ? (

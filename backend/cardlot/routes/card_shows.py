@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowSale
 from ..services import accounts as acct
-from ..services import card_shows
+from ..services import card_shows, show_results
 from ..services.purchases import TradedCard
 from ..services.sales import SoldCard
 from .events import NewCardIn, PaymentIn, TradedCardIn
@@ -228,6 +228,7 @@ class ShowOut(BaseModel):
     start_cash_cents: int
     expected_cash_cents: int
     closed: bool
+    counted_cash_cents: int | None
     entry_id: int | None
     sales: list[SaleOut]
     buys: list[BuyOut]
@@ -242,6 +243,7 @@ class ShowOut(BaseModel):
             start_cash_cents=show.start_cash_cents,
             expected_cash_cents=card_shows.expected_cash_cents(show),
             closed=show.closed_at is not None,
+            counted_cash_cents=show.counted_cash_cents,
             entry_id=show.entry_id,
             sales=[SaleOut.of(sale) for sale in card_shows.standing_sales(show)],
             buys=[BuyOut.of(buy) for buy in card_shows.standing_buys(show)],
@@ -253,6 +255,25 @@ def open_show(session: DbSession, _user: CurrentUser) -> ShowOut | None:
     """The show that is open now, on any device, or null."""
     shows = card_shows.open_shows(session)
     return ShowOut.of(shows[0]) if shows else None
+
+
+class ResultOut(BaseModel):
+    """The show that was closed last, and what it made. ``left_out`` cards aren't in the profit: we don't know their
+    cost."""
+
+    show: ShowOut
+    profit_cents: int
+    left_out: int
+
+
+@router.get("/last")
+def last_show(session: DbSession, _user: CurrentUser) -> ResultOut | None:
+    """The show that was closed last, or null. It can be opened again until the next one is opened."""
+    show = card_shows.last_show(session)
+    if show is None:
+        return None
+    made = show_results.profit(session, show)
+    return ResultOut(show=ShowOut.of(show), profit_cents=made.cents, left_out=made.left_out)
 
 
 @router.post("", status_code=201)
@@ -320,5 +341,14 @@ def undo_buy(show_id: int, client_id: str, session: DbSession, user: CurrentUser
 def close(show_id: int, body: CloseIn, session: DbSession, user: CurrentUser) -> ShowOut:
     show = card_shows.load_show(session, show_id)
     card_shows.close(session, user, show, body.counted_cash_cents)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/{show_id}/open-again")
+def open_again(show_id: int, session: DbSession, user: CurrentUser) -> ShowOut:
+    """For a sale someone forgot. The cash is counted again at the next closing."""
+    show = card_shows.load_show(session, show_id)
+    card_shows.open_again(session, user, show)
     session.commit()
     return ShowOut.of(show)

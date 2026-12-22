@@ -533,3 +533,51 @@ def test_a_trade_that_is_not_complete_is_refused(client, headers):
         assert client.post(f"{URL}/{show['id']}/trades", json=good | wrong, headers=headers).status_code == 400, wrong
     with client.app.state.session_factory() as session:
         assert session.get(Card, ours).status == CardStatus.HOLD
+
+
+def test_a_closed_show_can_be_opened_again_until_the_next_one(client, headers):
+    [first, second] = bought(client, headers, "TEST A", "TEST B")
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}"
+    assert client.get(f"{URL}/last", headers=headers).json() is None  # still open
+    client.post(f"{path}/sales", json=sale(first), headers=headers)
+    client.post(f"{path}/close", json={"counted_cash_cents": 12100}, headers=headers)  # $0.20 short
+    last = client.get(f"{URL}/last", headers=headers).json()
+    assert (last["show"]["id"], last["show"]["counted_cash_cents"]) == (show["id"], 12100)
+    assert (last["profit_cents"], last["left_out"]) == (2000 - 1000, 0)
+
+    again = client.post(f"{path}/open-again", headers=headers).json()
+    assert (again["closed"], again["entry_id"], again["counted_cash_cents"], len(again["sales"])) == (
+        False,
+        None,
+        None,
+        1,
+    )
+    assert client.post(f"{path}/open-again", headers=headers).status_code == 200  # twice does nothing
+    client.post(f"{path}/sales", json=sale(second, key="test-sale-2"), headers=headers)
+    closed = client.post(f"{path}/close", json={"counted_cash_cents": 14240}, headers=headers).json()
+    assert closed["entry_id"] is None  # the count matches, and the one from before is gone from the books
+    with client.app.state.session_factory() as session:
+        assert not session.scalars(select(JournalEntry).where(JournalEntry.reference == "Show: TEST show")).all()
+
+    opened(client, headers, key="test-show-2", name="TEST next")
+    refused = client.post(f"{path}/open-again", headers=headers)
+    assert refused.status_code == 400 and "stays closed" in refused.json()["detail"]
+    assert client.get(f"{URL}/last", headers=headers).json() is None
+
+
+def test_the_profit_leaves_out_cards_without_a_known_cost(client, headers):
+    [card] = bought(client, headers, "TEST A")
+    pile_of(client, headers, 100, 500)
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}"
+    for key, body in {
+        "test-sale-1": sale(card),  # $20.00 for a $10.00 card
+        "test-sale-2": {"cards": [{"count": 40}], "total_cents": 1060, "payment_method": "venmo"},  # $10.00, cost $2.00
+        "test-sale-3": {"cards": [{"count": 100}], "total_cents": 2120, "payment_method": "venmo"},  # only 60 were left
+    }.items():
+        saved = client.post(f"{path}/sales", json=body | {"client_id": key}, headers=headers)
+        assert saved.status_code == 200, saved.text
+    client.post(f"{path}/close", json={"counted_cash_cents": 12120}, headers=headers)
+    last = client.get(f"{URL}/last", headers=headers).json()
+    assert (last["profit_cents"], last["left_out"]) == (1000 + 800, 100)

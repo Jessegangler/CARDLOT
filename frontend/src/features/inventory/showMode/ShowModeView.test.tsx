@@ -8,6 +8,7 @@ const show = {
   closed: false,
   name: "TEST show",
   show_date: "2026-12-22",
+  counted_cash_cents: null as number | null,
   start_cash_cents: 10000,
   expected_cash_cents: 10000,
   sales: [] as unknown[],
@@ -57,6 +58,8 @@ function savedSale(body: Record<string, unknown>) {
   return { client_id, payment_method, total_cents, tax_cents: 0, lines };
 }
 let open: typeof show | null;
+/** The show that was closed last. */
+let closed: typeof show | null = null;
 let failOnce = false;
 let calls: { path: string; body: Record<string, unknown> }[] = [];
 
@@ -73,6 +76,9 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (init?.method === "DELETE") {
     calls.push({ path, body: {} });
     open = { ...show, sales: [] };
+  }
+  if (path.endsWith("/last")) {
+    return new Response(JSON.stringify(closed && { show: closed, profit_cents: -250, left_out: 40 }));
   }
   if (!init?.body) return new Response(JSON.stringify(open));
   const body = JSON.parse(String(init.body));
@@ -94,13 +100,19 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
     });
     const cards_out = [{ serial: judge.serial, description: judge.description, was_listed: true }];
     open = { ...show, buys: [{ ...buy, cards_out }] };
-  } else if (!path.endsWith("/close") && path.startsWith("/api/card-shows"))
-    open = { ...show, client_id: String(body.client_id) };
+  } else if (path.endsWith("/close")) {
+    closed = { ...show, sales: open?.sales ?? [], closed: true, counted_cash_cents: Number(body.counted_cash_cents) };
+    open = null;
+  } else if (path.endsWith("/open-again")) {
+    open = closed && { ...closed, closed: false };
+    closed = null;
+  } else if (path.startsWith("/api/card-shows")) open = { ...show, client_id: String(body.client_id) };
   return new Response(JSON.stringify(open));
 }
 
 beforeEach(() => {
   open = show;
+  closed = null;
   calls = [];
   failOnce = false;
   vi.stubGlobal("fetch", vi.fn(fakeServer));
@@ -113,15 +125,38 @@ afterEach(() => {
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-it("picks up the show another device opened, and closes it", async () => {
-  const closeShowMode = vi.fn();
-  render(<ShowModeView v={{ closeShowMode, sayShowMode: vi.fn() }} />);
+it("picks up the show another device opened, wraps it up, and opens it again", async () => {
+  render(<ShowModeView v={{}} />);
   await screen.findByRole("heading", { name: "TEST show" });
-  press("Close");
-  type("Cash counted", "100");
+  press("Done, wrap it up");
+  type("Cash counted", "98.50");
+  expect(screen.getByRole("status").textContent).toMatch(/^\$1.50 short/);
   press("Close the show");
-  await waitFor(() => expect(closeShowMode).toHaveBeenCalled());
-  expect(calls).toEqual([{ path: "/api/card-shows/4/close", body: { counted_cash_cents: 10000 } }]);
+  await screen.findByRole("heading", { name: "TEST show is closed" });
+  expect(calls).toEqual([{ path: "/api/card-shows/4/close", body: { counted_cash_cents: 9850 } }]);
+  expect(screen.getByText(/loss on what we sold, without 40 cards/)).toBeTruthy();
+  expect(screen.getByText(/Counted \$98.50: \$1.50 short/)).toBeTruthy();
+  press("Open again");
+  await screen.findByRole("heading", { name: "TEST show" });
+  expect(calls[1].path).toBe("/api/card-shows/4/open-again");
+});
+
+it("shows the totals of the show, by way of paying", async () => {
+  const sale = { payment_method: "show_cash", total_cents: 1060, tax_cents: 60, lines: [] };
+  const sales = [sale, sale, { ...sale, payment_method: "venmo", total_cents: 530, tax_cents: 30 }];
+  closed = { ...show, sales: sales.map((one, index) => ({ ...one, client_id: `s${index}` })), closed: true };
+  open = null;
+  render(<ShowModeView v={{}} />);
+  const totals = await screen.findByLabelText("The show so far");
+  const shown = [...totals.querySelectorAll("div")].map((box) => box.textContent);
+  expect(shown).toEqual([
+    "3 sales$26.50",
+    "Cash$21.20",
+    "Venmo$5.30",
+    "Tax in it$1.50",
+    "Spent on buys$0.00",
+    "Should have been in the box$100.00",
+  ]);
 });
 
 /** Types in the search box and presses Enter once the card is offered. */
@@ -187,10 +222,16 @@ it("keeps a sale that isn't saved, also after a refresh, and sends it again with
   failOnce = true;
   press("Sold for $20.00");
   await screen.findByText("Not saved. Not now.");
-  press("Close");
-  type("Cash counted", "100");
-  expect(screen.getByRole("button", { name: "Close the show" })).toBeDisabled();
+  press("Done, wrap it up");
+  expect(screen.getByText("1 sale isn't saved yet.")).toBeTruthy();
+  expect(screen.queryByLabelText("Cash counted")).toBeNull();
   unmount();
+  // Another device closes the show in the meantime.
+  [open, closed] = [null, { ...show, closed: true }];
+  const later = render(<ShowModeView v={{}} />);
+  await screen.findByText(/1 sale on this device isn't saved/);
+  later.unmount();
+  [open, closed] = [show, null];
   render(<ShowModeView v={{}} />);
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   await screen.findByText("Sold (1)");
@@ -260,8 +301,25 @@ it("keeps the costs hidden in the search results too", async () => {
 
 const PAY = "What we pay, for everything";
 
+it("asks to finish a half typed sale and buy before the cash is counted", async () => {
+  render(<ShowModeView v={{}} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  await add("judge", "TEST Judge");
+  press("Buy");
+  type("Card bought 1", "TEST star");
+  press("Done, wrap it up");
+  expect(screen.getAllByRole("alert")).toHaveLength(2);
+  press("Go to the buy");
+  type("Card bought 1", "");
+  press("Done, wrap it up");
+  press("Go to the sale");
+  press("Take out CL-000009");
+  press("Done, wrap it up");
+  expect(screen.getByLabelText("Cash counted")).toBeTruthy();
+});
+
 it("buys several cards from one person for one price, paid any way", async () => {
-  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn() }} />);
+  render(<ShowModeView v={{ closeShowMode: vi.fn() }} />);
   await screen.findByRole("heading", { name: "TEST show" });
   press("Buy");
   type("Vendor", "TEST Dealer");
@@ -277,7 +335,7 @@ it("buys several cards from one person for one price, paid any way", async () =>
   expect(screen.getByLabelText("Price of card 2").getAttribute("placeholder")).toBe("$10.00");
   press("Venmo");
   cleanup(); // a refresh in the middle
-  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn() }} />);
+  render(<ShowModeView v={{ closeShowMode: vi.fn() }} />);
   await screen.findByRole("heading", { name: "TEST show" });
   press("Buy");
   press("Buy for $30.00");
@@ -304,7 +362,7 @@ it("buys several cards from one person for one price, paid any way", async () =>
 });
 
 it("asks which partner paid, and what for, before it books their own money", async () => {
-  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn() }} />);
+  render(<ShowModeView v={{ closeShowMode: vi.fn() }} />);
   await screen.findByRole("heading", { name: "TEST show" });
   press("Buy");
   type("Vendor", "TEST Dealer");
@@ -323,7 +381,7 @@ it("asks which partner paid, and what for, before it books their own money", asy
 });
 
 it("trades cards at the show, with the cash on top from the box", async () => {
-  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn(), role: "approver" }} />);
+  render(<ShowModeView v={{ closeShowMode: vi.fn(), role: "approver" }} />);
   await screen.findByRole("heading", { name: "TEST show" });
   press("Trade");
   await screen.findByRole("heading", { name: "Trade at TEST show" });
