@@ -30,10 +30,10 @@ const PAGES: Record<string, string[]> = {
   inventory: ["dash", "db", "an", "lots", "grading", "consignment", "low", "sales", "returns"],
   events: ["all", "shows", "whatnot"],
   bookkeeping: Object.keys(SCREEN_TITLES),
-  ops: ["miles", "docs", "history"],
+  ops: ["miles", "docs", "history", "track"],
   sabo: ["home", "sell", "deals", "buy", "ops", "wn"],
   notifs: ["inbox", "history"],
-  settings: ["notifications", "account", "users", "backups"],
+  settings: ["notifications", "account", "users", "backups", "connections"],
 };
 
 function openPage(state: PageState): string | undefined {

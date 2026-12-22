@@ -70,10 +70,7 @@ export function HomeView({ v }: ViewProps) {
           </a>
           <div style={{ fontSize: "13px", color: "var(--muted)", marginBottom: "8px" }}>Coming up</div>
           {(v.upcoming ?? []).length ? null : (
-            <>
-              <p style={{ margin: "0 0 8px", fontSize: "14px" }}>Nothing in the next 2 weeks.</p>
-              <NotConnected kind="build" what="Saved events will show here." plan={150} />
-            </>
+            <p style={{ margin: "0 0 8px", fontSize: "14px" }}>Nothing in the next 2 weeks.</p>
           )}
           {(v.upcoming ?? []).map((e: Item, eIndex: number) => (
             <Fragment key={eIndex}>
@@ -151,7 +148,6 @@ export function HomeView({ v }: ViewProps) {
             openBooks={(tab: string) => v.goTo({ screen: "bookkeeping", books: { tab } })}
           />
           <SaboBanner me={String(v.meName ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
-          {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, board, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner of a board may write, move, take on or throw away its notes. The one thing a partner may do with another's board is put a note they wrote on it. A note not given yet goes to its writer only. (The server checks all three, and takes from from the signed-in user.) Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
           <div className="home-work">
             <div className="todoGrid">
@@ -335,7 +331,7 @@ export function HomeView({ v }: ViewProps) {
               ))}
             </div>
             <div className="home-work-side">
-              <KeepingUp />
+              <KeepingUp goTo={v.goTo} />
               <WeekReel goTo={v.goTo} />
               <TrashCan bump={Number(v.trashBump ?? 0)} />
             </div>
