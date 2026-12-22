@@ -94,6 +94,7 @@ WORDINGS = {
     "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),
     "card.lost": Wording(INVENTORY, "Marked a sold card as lost or damaged:"),
     "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
+    "ebay.listing_ended_by_hand": Wording(LISTINGS, "Ticked off an eBay listing as ended:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
     "card_show.close": Wording(SALES, "Closed the card show"),
     "card_show.open_again": Wording(SALES, "Opened the card show again"),

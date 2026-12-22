@@ -307,6 +307,23 @@ class WhatnotShowPlan(Base):
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
+class StillLiveOnEbay(Base):
+    """A card that left us while it was Listed (#231, step 1): its eBay listing may still be for sale. It stays on the
+    "Still live on eBay" list until a person ticks that the listing is ended. ``how`` is how it left."""
+
+    __tablename__ = "ebay_still_live"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"), index=True)
+    how: Mapped[str] = mapped_column(String(20))
+    ebay_item_id: Mapped[str] = mapped_column(String(40), default="")
+    left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    card: Mapped[Card] = relationship()
+
+
 class WhatnotShowCard(Base):
     """A card in a show. A sold card waits here for the Whatnot payout (B3 B matches orders by show and card)."""
 
