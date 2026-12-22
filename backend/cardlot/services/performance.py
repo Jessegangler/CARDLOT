@@ -23,6 +23,7 @@ from ..models import (
     SaleItem,
 )
 from . import accounts as acct
+from .completed_sales import completed_sales
 from .reports import BOOKED_STATUSES
 
 
@@ -148,9 +149,10 @@ def expenses_by_month(session: Session, date_from: date, date_to: date) -> list[
 
 @dataclass(frozen=True)
 class DataCheck:
-    """What the Performance tab has to work with, so it can say what to import instead of showing an empty figure."""
+    """What the Performance tab has to work with, so it can say what is missing instead of showing an empty figure."""
 
     cards: int
+    recorded_sales: int  # sold cards with a date and price, whatever the dates
     sold_without_sale: int  # sold before the app, with no price or date: the inventory sheet can fill them in
     booked_expenses: int
     booked_purchases: int
@@ -167,6 +169,7 @@ def data_check(session: Session) -> DataCheck:
 
     return DataCheck(
         cards=count(select(func.count(Card.id))),
+        recorded_sales=len(completed_sales(session, date.min, date.max)),
         sold_without_sale=count(
             select(func.count(Card.id)).where(
                 Card.status == CardStatus.SOLD, Card.sheet_sold_date.is_(None), came_in_sold, ~has_sale

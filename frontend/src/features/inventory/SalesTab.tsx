@@ -5,7 +5,7 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { presets, todayLocal, type DateRange } from "../performance/dateRange";
 import { MissingNote, type OpenBooks } from "../performance/MissingNote";
-import { missingSales } from "../performance/missingData";
+import { incomplete, missingSales } from "../performance/missingData";
 import "../performance/performance.css";
 import { loadDataCheck, loadSales } from "../performance/performanceApi";
 import { groupOf, money, total } from "../performance/salesLogic";
@@ -21,6 +21,7 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
   const loaded = useLoad(() => loadSales(range.from, range.to), `${range.from} ${range.to}`);
   const check = useLoad(loadDataCheck);
   const missing = check.data && loaded.data ? missingSales(loaded.data, check.data) : null;
+  const notes = missing ? [missing] : check.data ? incomplete(loaded.data ?? [], check.data) : [];
   const sales = [...(loaded.data ?? [])].reverse();
   return (
     <>
@@ -33,7 +34,9 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
           {loaded.error}
         </div>
       ) : null}
-      {missing ? <MissingNote missing={missing} openBooks={openBooks} /> : null}
+      {notes.map((note) => (
+        <MissingNote key={note.short} missing={note} openBooks={openBooks} />
+      ))}
       <div className="card card-table">
         <div className="card-table-count">
           {loaded.loading
