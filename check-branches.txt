@@ -6,3 +6,4 @@ frontend/restore-upload-cleanup tests/test_restore_check.py
 frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py src/features/notifications
 frontend/calendar-screen src/features/calendar
 frontend/todos-notes-screen
+frontend/sell-pick-cards src/features/inventory
