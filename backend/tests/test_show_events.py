@@ -253,3 +253,27 @@ def test_an_empty_show_has_results_and_one_that_does_not_exist_has_none(client, 
     made = client.get(f"{URL}/{opened(client, headers)['id']}/results", headers=headers).json()
     assert (made["people"], made["best_sale"], made["best_pickup"], made["best_hour"]) == (0, None, None, None)
     assert client.get(f"{URL}/999/results", headers=headers).status_code == 404
+
+
+def test_a_shopping_trip_has_no_cash_box_and_its_cards_get_the_lot_of_the_event(client, headers):
+    path = f"{URL}/{client.post(f'{URL}/plan', json=PLAN, headers=headers).json()['id']}"
+    started = client.post(f"{path}/start", json={}, headers=headers).json()
+    assert (started["has_cash_box"], started["lot"], started["expected_cash_cents"]) == (False, "TEST Novi", 0)
+    client.post(f"{path}/buys", json=buy("TEST A") | {"lot": started["lot"]}, headers=headers)
+
+    closed = client.post(f"{path}/close", json={}, headers=headers).json()
+    assert (closed["closed"], closed["counted_cash_cents"], closed["entry_id"]) == (True, None, None)
+    page = client.get(f"{path}/booking", headers=headers).json()
+    assert len(page["entries"]) == 1  # the buy, and nothing over or short
+    assert client.post(f"{path}/book", json={"version": page["version"]}, headers=headers).status_code == 200
+    assert client.get(f"{path}/results", headers=headers).json()["state"] == "done"
+
+    # The same show a year later. A lot has one purchase date, so it can't be the same lot.
+    again = PLAN | {"client_id": "test-plan-2", "show_date": "2028-01-09"}
+    assert client.post(f"{URL}/plan", json=again, headers=headers).json()["lot"] == "TEST Novi, Jan 9, 2028"
+
+
+def test_a_show_with_a_cash_box_cant_be_finished_without_counting_it(client, headers):
+    show = opened(client, headers)
+    refused = client.post(f"{URL}/{show['id']}/close", json={}, headers=headers)
+    assert refused.status_code == 400 and "Count the cash" in refused.json()["detail"]

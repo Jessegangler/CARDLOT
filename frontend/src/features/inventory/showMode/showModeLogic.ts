@@ -99,6 +99,10 @@ export interface OpenShow {
   place: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
   start_cash_cents: number;
+  /** False on a shopping trip: no cash is counted. */
+  has_cash_box: boolean;
+  /** The lot for what we buy here, unless someone types another one: the event's name. */
+  lot: string;
   /** What should be in the box now: start + cash sales and cash from trades - cash we paid. */
   expected_cash_cents: number;
   /** Only once it is closed. */
