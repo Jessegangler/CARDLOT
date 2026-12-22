@@ -84,6 +84,12 @@
   background: #d7263d;
   color: #fff;
   font-weight: 800;
+  overflow: hidden;
+}
+.set-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .set-roles {
   margin: 0;

@@ -9,6 +9,8 @@ export interface Login {
   username: string;
   display_name: string;
   role: Role;
+  /** Their profile picture (#177), or null for the first letter. */
+  picture_url?: string | null;
 }
 
 export interface NoticeKind {

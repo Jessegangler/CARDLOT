@@ -1,0 +1,85 @@
+/* The account button and its menu (AccountMenu.tsx). */
+
+.acctButton {
+  width: 44px;
+  padding: 0;
+  border-radius: 999px;
+}
+.acctAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #d7263d;
+  color: #fff;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: none;
+}
+.acctAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.acctAvatarBig {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}
+.acctMenu {
+  position: absolute;
+  right: 20px;
+  top: 62px;
+  width: min(290px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 10px;
+  z-index: 20;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.acctWho {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 14px 12px;
+}
+.acctRole {
+  color: var(--muted);
+  font-size: 13px;
+}
+.acctLine {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--line, rgba(127, 127, 127, 0.25));
+}
+.acctNote {
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.acctSwatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.4);
+}
+.acctThemes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 14px 10px;
+}
+.acctThemeSwatch {
+  display: block;
+  height: 34px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35);
+}
+@media (max-width: 600px) {
+  .acctMenu {
+    right: 12px;
+  }
+}
