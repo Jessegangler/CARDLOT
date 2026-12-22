@@ -424,8 +424,9 @@ class CardShowSaleLine(Base):
 
 
 class CardShowBuy(Base):
-    """What was bought from one person at the show, for one price. Its entry names every card, and ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash we paid.
-    Deleting a draft takes the buy away too."""
+    """What was bought from one person at the show, for one price. Its entry names every card, and ``card`` is the first
+    one. A trade is a buy that some of our cards went into: its price is only the cash we paid. Deleting a draft takes
+    the buy away too."""
 
     __tablename__ = "card_show_buys"
 

@@ -36,7 +36,7 @@ function fakeShow(path: string, body: Record<string, unknown> | null): Response 
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.includes("/drafts/")) return new Response("null");
-  if (path.startsWith("/api/names/") || path.endsWith("/waiting")) return new Response("[]");
+  if (path.startsWith("/api/names/")) return new Response("[]");
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
   if (path.startsWith("/api/card-shows") && init?.method === "GET") return fakeShow(path, null);
   if (init?.method === "GET") {
