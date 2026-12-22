@@ -1,5 +1,7 @@
 """Restoring from the screen (#263): asked on screen, done at the next start, undone the same way. Made-up data."""
 
+import gc
+
 from conftest import sign_in
 from fastapi.testclient import TestClient
 
@@ -18,7 +20,9 @@ PURCHASE = {
 
 def restart(client, tmp_path):
     """Close CARDLOT and start it again, as the Windows starter does."""
+    client.close()
     client.app.state.session_factory.kw["bind"].dispose()
+    gc.collect()  # on Windows a connection left for the collector keeps the file open
     app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", backups_dir=tmp_path / "backups")
     return TestClient(app)
 
@@ -45,8 +49,8 @@ def test_restore_asked_on_screen_is_done_at_the_next_start_and_can_be_undone(cli
 
     client = restart(client, tmp_path)
     headers = sign_in(client, "test-approver")
-    assert cards(client) == ["CL-000001"]
     status = client.get("/api/backups/restore", headers=headers).json()
+    assert cards(client) == ["CL-000001"], status
     assert status["pending"] is None and status["last"]["ok"] is True and status["ebay_on_hold"] is True
     with client.app.state.session_factory() as session:
         note = session.query(RestoreNote).one()
