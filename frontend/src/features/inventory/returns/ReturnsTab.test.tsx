@@ -29,6 +29,7 @@ const SALE: SaleRecord = {
       waiting: false,
     },
   ],
+  pile_items: [],
 };
 const EBAY_SALE: SaleRecord = {
   ...SALE,
@@ -45,6 +46,7 @@ const EBAY_SALE: SaleRecord = {
 const INPUT: RefundInput = {
   refundCase: "coming_back",
   amounts: { 70: "40" },
+  pile: {},
   shipping: "5",
   feeReturned: "",
   disputeFee: "",
@@ -90,6 +92,38 @@ describe("refund preview", () => {
   it("rounds the tax as the server does: the leftover cent goes to the bigger part", () => {
     expect([9, 18, 27, 4000].map((cents) => taxShareCents(SALE, cents))).toEqual([0, 1, 1, 240]);
     expect(taxShareCents(SALE, 2001)).toBe(121);
+  });
+
+  const MIXED: SaleRecord = {
+    ...SALE,
+    pile_items: [
+      {
+        id: 9,
+        description: "TEST commons",
+        count: 5,
+        price_cents: 1000,
+        refunded_cents: 0,
+        cost_cents: 52,
+        returned: 0,
+      },
+    ],
+    tax_cents: 300,
+  };
+
+  it("leaves the tax on low-value cards of the same sale", () => {
+    expect(buildRefundPreview(MIXED, { ...INPUT, shipping: "" }).taxCents).toBe(240);
+  });
+
+  it("puts low-value cards back at what they left with", () => {
+    const back = (pile: RefundInput["pile"]) =>
+      buildRefundPreview(MIXED, { ...INPUT, amounts: {}, shipping: "", pile });
+    const preview = back({ 9: { amount: "4", back: "2" } });
+    expect(preview.pileRefunds).toEqual([{ pile_item_id: 9, amount_cents: 400, cards_back: 2 }]);
+    expect(preview.buyerGetsCents).toBe(424);
+    expect(preview.lines.slice(-2).map((line) => line.debitCents - line.creditCents)).toEqual([20, -20]);
+    expect(back({ 9: { amount: "", back: "3" } }).canSave).toBe(true);
+    expect(back({ 9: { amount: "", back: "6" } }).problems[0]).toContain("Only 5");
+    expect(back({ 9: { amount: "11", back: "" } }).problems[0]).toContain("more than what is left");
   });
 
   it("takes one card's share of a group's cost", () => {

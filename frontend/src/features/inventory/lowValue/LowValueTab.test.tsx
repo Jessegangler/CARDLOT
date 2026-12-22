@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SlowStock, SoldPrices } from "./PileFacts";
 import { LowValueTab } from "./LowValueTab";
 import type { LowValueCards } from "./lowValueApi";
 import type { Lot } from "../../performance/performanceApi";
@@ -20,6 +21,9 @@ const POOL: LowValueCards = {
   cards: 1000,
   cost_cents: 5000,
   no_lot_cents: 3000,
+  sold: [],
+  idle_since: null,
+  old_binders: [],
   books: { inventory_account_cents: 9000, cards_cost_cents: 2000, difference_cents: 2000 },
   moves: [
     {
@@ -46,6 +50,10 @@ const LOT: Lot = {
   cards_in_stock: 1,
   cost_cents: 10000,
   logged_paid_cents: 8000,
+  grading_cents: 0,
+  low_value_worth_cents: 0,
+  part_of: null,
+  part_of_bought_cents: null,
   low_value_cost_cents: 2000,
   low_value_cards: 40,
   received_cents: 0,
@@ -101,6 +109,9 @@ describe("low-value cards tab", () => {
   beforeEach(() => {
     sent = [];
     vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.startsWith("/api/inventory/low-value/count?")) {
+        return new Response(JSON.stringify({ cards: 1000, cost_cents: 5000 }));
+      }
       if (path === "/api/performance/lots") return new Response(JSON.stringify([LOT]));
       if (init.method === "GET") return new Response(JSON.stringify(POOL));
       sent.push({ path, method: init.method!, body: init.body ? JSON.parse(String(init.body)) : null });
@@ -217,6 +228,54 @@ describe("low-value cards tab", () => {
     expect(openTab).toHaveBeenCalled();
     rerender(<LowValueRow lot="TEST lot" changes={0} open={openTab} />);
     expect(await screen.findByText("40 cards, $20.00 of this lot's cost")).toBeInTheDocument();
+  });
+
+  it("asks what happened to missing cards, and books nothing before that", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "I counted the pile" }));
+    type(/Cards you counted/, "900");
+    expect(await screen.findByText("100 are missing.")).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Save the count" });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/They're gone.*\$5.00/));
+    fireEvent.click(save);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      path: "/api/inventory/low-value/count",
+      body: { counted: 900, are_gone: true, post_now: true },
+    });
+  });
+
+  it("only corrects the number when there are more cards than expected", async () => {
+    await open("partner");
+    fireEvent.click(screen.getByRole("button", { name: "I counted the pile" }));
+    type(/Cards you counted/, "1,200");
+    expect(await screen.findByText("200 more than expected.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save the count" }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ counted: 1200, are_gone: false, post_now: false }));
+  });
+
+  it("shows what they sell for, and says when they don't move", () => {
+    const pool = {
+      ...POOL,
+      sold: [
+        { month: "2026-11", cards: 10, price_cents: 500 },
+        { month: "2026-12", cards: 90, price_cents: 700 },
+      ],
+      idle_since: "2026-08-01",
+      old_binders: ["CL-000009"],
+    };
+    render(
+      <>
+        <SlowStock pool={pool} />
+        <SoldPrices pool={pool} />
+      </>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "since 2026-08-01. Binders still here after 90 days: CL-000009",
+    );
+    expect(screen.getByText(/12.0¢ a card on average/)).toBeInTheDocument();
+    expect(screen.getByText("November 2026").closest("tr")).toHaveTextContent("50.0¢ each");
   });
 
   it("asks before it undoes a change", async () => {

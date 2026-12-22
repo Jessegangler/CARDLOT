@@ -6,7 +6,12 @@ import type { CardRecord } from "./cardEditLogic";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { loadPhoto } from "../saboSeller/saboSellerApi";
 
-vi.mock("./cardsApi", () => ({ countPlayerCards: vi.fn(), loadCard: vi.fn(), saveCard: vi.fn() }));
+vi.mock("./cardsApi", () => ({
+  countPlayerCards: vi.fn(),
+  loadCard: vi.fn(),
+  saveCard: vi.fn(),
+  markListedByHand: vi.fn(),
+}));
 vi.mock("../saboSeller/saboSellerApi", () => ({ loadPhoto: vi.fn() }));
 vi.mock("./cardMotion", () => ({ growFrom: vi.fn(), flyBack: vi.fn() }));
 

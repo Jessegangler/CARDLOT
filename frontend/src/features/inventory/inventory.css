@@ -406,6 +406,7 @@
   color: var(--text);
   font-weight: 700;
 }
+.card-status-given_away,
 .card-status-lost {
   color: var(--danger);
 }
@@ -766,4 +767,13 @@
 }
 .bulk-check .lbl {
   color: #39415a;
+}
+
+/* Sales waiting for payment, at the top of Sell to a buyer (#272). */
+.sale-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
 }

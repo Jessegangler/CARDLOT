@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDirectSaleRequest } from "./saleApi";
-import { buildSalePreview, saleTaxCents, type SaleInput } from "./saleLogic";
+import type { CardRow } from "../cards/cardsApi";
+import { buildSalePreview, saleTaxCents, sellableCards, type SaleInput } from "./saleLogic";
 
 const sale: SaleInput = {
   buyerName: "Mike from IG",
@@ -32,6 +33,17 @@ describe("direct sale", () => {
     expect(buildSalePreview({ ...sale, cards: [{ ...sale.cards[0], price: "" }] }).canSave).toBe(false);
   });
 
+  it("sells low-value cards by count, alone or with others", () => {
+    const pile = { count: "5", price: "10", description: "" };
+    const preview = buildSalePreview({ ...sale, cards: [], fromPile: pile });
+    expect([preview.canSave, preview.taxCents, preview.totalCents]).toEqual([true, 60, 1560]);
+    expect(preview.invoice[0]).toEqual({ label: "5 × Low-value cards", cents: 1000 });
+    expect(buildSalePreview({ ...sale, fromPile: { ...pile, count: "0" } }).canSave).toBe(false);
+    expect(buildDirectSaleRequest({ ...sale, fromPile: pile }, "venmo", "2026-12-21").from_pile).toEqual([
+      { count: 5, price_cents: 1000, description: "" },
+    ]);
+  });
+
   it("sends card ids, whole cents and the state in capitals", () => {
     const request = buildDirectSaleRequest(sale, "venmo", "2026-12-21");
     expect(request.cards).toEqual([
@@ -49,5 +61,33 @@ describe("direct sale", () => {
     expect(request.payment_method).toBe("show_cash");
     expect(request.reference.startsWith("Cash sale to ")).toBe(true);
     expect(request.post_now).toBe(true);
+  });
+});
+
+describe("cards ticked in the inventory (#272)", () => {
+  const row = (id: number, status: CardRow["status"], more: Partial<CardRow> = {}) =>
+    ({
+      id,
+      serial: `CL-00000${id}`,
+      description: `TEST card ${id}`,
+      status,
+      cost_cents: 1000,
+      group_count: 1,
+      listed_price_cents: null,
+      ...more,
+    }) as CardRow;
+
+  it("starts from the asking price, keeps the cost beside it, and names the cards that can't be sold", () => {
+    const picked = sellableCards([
+      row(1, "listed", { listed_price_cents: 123456 }),
+      row(2, "hold", { cost_cents: 3000, group_count: 3 }),
+      row(3, "sold"),
+      row(4, "at_grader"),
+    ]);
+    expect(picked.cards.map((card) => [card.serial, card.price, card.costCents])).toEqual([
+      ["CL-000001", "1,234.56", 1000],
+      ["CL-000002", "", 1000],
+    ]);
+    expect(picked.leftOut).toEqual(["CL-000003", "CL-000004"]);
   });
 });

@@ -10,7 +10,7 @@ from datetime import date
 from sqlalchemy.orm import Session, sessionmaker
 
 from .db import session_scope
-from .services import sabo_watches
+from .services import achievements, sabo_watches
 
 CHECK_EVERY_SECONDS = 60 * 60
 
@@ -23,6 +23,7 @@ def keep_watching(session_factory: sessionmaker[Session], stop: threading.Event)
         try:
             with session_scope(session_factory) as session:
                 sabo_watches.run_checks(session, date.today())
+                achievements.announce(session, date.today())
         except Exception:
             logger.exception("Sabo's check failed; trying again in %s seconds.", CHECK_EVERY_SECONDS)
         stop.wait(CHECK_EVERY_SECONDS)

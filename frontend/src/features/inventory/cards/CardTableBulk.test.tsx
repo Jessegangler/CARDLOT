@@ -21,6 +21,7 @@ const card = (id: number, status = "hold") => ({
 const CARDS = [card(1), card(2), card(3), card(4, "listed")];
 
 let sent: { path: string; body: unknown }[] = [];
+const onImported = vi.fn();
 let refuse: string | null = null;
 
 describe("changing many cards at once (#147)", () => {
@@ -31,6 +32,10 @@ describe("changing many cards at once (#147)", () => {
       if (init.method === "PATCH" || init.method === "POST") {
         sent.push({ path, body: JSON.parse(String(init.body)) });
         if (refuse) return new Response(JSON.stringify({ detail: refuse }), { status: 400 });
+        if (path.endsWith("/write-off/several")) {
+          const done = { cards: ["CL-000001", "CL-000004"], cost_cents: 1000, left_out: [], listed: ["CL-000004"] };
+          return new Response(JSON.stringify(done));
+        }
         const undo = [{ id: 1, old: { location: "" }, now: { location: "Box 3" } }];
         return new Response(JSON.stringify({ changed: 3, cards: [], undo }));
       }
@@ -41,7 +46,7 @@ describe("changing many cards at once (#147)", () => {
       if (path.endsWith("/contents")) return new Response(JSON.stringify({ cards: 4, sold_in_app: 0 }));
       return new Response(JSON.stringify(CARDS), { headers: { "X-Total-Count": "4" } });
     });
-    render(<CardTable onImported={vi.fn()} />);
+    render(<CardTable onImported={onImported} />);
     await screen.findByText("TEST card 1");
   });
   afterEach(() => {
@@ -87,6 +92,21 @@ describe("changing many cards at once (#147)", () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(await screen.findByRole("alert")).toHaveTextContent("CL-000004");
+  });
+
+  it("gives several cards away with one reason, and says which may still be on eBay", async () => {
+    fireEvent.click(screen.getByLabelText("Select CL-000001"));
+    fireEvent.click(screen.getByLabelText("Select CL-000004"));
+    fireEvent.click(screen.getByRole("button", { name: "Lost, damaged or given away" }));
+    fireEvent.change(screen.getByLabelText(/What happened/), { target: { value: "given_away" } });
+    expect(screen.getByText("Debit 6000 Advertising")).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Give them away" });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/What for/), { target: { value: "TEST raffle" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(onImported).toHaveBeenCalled());
+    expect(sent[0].body).toMatchObject({ card_ids: [1, 4], given_away: true, reason: "TEST raffle", post_now: false });
+    expect(onImported.mock.calls[0][0]).toContain("off eBay if they are still there: CL-000004");
   });
 
   it("clears the selection when the search changes", async () => {
