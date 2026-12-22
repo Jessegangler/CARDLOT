@@ -18,7 +18,7 @@ const ALLOWED: Record<string, string> = {
   "src/features/inventory/showMode/buyLogic.ts":
     "a buy at a card show still being typed, kept while the signal is gone until it can be saved (#233)",
   "src/features/operations/mileage/MileageLog.tsx":
-    "only until its screen uses /api/mileage/legs, which is merged (#76); take this line off with that change",
+    "legs kept in this browser before the log was on the server (#76), read once to bring them over",
 };
 
 const sources = import.meta.glob(["/src/**/*.{ts,tsx,js}", "!/src/**/*.test.{ts,tsx}"], {
