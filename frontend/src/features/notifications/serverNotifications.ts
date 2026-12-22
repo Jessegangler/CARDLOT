@@ -20,6 +20,7 @@ const LINK_LABELS: Record<string, string> = {
   journals: "Open Bookkeeping",
   inventory: "Open Inventory",
   sabo: "Open Sabo",
+  calendar: "Open Calendar",
 };
 
 interface ServerNotification {
@@ -54,6 +55,7 @@ export interface InboxItem {
     | { screen: "settings"; settingsTab: SettingsTab }
     | { screen: "inventory"; tab: string }
     | { screen: "events" }
+    | { screen: "calendar" }
     | { screen: "sabo"; sabo: string };
   linkLabel: string;
 }
@@ -98,6 +100,7 @@ function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.kind === "show_entries") return { screen: "events" };
   if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
   if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
+  if (notification.screen === "calendar") return { screen: "calendar" };
   return { screen: "bookkeeping", books: { tab: notification.screen, focus: notification.account_id } };
 }
 

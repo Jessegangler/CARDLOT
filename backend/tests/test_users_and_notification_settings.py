@@ -101,6 +101,7 @@ def test_warnings_cant_be_switched_off_and_unknown_kinds_are_refused(client):
         "low_value_count": False,
         "show_entries": False,
         "achievements": False,
+        "calendar_reminder": False,
         "show_money": False,
         "sabo_sales": False,
         "sabo_acquisitions": False,
