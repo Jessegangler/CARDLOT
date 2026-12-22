@@ -116,7 +116,15 @@ def test_a_check_changes_no_cards_entries_or_bank_lines(client):
     add(
         client,
         listed("CL-000001", 45, price=None),
-        Card(serial="CL-000002", description="TEST hold", status=CardStatus.HOLD, seen_sold_price_cents=5000),
+        Card(serial="CL-000002", description="2025 TEST - Sam Testman #1", status=CardStatus.HOLD, cost_cents=500),
+        Card(
+            serial="CL-000003",
+            description="2025 TEST - Sam Testman #1",
+            status=CardStatus.SOLD,
+            sold_channel=Channel.WHATNOT,
+            sheet_sold_date=TODAY - timedelta(days=30),
+            sheet_sold_price_cents=5000,
+        ),
         FeedLine(
             account_id=bank.id,
             line_date=TODAY - timedelta(days=20),

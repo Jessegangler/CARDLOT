@@ -17,7 +17,7 @@ export interface Pile {
 }
 
 /** One line of the sale: a card, or `count` cards from the low-value pile (then without an `id`). */
-export interface SaleCard {
+export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   id: number | null;
   count: number;
   serial: string;
@@ -69,6 +69,8 @@ export function saleCard(card: CardRow, paidCents: number | null = null): SaleCa
     cost_cents: cost,
     weight: PRICE_RANGES.find(([highest]) => worth <= highest)?.[1] ?? worth,
     group_count: card.group_count,
+    consignment: card.consignment,
+    lowest_price_cents: card.lowest_price_cents,
     paid: typedPrice(paidCents),
   };
 }
