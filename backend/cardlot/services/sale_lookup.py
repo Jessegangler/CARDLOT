@@ -4,29 +4,63 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import Card, Channel, Contact, JournalEntry, Payout, PayoutLine, Sale, SaleItem, SaleItemOutcome
+from ..models import (
+    Card,
+    Channel,
+    Contact,
+    JournalEntry,
+    JournalLine,
+    Payout,
+    PayoutLine,
+    Sale,
+    SaleItem,
+    SaleItemOutcome,
+    SalePileItem,
+)
 from .ebay_payouts import REFUND
+from .global_search import amount_cents, day
 from .problems import OWN_SALE_CHANNELS
 from .text_search import contains_text
 
 
 def find_sales(session: Session, search: str, limit: int) -> list[Sale]:
     """Sales in the app, newest first. Each word of ``search`` must be in a card's serial or title, the order number,
-    the buyer's name or the entry's reference ("Direct sale to ...")."""
+    the buyer's name or the entry's reference ("Direct sale to ..."), or be the date or an amount of the sale: what the
+    buyer paid, or the price of one of its cards. An event's name and the buyer's are in the reference."""
     matching = (
         select(Sale.id)
-        .join(SaleItem)
-        .join(Card, Card.id == SaleItem.card_id)
+        .outerjoin(SaleItem)
+        .outerjoin(Card, Card.id == SaleItem.card_id)
+        .outerjoin(SalePileItem, SalePileItem.sale_id == Sale.id)
         .outerjoin(JournalEntry, JournalEntry.id == Sale.entry_id)
         .outerjoin(Contact, Contact.id == Sale.buyer_contact_id)
     )
     for word in search.split():
-        matching = matching.where(
-            contains_text(word, Card.serial, Card.description, Sale.order_number, JournalEntry.reference, Contact.name)
-        )
+        found = [
+            contains_text(
+                word,
+                Card.serial,
+                Card.description,
+                SalePileItem.description,
+                Sale.order_number,
+                JournalEntry.reference,
+                Contact.name,
+            )
+        ]
+        if (on := day(word)) is not None:
+            found.append(Sale.sale_date == on)
+        if (cents := amount_cents(word)) is not None:
+            paid = select(JournalLine.entry_id).where(JournalLine.debit_cents == cents)
+            own = Sale.channel.in_(OWN_SALE_CHANNELS)  # a payout's entry has many sales in it
+            found += [
+                SaleItem.price_cents == cents,
+                SalePileItem.price_cents == cents,
+                own & Sale.entry_id.in_(paid),
+            ]
+        matching = matching.where(or_(*found))
     return _load(session, matching, limit)
 
 
@@ -86,7 +120,7 @@ def _load(session: Session, sale_ids: Select[tuple[int]], limit: int | None) -> 
         session.scalars(
             select(Sale)
             .where(Sale.id.in_(sale_ids))
-            .options(selectinload(Sale.items).joinedload(SaleItem.card))
+            .options(selectinload(Sale.items).joinedload(SaleItem.card), selectinload(Sale.pile_items))
             .order_by(Sale.sale_date.desc(), Sale.id.desc())
             .limit(limit)
         )

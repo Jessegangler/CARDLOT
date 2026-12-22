@@ -2,8 +2,28 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import { addDays, todayLocal } from "../performance/dateRange";
+import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, noteOf, taskOf } from "./todosApi";
+
+/** Says what went wrong saving to the server; the board is loaded again so it shows what was really kept. */
+function failed(logic, what) {
+  return (error) => {
+    logic.say((error instanceof Error ? error.message : "Something went wrong.") + " " + what);
+    logic.loadHomeBoard();
+  };
+}
+
+/** A note or to-do already on the server has a number; one being made on the screen has a text id. */
+const saved = (id) => typeof id === "number";
 
 export const homeMethods = {
+  /** Every partner's to-dos and sticky notes, from the server (#149). */
+  loadHomeBoard() {
+    return loadBoard().then(
+      (board) => this.setState({ tasks: board.tasks, notes: board.notes }),
+      (error) => this.say(error instanceof Error ? error.message : "The to-do lists could not be loaded."),
+    );
+  },
+
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
   goToLink(link) {
     const s = this.state;
@@ -108,6 +128,7 @@ export const homeMethods = {
         }
         this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
         this.say("Thrown away. Done!");
+        if (saved(id)) deleteNote(id).catch(failed(this, "The note was not thrown away."));
         return;
       }
       if (todo && todo.getAttribute("data-todo") === owner) {
@@ -118,10 +139,21 @@ export const homeMethods = {
           return;
         }
         const tasks = Object.assign({}, s.tasks);
+        const tempId = "t" + Date.now();
         tasks[owner] = tasks[owner].concat([
-          { id: "t" + Date.now(), text: note.text, from: note.from, fromNote: true, due: "", askDue: true },
+          { id: tempId, text: note.text, from: note.from, fromNote: true, due: "", askDue: true },
         ]);
         this.setState({ tasks, notes: s.notes.filter((n) => n.id !== id) });
+        addTodo(owner, note.text, note.from, true)
+          .then((todo) => {
+            const now = Object.assign({}, this.state.tasks);
+            now[owner] = now[owner].map((t) =>
+              t.id === tempId ? Object.assign(taskOf(todo), { askDue: t.askDue }) : t,
+            );
+            this.setState({ tasks: now });
+            return saved(id) ? deleteNote(id) : undefined;
+          })
+          .catch(failed(this, "The to-do was not saved."));
         this.say("Moved to " + owner + "'s to-do. Everyone can see it's being worked on.");
         return;
       }
@@ -139,6 +171,9 @@ export const homeMethods = {
             .filter((n) => n.id !== id)
             .concat([Object.assign({}, note, { x: nx, y: ny, rot: Math.round(Math.random() * 8 - 4) })]),
         });
+        const placed = this.state.notes.find((n) => n.id === id);
+        if (saved(id) && placed)
+          changeNote(id, { x: placed.x, y: placed.y, rot: placed.rot }).catch(failed(this, "The note was not moved."));
         return;
       }
       el.style.left = x0 + "px";
@@ -225,6 +260,8 @@ export const homeMethods = {
                 return;
               }
               setTask(t.id, { askDue: false });
+              if (saved(t.id))
+                changeTodo(t.id, { text: t.text, due: t.due }).catch(failed(this, "The to-do was not saved."));
             },
             done: () => {
               if (s.me !== who) {
@@ -232,6 +269,7 @@ export const homeMethods = {
                 return;
               }
               setTask(t.id, { isDone: !t.isDone });
+              if (saved(t.id)) changeTodo(t.id, { done: !t.isDone }).catch(failed(this, "It was not saved."));
               if (!t.isDone) this.say(who + " crossed off: " + t.text);
             },
           };
@@ -275,7 +313,20 @@ export const homeMethods = {
                       )
                     : s.notes.filter((x) => x.id !== n.id),
                 });
-                if (v) {
+                if (!v && saved(n.id)) deleteNote(n.id).catch(failed(this, "The note was not thrown away."));
+                if (v && saved(n.id) && v !== n.text)
+                  changeNote(n.id, { text: v }).catch(failed(this, "The note was not saved."));
+                if (v && !saved(n.id))
+                  addNote(Object.assign({}, n, { text: v }))
+                    .then((kept) =>
+                      this.setState({
+                        notes: this.state.notes.map((x) =>
+                          x.id === n.id ? Object.assign(noteOf(kept), { fresh: false }) : x,
+                        ),
+                      }),
+                    )
+                    .catch(failed(this, "The note was not saved."));
+                if (v && !saved(n.id)) {
                   this.say("Sticky note left for " + who + ".");
                   if (who !== s.me)
                     this.setState({
