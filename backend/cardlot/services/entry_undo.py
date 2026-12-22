@@ -45,8 +45,10 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
     ledger.delete_draft(session, user, entry)
 
 
-def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reversal_date: date) -> JournalEntry:
-    reversal = ledger.reverse_entry(session, user, entry, reversal_date)
+def reverse_entry(
+    session: Session, user: User | None, entry: JournalEntry, reversal_date: date, *, at_show: bool = False
+) -> JournalEntry:
+    reversal = ledger.reverse_entry(session, user, entry, reversal_date, at_show=at_show)
     _undo_cards(session, entry)
     session.flush()
     return reversal

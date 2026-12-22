@@ -30,6 +30,8 @@ class LegIn(BaseModel):
     tolls_cents: int = Field(default=0, ge=0)
     purpose: str = Field(default="", max_length=255)
     show_key: str = Field(default="", max_length=60)
+    # Only when bringing a leg over from a browser whose month was already posted (#76): the entry that paid it.
+    entry_id: int | None = None
 
 
 class LegOut(BaseModel):
@@ -86,11 +88,12 @@ def add_leg(body: LegIn, session: DbSession, user: CurrentUser) -> LegOut:
     fields = body.model_dump(exclude={"miles"})
     leg = mileage_legs.add_leg(session, user, mileage_legs.NewLeg(**fields, miles_tenths=int(body.miles * 10)))
     session.commit()
-    return LegOut.of(leg, False)
+    return LegOut.of(leg, mileage_legs.is_paid(session, leg))
 
 
-@router.delete("/legs/{leg_id}", status_code=204)
-def delete_leg(leg_id: int, session: DbSession, user: CurrentUser) -> None:
-    """Only a leg that isn't posted."""
+@router.delete("/legs/{leg_id}")
+def delete_leg(leg_id: int, session: DbSession, user: CurrentUser) -> dict:
+    """Only a leg that isn't posted: ``{"deleted": true}``, JSON like the other calls, for the screen's client."""
     mileage_legs.delete_leg(session, user, leg_id)
     session.commit()
+    return {"deleted": True}

@@ -3,10 +3,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { ApiError } from "../../lib/apiClient";
 import { useAction } from "../bookkeeping/useLoad";
 import { parseDollarsToCents } from "../inventory/purchase/purchaseLogic";
 import type { OpenShow } from "../inventory/showMode/showModeLogic";
 import { dayLabel } from "../performance/dateRange";
+import { isLost } from "./entries";
 import { changePlan, dropPlan, loadShow, startShow } from "./eventsApi";
 import { FinishedShow } from "./FinishedShow";
 import { PlanForm } from "./PlanForm";
@@ -14,31 +16,48 @@ import { RunningShow } from "./RunningShow";
 
 const LOOK_AGAIN_MS = 5000;
 
-/** Sends a change and shows the server's answer. */
-export type Update = (send: () => Promise<OpenShow>) => Promise<void>;
+/** Sends a change, shows the server's answer, and gives it back. */
+export type Update = (send: () => Promise<OpenShow>) => Promise<OpenShow>;
 
 export function CardShowPage({ v, showId }: ViewProps & { showId: number }) {
   const [show, setShow] = useState<OpenShow | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [offline, setOffline] = useState(false);
   // Counts our own changes, so an answer asked for before one doesn't put the old show back.
   const changes = useRef(0);
 
   const look = useCallback(async () => {
     const asked = changes.current;
     const found = await loadShow(showId);
+    setOffline(false);
     if (asked === changes.current) setShow(found);
   }, [showId]);
   useEffect(() => {
+    const noteLost = (problem: unknown) => {
+      if (problem instanceof ApiError && isLost(problem.status)) setOffline(true);
+    };
     // Shown only while there is nothing on screen: later misses are made up for by the next look.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set once the server answers
     look().catch((problem: unknown) => setLoadError(problem instanceof Error ? problem.message : "Could not load."));
-    const timer = setInterval(() => document.hidden || look().catch(() => undefined), LOOK_AGAIN_MS);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => document.hidden || look().catch(noteLost), LOOK_AGAIN_MS);
+    // The moment the hotspot is back, without waiting for the next look.
+    const back = () => void look().catch(noteLost);
+    window.addEventListener("online", back);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", back);
+    };
   }, [look]);
   const update = useCallback<Update>(async (send) => {
     changes.current += 1;
-    const saved = await send();
+    const saved = await send().catch((problem: unknown) => {
+      if (problem instanceof ApiError && isLost(problem.status)) setOffline(true);
+      throw problem;
+    });
     changes.current += 1;
     setShow(saved);
+    setOffline(false);
+    return saved;
   }, []);
 
   return (
@@ -69,7 +88,7 @@ export function CardShowPage({ v, showId }: ViewProps & { showId: number }) {
         </div>
       ) : null}
       {show?.state === "planned" ? <PlannedShow v={v} show={show} update={update} /> : null}
-      {show?.state === "open" ? <RunningShow v={v} show={show} update={update} look={look} /> : null}
+      {show?.state === "open" ? <RunningShow v={v} show={show} update={update} offline={offline} /> : null}
       {show?.state === "done" ? <FinishedShow v={v} show={show} update={update} /> : null}
     </div>
   );
@@ -116,6 +135,14 @@ function PlannedShow({ v, show, update }: ViewProps & { show: OpenShow; update: 
         <div className="lbl">Take the cash out of the bank first, with Show cash.</div>
         <button className="btn show-mode-big" disabled={busy || cents === null || cents < 0}>
           Start the show
+        </button>
+        <button
+          type="button"
+          className="btn2 show-mode-big"
+          disabled={busy}
+          onClick={() => void run(() => update(() => startShow(show.id, null)))}
+        >
+          Just shopping, no cash box
         </button>
       </form>
       <div className="show-mode-row">

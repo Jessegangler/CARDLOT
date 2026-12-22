@@ -28,7 +28,8 @@ class Base(DeclarativeBase):
 
 
 class Role(enum.StrEnum):
-    """B0: only the approver (Jesse) can approve and lock; partners work; the accountant reads."""
+    """B0: only the approver (Jesse) can approve and lock; partners work, and book the card shows; the accountant
+    reads."""
 
     APPROVER = "approver"
     PARTNER = "partner"
@@ -335,7 +336,8 @@ class WhatnotShowCard(Base):
 
 
 class CardShow(Base):
-    """A card show we sell and buy at (#220). Its sales and buys are booked at once (#233). ``client_id`` is made on
+    """A card show we sell and buy at (#220). Its sales and buys are drafts until the final OK after it
+    (services/show_booking.py). ``client_id`` is made on
     the device, here and on each sale and buy, so sending one twice does nothing."""
 
     __tablename__ = "card_shows"
@@ -348,6 +350,8 @@ class CardShow(Base):
     # Made ahead of time. Nothing can be sold or bought until it is started, on the day.
     planned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     start_cash_cents: Mapped[int] = mapped_column(Integer)
+    # False on a shopping trip: nobody counts any cash, so nothing is over or short.
+    has_cash_box: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The entry made at closing. None when nothing was sold and the cash was right.
@@ -356,6 +360,7 @@ class CardShow(Base):
 
     sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
     buys: Mapped[list[CardShowBuy]] = relationship(back_populates="show", order_by="CardShowBuy.id")
+    drafts: Mapped[list[CardShowDraft]] = relationship(order_by="CardShowDraft.id", cascade="all, delete-orphan")
 
 
 class CardShowSale(Base):
@@ -382,6 +387,25 @@ class CardShowSale(Base):
     entry: Mapped[JournalEntry | None] = relationship()
 
 
+class CardShowDraft(Base):
+    """A sale, buy or trade that is half typed at the show (#233), so another device can go on with it. It is in no
+    books and holds no cards. ``content`` is what the screen had, as JSON. Booking the same ``client_id`` deletes it."""
+
+    __tablename__ = "card_show_drafts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    content: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    device_id: Mapped[str] = mapped_column(String(60))  # made on the device: only it may save over the draft
+    device: Mapped[str] = mapped_column(String(40))  # in words, such as "iPad"
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user: Mapped[User | None] = relationship()
+
+
 class CardShowSaleLine(Base):
     """What was sold. ``card_id`` is empty for ``count`` cards from the low-value pile, which also stands for every card
     that isn't in the inventory, and for a card that is no longer in CARDLOT."""
@@ -402,9 +426,9 @@ class CardShowSaleLine(Base):
 
 
 class CardShowBuy(Base):
-    """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
-    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash we paid.
-    Deleting a draft takes the buy away too."""
+    """What was bought from one person at the show, for one price. Its entry names every card, and ``card`` is the first
+    one. A trade is a buy that some of our cards went into: its price is only the cash we paid. Deleting a draft takes
+    the buy away too."""
 
     __tablename__ = "card_show_buys"
 
@@ -472,6 +496,7 @@ class GradingCard(Base):
 class LowValueMoveKind(enum.StrEnum):
     ADDED = "added"
     BINDER = "binder"
+    CARD = "card"  # one card, logged on its own
     GIVEAWAY = "giveaway"
     SOLD = "sold"
 
@@ -480,7 +505,7 @@ class LowValueMove(Base):
     """Cards going into or out of the low-value pool, which is the sum of these rows (services/low_value_cards.py).
 
     ``cards`` and ``cost_cents`` are below zero when cards leave. The database deletes a move with its draft entry or
-    its binder, which puts the cards back.
+    its card, which puts the cards back.
     """
 
     __tablename__ = "low_value_moves"
@@ -492,13 +517,28 @@ class LowValueMove(Base):
     cost_cents: Mapped[int] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(String(255), default="")
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
-    # The binder these cards became.
+    # The lot these cards came from, when it is known (services/lot_shares.py). Never set on a giveaway or a sale.
+    lot: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # The binder these cards became, or the card that was logged on its own.
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
     show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     entry: Mapped[JournalEntry | None] = relationship()
     card: Mapped[Card | None] = relationship()
+
+
+class LowValueLotShare(Base):
+    """How much of the low-value pool came from one lot, as marked by a person (services/lot_shares.py). What has been
+    taken out for the lot since is in its ``LowValueMove`` rows, not here."""
+
+    __tablename__ = "low_value_lot_shares"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lot: Mapped[str] = mapped_column(String(120))
+    lot_key: Mapped[str] = mapped_column(String(120), unique=True)  # the same for every spelling (card_names.name_key)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    cards: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None: not counted
 
 
 class ContactKind(enum.StrEnum):
@@ -896,6 +936,43 @@ class Task(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Todo(Base):
+    """A partner's to-do on Home (#149), shared so every partner sees every list. ``owner`` is the partner's name as
+    Home shows it. Not the bookkeeping Tasks card (``tasks``). Deleting sets ``deleted_at``, so History and the
+    scoreboard stay right."""
+
+    __tablename__ = "todos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner: Mapped[str] = mapped_column(String(40), index=True)
+    text: Mapped[str] = mapped_column(String(500), default="")
+    due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    from_name: Mapped[str] = mapped_column(String(40), default="")  # who it came from, for one from a sticky note
+    from_note: Mapped[bool] = mapped_column(Boolean, default=False)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class StickyNote(Base):
+    """A sticky note on Home's board (#149), from one partner to another, by name. ``x``, ``y`` and ``rot`` are where
+    it sits on the board. Throwing it away sets ``deleted_at``."""
+
+    __tablename__ = "sticky_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    to_name: Mapped[str] = mapped_column(String(40), index=True)
+    from_name: Mapped[str] = mapped_column(String(40), default="")
+    text: Mapped[str] = mapped_column(String(500), default="")
+    x: Mapped[int] = mapped_column(Integer, default=30)
+    y: Mapped[int] = mapped_column(Integer, default=24)
+    rot: Mapped[int] = mapped_column(Integer, default=0)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SportSeason(Base):
