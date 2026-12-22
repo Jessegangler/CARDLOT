@@ -30,7 +30,6 @@ from ..models import (
 from . import accounts as acct
 from . import ledger
 from .cards import SELLABLE_STATUSES, load_card, put_back, sold_in_app
-from .purchases import GRADING_LINE_PREFIX
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
 CARD_MOVING_SOURCES = {EntrySource.PURCHASE, EntrySource.PARTNER, EntrySource.WRITE_OFF}
@@ -105,7 +104,7 @@ def _undo_card_lines(session: Session, entry: JournalEntry) -> None:
             continue
         if _changed_later(session, card, entry):
             raise BookkeepingError(f"{card.serial} was sold or changed after '{entry.reference}'. Undo that first.")
-        if line.description.startswith(GRADING_LINE_PREFIX):
+        if line.is_grading:
             card.cost_cents -= line.debit_cents
             if card.status == CardStatus.AT_GRADER:
                 card.status = CardStatus.HOLD

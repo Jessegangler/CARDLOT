@@ -18,11 +18,11 @@ import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
 import { homeInitialState } from "../features/home/initialState.js";
+import { todayLocal } from "../features/performance/dateRange";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
 import { inventoryMethods } from "../features/inventory/viewModel.js";
 import { operationsMethods } from "../features/operations/viewModel.js";
-import { saboCardMethods } from "../features/sabo/mockCards.js";
 import { saboMethods } from "../features/sabo/viewModel.js";
 import { calendarMethods } from "../features/calendar/viewModel.js";
 import { notificationsMethods } from "../features/notifications/viewModel.js";
@@ -114,7 +114,13 @@ export class AppLogic {
       mm = String(d.getMinutes()).padStart(2, "0");
     this.setState({
       hist: [
-        { id: "h" + Date.now() + Math.random(), ts: "2026-12-20 " + hh + ":" + mm, cat, who: this.state.me, text },
+        {
+          id: "h" + Date.now() + Math.random(),
+          ts: todayLocal(d) + " " + hh + ":" + mm,
+          cat,
+          who: this.state.me,
+          text,
+        },
       ].concat(this.state.hist),
     });
   }
@@ -131,7 +137,6 @@ export class AppLogic {
    */
   renderVals() {
     const s = this.state;
-    const saboCards = this.saboCards();
     return {
       ...this.shellVals(),
       ...this.homeVals(),
@@ -139,8 +144,7 @@ export class AppLogic {
       ...this.calendarVals(),
       ...this.inventoryVals(),
       ...this.booksVals(s),
-      ...this.saboCardVals(saboCards),
-      ...this.saboVals(s, saboCards),
+      ...this.saboVals(s),
       ...this.opsVals(s),
     };
   }
@@ -248,7 +252,6 @@ Object.assign(
   notificationsMethods,
   inventoryMethods,
   bookkeepingMethods,
-  saboCardMethods,
   saboMethods,
   operationsMethods,
 );

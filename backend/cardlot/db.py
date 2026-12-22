@@ -5,12 +5,12 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Column, MetaData, Table, create_engine, event, inspect, text
+from sqlalchemy import Column, MetaData, Table, and_, create_engine, event, func, inspect, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
-from .models import Base, Notification
+from .models import Base, EntrySource, JournalEntry, JournalLine, Notification
 
 
 def make_engine(url: str) -> Engine:
@@ -37,6 +37,7 @@ def init_db(engine: Engine) -> None:
     """
     Base.metadata.create_all(engine)
     _add_missing_columns(engine)
+    _mark_older_grading_lines(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
 
 
@@ -50,6 +51,20 @@ def _add_missing_columns(engine: Engine) -> None:
                 if column.name not in existing:
                     definition = _new_column_definition(column, engine)
                     connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
+
+
+def _mark_older_grading_lines(engine: Engine) -> None:
+    """Fill ``is_grading`` on lines saved before that column. Until then only their text told a grading fee apart."""
+    prefix = "Grading: "
+    purchases = select(JournalEntry.id).where(JournalEntry.source == EntrySource.PURCHASE)
+    is_grading = and_(
+        func.substr(JournalLine.description, 1, len(prefix)) == prefix,
+        JournalLine.debit_cents > 0,
+        JournalLine.card_id.is_not(None),
+        JournalLine.entry_id.in_(purchases),
+    )
+    with engine.begin() as connection:
+        connection.execute(update(JournalLine).where(JournalLine.is_grading.is_(None)).values(is_grading=is_grading))
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:

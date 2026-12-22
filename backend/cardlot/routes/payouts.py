@@ -126,12 +126,13 @@ async def upload_files(
     expected_kind: Annotated[str | None, Form()] = None,
     date_from: Annotated[date | None, Form()] = None,
     date_to: Annotated[date | None, Form()] = None,
+    account_name: Annotated[str | None, Form()] = None,
 ) -> list[UploadOut]:
     """Drop one or many files. Every file must import cleanly or nothing from this upload is saved.
 
     From the Imports and exports form: ``expected_kind`` (ebay_payout, bank_statement, xero_journal_report,
     inventory_sheet) refuses any other kind of file; ``date_from`` and ``date_to`` are the dates a Journal Report
-    covers."""
+    covers; ``account_name`` is the account a statement is for."""
     if expected_kind is not None and expected_kind not in uploads.KIND_NAMES:
         raise BookkeepingError(f"Unknown kind of file: {expected_kind}.")
     covering = (date_from, date_to) if date_from and date_to else None
@@ -139,7 +140,14 @@ async def upload_files(
     for upload in files:
         data = await upload.read()
         result = uploads.import_upload(
-            session, user, data, upload.filename or "", request.app.state.files_dir, expected_kind, covering
+            session,
+            user,
+            data,
+            upload.filename or "",
+            request.app.state.files_dir,
+            expected_kind,
+            covering,
+            account_name,
         )
         results.append(
             UploadOut(
