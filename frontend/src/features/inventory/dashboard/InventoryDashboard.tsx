@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { dayLabel } from "../../performance/dateRange";
 import { MissingNote } from "../../performance/MissingNote";
 import { NO_INVENTORY } from "../../performance/missingData";
 import "../../performance/performance.css";
@@ -62,8 +63,24 @@ function Figures({ summary, openCard, openTab, goLots }: FiguresProps) {
   const sports = sportBars(summary);
   const noSports = sports.length > 0 && summary.stock_by_sport.every(({ sport }) => !sport);
   const lots = bestAndWorstLots(summary);
+  const show = summary.next_show;
   return (
     <>
+      {show ? (
+        <section className="card dashboard-show" aria-label="Whatnot show">
+          <div>
+            <div className="lbl">Whatnot show</div>
+            <b>{show.name}</b>
+            {" · "}
+            {dayLabel(show.show_date)}
+            {" · "}
+            {show.cards} {show.cards === 1 ? "card" : "cards"}
+          </div>
+          <button className="btn" onClick={() => openTab("whatnot")}>
+            Open the stream page
+          </button>
+        </section>
+      ) : null}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px" }}>
         {tiles(summary).map((tile) => (
           <div key={tile.label} className="card" style={{ padding: "14px" }}>

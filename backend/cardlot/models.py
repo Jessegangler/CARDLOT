@@ -264,8 +264,12 @@ class WhatnotShow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     # Low-value cards planned as giveaways. What was really given away is a LowValueMove, saved with the results.
     giveaway_cards: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Counted during the stream, one tap each. Only a note until the results are saved.
+    giveaways_given: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
-    cards: Mapped[list[WhatnotShowCard]] = relationship(back_populates="show", order_by="WhatnotShowCard.id")
+    cards: Mapped[list[WhatnotShowCard]] = relationship(
+        back_populates="show", order_by="[WhatnotShowCard.position, WhatnotShowCard.id]"
+    )
 
 
 class WhatnotShowCard(Base):
@@ -283,6 +287,13 @@ class WhatnotShowCard(Base):
     sold_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Cards sold together as one 2-for-1 listing share a bundle number.
     bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The order the cards are shown in.
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Marked during the stream (#220). Notes only: nothing but the result above changes a card.
+    mark: Mapped[ShowResult | None] = mapped_column(Enum(ShowResult), nullable=True)
+    mark_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mark_bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()

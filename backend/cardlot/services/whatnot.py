@@ -6,6 +6,9 @@ Before a show, cards are picked with a listed price. After it, each card is Sold
 * cancelled: nothing changes.
 No money moves for these cards, so nothing is booked: the payout is the money.
 
+During the stream each card is marked as it goes (``mark_card``), so every screen shows the same place. A mark is only
+a note: ``record_results`` is what changes cards.
+
 A show can also plan low-value cards as giveaways, by count. The results say how many really went out, and that books
 their cost as advertising (services/low_value_cards.py).
 """
@@ -15,12 +18,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import CardStatus, Channel, ShowResult, ShowStatus, User, WhatnotShow, WhatnotShowCard
+from ..models import CardStatus, Channel, ShowResult, ShowStatus, User, WhatnotShow, WhatnotShowCard, utcnow
+from ..money import split_proportional
 from . import low_value_cards
 from .cards import load_card, load_sellable_card
 from .ledger import require_writer
@@ -59,13 +63,13 @@ def create_show(
     if giveaway_cards > in_pool:
         raise BookkeepingError(f"Only {in_pool:,} low-value cards are left to give away.")
     show = WhatnotShow(name=name.strip(), show_date=show_date, giveaway_cards=giveaway_cards)
-    for picked in cards:
+    for position, picked in enumerate(cards):
         card = load_sellable_card(session, picked.card_id)
         if card.group_count > 1:
             raise BookkeepingError(f"{card.serial} is a group of {card.group_count} cards. Pick single cards.")
         if picked.listed_cents < 0:
             raise BookkeepingError(f"{card.serial}: the listed price cannot be negative.")
-        show.cards.append(WhatnotShowCard(card_id=card.id, listed_cents=picked.listed_cents))
+        show.cards.append(WhatnotShowCard(card_id=card.id, listed_cents=picked.listed_cents, position=position))
     session.add(show)
     session.flush()
     audit.log(session, user, "whatnot.show_created", "whatnot_show", show.id, f"{show.name}, {len(cards)} cards")
@@ -84,6 +88,75 @@ def load_show(session: Session, show_id: int) -> WhatnotShow:
     if show is None:
         raise NotFound(f"Whatnot show {show_id} does not exist.")
     return show
+
+
+def mark_card(
+    session: Session,
+    user: User | None,
+    show: WhatnotShow,
+    card_id: int,
+    mark: ShowResult | None,
+    sold_cents: int | None = None,
+    with_card_id: int | None = None,
+) -> None:
+    """Note what happened to a card during the stream, or take the note back (None). ``with_card_id`` is the second
+    card of a 2-for-1: ``sold_cents`` is then the price of both. Changing one card of a 2-for-1 frees the other."""
+    _require_open(user, show)
+    row = _row(show, card_id)
+    freed = [each for each in show.cards if row.mark_bundle is not None and each.mark_bundle == row.mark_bundle]
+    for each in freed:
+        each.mark = each.mark_cents = each.mark_bundle = each.marked_at = None
+    if mark != ShowResult.SOLD:
+        row.mark, row.mark_cents, row.marked_at = mark, None, utcnow() if mark else None
+        return
+    if sold_cents is None or sold_cents <= 0:
+        raise BookkeepingError(f"{row.card.serial} is sold: enter its price.")
+    rows = [row]
+    if with_card_id is not None:
+        other = _row(show, with_card_id)
+        if other is row or other.mark is not None:
+            raise BookkeepingError("Pick another card that isn't marked yet for the 2-for-1.")
+        rows.append(other)
+        row.mark_bundle = other.mark_bundle = max((each.mark_bundle or 0 for each in show.cards), default=0) + 1
+    shares = split_proportional(sold_cents, [each.listed_cents for each in rows])
+    now = utcnow()
+    for each, share in zip(rows, shares, strict=True):
+        each.mark, each.mark_cents, each.marked_at = mark, share, now
+
+
+def reorder(session: Session, user: User | None, show: WhatnotShow, card_ids: list[int]) -> None:
+    """The order the cards are shown in, before or during the stream."""
+    _require_open(user, show)
+    if sorted(card_ids) != sorted(row.card_id for row in show.cards):
+        raise BookkeepingError("The cards in this show have changed. Refresh and try again.")
+    for row in show.cards:
+        row.position = card_ids.index(row.card_id)
+    session.flush()
+    session.expire(show, ["cards"])
+
+
+def count_giveaway(session: Session, user: User | None, show: WhatnotShow, change: int) -> None:
+    """One more given away, or one less after a slip. The database adds, so two people tapping both count."""
+    _require_open(user, show)
+    session.execute(
+        update(WhatnotShow)
+        .where(WhatnotShow.id == show.id, WhatnotShow.giveaways_given + change >= 0)
+        .values(giveaways_given=WhatnotShow.giveaways_given + change)
+    )
+    session.expire(show, ["giveaways_given"])
+
+
+def _require_open(user: User | None, show: WhatnotShow) -> None:
+    require_writer(user, "run Whatnot shows")
+    if show.status != ShowStatus.OPEN:
+        raise BookkeepingError(f"The results for '{show.name}' are already saved.")
+
+
+def _row(show: WhatnotShow, card_id: int) -> WhatnotShowCard:
+    row = next((each for each in show.cards if each.card_id == card_id), None)
+    if row is None:
+        raise NotFound(f"Card {card_id} is not in this show.")
+    return row
 
 
 def record_results(

@@ -37,6 +37,15 @@ describe("Home's own news", () => {
     expect(due("2026-12-20")).toEqual(["3 cards should have been back from PSA by now.", "Dec 20", true]);
   });
 
+  it("names the next Whatnot show, or the one still waiting for its results", () => {
+    const on = (show_date: string) => {
+      const next_show = { id: 1, name: "TEST show", show_date, cards: 30 };
+      return ownHighlights({ ...EMPTY, inventory: { ...inventory(0), next_show } }, TODAY)[0].text;
+    };
+    expect(on(TODAY)).toBe("Next on Whatnot: TEST show, with 30 cards.");
+    expect(on("2026-12-20")).toBe("The results of TEST show on Whatnot aren't saved yet.");
+  });
+
   it("gives tips on the lot closest to paid back and on slow listings", () => {
     const lots = [lot("TEST far", 1000), lot("TEST close", 6000), lot("TEST done", 12000, "2026-12-14")];
     expect(saboTips({ lots, inventory: inventory(3, 1) }).map((tip) => tip.text)).toEqual([
