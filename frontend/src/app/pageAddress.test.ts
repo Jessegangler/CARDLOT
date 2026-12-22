@@ -4,6 +4,7 @@ import { addressOf, pageAt, type PageState } from "./pageAddress";
 const HOME: PageState = {
   screen: "home",
   tab: "dash",
+  eventsPage: { tab: "all" },
   perfPage: "overview",
   bk: { tab: "home" },
   ops: { tab: "miles" },
@@ -16,6 +17,8 @@ test.each([
   "#/calendar",
   "#/performance/goals",
   "#/inventory/db",
+  "#/events/whatnot",
+  "#/events/shows/12",
   "#/bookkeeping/payouts/12",
   "#/bookkeeping/reports/profit-and-loss",
   "#/ops/history",
@@ -31,6 +34,10 @@ test("an address nobody knows opens Home, and an unknown page its screen's first
   expect(pageAt("#/nowhere/at/all", HOME)).toEqual({ screen: "home" });
   expect(pageAt("#/inventory/%E0%A4%A", HOME)).toEqual({ screen: "inventory", tab: "dash" });
   expect(pageAt("#/bookkeeping/nothing/5", HOME)).toEqual({ screen: "bookkeeping", bk: { tab: "home" } });
+});
+
+test("the old address of the Whatnot streams opens them in Events", () => {
+  expect(pageAt("#/inventory/whatnot", HOME)).toEqual({ screen: "events", eventsPage: { tab: "whatnot" } });
 });
 
 test("no address before the app is open", () => {

@@ -39,12 +39,8 @@ export interface Draft {
   total: string;
   payment: ShowPayment;
   handed: string;
-}
-
-/** A sale that was "Sold" but isn't saved yet. `problem` is empty while it is on its way. */
-export interface WaitingSale {
-  draft: Draft;
-  problem: string;
+  /** Only if someone types it. */
+  buyer: string;
 }
 
 /** What the server calls pile cards without a name of their own (services/card_shows.py). */
@@ -58,7 +54,7 @@ const PRICE_RANGES = [
 ];
 
 export function emptyDraft(): Draft {
-  return { id: newClientId(), cards: [], total: "", payment: "show_cash", handed: "" };
+  return { id: newClientId(), cards: [], total: "", payment: "show_cash", handed: "", buyer: "" };
 }
 
 export function saleCard(card: CardRow, paidCents: number | null = null): SaleCard {
@@ -77,7 +73,7 @@ export function saleCard(card: CardRow, paidCents: number | null = null): SaleCa
   };
 }
 
-const typedPrice = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
+export const typedPrice = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
 
 /** Cards from the low-value pile. `name` is for one that isn't in CARDLOT, if someone types it. */
 export function pileCard(pile: Pile, count: number, name: string, paidCents: number | null = null): SaleCard {
@@ -100,9 +96,15 @@ export function lineName(line: { count: number; description: string }): string {
   return line.count === 1 ? "1 low-value card" : `${line.count.toLocaleString("en-US")} low-value cards`;
 }
 
-/** A sale that was undone, ready to correct. */
+/** A sale in the books, ready to correct. It gets an id of its own. */
 export function draftOf(sale: ShowSale, cards: SaleCard[]): Draft {
-  return { ...emptyDraft(), cards, total: typedPrice(sale.total_cents), payment: sale.payment_method };
+  return {
+    ...emptyDraft(),
+    cards,
+    total: typedPrice(sale.total_cents),
+    payment: sale.payment_method,
+    buyer: sale.buyer,
+  };
 }
 
 /** As `split_proportional` on the server: rounded down, and the cents left over go to the heaviest. */
@@ -169,7 +171,13 @@ export function toSend(draft: Draft): SaleIn {
     description: card.id === null && card.description !== PILE_NAME ? card.description : "",
     paid_cents: card.paid.trim() ? parseDollarsToCents(card.paid) : null,
   }));
-  return { client_id: draft.id, payment_method: draft.payment, total_cents: checkSale(draft).totalCents, cards };
+  return {
+    client_id: draft.id,
+    payment_method: draft.payment,
+    total_cents: checkSale(draft).totalCents,
+    cards,
+    buyer: draft.buyer.trim(),
+  };
 }
 
 /** The cards that can't be added again: every one there is, is in one of these sales already. */
@@ -180,32 +188,4 @@ export function usedUp(drafts: Draft[]): number[] {
     const same = cards.filter((card) => card.id === id);
     return same.length >= same[0].group_count;
   });
-}
-
-const STORAGE_KEY = "cardlot_show_sale";
-
-/** What is typed or not saved yet, so a refresh in the middle loses nothing. */
-export interface KeptSales {
-  showId: number;
-  draft: Draft;
-  waiting: WaitingSale[];
-  hideCosts: boolean;
-}
-
-export function keepSales(kept: KeptSales): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
-  } catch {
-    // Storage blocked: it is still on the screen.
-  }
-}
-
-export function keptSales(showId: number): KeptSales {
-  try {
-    const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as KeptSales | null;
-    if (kept?.showId === showId && Array.isArray(kept.draft?.cards) && Array.isArray(kept.waiting)) return kept;
-  } catch {
-    // Storage blocked or holding junk.
-  }
-  return { showId, draft: emptyDraft(), waiting: [], hideCosts: false };
 }

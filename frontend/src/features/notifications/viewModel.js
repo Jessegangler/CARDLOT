@@ -81,7 +81,7 @@ export const notificationsMethods = {
             o.screen = n.link.screen;
             o.cardSerial = n.link.card || "";
             if (n.link.tab) o.tab = n.link.tab;
-            if (n.link.showMode) o.showModeOpen = true;
+            if (n.link.screen === "events") o.eventsPage = { tab: "all" };
             if (n.link.books) o.bk = n.link.books;
             if (n.link.settingsTab) o.settingsTab = n.link.settingsTab;
             if (n.link.cal) o.cal = Object.assign({}, s.cal, n.link.cal, { view: "month" });

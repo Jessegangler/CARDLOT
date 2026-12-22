@@ -50,7 +50,7 @@ class LineInput:
 
 
 def require_approver(user: User | None, action: str) -> None:
-    """B0: only Jesse posts, reverses and locks."""
+    """B0: only Jesse posts, reverses and locks. A card show is the exception: see ``post_entry``."""
     if user is None or user.role != Role.APPROVER:
         raise PermissionDenied(f"Only the approver can {action}.")
 
@@ -129,9 +129,17 @@ def update_draft(
     return entry
 
 
-def post_entry(session: Session, user: User | None, entry: JournalEntry) -> JournalEntry:
-    """Move a Draft into the books."""
-    require_approver(user, "post entries")
+def _require_may_book(user: User | None, action: str, at_show: bool) -> None:
+    """Jesse books. A card show is booked by any owner, who checks all of it and says OK (show_booking.py, #273)."""
+    if at_show:
+        require_writer(user, action)
+    else:
+        require_approver(user, action)
+
+
+def post_entry(session: Session, user: User | None, entry: JournalEntry, *, at_show: bool = False) -> JournalEntry:
+    """Move a Draft into the books. ``at_show``: only for the entries of a card show itself."""
+    _require_may_book(user, "post entries", at_show)
     if entry.status != EntryStatus.DRAFT:
         raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}, only a draft can be posted.")
     _check_balanced(entry.debit_total_cents, entry.credit_total_cents)
@@ -158,9 +166,12 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
         ) from error
 
 
-def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reversal_date: date) -> JournalEntry:
-    """Post the mirror image of a posted entry, dated ``reversal_date``, and link the two."""
-    require_approver(user, "reverse entries")
+def reverse_entry(
+    session: Session, user: User | None, entry: JournalEntry, reversal_date: date, *, at_show: bool = False
+) -> JournalEntry:
+    """Post the mirror image of a posted entry, dated ``reversal_date``, and link the two. ``at_show`` as in
+    ``post_entry``."""
+    _require_may_book(user, "reverse entries", at_show)
     if entry.status == EntryStatus.DRAFT:
         raise BookkeepingError(f"Entry {entry.id} is a draft: delete it instead of reversing it.")
     if entry.reversed_by_entry_id is not None:
