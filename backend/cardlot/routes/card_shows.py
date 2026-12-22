@@ -95,6 +95,7 @@ class LineOut(BaseModel):
     count: int
     price_cents: int
     was_listed: bool
+    paid_cents: int | None
 
 
 class SaleOut(BaseModel):
@@ -116,6 +117,7 @@ class SaleOut(BaseModel):
                 count=line.count,
                 price_cents=line.price_cents,
                 was_listed=line.was_listed,
+                paid_cents=line.paid_cents,
             )
             for line in sale.lines
         ]

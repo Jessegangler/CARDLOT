@@ -1,5 +1,5 @@
-// Picks one of our cards that can leave (on Hold or Listed) by typing its title, player or serial number. Trade and
-// Grading use it.
+// Picks one of our cards that can leave (on Hold or Listed) by typing its title, player or serial number. Trade,
+// Grading and Show mode use it.
 
 import { useState } from "react";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -18,24 +18,54 @@ interface CardPickerProps {
   /** Cards already picked: not offered again. */
   picked: number[];
   onPick: (card: CardRow) => void;
+  /** Enter adds the best match, for picking many cards fast. */
+  enterPicks?: boolean;
+  /** Enter while nothing is typed. */
+  onDone?: () => void;
 }
 
-export function CardPicker({ label, picked, onPick }: CardPickerProps) {
+export function CardPicker({ label, picked, onPick, enterPicks, onDone }: CardPickerProps) {
   const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState("");
+  /** Enter came before the list did, as from a barcode scanner. */
+  const pickTyped = async () => {
+    const text = typed.trim();
+    if (!text) return onDone?.();
+    if (!enterPicks) return;
+    const found = await findCards(text, picked).catch(() => null);
+    if (found?.length === 1) {
+      setTyped("");
+      onPick(found[0].card);
+    } else if (!found?.length) {
+      setProblem(found ? `No card in stock matches "${text}".` : "Couldn't look that up. Try again.");
+    }
+  };
   return (
-    <SuggestBox<CardSuggestion>
-      label={label}
-      placeholder="Type a title, player or serial number"
-      listLabel="Matching cards"
-      value={typed}
-      onType={setTyped}
-      onPick={({ card }) => {
-        setTyped("");
-        onPick(card);
-      }}
-      load={(text) => findCards(text, picked)}
-      loadKey={picked.join()}
-    />
+    <div>
+      <SuggestBox<CardSuggestion>
+        label={label}
+        firstHighlighted={enterPicks}
+        onEnter={() => void pickTyped()}
+        placeholder="Type a title, player or serial number"
+        listLabel="Matching cards"
+        value={typed}
+        onType={(text) => {
+          setTyped(text);
+          setProblem("");
+        }}
+        onPick={({ card }) => {
+          setTyped("");
+          onPick(card);
+        }}
+        load={(text) => findCards(text, picked)}
+        loadKey={picked.join()}
+      />
+      {problem ? (
+        <div role="alert" className="purchase-error">
+          {problem}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

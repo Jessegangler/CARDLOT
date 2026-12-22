@@ -210,13 +210,16 @@ def test_undo_puts_back_the_cards_the_box_and_the_books(client, headers):
     before = balances(client)
     sold = client.post(f"{path}/sales", json=sale(first, second), headers=headers).json()
     assert [line["was_listed"] for line in sold["sales"][0]["lines"]] == [True, False]
+    assert [line["paid_cents"] for line in sold["sales"][0]["lines"]] == [None, None]
     for _ in range(2):
         undone = client.delete(f"{path}/sales/test-sale-1", headers=headers).json()
         assert undone["sales"] == [] and undone["expected_cash_cents"] == 10000
     assert balances(client) == before
     assert [status for status, *_ in cards_now(client, first, second)] == [CardStatus.LISTED, CardStatus.HOLD]
-    again = client.post(f"{path}/sales", json=sale(first, second, key="test-sale-2"), headers=headers).json()
-    assert len(again["sales"]) == 1
+    corrected = sale(first, second, key="test-sale-2")
+    corrected["cards"][0]["paid_cents"] = 1500
+    [again] = client.post(f"{path}/sales", json=corrected, headers=headers).json()["sales"]
+    assert [(line["paid_cents"], line["price_cents"]) for line in again["lines"]] == [(1500, 1415), (None, 585)]
 
 
 def test_a_partners_sale_is_a_draft_until_jesse_posts_it(client, headers):

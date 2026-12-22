@@ -149,8 +149,14 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale) -> 
         post_now=user is not None and user.role == Role.APPROVER,
     )
     lines = [
-        CardShowSaleLine(card=card, description=card.description, price_cents=price, was_listed=card.id in listed)
-        for card, price in zip(cards, prices, strict=True)
+        CardShowSaleLine(
+            card=card,
+            description=card.description,
+            price_cents=price,
+            was_listed=card.id in listed,
+            paid_cents=each.paid_cents,
+        )
+        for card, price, each in zip(cards, prices, sale.cards, strict=True)
     ]
     show.sales.append(
         CardShowSale(
