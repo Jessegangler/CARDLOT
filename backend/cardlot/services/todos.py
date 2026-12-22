@@ -9,13 +9,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import StickyNote, Todo, User, utcnow
+from ..models import Notification, StickyNote, Todo, User, utcnow
 from .ledger import require_writer
+from .notifications import STICKY_NOTE, TODO_OVERDUE
 
 BOARD_LIMIT = 5000  # how far a note may sit on the board, either way
 
@@ -120,7 +121,57 @@ def add_note(
     session.add(note)
     session.flush()
     audit.log(session, user, "note.add", "sticky_note", note.id, f"for {note.to_name}: {note.text}")
+    to = username_for(session, note.to_name)
+    if to and to != user.username:
+        session.add(
+            Notification(
+                title=f"{note.from_name or user.display_name or user.username} left you a sticky note",
+                body=f'"{note.text}" It is on your board on Home.'[:500],
+                screen="home",
+                kind=STICKY_NOTE,
+                for_username=to,
+            )
+        )
     return note
+
+
+def username_for(session: Session, name: str) -> str:
+    """The partner Home calls ``name`` ("Lucas"): by display name, its first word, or username. Empty if none."""
+    wanted = name.strip().lower()
+    if not wanted:
+        return ""
+    for found in session.scalars(select(User).order_by(User.id)):
+        names = {found.username.lower(), found.display_name.strip().lower()}
+        names.add(found.display_name.strip().lower().split(" ")[0] if found.display_name.strip() else "")
+        if wanted in names:
+            return found.username
+    return ""
+
+
+def announce_overdue(session: Session, today: date) -> int:
+    """Each to-do still open after its due day goes in everyone's bell once, so the partners can help. Gives back
+    how many were new."""
+    late = select(Todo).where(
+        Todo.deleted_at.is_(None),
+        Todo.done_at.is_(None),
+        Todo.due.is_not(None),
+        Todo.due < today,
+        or_(Todo.overdue_told_for.is_(None), Todo.overdue_told_for != Todo.due),
+    )
+    told = 0
+    for todo in session.scalars(late.order_by(Todo.id)):
+        todo.overdue_told_for = todo.due
+        session.add(
+            Notification(
+                title=f"{todo.owner}'s to-do is overdue: {todo.text}"[:255],
+                body=f"It was due {todo.due:%b} {todo.due.day}.",
+                screen="home",
+                kind=TODO_OVERDUE,
+            )
+        )
+        told += 1
+    session.flush()
+    return told
 
 
 def change_note(session: Session, user: User, note_id: int, changes: dict) -> StickyNote:

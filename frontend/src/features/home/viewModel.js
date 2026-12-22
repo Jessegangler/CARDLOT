@@ -326,26 +326,8 @@ export const homeMethods = {
                       }),
                     )
                     .catch(failed(this, "The note was not saved."));
-                if (v && !saved(n.id)) {
-                  this.say("Sticky note left for " + who + ".");
-                  if (who !== s.me)
-                    this.setState({
-                      notifs: [
-                        {
-                          id: "x" + Date.now(),
-                          for: who,
-                          icon: "📝",
-                          cat: "Tasks",
-                          when: 0,
-                          time: "Just now",
-                          title: (s.meName || s.me) + " left you a sticky note",
-                          body: '"' + v + '" It is on your board on Home.',
-                          link: { screen: "home" },
-                          linkLabel: "Open my board",
-                        },
-                      ].concat(this.state.notifs),
-                    });
-                }
+                // The partner it is for hears of it in their bell, from the server (#149).
+                if (v && !saved(n.id)) this.say("Sticky note left for " + who + ".");
               },
             };
           });
