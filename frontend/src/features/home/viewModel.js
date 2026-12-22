@@ -1,6 +1,5 @@
 // View model for home: turns state into the values and handlers the views render.
-// Ported from the clickable mockup; every "BACKEND" note says which API call replaces the mock data.
-// Methods run with `this` = the AppLogic instance (state, setState, log, say).
+// Methods run with `this` = the AppLogic instance (state, setState, say).
 
 export const homeMethods = {
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */

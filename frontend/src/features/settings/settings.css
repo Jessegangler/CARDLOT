@@ -9,11 +9,6 @@
   flex-direction: column;
   gap: 14px;
 }
-.set-sub {
-  color: var(--muted);
-  font-size: 13px;
-  margin-top: 2px;
-}
 .set-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -56,26 +51,6 @@
   width: auto;
   min-width: 160px;
 }
-.set-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-}
-.set-user {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-.set-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: #d7263d;
-  color: #fff;
-  font-weight: 800;
-}
 .set-roles {
   margin: 0;
   padding-left: 18px;
@@ -83,28 +58,4 @@
   color: var(--text);
   display: grid;
   gap: 4px;
-}
-.set-toggle {
-  width: 42px;
-  height: 24px;
-  border-radius: 999px;
-  border: 0;
-  padding: 3px;
-  background: var(--track);
-  cursor: pointer;
-  display: inline-flex;
-}
-.set-toggle span {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s;
-}
-.set-toggle.on {
-  background: #16a34a;
-}
-.set-toggle.on span {
-  transform: translateX(18px);
 }
