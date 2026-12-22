@@ -20,12 +20,14 @@ BANK_LINES = "bank_lines"
 BANK_FEED_STOPPED = "bank_feed_stopped"
 BACKUP_FAILED = "backup_failed"
 LOW_VALUE_COUNT = "low_value_count"
+SHOW_ENTRIES = "show_entries"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
     BANK_FEED_STOPPED: "The bank feed stopped",
     BACKUP_FAILED: "A backup failed",
     LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
+    SHOW_ENTRIES: "A card show waits for your OK",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -82,6 +84,17 @@ def low_value_pile_short(session: Session, sold: int, had: int) -> None:
             body="The pile is at zero now, and the extra cards have no cost. Correct its count under Low-value cards.",
             screen="inventory",
             kind=LOW_VALUE_COUNT,
+        )
+    )
+
+
+def show_waits_for_ok(session: Session, show_name: str) -> None:
+    session.add(
+        Notification(
+            title=f"{show_name}: check the bookkeeping and say OK",
+            body="The event is finished, but nothing of it is in the books until one of you says OK, in Events.",
+            screen="inventory",
+            kind=SHOW_ENTRIES,
         )
     )
 

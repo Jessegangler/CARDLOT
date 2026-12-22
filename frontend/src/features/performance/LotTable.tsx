@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useLoad, type Loaded } from "../bookkeeping/useLoad";
-import { MissingNote, type OpenBooks } from "./MissingNote";
+import { EmptyDatabase, MissingNote, type OpenBooks } from "./MissingNote";
 import { dayLabel } from "./dateRange";
 import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover, type LotOrder } from "./lotLogic";
-import { NO_INVENTORY, noSoldDetails } from "./missingData";
+import { noSoldDetails } from "./missingData";
 import { Figure, Problem } from "./page";
 import "./performance.css";
 import { loadDataCheck, type Lot } from "./performanceApi";
@@ -29,7 +29,7 @@ export function LotTable({ loaded, openBooks, picking }: Props) {
   const [order, setOrder] = useState<LotOrder>("to_recover");
   if (!loaded.data) return loaded.error ? <Problem error={loaded.error} /> : <div className="lbl">Loading…</div>;
   const lots = loaded.data;
-  if (lots.length === 0) return <MissingNote missing={NO_INVENTORY} openBooks={openBooks} />;
+  if (lots.length === 0) return <EmptyDatabase openBooks={openBooks} />;
 
   const sum = (value: (lot: Lot) => number) => lots.reduce((total, lot) => total + value(lot), 0);
   const withoutSale = check.data?.sold_without_sale ?? 0;

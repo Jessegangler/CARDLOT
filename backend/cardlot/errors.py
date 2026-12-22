@@ -17,5 +17,9 @@ class NotFound(BookkeepingError):
     """The thing asked for does not exist."""
 
 
+class ChangedMeanwhile(BookkeepingError):
+    """Someone else saved a newer version first; nothing was saved, so their work isn't lost."""
+
+
 class NotSignedIn(BookkeepingError):
     """No valid sign-in token was sent."""

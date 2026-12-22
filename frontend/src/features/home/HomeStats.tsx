@@ -2,6 +2,9 @@
 // this month's goal. The figures are the same ones Performance and the Inventory dashboard show.
 // Either box opens (#137): it grows across the row and the other becomes a strip. HomeStatsRow.tsx decides which;
 // HomeStatsOpen.tsx is what an open box shows.
+//
+// STOP: Jesse hasn't decided yet what the chosen dates do in these boxes. Before changing what Current listings or
+// Total sales show, settle issue #268 with the person asking, or with Jesse. Issue #267 may go ahead.
 
 import type { MouseEvent, ReactNode } from "react";
 import { useLoad } from "../bookkeeping/useLoad";

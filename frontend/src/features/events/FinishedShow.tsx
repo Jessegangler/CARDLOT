@@ -1,0 +1,164 @@
+// A finished card show (#273). First its stats: what it made, then everything that happened, still open to changes. The
+// next page is the bookkeeping, with the final OK. The figures are added up each time, so they follow every correction.
+
+import { useState, type ReactNode } from "react";
+import type { ViewProps } from "../../app/types";
+import { serverTime } from "../../lib/serverTime";
+import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { signedCents } from "../inventory/dashboard/summaryLogic";
+import { formatCents } from "../inventory/purchase/purchaseLogic";
+import { BUY_PAYMENT_LABELS } from "../inventory/showMode/buyLogic";
+import { openAgain } from "../inventory/showMode/showModeApi";
+import type { OpenShow } from "../inventory/showMode/showModeLogic";
+import { BookkeepingPage } from "./BookkeepingPage";
+import type { Update } from "./CardShowPage";
+import { keptEntries, stillWaiting } from "./entries";
+import { loadResults, type Paid, type ShowResults } from "./eventsApi";
+import { RunningList } from "./RunningList";
+import { showVersion } from "./runningListLogic";
+
+const cards = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "card" : "cards"}`;
+
+export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; update: Update }) {
+  // Added up again after every change, also one made on another device.
+  const results = useLoad(() => loadResults(show.id), showVersion(show));
+  const [onBooks, setOnBooks] = useState(false);
+  const { busy, error, run } = useAction();
+  const made = results.data;
+  // Another device finished the show while entries on this one hadn't been saved.
+  const unsaved = stillWaiting(keptEntries(show.id).waiting, show).length;
+  if (onBooks) {
+    const back = () => {
+      results.reload();
+      setOnBooks(false);
+    };
+    return <BookkeepingPage v={v} show={show} update={update} back={back} />;
+  }
+  return (
+    <>
+      {unsaved > 0 ? (
+        <div role="alert" className="purchase-error">
+          {unsaved === 1 ? "1 entry on this device isn't" : `${unsaved} entries on this device aren't`} saved. Open the
+          show again to save {unsaved === 1 ? "it" : "them"}, before you start another show.
+        </div>
+      ) : null}
+      {results.error || error ? (
+        <div role="alert" className="purchase-error">
+          {results.error || error}
+        </div>
+      ) : null}
+      {made ? <Stats made={made} /> : null}
+      {made ? (
+        <div className="events-wrap-up">
+          <span>
+            {made.waiting_entries > 0
+              ? "Nothing of this event is in the books yet. Check the bookkeeping and say OK."
+              : "This event is in the books."}
+          </span>
+          <button className={made.waiting_entries > 0 ? "btn" : "btn2"} onClick={() => setOnBooks(true)}>
+            {made.waiting_entries > 0 ? "Next: bookkeeping" : "See the bookkeeping"}
+          </button>
+        </div>
+      ) : null}
+      <RunningList v={v} show={show} update={update} hideCosts={false} />
+      {made?.can_open_again ? (
+        <div className="show-mode-row show-mode-between">
+          <span className="lbl">Forgot a sale? This works until the next show starts.</span>
+          <button className="btn2" disabled={busy} onClick={() => void run(() => update(() => openAgain(show.id)))}>
+            Open again
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function Stats({ made }: { made: ShowResults }) {
+  const { sales, buys, trades, cash, best_sale, best_pickup, best_hour, money_to_arrive } = made;
+  return (
+    <section className="events-stats" aria-label="What the show made">
+      <div className="events-profit">
+        {signedCents(made.profit_cents)}
+        <small>
+          {made.profit_cents < 0 ? "loss" : "profit"} on what we sold{trades.count ? " and traded away" : ""}, after tax
+          {made.cards_without_cost > 0 ? `, without ${cards(made.cards_without_cost)} whose cost we don't know` : ""}
+        </small>
+      </div>
+      <div className="events-boxes">
+        <Box title={`Sales (${sales.count})`} amount={formatCents(sales.total_cents)}>
+          <PaidLines paid={sales.paid} />
+          <Line label="Sales tax in it" value={formatCents(sales.tax_cents)} />
+          <Line label={cards(sales.cards)} value={`${sales.from_pile.toLocaleString("en-US")} from the pile`} />
+        </Box>
+        <Box title={`Buys (${buys.count})`} amount={formatCents(buys.total_cents)}>
+          <PaidLines paid={buys.paid} />
+          <Line label={cards(buys.cards)} value="bought" />
+        </Box>
+        {trades.count ? (
+          <Box title={`Trades (${trades.count})`} amount={formatCents(trades.value_out_cents)}>
+            <Line label="Cards" value={`${trades.cards_out} out, ${trades.cards_in} in`} />
+            <Line label={`They paid us (${trades.they_paid})`} value={formatCents(trades.cash_in_cents)} />
+            <Line label={`We paid them (${trades.we_paid})`} value={formatCents(trades.cash_out_cents)} />
+            <Line label="Even swaps" value={String(trades.even)} />
+            <Line label="Sales tax in it" value={formatCents(trades.tax_cents)} />
+          </Box>
+        ) : null}
+        <Box title="Cash box" amount={cash.counted_cents === null ? "Not counted" : formatCents(cash.counted_cents)}>
+          <Line label="At the start" value={formatCents(cash.start_cents)} />
+          <Line label="Should have been" value={signedCents(cash.expected_cents)} />
+          {cash.difference_cents === null ? null : (
+            <Line label="Over or short" value={difference(cash.difference_cents)} />
+          )}
+        </Box>
+        {best_sale || best_pickup || best_hour ? (
+          <Box title="Best of the day" amount="">
+            {best_sale ? (
+              <Line label={`Sale: ${best_sale.description}`} value={formatCents(best_sale.price_cents)} />
+            ) : null}
+            {best_pickup ? (
+              <Line label={`Pickup: ${best_pickup.description}`} value={formatCents(best_pickup.cost_cents)} />
+            ) : null}
+            {best_hour ? (
+              <Line label={`Hour: from ${hourOf(best_hour.starts_at)}`} value={formatCents(best_hour.total_cents)} />
+            ) : null}
+          </Box>
+        ) : null}
+        {money_to_arrive.length ? (
+          <Box title="Still to arrive in the bank" amount="">
+            <PaidLines paid={money_to_arrive} />
+          </Box>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+const difference = (cents: number) =>
+  cents === 0 ? "The cash matches" : `${formatCents(Math.abs(cents))} ${cents > 0 ? "over" : "short"}`;
+
+const hourOf = (iso: string) => serverTime(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+function Box({ title, amount, children }: { title: string; amount: string; children: ReactNode }) {
+  return (
+    <div className="card" role="group" aria-label={title}>
+      <div className="lbl">{title}</div>
+      {amount ? <b className="events-amount">{amount}</b> : null}
+      {children}
+    </div>
+  );
+}
+
+function PaidLines({ paid }: { paid: Paid<keyof typeof BUY_PAYMENT_LABELS>[] }) {
+  return paid.map(({ payment_method, count, cents }) => (
+    <Line key={payment_method} label={`${BUY_PAYMENT_LABELS[payment_method]} (${count})`} value={formatCents(cents)} />
+  ));
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="events-stat">
+      <span>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+}

@@ -28,7 +28,8 @@ class Base(DeclarativeBase):
 
 
 class Role(enum.StrEnum):
-    """B0: only the approver (Jesse) can approve and lock; partners work; the accountant reads."""
+    """B0: only the approver (Jesse) can approve and lock; partners work, and book the card shows; the accountant
+    reads."""
 
     APPROVER = "approver"
     PARTNER = "partner"
@@ -241,6 +242,23 @@ class MonthlyGoal(Base):
     target: Mapped[int] = mapped_column(Integer)
 
 
+class GoalPeriod(enum.StrEnum):
+    MONTH = "month"
+    QUARTER = "quarter"
+    YEAR = "year"
+
+
+class PeriodGoal(Base):
+    """What the partners want to reach every quarter or every year (#262), shared like the monthly goals. Monthly
+    goals stay in ``monthly_goals``. No row means no goal set."""
+
+    __tablename__ = "period_goals"
+
+    period: Mapped[GoalPeriod] = mapped_column(Enum(GoalPeriod), primary_key=True)
+    metric: Mapped[GoalMetric] = mapped_column(Enum(GoalMetric), primary_key=True)
+    target: Mapped[int] = mapped_column(Integer)
+
+
 class ShowStatus(enum.StrEnum):
     OPEN = "open"  # cards picked, results not in yet
     DONE = "done"
@@ -272,6 +290,24 @@ class WhatnotShow(Base):
     )
 
 
+class WhatnotShowPlan(Base):
+    """The Whatnot show still being planned (#262), one shared by all partners, saved as it is made. It is not a show:
+    nothing reads it as an open show, and it changes no card. It goes when the show is saved or the plan thrown
+    away. ``cards`` is [{"card_id", "listed"}], the price as typed. ``version`` goes up with every save, so two
+    people saving at once can't silently lose one's work."""
+
+    __tablename__ = "whatnot_show_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    show_date: Mapped[str] = mapped_column(String(10), default="")  # as picked, "" until a date is chosen
+    giveaway_cards: Mapped[int] = mapped_column(Integer, default=0)
+    cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
 class WhatnotShowCard(Base):
     """A card in a show. A sold card waits here for the Whatnot payout (B3 B matches orders by show and card)."""
 
@@ -300,7 +336,8 @@ class WhatnotShowCard(Base):
 
 
 class CardShow(Base):
-    """A card show we sell and buy at (#220). Its sales and buys are booked at once (#233). ``client_id`` is made on
+    """A card show we sell and buy at (#220). Its sales and buys are drafts until the final OK after it
+    (services/show_booking.py). ``client_id`` is made on
     the device, here and on each sale and buy, so sending one twice does nothing."""
 
     __tablename__ = "card_shows"
@@ -309,6 +346,9 @@ class CardShow(Base):
     client_id: Mapped[str] = mapped_column(String(60), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     show_date: Mapped[date] = mapped_column(Date)
+    place: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Made ahead of time. Nothing can be sold or bought until it is started, on the day.
+    planned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     start_cash_cents: Mapped[int] = mapped_column(Integer)
     counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -318,6 +358,7 @@ class CardShow(Base):
 
     sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
     buys: Mapped[list[CardShowBuy]] = relationship(back_populates="show", order_by="CardShowBuy.id")
+    drafts: Mapped[list[CardShowDraft]] = relationship(order_by="CardShowDraft.id", cascade="all, delete-orphan")
 
 
 class CardShowSale(Base):
@@ -329,15 +370,38 @@ class CardShowSale(Base):
     show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
     client_id: Mapped[str] = mapped_column(String(60), unique=True)
     payment_method: Mapped[str] = mapped_column(String(30))
+    buyer: Mapped[str] = mapped_column(String(120), default="", server_default="")  # only if someone typed it
     # The sales tax that was inside what the buyer paid. None on a sale logged before #233: its tax comes on top.
     tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The sale's own entry. None on a sale logged before #233: closing the show books it.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    # When it was sold. A changed sale is a new row that keeps the time of the first one.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # What it was before each change, as JSON (services/show_changes.py).
+    changes: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
 
     show: Mapped[CardShow] = relationship(back_populates="sales")
     lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
     entry: Mapped[JournalEntry | None] = relationship()
+
+
+class CardShowDraft(Base):
+    """A sale, buy or trade that is half typed at the show (#233), so another device can go on with it. It is in no
+    books and holds no cards. ``content`` is what the screen had, as JSON. Booking the same ``client_id`` deletes it."""
+
+    __tablename__ = "card_show_drafts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    content: Mapped[str] = mapped_column(Text)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    device_id: Mapped[str] = mapped_column(String(60))  # made on the device: only it may save over the draft
+    device: Mapped[str] = mapped_column(String(40))  # in words, such as "iPad"
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user: Mapped[User | None] = relationship()
 
 
 class CardShowSaleLine(Base):
@@ -360,9 +424,9 @@ class CardShowSaleLine(Base):
 
 
 class CardShowBuy(Base):
-    """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
-    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash part.
-    Deleting a draft takes the buy away too."""
+    """What was bought from one person at the show, for one price. Its entry names every card, and ``card`` is the first
+    one. A trade is a buy that some of our cards went into: its price is only the cash we paid. Deleting a draft takes
+    the buy away too."""
 
     __tablename__ = "card_show_buys"
 
@@ -372,11 +436,20 @@ class CardShowBuy(Base):
     vendor: Mapped[str] = mapped_column(String(120), default="")
     description: Mapped[str] = mapped_column(String(255))
     price_cents: Mapped[int] = mapped_column(Integer)
+    received_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # cash they paid us in a trade
     payment_method: Mapped[str] = mapped_column(String(30))
+    # Who paid when a partner did, and whether to pay them back, so a correction starts with the right ones.
+    partner: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    personal_choice: Mapped[str] = mapped_column(String(20), default="", server_default="")
     # The serials of our traded cards that were Listed, so they may still be on eBay. With a space between them.
     listed_out: Mapped[str] = mapped_column(Text, default="", server_default="")
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    # Small cards bought by count, straight into the low-value pile. Then there is no ``card``.
+    pile_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+    # As on a sale. The time is empty on a buy saved before it was kept: then its entry has it.
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=True)
+    changes: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
 
     show: Mapped[CardShow] = relationship(back_populates="buys")
     card: Mapped[Card | None] = relationship()
@@ -883,6 +956,18 @@ class SaboCheck(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EbayRequiredDetails(Base):
+    """The item specifics eBay requires for sports card singles, as eBay last said (Taxonomy API, #227). Kept so the
+    listing preview still names them when eBay can't be reached. One row per eBay site."""
+
+    __tablename__ = "ebay_required_details"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    environment: Mapped[str] = mapped_column(String(20), unique=True)
+    names: Mapped[list[str]] = mapped_column(JSON, default=list)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class MileageLeg(Base):

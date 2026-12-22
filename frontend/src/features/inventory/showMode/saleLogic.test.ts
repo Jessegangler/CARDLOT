@@ -4,8 +4,6 @@ import {
   checkSale,
   emptyDraft,
   isBelowCost,
-  keepSales,
-  keptSales,
   lineName,
   pileCard,
   saleCard,
@@ -75,13 +73,6 @@ it("offers a group until all its cards are in a sale", () => {
       { ...emptyDraft(), cards: [pair] },
     ]),
   ).toEqual([5]);
-});
-
-it("keeps what is typed for this show only", () => {
-  const kept = { showId: 4, draft: draft("15", ""), waiting: [], hideCosts: true };
-  keepSales(kept);
-  expect(keptSales(4)).toEqual(kept);
-  expect(keptSales(5).draft.cards).toEqual([]);
 });
 
 it("sells by count from the low-value pile, also more than it holds", () => {
