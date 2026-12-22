@@ -69,6 +69,13 @@ describe("App", () => {
     expect(inventory).not.toHaveClass("nbOn");
   });
 
+  it("puts the neon mist behind the top bar, hidden from screen readers", async () => {
+    await signIn();
+    const header = await screen.findByRole("banner");
+    expect(header.firstElementChild).toHaveClass("neonMist");
+    expect(header.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("signs in and shows the main navigation", async () => {
     await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {
