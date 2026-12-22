@@ -5,8 +5,11 @@
 import { Fragment } from "react";
 import type { Item, ViewProps } from "./types";
 import { css } from "../lib/css";
+import { useClickAway } from "../lib/useClickAway";
 
 export function AppHeader({ v }: ViewProps) {
+  const waffleMenu = useClickAway(v.menuOpen, v.closeMenu);
+  const bellMenu = useClickAway(v.bellOpen, v.closeBell);
   return (
     <>
       <header
@@ -28,7 +31,7 @@ export function AppHeader({ v }: ViewProps) {
           style={{ padding: "2px 22px 2px 4px", background: "none" }}
         >
           <span
-            className="cllogo"
+            className="cllogo neonLogo"
             role="img"
             aria-label="CardLot"
             style={{ display: "block", width: "124px", height: "64px" }}
@@ -42,7 +45,7 @@ export function AppHeader({ v }: ViewProps) {
           </Fragment>
         ))}
         <div style={{ flex: "1" }}></div>
-        <button className="nb" aria-label="Extra tools" onClick={v.toggleMenu}>
+        <button className="nb" aria-label="Extra tools" ref={waffleMenu} onClick={v.toggleMenu}>
           {" "}
           <svg
             width="20"
@@ -64,7 +67,7 @@ export function AppHeader({ v }: ViewProps) {
             <rect x="14" y="14" width="4" height="4"></rect>
           </svg>
         </button>
-        <div style={{ position: "relative" }}>
+        <div ref={bellMenu} style={{ position: "relative" }}>
           <button className="nb" aria-label={v.bellAria} onClick={v.toggleBell} style={{ position: "relative" }}>
             {" "}
             <svg
@@ -368,6 +371,7 @@ export function AppHeader({ v }: ViewProps) {
         {v.menuOpen ? (
           <>
             <div
+              ref={waffleMenu}
               className="card"
               style={{
                 position: "absolute",

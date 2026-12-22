@@ -2,13 +2,17 @@
 // Pick our cards going out and the credit given for each, add the new cards coming in, enter any cash paid on top.
 // The rules live in tradeLogic.ts; the request lives in tradeApi.ts.
 // Save looks up each outgoing card by serial, then posts to POST /api/bookkeeping/events/trade as a Draft.
+// Several cards coming in are a lot named after the vendor and numbered, set on the cards once the trade is saved.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
-import { formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { newLotFor } from "../purchase/purchaseApi";
+import { countCards, formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { putInLot } from "../cards/cardsApi";
+import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { buildTradeRequest, lookUpCardIds, postTrade } from "./tradeApi";
 import { buildTradePreview, type TradedCardInput } from "./tradeLogic";
 
@@ -41,8 +45,20 @@ export function TradeModal({ v }: ViewProps) {
     try {
       const ids = await lookUpCardIds(cardsOut.map((card) => card.serial));
       const form = { cardsOut, cardsIn, cashPaid, entryDate: date, reference: `Trade at ${store.trim()}` };
-      await postTrade(buildTradeRequest(form, ids));
-      v.saveTrade(cardsOut.length, cardsIn.length);
+      const lot = await newLotFor(store, countCards(cardsIn));
+      const saved = await postTrade(buildTradeRequest(form, ids));
+      let note = lot ? `The new cards are in the lot ${lot}.` : "";
+      try {
+        if (lot)
+          await putInLot(
+            saved.cards.map((card) => card.id),
+            lot,
+          );
+      } catch {
+        // The trade itself is saved, so saving again would book it twice.
+        note = `The new cards did not go in the ${lot} lot: set it in Card details.`;
+      }
+      v.saveTrade(cardsOut.length, cardsIn.length, note);
     } catch (error) {
       // Keep the screen open; the server's words say which card or amount to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -66,10 +82,7 @@ export function TradeModal({ v }: ViewProps) {
         </div>
 
         <div className="purchase-grid">
-          <label>
-            <span className="lbl">Store *</span>
-            <input className="in" value={store} onChange={(e) => setStore(e.target.value)} placeholder="Shop name" />
-          </label>
+          <NameBox kind="vendor" label="Vendor *" value={store} onChange={setStore} placeholder="Who we traded with" />
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -110,12 +123,12 @@ export function TradeModal({ v }: ViewProps) {
         <div className="lbl trade-section">New cards coming in</div>
         {cardsIn.map((card, index) => (
           <div key={index} className="purchase-card-row">
-            <input
-              className="in purchase-card-name"
+            <TitleBox
+              className="purchase-card-name"
               value={card.description}
-              onChange={(e) => changeIn(index, { description: e.target.value })}
+              onChange={(description) => changeIn(index, { description })}
               placeholder="Year, set, player, number, variation"
-              aria-label={`New card ${index + 1} name`}
+              ariaLabel={`New card ${index + 1} name`}
             />
             <input
               className="in purchase-card-price"
@@ -182,7 +195,7 @@ export function TradeModal({ v }: ViewProps) {
             {saving ? "Saving…" : "Save trade"}
           </button>
         </div>
-        {storeMissing ? <div className="lbl purchase-hint">Type the store to save.</div> : null}
+        {storeMissing ? <div className="lbl purchase-hint">Type the vendor to save.</div> : null}
       </div>
     </div>
   );

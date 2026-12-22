@@ -1,0 +1,173 @@
+"""The figures that live on eBay, Whatnot and YouTube, for Performance > Marketing and the home page.
+
+They are asked for when the page opens and kept in memory for a short while. Nothing is saved in the database.
+"""
+
+from __future__ import annotations
+
+import enum
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from ..ebay import NOT_APPROVED, SCOPE_ANALYTICS, EbayClient, EbayError
+from ..errors import BookkeepingError
+from ..marketing_sources import WhatnotClient, YouTubeClient
+from . import ebay_account
+
+KEEP_SECONDS = 15 * 60
+RECENT_DAYS = 90
+EBAY_DAYS = 30
+# The latest show can be a rehearsal or still being counted, so look a few shows back.
+SHOWS_TO_TRY = 5
+
+IMPRESSIONS = "TOTAL_IMPRESSION_TOTAL"  # the figure eBay's own Seller Hub shows
+SEARCH_IMPRESSIONS = "LISTING_IMPRESSION_SEARCH_RESULTS_PAGE"
+SEARCH_CLICKS = "LISTING_VIEWS_SOURCE_SEARCH_RESULTS_PAGE"
+
+
+class Source(enum.StrEnum):
+    EBAY = "ebay"
+    WHATNOT = "whatnot"
+    YOUTUBE = "youtube"
+
+
+class State(enum.StrEnum):
+    NOT_CONNECTED = "not_connected"
+    READY = "ready"
+    ERROR = "error"
+
+
+@dataclass(frozen=True)
+class SourceFigures:
+    """``figures`` maps a name to its number, or to None when the service does not give it. ``show_title`` and
+    ``show_date`` say which Whatnot show was counted."""
+
+    state: State
+    error: str = ""
+    figures: dict[str, float | None] = field(default_factory=dict)
+    show_title: str = ""
+    show_date: str = ""
+
+
+NOT_CONNECTED = SourceFigures(State.NOT_CONNECTED)
+
+
+class OutsideAnalytics:
+    """One per app. A figure that loaded is kept for KEEP_SECONDS; an error is not, so the next visit tries again."""
+
+    def __init__(self, ebay: EbayClient | None, whatnot: WhatnotClient | None, youtube: YouTubeClient | None) -> None:
+        self._ebay = ebay
+        self._whatnot = whatnot
+        self._youtube = youtube
+        self._kept: dict[Source, tuple[float, SourceFigures]] = {}
+        self._locks = {source: threading.Lock() for source in Source}
+
+    def figures(self, session: Session, source: Source) -> SourceFigures:
+        loaders: dict[Source, Callable[[], SourceFigures]] = {
+            Source.EBAY: lambda: ebay_figures(session, self._ebay),
+            Source.WHATNOT: lambda: whatnot_figures(self._whatnot),
+            Source.YOUTUBE: lambda: youtube_figures(self._youtube),
+        }
+        with self._locks[source]:
+            expires_at, kept = self._kept.get(source, (0.0, NOT_CONNECTED))
+            if time.monotonic() < expires_at:
+                return kept
+            try:
+                loaded = loaders[source]()
+            except BookkeepingError as error:
+                return SourceFigures(State.ERROR, error=str(error))
+            if loaded.state == State.READY:
+                self._kept[source] = (time.monotonic() + KEEP_SECONDS, loaded)
+            return loaded
+
+
+def ebay_figures(session: Session, ebay: EbayClient | None) -> SourceFigures:
+    """``impressions`` and the click-through are for the last EBAY_DAYS days, ``impressions_before`` for as many days
+    before that, and ``impressions_90_days`` for RECENT_DAYS. eBay's pretend site counts as not connected: its figures
+    are made up."""
+    if ebay is None or ebay.environment != "production" or ebay_account.connection(session, ebay) is None:
+        return NOT_CONNECTED
+    try:
+        token = ebay.seller_token(ebay_account.refresh_token(session, ebay), (SCOPE_ANALYTICS,))
+    except EbayError as error:
+        if error.code == NOT_APPROVED:
+            raise BookkeepingError(
+                "eBay was connected before CARDLOT asked to see these figures. Connect eBay again in Sabo."
+            ) from error
+        raise
+
+    def totals_until(end: date) -> dict[str, int]:
+        metrics = (IMPRESSIONS, SEARCH_IMPRESSIONS, SEARCH_CLICKS)
+        return ebay.traffic_totals(token, end - timedelta(days=EBAY_DAYS - 1), end, metrics)
+
+    # Up to yesterday, because today is not over: counting it would make the newest days look worse.
+    yesterday = date.today() - timedelta(days=1)
+    periods = [totals_until(yesterday - timedelta(days=back)) for back in range(0, RECENT_DAYS, EBAY_DAYS)]
+    newest, before = periods[0], periods[1]
+    searched = newest[SEARCH_IMPRESSIONS]
+    # Worked out here: a daily rate cannot be added up, and eBay does not say if its own is a percent or a fraction.
+    click_through = round(100 * newest[SEARCH_CLICKS] / searched, 2) if searched else None
+    return SourceFigures(
+        State.READY,
+        figures={
+            "impressions": newest[IMPRESSIONS],
+            "impressions_before": before[IMPRESSIONS],
+            "impressions_90_days": sum(period[IMPRESSIONS] for period in periods),
+            "click_through_percent": click_through,
+        },
+    )
+
+
+def whatnot_figures(whatnot: WhatnotClient | None) -> SourceFigures:
+    """``viewers`` is how many different people watched the latest show that Whatnot has counted. The impressions are
+    that show's, the one's before it, and of every show in the last RECENT_DAYS days together."""
+    if whatnot is None:
+        return NOT_CONNECTED
+    since = datetime.now(UTC) - timedelta(days=RECENT_DAYS)
+    counted: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    recent_impressions = 0
+    for tried, show in enumerate(whatnot.ended_shows()):
+        is_recent = _started_after(show, since)
+        if not is_recent and (counted or tried >= SHOWS_TO_TRY):
+            break
+        analytics = whatnot.show_analytics(show["id"])
+        if analytics.get("distinct_viewers_count") is None:
+            continue
+        counted.append((show, analytics))
+        if is_recent:
+            recent_impressions += analytics.get("show_impression_count") or 0
+    if not counted:
+        return SourceFigures(State.READY, figures={"viewers": None})
+    show, analytics = counted[0]
+    return SourceFigures(
+        State.READY,
+        figures={
+            "viewers": analytics["distinct_viewers_count"],
+            "impressions_last_show": analytics.get("show_impression_count"),
+            "impressions_show_before": counted[1][1].get("show_impression_count") if len(counted) > 1 else None,
+            "impressions_90_days": recent_impressions,
+        },
+        show_title=show.get("title") or "",
+        show_date=show.get("scheduled_start_at") or "",
+    )
+
+
+def _started_after(show: dict[str, Any], moment: datetime) -> bool:
+    """A show without a start time counts as old: Whatnot lists those last."""
+    start = show.get("scheduled_start_at")
+    return bool(start) and datetime.fromisoformat(start) > moment
+
+
+def youtube_figures(youtube: YouTubeClient | None) -> SourceFigures:
+    if youtube is None:
+        return NOT_CONNECTED
+    statistics = youtube.channel_statistics()
+    hidden = statistics.get("hiddenSubscriberCount")
+    subscribers = None if hidden else int(statistics["subscriberCount"])
+    return SourceFigures(State.READY, figures={"views": int(statistics["viewCount"]), "subscribers": subscribers})

@@ -65,6 +65,8 @@ describe("performance", () => {
       if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
       if (url.pathname.endsWith("/goals")) return new Response('{"sales":null,"profit":null,"cards":null}');
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
+      if (url.pathname.includes("/outside-analytics/"))
+        return new Response('{"state":"not_connected","error":"","figures":{},"show_title":"","show_date":""}');
       if (!url.pathname.endsWith("/performance/sales")) return new Response("[]");
       return new Response(JSON.stringify(sales.filter((one) => one.sold_date >= from && one.sold_date <= to)));
     });
@@ -133,7 +135,7 @@ describe("performance", () => {
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     expect(screen.getByText("Requires purchases booked in the app")).toBeInTheDocument();
     openPage("Marketing");
-    expect(screen.getAllByText("Requires eBay hookup")).toHaveLength(2);
+    expect(await screen.findAllByText("Requires eBay hookup")).toHaveLength(2);
     openPage("Goals");
     expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     openPage("Sales and profit");

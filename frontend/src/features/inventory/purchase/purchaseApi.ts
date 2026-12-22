@@ -5,6 +5,7 @@
  */
 
 import { postJson } from "../../../lib/apiClient";
+import { loadFilterChoices } from "../cards/cardsApi";
 import type {
   PartnerName,
   PaymentMethod,
@@ -13,7 +14,7 @@ import type {
   PurchaseChannel,
   PurchaseInput,
 } from "./purchaseLogic";
-import { parseCount, parseDollarsToCents } from "./purchaseLogic";
+import { isLot, nextLotName, parseCount, parseDollarsToCents } from "./purchaseLogic";
 
 const PURCHASE_PATH = "/api/bookkeeping/events/purchase";
 
@@ -91,4 +92,10 @@ export function buildPurchaseRequest(form: PurchaseForm, postNow = false): Purch
 
 export function postPurchase(request: PurchaseRequest): Promise<PurchaseResponse> {
   return postJson<PurchaseResponse>(PURCHASE_PATH, request);
+}
+
+/** The new lot for cards about to be bought together, numbered after the vendor's earlier ones. "" for a single card. */
+export async function newLotFor(vendor: string, cardCount: number): Promise<string> {
+  if (!isLot(cardCount)) return "";
+  return nextLotName(vendor, (await loadFilterChoices()).lots);
 }

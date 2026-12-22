@@ -16,6 +16,11 @@ EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_REDIRECT_NAME
                     Unset (the default) turns its eBay part off. Never commit them. EBAY_CLIENT_SECRET also encrypts
                     the saved eBay sign-in, so changing it means connecting eBay again.
 EBAY_ENV            "sandbox" (the default: eBay's pretend site) or "production" (real listings)
+YOUTUBE_API_KEY, YOUTUBE_CHANNEL
+                    a Google key for the YouTube Data API and the channel's @name, for Performance > Marketing.
+                    Unset (the default) leaves the YouTube boxes empty. Never commit the key.
+WHATNOT_API_TOKEN   a Whatnot personal access token that can only read shows and reports, for the same page.
+                    Unset (the default) leaves the Whatnot box empty. Never commit it.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .ebay import EbayClient
+from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 
 # The business name shown at the top of the bookkeeping screens and on printed reports.
@@ -38,6 +44,8 @@ class Settings:
     sign_in_required: bool = False
     plaid: PlaidClient | None = None
     ebay: EbayClient | None = None
+    whatnot: WhatnotClient | None = None
+    youtube: YouTubeClient | None = None
 
     @property
     def files_dir(self) -> Path:
@@ -57,6 +65,8 @@ def load_settings() -> Settings:
         sign_in_required=_load_sign_in_required(),
         plaid=_load_plaid(),
         ebay=_load_ebay(),
+        whatnot=_load_whatnot(),
+        youtube=_load_youtube(),
     )
 
 
@@ -83,3 +93,14 @@ def _load_ebay() -> EbayClient | None:
     if not client_id or not secret:
         return None
     return EbayClient(client_id, secret, redirect_name, os.environ.get("EBAY_ENV", "").strip().lower() or "sandbox")
+
+
+def _load_whatnot() -> WhatnotClient | None:
+    token = os.environ.get("WHATNOT_API_TOKEN", "").strip()
+    return WhatnotClient(token) if token else None
+
+
+def _load_youtube() -> YouTubeClient | None:
+    api_key = os.environ.get("YOUTUBE_API_KEY", "").strip()
+    channel = os.environ.get("YOUTUBE_CHANNEL", "").strip()
+    return YouTubeClient(api_key, channel) if api_key and channel else None

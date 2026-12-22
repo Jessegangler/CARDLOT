@@ -1,0 +1,127 @@
+/* Lot tracker: the buttons for the highlighted lots, and the floating panel with their cards. */
+.lot-actions {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+}
+.lot-actions-picked {
+  flex: 1 1 260px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.lot-picked-chip {
+  border: 1px solid var(--link);
+  background: var(--sel);
+  color: var(--selText);
+  cursor: pointer;
+}
+.lot-actions .btn2:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Small and see-through, like the card picture in the inventory database; clearer while the mouse is on it. */
+.lot-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 8;
+  width: min(480px, calc(100vw - 32px));
+  max-height: 75vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  backdrop-filter: blur(3px);
+  box-shadow: 0 12px 34px rgba(10, 31, 68, 0.35);
+  transition: background 0.15s;
+}
+.lot-panel.compare {
+  width: min(920px, calc(100vw - 32px));
+}
+.lot-panel:hover,
+.lot-panel:focus-within {
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+}
+.lot-panel-room {
+  flex: none;
+  height: 50vh;
+}
+.lot-panel-close {
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.lot-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin-top: 8px;
+}
+.lot-panel.compare .lot-lists {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+}
+.lot-list {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+}
+.lot-list summary {
+  cursor: pointer;
+}
+/* Each list scrolls under the mouse, and the page behind stays where it is. */
+.lot-list-scroll {
+  max-height: 38vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.lot-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+.lot-figures dd {
+  margin: 0;
+  font-weight: 700;
+}
+.lot-cards {
+  font-size: inherit;
+}
+.lot-cards th,
+.lot-cards td {
+  padding: 6px 4px;
+}
+.lot-cards .amount {
+  text-align: right;
+}
+.lot-cards th {
+  white-space: normal;
+}
+.lot-cards td.amount {
+  white-space: nowrap;
+}
+.lot-card-name {
+  min-width: 120px;
+}
+.lot-card-open {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}

@@ -11,6 +11,7 @@ import {
   PRINTED_FIELDS,
   type TextFactField,
 } from "../cards/cardFacts";
+import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import "./addCards.css";
 import {
   LONGEST_TITLE,
@@ -40,19 +41,26 @@ export function CardBasics({ entry, name, change, askCount }: Props & { askCount
   return (
     <>
       <Box label="Card title *" className="wide">
-        <input
-          className="in"
+        <TitleBox
           maxLength={LONGEST_TITLE}
           value={entry.title}
           placeholder={entryTitle(entry) || "2025 Topps Chrome - Player #1"}
-          aria-label={`${name} title`}
-          onChange={(e) => change((card) => changeTitle(card, e.target.value))}
+          ariaLabel={`${name} title`}
+          onChange={(title) => change((card) => changeTitle(card, title))}
         />
         {!entry.title.trim() && entryTitle(entry) ? (
           <span className="entry-note">Will be saved as: {entryTitle(entry)}</span>
         ) : null}
       </Box>
-      <TextFactBox field={PLAYER_FIELD} label={isGroup ? "Player" : "Player *"} {...{ entry, name, change }} />
+      <Box label={isGroup ? "Player" : "Player *"} unsure={entry.unsure.includes(PLAYER_FIELD.name)}>
+        <PlayerBox
+          maxLength={PLAYER_FIELD.maxLength}
+          value={entry.facts.player}
+          placeholder={PLAYER_FIELD.placeholder}
+          ariaLabel={`${name} player`}
+          onChange={(player) => change((card) => changeFact(card, PLAYER_FIELD.name, player))}
+        />
+      </Box>
       <Box label="Sport *" unsure={entry.unsure.includes("sport")}>
         <SportPicker
           label={`${name} sport`}
@@ -229,7 +237,7 @@ export function AssignedToPicker(props: { label: string; value: string; onPick: 
   );
 }
 
-function TextFactBox({ entry, name, change, field, label }: Props & { field: TextFactField; label?: string }) {
+function TextFactBox({ entry, name, change, field }: Props & { field: TextFactField }) {
   const value = entry.facts[field.name];
   const box = {
     className: "in",
@@ -239,7 +247,7 @@ function TextFactBox({ entry, name, change, field, label }: Props & { field: Tex
       change((card) => changeFact(card, field.name, event.target.value)),
   };
   return (
-    <Box label={label ?? field.label} unsure={entry.unsure.includes(field.name)}>
+    <Box label={field.label} unsure={entry.unsure.includes(field.name)}>
       {field.choices ? (
         <select {...box}>
           {/* A scan can name a grader that is not in the list. */}

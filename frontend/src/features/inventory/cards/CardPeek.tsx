@@ -1,8 +1,10 @@
-// The little card picture that follows the mouse while hovering a card in a list (the card table, Recent sales).
+// The little card picture that follows the mouse while hovering a card in a list (the card table, Recent sales),
+// and keeps up with the list as it scrolls under a mouse that isn't moving.
 // No photos yet, so it draws the card from its title: year, rookie tag, sport ball and name.
 // BACKEND (issue #49): once cards have a front photo, show it here instead of the drawn card.
 
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import "../inventory.css";
 import { sportIcon } from "./cardEditLogic";
 
@@ -31,19 +33,61 @@ export function readTitle(title: string): { year: string; rookie: boolean; name:
   return { year, rookie, name };
 }
 
-/** Handlers for a row, and the floating picture to render once anywhere. */
-export function useCardPeek() {
-  const [peek, setPeek] = useState<{ card: PeekCard; x: number; y: number } | null>(null);
-  const on = (card: PeekCard) => ({
-    onMouseEnter: (e: MouseEvent) => setPeek({ card, x: e.clientX, y: e.clientY }),
-    onMouseMove: (e: MouseEvent) => setPeek({ card, x: e.clientX, y: e.clientY }),
-    onMouseLeave: () => setPeek(null),
-  });
-  const picture = peek ? <CardPeek card={peek.card} x={peek.x} y={peek.y} /> : null;
-  return { on, picture };
+/** Marks a row as showing this card's picture. Spread it on the row, and render one <CardPeek /> on the screen. */
+export function peekRow(card: PeekCard) {
+  return { "data-peek-title": card.title, "data-peek-sport": card.sport ?? "" };
 }
 
-function CardPeek({ card, x, y }: { card: PeekCard; x: number; y: number }) {
+function cardAt(element: Element | null): PeekCard | null {
+  const row = element?.closest<HTMLElement>("[data-peek-title]");
+  return row ? { title: row.dataset.peekTitle ?? "", sport: row.dataset.peekSport } : null;
+}
+
+/**
+ * The floating picture for whichever peekRow the mouse is over. Browsers hold back mouse events until a scroll
+ * ends, so on every scroll step it looks up the row under the mouse itself. It keeps its own state so that
+ * following the mouse redraws only the picture, not the whole list.
+ */
+export function CardPeek() {
+  const [peek, setPeek] = useState<{ card: PeekCard; x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    let mouse: { x: number; y: number } | null = null;
+    const showCardAt = (element: Element | null) => {
+      const card = cardAt(element);
+      setPeek(card && mouse ? { card, ...mouse } : null);
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      // A finger has no hover: without this, a tap would leave the picture up while the list scrolls.
+      mouse = e.pointerType === "touch" ? null : { x: e.clientX, y: e.clientY };
+      showCardAt(e.target instanceof Element ? e.target : null);
+    };
+    const onScroll = () => {
+      if (!mouse) return;
+      const under = document.elementFromPoint(mouse.x, mouse.y);
+      // flushSync: otherwise React draws the new picture a frame after the list has moved.
+      flushSync(() => showCardAt(under));
+    };
+    const onPointerLeave = () => {
+      mouse = null;
+      setPeek(null);
+    };
+    const page = document.documentElement;
+    window.addEventListener("pointermove", onPointerMove);
+    // Scroll events don't bubble; capture also catches a list that scrolls inside the page.
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    page.addEventListener("pointerleave", onPointerLeave);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      page.removeEventListener("pointerleave", onPointerLeave);
+    };
+  }, []);
+
+  return peek ? <CardPicture card={peek.card} x={peek.x} y={peek.y} /> : null;
+}
+
+function CardPicture({ card, x, y }: { card: PeekCard; x: number; y: number }) {
   const { year, rookie, name } = readTitle(card.title);
   const colors = COLORS[card.sport ?? ""] ?? ["#39415a", "#111827"];
   // Keep it on screen: to the right of the mouse, or to the left near the right edge.

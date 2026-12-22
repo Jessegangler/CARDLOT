@@ -612,6 +612,21 @@
   opacity: 0.5;
   cursor: default;
 }
+.perf-lot-name {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.perf-lot-picked,
+.perf-lot-picked:hover {
+  background: var(--sel);
+  box-shadow: inset 4px 0 0 var(--link);
+}
 .perf-payback {
   display: grid;
   grid-template-columns: 90px 48px;

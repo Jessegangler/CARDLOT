@@ -117,15 +117,20 @@ export interface TitleSuggestion {
   cards: number;
 }
 
-export function titleSuggestionsPath(search: string, statuses: CardStatus[]): string {
+export function titleSuggestionsPath(search: string, statuses: CardStatus[], limit?: number): string {
   const params = new URLSearchParams({ search: search.trim() });
   for (const status of statuses) params.append("status", status);
+  if (limit) params.set("limit", String(limit));
   return `/api/inventory/cards/title-suggestions?${params.toString()}`;
 }
 
-/** The best matching titles, best first. */
-export function loadTitleSuggestions(search: string, statuses: CardStatus[]): Promise<TitleSuggestion[]> {
-  return getJson<TitleSuggestion[]>(titleSuggestionsPath(search, statuses));
+/** The best matching titles, best first: the server's usual few, or up to `limit`. */
+export function loadTitleSuggestions(
+  search: string,
+  statuses: CardStatus[],
+  limit?: number,
+): Promise<TitleSuggestion[]> {
+  return getJson<TitleSuggestion[]>(titleSuggestionsPath(search, statuses, limit));
 }
 
 /** How many cards there are, and how many of them were sold in the app. */
@@ -158,4 +163,9 @@ export async function countPlayerCards(player: string): Promise<number | null> {
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */
 export function saveCard(cardId: number, body: CardChanges): Promise<CardRecord> {
   return putJson<CardRecord>(`/api/inventory/cards/${cardId}`, body);
+}
+
+/** Puts cards that are already saved in a lot. */
+export async function putInLot(cardIds: number[], lot: string): Promise<void> {
+  for (const cardId of cardIds) await saveCard(cardId, { lot });
 }
