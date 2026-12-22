@@ -652,6 +652,18 @@
     grid-column: auto;
   }
 }
+/* Front and back in Card details, whole, never cropped. */
+.card-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.card-pictures img {
+  max-width: 100%;
+  height: 260px;
+  object-fit: contain;
+  border-radius: 8px;
+}
 /* Bulk add's two checks stay light green, orange or red in every theme, so their words stay dark. */
 .bulk-check {
   color: #1b1f2a;

@@ -19,8 +19,9 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardStatus, User
+from ..models import Card, CardStatus, PhotoSide, User
 from ..services.card_names import use_one_spelling
+from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
 from ..services.cards import sold_in_app
 from ..services.completed_sales import latest_sale
@@ -219,9 +220,11 @@ class CardSaleOut(BaseModel):
 
 
 class CardDetailsOut(CardOut):
-    """``sale`` is null when the card is not sold, or its sale is not recorded."""
+    """``sale`` is null when the card is not sold, or its sale is not recorded. ``photos`` says which sides have a
+    picture; GET /api/sabo/cards/{card_id}/photos/{side} serves it."""
 
     sale: CardSaleOut | None
+    photos: list[PhotoSide]
 
 
 @router.get("/cards/{card_id}")
@@ -233,7 +236,8 @@ def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardDetail
 def _with_sale(session: Session, card: Card) -> CardDetailsOut:
     sale = latest_sale(session, card)
     sale_out = CardSaleOut(**{name: getattr(sale, name) for name in CardSaleOut.model_fields}) if sale else None
-    return CardDetailsOut(**CardOut.of(card).model_dump(), sale=sale_out)
+    photos = [side for side in PhotoSide if side in photos_of(session, card.id)]
+    return CardDetailsOut(**CardOut.of(card).model_dump(), sale=sale_out, photos=photos)
 
 
 @router.put("/cards/{card_id}")
