@@ -20,6 +20,7 @@ const card: CardRecord = {
   location: "",
   times_shown: 0,
   sale: null,
+  photos: [],
 };
 
 describe("card details editing", () => {

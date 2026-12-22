@@ -193,7 +193,7 @@ def test_a_new_card_keeps_everything_the_form_asked(client):
 
     fixed = {"grade": "9", "is_relic": False}
     saved = client.put(f"/api/inventory/cards/{full['id']}", json=fixed, headers=headers)
-    assert saved.json() == full | fixed | {"sale": None}
+    assert saved.json() == full | fixed | {"sale": None, "photos": []}
 
     purchase["cards"][0]["year"] = "much too long for a year"
     assert client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).status_code == 422

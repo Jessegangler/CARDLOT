@@ -258,9 +258,11 @@ def test_the_first_location_needs_a_zip_code(client):
 def test_one_click_lists_the_card_from_the_database(client, ebay):
     connect(client)
     card_id = add_card(client, sport="Basketball")
+    assert client.get(f"/api/inventory/cards/{card_id}").json()["photos"] == []
     add_photo(client, card_id, "back", JPEG + b"b")
     add_photo(client, card_id, "front", JPEG + b"f")
     assert client.get(f"/api/sabo/cards/{card_id}/photos/front").content == JPEG + b"f"
+    assert client.get(f"/api/inventory/cards/{card_id}").json()["photos"] == ["front", "back"]
 
     done = list_it(client, card_id, 123456, condition="excellent")
     assert done.status_code == 201, done.text
