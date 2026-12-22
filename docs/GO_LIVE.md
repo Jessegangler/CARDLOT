@@ -57,6 +57,14 @@ API, every time, and restart it. Everyone then needs a login from step 2.
 empty inventory" is now in **Settings › Development**. Follow `backend/cardlot/development/README.md`. Until then
 the server refuses it whenever sign-in is on.
 
+**Updating CARDLOT on a Windows PC (#257):** double-click `scripts\update-cardlot.bat`, with the practice copy closed.
+It checks (right branch, no local changes, GitHub reachable, disk space), asks once, saves a checked backup, closes
+CARDLOT, moves to the newest `claude/restructure-app` with `git merge --ff-only`, installs only when
+`backend/pyproject.toml` or `frontend/package-lock.json` changed, and opens CARDLOT again. If a step fails, it puts back
+the old code (`git reset --keep`), what it had installed, and the backup when the new version had started. If the PC
+switches off halfway, the next `start-cardlot.bat` goes back first. The first update that brings the script to a PC is
+by hand: close both windows, `git pull` on `claude/restructure-app`, run the installs from step 1, and start again.
+
 ## 4. Bring the history in (once)
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
