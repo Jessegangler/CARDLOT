@@ -1,6 +1,9 @@
-"""Notifications the server raises itself, shown under the bell. Today: news from the live bank feed (B7 A)."""
+"""Notifications the server raises itself, shown under the bell. Today: news from the live bank feed (B7 A),
+and backups that fail."""
 
 from __future__ import annotations
+
+from datetime import datetime
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -35,6 +38,15 @@ def bank_feed_stopped(session: Session, connection: BankConnection, title: str, 
             account_id=connection.account_id,
         )
     )
+
+
+def backup_failed(session: Session, title: str, body: str, last_worked: datetime | None) -> None:
+    """Said once per problem, though the backup is tried every hour. After it has worked again, it is news again."""
+    already_said = select(Notification.id).where(Notification.title == title, Notification.body == body)
+    if last_worked is not None:
+        already_said = already_said.where(Notification.created_at > last_worked)
+    if session.scalars(already_said).first() is None:
+        session.add(Notification(title=title, body=body, screen="backups"))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:

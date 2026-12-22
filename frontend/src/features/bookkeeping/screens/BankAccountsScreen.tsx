@@ -13,11 +13,14 @@ import { BankFeedCard } from "./BankFeedCard";
 import { AccountFormModal } from "./chart/AccountFormModal";
 import { describeUpload } from "./describeUpload";
 import { useMoneyAccounts } from "./moneyAccounts";
+import { StatementAccountField } from "./StatementAccountField";
 
 export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
   const banks = useMoneyAccounts();
   const options = useLoad(() => booksApi.accountOptions());
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [accountName, setAccountName] = useState("");
   const [imported, setImported] = useState("");
   const upload = useAction();
 
@@ -25,7 +28,7 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
     if (!file) return;
     setImported("");
     void upload.run(async () => {
-      const [result] = await booksApi.upload([file], { kind: "bank_statement" });
+      const [result] = await booksApi.upload([file], { kind: "bank_statement", accountName });
       setImported(describeUpload(result));
     }, banks.reload);
   }
@@ -38,23 +41,37 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
             + Add Bank Account
           </button>
         ) : null}
-        <label className="btn2 bkFileButton">
-          {upload.busy ? "Importing…" : "Import a bank statement"}
-          <input
-            type="file"
-            hidden
-            accept=".csv"
-            disabled={upload.busy}
-            onChange={(e) => {
-              importStatement(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        <button className="btn2" aria-expanded={importing} onClick={() => setImporting(!importing)}>
+          Import a bank statement
+        </button>
         <button className="btn2" onClick={() => go("bank-rules")}>
           Manage bank rules
         </button>
       </div>
+      {importing ? (
+        <div className="bkRow bkActionBar">
+          <StatementAccountField
+            accounts={(banks.data ?? []).map((bank) => bank.account)}
+            value={accountName}
+            onChange={setAccountName}
+          />
+          {accountName ? (
+            <label className="btn2 bkFileButton">
+              {upload.busy ? "Importing…" : "Choose the statement CSV"}
+              <input
+                type="file"
+                hidden
+                accept=".csv"
+                disabled={upload.busy}
+                onChange={(e) => {
+                  importStatement(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
+      ) : null}
       {imported ? <p className="bkMuted">{imported}</p> : null}
       <ErrorNote text={upload.error || options.error} />
       <LoadState

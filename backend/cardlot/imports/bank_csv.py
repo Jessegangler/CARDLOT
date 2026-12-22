@@ -38,10 +38,9 @@ class BankRow:
 
 
 def looks_like(text: str) -> bool:
-    head = text[:300].lower()
-    return head.lstrip("\ufeff").startswith('"date","description"') or head.lstrip("\ufeff").startswith(
-        "date,description"
-    )
+    """Every column of the bank's own layout must be there: PayPal, Venmo and other banks also start with a date."""
+    header = next(iter(csv_rows(text.lstrip("\ufeff"))), [])
+    return {name.lower() for name in DEFAULT_MAP.values()} <= {clean(cell).lower() for cell in header}
 
 
 def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> list[BankRow]:

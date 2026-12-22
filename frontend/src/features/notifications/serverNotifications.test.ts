@@ -12,7 +12,7 @@ const LINE = {
 };
 
 describe("Server notifications", () => {
-  let onServer: (typeof LINE)[];
+  let onServer: (Omit<typeof LINE, "account_id"> & { account_id: number | null })[];
   let saved: unknown[];
   // The app's state is still untyped JavaScript.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,6 +53,17 @@ describe("Server notifications", () => {
     expect(logic.state.screen).toBe("bookkeeping");
     expect(logic.state.bk).toEqual({ tab: "reconcile", focus: 7 });
     expect(saved).toEqual([{ notification_ids: [5], read: true }]);
+  });
+
+  it("opens Backups in Settings from a failed backup", async () => {
+    onServer = [{ ...LINE, title: "The backup of the books failed", screen: "backups", account_id: null }];
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    const [shown] = logic.renderVals().notifTop;
+    expect(shown.linkLabel).toBe("Open Backups");
+    shown.open();
+    expect(logic.renderVals().isSettings).toBe(true);
+    expect(logic.renderVals().settingsTab).toBe("backups");
   });
 
   it("does not pop up the ones that were already there at sign-in", async () => {
