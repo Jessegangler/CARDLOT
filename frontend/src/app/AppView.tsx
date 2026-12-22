@@ -16,6 +16,7 @@ import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
 import { CardBySerial } from "../features/inventory/cards/CardBySerial";
+import { FoundWindows } from "../features/search/FoundWindows";
 import { HomeView } from "../features/home/HomeView";
 import { InventoryView } from "../features/inventory/InventoryView";
 import { LoginView } from "./LoginView";
@@ -73,6 +74,12 @@ export function AppView({ v }: ViewProps) {
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}
+        <FoundWindows
+          cardId={v.foundCardId}
+          entryId={v.foundEntryId}
+          isApprover={v.role === "approver"}
+          close={v.closeFound}
+        />
         {/* BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport. */}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}

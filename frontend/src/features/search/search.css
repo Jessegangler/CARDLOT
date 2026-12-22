@@ -1,0 +1,98 @@
+/* The search bar in the top bar (GlobalSearch.tsx). */
+
+.gs {
+  position: relative;
+  flex: 0 1 300px;
+  min-width: 180px;
+}
+.gs-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #dfe7f5;
+}
+.gs-open .gs-box,
+.gs-box:focus-within {
+  background: #fff;
+  color: #0a1f44;
+}
+.gs-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 14px Inter;
+  outline: none;
+}
+.gs-box input::placeholder {
+  color: inherit;
+  opacity: 0.75;
+}
+.gs-icon {
+  font-size: 18px;
+}
+.gs-key {
+  font: 600 11px Inter;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+  opacity: 0.6;
+}
+.gs-panel {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: min(460px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 8px;
+  z-index: 30;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.gs-group + .gs-group {
+  margin-top: 6px;
+}
+.gs-group-title {
+  padding: 6px 10px 2px;
+}
+.gs-row {
+  display: grid;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.gs-row b {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gs-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.gs-row.on {
+  background: var(--track);
+}
+.gs-note {
+  padding: 10px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .gs {
+    order: 10;
+    flex: 1 1 100%;
+  }
+  .gs-key {
+    display: none;
+  }
+  .gs-panel {
+    width: 100%;
+  }
+}
