@@ -16,6 +16,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import Card, Channel, JournalEntry
 from ..services import accounts as acct
 from ..services import expenses, partners, problems, purchases, sales
+from ..services.cards import load_card
 from .bookkeeping import EntryOut, entry_detail
 from .card_facts import CardFacts
 
@@ -499,6 +500,8 @@ def contribution(body: ContributionIn, session: DbSession, user: CurrentUser) ->
 
 @router.post("/contribution-cards")
 def contribution_cards(body: CardContributionIn, session: DbSession, user: CurrentUser) -> EventOut:
+    """B6 C, type Cards. ``price_cents`` is what the partner paid for the card. The cards come back in the
+    order they were sent."""
     entry = partners.contribute_cards(
         session,
         user,
@@ -508,7 +511,9 @@ def contribution_cards(body: CardContributionIn, session: DbSession, user: Curre
         how_valued=body.how_valued,
         post_now=body.post_now,
     )
-    return _done(session, entry)
+    session.commit()
+    created = [load_card(session, line.card_id) for line in entry.lines if line.card_id is not None]
+    return EventOut(entry=entry_detail(entry), cards=[CardOut.of(card) for card in created])
 
 
 @router.post("/draw")

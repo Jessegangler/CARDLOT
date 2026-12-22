@@ -22,9 +22,11 @@ interface Props {
   many: boolean;
   /** Ask how many cards a row holds, for groups of cheap similar cards. */
   askCount: boolean;
+  /** What the price box asks for: a card a partner puts in was not bought. */
+  priceLabel?: string;
 }
 
-export function CardEntryList({ entries, change, shared, many, askCount }: Props) {
+export function CardEntryList({ entries, change, shared, many, askCount, priceLabel = "Price paid" }: Props) {
   const changeOne = (id: string) => (update: (entry: CardEntry) => CardEntry) =>
     change((all) => all.map((entry) => (entry.id === id ? update(entry) : entry)));
 
@@ -62,7 +64,13 @@ export function CardEntryList({ entries, change, shared, many, askCount }: Props
             </div>
             <ScanNote entry={entry} />
             <div className="entry-grid">
-              <CardBasics entry={entry} name={name} change={changeOne(entry.id)} askCount={askCount} />
+              <CardBasics
+                entry={entry}
+                name={name}
+                change={changeOne(entry.id)}
+                askCount={askCount}
+                priceLabel={priceLabel}
+              />
             </div>
             {many ? (
               <details className="entry-more" open={open}>

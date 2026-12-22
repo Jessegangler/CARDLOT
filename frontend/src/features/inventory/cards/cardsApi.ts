@@ -5,7 +5,8 @@
  * The `X-Total-Count` header says how many cards match in all.
  */
 
-import { getJson, getPage, putJson } from "../../../lib/apiClient";
+import { getJson, getPage, patchJson, postJson, putJson } from "../../../lib/apiClient";
+import type { BulkChanges } from "./bulkEditLogic";
 import type { CardChanges, CardRecord } from "./cardEditLogic";
 import { NO_FILTERS } from "./cardTableLogic";
 
@@ -172,4 +173,27 @@ export function saveCard(cardId: number, body: CardChanges): Promise<CardRecord>
 /** Puts cards that are already saved in a lot. */
 export async function putInLot(cardIds: number[], lot: string): Promise<void> {
   for (const cardId of cardIds) await saveCard(cardId, { lot });
+}
+
+/** Each card's own old values from a bulk edit, and what it saved, for undo. */
+export interface BulkUndoItem {
+  id: number;
+  old: Record<string, unknown>;
+  now: Record<string, unknown>;
+}
+
+export interface BulkResult {
+  changed: number;
+  cards: CardRow[];
+  undo: BulkUndoItem[];
+}
+
+/** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147). */
+export function bulkEdit(cardIds: number[], changes: BulkChanges): Promise<BulkResult> {
+  return patchJson<BulkResult>("/api/inventory/cards/bulk", { card_ids: cardIds, changes });
+}
+
+/** Puts back each card's own old values; refused, with nothing changed, if any card was changed since. */
+export function bulkUndo(items: BulkUndoItem[]): Promise<BulkResult> {
+  return postJson<BulkResult>("/api/inventory/cards/bulk/undo", { items });
 }

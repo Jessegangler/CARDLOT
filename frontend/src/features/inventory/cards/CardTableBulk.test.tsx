@@ -1,0 +1,98 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CardTable } from "./CardTable";
+
+const card = (id: number, status = "hold") => ({
+  id,
+  serial: `CL-00000${id}`,
+  description: `TEST card ${id}`,
+  status,
+  cost_cents: 500,
+  group_count: 1,
+  lot: "",
+  purchase_date: null,
+  listed_price_cents: 1000,
+  listed_date: null,
+  sport: "",
+  assigned_to: "",
+  location: "",
+  times_shown: 0,
+});
+const CARDS = [card(1), card(2), card(3), card(4, "listed")];
+
+let sent: { path: string; body: unknown }[] = [];
+let refuse: string | null = null;
+
+describe("changing many cards at once (#147)", () => {
+  beforeEach(async () => {
+    sent = [];
+    refuse = null;
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+      if (init.method === "PATCH" || init.method === "POST") {
+        sent.push({ path, body: JSON.parse(String(init.body)) });
+        if (refuse) return new Response(JSON.stringify({ detail: refuse }), { status: 400 });
+        const undo = [{ id: 1, old: { location: "" }, now: { location: "Box 3" } }];
+        return new Response(JSON.stringify({ changed: 3, cards: [], undo }));
+      }
+      if (path.endsWith("/filter-choices")) {
+        return new Response(JSON.stringify({ sports: [], lots: [], assigned_to: [], locations: [] }));
+      }
+      if (path.includes("/title-suggestions")) return new Response("[]");
+      if (path.endsWith("/contents")) return new Response(JSON.stringify({ cards: 4, sold_in_app: 0 }));
+      return new Response(JSON.stringify(CARDS), { headers: { "X-Total-Count": "4" } });
+    });
+    render(<CardTable onImported={vi.fn()} />);
+    await screen.findByText("TEST card 1");
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("selects a range and moves it to a new location with only the keyboard, then offers undo", async () => {
+    const table = screen.getByLabelText("Cards. Press ? for keys");
+    table.focus();
+    fireEvent.keyDown(table, { key: "ArrowDown" });
+    fireEvent.keyDown(table, { key: " " });
+    fireEvent.keyDown(table, { key: "ArrowDown", shiftKey: true });
+    fireEvent.keyDown(table, { key: "ArrowDown", shiftKey: true });
+    expect(screen.getByText("3 selected")).toBeInTheDocument();
+
+    fireEvent.keyDown(table, { key: "e" });
+    const form = screen.getByRole("form", { name: "Change the selected cards" });
+    fireEvent.change(screen.getByLabelText("Location"), { target: { value: "Box 3" } });
+    fireEvent.submit(form);
+    expect(screen.getByText("Change 3 cards: location to Box 3")).toBeInTheDocument();
+    fireEvent.submit(form);
+
+    await screen.findByText(/Saved: location to Box 3/);
+    expect(sent[0]).toEqual({
+      path: "/api/inventory/cards/bulk",
+      body: { card_ids: [1, 2, 3], changes: { location: "Box 3" } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent[1].path).toBe("/api/inventory/cards/bulk/undo"));
+  });
+
+  it("shift-clicks a range, and shows the server's reason when it refuses, naming the card", async () => {
+    fireEvent.click(screen.getByLabelText("Select CL-000001"));
+    fireEvent.click(screen.getByLabelText("Select CL-000004"), { shiftKey: true });
+    expect(screen.getByText("4 selected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Change selected (E)" }));
+    refuse = "The lot TEST has cards bought on another date: CL-000004. Nothing was changed.";
+    fireEvent.change(screen.getByLabelText("Lot"), { target: { value: "TEST" } });
+    const form = screen.getByRole("form", { name: "Change the selected cards" });
+    expect(screen.getByText(/doesn't change anything on eBay/)).toBeInTheDocument();
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("CL-000004");
+  });
+
+  it("clears the selection when the search changes", async () => {
+    fireEvent.click(screen.getByLabelText("Select CL-000002"));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Title, player/), { target: { value: "TEST" } });
+    await waitFor(() => expect(screen.queryByText("1 selected")).not.toBeInTheDocument());
+  });
+});
