@@ -39,6 +39,7 @@ from .routes import (
     dashboard,
     events,
     feeds,
+    grading,
     history,
     inventory,
     journals,
@@ -51,6 +52,7 @@ from .routes import (
     receipts,
     reports,
     sabo,
+    sabo_watches,
     sale_records,
     search,
     setup,
@@ -59,6 +61,7 @@ from .routes import (
     whatnot,
     xero_comparison,
 )
+from .sabo_checking import keep_watching
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -117,6 +120,7 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
+        threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
@@ -157,10 +161,12 @@ def create_app(
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(low_value_cards.router)
+    app.include_router(grading.router)
     app.include_router(card_scans.router)
     app.include_router(clear_inventory.router)
     app.include_router(performance.router)
     app.include_router(sabo.router)
+    app.include_router(sabo_watches.router)
     app.include_router(names.router)
     app.include_router(xero_comparison.router)
     app.include_router(search.router)

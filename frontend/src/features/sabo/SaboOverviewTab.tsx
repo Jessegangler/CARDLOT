@@ -1,5 +1,6 @@
-// Sabo's overview: the four jobs, with a count where CARDLOT has one, and a label saying plainly what works today
-// (issue 199). Sales takes its label from the eBay connection, so it changes by itself.
+// Sabo's overview: what Sabo found (SaboSuggestions), then the four jobs, with a count where CARDLOT has one, and a
+// label saying plainly what works today (issue 199). Sales takes its label from the eBay connection, so it changes
+// by itself.
 
 import type { ReactNode } from "react";
 import { booksApi } from "../bookkeeping/api";
@@ -7,14 +8,17 @@ import { useLoad } from "../bookkeeping/useLoad";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { loadEbayStatus } from "../inventory/saboSeller/saboSellerApi";
 import { HOLD_BY_COST, salesToday, TODAY_WORDS, type Today } from "./saboLogic";
+import { SaboSuggestions } from "./SaboSuggestions";
 import type { SaboTab } from "./SaboView";
 
 interface Props {
   openTab: (tab: SaboTab) => void;
   openBooks: (tab: string) => void;
+  goTo: (link: object) => void;
+  canChange: boolean;
 }
 
-export function SaboOverviewTab({ openTab, openBooks }: Props) {
+export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) {
   const hold = useLoad(() => loadCards({ ...HOLD_BY_COST, limit: 1 }));
   const drafts = useLoad(() => booksApi.payouts("draft"));
   const ebay = useLoad(loadEbayStatus);
@@ -22,6 +26,7 @@ export function SaboOverviewTab({ openTab, openBooks }: Props) {
 
   return (
     <>
+      <SaboSuggestions goTo={goTo} openWatches={() => openTab("watches")} canChange={canChange} />
       {problem ? (
         <div role="alert" className="purchase-error">
           {problem}

@@ -5,7 +5,7 @@
 
 export interface AppLink {
   screen: string;
-  /** Inventory tab: dash, db (the card database), lots, sales, low. */
+  /** Inventory tab: dash, db (the card database), lots, grading, sales, low. */
   tab?: string;
   /** Operations tab: docs, miles, history. */
   ops?: string;

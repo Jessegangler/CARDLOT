@@ -14,7 +14,11 @@ let nextCardId = 1;
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
-  if (init?.method === "GET") return new Response(JSON.stringify({ id: 50, serial: "CL-000050" }));
+  if (path.startsWith("/api/names/")) return new Response("[]");
+  if (init?.method === "GET") {
+    const card = { id: 50, serial: "CL-000050", description: "TEST ours", cost_cents: 700, group_count: 1, lot: "" };
+    return new Response(JSON.stringify([{ ...card, listed_price_cents: null }]));
+  }
   const body = JSON.parse(String(init?.body));
   calls.push({ path, body });
   if (init?.method === "PUT") {
@@ -102,8 +106,9 @@ describe("Trade", () => {
   const trade = async () => {
     render(<TradeModal v={{ saveTrade }} />);
     type("Vendor *", "TEST Vendor");
-    type("Our card 1 serial", "CL-000050");
-    type("Our card 1 credit", "10");
+    type("Our cards going out *", "test ours");
+    fireEvent.click(await screen.findByRole("option", { name: /TEST ours/ }));
+    type("CL-000050 credit", "10");
     press("+ Add a new card");
     for (const card of [1, 2]) {
       type(`New card ${card} name`, `TEST card ${card}`);
@@ -120,7 +125,7 @@ describe("Trade", () => {
       { path: "/api/inventory/cards/1", body: { lot: "TEST Vendor Purchase 1" } },
       { path: "/api/inventory/cards/2", body: { lot: "TEST Vendor Purchase 1" } },
     ]);
-    expect(saveTrade).toHaveBeenCalledWith(1, 2, "The new cards are in the lot TEST Vendor Purchase 1.");
+    expect(saveTrade).toHaveBeenCalledWith(1, 2, false, "The new cards are in the lot TEST Vendor Purchase 1.");
   });
 
   it("still counts as saved when only the lot fails", async () => {
@@ -129,6 +134,7 @@ describe("Trade", () => {
     expect(saveTrade).toHaveBeenCalledWith(
       1,
       2,
+      false,
       expect.stringContaining("did not go in the TEST Vendor Purchase 1 lot"),
     );
   });

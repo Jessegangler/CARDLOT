@@ -1,6 +1,6 @@
 /**
  * Notifications from the server (backend routes/notifications.py), shown in the bell and inbox. Today these are
- * the live bank feed's and backups that fail. The app adds its own, such as a sticky note left for a partner, which
+ * the live bank feed's, backups that fail, and Sabo's news (kinds starting "sabo_", issue 202). The app adds its own, such as a sticky note left for a partner, which
  * are not saved yet.
  */
 
@@ -11,17 +11,29 @@ import type { SettingsTab } from "../settings/SettingsView";
 const NOTIFICATIONS = "/api/notifications";
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-const LINK_LABELS = { reconcile: "Open Reconcile", "bank-accounts": "Open Bank accounts", backups: "Open Backups" };
+const LINK_LABELS: Record<string, string> = {
+  reconcile: "Open Reconcile",
+  "bank-accounts": "Open Bank accounts",
+  backups: "Open Backups",
+  payouts: "Open Payouts",
+  month: "Open Month-end close",
+  journals: "Open Bookkeeping",
+  inventory: "Open Inventory",
+  sabo: "Open Sabo",
+};
 
 interface ServerNotification {
   id: number;
   created_at: string;
   title: string;
   body: string;
-  screen: "reconcile" | "bank-accounts" | "backups";
+  /** A Bookkeeping screen, "backups", or for Sabo's news also "inventory" or "sabo". */
+  screen: string;
   /** The account the bookkeeping screen opens on. Backups have none. */
   account_id: number | null;
   read: boolean;
+  /** Its kind, as Settings › Notifications lists them; "" for old notices. */
+  kind?: string;
 }
 
 /** The shape the bell and inbox render (see initialState.js). `serverId` marks the ones to save on the server. */
@@ -30,7 +42,7 @@ export interface InboxItem {
   serverId: number;
   for: "all";
   icon: string;
-  cat: "Bookkeeping";
+  cat: "Bookkeeping" | "Sabo";
   /** Whole days ago: 0 is today. */
   when: number;
   time: string;
@@ -39,7 +51,9 @@ export interface InboxItem {
   read: boolean;
   link:
     | { screen: "bookkeeping"; books: { tab: string; focus: number | null } }
-    | { screen: "settings"; settingsTab: SettingsTab };
+    | { screen: "settings"; settingsTab: SettingsTab }
+    | { screen: "inventory"; tab: string }
+    | { screen: "sabo"; sabo: string };
   linkLabel: string;
 }
 
@@ -56,12 +70,13 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   const created = serverTime(notification.created_at);
   const when = Math.round((startOfDay(now) - startOfDay(created)) / MS_PER_DAY);
   const isBackup = notification.screen === "backups";
+  const fromSabo = (notification.kind ?? "").startsWith("sabo_");
   return {
     id: `server-${notification.id}`,
     serverId: notification.id,
     for: "all",
-    icon: isBackup ? "💾" : "🏦",
-    cat: "Bookkeeping",
+    icon: fromSabo ? "🤠" : isBackup ? "💾" : "🏦",
+    cat: fromSabo ? "Sabo" : "Bookkeeping",
     when,
     time:
       when === 0
@@ -70,11 +85,17 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
     title: notification.title,
     body: notification.body,
     read: notification.read,
-    link: isBackup
-      ? { screen: "settings", settingsTab: "backups" }
-      : { screen: "bookkeeping", books: { tab: notification.screen, focus: notification.account_id } },
-    linkLabel: LINK_LABELS[notification.screen],
+    link: linkFor(notification),
+    linkLabel: LINK_LABELS[notification.screen] ?? "Open",
   };
+}
+
+/** Where a notice opens: Backups in Settings, Inventory's card table, Sabo's page, or a Bookkeeping screen. */
+function linkFor(notification: ServerNotification): InboxItem["link"] {
+  if (notification.screen === "backups") return { screen: "settings", settingsTab: "backups" };
+  if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
+  if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
+  return { screen: "bookkeeping", books: { tab: notification.screen, focus: notification.account_id } };
 }
 
 function startOfDay(day: Date): number {

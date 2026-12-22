@@ -11,6 +11,7 @@ export const homeMethods = {
     if (link.tab) o.tab = link.tab;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });
+    if (link.screen === "sabo" && link.tab) o.sabo = Object.assign({}, s.sabo, { tab: link.tab });
     if (link.screen === "performance") o.perfPage = "overview";
     this.setState(o);
     window.scrollTo?.(0, 0);

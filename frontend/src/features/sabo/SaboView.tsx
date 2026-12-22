@@ -8,6 +8,7 @@ import { BuyCheckTab } from "./BuyCheckTab";
 import { ClosingSoonTab } from "./ClosingSoonTab";
 import { SaboOperationsTab } from "./SaboOperationsTab";
 import { SaboOverviewTab } from "./SaboOverviewTab";
+import { SaboWatchesTab } from "./SaboWatchesTab";
 import { WhatnotTab } from "./WhatnotTab";
 
 const TABS = {
@@ -17,11 +18,13 @@ const TABS = {
   buy: "Buy check (not yet)",
   ops: "Operations",
   wn: "Whatnot (later)",
+  watches: "What Sabo watches",
 };
 export type SaboTab = keyof typeof TABS;
 
 export function SaboView({ v }: ViewProps) {
   const tab: SaboTab = v.saboTab;
+  const canChange = v.role !== "accountant";
   return (
     <main
       style={{
@@ -57,12 +60,15 @@ export function SaboView({ v }: ViewProps) {
           </button>
         ))}
       </div>
-      {tab === "home" ? <SaboOverviewTab openTab={v.openSaboTab} openBooks={v.openBooks} /> : null}
+      {tab === "home" ? (
+        <SaboOverviewTab openTab={v.openSaboTab} openBooks={v.openBooks} goTo={v.goTo} canChange={canChange} />
+      ) : null}
       {tab === "sell" ? <SaboSeller /> : null}
       {tab === "deals" ? <ClosingSoonTab /> : null}
       {tab === "buy" ? <BuyCheckTab /> : null}
       {tab === "ops" ? <SaboOperationsTab openOperations={v.goOps} /> : null}
       {tab === "wn" ? <WhatnotTab /> : null}
+      {tab === "watches" ? <SaboWatchesTab goTo={v.goTo} canChange={canChange} /> : null}
     </main>
   );
 }

@@ -29,6 +29,8 @@ export interface Suggestion {
   title: string;
   /** Smaller text on the right, e.g. "2 cards". */
   note: string;
+  /** What typed words are matched against, when that is more than the title. */
+  matchText?: string;
 }
 
 export interface SuggestBoxProps<T extends Suggestion> {
@@ -75,7 +77,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
   // The last answer stays up while the next one loads, but not once it no longer fits what is typed.
   const typedLower = value.trim().toLowerCase();
   const suggestions = typedLower
-    ? (loaded.data ?? []).filter(({ title }) => title.toLowerCase().includes(typedLower))
+    ? (loaded.data ?? []).filter(({ title, matchText = title }) => hasEveryWord(matchText, typedLower))
     : [];
   const showing = open && suggestions.length > 0;
 
@@ -222,6 +224,12 @@ function placeBy(box: DOMRect): Partial<CSSStyleDeclaration> {
     bottom: above ? `${window.innerHeight - box.top + LIST_GAP_PX}px` : "auto",
     maxHeight: `${above ? roomAbove : roomBelow}px`,
   };
+}
+
+/** As the server searches: each word may be anywhere. */
+function hasEveryWord(text: string, typedLower: string): boolean {
+  const lower = text.toLowerCase();
+  return typedLower.split(/\s+/).every((word) => lower.includes(word));
 }
 
 /** The title with the typed letters in bold: at the start of a word if they are there, as the server ranks it. */

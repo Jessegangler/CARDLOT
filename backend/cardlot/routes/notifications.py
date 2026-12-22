@@ -21,6 +21,7 @@ class NotificationOut(BaseModel):
     screen: str
     account_id: int | None
     read: bool
+    kind: str = ""
 
 
 class MarkIn(BaseModel):
@@ -39,6 +40,7 @@ def list_notifications(session: DbSession, user: CurrentUser) -> list[Notificati
             screen=notification.screen,
             account_id=notification.account_id,
             read=read,
+            kind=notification.kind,
         )
         for notification, read in notifications.latest(session, user)
     ]

@@ -128,6 +128,9 @@ class GradingIn(EventIn):
     fee_per_card_cents: int
     shipping_and_insurance_cents: int = 0
     payment: PaymentIn
+    # With a grader, the submission shows on the At grader page.
+    grader: str = Field(default="", max_length=20)
+    expected_return: date | None = None
 
 
 @router.post("/purchase")
@@ -184,17 +187,12 @@ def grading(body: GradingIn, session: DbSession, user: CurrentUser) -> EventOut:
         fee_per_card_cents=body.fee_per_card_cents,
         shipping_and_insurance_cents=body.shipping_and_insurance_cents,
         payment=body.payment.to_service(),
+        grader=body.grader,
+        expected_return=body.expected_return,
         post_now=body.post_now,
     )
     session.commit()
     return EventOut(entry=entry_detail(entry))
-
-
-@router.post("/grading/{card_id}/received")
-def grading_received(card_id: int, session: DbSession, user: CurrentUser) -> CardOut:
-    card = purchases.receive_from_grader(session, user, card_id)
-    session.commit()
-    return CardOut.of(card)
 
 
 class SaleOut(BaseModel):

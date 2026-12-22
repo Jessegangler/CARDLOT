@@ -107,7 +107,7 @@ describe("Sabo's eBay seller assistant", () => {
     await openSabo();
     expect(cardQueries[0].get("assigned_to")).toBe("eBay");
     expect(cardQueries[0].getAll("status")).toEqual(["hold"]);
-    expect(screen.getByLabelText("Assigned to")).toHaveDisplayValue("eBay");
+    expect(screen.getByRole("button", { name: "Assigned to: eBay" })).toBeInTheDocument();
     expect(sent).toEqual([]);
   });
 

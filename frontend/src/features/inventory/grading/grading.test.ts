@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGradingRequest } from "./gradingApi";
-import { buildGradingPreview, splitEven, type GradingInput } from "./gradingLogic";
+import { buildGradingPreview, dueNote, graderIn, splitEven, type GradingInput } from "./gradingLogic";
 
 const input: GradingInput = {
   cards: [
@@ -34,11 +34,25 @@ describe("grading", () => {
   });
 
   it("sends card ids and whole cents", () => {
-    const request = buildGradingRequest(input, "2026-12-21", "PSA");
+    const request = buildGradingRequest(input, "2026-12-21", "PSA", "");
     expect(request.card_ids).toEqual([7, 8, 9]);
     expect(request.fee_per_card_cents).toBe(2199);
     expect(request.shipping_and_insurance_cents).toBe(2000);
     expect(request.reference).toBe("Grading: PSA");
+    expect([request.grader, request.expected_return]).toEqual(["PSA", null]);
     expect(request.payment).toEqual({ method: "bank", partner: null, personal_choice: null });
+  });
+
+  it("says when cards are due, and how late they are", () => {
+    const today = "2026-12-22";
+    expect(dueNote("2026-12-21", today)).toEqual({ text: "1 day late", look: "late" });
+    expect(dueNote("2026-12-22", today)).toEqual({ text: "Due today", look: "soon" });
+    expect(dueNote("2026-12-29", today)).toEqual({ text: "Due in 7 days", look: "soon" });
+    expect(dueNote("2027-01-15", today)).toEqual({ text: "Due in 24 days", look: "later" });
+    expect(dueNote(null, today).look).toBe("none");
+  });
+
+  it("reads the grader out of an old entry", () => {
+    expect([graderIn("Grading: SGC"), graderIn("TEST other words")]).toEqual(["SGC", "PSA"]);
   });
 });

@@ -10,7 +10,7 @@ from __future__ import annotations
 import enum
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -285,6 +285,41 @@ class WhatnotShowCard(Base):
     bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
+    card: Mapped[Card] = relationship()
+
+
+class GradingSubmission(Base):
+    """Cards sent to a grader together, and when they should be back (#219). The money is in the entry; undoing the
+    entry takes the submission away. ``entry_id`` is empty only when no grading entry names the cards."""
+
+    __tablename__ = "grading_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grader: Mapped[str] = mapped_column(String(20))
+    sent_date: Mapped[date] = mapped_column(Date)
+    expected_return: Mapped[date | None] = mapped_column(Date, nullable=True)
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    entry: Mapped[JournalEntry | None] = relationship()
+    cards: Mapped[list[GradingCard]] = relationship(
+        back_populates="submission", order_by="GradingCard.id", passive_deletes=True
+    )
+
+
+class GradingCard(Base):
+    """One card in a submission. Its grade and cert number are kept on the card itself."""
+
+    __tablename__ = "grading_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("grading_submissions.id", ondelete="CASCADE"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"))
+    # What the submission added to this card's cost; None when it isn't known.
+    added_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    returned_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    submission: Mapped[GradingSubmission] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()
 
 
@@ -645,6 +680,17 @@ class NotificationSetting(Base):
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class ViewSettings(Base):
+    """How one person set up a screen, such as the inventory database's filters and columns (#218, #221). The screen
+    decides what is in ``settings`` (JSON); the server only keeps it."""
+
+    __tablename__ = "view_settings"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    view: Mapped[str] = mapped_column(String(40), primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSON)
+
+
 class NotificationRead(Base):
     """Each person reads their own notifications. No row means unread."""
 
@@ -702,3 +748,39 @@ class Task(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SaboWatchSetting(Base):
+    """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
+    No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""
+
+    __tablename__ = "sabo_watch_settings"
+
+    watch: Mapped[str] = mapped_column(String(60), primary_key=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bell: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SaboFinding(Base):
+    """Something one of Sabo's watches found: one row per watch while it applies, with how many things it covers.
+    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now"."""
+
+    __tablename__ = "sabo_findings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    watch: Mapped[str] = mapped_column(String(60), index=True)
+    count: Mapped[int] = mapped_column(Integer)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    hidden_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class SaboCheck(Base):
+    """When Sabo last looked, so the box can say "Nothing needs you right now, checked at 10:05"."""
+
+    __tablename__ = "sabo_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
