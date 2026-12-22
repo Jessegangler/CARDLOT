@@ -1,6 +1,6 @@
 // Action shots (SVG) for the side columns of the home page: a home-run swing, a strike into the top corner, a
-// tennis smash and a swish. Each sits on a round night-game badge, with motion arcs, speed lines and an impact burst so it reads
-// as a moment, not a still life. Just for the look; ids are prefixed so several share a page.
+// tennis smash and a swish. Each sits on a round night-game badge, with motion arcs, speed lines and an impact
+// burst so it reads as a moment, not a still life. Just for the look; ids are prefixed so several share a page.
 
 import { Baseball, Basketball } from "./Balls";
 import { BaseballBat, SoccerBall, TennisBall, TennisRacket } from "./Gear";

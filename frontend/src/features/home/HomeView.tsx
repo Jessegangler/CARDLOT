@@ -10,6 +10,7 @@ import { HomeShortcuts } from "./HomeShortcuts";
 import { KeepingUp } from "./KeepingUp";
 import { RecentSales } from "./RecentSales";
 import { ListingsBox, SalesBox } from "./HomeStats";
+import { SaboBanner } from "./SaboBanner";
 import { SideDecor } from "./SideDecor";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
@@ -121,6 +122,7 @@ export function HomeView({ v }: ViewProps) {
             <ListingsBox />
             <SalesBox />
           </div>
+          <SaboBanner me={String(v.me ?? "")} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <div className="home-work">
             <div className="todoGrid">
