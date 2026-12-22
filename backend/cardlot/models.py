@@ -300,9 +300,8 @@ class WhatnotShowCard(Base):
 
 
 class CardShow(Base):
-    """A card show we sell and buy at (#220). Its sales are logged here and booked when it is closed; its buys are
-    booked at once. ``client_id`` is made on the device, here and on each sale and buy, so sending one twice does
-    nothing."""
+    """A card show we sell and buy at (#220). Its sales and buys are booked at once (#233). ``client_id`` is made on
+    the device, here and on each sale and buy, so sending one twice does nothing."""
 
     __tablename__ = "card_shows"
 
@@ -330,16 +329,20 @@ class CardShowSale(Base):
     show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
     client_id: Mapped[str] = mapped_column(String(60), unique=True)
     payment_method: Mapped[str] = mapped_column(String(30))
-    # Set when the sale has its own entry (#233). Closing the show then leaves it out.
+    # The sales tax that was inside what the buyer paid. None on a sale logged before #233: its tax comes on top.
+    tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The sale's own entry. None on a sale logged before #233: closing the show books it.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     show: Mapped[CardShow] = relationship(back_populates="sales")
     lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
+    entry: Mapped[JournalEntry | None] = relationship()
 
 
 class CardShowSaleLine(Base):
-    """What was sold. ``card_id`` is empty for cards CARDLOT doesn't know one by one, such as low-value cards."""
+    """What was sold. ``card_id`` is empty when the card is no longer in CARDLOT. Selling cards CARDLOT doesn't know
+    one by one, such as low-value cards, comes with the next part of #233."""
 
     __tablename__ = "card_show_sale_lines"
 
@@ -349,6 +352,7 @@ class CardShowSaleLine(Base):
     description: Mapped[str] = mapped_column(String(255), default="")
     count: Mapped[int] = mapped_column(Integer, default=1)
     price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax
+    was_listed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # maybe still on eBay
 
     card: Mapped[Card | None] = relationship()
 

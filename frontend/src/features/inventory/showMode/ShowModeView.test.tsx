@@ -34,10 +34,11 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
       serial: "CL-000009",
       description: "TEST card",
       count: 1,
-      price_cents: 2000,
-      tax_cents: 120,
+      price_cents: 1887,
+      was_listed: true,
     };
-    open = { ...show, sales: [{ client_id: body.client_id, payment_method: "show_cash", lines: [line] }] };
+    const paid = { payment_method: "show_cash", total_cents: 2000, tax_cents: 113 };
+    open = { ...show, sales: [{ client_id: body.client_id, ...paid, lines: [line] }] };
   } else if (!path.endsWith("/close")) open = { ...show, client_id: String(body.client_id) };
   return new Response(JSON.stringify(open));
 }
@@ -79,7 +80,10 @@ it("sends a failed sale again with the same id", async () => {
   await screen.findByText("Not now.");
   press("Add sale");
   await screen.findByText("Sold (1)");
+  screen.getByText("$20.00 Cash");
+  screen.getByText("Marked Listed. Check eBay.");
   expect(calls).toHaveLength(2);
+  expect(calls[0].body).toMatchObject({ total_cents: 2000, cards: [{ card_id: 9 }] });
   expect(calls[1]).toEqual(calls[0]);
 });
 
@@ -109,10 +113,11 @@ it("empties the form when a sale was saved but its answer got lost", async () =>
     serial: "CL-000009",
     description: "TEST card",
     count: 1,
-    price_cents: 2000,
-    tax_cents: 120,
+    price_cents: 1887,
+    was_listed: false,
   };
-  open = { ...show, sales: [{ client_id: calls[0].body.client_id, payment_method: "show_cash", lines: [line] }] };
+  const paid = { payment_method: "show_cash", total_cents: 2000, tax_cents: 113 };
+  open = { ...show, sales: [{ client_id: calls[0].body.client_id, ...paid, lines: [line] }] };
   await vi.advanceTimersByTimeAsync(5000);
   await screen.findByText("Sold (1)");
   expect(screen.queryByText("Not now.")).toBeNull();

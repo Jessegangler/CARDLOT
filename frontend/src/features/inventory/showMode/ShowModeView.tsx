@@ -1,6 +1,6 @@
 // Show mode (flowchart B1 C and B4 B): a full-screen view for a phone at a card show.
-// Open a show, then log each sale (find the card by serial, price, how they paid) and each buy (booked at once, paid
-// from show cash). Close: count the cash; sales and the count go to the server in one entry, as Drafts for Jesse.
+// Open a show, then book each sale (find the card by serial, what the buyer pays, how they paid) and each buy (paid from
+// show cash). Close: count the cash.
 // The open show is on the server, so closing the browser loses nothing and another device can pick it up.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,12 +15,12 @@ import { describeDifference } from "../showCash/showCashLogic";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import {
   bookBuy,
+  bookSale,
   closeShow,
   findCard,
   loadOpenShow,
-  logSale,
   openShow,
-  removeSale,
+  undoSale,
   type FoundCard,
 } from "./showModeApi";
 import {
@@ -29,9 +29,9 @@ import {
   buysFrom,
   forgetBrowserShow,
   hasSaved,
-  michiganTaxCents,
   newClientId,
   salesCents,
+  taxInsideCents,
   type OpenShow,
   type ShowPayment,
 } from "./showModeLogic";
@@ -196,7 +196,6 @@ export function ShowModeView({ v }: ViewProps) {
   }
 
   const priceCents = parseDollarsToCents(price);
-  const taxCents = priceCents ? michiganTaxCents(priceCents) : 0;
   const countedCents = parseDollarsToCents(counted);
 
   const find = () =>
@@ -208,8 +207,8 @@ export function ShowModeView({ v }: ViewProps) {
   const addSale = () =>
     run(async () => {
       if (!card || !priceCents) return;
-      const cards = [{ card_id: card.id, price_cents: priceCents }];
-      await update(() => logSale(show.id, { client_id: clientId.current, payment_method: payment, cards }));
+      const sale = { client_id: clientId.current, payment_method: payment, total_cents: priceCents };
+      await update(() => bookSale(show.id, { ...sale, cards: [{ card_id: card.id }] }));
     });
 
   const addBuy = () =>
@@ -246,7 +245,7 @@ export function ShowModeView({ v }: ViewProps) {
     run(async () => {
       await closeShow(show.id, countedCents ?? 0);
       v.closeShowMode();
-      v.sayShowMode(`Show closed: ${show.sales.length} sold, ${show.buys.length} bought. Drafts for Jesse.`);
+      v.sayShowMode(`Show closed: ${show.sales.length} sold, ${show.buys.length} bought.`);
     });
 
   return (
@@ -300,7 +299,7 @@ export function ShowModeView({ v }: ViewProps) {
                 className="in"
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                placeholder="Price"
+                placeholder="What the buyer pays"
                 inputMode="decimal"
                 aria-label="Price"
               />
@@ -313,7 +312,7 @@ export function ShowModeView({ v }: ViewProps) {
               </div>
               {priceCents ? (
                 <div className="lbl">
-                  Plus {formatCents(taxCents)} Michigan tax. Collect {formatCents(priceCents + taxCents)}.
+                  Collect {formatCents(priceCents)}. {formatCents(taxInsideCents(priceCents))} of it is sales tax.
                 </div>
               ) : null}
               <button className="btn show-mode-big" disabled={!priceCents || busy} onClick={addSale}>
@@ -390,24 +389,26 @@ export function ShowModeView({ v }: ViewProps) {
       <div className="lbl show-mode-list-head">Sold ({show.sales.length})</div>
       {show.sales.map((sale) => {
         const what = sale.lines.map((line) => `${line.serial} ${line.description}`.trim()).join(", ");
-        const cents = sale.lines.reduce((sum, line) => sum + line.price_cents, 0);
         return (
           <div key={sale.client_id} className="show-mode-line">
-            <span>{what}</span>
             <span>
-              {formatCents(cents)} {SHOW_PAYMENT_LABELS[sale.payment_method]}
+              {what}
+              {sale.lines.some((line) => line.was_listed) ? <strong> Marked Listed. Check eBay.</strong> : null}
+            </span>
+            <span>
+              {formatCents(sale.total_cents)} {SHOW_PAYMENT_LABELS[sale.payment_method]}
             </span>
             <button
               className="btn2"
-              aria-label={`Remove sale ${sale.lines[0]?.serial ?? what}`}
+              aria-label={`Undo sale ${sale.lines[0]?.serial ?? what}`}
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  await update(() => removeSale(show.id, sale.client_id));
+                  await update(() => undoSale(show.id, sale.client_id));
                 })
               }
             >
-              ✕
+              Undo
             </button>
           </div>
         );

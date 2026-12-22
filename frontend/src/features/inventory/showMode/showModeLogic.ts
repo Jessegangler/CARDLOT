@@ -1,7 +1,7 @@
 /**
  * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show). The open show is on the server, so any
- * device can pick it up. Each buy is booked straight away (paid from show cash). Sales are logged, and booked together
- * when the show is closed, with the cash count. Pure functions in whole cents.
+ * device can pick it up. Each buy is booked straight away (paid from show cash), and so is each sale. The price has the
+ * sales tax in it. Pure functions in whole cents.
  */
 
 import type { ShowIn } from "./showModeApi";
@@ -21,15 +21,19 @@ export interface ShowSaleLine {
   serial: string;
   description: string;
   count: number;
+  /** Without the sales tax. */
   price_cents: number;
-  /** Michigan sales tax collected on top of the price (B4 C). */
-  tax_cents: number;
+  /** It was Listed when it was sold, so it may still be on eBay. */
+  was_listed: boolean;
 }
 
 export interface ShowSale {
   /** Made on the device, so sending the sale twice logs it once. */
   client_id: string;
   payment_method: ShowPayment;
+  /** What the buyer handed over, the tax included. */
+  total_cents: number;
+  tax_cents: number;
   lines: ShowSaleLine[];
 }
 
@@ -53,19 +57,20 @@ export interface OpenShow {
   show_date: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
   start_cash_cents: number;
-  /** What should be in the box now: start + cash sales (with tax) - cash buys. */
+  /** What should be in the box now: start + cash sales - cash buys. */
   expected_cash_cents: number;
   sales: ShowSale[];
   buys: ShowBuy[];
 }
 
-/** B4 C: 6% of the card price for a Michigan buyer, rounded half up, the same as the server. */
-export function michiganTaxCents(priceCents: number): number {
-  return Math.floor((priceCents * 6 + 50) / 100);
+/** The 6% Michigan tax inside what a buyer pays, the same as the server: $0.57 of $10.00. */
+export function taxInsideCents(totalCents: number): number {
+  return totalCents - Math.floor((totalCents * 100 + 53) / 106);
 }
 
+/** What the buyers handed over. */
 export function salesCents(show: OpenShow): number {
-  return show.sales.flatMap((sale) => sale.lines).reduce((sum, line) => sum + line.price_cents, 0);
+  return show.sales.reduce((sum, sale) => sum + sale.total_cents, 0);
 }
 
 /** This show's buys from the vendor, however the name was capitalised. */
