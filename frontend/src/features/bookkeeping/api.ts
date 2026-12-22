@@ -370,6 +370,11 @@ export interface AccountActivity {
   rows: ActivityRow[];
 }
 
+export interface DailyBalance {
+  day: string;
+  balance_cents: number;
+}
+
 /** An entry on the Journal Report. */
 export interface ReportedJournal extends Entry {
   posted_at: string | null;
@@ -615,6 +620,10 @@ export const booksApi = {
     downloadFile(
       `${BOOKS}/reports/account-transactions${query({ account_id: accountId, date_from: dateFrom, date_to: dateTo, format })}`,
       `account-transactions.${format}`,
+    ),
+  dailyBalances: (accountId: number, dateFrom: string, dateTo: string) =>
+    getJson<DailyBalance[]>(
+      `${BOOKS}/reports/daily-balances${query({ account_id: accountId, date_from: dateFrom, date_to: dateTo })}`,
     ),
   journalReport: (dateFrom: string, dateTo: string) =>
     getJson<ReportedJournal[]>(`${BOOKS}/reports/journals${query({ date_from: dateFrom, date_to: dateTo })}`),

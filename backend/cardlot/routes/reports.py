@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
+from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
 from ..services import ledger_reports, report_files, statements
@@ -82,6 +83,20 @@ def account_transactions(
             for activity in activities
         ]
     return _file(report_files.activity_grid(activities, date_from, date_to), "account-transactions", format)
+
+
+class DailyBalanceOut(BaseModel):
+    day: date
+    balance_cents: int
+
+
+@router.get("/daily-balances")
+def daily_balances(
+    account_id: int, date_from: date, date_to: date, session: DbSession, _user: CurrentUser
+) -> list[DailyBalanceOut]:
+    """The account's balance at the end of each day."""
+    balances = ledger_reports.daily_balances(session, account_id, date_from, date_to)
+    return [DailyBalanceOut(day=day, balance_cents=balance) for day, balance in balances]
 
 
 class ReportedJournalOut(EntryOut):

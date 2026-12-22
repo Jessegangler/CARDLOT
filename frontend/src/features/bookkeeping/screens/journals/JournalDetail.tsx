@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { attachReceipt, listReceipts, openReceipt } from "../../../../lib/receiptsApi";
+import { serverTime } from "../../../../lib/serverTime";
 import { booksApi, type HistoryRow, type Journal } from "../../api";
 import { accountLabel, money, todayIso } from "../../format";
 import { ErrorNote, LoadState } from "../../ui";
@@ -294,7 +295,5 @@ function historyDetail(row: HistoryRow): string {
 }
 
 function atTime(iso: string): string {
-  // The server's times are UTC; SQLite drops the zone, so it is put back before reading.
-  const utc = /Z|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`;
-  return new Date(utc).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  return serverTime(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 }

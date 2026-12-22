@@ -9,7 +9,7 @@ import { todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, LoadState } from "../ui";
 import { useLoad } from "../useLoad";
-import { MoneyAccountsTable } from "./BankAccountsScreen";
+import { MoneyAccountsTable } from "./dashboard/MoneyAccountsTable";
 import { AccountWatchlist, CashInOutChart, NetProfitYearToDate, SalesByChannel } from "./dashboard/DashboardWidgets";
 import { TasksCard } from "./dashboard/TasksCard";
 import { useMoneyAccounts } from "./moneyAccounts";
