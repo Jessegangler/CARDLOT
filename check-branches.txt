@@ -1,8 +1,8 @@
 frontend/ebay-call-limits
-frontend/home-sales-empty
-frontend/sell-button-names
-frontend/sell-from-card-api
-frontend/restore-upload-cleanup
-frontend/calendar-reminders
-frontend/calendar-screen
+frontend/home-sales-empty src/features/home
+frontend/sell-button-names light
+frontend/sell-from-card-api tests/test_sell_from_card.py tests/test_sabo.py src/features/inventory/cards
+frontend/restore-upload-cleanup tests/test_restore_check.py
+frontend/calendar-reminders tests/test_calendar.py tests/test_notifications.py src/features/notifications
+frontend/calendar-screen src/features/calendar
 frontend/todos-notes-screen
