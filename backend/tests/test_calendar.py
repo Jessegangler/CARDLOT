@@ -113,8 +113,8 @@ def test_a_reminder_shows_once_for_its_partner_and_again_on_the_next_repeat(clie
     }
     assert client.post(URL, json=body, headers=headers).status_code == 201
     with client.app.state.session_factory() as session:
-        early = datetime(2026, 12, 12, 13, 0, tzinfo=UTC)  # 8 AM in Michigan, the show starts at 9
-        due = datetime(2026, 12, 12, 13, 30, tzinfo=UTC)
+        early = datetime(2026, 12, 12, 12, 30, tzinfo=UTC)  # 7:30 AM in Michigan; the show starts at 9
+        due = datetime(2026, 12, 12, 13, 0, tzinfo=UTC)  # 8 AM: an hour before
         assert announce_reminders(session, early) == 0
         assert announce_reminders(session, due) == 1
         assert announce_reminders(session, due) == 0  # once, even after a restart
