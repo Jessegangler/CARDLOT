@@ -29,6 +29,7 @@ MANIFEST = "CARDLOT-backup.json"
 DATABASE_IN_ZIP = "cardlot.db"
 FILES_IN_ZIP = FILES_FOLDER  # unpacked, it sits next to the database, as in a daily backup
 ZIPS_KEPT = 3
+MAX_UNPACKED_BYTES = 20 * 1024**3  # a file claiming more is refused before anything is unpacked
 LEFT_OUT_TABLES = ("auth_tokens",)  # signed-in sessions: a stolen file must not sign anyone in
 
 
@@ -120,6 +121,8 @@ def check_zip(path: Path) -> dict:
             names = archive.namelist()
             for name in names:
                 safe_name(name)
+            if sum(info.file_size for info in archive.infolist()) > MAX_UNPACKED_BYTES:
+                raise BookkeepingError(f"{path.name} would unpack to more than 20 GB. It isn't a CARDLOT backup.")
             manifest = json.loads(archive.read(MANIFEST))
             files = [name for name in names if name.startswith(f"{FILES_IN_ZIP}/") and not name.endswith("/")]
             if len(files) != manifest["files"]:
