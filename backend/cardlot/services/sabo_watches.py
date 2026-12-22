@@ -447,27 +447,19 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
             row = SaboFinding(watch=state.watch.key, count=count, first_seen_at=now, last_seen_at=now)
             session.add(row)
             new.append(row)
-            if state.bell:
-                session.add(_notice(state, count))
         elif count and row is not None:
             row.count, row.last_seen_at = count, now
-            put_off = row.hidden_until is not None and row.hidden_until > today
-            if state.bell and not put_off and not _rang(session, state, row):
-                session.add(_notice(state, count))
         elif row is not None:
             row.resolved_at = now
+            continue
+        if row is None or not state.bell or row.rang_at is not None:
+            continue
+        if row.hidden_until is None or row.hidden_until <= today:
+            session.add(_notice(state, count))
+            row.rang_at = now
     session.add(SaboCheck(checked_at=now))
     session.flush()
     return new
-
-
-def _rang(session: Session, state: WatchState, row: SaboFinding) -> bool:
-    """Whether this finding already had its notice. The title follows the count, so the body is what stays the same:
-    it names the watch's ``source``, which no two watches share."""
-    sent = select(Notification.id).where(
-        Notification.body == _notice(state, row.count).body, Notification.created_at >= row.first_seen_at
-    )
-    return session.scalar(sent.limit(1)) is not None
 
 
 def _notice(state: WatchState, count: int) -> Notification:
