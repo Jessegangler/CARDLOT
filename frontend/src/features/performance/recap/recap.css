@@ -215,6 +215,16 @@
 .recap-months .best .recap-month-bar span {
   background: #ffd23f;
 }
+@media (max-width: 480px) {
+  .recap-months {
+    gap: 4px;
+    font-size: 10px;
+  }
+}
+/* Keeps the number of "Riverside Purchase 1" from standing alone on a line. */
+.recap-bestLot .recap-headline {
+  text-wrap: balance;
+}
 .recap-buttons {
   padding-top: 14px;
   justify-content: space-between;
