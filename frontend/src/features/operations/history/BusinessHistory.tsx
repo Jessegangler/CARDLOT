@@ -105,6 +105,7 @@ export function BusinessHistory({ v }: ViewProps) {
           <h3>{dayHeading(day)}</h3>
           {groupEvents(list).map((event) => {
             const info = areaInfo(event.cat);
+            const { cardShowId } = event.events[0];
             const several = event.events.length > 1;
             return (
               <div key={event.id} className="biz-event">
@@ -132,8 +133,8 @@ export function BusinessHistory({ v }: ViewProps) {
                     </ul>
                   ) : null}
                 </div>
-                <button className="biz-open" onClick={() => goTo(linkFor(event.cat, event.text))}>
-                  {info.opens} ›
+                <button className="biz-open" onClick={() => goTo(linkFor(event.cat, event.text, cardShowId))}>
+                  {cardShowId ? "Event" : info.opens} ›
                 </button>
               </div>
             );

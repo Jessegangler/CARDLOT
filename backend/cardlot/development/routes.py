@@ -1,4 +1,4 @@
-"""FOR TESTING ONLY, to be removed before go-live (issue 92): POST /api/inventory/clear."""
+"""DEVELOPMENT TOOLS (#258), removed before go-live (see README.md here): POST /api/inventory/clear."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from fastapi import APIRouter, Request
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..services.backups import save_backup
-from ..services.clear_inventory import clear_inventory
 from ..services.ledger import require_approver
+from .clear_inventory import clear_inventory
 
 router = APIRouter(prefix="/api/inventory", tags=["testing"])
 

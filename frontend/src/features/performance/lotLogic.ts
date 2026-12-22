@@ -15,8 +15,23 @@ export function lotStatus(lot: Lot): string {
     return `Paid back in ${Math.max(0, daysIn({ from: lot.bought_on, to: lot.paid_back_on }) - 1)} days`;
   }
   if (lot.paid_back_on) return "Paid back";
-  if (lot.cards_in_stock === 0) return "All gone, not paid back";
+  if (lot.cards_in_stock === 0 && !lot.low_value_cost_cents) return "All gone, not paid back";
   return "Not paid back yet";
+}
+
+/** The server's name for binders of cards from several lots (services/low_value_cards.py). */
+const MIXED_BINDERS = "Low-value binders";
+
+/** Every lot's `stillToRecover`. Mixed binders are left out: their cost is in the lots their cards came from. */
+export function totalToRecover(lots: Lot[]): number {
+  return lots.filter((lot) => lot.lot !== MIXED_BINDERS).reduce((sum, lot) => sum + stillToRecover(lot), 0);
+}
+
+/** "$80 on logged cards, $120 in low-value cards". "" for a lot without low-value cards. */
+export function costSplit(lot: Lot, money: (cents: number) => string): string {
+  if (!lot.low_value_cost_cents) return "";
+  const logged = money(lot.cost_cents - lot.low_value_cost_cents);
+  return `${logged} on logged cards, ${money(lot.low_value_cost_cents)} in low-value cards`;
 }
 
 /** What is still to come in to cover the cost, 0 once paid back. */

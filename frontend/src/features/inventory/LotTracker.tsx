@@ -9,17 +9,28 @@ import { loadLots } from "../performance/performanceApi";
 import { LotCardsPanel } from "./lots/LotCardsPanel";
 import { MIN_TO_COMPARE, pickedLots, toggled } from "./lots/lotCardsLogic";
 import "./lots/lots.css";
+import { LotCostForm } from "./lowValue/LotCostForm";
+import { loadLowValueCards } from "./lowValue/lowValueApi";
+import { PullCardModal } from "./lowValue/PullCardModal";
 
 export function LotTracker({ v }: ViewProps) {
   const loaded = useLoad(loadLots);
   const [picked, setPicked] = useState<string[]>([]);
-  const [open, setOpen] = useState<"cards" | "compare" | null>(null);
+  const [open, setOpen] = useState<"cards" | "compare" | "cost" | "pull" | null>(null);
+  const pile = useLoad(loadLowValueCards);
   const lots = pickedLots(loaded.data ?? [], picked);
   const pick = (next: string[]) => {
     setPicked(next);
     if (next.length === 0) setOpen(null);
   };
   const toggle = (lot: string) => pick(toggled(picked, lot));
+
+  const saved = (message: string) => {
+    setOpen(null);
+    loaded.reload();
+    pile.reload();
+    v.inventoryChanged(message);
+  };
 
   return (
     <>
@@ -44,6 +55,19 @@ export function LotTracker({ v }: ViewProps) {
           </button>
           <button
             className="btn2"
+            disabled={lots.length !== 1}
+            title="For a lot whose cards are not all logged: the rest are low-value cards"
+            onClick={() => setOpen("cost")}
+          >
+            What did you pay for it?
+          </button>
+          {lots.length === 1 && lots[0].low_value_cost_cents ? (
+            <button className="btn2" disabled={!pile.data?.cards} onClick={() => setOpen("pull")}>
+              Pull a card out
+            </button>
+          ) : null}
+          <button
+            className="btn2"
             disabled={lots.length < MIN_TO_COMPARE}
             title={lots.length < MIN_TO_COMPARE ? "Highlight two or more lots to compare them" : undefined}
             onClick={() => setOpen("compare")}
@@ -57,8 +81,21 @@ export function LotTracker({ v }: ViewProps) {
           ) : null}
         </div>
       ) : null}
+      {open === "cost" && lots.length === 1 ? (
+        <LotCostForm key={lots[0].lot} lots={lots} onSaved={saved} onClose={() => setOpen(null)} />
+      ) : null}
+      {open === "pull" && lots.length === 1 && pile.data ? (
+        <PullCardModal
+          pool={pile.data}
+          lots={lots}
+          startLot={lots[0].lot}
+          canPost={v.role === "approver"}
+          onSaved={saved}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
       <LotTable loaded={loaded} openBooks={v.openBooks} picking={{ picked, toggle }} />
-      {open !== null && lots.length > 0 ? (
+      {(open === "cards" || open === "compare") && lots.length > 0 ? (
         <LotCardsPanel
           lots={lots}
           compare={open === "compare"}

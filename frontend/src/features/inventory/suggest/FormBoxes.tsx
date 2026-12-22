@@ -8,6 +8,8 @@ import { suggestNames, suggestPlayers, suggestTitles, type NameKind } from "./su
 interface FormBoxProps {
   value: string;
   onChange: (text: string) => void;
+  /** Enter without a highlighted suggestion. */
+  onEnter?: () => void;
   label?: string;
   ariaLabel?: string;
   placeholder?: string;

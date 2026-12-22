@@ -24,6 +24,7 @@ from ..models import Account, FeedLine, JournalLine, MatchRule, User
 from . import accounts as acct
 from . import expenses, partners, reports
 from .chart import KIND_BY_XERO_TYPE, TAX_EXEMPT, TAX_RATES, XERO_BANK_TYPE, add_recommended_accounts, recommended_chart
+from .consigned_sales import ADDED_WHEN_NEEDED
 from .ledger import require_approver
 
 ACCOUNT_TYPES = tuple(KIND_BY_XERO_TYPE)
@@ -70,6 +71,9 @@ def posting_rule_accounts() -> frozenset[str]:
             acct.CHARITABLE_CONTRIBUTIONS,
             acct.PAYPAL_FEES,
             acct.CLEARING,
+            acct.ACCOUNTS_RECEIVABLE,
+            acct.COMMISSIONS_PAID,
+            *ADDED_WHEN_NEEDED,
             reports.RETAINED_EARNINGS,
             *acct.CAPITAL_ACCOUNT_BY_PARTNER.values(),
             *acct.DRAWS_ACCOUNT_BY_PARTNER.values(),
@@ -85,7 +89,7 @@ def missing_posting_rule_accounts(session: Session) -> list[str]:
     no Venmo or Whatnot accounts). Events that need one are refused until it is added."""
     present = set(session.scalars(select(Account.code).where(Account.code.is_not(None))))
     present |= set(session.scalars(select(Account.name).where(Account.code.is_(None))))
-    needed = posting_rule_accounts()
+    needed = posting_rule_accounts() - ADDED_WHEN_NEEDED
     return [
         f"{row.code} {row.name}" if row.code else row.name
         for row in recommended_chart()

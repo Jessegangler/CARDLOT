@@ -26,6 +26,8 @@ FILES_FOLDER = "files"
 UNFINISHED_SUFFIX = ".cardlot-part"
 # Touched each time the second folder is up to date, so its age says when that last was, even with the folder gone.
 SECOND_COPY_MARK = "second-copy-made"
+# The second folder picked in Settings › Backups (#256): one line, the folder's full path.
+SECOND_FOLDER_CHOICE = "second-folder.txt"
 
 BACK_UP_AFTER = timedelta(days=1)
 DAYS_KEPT = 14
@@ -41,7 +43,25 @@ class BackupPlan:
     db_url: str
     files_dir: Path | None
     backups_dir: Path
-    second_dir: Path | None = None
+    second_dir: Path | None = None  # set with CARDLOT_BACKUP_DIR
+    # False for the practice copy, so practice books never land among the real backups (#256).
+    choice_allowed: bool = True
+
+    @property
+    def chosen_dir(self) -> Path | None:
+        """The second folder picked in Settings › Backups (#256), kept in the backups folder."""
+        if not self.choice_allowed:
+            return None
+        try:
+            text = (self.backups_dir / SECOND_FOLDER_CHOICE).read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        return Path(text) if text else None
+
+    @property
+    def second_folder(self) -> Path | None:
+        """Where the second copy goes: the folder picked in Settings wins over CARDLOT_BACKUP_DIR."""
+        return self.chosen_dir or self.second_dir
 
 
 @dataclass(frozen=True)
@@ -89,23 +109,24 @@ def back_up(plan: BackupPlan) -> Backup:
 def copy_to_second_folder(plan: BackupPlan) -> None:
     """Put the newest good backup in the second folder too, unless it is there already."""
     newest = newest_good(plan.backups_dir)
-    if plan.second_dir is None or newest is None:
+    second = plan.second_folder
+    if second is None or newest is None:
         return
     with _one_at_a_time, _plain_reasons("The second copy of the backup was not made"):
         # Never created here: a missing folder means the drive or the synced folder is gone, not that it is new.
-        if not plan.second_dir.is_dir():
-            raise BookkeepingError(f"The second backup folder can't be found: {plan.second_dir}")
-        target = plan.second_dir / newest.path.name
+        if not second.is_dir():
+            raise BookkeepingError(f"The second backup folder can't be found: {second}")
+        target = second / newest.path.name
         if target.exists():
             (plan.backups_dir / SECOND_COPY_MARK).touch()
             return
         with _finished_or_gone(target) as unfinished:
             shutil.copyfile(newest.path, unfinished)
             _check(unfinished, count_contents(newest.path))
-            copy_new_files(plan.backups_dir / FILES_FOLDER, plan.second_dir / FILES_FOLDER)
+            copy_new_files(plan.backups_dir / FILES_FOLDER, second / FILES_FOLDER)
         (plan.backups_dir / SECOND_COPY_MARK).touch()
     with _plain_reasons("The second copy was made, but the old ones could not be deleted"):
-        _remove_old(plan.second_dir)
+        _remove_old(second)
 
 
 def second_copy_last_worked(plan: BackupPlan) -> datetime | None:

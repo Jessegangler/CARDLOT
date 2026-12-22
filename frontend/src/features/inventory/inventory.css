@@ -40,6 +40,10 @@
 .purchase-card-name {
   flex: 3 1 280px;
 }
+.sale-owner {
+  display: block;
+  color: var(--muted);
+}
 .dashboard-show {
   display: flex;
   flex-wrap: wrap;
@@ -105,6 +109,17 @@
 .trade-section {
   margin-top: 18px;
 }
+.trade-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trade-choices button {
+  min-height: 44px;
+}
+.trade-result {
+  font-weight: 700;
+}
 .show-cash-steps {
   display: flex;
   gap: 8px;
@@ -128,17 +143,12 @@
   border-radius: 8px;
   margin: 4px 0 10px;
 }
-/* Show mode: full screen, sized for a phone held in one hand. */
+/* The page of a card show, sized for a phone held in one hand. */
 .show-mode {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  overflow-y: auto;
-  background: var(--page);
-  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
   max-width: 560px;
   margin: 0 auto;
 }
@@ -156,6 +166,14 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
+  gap: 8px;
+}
+.show-mode-pay {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, 1fr);
+}
+.show-mode-cards {
+  display: grid;
   gap: 8px;
 }
 .show-mode-big {
@@ -222,23 +240,46 @@
   flex: none;
   text-align: right;
 }
+.show-mode .show-mode-count {
+  width: 130px;
+  flex: none;
+}
 .show-mode-change {
   min-width: 130px;
   text-align: right;
   font-size: 20px;
 }
-/* A laptop at the booth: the sale on the left, what is sold and bought on the right. */
-@media (min-width: 900px) {
+.show-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.show-totals dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+/* A tablet or laptop at the booth: the sale on the left, what is sold and bought on the right. */
+@media (min-width: 740px) {
   .show-mode-open {
     max-width: 1180px;
     display: grid;
-    grid-template-columns: 3fr 2fr;
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
     align-content: start;
-    gap: 16px 28px;
-    box-shadow: 0 0 0 100vmax var(--page); /* covers the page beside it */
+    gap: 16px 22px;
   }
-  .show-mode-open > .show-mode-top {
+  .show-mode-open > .show-mode-top,
+  .show-mode-open > .events-offline,
+  .show-mode-open > .show-totals {
     grid-column: 1 / -1;
+  }
+  .show-totals-box {
+    margin-left: auto;
   }
 }
 .sale-invoice {
@@ -354,6 +395,10 @@
   color: var(--link);
 }
 .card-status-at_grader {
+  background: var(--soft);
+  color: var(--accent);
+}
+.card-status-with_seller {
   background: var(--soft);
   color: var(--accent);
 }
@@ -579,16 +624,6 @@
 }
 .sheet-drop .purchase-error {
   margin-top: 14px;
-}
-
-/* For testing only: remove with testing/ClearInventoryButton.tsx (issue 92). */
-.clear-inventory {
-  border-style: dashed;
-  color: var(--danger);
-}
-.clear-inventory-card {
-  max-width: 520px;
-  line-height: 1.5;
 }
 
 /* Changing many cards at once (#147). */

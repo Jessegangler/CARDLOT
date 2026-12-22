@@ -12,8 +12,9 @@ from dataclasses import dataclass
 
 from ..errors import BookkeepingError
 from ..models import Card
-from ..money import dollars, split_proportional
+from ..money import dollars, split_even, split_proportional
 from .cards import cost_per_card_cents
+from .low_value_cards import Pool
 from .sales import take_tax_out
 
 # A card worth up to the first amount counts as the second. Above the last one it counts as its own price.
@@ -34,6 +35,11 @@ def card_weight(card: Card) -> int:
     return next((weight for highest, weight in PRICE_RANGES if worth <= highest), worth)
 
 
+def pile_weight(pile: Pool, count: int) -> int:
+    """Low-value cards count for what they cost on average."""
+    return pile.cost_cents * count // pile.cards if pile.cards else 0
+
+
 def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int]:
     """Each part's price without tax, and the tax. Together they are exactly ``total_cents``."""
     price, tax = take_tax_out(total_cents)
@@ -48,3 +54,15 @@ def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int
     left = price - sum(take_tax_out(paid)[0] for paid in fixed)
     shares = iter(split_proportional(left, [part.weight for part in parts if part.paid_cents is None]))
     return [next(shares) if part.paid_cents is None else take_tax_out(part.paid_cents)[0] for part in parts], tax
+
+
+def split_buy(total_cents: int, prices: Sequence[int | None]) -> list[int]:
+    """What each card bought for one price cost. The cards without a price of their own share the rest evenly: they are
+    new, so CARDLOT doesn't know what they are worth."""
+    fixed = [price for price in prices if price is not None]
+    if any(price < 0 for price in fixed):
+        raise BookkeepingError("A price can't be negative.")
+    if sum(fixed) > total_cents or (len(fixed) == len(prices) and sum(fixed) != total_cents):
+        raise BookkeepingError(f"The cards add up to {dollars(sum(fixed))}, but we pay {dollars(total_cents)}.")
+    shares = iter(split_even(total_cents - sum(fixed), len(prices) - len(fixed)))
+    return [next(shares) if price is None else price for price in prices]

@@ -4,9 +4,9 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
-import { MissingNote, type OpenBooks } from "../../performance/MissingNote";
+import { EmptyDatabase, MissingNote, type OpenBooks } from "../../performance/MissingNote";
 import { BEGINNING, addDays, todayLocal } from "../../performance/dateRange";
-import { NO_INVENTORY, noSoldDetails } from "../../performance/missingData";
+import { noSoldDetails } from "../../performance/missingData";
 import { Figure, Problem } from "../../performance/page";
 import "../../performance/performance.css";
 import { loadDataCheck, loadSales, type Sale } from "../../performance/performanceApi";
@@ -74,7 +74,7 @@ export function InventoryAnalytics({ v }: ViewProps) {
       ) : null}
       <Problem error={cards.error || sales.error || check.error} />
       {!ready && !(cards.error || sales.error || check.error) ? <div className="lbl">Loading…</div> : null}
-      {ready && check.data?.cards === 0 ? <MissingNote missing={NO_INVENTORY} openBooks={v.openBooks} /> : null}
+      {ready && check.data?.cards === 0 ? <EmptyDatabase openBooks={v.openBooks} /> : null}
       {ready && check.data?.cards ? (
         <Analytics
           cards={cards.data?.items ?? []}
@@ -113,7 +113,8 @@ function Analytics({ cards, sales, withoutSale, openBooks, openLots, openCard }:
   const asking = askingPrices(stock);
   const age = averageAge(stock);
   const lasts = daysOfStock(stock, recent);
-  const lost = cards.filter((card) => card.status === "lost");
+  // Cards given back to their owner are gone too, but they were never ours to lose.
+  const lost = cards.filter((card) => card.status === "lost" && card.consignment?.direction !== "in");
   const old = olderThan90(stock);
   const hasSports = stock.some((card) => card.sport);
   return (

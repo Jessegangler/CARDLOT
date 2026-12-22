@@ -1,19 +1,24 @@
 /** The low-value cards kept by count: /api/inventory/low-value (backend/cardlot/routes/low_value_cards.py). */
 
-import { deleteJson, getJson, postJson } from "../../../lib/apiClient";
+import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
+import type { PurchaseRequestCard } from "../purchase/purchaseApi";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
+import type { SalePayment } from "../sale/saleLogic";
 
 const LOW_VALUE_PATH = "/api/inventory/low-value";
 
 export interface LowValueMove {
   id: number;
-  kind: "added" | "binder" | "giveaway";
+  kind: "added" | "binder" | "card" | "giveaway" | "sold";
   move_date: string;
   /** Below zero when the cards left. The same goes for the cost. */
   cards: number;
   cost_cents: number;
   note: string;
   show_id: number | null;
+  /** The lot they came from, when it is known. */
+  lot: string;
+  /** The binder or the card they became. */
   binder_serial: string | null;
   binder_description: string | null;
   /** The status of the move's journal entry. Null when nothing was booked. */
@@ -23,6 +28,8 @@ export interface LowValueMove {
 export interface LowValueCards {
   cards: number;
   cost_cents: number;
+  /** How much of the cost ever added is not marked as from a lot. */
+  no_lot_cents: number;
   books: {
     inventory_account_cents: number;
     cards_cost_cents: number;
@@ -38,6 +45,8 @@ export interface AddRequest {
   cards: number;
   cost_cents: number;
   note: string;
+  /** The lot all of them came from. "" when it isn't known. */
+  lot: string;
   /** Null: the cost is already in the books, so the server books nothing. */
   payment: { method: PaymentMethod; partner: PartnerName | null; personal_choice: PersonalPaymentChoice } | null;
   post_now: boolean;
@@ -51,8 +60,34 @@ export function addLowValueCards(request: AddRequest): Promise<LowValueMove> {
   return postJson<LowValueMove>(`${LOW_VALUE_PATH}/add`, request);
 }
 
-export function makeBinder(moveDate: string, cards: number, description: string): Promise<LowValueMove> {
-  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/binders`, { move_date: moveDate, cards, description });
+export function makeBinder(moveDate: string, cards: number, description: string, lot: string): Promise<LowValueMove> {
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/binders`, { move_date: moveDate, cards, description, lot });
+}
+
+/** Marks part of the pile's cost as from a lot. It books nothing. 0 takes it off. */
+export function saveLotShare(lot: string, costCents: number, cards: number | null): Promise<unknown> {
+  return putJson(`${LOW_VALUE_PATH}/lots`, { lot, cost_cents: costCents, cards });
+}
+
+export interface PullOutRequest {
+  move_date: string;
+  /** `price_cents` is the cost that comes out of the pile. */
+  card: PurchaseRequestCard;
+  lot: string;
+  bought_on: string | null;
+  /** The card is sold already: its sale is saved with it, or neither is. */
+  sale: {
+    price_cents: number;
+    payment_method: SalePayment;
+    buyer_state: string;
+    reference: string;
+    post_now: boolean;
+  } | null;
+}
+
+/** Logs one card from the pile on its own. */
+export function pullCardOut(request: PullOutRequest): Promise<{ card_id: number; serial: string }> {
+  return postJson(`${LOW_VALUE_PATH}/cards`, request);
 }
 
 export function giveAway(moveDate: string, cards: number, note: string, postNow: boolean): Promise<LowValueMove> {

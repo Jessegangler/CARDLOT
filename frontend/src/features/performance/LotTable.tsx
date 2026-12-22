@@ -2,10 +2,19 @@
 
 import { useState } from "react";
 import { useLoad, type Loaded } from "../bookkeeping/useLoad";
-import { MissingNote, type OpenBooks } from "./MissingNote";
+import { EmptyDatabase, MissingNote, type OpenBooks } from "./MissingNote";
 import { dayLabel } from "./dateRange";
-import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover, type LotOrder } from "./lotLogic";
-import { NO_INVENTORY, noSoldDetails } from "./missingData";
+import {
+  costSplit,
+  listingsCoverIt,
+  lotStatus,
+  paybackPercent,
+  sortLots,
+  stillToRecover,
+  totalToRecover,
+  type LotOrder,
+} from "./lotLogic";
+import { noSoldDetails } from "./missingData";
 import { Figure, Problem } from "./page";
 import "./performance.css";
 import { loadDataCheck, type Lot } from "./performanceApi";
@@ -29,7 +38,7 @@ export function LotTable({ loaded, openBooks, picking }: Props) {
   const [order, setOrder] = useState<LotOrder>("to_recover");
   if (!loaded.data) return loaded.error ? <Problem error={loaded.error} /> : <div className="lbl">Loading…</div>;
   const lots = loaded.data;
-  if (lots.length === 0) return <MissingNote missing={NO_INVENTORY} openBooks={openBooks} />;
+  if (lots.length === 0) return <EmptyDatabase openBooks={openBooks} />;
 
   const sum = (value: (lot: Lot) => number) => lots.reduce((total, lot) => total + value(lot), 0);
   const withoutSale = check.data?.sold_without_sale ?? 0;
@@ -43,7 +52,7 @@ export function LotTable({ loaded, openBooks, picking }: Props) {
           value={`${paidBack} of ${lots.length}`}
           hint="money back covers the whole cost"
         />
-        <Figure label="Still to recover" value={money(sum(stillToRecover))} hint="on the lots not paid back" />
+        <Figure label="Still to recover" value={money(totalToRecover(lots))} hint="on the lots not paid back" />
         <Figure label="Cost still in stock" value={money(sum((lot) => lot.in_stock_cost_cents))} hint="unsold cards" />
         <Figure
           label="Asking prices"
@@ -96,6 +105,9 @@ export function LotTable({ loaded, openBooks, picking }: Props) {
         <div className="perf-note">
           Money back is after fees. Under Asking prices, ✓ means the cards listed now would cover what is left to
           recover if they all sold at that price, before fees.
+          {lots.some((lot) => lot.low_value_cost_cents)
+            ? " Low-value cards sold by count don't say which lot they came from, so a lot with many of them can look slower to pay back than it is."
+            : null}
         </div>
       </section>
     </>
@@ -123,7 +135,14 @@ function LotRow({ lot, picked, toggle }: { lot: Lot; picked?: boolean; toggle?: 
         {lot.cards_sold} / {lot.cards_in_stock}
         {lot.cards_lost ? <div className="perf-note">{lot.cards_lost} lost</div> : null}
       </td>
-      <td>{money(lot.cost_cents)}</td>
+      <td>
+        {money(lot.cost_cents)}
+        {lot.low_value_cost_cents ? (
+          <div className="perf-note" title={costSplit(lot, money)}>
+            {money(lot.low_value_cost_cents)} low-value
+          </div>
+        ) : null}
+      </td>
       <td>{money(lot.received_cents)}</td>
       <td>
         <div className="perf-payback">
