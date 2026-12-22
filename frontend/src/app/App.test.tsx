@@ -47,6 +47,16 @@ describe("App", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows no notifications nobody sent, and opens their settings from the inbox", async () => {
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications, 0 unread" }));
+    expect(screen.getByText("all caught up")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open the notifications page →" }));
+    expect(screen.getByText(/You're all caught up/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Notification settings" }));
+    expect(screen.getByRole("tab", { name: "Notification settings" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("opens Operations on the mileage log, with its tab ahead of Documents", async () => {
     await signIn();
     fireEvent.click((await screen.findAllByRole("button", { name: "Operations" }))[0]);
