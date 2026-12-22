@@ -47,6 +47,7 @@ from .routes import (
     receipts,
     reports,
     sabo,
+    search,
     setup,
     tasks,
     whatnot,
@@ -136,6 +137,7 @@ def create_app(
     app.include_router(performance.router)
     app.include_router(sabo.router)
     app.include_router(names.router)
+    app.include_router(search.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     @app.get("/api/health")
