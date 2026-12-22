@@ -36,17 +36,30 @@ def keep_backed_up(plan: BackupPlan, session_factory: sessionmaker[Session], sto
 
 
 def back_up_if_due(plan: BackupPlan, session_factory: sessionmaker[Session]) -> None:
-    """A failed backup doesn't hold up the second folder: an earlier one may still have to go there."""
     if backups.is_due(plan):
-        problem = _problem_with(backups.back_up, plan)
-        if problem:
-            newest = backups.newest_good(plan.backups_dir)
-            last_worked = newest.made_at if newest else None
-            _warn(session_factory, _failed_title(last_worked), problem, last_worked)
+        back_up_now(plan, session_factory)
+    else:
+        _copy_to_second_folder(plan, session_factory)  # it may have failed when the backup was made
+
+
+def back_up_now(plan: BackupPlan, session_factory: sessionmaker[Session]) -> list[str]:
+    """Make a backup and its second copy. Returns what went wrong, which is under the bell by then too.
+
+    A failed backup doesn't hold up the second folder: an earlier one may still have to go there."""
+    problem = _problem_with(backups.back_up, plan)
+    if problem:
+        newest = backups.newest_good(plan.backups_dir)
+        last_worked = newest.made_at if newest else None
+        _warn(session_factory, _failed_title(last_worked), problem, last_worked)
+    return [found for found in (problem, _copy_to_second_folder(plan, session_factory)) if found]
+
+
+def _copy_to_second_folder(plan: BackupPlan, session_factory: sessionmaker[Session]) -> str:
     problem = _problem_with(backups.copy_to_second_folder, plan)
     if problem:
         title = "The backups are only on this computer"
         _warn(session_factory, title, problem, backups.second_copy_last_worked(plan))
+    return problem
 
 
 def _problem_with(step: Callable[[BackupPlan], object], plan: BackupPlan) -> str:

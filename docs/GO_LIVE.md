@@ -192,7 +192,8 @@ counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
 
 When a backup fails, or the second folder below can't be reached, everyone gets a notification under the bell.
 
-The last 14 daily ones and the last 12 month-end ones are kept. To make one yourself, for example before a big import:
+The last 14 daily ones and the last 12 month-end ones are kept. **Settings › Backups** lists them. To make one yourself,
+for example before a big import, click **Back up now** there, or run:
 
 ```
 cd backend && . .venv/bin/activate && python -m cardlot.manage backup

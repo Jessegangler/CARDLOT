@@ -29,6 +29,7 @@ from .plaid import PlaidClient
 from .routes import (
     accounts,
     auth,
+    backups,
     bank_connections,
     bookkeeping,
     card_scans,
@@ -140,6 +141,7 @@ def create_app(
     app.include_router(periods.router)
     app.include_router(reports.router)
     app.include_router(notifications.router)
+    app.include_router(backups.router)
     app.include_router(inventory.router)
     app.include_router(low_value_cards.router)
     app.include_router(card_scans.router)

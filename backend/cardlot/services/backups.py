@@ -48,6 +48,7 @@ class BackupPlan:
 class Backup:
     path: Path
     made_at: datetime
+    checked: bool = True
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,19 @@ def good_backups(folder: Path) -> list[Backup]:
             continue  # someone's own copy, such as "cardlot-checked-20261221-080000 (1).db"
         found.append(Backup(path, stamp.replace(tzinfo=UTC)))
     return sorted(found, key=lambda backup: backup.made_at, reverse=True)
+
+
+def all_copies(folder: Path) -> list[Backup]:
+    """Good backups, and the copies that were never checked: from before backups were automatic, and from emptying the
+    inventory for testing. Newest first."""
+    good = good_backups(folder)
+    checked = {backup.path for backup in good}
+    unchecked = [
+        Backup(path, datetime.fromtimestamp(path.stat().st_mtime, UTC), checked=False)
+        for path in folder.glob("cardlot-*.db")
+        if path not in checked
+    ]
+    return sorted(good + unchecked, key=lambda backup: backup.made_at, reverse=True)
 
 
 def newest_good(folder: Path) -> Backup | None:
