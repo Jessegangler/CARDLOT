@@ -4,8 +4,9 @@
 // - "build": nobody can connect it yet. Says so, and links the plan on GitHub.
 // Use it anywhere something isn't hooked up, so every such note looks the same. Never fill the gap with made-up data.
 
-import { CONNECT, type Connection } from "./connections";
+import { CONNECT, CONNECTIONS_TAB, type Connection } from "./connections";
 import { goTo } from "./goTo";
+import type { KeyboardEvent } from "react";
 import "./notConnected.css";
 
 const ISSUES = "https://github.com/Jessegangler/CARDLOT/issues/";
@@ -27,37 +28,51 @@ type NotConnectedProps =
       needs?: string;
     };
 
+/** The whole note is the link, with the keyboard too (#211): where to connect it, or the plan to build it. */
+function follow(props: NotConnectedProps): (() => void) | null {
+  if (props.kind === "connect") return () => goTo(CONNECTIONS_TAB);
+  if (props.plan) {
+    const plan = props.plan;
+    return () => window.open(`${ISSUES}${plan}`, "_blank", "noreferrer");
+  }
+  return null;
+}
+
 export function NotConnected(props: NotConnectedProps) {
+  const go = follow(props);
+  const clickable = go
+    ? {
+        role: "link",
+        tabIndex: 0,
+        className: "not-connected not-connected-go",
+        onClick: go,
+        onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            go();
+          }
+        },
+      }
+    : { role: "note", className: "not-connected" };
   if (props.kind === "build") {
     return (
-      <div className="not-connected" role="note">
+      <div {...clickable}>
         <b>Still to be built.</b> {props.what}{" "}
         <span>Nothing to connect yet{props.needs ? `; it will need ${props.needs}` : ""}.</span>{" "}
-        {props.plan ? (
-          <a href={`${ISSUES}${props.plan}`} target="_blank" rel="noreferrer">
-            See the plan
-          </a>
-        ) : null}
+        {props.plan ? <span className="not-connected-cta">See the plan ›</span> : null}
       </div>
     );
   }
   return (
-    <div className="not-connected" role="note">
+    <div {...clickable}>
       <b>Not connected yet.</b> {props.what}
-      {props.needs.map((need) => {
-        const { how, link } = CONNECT[need];
-        return (
-          <span key={need} className="not-connected-how">
-            {" "}
-            <b>To connect it:</b> {how}.{" "}
-            {link ? (
-              <button className="linkish" onClick={() => goTo(link)}>
-                Go there
-              </button>
-            ) : null}
-          </span>
-        );
-      })}
+      {props.needs.map((need) => (
+        <span key={need} className="not-connected-how">
+          {" "}
+          <b>To connect it:</b> {CONNECT[need].how}.
+        </span>
+      ))}{" "}
+      <span className="not-connected-cta">Open Connections ›</span>
     </div>
   );
 }
