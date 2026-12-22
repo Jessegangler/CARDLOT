@@ -37,8 +37,8 @@ def init_db(engine: Engine) -> None:
     """
     Base.metadata.create_all(engine)
     _add_missing_columns(engine)
-    _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
     _mark_older_grading_lines(engine)
+    _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
 
 
 def _add_missing_columns(engine: Engine) -> None:

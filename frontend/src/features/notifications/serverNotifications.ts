@@ -1,6 +1,6 @@
 /**
  * Notifications from the server (backend routes/notifications.py), shown in the bell and inbox. Today these are
- * the live bank feed's, and backups that fail. The app adds its own, such as a sticky note left for a partner, which
+ * the live bank feed's and backups that fail. The app adds its own, such as a sticky note left for a partner, which
  * are not saved yet.
  */
 
