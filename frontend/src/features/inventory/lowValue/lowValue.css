@@ -1,0 +1,26 @@
+/* lowValue.css: the Low-value cards tab. */
+.low-value-intro {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0;
+}
+.low-value-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.low-value-figure {
+  font:
+    400 34px "Bebas Neue",
+    Impact,
+    sans-serif;
+  color: var(--ink);
+}
+.low-value-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.low-value-draft {
+  margin-left: 8px;
+}

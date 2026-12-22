@@ -5,6 +5,7 @@ Each function checks the input, updates the cards and books one entry through ``
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -29,6 +30,8 @@ class NewCard:
     group_count: int = 1
     sport: str = ""
     assigned_to: str = ""
+    # More ``Card`` columns: location, listed price and date, and what is printed on the card.
+    details: Mapping[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,12 @@ class PurchaseResult:
     entry: JournalEntry
     cards: list[Card]
     warnings: list[str] = field(default_factory=list)
+
+
+def create_new_card(session: Session, card: NewCard, entry_date: date) -> Card:
+    """Put a card that came in on ``entry_date`` in inventory, with everything the form said about it."""
+    details = {"sport": card.sport, "assigned_to": card.assigned_to, **card.details}
+    return create_card(session, card.description, card.price_cents, card.group_count, entry_date, details)
 
 
 def record_purchase(
@@ -74,8 +83,8 @@ def record_purchase(
         )
     created = []
     for card in cards:
-        new_card = create_card(session, card.description, card.price_cents, card.group_count, entry_date)
-        new_card.lot, new_card.sport, new_card.assigned_to = lot, card.sport, card.assigned_to
+        new_card = create_new_card(session, card, entry_date)
+        new_card.lot = lot
         created.append(new_card)
     use_one_spelling(session, user)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
@@ -157,9 +166,8 @@ def record_trade(
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
         ]
         card.status, card.sold_channel = CardStatus.SOLD, Channel.TRADE
-    created = [
-        create_card(session, card.description, card.price_cents, card.group_count, entry_date) for card in cards_in
-    ]
+    created = [create_new_card(session, card, entry_date) for card in cards_in]
+    use_one_spelling(session, user)
     lines += [
         LineInput(inventory_id, debit_cents=c.cost_cents, description=c.description, card_id=c.id) for c in created
     ]

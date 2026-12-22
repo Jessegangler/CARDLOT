@@ -17,6 +17,7 @@ from ..models import Card, Channel, JournalEntry
 from ..services import accounts as acct
 from ..services import expenses, partners, problems, purchases, sales
 from .bookkeeping import EntryOut, entry_detail
+from .card_facts import CardFacts
 
 router = APIRouter(prefix="/api/bookkeeping/events", tags=["bookkeeping events"])
 
@@ -30,23 +31,30 @@ class PaymentIn(BaseModel):
         return purchases.Payment(self.method, self.partner, self.personal_choice)
 
 
-class NewCardIn(BaseModel):
-    description: str
+class NewCardIn(CardFacts):
+    """``listed_date`` is for a card that is already up for sale: it comes in as Listed instead of Hold."""
+
+    description: str = Field(max_length=255)
     price_cents: int
     group_count: int = 1
     sport: str = Field(default="", max_length=40)
     assigned_to: str = Field(default="", max_length=40)
+    location: str = Field(default="", max_length=60)
+    listed_price_cents: int | None = Field(default=None, ge=0)
+    listed_date: date | None = None
 
     def to_service(self) -> purchases.NewCard:
-        return purchases.NewCard(self.description, self.price_cents, self.group_count, self.sport, self.assigned_to)
+        own_fields = {"description", "price_cents", "group_count", "sport", "assigned_to"}
+        return purchases.NewCard(**self.model_dump(include=own_fields), details=self.model_dump(exclude=own_fields))
 
 
-class CardOut(BaseModel):
+class CardOut(CardFacts):
     id: int
     serial: str
     description: str
     status: str
     cost_cents: int
+    purchase_fees_cents: int | None
     group_count: int
     lot: str
     purchase_date: date | None
@@ -65,6 +73,7 @@ class CardOut(BaseModel):
             description=card.description,
             status=card.status.value,
             cost_cents=card.cost_cents,
+            purchase_fees_cents=card.purchase_fees_cents,
             group_count=card.group_count,
             lot=card.lot,
             purchase_date=card.purchase_date,
@@ -74,6 +83,7 @@ class CardOut(BaseModel):
             assigned_to=card.assigned_to,
             location=card.location,
             times_shown=card.times_shown,
+            **{name: getattr(card, name) for name in CardFacts.model_fields},
         )
 
 

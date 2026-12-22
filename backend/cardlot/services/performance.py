@@ -20,6 +20,7 @@ from ..models import (
     EntrySource,
     JournalEntry,
     JournalLine,
+    LowValueMove,
     SaleItem,
 )
 from . import accounts as acct
@@ -75,6 +76,11 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
     sales_tax = acct.account_id(session, acct.SALES_TAX_PAID)
     card_ids = [line.card_id for entry in entries for line in entry.lines if line.card_id]
     group_counts = dict(session.execute(select(Card.id, Card.group_count).where(Card.id.in_(card_ids))).all())
+    low_value_counts = dict(
+        session.execute(
+            select(LowValueMove.entry_id, LowValueMove.cards).where(LowValueMove.entry_id.is_not(None))
+        ).all()
+    )
     vendor_names = dict(session.execute(select(Contact.id, Contact.name)).all())
 
     rows: dict[tuple, PurchaseRow] = {}
@@ -101,6 +107,7 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
             if line.account_id == inventory and line.card_id:
                 row.cards += group_counts[line.card_id]
         row.purchases += 1
+        row.cards += low_value_counts.get(entry.id, 0)
         row.cards_cents += debits[inventory]
         row.shipping_cents += debits[shipping]
         row.sales_tax_cents += debits[sales_tax]

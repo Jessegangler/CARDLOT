@@ -10,6 +10,7 @@ dependencies = [
   "python-multipart>=0.0.9",
   "openpyxl>=3.1",
   "cryptography>=42",  # encrypts the bank access tokens of the live bank feed
+  "pillow-heif>=1.0",  # iPhone photos of cards (HEIC), which browsers and eBay cannot show, become JPEGs
   "fpdf2>=2.7",  # Print PDF of the chart of accounts (and later reports)
 ]
 

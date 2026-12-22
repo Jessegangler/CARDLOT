@@ -1,0 +1,122 @@
+/**
+ * What is printed on a card and what shape it is in (blueprint page 7, "Card details" and "Grading"): the one list the
+ * add-inventory forms and Card details both show. The names and lengths are the server's
+ * (backend/cardlot/routes/card_facts.py).
+ */
+
+export type TextFact =
+  | "player"
+  | "year"
+  | "manufacturer"
+  | "set_name"
+  | "card_number"
+  | "insert_name"
+  | "variation"
+  | "team"
+  | "print_run"
+  | "grader"
+  | "grade"
+  | "cert_number"
+  | "condition"
+  | "notes";
+export type FlagFact = "is_rookie" | "is_autographed" | "is_relic" | "is_color_match" | "is_number_match";
+export type CardFacts = Record<TextFact, string> & Record<FlagFact, boolean>;
+
+export interface TextFactField {
+  name: TextFact;
+  label: string;
+  maxLength: number;
+  placeholder?: string;
+  /** Pick from these instead of typing. */
+  choices?: string[];
+}
+
+export const PLAYER_FIELD: TextFactField = {
+  name: "player",
+  label: "Player",
+  maxLength: 120,
+  placeholder: "Comma between several",
+};
+
+export const PRINTED_FIELDS: TextFactField[] = [
+  { name: "year", label: "Year", maxLength: 10, placeholder: "2025 or 2025-26" },
+  { name: "manufacturer", label: "Manufacturer", maxLength: 40, placeholder: "Topps" },
+  { name: "set_name", label: "Set", maxLength: 80, placeholder: "Chrome" },
+  { name: "card_number", label: "Card number", maxLength: 20, placeholder: "88" },
+  { name: "insert_name", label: "Insert name", maxLength: 80, placeholder: "Power Players" },
+  { name: "variation", label: "Variation / parallel", maxLength: 80, placeholder: "Purple Rainbow Foil" },
+  { name: "team", label: "Team", maxLength: 60 },
+  { name: "print_run", label: "Numbered", maxLength: 20, placeholder: "20/25 or /250" },
+];
+
+export const FLAG_FIELDS: { name: FlagFact; label: string }[] = [
+  { name: "is_rookie", label: "Rookie (RC)" },
+  { name: "is_autographed", label: "Autographed" },
+  { name: "is_relic", label: "Patch / relic" },
+  { name: "is_color_match", label: "Color match" },
+  { name: "is_number_match", label: "Number match" },
+];
+
+export const GRADING_FIELDS: TextFactField[] = [
+  { name: "grader", label: "Graded by", maxLength: 20, choices: ["", "PSA", "Beckett", "SGC", "CGC", "Other"] },
+  { name: "grade", label: "Grade", maxLength: 10, placeholder: "10" },
+  { name: "cert_number", label: "Cert number", maxLength: 30 },
+  {
+    name: "condition",
+    label: "Condition (not graded)",
+    maxLength: 30,
+    choices: ["", "Gem Mint", "Mint", "Near Mint", "Excellent", "Good", "Poor / damaged"],
+  },
+];
+
+export const NOTES_FIELD: TextFactField = { name: "notes", label: "Notes", maxLength: 500 };
+
+export const TEXT_FACT_FIELDS = [PLAYER_FIELD, ...PRINTED_FIELDS, ...GRADING_FIELDS, NOTES_FIELD];
+
+export const BLANK_FACTS: CardFacts = {
+  player: "",
+  year: "",
+  manufacturer: "",
+  set_name: "",
+  card_number: "",
+  insert_name: "",
+  variation: "",
+  team: "",
+  print_run: "",
+  is_rookie: false,
+  is_autographed: false,
+  is_relic: false,
+  is_color_match: false,
+  is_number_match: false,
+  grader: "",
+  grade: "",
+  cert_number: "",
+  condition: "",
+  notes: "",
+};
+
+/** A title written the way our listings are: "2026 Topps Series 1 - Austin Wells #220 Purple Foil /250 (RC)". */
+export function titleFromFacts(facts: CardFacts): string {
+  const setHasMaker = facts.set_name.toLowerCase().startsWith(facts.manufacturer.toLowerCase());
+  const product = joinWords(facts.year, setHasMaker ? "" : facts.manufacturer, facts.set_name);
+  const card = joinWords(
+    facts.insert_name,
+    facts.player,
+    facts.card_number && `#${facts.card_number.replace(/^#/, "")}`,
+    facts.variation,
+    facts.is_autographed && "Auto",
+    facts.is_relic && "Relic",
+    facts.print_run,
+    facts.is_rookie && "(RC)",
+    facts.grader !== "Other" && facts.grader,
+    facts.grade,
+  );
+  return [product, card].filter(Boolean).join(" - ");
+}
+
+function joinWords(...words: (string | false)[]): string {
+  return words
+    .map((word) => (word ? word.trim() : ""))
+    .filter(Boolean)
+    .join(" ");
+}

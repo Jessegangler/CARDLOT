@@ -38,8 +38,8 @@ def test_new_install_fills_its_chart_from_the_recommended_one(tmp_path, monkeypa
 
     assert "1290 Card Inventory" in client.get(f"{base}/posting-rule-check").json()["missing"]
     only_rules = client.post(f"{base}/recommended", json={"posting_rule_accounts_only": True}).json()["added"]
-    assert "Venmo" in only_rules and "6000 Advertising" not in only_rules
+    assert "Venmo" in only_rules and "6060 Cleaning and Maintenance" not in only_rules
     assert client.get(f"{base}/posting-rule-check").json() == {"missing": []}
 
     everything_else = client.post(f"{base}/recommended", json={}).json()["added"]
-    assert "6000 Advertising" in everything_else and "Venmo" not in everything_else
+    assert "6060 Cleaning and Maintenance" in everything_else and "Venmo" not in everything_else
