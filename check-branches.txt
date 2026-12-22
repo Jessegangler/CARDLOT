@@ -1,13 +1,7 @@
 frontend/ebay-call-limits
-frontend/home-sales-empty src/features/home
-frontend/sell-button-names light
 frontend/sell-from-card-api tests/test_sell_from_card.py tests/test_sabo.py src/features/inventory/cards
-frontend/restore-upload-cleanup tests/test_restore_check.py
 frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py src/features/notifications
-frontend/calendar-screen src/features/calendar
-frontend/todos-notes-screen
-frontend/sell-pick-cards src/features/inventory
+frontend/still-live-on-ebay tests/test_still_live.py tests/test_sabo_watches.py tests/test_card_shows.py tests/test_consignment.py
 frontend/achievements-api tests/test_achievements.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py tests/test_history.py
-frontend/waiting-sales-api tests/test_waiting_sales.py tests/test_history.py tests/test_api_ledger.py
+frontend/sell-pick-cards src/features/inventory
 frontend/waiting-sales-screen src/features/inventory
-frontend/sale-fee tests/test_sale_fee.py tests/test_performance_sales.py tests/test_api_ledger.py tests/test_sales_and_problems.py tests/test_sale_lookup.py tests/test_history.py
