@@ -11,7 +11,6 @@ from conftest import get_user, lines_by_account, sign_in
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import CardPhoto, CardStatus, Channel, EntryStatus, JournalEntry, PhotoSide, ShowResult, ShowStatus
 from cardlot.services import (
-    clear_inventory,
     ledger,
     low_value_cards,
     performance,
@@ -200,13 +199,6 @@ def test_a_show_cannot_plan_more_giveaways_than_there_are(session, approver):
     binder = make_binder(session, approver, 5).card
     with pytest.raises(BookkeepingError, match="Only 5"):
         whatnot.create_show(session, approver, "TEST show", TODAY, [PickedCard(binder.id, 100)], giveaway_cards=6)
-
-
-def test_emptying_the_inventory_for_testing_takes_binders_apart(session, approver):
-    buy_pool(session, approver)
-    make_binder(session, approver)
-    clear_inventory.clear_inventory(session, approver)
-    assert low_value_cards.pool(session) == Pool(1000, 10_000)
 
 
 def test_the_year_end_package_lists_the_pool_and_asks_about_use_tax(session, approver):

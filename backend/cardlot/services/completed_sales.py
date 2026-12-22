@@ -38,6 +38,14 @@ class CompletedSale:
     profit_cents: int
     profit_before_fees_cents: int  # the two prices alone, without any fees
     days_to_sell: int | None  # from purchase to sale; None without a purchase date
+    # The card's saved details, for What sells best (#100). Blank when nobody filled them in: the screen then reads
+    # them from the title, as before.
+    player: str = ""
+    team: str = ""
+    year: str = ""
+    rookie: bool = False
+    # Someone else's card: the price, net and profit are only what we kept of it.
+    consigned: bool = False
 
 
 def completed_sales(session: Session, date_from: date, date_to: date) -> list[CompletedSale]:
@@ -80,7 +88,7 @@ def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel
 def net_cents(item: SaleItem) -> int:
     """What the sale brought in: after fees and labels for eBay; the price for sales we take ourselves."""
     received = item.price_cents if item.net_after_fees_cents is None else item.net_after_fees_cents
-    return received - item.refunded_cents
+    return received - item.refunded_cents - item.owner_cents
 
 
 def sheet_net_cents(card: Card) -> int:
@@ -118,7 +126,7 @@ def _app_sale(item: SaleItem) -> CompletedSale:
         item.card,
         channel.value,
         item.sale.sale_date,
-        price=item.price_cents - item.refunded_cents,
+        price=item.price_cents - item.refunded_cents - item.owner_cents,
         net=net_cents(item),
         cost=item.cost_cents,
         # A direct or show sale has no selling fees; a platform sale has them once its payout is in.
@@ -157,5 +165,12 @@ def _completed(
         cost_cents=cost_with_fees,
         profit_cents=net - cost_with_fees,
         profit_before_fees_cents=price - cost,
-        days_to_sell=(sold_date - card.purchase_date).days if card.purchase_date else None,
+        days_to_sell=(sold_date - card.purchase_date).days
+        if card.purchase_date and not card.is_someone_elses
+        else None,
+        player=card.player,
+        team=card.team,
+        year=card.year,
+        rookie=card.is_rookie,
+        consigned=card.is_someone_elses,
     )

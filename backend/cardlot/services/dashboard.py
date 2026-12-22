@@ -37,7 +37,7 @@ WATCHLIST_CODES = (
 )
 
 # Sales channels in the order shown; "none" (entries with no channel) and trades are left out.
-SALES_CHANNELS = (Channel.EBAY, Channel.WHATNOT, Channel.DIRECT, Channel.IN_PERSON)
+SALES_CHANNELS = (Channel.EBAY, Channel.WHATNOT, Channel.DIRECT, Channel.IN_PERSON, Channel.CONSIGNMENT)
 
 
 @dataclass(frozen=True)
@@ -195,6 +195,8 @@ def sales_by_channel(
         sales[channel.value] = -sum(
             amount for account_id, amount in net.items() if kinds[account_id] == AccountKind.INCOME
         )
+    if not sales[Channel.CONSIGNMENT.value]:
+        del sales[Channel.CONSIGNMENT.value]  # Shown only once a seller has sold something for us.
     return sales
 
 

@@ -1,0 +1,470 @@
+"""Selling someone else's cards for a fee, and having ours sold by someone else (#294).
+
+In: their cards come into the inventory with a serial but no cost, and are sold like ours. Out: our cards stay in 1290
+until the seller sells one; what they then owe us waits in 1200. What a sale books is in consigned_sales.py. Here are
+the deals, cards going back, a seller's sales, and paying each other.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, joinedload, selectinload
+
+from .. import audit
+from ..errors import BookkeepingError, NotFound
+from ..models import (
+    Card,
+    CardStatus,
+    Channel,
+    Consignment,
+    ConsignmentCard,
+    ConsignmentDirection,
+    ConsignmentPayment,
+    Contact,
+    EntrySource,
+    JournalEntry,
+    Sale,
+    SaleItem,
+    SaleItemOutcome,
+    ShowStatus,
+    User,
+    WhatnotShow,
+    WhatnotShowCard,
+)
+from ..money import dollars
+from . import accounts as acct
+from .booking import book
+from .card_names import same_name
+from .cards import SELLABLE_STATUSES, card_leaving, create_card, load_own_card, take_one_sold
+from .consigned_sales import BASIS_POINTS, account_id, fee_cents, leave, open_row
+from .ledger import LineInput, require_writer
+from .sales import SALE_PAYMENT_METHODS
+
+IN, OUT = ConsignmentDirection.IN, ConsignmentDirection.OUT
+# How a sale by a seller is "paid": the money is due, and comes in later as a payment.
+PAID_BY_SELLER = "consignment"
+
+
+@dataclass(frozen=True)
+class Terms:
+    """The deal. One of the two fees is filled in."""
+
+    due_date: date | None
+    fee_basis_points: int | None
+    fee_per_card_cents: int | None
+    notes: str = ""
+
+
+@dataclass(frozen=True)
+class NewConsignedCard:
+    description: str
+    lowest_price_cents: int | None = None
+    details: Mapping[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CardHandedOver:
+    card_id: int
+    lowest_price_cents: int | None = None
+
+
+def take_in(
+    session: Session,
+    user: User | None,
+    *,
+    owner: str,
+    reach: str,
+    start_date: date,
+    terms: Terms,
+    cards: list[NewConsignedCard],
+) -> Consignment:
+    """Someone's cards come in to be sold for them. Nothing is booked: they are not ours."""
+    require_writer(user, "take in consigned cards")
+    if not cards or any(not card.description.strip() for card in cards):
+        raise BookkeepingError("Name at least one card, and give each one a title.")
+    deal = _new_deal(session, IN, owner, reach, start_date, terms)
+    for new in cards:
+        card = create_card(session, new.description.strip(), 0, purchase_date=start_date, details=new.details)
+        card.consignment, card.lowest_price_cents = deal, new.lowest_price_cents
+        deal.cards.append(ConsignmentCard(card=card))
+    session.flush()
+    audit.log(session, user, "consignment.in", "consignment", deal.id, _in_words(deal))
+    return deal
+
+
+def hand_over(
+    session: Session,
+    user: User | None,
+    *,
+    seller: str,
+    reach: str,
+    start_date: date,
+    terms: Terms,
+    cards: list[CardHandedOver],
+) -> tuple[Consignment, list[Card]]:
+    """Our cards go to someone who sells them for us. They stay in 1290. Also gives back the cards that were Listed, so
+    their eBay listing can be ended."""
+    require_writer(user, "hand over cards")
+    if not cards:
+        raise BookkeepingError("Pick at least one card.")
+    if len({each.card_id for each in cards}) < len(cards):
+        raise BookkeepingError("A card is in the list twice.")
+    ours = [load_own_card(session, each.card_id) for each in cards]
+    _check_not_in_show(session, ours)
+    deal = _new_deal(session, OUT, seller, reach, start_date, terms)
+    listed = card_leaving(session, ours, Channel.CONSIGNMENT)
+    for card, each in zip(ours, cards, strict=True):
+        card.status, card.consignment, card.lowest_price_cents = CardStatus.WITH_SELLER, deal, each.lowest_price_cents
+        deal.cards.append(ConsignmentCard(card=card))
+    session.flush()
+    audit.log(session, user, "consignment.out", "consignment", deal.id, _in_words(deal))
+    return deal, listed
+
+
+def change(session: Session, user: User | None, deal: Consignment, *, reach: str, terms: Terms) -> None:
+    """A new end date, fee or note. The fee counts for sales from now on; what is already sold keeps its own."""
+    require_writer(user, "change consignments")
+    _check_terms(deal.start_date, terms)
+    deal.contact.reach = reach.strip()
+    _set_terms(deal, terms)
+    session.flush()
+    audit.log(session, user, "consignment.change", "consignment", deal.id, _in_words(deal))
+
+
+def give_back(session: Session, user: User | None, deal: Consignment, card_ids: list[int], day: date) -> list[Card]:
+    """Unsold cards go back: theirs leave our inventory, ours are on Hold again. All of them or none, and nothing is
+    booked. Gives back the ones that were Listed, so their eBay listing can be ended."""
+    require_writer(user, "give back consigned cards")
+    rows = _open_rows(session, deal, card_ids)
+    if day < deal.start_date:
+        raise BookkeepingError("A card can't go back before it was handed over.")
+    if deal.direction == IN:
+        _check_not_in_show(session, [row.card for row in rows])
+    listed = card_leaving(session, [row.card for row in rows], Channel.CONSIGNMENT)
+    for row in rows:
+        if deal.direction == IN:
+            row.ended_date, row.card.status = day, CardStatus.LOST
+        else:
+            leave(session, row.card, day)
+            row.card.status = CardStatus.HOLD
+    session.flush()
+    serials = ", ".join(row.card.serial for row in rows)
+    where = f"back to {deal.contact.name}" if deal.direction == IN else f"back from {deal.contact.name}"
+    audit.log(session, user, "consignment.end", "consignment", deal.id, f"{serials}, {where}")
+    return listed
+
+
+def lost(
+    session: Session,
+    user: User | None,
+    deal: Consignment,
+    *,
+    card_id: int,
+    owed_cents: int,
+    entry_date: date,
+    post_now: bool = False,
+) -> JournalEntry | None:
+    """We lost or damaged someone else's card. What we agreed to pay its owner is a loss, and money we owe them."""
+    require_writer(user, "write off cards")
+    if deal.direction != IN:
+        raise BookkeepingError("Write off a card of ours under Returns.")
+    [row] = _open_rows(session, deal, [card_id])
+    row.ended_date, row.card.status = entry_date, CardStatus.LOST
+    audit.log(session, user, "consignment.end", "consignment", deal.id, f"{row.card.serial}, lost or damaged")
+    if not owed_cents:
+        session.flush()
+        return None
+    words = f"Lost, belonged to {deal.contact.name}: {row.card.description}"
+    entry = book(
+        session,
+        user,
+        entry_date=entry_date,
+        reference=f"Lost {row.card.serial}, consigned by {deal.contact.name}"[:160],
+        source=EntrySource.CONSIGNMENT,
+        channel=Channel.CONSIGNMENT,
+        contact_id=deal.contact_id,
+        lines=[
+            LineInput(acct.account_id(session, acct.COST_OF_GOODS_SOLD), debit_cents=owed_cents, description=words),
+            LineInput(account_id(session, acct.OWED_TO_CONSIGNORS), credit_cents=owed_cents, description=words),
+        ],
+        post_now=post_now,
+    )
+    row.lost_owed_cents, row.lost_entry_id = owed_cents, entry.id
+    session.flush()
+    return entry
+
+
+def sold_by_seller(
+    session: Session,
+    user: User | None,
+    deal: Consignment,
+    *,
+    card_id: int,
+    sale_date: date,
+    price_cents: int,
+    fee: int | None = None,
+    post_now: bool = False,
+) -> Sale:
+    """A seller sold our card: the whole price is our sale, their fee is 6070, the cost goes 1290 -> 5000, and what
+    they owe us waits in 1200. No sales tax: the one who sells to the buyer collects it. ``fee`` is what they really
+    kept, when it isn't what the deal says."""
+    require_writer(user, "record sales")
+    if deal.direction != OUT:
+        raise BookkeepingError("Sell this card like our own: the owner's part is worked out by itself.")
+    [row] = _open_rows(session, deal, [card_id])
+    if sale_date < deal.start_date:
+        raise BookkeepingError("The card can't be sold before it was handed over.")
+    kept = fee_cents(deal, price_cents) if fee is None else fee
+    if price_cents <= 0 or not 0 <= kept <= price_cents:
+        raise BookkeepingError("Type what it sold for, and a fee that is not more than that.")
+    card = row.card
+    cost = take_one_sold(card, Channel.CONSIGNMENT)
+    words = f"{card.description}, sold by {deal.contact.name}"[:255]
+
+    def line(code: str, debit: int = 0, credit: int = 0) -> LineInput:
+        return LineInput(
+            account_id(session, code), debit_cents=debit, credit_cents=credit, description=words, card_id=card.id
+        )
+
+    entry = book(
+        session,
+        user,
+        entry_date=sale_date,
+        reference=f"{card.serial} sold by {deal.contact.name}"[:160],
+        source=EntrySource.SALE,
+        channel=Channel.CONSIGNMENT,
+        contact_id=deal.contact_id,
+        lines=[
+            line(acct.ACCOUNTS_RECEIVABLE, debit=price_cents - kept),
+            line(acct.COMMISSIONS_PAID, debit=kept),
+            line(acct.SALE_OF_GOODS, credit=price_cents),
+            line(acct.COST_OF_GOODS_SOLD, debit=cost),
+            line(acct.CARD_INVENTORY, credit=cost),
+        ],
+        post_now=post_now,
+    )
+    item = SaleItem(
+        card=card,
+        price_cents=price_cents,
+        cost_cents=cost,
+        net_after_fees_cents=price_cents - kept,
+        consignment_id=deal.id,
+    )
+    sale = Sale(
+        channel=Channel.CONSIGNMENT,
+        sale_date=sale_date,
+        payment_method=PAID_BY_SELLER,
+        entry_id=entry.id,
+        items=[item],
+    )
+    session.add(sale)
+    session.flush()
+    return sale
+
+
+def pay(
+    session: Session,
+    user: User | None,
+    *,
+    contact_id: int,
+    direction: ConsignmentDirection,
+    amount_cents: int,
+    payment_method: acct.PaymentMethod,
+    paid_date: date,
+    post_now: bool = False,
+) -> ConsignmentPayment:
+    """In: we pay an owner what we owe them. Out: a seller pays us. The entry is on the money account, so the bank line
+    is matched to it in Reconcile."""
+    require_writer(user, "record consignment payments")
+    contact = session.get(Contact, contact_id)
+    if contact is None:
+        raise NotFound(f"No contact {contact_id}.")
+    if payment_method not in SALE_PAYMENT_METHODS:
+        raise BookkeepingError(f"This can't be paid by {payment_method.value}.")
+    open_cents = balances(session, direction).get(contact_id, 0)
+    if not 0 < amount_cents <= open_cents:
+        raise BookkeepingError(f"Type an amount up to what is still open: {dollars(max(open_cents, 0))}.")
+    money = acct.payment_account_id(session, payment_method)
+    if direction == IN:
+        debit, credit = account_id(session, acct.OWED_TO_CONSIGNORS), money
+        reference = f"Paid {contact.name} for consigned cards"
+    else:
+        debit, credit = money, acct.account_id(session, acct.ACCOUNTS_RECEIVABLE)
+        reference = f"{contact.name} paid for our cards"
+    entry = book(
+        session,
+        user,
+        entry_date=paid_date,
+        reference=reference[:160],
+        source=EntrySource.CONSIGNMENT,
+        channel=Channel.CONSIGNMENT,
+        contact_id=contact_id,
+        lines=[LineInput(debit, debit_cents=amount_cents), LineInput(credit, credit_cents=amount_cents)],
+        post_now=post_now,
+    )
+    payment = ConsignmentPayment(
+        contact_id=contact_id,
+        direction=direction,
+        paid_date=paid_date,
+        amount_cents=amount_cents,
+        payment_method=payment_method.value,
+        entry=entry,
+    )
+    session.add(payment)
+    session.flush()
+    return payment
+
+
+def balances(session: Session, direction: ConsignmentDirection) -> dict[int, int]:
+    """Still to be paid, by person: what we owe each owner, or what each seller owes us. Below zero when too much was
+    paid, for example because a sale was refunded after we paid its owner."""
+    open_cents: dict[int, int] = defaultdict(int)
+    amount = SaleItem.owner_cents if direction == IN else SaleItem.net_after_fees_cents
+    sold = (
+        select(Consignment.contact_id, func.sum(amount))
+        .join(Consignment, Consignment.id == SaleItem.consignment_id)
+        .where(Consignment.direction == direction)
+        .group_by(Consignment.contact_id)
+    )
+    if direction == OUT:
+        sold = sold.where(SaleItem.outcome == SaleItemOutcome.SOLD)
+    for contact_id, cents in session.execute(sold):
+        open_cents[contact_id] += int(cents or 0)
+    losses = (
+        select(Consignment.contact_id, func.sum(ConsignmentCard.lost_owed_cents))
+        .join(ConsignmentCard)
+        .where(Consignment.direction == direction)
+        .group_by(Consignment.contact_id)
+    )
+    for contact_id, cents in session.execute(losses):
+        open_cents[contact_id] += int(cents or 0)
+    for payment in payments(session, direction):
+        open_cents[payment.contact_id] -= payment.amount_cents
+    return dict(open_cents)
+
+
+def payments(session: Session, direction: ConsignmentDirection) -> list[ConsignmentPayment]:
+    """Those that still stand, newest first."""
+    return list(
+        session.scalars(
+            select(ConsignmentPayment)
+            .join(JournalEntry, JournalEntry.id == ConsignmentPayment.entry_id)
+            .where(ConsignmentPayment.direction == direction, JournalEntry.reversed_by_entry_id.is_(None))
+            .order_by(ConsignmentPayment.paid_date.desc(), ConsignmentPayment.id.desc())
+        )
+    )
+
+
+def all_consignments(session: Session) -> list[Consignment]:
+    """Newest first."""
+    return list(
+        session.scalars(
+            select(Consignment)
+            .options(joinedload(Consignment.contact), selectinload(Consignment.cards).joinedload(ConsignmentCard.card))
+            .order_by(Consignment.start_date.desc(), Consignment.id.desc())
+        )
+    )
+
+
+def sale_items(session: Session) -> dict[tuple[int, int], list[SaleItem]]:
+    """The sales that still stand, by consignment and card. A pile of the same card can sell one at a time."""
+    found: dict[tuple[int, int], list[SaleItem]] = defaultdict(list)
+    standing = (SaleItemOutcome.SOLD, SaleItemOutcome.LOST_OR_REFUNDED)
+    for item in session.scalars(
+        select(SaleItem)
+        .where(SaleItem.consignment_id.is_not(None), SaleItem.outcome.in_(standing))
+        .options(joinedload(SaleItem.sale))
+        .order_by(SaleItem.id)
+    ):
+        found[item.consignment_id, item.card_id].append(item)
+    return found
+
+
+def is_open(row: ConsignmentCard) -> bool:
+    """Still to be sold: on our shelf when it is theirs, with the seller when it is ours."""
+    if row.ended_date is not None:
+        return False
+    here = SELLABLE_STATUSES if row.consignment.direction == IN else {CardStatus.WITH_SELLER}
+    return row.card.status in here
+
+
+def late(session: Session, today: date) -> int:
+    return sum(
+        bool(deal.due_date and deal.due_date < today and any(is_open(row) for row in deal.cards))
+        for deal in all_consignments(session)
+    )
+
+
+def load(session: Session, consignment_id: int) -> Consignment:
+    deal = session.get(Consignment, consignment_id)
+    if deal is None:
+        raise NotFound(f"No consignment {consignment_id}.")
+    return deal
+
+
+def _open_rows(session: Session, deal: Consignment, card_ids: list[int]) -> list[ConsignmentCard]:
+    if not card_ids:
+        raise BookkeepingError("Pick at least one card.")
+    rows = []
+    for card_id in dict.fromkeys(card_ids):
+        card = session.get(Card, card_id)
+        if card is None or card.consignment_id != deal.id:
+            raise BookkeepingError("That card is not in this consignment any more.")
+        row = next((each for each in deal.cards if each.card_id == card_id and is_open(each)), None)
+        if row is None:
+            raise BookkeepingError(f"{card.serial} was already sold or given back.")
+        rows.append(open_row(session, card))
+    return rows
+
+
+def _new_deal(
+    session: Session, direction: ConsignmentDirection, name: str, reach: str, start_date: date, terms: Terms
+) -> Consignment:
+    if not name.strip():
+        raise BookkeepingError("Say who it is with.")
+    _check_terms(start_date, terms)
+    contact = next((each for each in session.scalars(select(Contact)) if same_name(each.name, name)), None)
+    if contact is None:
+        contact = Contact(name=" ".join(name.split()))
+        session.add(contact)
+    contact.reach = reach.strip() or contact.reach or ""
+    deal = Consignment(direction=direction, contact=contact, start_date=start_date)
+    _set_terms(deal, terms)
+    session.add(deal)
+    session.flush()
+    return deal
+
+
+def _set_terms(deal: Consignment, terms: Terms) -> None:
+    deal.due_date, deal.notes = terms.due_date, terms.notes.strip()
+    deal.fee_basis_points, deal.fee_per_card_cents = terms.fee_basis_points, terms.fee_per_card_cents
+
+
+def _check_terms(start_date: date, terms: Terms) -> None:
+    if (terms.fee_basis_points is None) == (terms.fee_per_card_cents is None):
+        raise BookkeepingError("The fee is a percentage or an amount per card. Fill in one of the two.")
+    if not 0 <= (terms.fee_basis_points or 0) <= BASIS_POINTS or (terms.fee_per_card_cents or 0) < 0:
+        raise BookkeepingError("The fee must be from 0% to 100%, or an amount that is not below zero.")
+    if terms.due_date and terms.due_date < start_date:
+        raise BookkeepingError("The end date is before the day the cards were handed over.")
+
+
+def _check_not_in_show(session: Session, cards: list[Card]) -> None:
+    picked = select(WhatnotShowCard).join(WhatnotShow).where(WhatnotShow.status == ShowStatus.OPEN)
+    row = session.scalars(picked.where(WhatnotShowCard.card_id.in_([card.id for card in cards]))).first()
+    if row:
+        raise BookkeepingError(f"{row.card.serial} is picked for {row.show.name}. Save that show's results first.")
+
+
+def _in_words(deal: Consignment) -> str:
+    if deal.fee_per_card_cents is not None:
+        fee = f"{dollars(deal.fee_per_card_cents)} a card"
+    else:
+        fee = f"{(deal.fee_basis_points or 0) / 100:g}%"
+    count = len(deal.cards)
+    return f"{count} card{'' if count == 1 else 's'}, {deal.contact.name}, fee {fee}"

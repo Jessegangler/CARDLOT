@@ -4,8 +4,9 @@ import pytest
 
 from cardlot.errors import BookkeepingError
 from cardlot.models import Card
+from cardlot.services.low_value_cards import Pool
 from cardlot.services.sales import take_tax_out
-from cardlot.services.show_prices import Part, card_weight, split_total
+from cardlot.services.show_prices import Part, card_weight, pile_weight, split_total
 
 
 def card(asking=None, seen=None, cost=0, count=1):
@@ -19,7 +20,7 @@ def test_the_tax_comes_out_of_the_price_and_the_two_add_up():
 
 def test_the_example_jesse_gave():
     cards = [card(asking=6000), card(asking=1200), card(asking=800)]
-    pile = Part(20 * 10)  # 20 low-value cards that cost $0.10 each on average
+    pile = Part(pile_weight(Pool(1000, 10000), 20))  # 20 low-value cards that cost $0.10 each on average
     parts = [Part(card_weight(each)) for each in cards]
     assert split_total(6000, [*parts, pile]) == ([4142, 690, 690, 138], 340)
 

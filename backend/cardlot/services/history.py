@@ -29,6 +29,7 @@ ENTRY_AREAS = {
     EntrySource.SALE: SALES,
     EntrySource.REFUND: SALES,
     EntrySource.WRITE_OFF: INVENTORY,
+    EntrySource.CONSIGNMENT: SALES,
     EntrySource.MILEAGE: "Mileage",
 }
 
@@ -89,26 +90,53 @@ WORDINGS = {
     "cards.import": Wording(INVENTORY, "Added"),
     "low_value.added": Wording(INVENTORY, "Added low-value cards:"),
     "low_value.binder": Wording(INVENTORY, "Made a binder:"),
+    "low_value.card": Wording(INVENTORY, "Pulled a card out of the low-value cards:"),
+    "low_value.lot": Wording(INVENTORY, "Set the low-value cards of a lot:"),
     "low_value.giveaway": Wording(INVENTORY, "Gave away low-value cards:"),
+    "low_value.sold": Wording(INVENTORY, "Sold low-value cards:"),
     "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),
     "card.lost": Wording(INVENTORY, "Marked a sold card as lost or damaged:"),
     "card.claim": Wording(INVENTORY, "Updated the claim for a lost card:"),
     "card.came_back": Wording(INVENTORY, "A lost card came back:"),
+    "consignment.in": Wording(INVENTORY, "Took in cards to sell for someone:"),
+    "consignment.out": Wording(INVENTORY, "Handed over cards to be sold for us:"),
+    "consignment.change": Wording(INVENTORY, "Changed a consignment:"),
+    "consignment.end": Wording(INVENTORY, "Ended a consignment:"),
     "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
+    "ebay.listing_ended_by_hand": Wording(LISTINGS, "Ticked off an eBay listing as ended:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
     "card_show.close": Wording(SALES, "Closed the card show"),
+    "card_show.book": Wording(SALES, "Said OK to the bookkeeping of the card show"),
+    "card_show.open_again": Wording(SALES, "Opened the card show again"),
+    "card_show.plan": Wording(SALES, "Planned the card show"),
+    "card_show.drop_plan": Wording(SALES, "Deleted the planned card show"),
+    "card_show.change": Wording(SALES, "Changed at the card show"),
     "card_show.open": Wording(SALES, "Opened the card show"),
     "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
     "whatnot.show_created": Wording(SALES, "Created the Whatnot show"),
+    "whatnot.plan": Wording(SALES, "Started planning a Whatnot show:"),
+    "whatnot.plan_drop": Wording(SALES, "Took away the Whatnot plan:"),
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
     "expense_note.add": Wording(PERFORMANCE, "Wrote on Fees and expenses:"),
     "expense_note.delete": Wording(PERFORMANCE, "Removed from Fees and expenses:"),
     "task.add": Wording(TASKS, "Added the task"),
     "task.done": Wording(TASKS, "Crossed off"),
+    "calendar.add": Wording(TASKS, "Added the calendar event"),
+    "calendar.change": Wording(TASKS, "Changed the calendar event"),
+    "calendar.delete": Wording(TASKS, "Deleted the calendar event"),
+    "todo.add": Wording(TASKS, "Added a to-do for"),
+    "todo.change": Wording(TASKS, "Changed a to-do of"),
+    "todo.delete": Wording(TASKS, "Deleted a to-do of"),
+    "note.add": Wording(TASKS, "Left a sticky note"),
+    "note.change": Wording(TASKS, "Changed a sticky note"),
+    "note.delete": Wording(TASKS, "Threw away a sticky note"),
     "backup.restore": Wording(SYSTEM, "Put back the backup"),
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "user.create": Wording(SYSTEM, "Added the user"),
+    "backups.second_folder": Wording(SYSTEM, "Changed where the second copy of the backups goes:"),
+    "mileage.leg_add": Wording("Mileage", "Logged a drive:"),
+    "mileage.leg_delete": Wording("Mileage", "Deleted a drive:"),
     "sabo.not_now": Wording(SYSTEM, "Put off one of Sabo's suggestions:"),
     "sabo.watch": Wording(SYSTEM, "Changed what Sabo watches:"),
     "user.notification_settings": Wording(SYSTEM, "Changed their notification settings:"),
@@ -136,6 +164,7 @@ class HistoryEvent:
     who: str
     area: str
     text: str
+    card_show_id: int | None  # the card show it is about, if any
 
 
 @dataclass(frozen=True)
@@ -185,13 +214,17 @@ def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | N
     }
     return HistoryPage(
         events=[
-            HistoryEvent(row.id, row.at, who, area, _sentence(row, reference or ""))
+            HistoryEvent(row.id, row.at, who, area, _sentence(row, reference or ""), _card_show_id(row))
             for row, who, area, reference in rows
         ],
         total=counts.get(wanted.area, 0) if wanted.area else sum(counts.values()),
         area_counts=counts,
         people=sorted(session.scalars(_joined(select(WHO).distinct()).where(*_conditions(HistoryFilter())))),
     )
+
+
+def _card_show_id(row: AuditLog) -> int | None:
+    return int(row.object_id) if row.object_type == "card_show" and row.object_id else None
 
 
 def _joined(query: Select) -> Select:

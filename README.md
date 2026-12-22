@@ -114,7 +114,7 @@ together.
    you need an endpoint or a field that doesn't exist yet, say so in your PR description or open an issue, and build
    the screen against the mock data until it lands.
 2. **Follow [CONTRIBUTING.md](CONTRIBUTING.md)** for every change: one branch and one small PR per task, into
-   `main`, with lint, types and tests passing.
+   `main`, checked as its "How much to test" says.
 3. **Write for a human.** A human programmer will review and finish this code after us. Clear names, small
    functions, comments that say why, no dead code, no clever tricks.
 4. **Keep the docs true.** When your change alters the layout, how to run something, or how we work, update this

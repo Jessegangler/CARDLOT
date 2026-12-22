@@ -52,10 +52,12 @@ async function errorMessage(response: Response): Promise<string> {
 /** On a new install the server names the first missing account ("Account 1290 is missing from the chart of
  * accounts."). Say what is really wrong, and where to fix it (issue 199). The books behind it don't change. */
 export function plainer(detail: string): string {
-  return /^Account .+ is missing from the chart of accounts\.$/.test(detail)
-    ? "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts."
-    : detail;
+  return /^Account .+ is missing from the chart of accounts\.$/.test(detail) ? CHART_NOT_SET_UP : detail;
 }
+
+/** What ``plainer`` says for a missing account; ErrorText.tsx adds a button to the Chart of accounts. */
+export const CHART_NOT_SET_UP =
+  "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts.";
 
 /** Sends the request with the signed-in user's token. JSON bodies get their content type; form data sets its own. */
 async function request(path: string, init: RequestInit): Promise<Response> {

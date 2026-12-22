@@ -76,4 +76,20 @@ describe("card traits", () => {
     expect(byTrait(sales, "year", "cards").map((row) => row.label)).toEqual(["2025", "2024", "No year in title"]);
     expect(salesIn(sales, "player", "Cooper Flagg")).toHaveLength(3);
   });
+
+  it("uses the card's saved player, team, year and rookie first, and the title only where they're blank (#100)", () => {
+    const saved = sale("2023 Topps Chrome TEST Title Guy", {
+      player: "TEST Saved Player",
+      team: "TEST Team",
+      year: "2024-25",
+      rookie: true,
+    });
+    expect(traitOf(saved, "player")).toBe("TEST Saved Player");
+    expect(traitOf(saved, "team")).toBe("TEST Team");
+    expect(traitOf(saved, "year")).toBe("2024-25");
+    expect(traitOf(saved, "rookie")).toBe("Rookie");
+    const blank = sale("2023 Topps Chrome", { player: "", team: "  ", year: "", rookie: false });
+    expect(traitOf(blank, "year")).toBe("2023");
+    expect(traitOf(blank, "rookie")).toBe("Not a rookie");
+  });
 });

@@ -19,11 +19,17 @@ LINES_LISTED = 5
 BANK_LINES = "bank_lines"
 BANK_FEED_STOPPED = "bank_feed_stopped"
 BACKUP_FAILED = "backup_failed"
+LOW_VALUE_COUNT = "low_value_count"
+SHOW_ENTRIES = "show_entries"
+SHOW_MONEY = "show_money"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
     BANK_FEED_STOPPED: "The bank feed stopped",
     BACKUP_FAILED: "A backup failed",
+    LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
+    SHOW_ENTRIES: "A card show waits for your OK",
+    SHOW_MONEY: "Money from a card show never came",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -71,6 +77,40 @@ def backup_failed(session: Session, title: str, body: str, last_worked: datetime
         already_said = already_said.where(Notification.created_at > last_worked)
     if session.scalars(already_said).first() is None:
         session.add(Notification(title=title, body=body, screen="backups", kind=BACKUP_FAILED))
+
+
+def low_value_pile_short(session: Session, sold: int, had: int) -> None:
+    session.add(
+        Notification(
+            title=f"{sold:,} low-value cards sold, but the pile had {had:,}",
+            body="The pile is at zero now, and the extra cards have no cost. Correct its count under Low-value cards.",
+            screen="inventory",
+            kind=LOW_VALUE_COUNT,
+        )
+    )
+
+
+def show_waits_for_ok(session: Session, show_name: str) -> None:
+    session.add(
+        Notification(
+            title=f"{show_name}: check the bookkeeping and say OK",
+            body="The event is finished, but nothing of it is in the books until one of you says OK, in Events.",
+            screen="inventory",
+            kind=SHOW_ENTRIES,
+        )
+    )
+
+
+def show_money_missing(session: Session, show_name: str, payments: int, cents: int) -> None:
+    which = "1 payment" if payments == 1 else f"{payments} payments"
+    session.add(
+        Notification(
+            title=f"{show_name}: {dollars(cents)} never came",
+            body=f"A week later, {which} by Venmo, Zelle or PayPal can't be found in the bank or statement lines.",
+            screen="reconcile",
+            kind=SHOW_MONEY,
+        )
+    )
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:

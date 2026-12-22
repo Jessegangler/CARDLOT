@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..ebay import SIGN_IN_AGAIN, EbayClient, EbayError
+from ..ebay import BASIC_SIGN_IN_SCOPES, SIGN_IN_AGAIN, SIGN_IN_SCOPES, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..models import EbayConnection, User, utcnow
 from . import token_cipher
@@ -55,9 +55,19 @@ def is_ready(connected: EbayConnection | None) -> bool:
     )
 
 
-def sign_in_url(ebay: EbayClient, user: User) -> str:
+# eBay sends the browser back with error=invalid_scope when CARDLOT's keys lack one of the permissions asked for.
+REFUSED_SCOPES = (
+    "eBay refused the sign-in because CARDLOT's eBay keys don't have one of the extra permissions yet (orders, "
+    "payouts or messages). Add them to the keys on eBay's developer site, under Application Keys, and connect again. "
+    "Or connect with listing only: listing works, and orders, payouts and messages stay by hand (see #227)."
+)
+
+
+def sign_in_url(ebay: EbayClient, user: User, basic: bool = False) -> str:
+    """Asks for every permission at once (SIGN_IN_SCOPES), so Jesse signs in only once. ``basic`` asks only for what
+    listing needs, for when eBay refused the full sign-in because CARDLOT's keys lack one of the others."""
     require_approver(user, "connect eBay")
-    return ebay.sign_in_url(_state(ebay, user))
+    return ebay.sign_in_url(_state(ebay, user), BASIC_SIGN_IN_SCOPES if basic else SIGN_IN_SCOPES)
 
 
 def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str) -> EbayConnection:
@@ -66,6 +76,8 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
     require_approver(user, "connect eBay")
     answer = urllib.parse.parse_qs(urllib.parse.urlsplit(address.strip()).query)
     code, state = answer.get("code", [""])[0], answer.get("state", [""])[0]
+    if answer.get("error", [""])[0] == "invalid_scope":
+        raise BookkeepingError(REFUSED_SCOPES)
     if not code:
         raise BookkeepingError("That address has no eBay sign-in in it. Copy the whole address after you click Agree.")
     # Without this check a stranger's link could connect CARDLOT to the stranger's eBay account.

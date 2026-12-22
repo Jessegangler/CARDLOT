@@ -42,10 +42,50 @@ describe("Backups in Settings", () => {
     expect(await screen.findByText(/Every backup is on this one PC/)).toBeInTheDocument();
     expect(screen.getByText("No backups yet.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save a backup now" }));
     expect(await screen.findByText("✓ Passed")).toBeInTheDocument();
     expect(screen.getByText("5.0 MB")).toBeInTheDocument();
     expect(say).toHaveBeenCalledWith("Backed up.");
+    expect(screen.getByText("Saved on this PC.")).toBeInTheDocument();
+  });
+
+  it("says what the button does and where the copy goes, without hovering (#256)", async () => {
+    onServer = {
+      ...onServer,
+      second_folder: "G:\\My Drive\\CARDLOT-backups",
+      second_folder_found: true,
+      places: [{ name: "Google Drive", kind: "google_drive", path: "G:\\My Drive" }],
+      second_copy_last_worked: new Date().toISOString(),
+    } as typeof onServer;
+    render(<BackupsTab say={say} />);
+    expect(await screen.findByText(/Saves a copy of everything in CARDLOT/)).toHaveTextContent(
+      "It goes on this PC and in Google Drive.",
+    );
+    expect(screen.getByText(/Last outside copy:/)).toBeInTheDocument();
+    expect(screen.getByText(/not that Google or OneDrive uploaded it/)).toBeInTheDocument();
+  });
+
+  it("picks a second place found on the PC, and says it must be private (#256)", async () => {
+    const drive = { name: "Drive E:", kind: "drive", path: "E:\\" };
+    onServer = { ...onServer, can_choose_folder: true, places: [drive] } as typeof onServer;
+    const asked: { path: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) => {
+        if (init.method === "PUT") {
+          asked.push({ path, body: JSON.parse(String(init.body)) });
+          onServer = { ...onServer, second_folder: "E:\\CARDLOT-backups", second_folder_found: true };
+          return new Response(JSON.stringify({ ...onServer, problems: [] }));
+        }
+        return new Response(JSON.stringify(onServer));
+      }),
+    );
+    render(<BackupsTab say={say} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a second place" }));
+    expect(screen.getByText(/Keep it somewhere private/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Drive E:/ }));
+    await waitFor(() => expect(asked).toEqual([{ path: "/api/backups/second-folder", body: { folder: "E:\\" } }]));
+    expect(say).toHaveBeenCalledWith("The second copy now goes to Drive E:.");
   });
 
   it("shows which ones were checked and are in the second folder", async () => {
@@ -67,7 +107,7 @@ describe("Backups in Settings", () => {
   it("says why a backup failed", async () => {
     problems = ["The backup was not made: No space left on device."];
     render(<BackupsTab say={say} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Back up now" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save a backup now" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No space left on device");
     expect(say).not.toHaveBeenCalled();
   });

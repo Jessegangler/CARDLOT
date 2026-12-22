@@ -6,7 +6,7 @@ Sabo recommends and a person decides: nothing goes on eBay without POST /api/sab
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -17,7 +17,7 @@ from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide
-from ..services import card_photos, ebay_account, ebay_listing, price_check
+from ..services import card_photos, ebay_account, ebay_listing, price_check, still_live
 from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
@@ -60,6 +60,8 @@ class ListingIn(BaseModel):
     card_id: int
     price_cents: int
     condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
+    # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
+    shipping_policy_id: str = Field(default="", max_length=40)
 
 
 @router.get("/ebay")
@@ -73,10 +75,16 @@ def ebay_status(request: Request, session: DbSession, _user: CurrentUser) -> Eba
     )
 
 
+class SignInIn(BaseModel):
+    """``basic``: ask only for what listing needs, after eBay refused the full sign-in."""
+
+    basic: bool = False
+
+
 @router.post("/ebay/sign-in")
-def start_sign_in(request: Request, user: CurrentUser) -> SignInOut:
-    """eBay's page to open. Jesse only."""
-    return SignInOut(url=ebay_account.sign_in_url(_ebay(request), user))
+def start_sign_in(request: Request, user: CurrentUser, body: SignInIn | None = None) -> SignInOut:
+    """eBay's page to open. Jesse only. It asks for every permission at once, so Jesse signs in only once."""
+    return SignInOut(url=ebay_account.sign_in_url(_ebay(request), user, basic=bool(body and body.basic)))
 
 
 @router.post("/ebay/finish")
@@ -115,7 +123,7 @@ def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user
     check also says which ``photos`` the card has."""
     found = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_(body.card_ids)))}
     cards = [found[card_id] for card_id in dict.fromkeys(body.card_ids) if card_id in found]
-    results = asdict(price_check.check_prices(request.app.state.ebay, cards))
+    results = asdict(price_check.check_prices(session, request.app.state.ebay, cards))
     photos = session.execute(select(CardPhoto.card_id, CardPhoto.side).where(CardPhoto.card_id.in_(found))).all()
     for check in results["checks"]:
         check["photos"] = [side for card_id, side in photos if card_id == check["card_id"]]
@@ -158,8 +166,45 @@ def list_card(body: ListingIn, request: Request, session: DbSession, user: Curre
     card = _card(session, body.card_id)
     files_dir = request.app.state.files_dir
     return asdict(
-        ebay_listing.list_card(session, _ebay(request), user, card, body.price_cents, body.condition, files_dir)
+        ebay_listing.list_card(
+            session, _ebay(request), user, card, body.price_cents, body.condition, files_dir, body.shipping_policy_id
+        )
     )
+
+
+@router.get("/cards/{card_id}/listing-preview")
+def listing_preview(card_id: int, request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """What would go to eBay for this card, and ``missing``: what to fix first (#227). Sends nothing to eBay, so it
+    works before eBay is connected, for listing by hand."""
+    preview = ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id))
+    session.commit()  # keeps eBay's list of required details for a day
+    return asdict(preview)
+
+
+class StillLiveOut(BaseModel):
+    id: int
+    card_id: int
+    serial: str
+    description: str
+    how: str
+    left_at: datetime
+    ebay_item_id: str
+    link: str
+    say: str
+
+
+@router.get("/still-live")
+def list_still_live(session: DbSession, _user: CurrentUser) -> list[StillLiveOut]:
+    """Cards that left us while Listed, whose eBay listing may still be for sale (#231, step 1)."""
+    return [StillLiveOut(**vars(row)) for row in still_live.still_live(session)]
+
+
+@router.post("/still-live/{row_id}/ended")
+def tick_still_live(row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    """A person ended the listing on eBay: it comes off the list."""
+    still_live.mark_ended(session, user, row_id)
+    session.commit()
+    return {"ended": True}
 
 
 def _ebay(request: Request) -> EbayClient:

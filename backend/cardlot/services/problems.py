@@ -16,12 +16,17 @@ from ..errors import BookkeepingError
 from ..models import CardStatus, Channel, EntrySource, JournalEntry, Sale, SaleItem, SaleItemOutcome, User
 from ..money import split_proportional
 from . import accounts as acct
+from . import consigned_sales
 from .booking import book
-from .cards import load_card, put_back, take_one_sold
+from .cards import card_leaving, load_card, put_back, take_one_sold
 from .ledger import LineInput, require_writer
 from .lost_cards import track_claim
 
 OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
+
+UNDO_CONSIGNMENT_SALE = (
+    "A seller sold this one for us. Undo its entry in Bookkeeping instead: the card is then with them."
+)
 
 # B5 C: the fee account per way of being paid. Zelle, bank and cash charge no fee.
 FEE_ACCOUNT_BY_PAYMENT_METHOD = {
@@ -98,6 +103,7 @@ def refund_sale(
         item = items_by_id[refund.sale_item_id]
         if item.refunded_cents == item.price_cents and not card_coming_back:
             _mark_gone(item)
+            lines += consigned_sales.owner_still_gets_lines(session, item)
     return _book_problem(session, user, sale, entry_date, f"Refund sale {sale.id}", lines, post_now)
 
 
@@ -114,20 +120,33 @@ def return_received(
     cost stays in 5000.
 
     Also for eBay, where the refund itself comes in with a payout, often after the card: the price counts as given
-    back from now on, so Performance and the lots don't go on counting the sale."""
+    back from now on, so Performance and the lots don't go on counting the sale.
+
+    Someone else's card (#294) has no cost to move. Back OK: its owner is owed nothing for it any more. Not back: we
+    still owe them their part."""
     require_writer(user, "receive returns")
     item = session.get(SaleItem, sale_item_id)
     if item is None or item.outcome != SaleItemOutcome.SOLD:
         raise BookkeepingError(f"Item {sale_item_id} is not waiting for a return.")
+    if item.sale.channel == Channel.CONSIGNMENT:
+        raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
+    lines: list[LineInput] = []
     if item.sale.channel not in OWN_SALE_CHANNELS:
+        lines += consigned_sales.held_refund_lines(session, item)
         item.refunded_cents = item.price_cents
-    if not condition_ok:
+    if condition_ok:
+        lines += _cost_back_lines(session, item)
+        item.outcome = SaleItemOutcome.RETURNED
+    else:
         _mark_gone(item)
         if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
             track_claim(session, item.card, item.sale.sale_date)
+        lines += consigned_sales.owner_still_gets_lines(session, item)
         audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
+    if not any(line.debit_cents or line.credit_cents for line in lines) and (
+        item.card.is_someone_elses or not condition_ok
+    ):
         return None
-    item.outcome = SaleItemOutcome.RETURNED
     return book(
         session,
         user,
@@ -135,7 +154,7 @@ def return_received(
         reference=f"Return {item.card.serial}, sale {item.sale_id}",
         source=EntrySource.REFUND,
         channel=item.sale.channel,
-        lines=_cost_back_lines(session, item),
+        lines=lines,
         post_now=post_now,
     )
 
@@ -150,10 +169,16 @@ def write_off_card(
     card = load_card(session, card_id)
     if card.status in {CardStatus.SOLD, CardStatus.LOST}:
         raise BookkeepingError(f"Card {card.serial} is already {card.status.value}.")
+    if card.is_someone_elses:
+        raise BookkeepingError(
+            f"{card.serial} belongs to {card.consignment.contact.name}. Mark it lost under Inventory › Consignment."
+        )
     was_single = card.group_count == 1
+    card_leaving(session, [card], Channel.NONE)
     cost = take_one_sold(card, Channel.NONE)
     if was_single:
         card.status, card.sold_channel = CardStatus.LOST, None
+        consigned_sales.leave(session, card, entry_date)
     description = f"Written off: {card.description} ({reason.strip()})"
     lines = [
         LineInput(
@@ -188,24 +213,27 @@ def _load_own_sale(session: Session, sale_id: int) -> Sale:
     sale = session.get(Sale, sale_id)
     if sale is None:
         raise BookkeepingError(f"Sale {sale_id} does not exist.")
+    if sale.channel == Channel.CONSIGNMENT:
+        raise BookkeepingError(UNDO_CONSIGNMENT_SALE)
     if sale.channel not in OWN_SALE_CHANNELS:
         raise BookkeepingError(f"Sale {sale.id} is a {sale.channel.value} sale: its refund comes in with the payout.")
     return sale
 
 
 def _give_back(session: Session, sale: Sale, refunds: list[ItemRefund], shipping_cents: int) -> list[LineInput]:
-    """Debit 4000 per item and 4110 for shipping, and 2230 for the tax on the refunded price (B5 C), then
-    credit the account the buyer paid into. The sale remembers what was given back, so nothing goes back twice."""
+    """Debit 4000 per item (for someone else's card its owner and our fee), 4110 for shipping, and 2230 for the tax on
+    the refunded price (B5 C), then credit the account the buyer paid into. The sale remembers what was given back, so
+    nothing goes back twice."""
     items_by_id = {item.id: item for item in sale.items}
-    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     lines = [
         LineInput(
-            sales_id,
-            debit_cents=r.amount_cents,
+            account_id,
+            debit_cents=cents,
             description=items_by_id[r.sale_item_id].card.description,
             card_id=items_by_id[r.sale_item_id].card_id,
         )
         for r in refunds
+        for account_id, cents in consigned_sales.take_back(session, items_by_id[r.sale_item_id], r.amount_cents)
     ]
     refunded_price = sum(r.amount_cents for r in refunds)
     refunded_before = sum(item.refunded_cents for item in sale.items)

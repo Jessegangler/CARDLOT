@@ -3,8 +3,9 @@
 from datetime import date
 
 from conftest import account_id, get_user, sign_in
+from sqlalchemy import select
 
-from cardlot.models import Card, CardStatus, Channel
+from cardlot.models import AuditLog, Card, CardStatus, Channel
 from cardlot.services import problems, sales
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.completed_sales import completed_sales
@@ -63,6 +64,20 @@ def test_sales_from_the_sheet_and_from_the_app_are_one_list(session):
         ("CL-000001", "unknown", 900, 550, 10),
     ]
     assert [sale.serial for sale in completed_sales(session, date(2026, 12, 6), TODAY)] == ["CL-000001"]
+
+
+def test_each_sale_carries_the_cards_saved_details(session):
+    card = sheet_card(1, player="TEST Player", team="TEST Team", year="2024-25", is_rookie=True)
+    session.add_all([card, sheet_card(2)])
+    session.flush()
+    found = {sale.serial: sale for sale in completed_sales(session, date(2026, 5, 1), TODAY)}
+    assert (found["CL-000001"].player, found["CL-000001"].team, found["CL-000001"].year) == (
+        "TEST Player",
+        "TEST Team",
+        "2024-25",
+    )
+    assert found["CL-000001"].rookie is True
+    assert (found["CL-000002"].player, found["CL-000002"].rookie) == ("", False)
 
 
 def test_the_inventory_dashboard_counts_sheet_sales(session):
@@ -162,6 +177,9 @@ def test_a_lot_is_paid_back_on_the_day_its_sales_pass_its_cost(session):
         cards_lost=0,
         cards_in_stock=3,
         cost_cents=900,
+        logged_paid_cents=900,
+        low_value_cost_cents=0,
+        low_value_cards=None,
         received_cents=1500,
         in_stock_cost_cents=500,
         listed_value_cents=700,
@@ -201,3 +219,35 @@ def test_goals_are_kept_changed_one_at_a_time_and_taken_away(client):
     assert client.put(url, json={"sales": 0}, headers=headers).status_code == 422
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json={"sales": 1}, headers=accountant).status_code == 403
+
+
+def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthly_ones(client):
+    headers = sign_in(client, "test-approver")
+    url = "/api/performance/goals"
+    client.put(url, json={"sales": 150000}, headers=headers)
+    assert client.put(
+        url, params={"period": "year"}, json={"sales": 2000000, "cards": 400}, headers=headers
+    ).json() == {
+        "sales": 2000000,
+        "profit": None,
+        "cards": 400,
+    }
+    client.put(url, params={"period": "quarter"}, json={"profit": 90000}, headers=headers)
+
+    other_partner = sign_in(client, "test-accountant")  # anyone signed in sees the same goals
+    assert client.get(url, params={"period": "year"}, headers=other_partner).json()["sales"] == 2000000
+    assert client.get(url, params={"period": "quarter"}, headers=other_partner).json() == {
+        "sales": None,
+        "profit": 90000,
+        "cards": None,
+    }
+    assert client.get(url, headers=other_partner).json()["sales"] == 150000
+
+    client.put(url, params={"period": "year"}, json={"cards": None}, headers=headers)
+    assert client.get(url, params={"period": "year"}, headers=headers).json()["cards"] is None
+    assert client.put(url, params={"period": "decade"}, json={"sales": 1}, headers=headers).status_code == 422
+    assert client.put(url, params={"period": "year"}, json={"sales": 1}, headers=other_partner).status_code == 403
+
+    with client.app.state.session_factory() as session:
+        logged = session.scalars(select(AuditLog.detail).where(AuditLog.action == "goal.set")).all()
+    assert "year: none -> 2000000" in logged and "month: none -> 150000" in logged

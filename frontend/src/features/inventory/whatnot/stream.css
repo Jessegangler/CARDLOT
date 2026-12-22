@@ -97,6 +97,9 @@
   color: var(--ink);
   font-size: 18px;
 }
+.stream-owner {
+  font-weight: 700;
+}
 .stream-pair {
   display: flex;
   align-items: center;
