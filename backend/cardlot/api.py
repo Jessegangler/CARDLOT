@@ -39,6 +39,7 @@ from .routes import (
     calendar,
     card_scans,
     card_shows,
+    connections,
     consignments,
     contacts,
     dashboard,
@@ -159,6 +160,7 @@ def create_app(
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
     app.include_router(achievements.router)
+    app.include_router(connections.router)
     app.include_router(waiting_sales.router)
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
