@@ -44,6 +44,7 @@ describe("the price of a sale", () => {
     expect(problem("abc", "")).toMatch(/like 15/);
     expect(problem("20", "10", "5")).toBe("The cards add up to $15.00, not $20.00.");
     expect(problem("5", "10", "")).toMatch(/add up to \$10.00/);
+    expect(problem("10", "10", "")).toMatch(/Nothing is left for the other cards/);
   });
 
   it("counts the tax before calling it a loss", () => {

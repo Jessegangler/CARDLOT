@@ -46,5 +46,7 @@ def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int
     if everything_set:
         return split_proportional(price, fixed), tax
     left = price - sum(take_tax_out(paid)[0] for paid in fixed)
+    if sum(fixed) == total_cents or left <= 0:
+        raise BookkeepingError("Nothing is left for the other cards. Lower a price, or raise the total.")
     shares = iter(split_proportional(left, [part.weight for part in parts if part.paid_cents is None]))
     return [next(shares) if part.paid_cents is None else take_tax_out(part.paid_cents)[0] for part in parts], tax

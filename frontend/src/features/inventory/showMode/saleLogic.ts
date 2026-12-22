@@ -109,6 +109,9 @@ export function checkSale(draft: Draft): CheckedSale {
   if (set > totalCents || (free.length === 0 && set !== totalCents)) {
     return { ...stop(`The cards add up to ${formatCents(set)}, not ${formatCents(totalCents)}.`), totalCents };
   }
+  if (free.length > 0 && set === totalCents) {
+    return { ...stop("Nothing is left for the other cards. Lower a price, or raise the total."), totalCents };
+  }
   const rest = splitByWeight(
     totalCents - set,
     free.map((card) => card.weight),
