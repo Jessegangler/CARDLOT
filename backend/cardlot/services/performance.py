@@ -71,6 +71,8 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
         )
         .options(selectinload(JournalEntry.lines))
     ).all()
+    if not entries:
+        return []  # nothing bought in the app yet, so the books may not be set up either
     inventory = acct.account_id(session, acct.CARD_INVENTORY)
     shipping = acct.account_id(session, acct.SHIPPING_AND_POSTAGE)
     sales_tax = acct.account_id(session, acct.SALES_TAX_PAID)
@@ -135,7 +137,7 @@ def expenses_by_month(session: Session, date_from: date, date_to: date) -> list[
         .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
         .where(
             Account.kind.in_((AccountKind.COST, AccountKind.EXPENSE)),
-            Account.id != acct.account_id(session, acct.COST_OF_GOODS_SOLD),
+            Account.code.is_distinct_from(acct.COST_OF_GOODS_SOLD),
             JournalEntry.status.in_(BOOKED_STATUSES),
             JournalEntry.entry_date.between(date_from, date_to),
         )

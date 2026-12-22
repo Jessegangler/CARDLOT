@@ -3,6 +3,7 @@
 // "Open these cards" stacks the lists; "Compare lots" puts them side by side. Clicking a card opens Card details.
 
 import { useState } from "react";
+import { useEscape } from "../../../lib/useEscape";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
 import { paybackPercent, stillToRecover } from "../../performance/lotLogic";
@@ -26,6 +27,7 @@ interface Props {
 const cents = (amount: number) => money(amount, true);
 
 export function LotCardsPanel({ lots, compare, onClose, onCardSaved }: Props) {
+  useEscape(true, onClose);
   const [openId, setOpenId] = useState<number | null>(null);
   const [saves, setSaves] = useState(0);
   const title = compare ? "Compare lots" : "Cards in these lots";

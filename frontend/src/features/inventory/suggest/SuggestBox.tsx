@@ -95,6 +95,8 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
       close();
       onEnter?.();
     } else if (e.key === "Escape") {
+      // Only the list closes, not the window the box is in.
+      if (showing) e.preventDefault();
       close();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();

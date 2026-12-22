@@ -49,7 +49,7 @@
 .biz-chip.on {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--page);
 }
 .biz-day h3 {
   margin: 0 0 6px;
@@ -131,6 +131,14 @@
   display: grid;
   grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(140px, 1fr));
   gap: 10px;
+}
+@media (max-width: 640px) {
+  .history-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .history-search > :first-child {
+    grid-column: 1 / -1;
+  }
 }
 .history-table {
   padding: 0;

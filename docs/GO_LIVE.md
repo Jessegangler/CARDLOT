@@ -62,7 +62,8 @@ its styles in `inventory.css`, `routes/clear_inventory.py`, `services/clear_inve
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
-file of another kind. Beside it, the go-live steps below show what is already in. Do them in this order.
+file of another kind. Beside it, the go-live steps below show what is already in. The inventory sheet does not need the
+books: it can come in first, last, or on its own. Do the others in this order.
 
 0. **Chart of accounts.** A new install starts with an empty chart. Import the chart exported from Xero
    (Accounting > Chart of accounts > Export), or use the recommended chart on the Chart of accounts screen. After an import, the Chart of
@@ -76,8 +77,8 @@ file of another kind. Beside it, the go-live steps below show what is already in
    grade and more from each card's title. What it is not sure of stays blank. Importing the sheet again adds no cards
    and changes nothing that is filled in: it only fills in blanks. A "Price after fees" lower than the purchase price
    is taken as a typing slip and left out.
-   The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they
-   differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
+   Once the cards and the Journal Report are both in, the result line of the second one shows the cost of unsold
+   cards next to the 1290 Card Inventory balance from Xero. If they differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
    **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
    total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
    has no room for it. Do this before you book a journal for the difference.

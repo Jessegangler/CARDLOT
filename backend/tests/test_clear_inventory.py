@@ -1,5 +1,7 @@
 """Emptying the inventory while testing, and filling it again from the sheet. Remove with the button (issue 92)."""
 
+import csv
+import io
 from datetime import date, datetime
 
 import pytest
@@ -13,6 +15,14 @@ from cardlot.services.statements import trial_balance
 
 CLEAR = "/api/inventory/clear"
 CONTENTS = "/api/inventory/contents"
+FIGURES = (
+    "/api/inventory/cards",
+    "/api/inventory/cards/filter-choices",
+    "/api/inventory/summary",
+    "/api/performance/data-check",
+    "/api/performance/lots",
+    "/api/performance/sales?date_from=2026-01-01&date_to=2026-12-31",
+)
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -28,6 +38,23 @@ def upload_sheet(client, headers, sheet):
         "/api/bookkeeping/uploads", files=files, data={"expected_kind": "inventory_sheet"}, headers=headers
     )
     assert response.status_code == 200, response.text
+
+
+def upload_csv(client, headers, sheet):
+    text = io.StringIO()
+    csv.writer(text).writerows(
+        [f"{cell:%m/%d/%Y}" if isinstance(cell, datetime) else cell for cell in row] for row in sheet
+    )
+    files = {"files": ("TEST inventory.csv", text.getvalue().encode(), "text/csv")}
+    response = client.post(
+        "/api/bookkeeping/uploads", files=files, data={"expected_kind": "inventory_sheet"}, headers=headers
+    )
+    assert response.status_code == 200, response.text
+
+
+def figures(client, headers):
+    """What the inventory, Home and Performance screens are drawn from."""
+    return {path: client.get(path, headers=headers).json() for path in FIGURES}
 
 
 def post(client, headers, path, **body):
@@ -67,6 +94,19 @@ def test_it_backs_up_then_empties_the_inventory_and_leaves_the_books(client, hea
 
     upload_sheet(client, headers, full_sheet())
     assert list(serials(client)) == [f"CL-00000{number}" for number in range(1, 6)]
+
+
+def test_every_page_goes_empty_and_the_csv_brings_it_all_back(client, headers):
+    never_filled = figures(client, headers)
+    upload_csv(client, headers, full_sheet())
+    filled = figures(client, headers)
+    assert all(filled[path] != never_filled[path] for path in FIGURES)
+
+    client.post(CLEAR, headers=headers)
+    assert figures(client, headers) == never_filled
+
+    upload_csv(client, headers, full_sheet())
+    assert figures(client, headers) == filled
 
 
 def test_cards_sold_in_the_app_stay_and_the_sheet_does_not_add_them_twice(client, headers):

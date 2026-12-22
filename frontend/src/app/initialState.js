@@ -6,6 +6,8 @@ export function appInitialState(logic) {
   return {
     /** "starting" until the server says whether to show the sign-in screen. */
     screen: "starting",
+    /** The open page of Performance (PerformanceView.tsx). */
+    perfPage: "overview",
     /** The signed-in person's key (their username, capitalized); meName is the name shown. */
     me: "",
     meName: "",
