@@ -139,6 +139,7 @@ export function HomeView({ v }: ViewProps) {
             </div>
             <DateRangePicker range={range} today={today} change={setRange} />
           </div>
+          {/* Before changing what these two boxes show, settle issue #268 first: see HomeStats.tsx. */}
           <HomeStatsRow
             range={range}
             today={today}
