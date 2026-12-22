@@ -11,7 +11,7 @@ const show = {
   start_cash_cents: 10000,
   expected_cash_cents: 10000,
   sales: [] as unknown[],
-  buys: [],
+  buys: [] as unknown[],
 };
 const judge = {
   id: 9,
@@ -24,6 +24,22 @@ const judge = {
 };
 const trout = { ...judge, id: 10, serial: "CL-000010", description: "TEST Trout", status: "hold", cost_cents: 300 };
 const searched = (path: string) => new URL(path, "http://x").searchParams.get("search")?.toLowerCase() ?? "";
+
+/** What the server keeps of a buy, the cards splitting its price evenly. */
+function savedBuy(body: Record<string, unknown>) {
+  const cards = body.cards as { description: string }[];
+  const payment = body.payment as { method: string };
+  return {
+    client_id: body.client_id,
+    vendor: body.vendor,
+    description: cards.length === 1 ? cards[0].description : `${cards.length} cards`,
+    price_cents: body.total_cents,
+    payment_method: payment.method,
+    cards: cards.map(({ description }) => ({ card_id: description.length, description, price_cents: 0 })),
+    lot: body.lot,
+    entry_id: 5,
+  };
+}
 
 /** What the server keeps of a sale. */
 function savedSale(body: Record<string, unknown>) {
@@ -45,6 +61,9 @@ let calls: { path: string; body: Record<string, unknown> }[] = [];
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.includes("/by-serial/")) return new Response(JSON.stringify(path.endsWith("CL-000009") ? judge : trout));
+  if (path.startsWith("/api/names/")) return new Response("[]");
+  if (path === "/api/inventory/cards/filter-choices")
+    return new Response(JSON.stringify({ lots: ["TEST Dealer Purchase 1"] }));
   if (path === "/api/inventory/low-value") return new Response(JSON.stringify({ cards: 1000, cost_cents: 5000 }));
   if (path.startsWith("/api/inventory/cards")) {
     const found = [judge, trout].filter((card) => card.description.toLowerCase().includes(searched(path)));
@@ -63,7 +82,10 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   }
   if (path.endsWith("/sales")) {
     open = { ...show, sales: [...(open?.sales ?? []), savedSale(body)] };
-  } else if (!path.endsWith("/close")) open = { ...show, client_id: String(body.client_id) };
+  } else if (path.endsWith("/buys")) {
+    open = { ...show, buys: [...(open?.buys ?? []), savedBuy(body)] };
+  } else if (!path.endsWith("/close") && path.startsWith("/api/card-shows"))
+    open = { ...show, client_id: String(body.client_id) };
   return new Response(JSON.stringify(open));
 }
 
@@ -224,4 +246,68 @@ it("keeps the costs hidden in the search results too", async () => {
   type("Find a card", "trout");
   await screen.findByRole("option", { name: /TEST Trout/ });
   expect(screen.queryByText(/cost \$/)).toBeNull();
+});
+
+const PAY = "What we pay, for everything";
+
+it("buys several cards from one person for one price, paid any way", async () => {
+  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn() }} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  press("Buy");
+  type("Vendor", "TEST Dealer");
+  type("Card bought 1", "TEST star");
+  fireEvent.keyDown(screen.getByLabelText("Card bought 1"), { key: "Enter" });
+  expect(document.activeElement).toBe(screen.getByLabelText("Card bought 2"));
+  type("Card bought 2", "TEST other");
+  fireEvent.keyDown(screen.getByLabelText("Card bought 2"), { key: "Enter" });
+  fireEvent.keyDown(screen.getByLabelText("Card bought 3"), { key: "Enter" }); // empty: on to the price
+  expect(document.activeElement).toBe(screen.getByLabelText(PAY));
+  type(PAY, "30");
+  type("Price of card 1", "20");
+  expect(screen.getByLabelText("Price of card 2").getAttribute("placeholder")).toBe("$10.00");
+  press("Venmo");
+  cleanup(); // a refresh in the middle
+  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn() }} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  press("Buy");
+  press("Buy for $30.00");
+  await screen.findByText("TEST other");
+  expect(calls).toHaveLength(1);
+  expect(calls[0].body).toMatchObject({
+    vendor: "TEST Dealer",
+    total_cents: 3000,
+    cards: [
+      { description: "TEST star", price_cents: 2000 },
+      { description: "TEST other", price_cents: null },
+    ],
+    payment: { method: "venmo", partner: null, personal_choice: null },
+    lot: "TEST Dealer Purchase 2",
+  });
+  // The vendor stays for the next cards from the same table.
+  expect(screen.getByLabelText<HTMLInputElement>("Vendor").value).toBe("TEST Dealer");
+  expect(screen.getByLabelText<HTMLInputElement>("Card bought 1").value).toBe("");
+  expect(document.activeElement).toBe(screen.getByLabelText("Card bought 1"));
+
+  press("Undo buy 2 cards from TEST Dealer");
+  await screen.findByText("Bought (0)");
+  expect(calls[1].path).toMatch(/\/buys\/[0-9a-f]+$/);
+});
+
+it("asks which partner paid, and what for, before it books their own money", async () => {
+  render(<ShowModeView v={{ closeShowMode: vi.fn(), sayShowMode: vi.fn() }} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  press("Buy");
+  type("Vendor", "TEST Dealer");
+  type("Card bought 1", "TEST star");
+  type(PAY, "30");
+  press("Partner paid personally");
+  expect(screen.getByRole("alert").textContent).toBe("Pick pay back, or add to capital.");
+  type("Which partner paid", "jaren");
+  type("Pay back, or add to capital?", "pay_back");
+  press("Buy for $30.00");
+  await screen.findByText("Bought (1)");
+  expect(calls[0].body).toMatchObject({
+    payment: { method: "partner_personal", partner: "jaren", personal_choice: "pay_back" },
+    lot: "",
+  });
 });

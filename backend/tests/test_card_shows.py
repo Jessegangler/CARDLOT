@@ -41,6 +41,14 @@ def sale(*card_ids, total=2120, key="test-sale-1", paid="show_cash"):
     return {"client_id": key, "payment_method": paid, "total_cents": total, "cards": cards}
 
 
+def buy(*titles, total=3000, key="test-buy-1", paid="show_cash", **more):
+    """A title, or a title and its price when it was set."""
+    named = [(each, None) if isinstance(each, str) else each for each in titles]
+    cards = [{"description": title, "price_cents": price} for title, price in named]
+    payment = {"method": paid} | more
+    return {"client_id": key, "vendor": "TEST Vendor", "total_cents": total, "cards": cards, "payment": payment}
+
+
 def logged(card_id, price=2000, key="test-sale-1", paid="show_cash"):
     """A sale of an older CARDLOT, not booked yet: the tax comes on top of its price."""
     return {"client_id": key, "payment_method": paid, "cards": [{"card_id": card_id, "price_cents": price}]}
@@ -109,9 +117,8 @@ def test_nothing_is_logged_or_booked_twice(client, headers):
         sold = client.post(f"{path}/sales", json=sale(card), headers=headers).json()
     assert len(sold["sales"]) == 1 and count_entries(client) == entries + 1
     entries += 1
-    buy = {"client_id": "test-buy-1", "vendor": "TEST Vendor", "description": "TEST new", "price_cents": 3000}
     for _ in range(2):
-        sold = client.post(f"{path}/buys", json=buy, headers=headers).json()
+        sold = client.post(f"{path}/buys", json=buy("TEST new"), headers=headers).json()
     assert len(sold["buys"]) == 1 and count_entries(client) == entries + 1
     assert sold["expected_cash_cents"] == 10000 + 2120 - 3000
 
@@ -375,3 +382,83 @@ def test_a_reader_cant_change_a_show(client, headers):
     reader = sign_in(client, "test-accountant")
     assert client.post(f"{path}/sales", json=sale(card), headers=reader).status_code >= 400
     assert client.post(f"{path}/close", json={"counted_cash_cents": 0}, headers=reader).status_code >= 400
+
+
+def test_several_cards_are_bought_from_one_person_for_one_price(client, headers):
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}/buys"
+    saved = client.post(path, json=buy(("TEST star", 2000), "TEST B", "TEST C", total=3001), headers=headers).json()
+    [bought] = saved["buys"]
+    assert [(card["description"], card["price_cents"]) for card in bought["cards"]] == [
+        ("TEST star", 2000),
+        ("TEST B", 501),
+        ("TEST C", 500),
+    ]
+    assert (bought["description"], bought["price_cents"], saved["expected_cash_cents"]) == ("3 cards", 3001, 6999)
+    lines = entry_lines(client, bought["entry_id"])
+    assert [line[:3] for line in lines] == [
+        ("Card Inventory", 2000, 0),
+        ("Card Inventory", 501, 0),
+        ("Card Inventory", 500, 0),
+        ("Cash-on-Hand", 0, 3001),
+    ]
+    with client.app.state.session_factory() as session:
+        assert session.get(JournalEntry, bought["entry_id"]).status == EntryStatus.POSTED
+
+    after = client.delete(f"{path}/test-buy-1", headers=headers).json()
+    assert (after["buys"], after["expected_cash_cents"]) == ([], 10000)
+    with client.app.state.session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(Card)) == 0
+    assert client.delete(f"{path}/test-buy-1", headers=headers).status_code == 200  # twice does nothing
+
+
+@pytest.mark.parametrize(
+    ("paid", "more", "account"),
+    [
+        ("venmo", {}, "Venmo"),
+        ("paypal", {}, "PayPal"),
+        ("bank", {}, "JLJCARDLOT LLC"),
+        ("partner_personal", {"partner": "lucas", "personal_choice": "pay_back"}, "Due to Member"),
+    ],
+)
+def test_only_cash_changes_what_should_be_in_the_box(client, headers, paid, more, account):
+    show = opened(client, headers)
+    saved = client.post(f"{URL}/{show['id']}/buys", json=buy("TEST A", "TEST B", paid=paid, **more), headers=headers)
+    [bought] = saved.json()["buys"]
+    assert (saved.json()["expected_cash_cents"], bought["payment_method"]) == (10000, paid)
+    assert account in entry_lines(client, bought["entry_id"])[-1][0]
+
+
+def test_a_partners_buy_is_a_draft_and_undo_deletes_it(client, headers):
+    with client.app.state.session_factory() as session:
+        create_user(session, "test-buyer", TEST_PASSWORD, Role.PARTNER)
+        session.commit()
+    partner = sign_in(client, "test-buyer")
+    show = opened(client, partner)
+    path = f"{URL}/{show['id']}/buys"
+    [bought] = client.post(path, json=buy("TEST A", "TEST B"), headers=partner).json()["buys"]
+    with client.app.state.session_factory() as session:
+        assert session.get(JournalEntry, bought["entry_id"]).status == EntryStatus.DRAFT
+    assert client.delete(f"{path}/test-buy-1", headers=partner).json()["buys"] == []
+    assert count_entries(client) == 0
+
+
+def test_a_buy_that_does_not_add_up_or_has_since_been_sold_is_refused(client, headers):
+    show = opened(client, headers)
+    path = f"{URL}/{show['id']}"
+    for wrong in (
+        buy(("TEST A", 4000), "TEST B"),
+        buy(("TEST A", 1000), ("TEST B", 1000)),
+        buy(("TEST A", -100), "TEST B"),
+        buy(),
+        buy("TEST A", " "),
+        buy("TEST A", total=0),
+        buy("TEST A", paid="partner_personal"),
+    ):
+        assert client.post(f"{path}/buys", json=wrong, headers=headers).status_code == 400
+    assert count_entries(client) == 0
+
+    [bought] = client.post(f"{path}/buys", json=buy("TEST A"), headers=headers).json()["buys"]
+    client.post(f"{path}/sales", json=sale(bought["cards"][0]["card_id"]), headers=headers)
+    refused = client.delete(f"{path}/buys/test-buy-1", headers=headers)
+    assert refused.status_code == 400 and "Undo that first" in refused.json()["detail"]

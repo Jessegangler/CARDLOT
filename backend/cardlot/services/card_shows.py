@@ -26,6 +26,7 @@ from ..models import (
     Channel,
     EntryStatus,
     JournalEntry,
+    JournalLine,
     Role,
     User,
     utcnow,
@@ -66,6 +67,24 @@ class LoggedSale:
     client_id: str
     payment_method: PaymentMethod
     cards: list[sales.SoldCard]
+
+
+@dataclass(frozen=True)
+class BoughtCard:
+    description: str
+    price_cents: int | None = None  # what we paid for this one, when the partner set it
+
+
+@dataclass(frozen=True)
+class NewBuy:
+    """Everything bought from one person, for one price."""
+
+    client_id: str
+    vendor: str
+    total_cents: int
+    cards: list[BoughtCard]
+    payment: Payment
+    lot: str = ""
 
 
 @dataclass(frozen=True)
@@ -177,7 +196,7 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale) -> 
         ],
         tax_cents=tax_cents,
         payment_method=sale.payment_method,
-        post_now=user is not None and user.role == Role.APPROVER,
+        post_now=_may_post(user),
     )
     for count, cost in taken:
         if count:
@@ -207,10 +226,8 @@ def undo_sale(session: Session, user: User | None, show: CardShow, client_id: st
     listed = [line.card for line in sale.lines if line.was_listed and line.card is not None]
     if sale.entry is None:
         session.delete(sale)
-    elif sale.entry.status == EntryStatus.DRAFT:
-        entry_undo.delete_draft(session, user, sale.entry)
     else:
-        entry_undo.reverse_entry(session, user, sale.entry, show.show_date)
+        _undo_entry(session, user, sale.entry, show)
     for card in listed:
         if card.status == CardStatus.HOLD:
             card.status = CardStatus.LISTED
@@ -218,44 +235,55 @@ def undo_sale(session: Session, user: User | None, show: CardShow, client_id: st
     session.expire(show, ["sales"])
 
 
-def buy(
-    session: Session,
-    user: User | None,
-    show: CardShow,
-    *,
-    client_id: str,
-    vendor: str,
-    description: str,
-    price_cents: int,
-    lot: str = "",
-) -> None:
-    """One card bought with show cash, booked at once as a draft."""
-    if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == client_id)).first():
+def buy(session: Session, user: User | None, show: CardShow, new: NewBuy) -> None:
+    """Book everything bought from one person at once, for one price. Like a sale, only Jesse's own is posted."""
+    if session.scalars(select(CardShowBuy).where(CardShowBuy.client_id == new.client_id)).first():
         return
     _require_open(show)
-    if not vendor.strip() or not description.strip() or price_cents <= 0:
-        raise BookkeepingError("A buy needs the vendor, the card and the price.")
+    vendor, names = new.vendor.strip(), [card.description.strip() for card in new.cards]
+    if not vendor or not names or not all(names) or new.total_cents <= 0:
+        raise BookkeepingError("A buy needs the vendor, the cards and the price.")
+    prices = show_prices.split_buy(new.total_cents, [card.price_cents for card in new.cards])
     bought = record_purchase(
         session,
         user,
         entry_date=show.show_date,
-        reference=f"Bought at {show.name} from {vendor.strip()}",
-        cards=[NewCard(description.strip(), price_cents)],
-        cards_total_cents=price_cents,
-        payment=Payment(PaymentMethod.SHOW_CASH),
-        lot=lot.strip(),
+        reference=f"Bought at {show.name} from {vendor}",
+        cards=[NewCard(name, price) for name, price in zip(names, prices, strict=True)],
+        cards_total_cents=new.total_cents,
+        payment=new.payment,
+        lot=new.lot.strip(),
+        post_now=_may_post(user),
     )
-    row = CardShowBuy(
-        client_id=client_id,
-        vendor=vendor.strip(),
-        description=description.strip(),
-        price_cents=price_cents,
-        payment_method=PaymentMethod.SHOW_CASH.value,
-        card=bought.cards[0],
-        entry=bought.entry,
+    show.buys.append(
+        CardShowBuy(
+            client_id=new.client_id,
+            vendor=vendor,
+            description=names[0] if len(names) == 1 else f"{len(names)} cards",
+            price_cents=new.total_cents,
+            payment_method=new.payment.method.value,
+            card=bought.cards[0],
+            entry=bought.entry,
+        )
     )
-    show.buys.append(row)
     session.flush()
+
+
+def undo_buy(session: Session, user: User | None, show: CardShow, client_id: str) -> None:
+    """Take a buy out of the books, and its cards out of the inventory."""
+    require_writer(user, "undo show buys")
+    _require_open(show)
+    found = next((each for each in standing_buys(show) if each.client_id == client_id), None)
+    if found is None:
+        return  # Already undone, maybe on another device.
+    _undo_entry(session, user, found.entry, show)
+    session.flush()
+    session.expire(show, ["buys"])
+
+
+def bought_cards(row: CardShowBuy) -> list[JournalLine]:
+    """The cards of a buy and what each cost: its lines in the books that brought a card in."""
+    return [line for line in row.entry.lines if line.card_id is not None and line.debit_cents]
 
 
 def standing_buys(show: CardShow) -> list[CardShowBuy]:
@@ -315,6 +343,18 @@ def close(session: Session, user: User | None, show: CardShow, counted_cash_cent
     show.counted_cash_cents, show.closed_at = counted_cash_cents, utcnow()
     audit.log(session, user, "card_show.close", "card_show", show.id, f"{show.name}, {len(standing_sales(show))} sales")
     return entry
+
+
+def _may_post(user: User | None) -> bool:
+    return user is not None and user.role == Role.APPROVER
+
+
+def _undo_entry(session: Session, user: User | None, entry: JournalEntry, show: CardShow) -> None:
+    """A posted entry is reversed, a draft is deleted."""
+    if entry.status == EntryStatus.DRAFT:
+        entry_undo.delete_draft(session, user, entry)
+    else:
+        entry_undo.reverse_entry(session, user, entry, show.show_date)
 
 
 def _check_not_waiting(show: CardShow, cards: list[Card]) -> None:

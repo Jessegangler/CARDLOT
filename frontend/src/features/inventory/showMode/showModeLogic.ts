@@ -1,9 +1,9 @@
 /**
  * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show). The open show is on the server, so any
- * device can pick it up. Each buy is booked straight away (paid from show cash), and so is each sale. The price has the
- * sales tax in it. Pure functions in whole cents.
+ * device can pick it up. Each buy and each sale is booked straight away. A sale's price has the sales tax in it. Pure functions in whole cents.
  */
 
+import type { PaymentMethod } from "../purchase/purchaseLogic";
 import type { ShowIn } from "./showModeApi";
 
 export type ShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
@@ -39,14 +39,16 @@ export interface ShowSale {
   lines: ShowSaleLine[];
 }
 
+/** Everything bought from one person, for one price. */
 export interface ShowBuy {
   client_id: string;
+  /** The card's title, or "3 cards". */
   description: string;
   price_cents: number;
-  /** The draft entry the purchase was booked as. */
+  payment_method: PaymentMethod;
   entry_id: number;
   vendor: string;
-  card_id: number | null;
+  cards: { card_id: number; description: string; price_cents: number }[];
   /** The lot the card is in: one for everything bought from a vendor at this show. */
   lot: string;
 }
@@ -73,12 +75,6 @@ export function taxInsideCents(totalCents: number): number {
 /** What the buyers handed over. */
 export function salesCents(show: OpenShow): number {
   return show.sales.reduce((sum, sale) => sum + sale.total_cents, 0);
-}
-
-/** This show's buys from the vendor, however the name was capitalised. */
-export function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
-  const name = vendor.trim().toLowerCase();
-  return show.buys.filter((buy) => buy.vendor.toLowerCase() === name);
 }
 
 /** Did the server save what was sent with this id? */

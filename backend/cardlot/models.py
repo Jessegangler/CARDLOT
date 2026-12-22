@@ -360,7 +360,8 @@ class CardShowSaleLine(Base):
 
 
 class CardShowBuy(Base):
-    """A card bought at the show. Its entry is booked at once; deleting that draft takes the buy away too."""
+    """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
+    ``card`` is the first one. Deleting a draft takes the buy away too."""
 
     __tablename__ = "card_show_buys"
 
