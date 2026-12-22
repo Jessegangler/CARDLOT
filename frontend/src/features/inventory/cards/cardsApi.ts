@@ -31,6 +31,9 @@ export interface CardRow extends Partial<CardFacts> {
   assigned_to: string;
   location: string;
   times_shown: number;
+  /** The card's eBay listing, kept once it is listed (#228). Empty when it has none. */
+  ebay_item_id?: string;
+  ebay_url?: string;
 }
 
 /** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */
@@ -58,7 +61,11 @@ export interface Sort {
 
 /** Filters that take several values: any one may match, and "" means the cards where it isn't filled in. */
 export type ListFilter =
-  "sport" | "lot" | "assigned_to" | "location" | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
+  | "sport"
+  | "lot"
+  | "assigned_to"
+  | "location"
+  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
 /** Yes, no, or null for any. "numbered" is a card with a print run, such as /299. */
 export type FlagFilter = FlagFact | "numbered";
 
@@ -187,6 +194,11 @@ export async function countPlayerCards(player: string): Promise<number | null> {
       limit: 1,
     })
   ).total;
+}
+
+/** Marks a card listed on eBay's own site by hand, from the finished listing's link (#228). */
+export function markListedByHand(cardId: number, link: string, priceCents: number): Promise<Partial<CardRecord>> {
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/listed-by-hand`, { link, price_cents: priceCents });
 }
 
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */

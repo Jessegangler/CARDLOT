@@ -32,6 +32,7 @@ import { FLAG_FIELDS, TEXT_FACT_FIELDS } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
+import { EbayListing } from "./EbayListing";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { STATUS_LABELS } from "./cardTableLogic";
 import { playerToUpdate } from "./playerSport";
@@ -257,6 +258,15 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
             </span>
           </div>
           <CardMoney card={card} />
+          {editing ? null : (
+            <EbayListing
+              card={card}
+              onListed={(next) => {
+                setShown({ ...card, ...next });
+                onSaved();
+              }}
+            />
+          )}
           <div className="card-field">
             <span className="lbl">Times shown on Whatnot</span>
             <span className="card-field-value">{card.times_shown}</span>
