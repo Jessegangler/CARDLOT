@@ -135,6 +135,9 @@ class Card(Base):
     description: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[CardStatus] = mapped_column(Enum(CardStatus), default=CardStatus.HOLD)
     cost_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # Shipping, tax and fees paid on top of cost_cents, from the inventory sheet's "Price after fees". Not part of
+    # 1290: the books have them as expenses. None when the sheet does not say.
+    purchase_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
     group_count: Mapped[int] = mapped_column(Integer, default=1)
     sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
@@ -164,6 +167,9 @@ class Card(Base):
     is_rookie: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_autographed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_relic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # The parallel's colour is the team's, and the number stamped on the card is the player's jersey number.
+    is_color_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_number_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     grader: Mapped[str] = mapped_column(String(20), default="", server_default="")
     grade: Mapped[str] = mapped_column(String(10), default="", server_default="")
     cert_number: Mapped[str] = mapped_column(String(30), default="", server_default="")

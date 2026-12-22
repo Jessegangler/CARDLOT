@@ -9,6 +9,7 @@ const card: CardRecord = {
   description: "2025 Topps Chrome Ben Rice #139 RC",
   status: "listed",
   cost_cents: 400,
+  purchase_fees_cents: null,
   group_count: 1,
   lot: "JLJ Sag Card Show 2",
   purchase_date: "2026-05-02",
@@ -18,6 +19,7 @@ const card: CardRecord = {
   assigned_to: "eBay",
   location: "",
   times_shown: 0,
+  sale: null,
 };
 
 describe("card details editing", () => {

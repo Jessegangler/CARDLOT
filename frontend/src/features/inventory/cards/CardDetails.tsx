@@ -27,6 +27,7 @@ import {
 } from "./cardEditLogic";
 import { FLAG_FIELDS, TEXT_FACT_FIELDS } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
+import { CardMoney } from "./CardMoney";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { STATUS_LABELS } from "./cardTableLogic";
 import { playerToUpdate } from "./playerSport";
@@ -239,6 +240,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
               {card.group_count > 1 ? ` for ${card.group_count} cards` : ""}
             </span>
           </div>
+          <CardMoney card={card} />
           <div className="card-field">
             <span className="lbl">Times shown on Whatnot</span>
             <span className="card-field-value">{card.times_shown}</span>

@@ -24,7 +24,7 @@ class LotFigures:
     cards_sold: int
     cards_lost: int
     cards_in_stock: int
-    cost_cents: int  # the whole lot: sold, lost and still here
+    cost_cents: int  # the whole lot: sold, lost and still here, with the fees paid when buying
     received_cents: int  # what its sales brought in, after fees
     in_stock_cost_cents: int
     listed_value_cents: int  # asking prices of its cards that are listed now
@@ -52,7 +52,8 @@ def _figures(lot: str, cards: list[Card], items_by_card: dict[int, list[SaleItem
     kept_cost = sum(
         card.cost_cents for card in cards if card.status in IN_STOCK_STATUSES or card.id not in items_by_card
     )
-    cost = kept_cost + sum(item.cost_cents for item in items)
+    fees = sum(card.purchase_fees_cents or 0 for card in cards)
+    cost = kept_cost + fees + sum(item.cost_cents for item in items)
     receipts = [(item.sale.sale_date, net_cents(item)) for item in items]
     receipts += [(card.sheet_sold_date, sheet_net_cents(card)) for card in sheet_sold]
     return LotFigures(

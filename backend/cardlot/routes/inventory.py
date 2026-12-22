@@ -23,6 +23,7 @@ from ..models import Card, CardStatus, User
 from ..services.card_names import use_one_spelling
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
 from ..services.cards import sold_in_app
+from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from ..services.text_search import contains_text, match_rank
@@ -157,14 +158,37 @@ class CardEdit(CardChanges):
     sport_for_player: str | None = Field(default=None, min_length=SHORTEST_PLAYER_NAME, max_length=120)
 
 
+class CardSaleOut(BaseModel):
+    """``net_cents`` is the price after fees, or the price when ``fees_known`` is false."""
+
+    sold_date: date
+    price_cents: int
+    net_cents: int
+    fees_known: bool
+    profit_before_fees_cents: int
+    profit_cents: int
+
+
+class CardDetailsOut(CardOut):
+    """``sale`` is null when the card is not sold, or its sale is not recorded."""
+
+    sale: CardSaleOut | None
+
+
 @router.get("/cards/{card_id}")
-def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardOut:
+def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardDetailsOut:
     """One card, for the card details screen."""
-    return CardOut.of(_card(session, card_id))
+    return _with_sale(session, _card(session, card_id))
+
+
+def _with_sale(session: Session, card: Card) -> CardDetailsOut:
+    sale = latest_sale(session, card)
+    sale_out = CardSaleOut(**{name: getattr(sale, name) for name in CardSaleOut.model_fields}) if sale else None
+    return CardDetailsOut(**CardOut.of(card).model_dump(), sale=sale_out)
 
 
 @router.put("/cards/{card_id}")
-def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentUser) -> CardOut:
+def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentUser) -> CardDetailsOut:
     """Save the card details screen, and a new sport on the player's other cards when ``sport_for_player`` is sent.
     Each change is written to the audit log with its old and new value."""
     require_writer(user, "edit cards")
@@ -177,7 +201,7 @@ def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentU
             _apply(session, user, other, {"sport": new_values["sport"]})
     use_one_spelling(session, user)
     session.commit()
-    return CardOut.of(card)
+    return _with_sale(session, card)
 
 
 def _apply(session: Session, user: User, card: Card, new_values: dict[str, object]) -> None:
