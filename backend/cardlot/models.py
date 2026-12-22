@@ -1209,6 +1209,20 @@ class EventReminder(Base):
     event: Mapped[CalendarEvent] = relationship(back_populates="reminders")
 
 
+class SatTooLongRung(Base):
+    """What the "sat too long" watches already said in the bell (#264): each purchase once ("purchase", its date and
+    lot), and the Monday summary of cheap cards once a week ("weekly", that Monday)."""
+
+    __tablename__ = "sat_too_long_rung"
+    __table_args__ = (UniqueConstraint("kind", "purchase_date", "lot"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    purchase_date: Mapped[date] = mapped_column(Date)
+    lot: Mapped[str] = mapped_column(String(120), default="")
+    rang_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SaboWatchSetting(Base):
     """How the business set one of Sabo's watches (issue 202): on or off, its number, and whether it rings the bell.
     No row means the watch's defaults (WATCHES in services/sabo_watches.py). Shared by all partners."""

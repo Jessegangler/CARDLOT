@@ -98,6 +98,64 @@ def test_sabo_counts_purchases_and_cheap_cards_apart(client):
     today = date(2026, 12, 22)
     with client.app.state.session_factory() as session:
         assert BY_KEY["sat_too_long"].count(session, today, 365) == 1
-        assert BY_KEY["sat_too_long_cheap"].count(session, today, 365) == 4
+        assert BY_KEY["sat_too_long_cheap"].count(session, today, 20) == 4
         assert BY_KEY["sat_too_long"].count(session, date(2024, 6, 1), 365) == 0
         assert BY_KEY["sat_too_long"].count(session, date(2024, 6, 1), 100) == 1
+
+
+def sabo_notices(client):
+    from sqlalchemy import select
+
+    from cardlot.models import Notification
+
+    with client.app.state.session_factory() as session:
+        return [n.title for n in session.scalars(select(Notification).order_by(Notification.id))]
+
+
+def check(client, today):
+    from cardlot.services.sabo_watches import run_checks
+
+    with session_scope(client.app.state.session_factory) as session:
+        run_checks(session, today)
+
+
+def bell_on(client, headers, key, **more):
+    assert client.patch(f"/api/sabo/watches/{key}", json={"bell": True, **more}, headers=headers).status_code == 200
+
+
+def test_cards_bought_together_ring_once_and_cheap_ones_only_on_mondays(client):
+    headers = sign_in(client, "test-approver")
+    bell_on(client, headers, "sat_too_long")
+    bell_on(client, headers, "sat_too_long_cheap")
+    old = date(2024, 1, 5)
+    for _ in range(3):
+        add(client, old, lot="TEST show")
+    add(client, old, lot="TEST show", status=CardStatus.SOLD)
+    add(client, date(2024, 2, 1), lot="TEST cheap", listed_price_cents=500, group_count=4)
+    tuesday, monday = date(2026, 12, 22), date(2026, 12, 28)
+    check(client, tuesday)
+    assert sabo_notices(client) == ["Sabo: 3 of the 4 cards from TEST show (January 2024) haven't sold"]
+    add(client, old, lot="TEST show")  # one more card of the same purchase crossing later: no second notice
+    check(client, tuesday)
+    check(client, monday)
+    check(client, monday)
+    assert sabo_notices(client)[1:] == ["Sabo: 4 cards under $20 have sat too long"]
+
+
+def test_several_purchases_at_one_check_are_one_notice_and_the_lines_can_change(client):
+    headers = sign_in(client, "test-approver")
+    bell_on(client, headers, "sat_too_long")
+    add(client, date(2024, 1, 5), lot="TEST one")
+    add(client, date(2024, 3, 5), lot="TEST two", listed_price_cents=900)
+    today = date(2026, 12, 22)
+    from cardlot.services.sabo_watches import BY_KEY
+
+    with client.app.state.session_factory() as session:
+        assert BY_KEY["sat_too_long"].count(session, today, None) == 1  # TEST two is under $20
+    bell_on(client, headers, "sat_too_long_cheap", number=5)
+    with client.app.state.session_factory() as session:
+        assert BY_KEY["sat_too_long"].count(session, today, None) == 2
+    check(client, today)
+    assert sabo_notices(client) == ["Sabo: 2 purchases have cards that sat unsold too long"]
+    with client.app.state.session_factory() as session:
+        assert BY_KEY["sat_too_long"].count(session, date(2024, 12, 1), 300) == 1
