@@ -5,7 +5,7 @@
  * GET /api/bookkeeping/accounts.
  */
 
-import { ApiError, getJson, postJson } from "../../../lib/apiClient";
+import { ApiError, CHART_NOT_SET_UP, getJson, postJson } from "../../../lib/apiClient";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 
 const ACCOUNTS_PATH = "/api/bookkeeping/accounts";
@@ -42,6 +42,7 @@ export interface TransferRequest {
 export function findCashAccounts(accounts: AccountRow[]): CashAccounts {
   const bank = accounts.find((account) => account.is_bank && account.name === BUSINESS_BANK_NAME);
   const cash = accounts.find((account) => account.code === CASH_ON_HAND_CODE);
+  if (accounts.length === 0) throw new ApiError(CHART_NOT_SET_UP, 0);
   if (!bank || !cash) throw new ApiError("The bank or cash-on-hand account is missing from the books. Tell Jesse.", 0);
   return { bankId: bank.id, cashOnHandId: cash.id };
 }

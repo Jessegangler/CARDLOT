@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import type { CardRow } from "../cards/cardsApi";
-import { STATUS_LABELS } from "../cards/cardTableLogic";
+import { STATUS_LABELS, isGone } from "../cards/cardTableLogic";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { formatCents } from "../purchase/purchaseLogic";
 import { PreviewTable } from "./PreviewTable";
@@ -23,7 +23,7 @@ export function WriteOffForm({ canPost, onSaved, onClose }: WriteOffFormProps) {
   const [reason, setReason] = useState("");
   const [date, setDate] = useState(todayLocal);
   const { busy, error, run } = useAction();
-  const gone = card !== null && (card.status === "sold" || card.status === "lost");
+  const gone = card !== null && isGone(card);
   const cost = card ? writeOffCostCents(card) : 0;
 
   const changeSerial = (text: string) => {

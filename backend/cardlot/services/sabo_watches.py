@@ -44,6 +44,7 @@ from .ledger import require_writer
 from .lots import lot_figures
 from .price_check import check_prices
 from .receipts import count_by_entry
+from .still_live import count_still_live
 
 HIDE_DAYS = 7
 JOBS = ("sales", "acquisitions", "bookkeeping", "operations")
@@ -199,6 +200,10 @@ def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
     return grading.due_soon(session, today, 7 if days is None else days)
 
 
+def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> int:
+    return count_still_live(session)
+
+
 def _grading_late(session: Session, today: date, _number: int | None) -> int:
     return grading.late(session, today)
 
@@ -210,6 +215,7 @@ def _consignments_late(session: Session, today: date, _number: int | None) -> in
 INVENTORY = {"screen": "inventory", "tab": "db"}
 WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
+STILL_LIVE = {"screen": "sabo", "tab": "ops"}
 
 WATCHES: list[Watch] = [
     Watch(
@@ -410,6 +416,16 @@ WATCHES: list[Watch] = [
         _consignments_late,
         {"screen": "inventory", "tab": "consignment"},
         "Inventory › Consignment: the date each one ends",
+        bell=True,
+    ),
+    Watch(
+        "still_live_on_ebay",
+        "operations",
+        "Cards that left us while still listed on eBay",
+        lambda n, _: f"{_plural(n, 'card has', 'cards have')} left us but may still be on sale on eBay",
+        _still_live_on_ebay,
+        STILL_LIVE,
+        "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
         bell=True,
     ),
 ]
