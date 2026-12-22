@@ -50,7 +50,7 @@ export function InventoryDatabase({ v }: ViewProps) {
           <div className="inv-add">
             {v.hasDraft ? (
               <button className="inv-draft" onClick={v.openBulk}>
-                {v.bulkCount} cards waiting in a draft
+                {v.bulkCount} {v.bulkCount === 1 ? "card" : "cards"} waiting in a draft
               </button>
             ) : null}
             <button

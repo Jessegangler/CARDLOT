@@ -190,6 +190,9 @@ def test_bad_watches_and_numbers_are_refused(client):
     assert client.patch("/api/sabo/watches/TEST-none", json={"active": False}, headers=headers).status_code == 404
     assert client.patch("/api/sabo/watches/hold_unassigned", json={"number": 5}, headers=headers).status_code == 400
     assert client.patch("/api/sabo/watches/last_month_open", json={"number": 40}, headers=headers).status_code == 400
+    for number in (-1, 5000):
+        refused = client.patch("/api/sabo/watches/last_month_open", json={"number": number}, headers=headers)
+        assert refused.status_code == 400 and refused.json()["detail"].startswith("Pick a number from ")
 
 
 def test_it_stays_quick_with_thousands_of_cards(client):
