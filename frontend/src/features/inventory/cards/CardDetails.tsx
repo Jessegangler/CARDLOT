@@ -31,6 +31,7 @@ import {
 import { FLAG_FIELDS, TEXT_FACT_FIELDS } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
+import { CardPictures } from "./CardPictures";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { STATUS_LABELS } from "./cardTableLogic";
 import { playerToUpdate } from "./playerSport";
@@ -210,6 +211,8 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
             </button>
           </div>
         </div>
+
+        <CardPictures cardId={card.id} serial={card.serial} sides={card.photos} />
 
         <div className="card-details-grid">
           {editing ? (

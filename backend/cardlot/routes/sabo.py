@@ -73,10 +73,16 @@ def ebay_status(request: Request, session: DbSession, _user: CurrentUser) -> Eba
     )
 
 
+class SignInIn(BaseModel):
+    """``basic``: ask only for what listing needs, after eBay refused the full sign-in."""
+
+    basic: bool = False
+
+
 @router.post("/ebay/sign-in")
-def start_sign_in(request: Request, user: CurrentUser) -> SignInOut:
-    """eBay's page to open. Jesse only."""
-    return SignInOut(url=ebay_account.sign_in_url(_ebay(request), user))
+def start_sign_in(request: Request, user: CurrentUser, body: SignInIn | None = None) -> SignInOut:
+    """eBay's page to open. Jesse only. It asks for every permission at once, so Jesse signs in only once."""
+    return SignInOut(url=ebay_account.sign_in_url(_ebay(request), user, basic=bool(body and body.basic)))
 
 
 @router.post("/ebay/finish")

@@ -58,6 +58,8 @@ export interface PartnerMoneyInput {
   partner: PartnerName;
   contributionType: ContributionType;
   amount: string;
+  /** Their own cards: the books get one inventory line for each. */
+  cards?: PurchaseCardInput[];
   /** Contribution: how the value was set. Draw: the note that all three agreed. */
   note: string;
   /** From the signed-in user. Only an approver (Jesse) can record a draw. */
@@ -107,10 +109,14 @@ export function buildPartnerMoneyPreview(input: PartnerMoneyInput): PartnerMoney
     debit = `2220 Due to Member - ${name}`;
     credit = BANK;
   }
+  const cardPrices = (input.cards ?? [])
+    .map((card) => parseDollarsToCents(card.price) ?? 0)
+    .filter((cents) => cents > 0);
+  const debits = cardPrices.length > 0 ? cardPrices : [amountCents];
   const lines =
     amountCents > 0
       ? [
-          { account: debit, debitCents: amountCents, creditCents: 0 },
+          ...debits.map((cents) => ({ account: debit, debitCents: cents, creditCents: 0 })),
           { account: credit, debitCents: 0, creditCents: amountCents },
         ]
       : [];

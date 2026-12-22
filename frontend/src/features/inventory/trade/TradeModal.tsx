@@ -3,6 +3,7 @@
 // The rules live in tradeLogic.ts; the request lives in tradeApi.ts.
 // Save sends POST /api/bookkeeping/events/trade: posted at once when Jesse saves it, a Draft for Jesse otherwise.
 // Several cards coming in are a lot named after the vendor and numbered, set on the cards once the trade is saved.
+// At a card show (Show mode) the show books it: the date is the show's, and the cash comes out of the box.
 // BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
 
 import { useState } from "react";
@@ -12,17 +13,35 @@ import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { todayLocal } from "../../performance/dateRange";
 import { newLotFor } from "../purchase/purchaseApi";
-import { countCards, formatCents, type PurchaseCardInput } from "../purchase/purchaseLogic";
+import { countCards, formatCents, PAYMENT_ACCOUNTS, type PurchaseCardInput } from "../purchase/purchaseLogic";
 import { CardPicker } from "../cards/CardPicker";
 import { putInLot } from "../cards/cardsApi";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { buildTradeRequest, postTrade } from "./tradeApi";
-import { buildTradePreview, costLeavingCents, withKnownValue, type TradedCardInput } from "./tradeLogic";
+import {
+  buildTradePreview,
+  costLeavingCents,
+  withKnownValue,
+  type TradedCardInput,
+  type TradeInput,
+} from "./tradeLogic";
 
 const BLANK_IN: PurchaseCardInput = { description: "", price: "" };
 
-export function TradeModal({ v }: ViewProps) {
-  useEscapeToClose(v.closeTrade);
+interface TradeModalProps extends ViewProps {
+  /** Opened from a card show. `save` books it there, and closes this. */
+  atShow?: {
+    name: string;
+    /** The other person can see the screen: leave out what our cards cost, and the entry. */
+    hideCosts: boolean;
+    close: () => void;
+    save: (vendor: string, trade: TradeInput) => Promise<void>;
+  };
+}
+
+export function TradeModal({ v, atShow }: TradeModalProps) {
+  const close = atShow?.close ?? v.closeTrade;
+  useEscapeToClose(close);
   const [store, setStore] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [cardsOut, setCardsOut] = useState<TradedCardInput[]>([]);
@@ -32,7 +51,7 @@ export function TradeModal({ v }: ViewProps) {
   const [serverError, setServerError] = useState<string | null>(null);
 
   const cardsIn = withKnownValue({ cardsOut, cardsIn: typedCardsIn, cashPaid });
-  const preview = buildTradePreview({ cardsOut, cardsIn, cashPaid });
+  const preview = buildTradePreview({ cardsOut, cardsIn, cashPaid }, atShow && PAYMENT_ACCOUNTS.show_cash);
   const canPost = v.role === "approver";
   const storeMissing = store.trim() === "";
 
@@ -40,6 +59,7 @@ export function TradeModal({ v }: ViewProps) {
     setSaving(true);
     setServerError(null);
     try {
+      if (atShow) return await atShow.save(store, { cardsOut, cardsIn, cashPaid });
       const form = { cardsOut, cardsIn, cashPaid, entryDate: date, reference: `Trade at ${store.trim()}` };
       const lot = await newLotFor(store, countCards(cardsIn));
       const saved = await postTrade(buildTradeRequest(form, canPost));
@@ -71,22 +91,25 @@ export function TradeModal({ v }: ViewProps) {
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">Trade</h2>
-          <button className="btn2" onClick={v.closeTrade} aria-label="Close">
+          <h2 className="h2">{atShow ? `Trade at ${atShow.name}` : "Trade"}</h2>
+          <button className="btn2" onClick={close} aria-label="Close">
             ✕
           </button>
         </div>
 
         <div className="purchase-grid">
           <NameBox kind="vendor" label="Vendor *" value={store} onChange={setStore} placeholder="Who we traded with" />
-          <label>
-            <span className="lbl">Date *</span>
-            <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
+          {atShow ? null : (
+            <label>
+              <span className="lbl">Date *</span>
+              <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+          )}
         </div>
 
         <CardPicker
           label="Our cards going out *"
+          hideCosts={atShow?.hideCosts}
           picked={cardsOut.map(({ card }) => card.id)}
           onPick={(card) => setCardsOut([...cardsOut, { card, credit: "" }])}
         />
@@ -95,7 +118,7 @@ export function TradeModal({ v }: ViewProps) {
             <span className="purchase-card-name">
               {card.description}
               <span className="picked-card-note">
-                {card.serial} · cost {formatCents(costLeavingCents(card))} ·{" "}
+                {card.serial} · {atShow?.hideCosts ? null : `cost ${formatCents(costLeavingCents(card))} · `}
                 {card.listed_price_cents === null
                   ? "no listed price"
                   : `listed at ${formatCents(card.listed_price_cents)}`}
@@ -152,25 +175,29 @@ export function TradeModal({ v }: ViewProps) {
 
         <div className="purchase-grid narrow">
           <label>
-            <span className="lbl">Cash paid on top</span>
+            <span className="lbl">{atShow ? "Cash we paid on top, from the box" : "Cash paid on top"}</span>
             <input className="in" value={cashPaid} onChange={(e) => setCashPaid(e.target.value)} placeholder="$0.00" />
           </label>
         </div>
 
-        <div className="lbl">{canPost ? "What the app will post" : "What Jesse will be asked to post"}</div>
-        <table className="purchase-lines">
-          <tbody>
-            {preview.lines.map((line, index) => (
-              <tr key={index}>
-                <td>
-                  {line.creditCents > 0 ? "Credit" : "Debit"} {line.account}
-                </td>
-                <td className="memo">{line.memo}</td>
-                <td className="amount">{formatCents(line.creditCents > 0 ? line.creditCents : line.debitCents)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {atShow?.hideCosts ? null : (
+          <>
+            <div className="lbl">{canPost ? "What the app will post" : "What Jesse will be asked to post"}</div>
+            <table className="purchase-lines">
+              <tbody>
+                {preview.lines.map((line, index) => (
+                  <tr key={index}>
+                    <td>
+                      {line.creditCents > 0 ? "Credit" : "Debit"} {line.account}
+                    </td>
+                    <td className="memo">{line.memo}</td>
+                    <td className="amount">{formatCents(line.creditCents > 0 ? line.creditCents : line.debitCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
 
         {preview.problems.map((problem) => (
           <div key={problem} role="alert" className="purchase-error">
@@ -184,7 +211,7 @@ export function TradeModal({ v }: ViewProps) {
         ) : null}
 
         <div className="purchase-actions">
-          <button className="btn2" onClick={v.closeTrade}>
+          <button className="btn2" onClick={close}>
             Cancel
           </button>
           <button className="btn" disabled={!preview.canSave || storeMissing || saving} onClick={save}>

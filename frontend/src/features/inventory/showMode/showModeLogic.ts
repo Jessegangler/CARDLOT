@@ -1,9 +1,10 @@
 /**
- * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show), for a phone at the table.
- * A show is kept on the phone while it is open, so a closed browser or a dead battery loses nothing. Each buy is
- * booked straight away (paid from show cash). Sales are kept and sent together when the show is closed, with the
- * cash count, as /show-sales wants. Pure functions in whole cents.
+ * Show mode rules (flowchart B1 C buying at a show, B4 B selling at a show). The open show is on the server, so any
+ * device can pick it up. Each buy and each sale is booked straight away. A sale's price has the sales tax in it. Pure functions in whole cents.
  */
+
+import type { PaymentMethod } from "../purchase/purchaseLogic";
+import type { ShowIn } from "./showModeApi";
 
 export type ShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
 
@@ -14,97 +15,130 @@ export const SHOW_PAYMENT_LABELS: Record<ShowPayment, string> = {
   zelle: "Zelle",
 };
 
-export interface ShowSale {
-  cardId: number;
+export interface ShowSaleLine {
+  /** Null for cards from the low-value pile, which also stands for any card that isn't in CARDLOT. */
+  card_id: number | null;
   serial: string;
   description: string;
-  priceCents: number;
-  /** Michigan sales tax collected on top of the price (B4 C). */
-  taxCents: number;
-  payment: ShowPayment;
+  count: number;
+  /** Without the sales tax. */
+  price_cents: number;
+  /** It was Listed when it was sold, so it may still be on eBay. */
+  was_listed: boolean;
+  /** What the buyer paid for this one, when the seller set it. */
+  paid_cents: number | null;
 }
 
+export interface ShowSale {
+  /** Made on the device, so sending the sale twice logs it once. */
+  client_id: string;
+  payment_method: ShowPayment;
+  /** What the buyer handed over, the tax included. */
+  total_cents: number;
+  tax_cents: number;
+  lines: ShowSaleLine[];
+}
+
+/** Everything bought from one person, for one price. In a trade, that is the cash we paid on top. */
 export interface ShowBuy {
+  client_id: string;
+  /** The card's title, or "3 cards". */
   description: string;
-  priceCents: number;
-  /** The draft entry the purchase was booked as. */
-  entryId: number;
-  /** Missing on buys kept on the phone from before these were recorded. */
-  vendor?: string;
-  cardId?: number;
+  price_cents: number;
+  payment_method: PaymentMethod;
+  entry_id: number;
+  vendor: string;
+  cards: { card_id: number; description: string; price_cents: number }[];
+  /** Our cards, when it was a trade. */
+  cards_out: { serial: string; description: string; was_listed: boolean }[];
   /** The lot the card is in: one for everything bought from a vendor at this show. */
-  lot?: string;
+  lot: string;
 }
 
 export interface OpenShow {
+  id: number;
+  client_id: string;
+  closed: boolean;
   name: string;
-  date: string;
+  show_date: string;
   /** Cash in the box when the show opened (already moved to 1280 Cash-on-Hand). */
-  startCashCents: number;
+  start_cash_cents: number;
+  /** What should be in the box now: start + cash sales - cash buys. */
+  expected_cash_cents: number;
   sales: ShowSale[];
   buys: ShowBuy[];
 }
 
-/** B4 C: 6% of the card price for a Michigan buyer, rounded half up, the same as the server. */
-export function michiganTaxCents(priceCents: number): number {
-  return Math.floor((priceCents * 6 + 50) / 100);
+/** The 6% Michigan tax inside what a buyer pays, the same as the server: $0.57 of $10.00. */
+export function taxInsideCents(totalCents: number): number {
+  return totalCents - Math.floor((totalCents * 100 + 53) / 106);
 }
 
-export interface ShowTotals {
-  salesCents: number;
-  taxCents: number;
-  cashFromSalesCents: number;
-  cashSpentCents: number;
-  /** What should be in the box now: start + cash sales (with tax) - cash buys. */
-  expectedCashCents: number;
+/** What the buyers handed over. */
+export function salesCents(show: OpenShow): number {
+  return show.sales.reduce((sum, sale) => sum + sale.total_cents, 0);
 }
 
-export function showTotals(show: OpenShow): ShowTotals {
-  const salesCents = show.sales.reduce((sum, sale) => sum + sale.priceCents, 0);
-  const taxCents = show.sales.reduce((sum, sale) => sum + sale.taxCents, 0);
-  const cashFromSalesCents = show.sales
-    .filter((sale) => sale.payment === "show_cash")
-    .reduce((sum, sale) => sum + sale.priceCents + sale.taxCents, 0);
-  const cashSpentCents = show.buys.reduce((sum, buy) => sum + buy.priceCents, 0);
-  return {
-    salesCents,
-    taxCents,
-    cashFromSalesCents,
-    cashSpentCents,
-    expectedCashCents: show.startCashCents + cashFromSalesCents - cashSpentCents,
-  };
+/** Did the server save what was sent with this id? */
+export function hasSaved(show: OpenShow, clientId: string): boolean {
+  return [show, ...show.sales, ...show.buys].some((one) => one.client_id === clientId);
 }
 
-/** A card can be sold once per show. */
-export function alreadySold(show: OpenShow, cardId: number): boolean {
-  return show.sales.some((sale) => sale.cardId === cardId);
+/** An id the server hasn't seen. `crypto.randomUUID` is missing on a phone that opens CARDLOT without https. */
+export function newClientId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 const STORAGE_KEY = "cardlot_open_show";
 
-/** The show kept on this phone, or null. Storage can be blocked or hold junk: both mean no show. */
-export function loadShow(): OpenShow | null {
+/** The show as CARDLOT kept it in the browser before it was on the server. */
+interface BrowserShow {
+  name: string;
+  date: string;
+  startCashCents: number;
+  sales: { cardId: number; priceCents: number; payment: ShowPayment }[];
+  buys: { description: string; priceCents: number; entryId: number; vendor?: string; cardId?: number }[];
+  /** Added the first time it is sent, so sending it again opens it once. */
+  clientId?: string;
+}
+
+/** A show still open in this browser, ready to send to the server, or null. */
+export function browserShow(): ShowIn | null {
   try {
-    const text = localStorage.getItem(STORAGE_KEY);
-    if (!text) return null;
-    const show = JSON.parse(text) as OpenShow;
-    return Array.isArray(show.sales) && Array.isArray(show.buys) ? show : null;
+    const show = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as BrowserShow | null;
+    if (!show || !Array.isArray(show.sales) || !Array.isArray(show.buys)) return null;
+    const clientId = show.clientId ?? newClientId();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...show, clientId }));
+    return {
+      client_id: clientId,
+      name: show.name,
+      show_date: show.date,
+      start_cash_cents: show.startCashCents,
+      sales: show.sales.map(({ cardId, priceCents, payment }, index) => ({
+        client_id: `${clientId}-sale-${index}`,
+        payment_method: payment,
+        cards: [{ card_id: cardId, price_cents: priceCents }],
+      })),
+      buys: show.buys.map(({ description, priceCents, entryId, vendor, cardId }, index) => ({
+        client_id: `${clientId}-buy-${index}`,
+        description,
+        price_cents: priceCents,
+        entry_id: entryId,
+        vendor: vendor ?? "",
+        card_id: cardId ?? null,
+      })),
+    };
   } catch {
+    // Storage blocked or holding junk: no show.
     return null;
   }
 }
 
-export function storeShow(show: OpenShow | null): void {
+export function forgetBrowserShow(): void {
   try {
-    if (show === null) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, JSON.stringify(show));
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // Storage blocked: the show still works until the page is closed.
+    // Storage blocked: there was nothing to forget.
   }
-}
-
-/** This show's buys from the vendor, however the name was capitalised. */
-export function buysFrom(show: OpenShow, vendor: string): ShowBuy[] {
-  const name = vendor.trim().toLowerCase();
-  return show.buys.filter((buy) => buy.vendor?.toLowerCase() === name);
 }

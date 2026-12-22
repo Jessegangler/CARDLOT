@@ -34,6 +34,7 @@ from .routes import (
     bank_connections,
     bookkeeping,
     card_scans,
+    card_shows,
     clear_inventory,
     contacts,
     dashboard,
@@ -150,6 +151,7 @@ def create_app(
     app.include_router(contacts.router)
     app.include_router(receipts.router)
     app.include_router(whatnot.router)
+    app.include_router(card_shows.router)
     app.include_router(events.router)
     app.include_router(sale_records.router)
     app.include_router(payouts.router)

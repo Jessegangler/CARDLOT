@@ -7,7 +7,7 @@ const LOW_VALUE_PATH = "/api/inventory/low-value";
 
 export interface LowValueMove {
   id: number;
-  kind: "added" | "binder" | "giveaway";
+  kind: "added" | "binder" | "giveaway" | "sold";
   move_date: string;
   /** Below zero when the cards left. The same goes for the cost. */
   cards: number;

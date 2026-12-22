@@ -54,7 +54,8 @@ export function withKnownValue({ cardsOut, cardsIn, cashPaid }: TradeInput): Pur
   return total > 0 ? [{ ...cardsIn[0], price: (total / 100).toFixed(2) }] : cardsIn;
 }
 
-export function buildTradePreview(input: TradeInput): TradePreview {
+/** `cashFrom` is the account the cash on top comes from: the box at a card show, the bank otherwise. */
+export function buildTradePreview(input: TradeInput, cashFrom = ACCOUNT_BUSINESS_BANK): TradePreview {
   const problems: string[] = [];
   const lines: JournalLinePreview[] = [];
   const cashPaid = parseDollarsToCents(input.cashPaid);
@@ -102,7 +103,7 @@ export function buildTradePreview(input: TradeInput): TradePreview {
 
   const cashPaidCents = cashPaid ?? 0;
   if (cashPaidCents > 0) {
-    lines.push({ account: ACCOUNT_BUSINESS_BANK, memo: "Cash paid on top", debitCents: 0, creditCents: cashPaidCents });
+    lines.push({ account: cashFrom, memo: "Cash paid on top", debitCents: 0, creditCents: cashPaidCents });
   }
   if (newCardsTotalCents !== creditTotalCents + cashPaidCents) {
     problems.push(

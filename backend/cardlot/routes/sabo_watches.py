@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
 from ..services import sabo_watches
@@ -31,10 +31,10 @@ class WatchOut(BaseModel):
 
 
 class WatchIn(BaseModel):
-    """Only what is sent changes."""
+    """Only what is sent changes. The service checks the number, so a refusal says which numbers are allowed."""
 
     active: bool | None = None
-    number: int | None = Field(default=None, ge=0, le=1000)
+    number: int | None = None
     bell: bool | None = None
 
 

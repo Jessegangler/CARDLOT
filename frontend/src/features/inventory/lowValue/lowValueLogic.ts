@@ -44,6 +44,7 @@ export function alreadyInBooksWarning(books: LowValueCards["books"], costCents: 
 export function describeMove(move: LowValueMove): string {
   if (move.kind === "added") return move.note ? `Added: ${move.note}` : "Added";
   if (move.kind === "binder") return `Binder ${move.binder_serial}: ${move.binder_description}`;
+  if (move.kind === "sold") return `Sold at ${move.note}`;
   return move.note ? `Giveaway: ${move.note}` : "Giveaway";
 }
 

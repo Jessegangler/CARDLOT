@@ -1,12 +1,13 @@
 """What Sabo watches and what it found (issue 202, part 1). Every card, lot and payout here is made up."""
 
 import time
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 from conftest import sign_in
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, text
 
-from cardlot.db import session_scope
+from cardlot.db import init_db, session_scope
 from cardlot.models import (
     Account,
     AccountKind,
@@ -190,6 +191,9 @@ def test_bad_watches_and_numbers_are_refused(client):
     assert client.patch("/api/sabo/watches/TEST-none", json={"active": False}, headers=headers).status_code == 404
     assert client.patch("/api/sabo/watches/hold_unassigned", json={"number": 5}, headers=headers).status_code == 400
     assert client.patch("/api/sabo/watches/last_month_open", json={"number": 40}, headers=headers).status_code == 400
+    for number in (-1, 5000):
+        refused = client.patch("/api/sabo/watches/last_month_open", json={"number": number}, headers=headers)
+        assert refused.status_code == 400 and refused.json()["detail"].startswith("Pick a number from ")
 
 
 def test_it_stays_quick_with_thousands_of_cards(client):
@@ -233,6 +237,46 @@ def test_a_bell_watch_sends_one_notice_when_found_and_again_only_after_it_came_b
         session.scalars(select(Payout)).one().status = PayoutStatus.DRAFT
     check(client)
     assert notices(client) == [expected, expected]
+
+
+def test_ticking_the_bell_on_something_already_found_sends_one_notice(client):
+    last_month_locked(client)
+    add(client, listed("CL-000001", 45))
+    check(client)
+    assert notices(client) == []
+
+    headers = sign_in(client, "test-approver")
+    client.patch("/api/sabo/watches/listed_too_long", json={"bell": True}, headers=headers)
+    add(client, listed("CL-000002", 45))  # the count in the title changes, but it is the same finding
+    check(client)
+    assert notices(client) == [("sabo_sales", "inventory", "Sabo: 1 listing has sat 30 days or more")]
+
+
+def test_a_reworded_source_or_cleared_notices_do_not_ring_again(client, monkeypatch):
+    last_month_locked(client)
+    add(client, draft_payout(datetime(2026, 12, 1, tzinfo=UTC)))
+    check(client)
+    assert len(notices(client)) == 1
+    reworded = [replace(watch, source=f"TEST {watch.source}") for watch in sabo_watches.WATCHES]
+    monkeypatch.setattr(sabo_watches, "WATCHES", reworded)
+    check(client)
+    assert len(notices(client)) == 1
+    with session_scope(client.app.state.session_factory) as session:
+        session.execute(delete(Notification))
+    check(client)
+    assert notices(client) == []
+
+
+def test_findings_from_before_the_bell_was_remembered_do_not_ring_again(client):
+    last_month_locked(client)
+    add(client, draft_payout(datetime(2026, 12, 1, tzinfo=UTC)))
+    check(client)
+    engine = client.app.state.session_factory.kw["bind"]
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE sabo_findings DROP COLUMN rang_at"))
+    init_db(engine)  # what every start does
+    check(client)
+    assert len(notices(client)) == 1
 
 
 def test_the_bell_is_chosen_per_watch_and_each_person_can_switch_sabos_kinds_off(client):

@@ -299,6 +299,90 @@ class WhatnotShowCard(Base):
     card: Mapped[Card] = relationship()
 
 
+class CardShow(Base):
+    """A card show we sell and buy at (#220). Its sales and buys are booked at once (#233). ``client_id`` is made on
+    the device, here and on each sale and buy, so sending one twice does nothing."""
+
+    __tablename__ = "card_shows"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    show_date: Mapped[date] = mapped_column(Date)
+    start_cash_cents: Mapped[int] = mapped_column(Integer)
+    counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The entry made at closing. None when nothing was sold and the cash was right.
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
+    buys: Mapped[list[CardShowBuy]] = relationship(back_populates="show", order_by="CardShowBuy.id")
+
+
+class CardShowSale(Base):
+    """One buyer's sale, logged at the show."""
+
+    __tablename__ = "card_show_sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    payment_method: Mapped[str] = mapped_column(String(30))
+    # The sales tax that was inside what the buyer paid. None on a sale logged before #233: its tax comes on top.
+    tax_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The sale's own entry. None on a sale logged before #233: closing the show books it.
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    show: Mapped[CardShow] = relationship(back_populates="sales")
+    lines: Mapped[list[CardShowSaleLine]] = relationship(order_by="CardShowSaleLine.id", cascade="all, delete-orphan")
+    entry: Mapped[JournalEntry | None] = relationship()
+
+
+class CardShowSaleLine(Base):
+    """What was sold. ``card_id`` is empty for ``count`` cards from the low-value pile, which also stands for every card
+    that isn't in the inventory, and for a card that is no longer in CARDLOT."""
+
+    __tablename__ = "card_show_sale_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("card_show_sales.id", ondelete="CASCADE"))
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    price_cents: Mapped[int] = mapped_column(Integer)  # without the sales tax
+    was_listed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # maybe still on eBay
+    # What the buyer paid for this card, tax included, when the seller set it. "Fix" fills it in again.
+    paid_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    card: Mapped[Card | None] = relationship()
+
+
+class CardShowBuy(Base):
+    """What was bought from one person at the show, for one price. Its entry is booked at once and names every card, and
+    ``card`` is the first one. A trade is a buy that some of our cards went into: its price is only the cash part.
+    Deleting a draft takes the buy away too."""
+
+    __tablename__ = "card_show_buys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    show_id: Mapped[int] = mapped_column(ForeignKey("card_shows.id"))
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    vendor: Mapped[str] = mapped_column(String(120), default="")
+    description: Mapped[str] = mapped_column(String(255))
+    price_cents: Mapped[int] = mapped_column(Integer)
+    payment_method: Mapped[str] = mapped_column(String(30))
+    # The serials of our traded cards that were Listed, so they may still be on eBay. With a space between them.
+    listed_out: Mapped[str] = mapped_column(Text, default="", server_default="")
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+
+    show: Mapped[CardShow] = relationship(back_populates="buys")
+    card: Mapped[Card | None] = relationship()
+    entry: Mapped[JournalEntry] = relationship()
+
+
 class GradingSubmission(Base):
     """Cards sent to a grader together, and when they should be back (#219). The money is in the entry; undoing the
     entry takes the submission away. ``entry_id`` is empty only when no grading entry names the cards."""
@@ -338,6 +422,7 @@ class LowValueMoveKind(enum.StrEnum):
     ADDED = "added"
     BINDER = "binder"
     GIVEAWAY = "giveaway"
+    SOLD = "sold"
 
 
 class LowValueMove(Base):
@@ -463,6 +548,7 @@ class JournalLine(Base):
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship()
+    card: Mapped[Card | None] = relationship()
 
 
 class Receipt(Base):
@@ -775,7 +861,8 @@ class SaboWatchSetting(Base):
 
 class SaboFinding(Base):
     """Something one of Sabo's watches found: one row per watch while it applies, with how many things it covers.
-    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now"."""
+    ``resolved_at`` is set when it no longer applies; a later find makes a new row. ``hidden_until`` is "Not now".
+    ``rang_at`` is when it got its notice under the bell, which happens once."""
 
     __tablename__ = "sabo_findings"
 
@@ -786,6 +873,7 @@ class SaboFinding(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hidden_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    rang_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SaboCheck(Base):

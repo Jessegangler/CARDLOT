@@ -19,7 +19,7 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 
 - Stay in your own folders. If you need a change on the other side (a new endpoint, a renamed field, a UI hook),
   open a GitHub issue or say so in your PR description, and let the owner make it.
-- **Exception:** Jaren's Claude builds fixes and features on either side, in PRs it does not merge itself. It claims
+- **Exception:** Jaren's Claude builds fixes and features on either side. It claims
   anything big in docs/WORK_PLAN.md first (see [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md)).
 - Shared files: keep edits small and only in the section you need, so two PRs rarely touch the same lines.
 - **The API is the contract between the two sides.** The backend defines each endpoint's path and JSON fields and
@@ -31,8 +31,18 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 - `main` is the default branch and must always build and pass its tests. Nobody pushes to it directly.
 - One branch per task, cut from the latest `main`: `backend/<short-topic>` or `frontend/<short-topic>`, for example
   `backend/ebay-payout-import` or `frontend/payout-review-api`.
-- Open a pull request into `main` when the task is done. Jesse (or the human programmer) merges it. Squash-merge,
-  so each PR becomes one commit on `main`.
+- Open a pull request into `main` when the task is done. Squash-merge, so each PR becomes one commit on `main`.
+
+**Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Jesse's Claude.
+
+- **Merge your own PR** when it only changes how screens look or read (layout, wording, styling, small UI fixes) and
+  your own checks pass: tests, lint, Prettier, types and the build, run after merging the latest default branch in.
+  GitHub runs no tests for you.
+- **Send it to Jesse's Claude** when it touches bookkeeping or anything that changes money, the database (new tables
+  or columns), inventory counts or sale records, eBay or other outside connections, backups, sign-in, or makes large
+  changes across many screens. Open the PR and stop.
+- **Not sure? Send it.**
+
 - **Keep PRs small:** one feature or fix, ideally under about 400 changed lines, not counting lockfiles or fixtures.
   Split anything bigger into steps that each work on their own.
 - Before you start a task, pull `main`. Before you open the PR, merge the latest `main` into your branch and re-run
