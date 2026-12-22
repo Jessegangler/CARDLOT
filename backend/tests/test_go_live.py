@@ -359,6 +359,22 @@ def test_the_sheet_again_keeps_what_a_person_typed(session, approver):
     assert (trout.purchase_date, trout.listed_price_cents) == (date(2026, 3, 17), 0)
 
 
+def test_the_sheet_again_leaves_the_tick_boxes_alone(session, approver):
+    rows = detailed_sheet()
+    rows[1][0] = "2025 Topps Chrome - Mike Trout #7 RC Auto"
+    go_live.import_inventory_sheet(session, approver, rows)
+    trout = card_named(session, rows[1][0])
+    assert (trout.is_rookie, trout.is_autographed) == (True, True)
+    trout.is_rookie = False
+    session.flush()
+    with pytest.raises(ImportRefused, match="nothing to fill in"):
+        go_live.import_inventory_sheet(session, approver, rows)
+    trout.notes, trout.lot = "", ""
+    session.flush()
+    assert go_live.import_inventory_sheet(session, approver, rows).updated == 1
+    assert (trout.is_rookie, trout.is_autographed, trout.lot) == (False, True, "TEST")
+
+
 def test_the_sheet_as_csv_reads_the_same(session, approver):
     text = (
         "Card Details , Details ,Purchase Date ,Purchase Price,Price after fees ,Listed Date ,Listed Price,Sold Date,"

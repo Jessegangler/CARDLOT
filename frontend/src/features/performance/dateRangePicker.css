@@ -63,6 +63,8 @@
   flex: 1;
   min-width: 0;
   display: grid;
+  /* Without the 0, the two date boxes push the panel's side past the edge of a phone. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 12px;
   padding: 16px;
@@ -139,6 +141,7 @@
 }
 .date-range-exact {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--line);

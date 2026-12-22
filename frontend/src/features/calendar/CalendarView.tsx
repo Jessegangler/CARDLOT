@@ -1,11 +1,11 @@
-// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// Rolling calendar: week, month, quarter and year views; add events with repeats and reminders.
+// Rolling calendar: week, month, quarter and year views; add and change events, with repeats.
 // The view only renders; every value and handler comes from the view model (v).
 
 import { Fragment } from "react";
 import "./calendar.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { NotConnected } from "../../lib/NotConnected";
 import { useClickAway } from "../../lib/useClickAway";
 
 export function CalendarView({ v }: ViewProps) {
@@ -266,9 +266,7 @@ export function CalendarView({ v }: ViewProps) {
                                       {e.title}
                                     </div>
                                     <div style={{ fontSize: "11px", color: "var(--muted)" }}>
-                                      {e.type}
-                                      {" · "}
-                                      {e.repeatText}
+                                      {[e.type, e.repeatText, e.location].filter(Boolean).join(" · ")}
                                     </div>
                                     {e.notes ? (
                                       <>
@@ -388,7 +386,7 @@ export function CalendarView({ v }: ViewProps) {
                   ref={dayPanel}
                   className="formGrow fbox"
                   role="dialog"
-                  aria-label="Add event"
+                  aria-label={v.isEditing ? "Change event" : "Add event"}
                   style={css(v.formStyle)}
                 >
                   <div
@@ -409,7 +407,9 @@ export function CalendarView({ v }: ViewProps) {
                     }}
                   >
                     <div>
-                      <div style={{ color: "#9fb4e8", font: "700 11px Inter", letterSpacing: ".16em" }}>NEW EVENT</div>
+                      <div style={{ color: "#9fb4e8", font: "700 11px Inter", letterSpacing: ".16em" }}>
+                        {v.isEditing ? "CHANGE EVENT" : "NEW EVENT"}
+                      </div>
                       <div
                         style={{
                           font: "400 36px 'Bebas Neue', Impact, sans-serif",
@@ -441,12 +441,18 @@ export function CalendarView({ v }: ViewProps) {
                   <div style={{ padding: "16px 18px", display: "grid", gap: "14px" }}>
                     <input
                       className="in"
-                      value={v.fTitle ?? ""}
-                      onChange={v.setTitle}
+                      value={v.f.title}
+                      onChange={(e) => v.setF({ title: e.target.value })}
                       placeholder="Event name, e.g. Whatnot stream"
                       aria-label="Event name"
                       style={{ font: "600 18px Inter, sans-serif", borderWidth: "2px" }}
                     />
+                    {v.isEditing ? (
+                      <label>
+                        <span className="lbl">{v.f.rep === "none" ? "Day" : "First day"}</span>
+                        <input className="in" type="date" value={v.formDay} onChange={v.setFormDay} />
+                      </label>
+                    ) : null}
                     <div>
                       <span className="lbl">Type</span>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "6px" }}>
@@ -462,15 +468,31 @@ export function CalendarView({ v }: ViewProps) {
                     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "8px" }}>
                       <label>
                         <span className="lbl">Starts</span>
-                        <input className="in" value={v.fTime ?? ""} onChange={v.setTime} placeholder="7:00 PM" />
+                        <input
+                          className="in"
+                          value={v.f.time}
+                          disabled={v.f.allDay}
+                          onChange={(e) => v.setF({ time: e.target.value })}
+                          placeholder="7:00 PM"
+                        />
                       </label>
                       <label>
                         <span className="lbl">Ends</span>
-                        <input className="in" value={v.fEnd ?? ""} onChange={v.setEnd} placeholder="9:00 PM" />
+                        <input
+                          className="in"
+                          value={v.f.end}
+                          disabled={v.f.allDay}
+                          onChange={(e) => v.setF({ end: e.target.value })}
+                          placeholder="9:00 PM"
+                        />
                       </label>
                     </div>
                     <label style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "14px" }}>
-                      <input type="checkbox" />
+                      <input
+                        type="checkbox"
+                        checked={v.f.allDay}
+                        onChange={(e) => v.setF({ allDay: e.target.checked })}
+                      />
                       {" All day"}
                     </label>
                     <div>
@@ -518,62 +540,71 @@ export function CalendarView({ v }: ViewProps) {
                       <>
                         <label>
                           <span className="lbl">Stops repeating</span>
-                          <select className="in">
-                            <option>Never</option>
-                            <option>On a date</option>
-                            <option>After a number of times</option>
+                          <select className="in" value={v.f.stop} onChange={(e) => v.setF({ stop: e.target.value })}>
+                            <option value="never">Never</option>
+                            <option value="date">On a date</option>
+                            <option value="count">After a number of times</option>
                           </select>
                         </label>
+                        {v.f.stop === "date" ? (
+                          <label>
+                            <span className="lbl">Last day</span>
+                            <input
+                              className="in"
+                              type="date"
+                              value={v.f.stopDate}
+                              onChange={(e) => v.setF({ stopDate: e.target.value })}
+                            />
+                          </label>
+                        ) : null}
+                        {v.f.stop === "count" ? (
+                          <label>
+                            <span className="lbl">How many times</span>
+                            <input
+                              className="in"
+                              inputMode="numeric"
+                              value={v.f.stopCount}
+                              onChange={(e) => v.setF({ stopCount: e.target.value })}
+                            />
+                          </label>
+                        ) : null}
                       </>
                     ) : null}
                     <label>
                       <span className="lbl">Location</span>
-                      <input className="in" placeholder="Optional" />
+                      <input
+                        className="in"
+                        value={v.f.location}
+                        onChange={(e) => v.setF({ location: e.target.value })}
+                        placeholder="Optional"
+                      />
                     </label>{" "}
                     <label>
                       <span className="lbl">Notes</span>
                       <textarea
                         className="in"
                         rows={3}
-                        value={v.fNotes ?? ""}
-                        onChange={v.setNotes}
+                        value={v.f.notes}
+                        onChange={(e) => v.setF({ notes: e.target.value })}
                         placeholder="Shows on the calendar. Long notes fold into a Notes tag."
                         style={{ resize: "vertical" }}
                       />
                     </label>
-                    <div>
-                      <span className="lbl">Reminders</span>
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-                          gap: "8px",
-                          marginTop: "4px",
-                        }}
-                      >
-                        <select className="in">
-                          <option>Jesse</option>
-                          <option>Lucas</option>
-                          <option>Jaren</option>
-                          <option>Everyone</option>
-                        </select>
-                        <select className="in">
-                          <option>1 week before</option>
-                          <option>1 day before</option>
-                          <option>2 hours before</option>
-                          <option>1 month before</option>
-                        </select>
+                    <NotConnected
+                      what="Reminders for you or a partner will be set here."
+                      connection="our own database, and phone push"
+                    />
+                    {v.formProblem ? (
+                      <div role="alert" style={{ color: "#d7263d", fontSize: "13px", fontWeight: "700" }}>
+                        {v.formProblem}
                       </div>
-                      <button className="btn2" style={{ marginTop: "6px", width: "100%" }}>
-                        + Add another reminder
-                      </button>
-                    </div>
+                    ) : null}
                     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr)", gap: "8px" }}>
                       <button className="btn2" onClick={v.cancelAdd}>
                         Cancel
                       </button>
                       <button className="btn" onClick={v.saveEvent}>
-                        Save event
+                        {v.isEditing ? "Save changes" : "Save event"}
                       </button>
                     </div>
                   </div>
@@ -683,9 +714,7 @@ export function CalendarView({ v }: ViewProps) {
                       {e.title}
                     </div>
                     <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-                      {e.time}
-                      {" · "}
-                      {e.repeatText}
+                      {[e.time, e.repeatText, e.location].filter(Boolean).join(" · ")}
                     </div>
                     {e.notes ? (
                       <>
@@ -697,7 +726,7 @@ export function CalendarView({ v }: ViewProps) {
                     ) : null}
                   </div>
                   <div style={{ display: "flex", gap: "4px" }}>
-                    <button className="btn2" style={{ padding: "6px 10px" }}>
+                    <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.edit}>
                       Edit
                     </button>
                     <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.del}>
@@ -731,6 +760,10 @@ export function CalendarView({ v }: ViewProps) {
             >
               + Add event
             </button>
+            <NotConnected
+              what="Events stay until you close or refresh CARDLOT. Saving them comes next."
+              connection="our own database"
+            />
           </section>
         </aside>
       </main>

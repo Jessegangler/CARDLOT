@@ -31,7 +31,8 @@ export function SaboSellerButton() {
   );
 }
 
-function SaboSeller({ onClose }: { onClose: () => void }) {
+/** Opens over the page with `onClose`, as from the inventory menu, or as part of the page without it. */
+export function SaboSeller({ onClose }: { onClose?: () => void }) {
   const [filters, setFilters] = useState(EBAY_CARDS);
   const [showFilters, setShowFilters] = useState(true);
   const [search, setSearch] = useState("");
@@ -79,89 +80,97 @@ function SaboSeller({ onClose }: { onClose: () => void }) {
     ? `I looked at ${results.checks.length} card${results.checks.length === 1 ? "" : "s"}. ${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
     : "Howdy! Pick your cards and I'll check what they go for on eBay.";
 
-  return (
-    <div className="purchase-overlay">
-      <div className="card purchase-card saboSeller" role="dialog" aria-label="Sabo's eBay seller assistant">
-        <div className="purchase-head">
-          <div className="saboSeller-hello">
-            <span className="sbAv sbAvL" />
-            <div>
-              <h1 className="h2">Sabo&apos;s eBay seller assistant</h1>
-              <div>{greeting}</div>
-            </div>
+  const body = (
+    <>
+      <div className="purchase-head">
+        <div className="saboSeller-hello">
+          <span className="sbAv sbAvL" />
+          <div>
+            <h1 className="h2">Sabo&apos;s eBay seller assistant</h1>
+            <div>{greeting}</div>
           </div>
+        </div>
+        {onClose ? (
           <button className="btn2" onClick={onClose} aria-label="Close">
             ✕
           </button>
-        </div>
-
-        {status.data ? <EbaySetup status={status.data} onChanged={status.reload} /> : null}
-
-        <div className="saboSeller-pick">
-          <input
-            className="in"
-            aria-label="Search cards"
-            placeholder="Title, player, set, lot or serial #"
-            value={search}
-            onChange={(e) => pickOthers(() => setSearch(e.target.value))}
-          />
-          <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
-            Filters {showFilters ? "▴" : "▾"}
-          </button>
-          <button className="btn" disabled={busy || cards.loading || batch.length === 0} onClick={checkBatch}>
-            {busy ? "Checking eBay…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
-          </button>
-        </div>
-        {showFilters ? (
-          <CardFilterPanel
-            filters={filters}
-            choices={withEbay(choices.data)}
-            change={(changed) => pickOthers(() => setFilters(changed))}
-          />
         ) : null}
+      </div>
 
-        {[error, cards.error, status.error].filter(Boolean).map((problem) => (
-          <div key={problem} role="alert" className="purchase-error">
-            {problem}
-          </div>
+      {status.data ? <EbaySetup status={status.data} onChanged={status.reload} /> : null}
+
+      <div className="saboSeller-pick">
+        <input
+          className="in"
+          aria-label="Search cards"
+          placeholder="Title, player, set, lot or serial #"
+          value={search}
+          onChange={(e) => pickOthers(() => setSearch(e.target.value))}
+        />
+        <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+          Filters {showFilters ? "▴" : "▾"}
+        </button>
+        <button className="btn" disabled={busy || cards.loading || batch.length === 0} onClick={checkBatch}>
+          {busy ? "Checking eBay…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
+        </button>
+      </div>
+      {showFilters ? (
+        <CardFilterPanel
+          filters={filters}
+          choices={withEbay(choices.data)}
+          change={(changed) => pickOthers(() => setFilters(changed))}
+        />
+      ) : null}
+
+      {[error, cards.error, status.error].filter(Boolean).map((problem) => (
+        <div key={problem} role="alert" className="purchase-error">
+          {problem}
+        </div>
+      ))}
+      {results
+        ? sourceNotes(results).map((note) => (
+            <div key={note} className="purchase-warning">
+              {note}
+            </div>
+          ))
+        : null}
+
+      {!cards.loading && total === 0 && !cards.error ? (
+        <p>
+          No cards on Hold match. Set a card&apos;s &quot;Assigned to&quot; to eBay in its details, or change the
+          filters here.
+        </p>
+      ) : null}
+      <ul className="saboSeller-cards">
+        {bestFirst(batch, checks).map((card) => (
+          <SellerCard
+            key={card.id}
+            card={card}
+            check={checks.get(card.id)}
+            status={status.data}
+            recheck={() => recheck(card.id)}
+          />
         ))}
-        {results
-          ? sourceNotes(results).map((note) => (
-              <div key={note} className="purchase-warning">
-                {note}
-              </div>
-            ))
-          : null}
-
-        {!cards.loading && total === 0 && !cards.error ? (
-          <p>
-            No cards on Hold match. Set a card&apos;s &quot;Assigned to&quot; to eBay in its details, or change the
-            filters here.
-          </p>
-        ) : null}
-        <ul className="saboSeller-cards">
-          {bestFirst(batch, checks).map((card) => (
-            <SellerCard
-              key={card.id}
-              card={card}
-              check={checks.get(card.id)}
-              status={status.data}
-              recheck={() => recheck(card.id)}
-            />
-          ))}
-        </ul>
-        {total > batches * BATCH_SIZE ? (
-          <button
-            className="btn2"
-            disabled={busy}
-            onClick={() => {
-              setBatches(batches + 1);
-              setResults(null);
-            }}
-          >
-            Next {Math.min(BATCH_SIZE, total - batches * BATCH_SIZE)} of {total} cards
-          </button>
-        ) : null}
+      </ul>
+      {total > batches * BATCH_SIZE ? (
+        <button
+          className="btn2"
+          disabled={busy}
+          onClick={() => {
+            setBatches(batches + 1);
+            setResults(null);
+          }}
+        >
+          Next {Math.min(BATCH_SIZE, total - batches * BATCH_SIZE)} of {total} cards
+        </button>
+      ) : null}
+    </>
+  );
+  if (!onClose) return <section className="card saboSeller-page">{body}</section>;
+  return (
+    <div className="purchase-overlay">
+      <div className="card purchase-card saboSeller" role="dialog" aria-label="Sabo's eBay seller assistant">
+        {body}
       </div>
     </div>
   );

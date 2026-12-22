@@ -1,0 +1,12 @@
+.not-connected {
+  padding: 10px 12px;
+  border: 1px dashed var(--line2, var(--line));
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.not-connected span {
+  color: var(--muted);
+}

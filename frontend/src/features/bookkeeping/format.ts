@@ -42,6 +42,12 @@ export function lastMonthKey(): string {
   return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** The last day of the month before today, as YYYY-MM-DD. */
+export function lastMonthEndIso(): string {
+  const [year, month] = lastMonthKey().split("-").map(Number);
+  return `${lastMonthKey()}-${new Date(year, month, 0).getDate()}`;
+}
+
 /** "JLJCARDLOT LLC · xxxx1681", as Xero shows a bank account; the name alone when there is no number. */
 export function bankAccountLabel(account: { name: string; bank_account_number: string }): string {
   const digits = account.bank_account_number.replace(/\D/g, "");

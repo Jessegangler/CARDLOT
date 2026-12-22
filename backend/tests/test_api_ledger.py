@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from conftest import account_id, account_ids, sign_in
+from conftest import BANK, account_id, account_ids, sign_in
 
 from cardlot.db import session_scope
 from cardlot.models import FeedLine
@@ -189,11 +189,43 @@ def test_upload_form_refuses_a_file_of_another_kind(client):
     assert client.get("/api/bookkeeping/payouts", headers=headers).json() == []
 
 
+BANK_STATEMENT = (
+    '"Date","Description","Comments","Check Number","Amount","Balance"\n'
+    '"12/16/2026","USPS TEST","","","-$6.00","$994.00"\n'
+)
+
+
+def upload_statement(client, headers, text, account_name):
+    return client.post(
+        "/api/bookkeeping/uploads",
+        files=[("files", ("TEST.csv", text.encode(), "text/csv"))],
+        data={"expected_kind": "bank_statement", "account_name": account_name},
+        headers=headers,
+    )
+
+
+def test_a_statement_goes_to_the_account_it_is_for_or_is_refused(client):
+    headers = sign_in(client, "test-approver")
+    for text, account_name, reason in [
+        (BANK_STATEMENT, "PayPal", "can't read PayPal statements yet"),
+        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "Venmo", "can't read Venmo statements yet"),
+        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", BANK, "Not a file the app knows"),
+    ]:
+        refused = upload_statement(client, headers, text, account_name)
+        assert refused.status_code == 400 and reason in refused.json()["detail"]
+    assert client.get("/api/bookkeeping/feed-lines", headers=headers).json() == []
+
+    assert upload_statement(client, headers, BANK_STATEMENT, BANK).json()[0]["feed_lines_added"] == 1
+    (line,) = client.get("/api/bookkeeping/feed-lines", headers=headers).json()
+    assert line["account_id"] == account_ids(client, headers)[BANK]
+
+
 def test_bank_upload_and_reconcile_over_http(client):
     headers = sign_in(client, "test-approver")
-    bank = '"Date","Description","Comments","Check Number","Amount","Balance"\n"12/16/2026","USPS TEST","","","-$6.00","$994.00"\n'
     (uploaded,) = client.post(
-        "/api/bookkeeping/uploads", files=[("files", ("bank.csv", bank.encode(), "text/csv"))], headers=headers
+        "/api/bookkeeping/uploads",
+        files=[("files", ("bank.csv", BANK_STATEMENT.encode(), "text/csv"))],
+        headers=headers,
     ).json()
     assert uploaded["kind"] == "bank_statement" and uploaded["feed_lines_added"] == 1
     assert client.get("/api/bookkeeping/summary", headers=headers).json()["feed_lines_unmatched"] == 1
