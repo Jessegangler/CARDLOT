@@ -683,3 +683,10 @@
     grid-column: auto;
   }
 }
+/* Bulk add's two checks stay light green, orange or red in every theme, so their words stay dark. */
+.bulk-check {
+  color: #1b1f2a;
+}
+.bulk-check .lbl {
+  color: #39415a;
+}

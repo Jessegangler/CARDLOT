@@ -525,6 +525,7 @@
   border: 0;
   border-radius: 6px;
   background: none;
+  color: var(--text);
   font: inherit;
   font-size: 13px;
   text-align: left;
