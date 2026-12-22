@@ -1,7 +1,7 @@
 // The chosen figure as bars over time. Clicking a bar lists the sales inside it; hovering or ticking sales lights up
 // their share of the bar.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import type { Bucket } from "./dateRange";
 import { dayLabel } from "./dateRange";
@@ -17,13 +17,20 @@ interface SalesChartProps {
   bars: Bucket[];
   missing: Missing | null;
   openBooks: OpenBooks;
+  /** The bar (its `from` day) to start with open, e.g. one double-clicked on Home. */
+  initialOpen?: string | null;
+  /** Told whenever a bar opens or closes (null). */
+  onOpen?: (from: string | null) => void;
+  /** In place of each sale's price and profit, e.g. Home's fuller figures. */
+  saleFigures?: (sale: Sale) => ReactNode;
 }
 
 /** An empty bar still shows a sliver, so it can be seen and clicked. */
 const LOWEST_BAR_PERCENT = 1.5;
 
-export function SalesChart({ title, metric, sales, unit, bars, missing, openBooks }: SalesChartProps) {
-  const [openFrom, setOpenFrom] = useState<string | null>(null);
+export function SalesChart(props: SalesChartProps) {
+  const { title, metric, sales, unit, bars, missing, openBooks, initialOpen = null, onOpen, saleFigures } = props;
+  const [openFrom, setOpenFrom] = useState<string | null>(initialOpen);
   const [picked, setPicked] = useState<number[]>([]);
   const [hovered, setHovered] = useState<number | null>(null);
 
@@ -46,7 +53,9 @@ export function SalesChart({ title, metric, sales, unit, bars, missing, openBook
     );
   }
   const toggleBar = (bar: Bucket) => {
-    setOpenFrom(bar.from === openFrom ? null : bar.from);
+    const next = bar.from === openFrom ? null : bar.from;
+    setOpenFrom(next);
+    onOpen?.(next);
     setPicked([]);
     setHovered(null);
   };
@@ -115,10 +124,14 @@ export function SalesChart({ title, metric, sales, unit, bars, missing, openBook
                     {dayLabel(sale.sold_date)} · {groupOf(sale, "channel")} · {groupOf(sale, "lot")}
                   </span>
                 </span>
-                <span className="perf-sale-money">
-                  <b>{money(sale.price_cents, true)}</b>
-                  <span>profit {money(sale.profit_cents, true)}</span>
-                </span>
+                {saleFigures ? (
+                  saleFigures(sale)
+                ) : (
+                  <span className="perf-sale-money">
+                    <b>{money(sale.price_cents, true)}</b>
+                    <span>profit {money(sale.profit_cents, true)}</span>
+                  </span>
+                )}
               </label>
             ))}
           </div>

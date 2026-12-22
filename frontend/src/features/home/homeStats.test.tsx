@@ -3,9 +3,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState } from "react";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange } from "../performance/dateRange";
-import { ListingsBox, SalesBox } from "./HomeStats";
+import { ListingsBox, SalesBox, type Expandable } from "./HomeStats";
 
 const TODAY = "2026-12-21";
+/** A box shown as usual, not opened. */
+const NORMAL: Expandable = { mode: "normal", expand: () => undefined, close: () => undefined };
 const SALES = [
   { sold_date: "2026-12-18", price_cents: 5000, channel: "ebay" },
   { sold_date: "2026-12-02", price_cents: 1000, channel: "whatnot" },
@@ -16,15 +18,19 @@ function Home() {
   const [range, setRange] = useState(() => firstRange(TODAY));
   return (
     <>
-      <DateRangePicker range={range} today={TODAY} change={setRange} />
-      <SalesBox range={range} today={TODAY} />
+      <div role="group" aria-label="Dates">
+        <DateRangePicker range={range} today={TODAY} change={setRange} />
+      </div>
+      <SalesBox range={range} today={TODAY} box={NORMAL} startBar={null} openPerformance={() => undefined} />
     </>
   );
 }
 
+/** Picks dates in the date picker, not in the boxes, which have open buttons of their own. */
 function choose(label: string) {
-  fireEvent.click(screen.getByRole("button", { expanded: false }));
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  const picker = within(screen.getByRole("group", { name: "Dates" }));
+  fireEvent.click(picker.getByRole("button", { expanded: false }));
+  fireEvent.click(picker.getByRole("button", { name: label }));
 }
 
 describe("Home's boxes", () => {
@@ -81,7 +87,7 @@ describe("Home's boxes", () => {
   });
 
   it("counts the listed cards, right now", async () => {
-    render(<ListingsBox impressions={null} />);
+    render(<ListingsBox impressions={null} box={NORMAL} today={TODAY} />);
     expect(await screen.findByRole("img", { name: "12 listed" })).toBeInTheDocument();
     expect(screen.getByText("Right now")).toBeInTheDocument();
   });
