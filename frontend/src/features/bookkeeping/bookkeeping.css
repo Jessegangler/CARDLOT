@@ -289,8 +289,13 @@
 .bkOk {
   color: #1d7a3a;
 }
+.th-lights .bkOk,
+.th-dim .bkOk,
+.th-night .bkOk {
+  color: #4ccb74;
+}
 .bkBad {
-  color: #b3261e;
+  color: var(--danger);
 }
 /* Chart of accounts (screens/ChartOfAccountsScreen.tsx), laid out like Xero's. */
 .bkActionBar {
@@ -327,7 +332,7 @@
   max-width: 520px;
 }
 .bkRowTicked td {
-  background: #eef4fc;
+  background: var(--sel);
 }
 .acct .bkDanger {
   background: #b3261e;
@@ -347,7 +352,7 @@
   z-index: 50;
 }
 .bkModal {
-  background: #fff;
+  background: linear-gradient(var(--card), var(--card)) var(--page);
   border-radius: 6px;
   width: min(520px, 100%);
   max-height: 84vh;
@@ -465,6 +470,7 @@
   border: 1px solid var(--line2, #c9d1db);
   border-radius: 6px;
   background: var(--card, #fff);
+  color: var(--text);
   padding: 4px 10px;
   font: inherit;
   font-size: 13px;
@@ -525,6 +531,7 @@
   border: 0;
   border-radius: 6px;
   background: none;
+  color: var(--text);
   font: inherit;
   font-size: 13px;
   text-align: left;
@@ -746,7 +753,7 @@
 .recNoteFlag {
   margin-top: 4px;
   font-size: 12px;
-  color: #8a5a00;
+  color: var(--warning);
 }
 .recMoney {
   display: flex;

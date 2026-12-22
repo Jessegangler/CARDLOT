@@ -3,6 +3,7 @@
 // The view only renders; every value and handler comes from the view model (v).
 
 import type { ViewProps } from "../../app/types";
+import { useEscape } from "../../lib/useEscape";
 import "./inventory.css";
 import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
@@ -10,6 +11,8 @@ import { PARTNER_LABELS, PAYMENT_LABELS, PURCHASE_CHANNELS } from "./purchase/pu
 import { NameBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
+  // Closing keeps the draft batch, so Escape is safe here even with cards typed in.
+  useEscape(true, v.closeBulk);
   return (
     <>
       <div
@@ -202,6 +205,7 @@ export function BulkAddModal({ v }: ViewProps) {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
               <div
+                className="bulk-check"
                 style={{
                   background: v.bSumBg,
                   borderRadius: "10px",
@@ -218,6 +222,7 @@ export function BulkAddModal({ v }: ViewProps) {
                 <div style={{ fontSize: "12px" }}>{v.bSumNote}</div>
               </div>
               <div
+                className="bulk-check"
                 style={{
                   background: v.bReqBg,
                   borderRadius: "10px",

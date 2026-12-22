@@ -7,6 +7,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { buildTransferRequest, loadCashAccounts, postShowCashCount, postTransfer } from "./showCashApi";
@@ -28,6 +29,7 @@ function todayLocal(): string {
 }
 
 export function ShowCashModal({ v }: ViewProps) {
+  useEscapeToClose(v.closeShowCash);
   const [step, setStep] = useState<ShowCashStep>("take_out");
   const [date, setDate] = useState(todayLocal);
   const [amount, setAmount] = useState("");

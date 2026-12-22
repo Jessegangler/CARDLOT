@@ -7,6 +7,7 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { useClickAway } from "../../../lib/useClickAway";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { playerInTitle } from "../playerInTitle";
@@ -80,6 +81,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
   }, [ready, spotOf]);
 
   const close = () => flyBack(cardRef.current, overlayRef.current, spotOf(), onClose);
+  useEscapeToClose(close);
 
   if (!card) {
     return (
