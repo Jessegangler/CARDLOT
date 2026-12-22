@@ -52,6 +52,10 @@ ACCOUNT_BY_KIND = {LABEL: acct.SHIPPING_AND_POSTAGE, HOLD: acct.EBAY_HOLDS, FEE:
 
 CHECK_FILE_TOTAL = "Lines do not add up to the file's payout amount ({lines} vs {file} cents)."
 CHECK_UNMATCHED = "{count} order line(s) have no card yet."
+REVIEW_SEVERAL = (
+    "This order sold {count} cards at once. CARDLOT takes one card per line out of stock: pick one here, "
+    "and correct the stock and cost of the others."
+)
 REVIEW_NO_CARD = "No card with this Custom Label or Item ID: pick the card."
 REVIEW_PURCHASE = "eBay purchase paid from eBay funds: record it as a purchase (B1). Held in 9000."
 REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for Jesse."
@@ -228,7 +232,9 @@ def _payout_line(row: ebay_payout.EbayRow) -> PayoutLine:
         charity_cents=row.charity,
         ebay_tax_cents=row.ebay_tax,
         net_cents=row.net,
-        review_reason=_review_for_kind(row.kind, row.raw_type),
+        review_reason=REVIEW_SEVERAL.format(count=row.quantity)
+        if row.kind == ORDER and row.quantity > 1
+        else _review_for_kind(row.kind, row.raw_type),
     )
 
 
@@ -241,7 +247,7 @@ def _review_for_kind(kind: str, raw_type: str) -> str:
 
 
 def _auto_match(session: Session, payout: Payout, line: PayoutLine) -> None:
-    if line.kind != ORDER:
+    if line.kind != ORDER or line.review_reason:
         return
     card, method = None, None
     if line.custom_label:

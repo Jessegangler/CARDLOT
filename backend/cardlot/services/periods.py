@@ -31,7 +31,7 @@ from ..models import (
 )
 from ..money import split_even
 from . import accounts as acct
-from . import ledger, low_value_cards, reports
+from . import feeds, ledger, low_value_cards, reports
 from .booking import book
 from .ledger import LineInput
 from .sales import MICHIGAN
@@ -81,15 +81,14 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             Payout.deposit_date.between(first, last), Payout.status != PayoutStatus.RECONCILED
         )
     ).all()
-    clearing = reports.net_by_account(session, None, last).get(acct.account_id(session, acct.CLEARING), 0)
-    inventory_books = reports.net_by_account(session, None, last).get(acct.account_id(session, acct.CARD_INVENTORY), 0)
+    books = reports.net_by_account(session, None, last)
+    clearing = books.get(acct.account_id(session, acct.CLEARING), 0)
+    inventory_books = books.get(acct.account_id(session, acct.CARD_INVENTORY), 0)
     inventory_cards = low_value_cards.unsold_cost_cents(session)
-    bank_difference = _bank_difference_at(session, last)
-    holds = {
-        code: reports.net_by_account(session, None, last).get(acct.account_id(session, code), 0)
-        for code in (acct.EBAY_HOLDS, acct.WHATNOT_HOLDS)
-    }
-    owed = -reports.net_by_account(session, None, last).get(acct.account_id(session, acct.DUE_TO_MEMBER), 0)
+    bank_id = acct.account_id(session, acct.BUSINESS_BANK)
+    bank_difference = _bank_difference_cents(session, bank_id, last, books.get(bank_id, 0))
+    holds = {code: books.get(acct.account_id(session, code), 0) for code in (acct.EBAY_HOLDS, acct.WHATNOT_HOLDS)}
+    owed = -books.get(acct.account_id(session, acct.DUE_TO_MEMBER), 0)
     return [
         CloseCheck(
             "feeds_matched", "Every feed line in the month is matched", unmatched == 0, f"{unmatched} unmatched"
@@ -97,8 +96,10 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
         CloseCheck(
             "bank_reconciled",
             "Bank statement = books at month end",
-            bank_difference in (None, 0),
-            "no statement balance yet" if bank_difference is None else f"difference {bank_difference} cents",
+            bank_difference == 0,
+            "no bank balance for this month end: import the bank statement"
+            if bank_difference is None
+            else f"difference {bank_difference} cents",
         ),
         CloseCheck("no_drafts", "No drafts dated in the month", drafts == 0, f"{drafts} drafts"),
         CloseCheck(
@@ -165,7 +166,7 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
     michigan = out_of_state = shipping = 0
     for sale in sales:
         kept_price = sum(item.price_cents - item.refunded_cents for item in sale.items)
-        shipping += sale.shipping_cents
+        shipping += sale.shipping_cents - sale.shipping_refunded_cents
         if sale.buyer_state == MICHIGAN:
             michigan += kept_price
         else:
@@ -204,6 +205,14 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
     and each partner's draws closed into their capital. Dated Dec 31."""
     ledger.require_approver(user, "split the year's profit")
     year_end = date(year, 12, 31)
+    reference = f"Profit split {year}"
+    already = select(JournalEntry.id).where(
+        JournalEntry.source == EntrySource.PARTNER,
+        JournalEntry.reference == reference,
+        JournalEntry.reversed_by_entry_id.is_(None),
+    )
+    if session.scalars(already).first():
+        raise BookkeepingError(f"The {year} profit is already split. Reverse that entry first to split it again.")
     profit = reports.net_profit_cents(session, date(year, 1, 1), year_end)
     retained_id = acct.account_id(session, reports.RETAINED_EARNINGS)
     lines = [
@@ -231,7 +240,7 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
         session,
         user,
         entry_date=year_end,
-        reference=f"Profit split {year}",
+        reference=reference,
         source=EntrySource.PARTNER,
         lines=lines,
         post_now=True,
@@ -267,15 +276,7 @@ def _net_from(session: Session, account_id: int, first: date, last: date, source
     return int(total)
 
 
-def _bank_difference_at(session: Session, last: date) -> int | None:
-    """Statement balance on the last bank line up to month end, minus the book balance at month end."""
-    bank_id = acct.account_id(session, acct.BUSINESS_BANK)
-    line = session.scalars(
-        select(FeedLine)
-        .where(FeedLine.account_id == bank_id, FeedLine.balance_cents.is_not(None), FeedLine.line_date <= last)
-        .order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
-    ).first()
-    if line is None:
-        return None
-    books = reports.net_by_account(session, None, last).get(bank_id, 0)
-    return line.balance_cents - books
+def _bank_difference_cents(session: Session, bank_id: int, last: date, book_balance_cents: int) -> int | None:
+    """The bank's balance at month end minus the books; None when the bank's balance is not known."""
+    balance_cents = feeds.bank_balance_at(session, bank_id, last)
+    return None if balance_cents is None else balance_cents - book_balance_cents

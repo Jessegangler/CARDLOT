@@ -1,6 +1,11 @@
 """Sign-in and ledger endpoints, end to end through HTTP."""
 
-from conftest import account_ids, sign_in
+from datetime import date
+
+from conftest import account_id, account_ids, sign_in
+
+from cardlot.db import session_scope
+from cardlot.models import FeedLine
 
 
 def test_wrong_password_and_missing_token_are_refused(client):
@@ -215,6 +220,19 @@ def test_reports_and_close_over_http(client):
     assert csv_report.headers["content-type"].startswith("text/csv") and "Trial Balance" in csv_report.text
     checks = client.get("/api/bookkeeping/periods/2026-12/close-checks", headers=headers).json()
     assert {check["key"] for check in checks} >= {"feeds_matched", "clearing_empty"}
+    without_statement = client.post("/api/bookkeeping/periods/2026-12/lock", headers=headers)
+    assert without_statement.status_code == 400 and "Bank statement" in without_statement.json()["detail"]
+    with session_scope(client.app.state.session_factory) as session:
+        session.add(
+            FeedLine(
+                account_id=account_id(session, "JLJCARDLOT LLC"),
+                line_date=date(2026, 11, 30),
+                description="TEST statement",
+                amount_cents=0,
+                balance_cents=0,
+                dedup_key="TEST",
+            )
+        )
     assert client.post("/api/bookkeeping/periods/2026-12/lock", headers=headers).json()["status"] == "locked"
     assert client.get("/api/bookkeeping/tax-quarters/2026-Q4", headers=headers).json()["tax_owed_cents"] == 0
     assert client.get("/api/bookkeeping/periods/2026-13/close-checks", headers=headers).status_code == 400

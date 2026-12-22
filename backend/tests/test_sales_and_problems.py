@@ -207,3 +207,52 @@ def test_write_off_needs_reason_and_moves_cost(session, partner):
     entry = problems.write_off_card(session, partner, card_id=card.id, reason="water damage", entry_date=DAY)
     assert lines_by_account(entry) == {"5000": 1500, "1290": -1500}
     assert card.status == CardStatus.LOST
+
+
+def test_cancel_after_a_partial_refund_gives_back_only_the_rest(session, partner):
+    sale = direct_sale(session, partner, stock(session, partner))
+    refund = problems.refund_sale(
+        session,
+        partner,
+        sale_id=sale.id,
+        entry_date=DAY,
+        refunds=[problems.ItemRefund(sale.items[0].id, 1000)],
+        shipping_refund_cents=200,
+    )
+    cancel = problems.cancel_sale(session, partner, sale_id=sale.id, entry_date=DAY)
+    assert lines_by_account(refund) == {"4000": 1000, "4110": 200, "2230": 60, "PayPal": -1260}
+    assert lines_by_account(cancel) == {
+        "4000": 3000,
+        "4110": 300,
+        "2230": 180,
+        "PayPal": -3480,
+        "1290": 1500,
+        "5000": -1500,
+    }
+
+
+def test_nothing_is_refunded_twice(session, partner):
+    sale = direct_sale(session, partner, stock(session, partner))
+    item_id = sale.items[0].id
+
+    def refund(refunds, shipping=0):
+        return problems.refund_sale(
+            session, partner, sale_id=sale.id, entry_date=DAY, refunds=refunds, shipping_refund_cents=shipping
+        )
+
+    with pytest.raises(BookkeepingError, match="only once"):
+        refund([problems.ItemRefund(item_id, 4000), problems.ItemRefund(item_id, 4000)])
+    refund([problems.ItemRefund(item_id, 1000)], shipping=500)
+    with pytest.raises(BookkeepingError, match="shipping refund"):
+        refund([problems.ItemRefund(item_id, 1000)], shipping=1)
+
+
+def test_small_refunds_never_return_more_tax_than_was_charged(session, partner):
+    sale = direct_sale(session, partner, stock(session, partner))
+    entries = [
+        problems.refund_sale(
+            session, partner, sale_id=sale.id, entry_date=DAY, refunds=[problems.ItemRefund(sale.items[0].id, cents)]
+        )
+        for cents in (9, 9, 9, 3973)
+    ]
+    assert sum(lines_by_account(entry).get("2230", 0) for entry in entries) == sale.tax_cents
