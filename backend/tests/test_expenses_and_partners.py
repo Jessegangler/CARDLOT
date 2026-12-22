@@ -156,6 +156,32 @@ def test_contributions_credit_the_partner_capital(session, partner):
         )
 
 
+def test_cash_the_partners_bring_to_a_show_buys_the_cards(session, partner):
+    """Different amounts each. It never touches the bank."""
+    for who, cents in ((Partner.JESSE, 3_000), (Partner.LUCAS, 2_000), (Partner.JAREN, 1_000)):
+        entry = partners.record_contribution(
+            session,
+            partner,
+            entry_date=DAY,
+            partner=who,
+            contribution_type=partners.ContributionType.CASH_ON_HAND,
+            value_cents=cents,
+            how_valued="TEST cash",
+        )
+        assert lines_by_account(entry)["1280"] == cents and len(entry.lines) == 2
+    bought = purchases.record_purchase(
+        session,
+        partner,
+        entry_date=DAY,
+        reference="TEST show",
+        cards=[purchases.NewCard("TEST card", 6_000)],
+        cards_total_cents=6_000,
+        payment=purchases.Payment(PaymentMethod.SHOW_CASH),
+        lot="TEST show",
+    )
+    assert lines_by_account(bought.entry) == {"1290": 6_000, "1280": -6_000}
+
+
 def test_draw_is_approver_only_and_posted(session, partner, approver):
     with pytest.raises(PermissionDenied):
         partners.record_draw(
