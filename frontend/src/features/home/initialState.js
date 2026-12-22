@@ -1,4 +1,4 @@
-// Home: each partner's to-do list and the sticky-note board. They live only in this tab until the server keeps them.
+// Home: each partner's to-do list and the sticky-note board, loaded from the server once signed in (#149).
 
 /** @param {import('../../app/appLogic.js').AppLogic} _logic */
 export function homeInitialState(_logic) {
