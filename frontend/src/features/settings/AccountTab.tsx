@@ -61,7 +61,7 @@ export function AccountTab({ me, say, renamed }: Props) {
       <div className="set-fields">
         <label>
           <span className="lbl">Name shown in the app</span>
-          <input className="in" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+          <input className="in" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
       </div>
       {error ? (
@@ -70,7 +70,7 @@ export function AccountTab({ me, say, renamed }: Props) {
         </div>
       ) : null}
       <div>
-        <button className="btn" disabled={saving || name.trim() === "" || name.trim() === me} onClick={saveName}>
+        <button className="btn" disabled={saving || name.trim() === me} onClick={saveName}>
           {saving ? "Saving…" : "Save name"}
         </button>
       </div>
