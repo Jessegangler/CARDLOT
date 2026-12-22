@@ -35,7 +35,7 @@ const watch = (key: string, job: string, number: number | null, active = true) =
   link: { screen: "inventory", tab: "db" },
 });
 
-let suggestions: (typeof LISTED)[];
+let suggestions: { id: number; text: string; link: Record<string, string> }[];
 let watches: ReturnType<typeof watch>[];
 let sent: { path: string; method: string; body: unknown }[];
 
