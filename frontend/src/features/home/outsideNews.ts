@@ -10,11 +10,14 @@ export interface Highlight {
   date: string;
   up: boolean;
   down: boolean;
-  /** The service the news comes from. News without one comes from the app's own records. */
-  source?: OutsideSourceKey;
-  /** Made up, until the real figure is there. */
-  example?: boolean;
 }
+
+/** What each service still needs before its figures can show. */
+const CONNECTIONS: Record<OutsideSourceKey, { name: string; connection: string }> = {
+  ebay: { name: "eBay", connection: "Jesse's eBay sign-in" },
+  whatnot: { name: "Whatnot", connection: "a Whatnot key" },
+  youtube: { name: "YouTube", connection: "a YouTube API key" },
+};
 
 /** eBay's report can run a few days behind, so a small drop or rise is not news. */
 const EBAY_NEWS_SHARE = 0.1;
@@ -22,14 +25,27 @@ const MILESTONE_STEPS = [5, 2, 1];
 
 const count = (value: number) => value.toLocaleString("en-US");
 
-/** Swaps each example about a connected service for its real news, or drops it when there is none. */
-export function currentHighlights(examples: Highlight[], now: OutsideNow): Highlight[] {
-  return examples.flatMap((example): Highlight[] => {
-    const { source } = example;
-    if (!source || now[source]?.state === "not_connected") return [{ ...example, example: true }];
-    const figures = now[source]?.state === "ready" ? now[source].figures : {};
-    const news = NEWS[source](figures);
-    return news ? [{ ...news, source }] : [];
+/** The services nobody has connected yet, ready for a NotConnected note; null when all are. */
+export function notConnected(now: OutsideNow): { names: string; connection: string } | null {
+  const missing = (Object.keys(CONNECTIONS) as OutsideSourceKey[])
+    .filter((source) => now[source]?.state === "not_connected")
+    .map((source) => CONNECTIONS[source]);
+  if (missing.length === 0) return null;
+  return {
+    names: inWords(missing.map(({ name }) => name)),
+    connection: inWords(missing.map(({ connection }) => connection)),
+  };
+}
+
+function inWords(words: string[]): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/** The news from the connected services that have any. */
+export function outsideHighlights(now: OutsideNow): Highlight[] {
+  return (Object.keys(NEWS) as OutsideSourceKey[]).flatMap((source) => {
+    const news = now[source]?.state === "ready" ? NEWS[source](now[source].figures) : null;
+    return news ? [news] : [];
   });
 }
 
@@ -68,17 +84,15 @@ export const IMPRESSION_LINES: {
   source: OutsideSourceKey;
   name: string;
   figure: string;
-  example: number;
   unit: string;
 }[] = [
-  { source: "ebay", name: "eBay", figure: "impressions_90_days", example: 240000, unit: "" },
-  { source: "whatnot", name: "Whatnot", figure: "impressions_90_days", example: 120000, unit: "" },
-  { source: "youtube", name: "YouTube", figure: "views", example: 2590, unit: " views, all time" },
+  { source: "ebay", name: "eBay", figure: "impressions_90_days", unit: ", last 90 days" },
+  { source: "whatnot", name: "Whatnot", figure: "impressions_90_days", unit: ", last 90 days" },
+  { source: "youtube", name: "YouTube", figure: "views", unit: " views, all time" },
 ];
 
 export function impressionText(line: (typeof IMPRESSION_LINES)[number], now: OutsideFigures | null): string {
   if (!now) return "…";
-  if (now.state === "not_connected") return `${count(line.example)}${line.unit} (example)`;
   if (now.state === "error") return "could not load";
   const value = now.figures[line.figure] ?? null;
   return value === null ? "none yet" : count(value) + line.unit;

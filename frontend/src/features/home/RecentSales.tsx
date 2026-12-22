@@ -1,41 +1,57 @@
 // In the right column, under the highlights and headlines: the last few cards sold, with price and profit,
-// newest first.
-// BACKEND (issue to follow): GET /api/sales/recent?limit=6 ->
-//   [{sale_id, sold_date, channel, serial, description, price_cents, net_cents, cost_cents, profit_cents}]
-// where net is after fees and profit = net - cost. Until it exists the rows come from the mockup data.
+// newest first. The same sales Performance shows.
 
-import type { Item } from "../../app/types";
+import { useLoad } from "../bookkeeping/useLoad";
 import { CardPeek, peekRow } from "../inventory/cards/CardPeek";
+import { BEGINNING, dayLabel } from "../performance/dateRange";
+import { loadSales, type Sale } from "../performance/performanceApi";
+import { groupOf, money } from "../performance/salesLogic";
 import "./home.css";
 
-export function RecentSales({ sales }: { sales: Item[] }) {
+const SHOWN = 6;
+
+export function RecentSales({ today }: { today: string }) {
+  const sales = useLoad(() => loadSales(BEGINNING, today), today);
+  // The server sends the oldest first.
+  const latest = (sales.data ?? []).slice(-SHOWN).reverse();
   return (
-    <section className="card">
+    <section className="card" aria-label="Recent sales">
       <div className="recent-sales-head">
         <div className="lbl">Recent sales</div>
         <span className="recent-sales-note">price · profit</span>
       </div>
-      {sales.length === 0 ? <div className="recent-sales-empty">No sales yet.</div> : null}
-      {sales.map((sale, index) => (
-        <div
-          key={index}
-          className={index === 0 ? "recent-sale latest" : "recent-sale"}
-          {...peekRow({ title: String(sale.title), sport: String(sale.sport ?? "") })}
-        >
-          <span className="recent-sale-title">{sale.title}</span>
-          <span className="recent-sale-row">
-            <span className="recent-sale-when">
-              {sale.when} ·{" "}
-              <span className={`recent-sale-channel channel-${String(sale.channelKey)}`}>{sale.channel}</span>
-            </span>
-            <span className="recent-sale-money">
-              <span className="recent-sale-price">{sale.price}</span>
-              <span className={sale.loss ? "recent-sale-profit loss" : "recent-sale-profit"}>{sale.profit}</span>
-            </span>
-          </span>
-        </div>
+      {latest.length === 0 ? (
+        <div className="recent-sales-empty">{sales.error || (sales.loading ? "Loading…" : "No sales yet.")}</div>
+      ) : null}
+      {latest.map((sale, index) => (
+        <SaleRow key={`${sale.card_id} ${sale.sold_date}`} sale={sale} latest={index === 0} />
       ))}
       <CardPeek />
     </section>
+  );
+}
+
+function SaleRow({ sale, latest }: { sale: Sale; latest: boolean }) {
+  const loss = sale.profit_cents < 0;
+  return (
+    <div
+      className={latest ? "recent-sale latest" : "recent-sale"}
+      {...peekRow({ title: sale.description, sport: sale.sport })}
+    >
+      <span className="recent-sale-title">{sale.description}</span>
+      <span className="recent-sale-row">
+        <span className="recent-sale-when">
+          {dayLabel(sale.sold_date)} ·{" "}
+          <span className={`recent-sale-channel channel-${sale.channel}`}>{groupOf(sale, "channel")}</span>
+        </span>
+        <span className="recent-sale-money">
+          <span className="recent-sale-price">{money(sale.price_cents, true)}</span>
+          <span className={loss ? "recent-sale-profit loss" : "recent-sale-profit"}>
+            {loss ? "" : "+"}
+            {money(sale.profit_cents, true)} {sale.fees_known ? "profit" : "before fees"}
+          </span>
+        </span>
+      </span>
+    </div>
   );
 }

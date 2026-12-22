@@ -1,15 +1,25 @@
-// Home, under Current listings: how often our things were seen on eBay, Whatnot and YouTube.
+// Home, under Current listings: how often our things were seen on eBay, Whatnot and YouTube. The dates chosen on Home
+// don't apply: each line says which ones it covers.
 
-import { IMPRESSION_LINES, impressionText, type OutsideNow } from "./outsideNews";
+import { NotConnected } from "../../lib/NotConnected";
+import { IMPRESSION_LINES, impressionText, notConnected, type OutsideNow } from "./outsideNews";
 
 export function OutsideImpressions({ now }: { now: OutsideNow }) {
+  const missing = notConnected(now);
+  const lines = IMPRESSION_LINES.filter((line) => now[line.source]?.state !== "not_connected");
   return (
     <div style={{ fontSize: "14px", marginTop: "6px", lineHeight: "1.7" }}>
-      {IMPRESSION_LINES.map((line) => (
+      {lines.map((line) => (
         <div key={line.source}>
           {line.name} {impressionText(line, now[line.source])}
         </div>
       ))}
+      {missing ? (
+        <NotConnected
+          what={`How often people saw our things on ${missing.names} will show here.`}
+          connection={missing.connection}
+        />
+      ) : null}
     </div>
   );
 }

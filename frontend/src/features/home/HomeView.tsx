@@ -15,7 +15,9 @@ import { useRecapNotes } from "../performance/recap/useRecapNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { KeepingUp } from "./KeepingUp";
 import { OutsideImpressions } from "./OutsideImpressions";
-import { currentHighlights } from "./outsideNews";
+import { notConnected, outsideHighlights } from "./outsideNews";
+import { ownHighlights, saboTips } from "./ownNews";
+import { useOwnFigures } from "./useOwnFigures";
 import { RecentSales } from "./RecentSales";
 import { ListingsBox, SalesBox } from "./HomeStats";
 import { SaboBanner } from "./SaboBanner";
@@ -30,6 +32,9 @@ export function HomeView({ v }: ViewProps) {
   // The dates only change Total sales: listings are always now, and each impressions line names its own dates.
   const [range, setRange] = useState(() => firstRange(today));
   const outside = useOutsideNow();
+  const own = useOwnFigures(today);
+  const unconnected = notConnected(outside);
+  const highlights = [...(own.data ? ownHighlights(own.data, today) : []), ...outsideHighlights(outside)];
   const recaps = useRecapNotes();
   // With sign-in switched off nobody is picked at first. Whoever clicks a note is then taken to be its owner.
   const nobodyPicked = !(v.members ?? []).some((m: Item) => m.name === v.me);
@@ -122,7 +127,7 @@ export function HomeView({ v }: ViewProps) {
                 {v.me}
               </h1>
               <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "6px", flexWrap: "wrap" }}>
-                <span className="lbl">Mockup only, signed in as:</span>
+                <span className="lbl">Signed in as:</span>
                 {(v.meBtns ?? []).map((u: Item, uIndex: number) => (
                   <Fragment key={uIndex}>
                     <button onClick={u.go} aria-pressed={u.on} style={css(u.style)}>
@@ -138,9 +143,13 @@ export function HomeView({ v }: ViewProps) {
             <ListingsBox impressions={<OutsideImpressions now={outside} />} />
             <SalesBox range={range} today={today} />
           </div>
-          <SaboBanner me={String(v.me ?? "")} goTo={v.goTo} />
+          <SaboBanner me={String(v.me ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
+          <NotConnected
+            what="To-dos and sticky notes are not saved yet: they are gone when you refresh, and your partners don't see them."
+            connection="our own database, with new tables for both"
+          />
           <div className="home-work">
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
@@ -288,11 +297,6 @@ export function HomeView({ v }: ViewProps) {
                                         />
                                       </div>
                                     </div>
-                                    <div style={{ fontSize: "12px", color: "#6b5200" }}>
-                                      {"If it isn't crossed off by then, "}
-                                      {t.others}
-                                      {" get a notification."}
-                                    </div>
                                     <button className="btn" onClick={t.save}>
                                       Save to my to-do
                                     </button>
@@ -385,18 +389,15 @@ export function HomeView({ v }: ViewProps) {
             Recent highlights and headlines
           </div>
           <div style={{ fontSize: "13px", color: "var(--muted)", margin: "4px 0 10px" }}>
-            Posted automatically when a tracked metric is hit
+            From our own sales, lots and listings
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            {currentHighlights(v.highlights ?? [], outside).map((h, hIndex) => (
+            {highlights.map((h, hIndex) => (
               <Fragment key={hIndex}>
                 <div className="home-highlight">
                   <div style={{ fontSize: "14px", lineHeight: "1.4" }}>{h.text}</div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ fontSize: "12px", color: "var(--muted)" }}>
-                      {h.date}
-                      {h.example ? " · example" : ""}
-                    </span>
+                    <span style={{ fontSize: "12px", color: "var(--muted)" }}>{h.date}</span>
                     {h.up ? (
                       <>
                         <svg
@@ -433,9 +434,17 @@ export function HomeView({ v }: ViewProps) {
                 </div>
               </Fragment>
             ))}
+            {own.error ? <div className="home-stat-note">{own.error}</div> : null}
+            {own.data && highlights.length === 0 ? <div className="home-stat-note">Nothing to report yet.</div> : null}
+            {unconnected ? (
+              <NotConnected
+                what={`News from ${unconnected.names} will show here.`}
+                connection={unconnected.connection}
+              />
+            ) : null}
           </div>
           <div className="home-side-sales">
-            <RecentSales sales={v.recentSales ?? []} />
+            <RecentSales today={today} />
           </div>
           <SideDecor side="right" />
         </aside>
