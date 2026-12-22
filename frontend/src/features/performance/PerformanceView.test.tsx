@@ -159,6 +159,15 @@ describe("performance", () => {
     expect(screen.getByText("Which prices earn")).toBeInTheDocument();
   });
 
+  it("says on Channels which trades the table leaves out", async () => {
+    sales = [...SALES, { ...SALES[0], card_id: 99, channel: "trade", sold_date: today }];
+    await open();
+    openPage("Channels");
+    expect(await screen.findByText(/Not in this table: 1 traded card,/)).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Whatnot" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Trade" })).toBeNull();
+  });
+
   it("sets the channel of sheet sales on Channels", async () => {
     sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
     await open();

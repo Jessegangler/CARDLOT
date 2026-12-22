@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useAction } from "../bookkeeping/useLoad";
 import { BreakdownTable } from "./BreakdownTable";
 import { MissingNote } from "./MissingNote";
-import { byGroup } from "./breakdownLogic";
+import { breakdownRow, byChannel, SELLING_CHANNELS } from "./breakdownLogic";
 import { dayLabel } from "./dateRange";
 import { incomplete, missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
@@ -13,14 +13,15 @@ import { saveSheetChannel, type Sale } from "./performanceApi";
 import { CHANNEL_LABELS } from "./purchases/purchasesLogic";
 import { money, salesBetween } from "./salesLogic";
 
-// The three places the business sells.
-const CHOICES = ["ebay", "whatnot", "in_person"];
-
 export function ChannelsPage({ sales, check, range, openBooks, reload }: PageProps) {
   const current = salesBetween(sales, range);
   const missing = missingSales(current, check);
   if (missing) return <MissingNote missing={missing} openBooks={openBooks} />;
   if (current.length === 0) return <div className="card">No sales in these dates.</div>;
+  const trades = breakdownRow(
+    "Trades",
+    current.filter((sale) => sale.channel === "trade"),
+  );
   const unknown = current.filter((sale) => sale.channel === "unknown");
   return (
     <>
@@ -29,7 +30,13 @@ export function ChannelsPage({ sales, check, range, openBooks, reload }: PagePro
       ))}
       <section className="card">
         <div className="lbl">Which channel earns</div>
-        <BreakdownTable first="Channel" rows={byGroup(current, "channel")} />
+        <BreakdownTable first="Channel" rows={byChannel(current)} />
+        {trades.cards ? (
+          <p className="perf-note">
+            Not in this table: {trades.cards} traded {trades.cards === 1 ? "card" : "cards"}, worth{" "}
+            {money(trades.salesCents)} ({money(trades.profitCents)} profit). The other pages count them.
+          </p>
+        ) : null}
       </section>
       {unknown.length ? <WhereSold sales={unknown} saved={reload} /> : null}
     </>
@@ -38,7 +45,7 @@ export function ChannelsPage({ sales, check, range, openBooks, reload }: PagePro
 
 function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
   const [picked, setPicked] = useState<number[]>([]);
-  const [channel, setChannel] = useState(CHOICES[0]);
+  const [channel, setChannel] = useState(SELLING_CHANNELS[0]);
   const save = useAction();
   const chosen = sales.filter((sale) => picked.includes(sale.card_id));
   const allPicked = chosen.length === sales.length;
@@ -60,7 +67,7 @@ function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
           Tick all
         </label>
         <select className="in" aria-label="Channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
-          {CHOICES.map((choice) => (
+          {SELLING_CHANNELS.map((choice) => (
             <option key={choice} value={choice}>
               {CHANNEL_LABELS[choice]}
             </option>

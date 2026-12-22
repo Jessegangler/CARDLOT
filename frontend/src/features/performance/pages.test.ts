@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byGroup, byPeriod, byPrice, compareAccounts, profitSteps } from "./breakdownLogic";
+import { byChannel, byGroup, byPeriod, byPrice, compareAccounts, profitSteps } from "./breakdownLogic";
 import { buckets } from "./dateRange";
 import { goalHistory, progress, readTarget } from "./goalLogic";
 import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover } from "./lotLogic";
@@ -30,6 +30,15 @@ const expense = (account_id: number, code: string, amount_cents: number): Expens
 
 describe("breakdowns", () => {
   const sales = [sale("2026-10-05", 499), sale("2026-12-01", 500, "whatnot"), sale("2026-12-02", 9000, "whatnot")];
+
+  it("always lists the three selling channels, without trades", () => {
+    const sales = [sale("2026-12-01", 1000), sale("2026-12-02", 700, "trade")];
+    expect(byChannel(sales).map((row) => [row.label, row.cards, row.salesCents, row.margin])).toEqual([
+      ["eBay", 1, 1000, expect.any(Number)],
+      ["Whatnot", 0, 0, null],
+      ["In person", 0, 0, null],
+    ]);
+  });
 
   it("counts a direct sale as sold in person", () => {
     const sales = [sale("2026-12-01", 1000, "in_person"), sale("2026-12-02", 500, "direct")];
