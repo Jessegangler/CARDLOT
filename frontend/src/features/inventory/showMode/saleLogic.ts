@@ -121,25 +121,25 @@ export function splitByWeight(total: number, weights: number[]): number[] {
   return shares;
 }
 
-export interface CheckedSale {
+export interface CheckedPrices {
   totalCents: number;
-  /** What the buyer pays for each card, tax included. */
+  /** What each card goes for: in a sale, tax included. */
   shares: number[];
-  /** What is in the way of selling, or empty. */
+  /** What is in the way of saving, or empty. */
   problem: string;
 }
 
-/** Works out what each card goes for. Without a total, the prices of the cards add up to it. */
-export function checkSale(draft: Draft): CheckedSale {
-  const typed = parseDollarsToCents(draft.total);
-  const paid = draft.cards.map((card) => (card.paid.trim() ? parseDollarsToCents(card.paid) : undefined));
+/** One price for several cards, each with a price of its own if one was typed. Without a total, those add up to it. */
+export function checkPrices(total: string, cards: { price: string; weight: number }[], noTotal: string): CheckedPrices {
+  const typed = parseDollarsToCents(total);
+  const own = cards.map((card) => (card.price.trim() ? parseDollarsToCents(card.price) : undefined));
   const stop = (problem: string) => ({ totalCents: typed ?? 0, shares: [], problem });
-  if (draft.cards.length === 0) return stop("Add a card first.");
-  if (typed === null || paid.includes(null)) return stop("Type a price like 15 or 15.50.");
-  const set = paid.reduce<number>((sum, one) => sum + (one ?? 0), 0);
-  const free = draft.cards.filter((_, index) => paid[index] === undefined);
-  const totalCents = draft.total.trim() || free.length ? typed : set;
-  if (totalCents <= 0) return stop("Type what the buyer pays.");
+  if (cards.length === 0) return stop("Add a card first.");
+  if (typed === null || own.includes(null)) return stop("Type a price like 15 or 15.50.");
+  const set = own.reduce<number>((sum, one) => sum + (one ?? 0), 0);
+  const free = cards.filter((_, index) => own[index] === undefined);
+  const totalCents = total.trim() || free.length ? typed : set;
+  if (totalCents <= 0) return stop(noTotal);
   if (set > totalCents || (free.length === 0 && set !== totalCents)) {
     return { ...stop(`The cards add up to ${formatCents(set)}, not ${formatCents(totalCents)}.`), totalCents };
   }
@@ -148,7 +148,13 @@ export function checkSale(draft: Draft): CheckedSale {
     free.map((card) => card.weight),
   );
   let next = 0;
-  return { totalCents, shares: paid.map((one) => one ?? rest[next++]), problem: "" };
+  return { totalCents, shares: own.map((one) => one ?? rest[next++]), problem: "" };
+}
+
+/** Works out what the buyer pays for each card. */
+export function checkSale(draft: Draft): CheckedPrices {
+  const cards = draft.cards.map((card) => ({ price: card.paid, weight: card.weight }));
+  return checkPrices(draft.total, cards, "Type what the buyer pays.");
 }
 
 /** Sold for less than it cost, once the tax is out? */

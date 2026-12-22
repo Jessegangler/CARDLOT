@@ -6,6 +6,7 @@
 
 import { deleteJson, getJson, postJson } from "../../../lib/apiClient";
 import type { CardRow } from "../cards/cardsApi";
+import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { OpenShow, ShowPayment } from "./showModeLogic";
 
 const SHOWS = "/api/card-shows";
@@ -34,13 +35,26 @@ export interface LoggedSaleIn {
   cards: { card_id: number; price_cents: number }[];
 }
 
+/** Everything bought from one person. */
 export interface BuyIn {
+  client_id: string;
+  vendor: string;
+  /** What we pay for all of it. A card without a price shares what is left. */
+  total_cents: number;
+  cards: { description: string; price_cents: number | null }[];
+  payment: { method: PaymentMethod; partner: PartnerName | null; personal_choice: PersonalPaymentChoice };
+  /** "" for a single card. */
+  lot: string;
+}
+
+/** A buy an older CARDLOT booked while the show was kept in the browser. */
+export interface BookedBuyIn {
   client_id: string;
   vendor: string;
   description: string;
   price_cents: number;
-  /** "" for the first card from a vendor. */
-  lot: string;
+  entry_id: number;
+  card_id: number | null;
 }
 
 export interface ShowIn {
@@ -50,7 +64,7 @@ export interface ShowIn {
   start_cash_cents: number;
   /** Only for a show that was kept in the browser: what was already logged and booked. */
   sales?: LoggedSaleIn[];
-  buys?: (Omit<BuyIn, "lot"> & { entry_id: number; card_id: number | null })[];
+  buys?: BookedBuyIn[];
 }
 
 export function findCard(serial: string): Promise<CardRow> {
@@ -76,9 +90,14 @@ export function undoSale(showId: number, clientId: string): Promise<OpenShow> {
   return deleteJson<OpenShow>(`${SHOWS}/${showId}/sales/${encodeURIComponent(clientId)}`);
 }
 
-/** Books one card bought at the show, paid from show cash. */
+/** Books everything bought from one person at once, and puts the cards in the inventory. */
 export function bookBuy(showId: number, buy: BuyIn): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/buys`, buy);
+}
+
+/** Takes the buy out of the books, and its cards out of the inventory. */
+export function undoBuy(showId: number, clientId: string): Promise<OpenShow> {
+  return deleteJson<OpenShow>(`${SHOWS}/${showId}/buys/${encodeURIComponent(clientId)}`);
 }
 
 /** Books the cash count. The sales are in the books already. */

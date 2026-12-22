@@ -12,6 +12,7 @@ from ..models import CardShow, CardShowBuy, CardShowSale
 from ..services import accounts as acct
 from ..services import card_shows
 from ..services.sales import SoldCard
+from .events import PaymentIn
 
 router = APIRouter(prefix="/api/card-shows", tags=["card shows"])
 
@@ -79,12 +80,28 @@ class ShowIn(BaseModel):
     buys: list[BookedBuyIn] = []
 
 
+class BoughtCardIn(BaseModel):
+    """``price_cents`` left out: the card shares the rest of the total."""
+
+    description: str = Field(max_length=255)
+    price_cents: int | None = None
+
+
 class BuyIn(BaseModel):
+    """Everything bought from one person. ``total_cents`` is what we pay for all of it."""
+
     client_id: str = ClientId
     vendor: str = Field(max_length=120)
-    description: str = Field(max_length=255)
-    price_cents: int
+    total_cents: int
+    cards: list[BoughtCardIn]
+    payment: PaymentIn
     lot: str = Field(default="", max_length=120)
+
+    def to_service(self) -> card_shows.NewBuy:
+        cards = [card_shows.BoughtCard(card.description, card.price_cents) for card in self.cards]
+        return card_shows.NewBuy(
+            self.client_id, self.vendor, self.total_cents, cards, self.payment.to_service(), self.lot
+        )
 
 
 class CloseIn(BaseModel):
@@ -133,13 +150,19 @@ class SaleOut(BaseModel):
         )
 
 
+class BoughtCardOut(BaseModel):
+    card_id: int
+    description: str
+    price_cents: int
+
+
 class BuyOut(BaseModel):
     client_id: str
     vendor: str
     description: str
     price_cents: int
     payment_method: str
-    card_id: int | None
+    cards: list[BoughtCardOut]
     lot: str
     entry_id: int
 
@@ -151,7 +174,10 @@ class BuyOut(BaseModel):
             description=buy.description,
             price_cents=buy.price_cents,
             payment_method=buy.payment_method,
-            card_id=buy.card_id,
+            cards=[
+                BoughtCardOut(card_id=line.card_id, description=line.description, price_cents=line.debit_cents)
+                for line in card_shows.bought_cards(buy)
+            ],
             lot=buy.card.lot if buy.card else "",
             entry_id=buy.entry_id,
         )
@@ -228,9 +254,18 @@ def undo_sale(show_id: int, client_id: str, session: DbSession, user: CurrentUse
 
 @router.post("/{show_id}/buys")
 def buy(show_id: int, body: BuyIn, session: DbSession, user: CurrentUser) -> ShowOut:
-    """Booked at once, paid from show cash."""
+    """Booked at once. Only a buy paid in cash changes what should be in the box."""
     show = card_shows.load_show(session, show_id)
-    card_shows.buy(session, user, show, **body.model_dump())
+    card_shows.buy(session, user, show, body.to_service())
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.delete("/{show_id}/buys/{client_id}")
+def undo_buy(show_id: int, client_id: str, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Takes the buy out of the books, and its cards out of the inventory."""
+    show = card_shows.load_show(session, show_id)
+    card_shows.undo_buy(session, user, show, client_id)
     session.commit()
     return ShowOut.of(show)
 

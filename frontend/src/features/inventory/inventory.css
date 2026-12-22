@@ -158,6 +158,14 @@
   grid-auto-columns: 1fr;
   gap: 8px;
 }
+.show-mode-pay {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, 1fr);
+}
+.show-mode-cards {
+  display: grid;
+  gap: 8px;
+}
 .show-mode-big {
   min-height: 52px;
   font-size: 17px;

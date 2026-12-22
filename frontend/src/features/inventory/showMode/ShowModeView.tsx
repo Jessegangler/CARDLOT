@@ -1,5 +1,5 @@
 // Show mode (flowchart B1 C and B4 B): a full-screen view for a phone or a laptop at a card show.
-// Open a show, then book each buyer's sale and each buy (paid from show cash). Close: count the cash.
+// Open a show, then book each buyer's sale and each buy. Close: count the cash.
 // The open show is on the server, so closing the browser loses nothing and another device can pick it up.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,17 +11,19 @@ import { putInLot } from "../cards/cardsApi";
 import { newLotFor } from "../purchase/purchaseApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { describeDifference } from "../showCash/showCashLogic";
-import { NameBox, TitleBox } from "../suggest/FormBoxes";
-import { bookBuy, closeShow, loadOpenShow, openShow, undoSale } from "./showModeApi";
 import {
-  browserShow,
   buysFrom,
-  forgetBrowserShow,
-  hasSaved,
-  newClientId,
-  salesCents,
-  type OpenShow,
-} from "./showModeLogic";
+  buyToSend,
+  checkBuy,
+  emptyBuy,
+  keepBuy,
+  keptBuy,
+  BUY_PAYMENT_LABELS,
+  type BuyDraft,
+} from "./buyLogic";
+import { BuyPanel } from "./BuyPanel";
+import { bookBuy, closeShow, loadOpenShow, openShow, undoBuy, undoSale } from "./showModeApi";
+import { browserShow, forgetBrowserShow, hasSaved, newClientId, salesCents, type OpenShow } from "./showModeLogic";
 import { SellPanel } from "./SellPanel";
 import { SoldList } from "./SoldList";
 import { useSales } from "./useSales";
@@ -184,58 +186,43 @@ interface RunningShowProps extends ViewProps {
 
 function RunningShow({ v, show, update, look }: RunningShowProps) {
   const [panel, setPanel] = useState<Panel>("sell");
-  const [price, setPrice] = useState("");
-  const [buyName, setBuyName] = useState("");
-  const [vendor, setVendor] = useState("");
   const [counted, setCounted] = useState("");
-  // The id of the buy being typed. It changes once that one is saved, so trying again is safe.
-  const [buyId, setBuyId] = useState(newClientId);
+  const [buy, setBuy] = useState(() => keptBuy(show.id));
+  useEffect(() => keepBuy(show.id, buy), [show.id, buy]);
   const { busy, error, setError, run } = useRun();
   const sales = useSales(show, update);
 
-  /** The vendor stays, ready for the next card from the same table. */
-  const emptyBuy = () => {
-    setBuyId(newClientId());
-    setPrice("");
-    setBuyName("");
-  };
   // The buy was saved although its answer got lost.
-  if (hasSaved(show, buyId) && !busy) {
-    emptyBuy();
+  if (hasSaved(show, buy.id) && !busy) {
+    setBuy(emptyBuy(buy.vendor));
     setError(null);
   }
 
-  const priceCents = parseDollarsToCents(price);
   const countedCents = parseDollarsToCents(counted);
   const unfinished = sales.waiting.length > 0 || sales.draft.cards.length > 0;
 
   const addBuy = () =>
     run(async () => {
-      if (!priceCents) return;
-      // Cards are bought one at a time here, so the second one from a vendor makes it a lot, with the first one in it.
-      // Everything from that vendor at this show is one purchase, so later cards go in the same lot.
-      const earlier = buysFrom(show, vendor);
-      const vendorName = earlier[0]?.vendor ?? vendor.trim();
-      const lot = earlier.find((one) => one.lot)?.lot ?? (await newLotFor(vendorName, earlier.length + 1));
-      const buy = {
-        client_id: buyId,
-        description: buyName.trim(),
-        price_cents: priceCents,
-        vendor: vendorName,
-        lot,
-      };
-      await update(() => bookBuy(show.id, buy));
-      emptyBuy();
-      const loose = earlier.filter((one) => !one.lot);
+      if (checkBuy(buy).problem) return;
+      // Everything from one vendor at this show is one purchase, so several cards are a lot, and a later buy from the
+      // same vendor goes in it, together with a first card that was bought alone.
+      const earlier = buysFrom(show, buy.vendor);
+      const vendor = earlier[0]?.vendor ?? buy.vendor.trim();
+      const earlierCards = earlier.reduce((sum, one) => sum + one.cards.length, 0);
+      const cardCount = buyToSend(buy, vendor, "").cards.length + earlierCards;
+      const lot = earlier.find((one) => one.lot)?.lot ?? (await newLotFor(vendor, cardCount));
+      await update(() => bookBuy(show.id, buyToSend(buy, vendor, lot)));
+      setBuy(emptyBuy(vendor));
+      const loose = lot ? earlier.filter((one) => !one.lot).flatMap((one) => one.cards) : [];
       if (loose.length === 0) return;
       try {
         await putInLot(
-          loose.flatMap((one) => one.card_id ?? []),
+          loose.map((card) => card.card_id),
           lot,
         );
       } catch {
-        // Tried again with the next card from this vendor.
-        throw new ApiError(`The card is booked, but an earlier card is not in the ${lot} lot yet.`, 0);
+        // Tried again with the next buy from this vendor.
+        throw new ApiError(`The buy is booked, but an earlier card is not in the ${lot} lot yet.`, 0);
       }
       await look().catch(() => undefined); // Only to show the lot sooner.
     });
@@ -269,7 +256,6 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
               className={panel === each ? "btn show-mode-big" : "btn2 show-mode-big"}
               onClick={() => {
                 setPanel(each);
-                setPrice("");
                 setError(null);
               }}
             >
@@ -281,36 +267,12 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
         {panel === "sell" ? <SellPanel sales={sales} /> : null}
 
         {panel === "buy" ? (
-          <>
-            <NameBox
-              kind="vendor"
-              value={vendor}
-              onChange={setVendor}
-              placeholder="Vendor: who we're buying from"
-              ariaLabel="Vendor"
-            />
-            <TitleBox
-              value={buyName}
-              onChange={setBuyName}
-              placeholder="Year, set, player, number"
-              ariaLabel="Card bought"
-            />
-            <input
-              className="in"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder="Cash paid"
-              inputMode="decimal"
-              aria-label="Cash paid"
-            />
-            <button
-              className="btn show-mode-big"
-              disabled={!priceCents || vendor.trim() === "" || buyName.trim() === "" || busy}
-              onClick={addBuy}
-            >
-              {busy ? "Booking…" : "Book buy (show cash)"}
-            </button>
-          </>
+          <BuyPanel
+            draft={buy}
+            setDraft={(change: Partial<BuyDraft>) => setBuy((now) => ({ ...now, ...change }))}
+            busy={busy}
+            onBook={addBuy}
+          />
         ) : null}
 
         {panel === "close" ? (
@@ -357,14 +319,27 @@ function RunningShow({ v, show, update, look }: RunningShowProps) {
           undo={(sale) => update(() => undoSale(show.id, sale.client_id))}
           onFix={() => setPanel("sell")}
         />
-        <div className="lbl show-mode-list-head">Bought ({show.buys.length}, booked as drafts)</div>
-        {show.buys.map((buy) => (
-          <div key={buy.client_id} className="show-mode-line">
-            <span>
-              {buy.description}
-              {buy.vendor ? ` · ${buy.lot || buy.vendor}` : ""}
+        <div className="lbl show-mode-list-head">Bought ({show.buys.length})</div>
+        {[...show.buys].reverse().map((one) => (
+          <div key={one.client_id} className="show-mode-line">
+            <div className="show-mode-what">
+              {one.cards.map((card) => (
+                <div key={card.card_id}>{card.description}</div>
+              ))}
+              <small>{one.lot || one.vendor}</small>
+            </div>
+            <span className="show-mode-paid">
+              {formatCents(one.price_cents)}
+              <small>{BUY_PAYMENT_LABELS[one.payment_method]}</small>
             </span>
-            <span>{formatCents(buy.price_cents)}</span>
+            <button
+              className="btn2"
+              aria-label={`Undo buy ${one.description} from ${one.vendor}`}
+              disabled={busy}
+              onClick={() => run(() => update(() => undoBuy(show.id, one.client_id)))}
+            >
+              Undo
+            </button>
           </div>
         ))}
       </div>
