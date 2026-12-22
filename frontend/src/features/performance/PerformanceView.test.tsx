@@ -30,7 +30,7 @@ const EXPENSES = [
   { month: "2026-12", account_id: 1, code: "6041", name: "TEST selling fees", amount_cents: 400 },
   { month: "2026-12", account_id: 2, code: "6110", name: "TEST dues", amount_cents: 300 },
 ];
-const CHECK = { cards: 5, sold_without_sale: 0, booked_expenses: 1, booked_purchases: 1 };
+const CHECK = { cards: 5, recorded_sales: 3, sold_without_sale: 0, booked_expenses: 1, booked_purchases: 1 };
 
 let sales = SALES;
 let check = CHECK;
@@ -113,21 +113,28 @@ describe("performance", () => {
 
   it("has no made-up figures: an empty app says what to import or connect everywhere", async () => {
     sales = [];
-    check = { cards: 0, sold_without_sale: 0, booked_expenses: 0, booked_purchases: 0 };
+    check = { cards: 0, recorded_sales: 0, sold_without_sale: 0, booked_expenses: 0, booked_purchases: 0 };
     await open();
     // Ten boxes, the chart, the split and Needs attention.
-    await waitFor(() => expect(screen.getAllByText("Requires the inventory sheet")).toHaveLength(13));
+    await waitFor(() => expect(screen.getAllByText("The inventory database is empty")).toHaveLength(13));
     expect(await screen.findByText("Requires booked expenses")).toBeInTheDocument();
     openPage("Lots and collections");
-    expect(await screen.findByText("Requires the inventory sheet")).toBeInTheDocument();
+    expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     expect(screen.getByText("Requires purchases booked in the app")).toBeInTheDocument();
     openPage("Marketing");
     expect(screen.getAllByText("Requires eBay hookup")).toHaveLength(2);
     openPage("Goals");
-    expect(await screen.findByText("Requires the inventory sheet")).toBeInTheDocument();
+    expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
     openPage("Sales and profit");
     fireEvent.click(screen.getAllByRole("button", { name: "Open Imports and exports", hidden: true })[0]);
     expect(openBooks).toHaveBeenCalledWith("imports");
+  });
+
+  it("uses the sales on record, and counts the sold cards that have no date or price", async () => {
+    check = { ...CHECK, sold_without_sale: 4 };
+    await open();
+    expect(tile("Transactions")).toHaveTextContent("2");
+    expect(screen.getByText("4 sold cards have no sold date or price")).toBeInTheDocument();
   });
 
   it("shows where the money went on Sales and profit", async () => {

@@ -188,24 +188,30 @@ it("lists only what needs attention, with the lot furthest from paid back", () =
 });
 
 describe("what is missing", () => {
-  const everything = { cards: 5, sold_without_sale: 0, booked_expenses: 1, booked_purchases: 1 };
+  const everything = { cards: 5, recorded_sales: 2, sold_without_sale: 0, booked_expenses: 1, booked_purchases: 1 };
 
-  it("asks for the sheet when the inventory is empty, and again when sold cards have no price", () => {
-    expect(missingFigure("sales", [], { ...everything, cards: 0 })?.short).toBe("Requires the inventory sheet");
-    expect(missingFigure("sales", [], { ...everything, sold_without_sale: 3 })?.short).toBe("Requires the sheet again");
+  it("says the inventory is empty, or how many sold cards have no date or price", () => {
+    const text = (check: object) => missingFigure("sales", [], { ...everything, ...check })?.short;
+    expect(text({ cards: 0 })).toBe("The inventory database is empty");
+    expect(text({ recorded_sales: 0, sold_without_sale: 3 })).toBe("3 sold cards have no sold date or price");
+    // Other sales are on record, so these dates are simply empty.
+    expect(text({ sold_without_sale: 3 })).toBeUndefined();
     expect(missingFigure("sales", [], everything)).toBeNull();
   });
 
   it("asks for fees or purchase dates only when no sale has them", () => {
     const unknown = sale({ fees_known: false, days_to_sell: null });
-    expect(missingFigure("fees", [unknown], everything)?.short).toBe("Requires the sale fees");
-    expect(missingFigure("days", [unknown], everything)?.short).toBe("Requires purchase dates");
+    expect(missingFigure("fees", [unknown], everything)?.short).toBe("No fees recorded on these sales");
+    expect(missingFigure("days", [unknown], everything)?.short).toBe("No purchase date on these cards");
     expect(missingFigure("sales", [unknown], everything)).toBeNull();
     expect(missingFigure("fees", [unknown, sale({})], everything)).toBeNull();
     expect(incomplete([unknown, sale({})], { ...everything, sold_without_sale: 2 }).map((note) => note.short)).toEqual([
-      "2 sold cards not counted: no sold price or date",
+      "2 sold cards have no sold date or price",
       "Fees not known for 1 sold card",
+      "Days to sell leaves out 1 sold card: no purchase date",
     ]);
+    // 20% on the sale whose fees are known, not 10% over both.
+    expect(metricOf([unknown, sale({ net_cents: 800 })], "feeRate", 30)).toBe(20);
   });
 
   it("says when part of a split has no name", () => {

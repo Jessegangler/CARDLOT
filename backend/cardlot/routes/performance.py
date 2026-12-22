@@ -54,7 +54,8 @@ def expenses_by_month(session: DbSession, _user: CurrentUser, date_from: date, d
 
 @router.get("/data-check")
 def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
-    """What there is to work with: ``{cards, sold_without_sale, booked_expenses, booked_purchases}``."""
+    """What there is to work with: ``{cards, recorded_sales, sold_without_sale, booked_expenses,
+    booked_purchases}``."""
     return asdict(performance.data_check(session))
 
 

@@ -6,7 +6,7 @@ import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { MissingNote, type OpenBooks } from "../../performance/MissingNote";
 import { BEGINNING, addDays, todayLocal } from "../../performance/dateRange";
-import { NO_INVENTORY, SHEET_AGAIN } from "../../performance/missingData";
+import { NO_INVENTORY, noSoldDetails } from "../../performance/missingData";
 import { Figure, Problem } from "../../performance/page";
 import "../../performance/performance.css";
 import { loadDataCheck, loadSales, type Sale } from "../../performance/performanceApi";
@@ -79,7 +79,7 @@ export function InventoryAnalytics({ v }: ViewProps) {
         <Analytics
           cards={cards.data?.items ?? []}
           sales={sales.data ?? []}
-          salesMissing={check.data.sold_without_sale > 0}
+          withoutSale={check.data.sold_without_sale}
           openBooks={v.openBooks}
           openLots={v.goLots}
           openCard={setOpenId}
@@ -97,13 +97,14 @@ interface AnalyticsProps {
   cards: CardRow[];
   /** Every sale ever; only those of `cards` count here. */
   sales: Sale[];
-  salesMissing: boolean;
+  /** Sold cards with no sold date or price. */
+  withoutSale: number;
   openBooks: OpenBooks;
   openLots: () => void;
   openCard: (cardId: number) => void;
 }
 
-function Analytics({ cards, sales, salesMissing, openBooks, openLots, openCard }: AnalyticsProps) {
+function Analytics({ cards, sales, withoutSale, openBooks, openLots, openCard }: AnalyticsProps) {
   const stock = inStock(cards);
   const ids = new Set(cards.map((card) => card.id));
   const sold = sales.filter((sale) => ids.has(sale.card_id));
@@ -197,7 +198,7 @@ function Analytics({ cards, sales, salesMissing, openBooks, openLots, openCard }
           </table>
         </div>
         <div className="perf-note">Profit is after fees and shipping, over every sale on record.</div>
-        {salesMissing ? <MissingNote missing={SHEET_AGAIN} openBooks={openBooks} /> : null}
+        {withoutSale ? <MissingNote missing={noSoldDetails(withoutSale)} openBooks={openBooks} /> : null}
       </section>
 
       <div className="perf-columns">

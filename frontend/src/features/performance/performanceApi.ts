@@ -30,9 +30,11 @@ export interface ExpenseRow {
   amount_cents: number;
 }
 
-/** What there is to work with, so an empty figure can say what to import. */
+/** What there is to work with, so an empty figure can say what is missing. */
 export interface DataCheck {
   cards: number;
+  /** Sold cards with a date and price, whatever the dates. */
+  recorded_sales: number;
   /** Cards that came in as sold, without a sold price or date. */
   sold_without_sale: number;
   booked_expenses: number;
