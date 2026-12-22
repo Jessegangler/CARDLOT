@@ -53,6 +53,9 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
       <section className="card week-reel home-box" aria-label="This week">
         <div className="home-box-head">
           <span>This week</span>
+          <button className="btn2" style={{ fontSize: "11px" }} onClick={() => goTo({ screen: "ops", ops: "track" })}>
+            What feeds this?
+          </button>
         </div>
         <p className="week-reel-empty">
           {week.error ||
@@ -79,6 +82,16 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
     >
       <div className="home-box-head">
         <span>This week</span>
+        <button
+          className="btn2"
+          style={{ fontSize: "11px" }}
+          onClick={(event) => {
+            event.stopPropagation();
+            goTo({ screen: "ops", ops: "track" });
+          }}
+        >
+          What feeds this?
+        </button>
         <span className="home-box-tag">
           {at + 1} of {count}
         </span>
