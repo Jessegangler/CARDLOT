@@ -79,6 +79,21 @@ describe("recap", () => {
     expect(slide(slides, "finale")?.text).toContain("before fees on 1 card");
   });
 
+  it("names a favorite only when one stands out", () => {
+    const sold = (sport: string, channel: string) => sale("2026-11-02", 1000, { sport, channel });
+    const favourite = (sales: Sale[]) => slide(buildRecap(november, sales, NO_GOALS), "favourite");
+    const tie = [sold("Hockey", "ebay"), sold("Football", "whatnot")];
+    expect(favourite(tie)).toBeUndefined();
+    expect(favourite([sold("Hockey", "ebay")])).toBeUndefined();
+    expect(favourite([...tie, sold("Hockey", "whatnot")])?.text).toBe("2 of the 3 cards sold were Hockey.");
+    expect(favourite([...tie, sold("Baseball", "ebay")])?.text).toBe("2 of the 3 cards sold went through eBay.");
+  });
+
+  it("names no biggest month when two are level", () => {
+    const sales = [sale("2026-10-05", 1000), sale("2026-11-05", 1000)];
+    expect(slide(buildRecap(periodOf("quarter", "2026-11-01"), sales, NO_GOALS), "bestMonth")).toBeUndefined();
+  });
+
   it("never rounds a goal just missed up to 100%", () => {
     expect(goalResults([sale("2026-11-02", 9999)], { ...NO_GOALS, sales: 10000 })[0]).toMatchObject({
       percent: 99,

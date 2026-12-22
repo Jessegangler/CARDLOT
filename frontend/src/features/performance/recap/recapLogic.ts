@@ -6,7 +6,7 @@ import { GOALS } from "../goalLogic";
 import type { Goals, Sale } from "../performanceApi";
 import { periodBefore, periodOf, type Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
-import { money, salesBetween, show, slices, total, type Split } from "../salesLogic";
+import { money, salesBetween, show, slices, total, type Slice, type Split } from "../salesLogic";
 
 export interface GoalResult {
   label: string;
@@ -154,8 +154,9 @@ function bestMonthSlide(period: Period, sales: Sale[]): RecapSlide | null {
     const month = sale.sold_date.slice(0, 7);
     byMonth.set(month, (byMonth.get(month) ?? 0) + sale.price_cents);
   }
-  if (byMonth.size < 2) return null;
-  const [month, sold] = [...byMonth].reduce((best, one) => (one[1] > best[1] ? one : best));
+  const [first, second] = [...byMonth].sort((a, b) => b[1] - a[1]);
+  if (!second || first[1] === second[1]) return null;
+  const [month, sold] = first;
   return {
     key: "bestMonth",
     icon: "🏆",
@@ -165,9 +166,8 @@ function bestMonthSlide(period: Period, sales: Sale[]): RecapSlide | null {
   };
 }
 
-/** The sport that sold the most cards, or the channel when no sport is filled in. */
+/** The sport that sold the most cards, or the channel when no sport stands out. */
 function favouriteSlide(sales: Sale[]): RecapSlide | null {
-  const favourite = (split: Split, named: Sale[]) => (named.length ? slices(named, split, "cards")[0] : null);
   const sport = favourite(
     "sport",
     sales.filter((sale) => sale.sport),
@@ -185,6 +185,13 @@ function favouriteSlide(sales: Sale[]): RecapSlide | null {
     headline: winner.label,
     text: `${winner.value} of the ${cardsText(sales.length)} sold ${sport ? "were" : "went through"} ${winner.label}.`,
   };
+}
+
+/** The group with the most cards. null when groups tie for first, or when it is a single card: that is no favorite. */
+function favourite(split: Split, sales: Sale[]): Slice | null {
+  const [first, second] = slices(sales, split, "cards");
+  if (!first || first.value < 2 || first.value === second?.value) return null;
+  return first;
 }
 
 export function goalResults(sales: Sale[], goals: Goals): GoalResult[] {
