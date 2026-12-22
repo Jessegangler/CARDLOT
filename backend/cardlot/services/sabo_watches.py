@@ -231,6 +231,7 @@ INVENTORY = {"screen": "inventory", "tab": "db"}
 WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
 STILL_LIVE = {"screen": "sabo", "tab": "ops"}
+SAT_TOO_LONG = {"screen": "sabo", "tab": "sell"}  # the list of the cards meant, on Sabo's Sell tab
 
 WATCHES: list[Watch] = [
     Watch(
@@ -259,7 +260,7 @@ WATCHES: list[Watch] = [
         "Purchases with cards that sat unsold through a season",
         lambda n, _: f"{_plural(n, 'purchase has', 'purchases have')} cards that sat unsold too long",
         _purchases_sat_too_long,
-        INVENTORY,
+        SAT_TOO_LONG,
         "Inventory: each card's purchase date, sport and lot; the seasons on Sabo's page",
         number=365,
         number_words="days",
@@ -273,7 +274,7 @@ WATCHES: list[Watch] = [
             f"{_plural(n, 'card', 'cards')} under ${dollars or 20} {'has' if n == 1 else 'have'} sat too long"
         ),
         _cheap_cards_sat_too_long,
-        INVENTORY,
+        SAT_TOO_LONG,
         "Inventory: cards under the line by asking price, or cost when there is none. Said in the bell on Mondays",
         number=20,
         number_words="dollars",
@@ -621,7 +622,7 @@ def _purchases_notice(session: Session, purchases: list) -> Notification:
     return Notification(
         title=f"Sabo: {title}"[:255],
         body="\n".join([*lines, advice] if len(lines) > 1 else [advice]),
-        screen=notice_screen(INVENTORY),
+        screen=notice_screen(SAT_TOO_LONG),
         kind="sabo_sales",
     )
 
