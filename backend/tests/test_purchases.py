@@ -3,7 +3,7 @@
 from datetime import date
 
 import pytest
-from conftest import get_user, lines_by_account
+from conftest import get_user, lines_by_account, sign_in
 
 from cardlot.errors import BookkeepingError
 from cardlot.models import CardStatus, Channel, Contact, EntryStatus
@@ -138,3 +138,50 @@ def test_a_purchase_puts_its_cards_in_a_lot(session):
     star, other = buy(session, cards, 3500, lot="TEST show, May 6").cards
     assert (star.lot, star.sport, star.assigned_to) == ("TEST show, May 6", "Hockey", "eBay")
     assert (other.lot, other.sport, other.assigned_to) == ("TEST show, May 6", "", "")
+
+
+def test_a_new_card_keeps_everything_the_form_asked(client):
+    headers = sign_in(client, "test-approver")
+    asked = {
+        "description": "2025-26 TEST Chrome - Sam Testman #88",
+        "sport": "Hockey",
+        "assigned_to": "eBay",
+        "location": "Binder 2",
+        "listed_price_cents": 1999,
+        "listed_date": "2026-05-07",
+        "player": "Sam Testman",
+        "year": "2025-26",
+        "manufacturer": "TEST",
+        "set_name": "Chrome",
+        "card_number": "88",
+        "insert_name": "TEST insert",
+        "variation": "Refractor",
+        "team": "TEST team",
+        "print_run": "20/25",
+        "is_rookie": True,
+        "is_autographed": False,
+        "is_relic": True,
+        "grader": "PSA",
+        "grade": "10",
+        "cert_number": "TEST-1",
+        "condition": "",
+        "notes": "TEST note",
+    }
+    purchase = {
+        "entry_date": "2026-05-06",
+        "reference": "TEST purchase",
+        "cards": [asked | {"price_cents": 500}, {"description": "TEST plain", "price_cents": 100}],
+        "cards_total_cents": 600,
+        "payment": {"method": "bank"},
+    }
+    full, plain = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).json()["cards"]
+    assert asked.items() <= full.items()
+    assert (full["status"], plain["status"]) == ("listed", "hold")
+    assert (plain["player"], plain["is_rookie"], plain["listed_date"]) == ("", False, None)
+
+    fixed = {"grade": "9", "is_relic": False}
+    saved = client.put(f"/api/inventory/cards/{full['id']}", json=fixed, headers=headers)
+    assert saved.json() == full | fixed
+
+    purchase["cards"][0]["year"] = "much too long for a year"
+    assert client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).status_code == 422

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from . import __version__
 from .bank_polling import poll_banks
+from .card_reader import CardReader
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .ebay import EbayClient
@@ -28,6 +29,7 @@ from .routes import (
     auth,
     bank_connections,
     bookkeeping,
+    card_scans,
     clear_inventory,
     contacts,
     dashboard,
@@ -64,6 +66,7 @@ def create_app(
     sign_in_required: bool = True,
     plaid: PlaidClient | None = None,
     ebay: EbayClient | None = None,
+    card_reader: CardReader | None = None,
     backups_dir: Path | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
@@ -73,6 +76,7 @@ def create_app(
     ``sign_in_required`` is the setting CARDLOT_SIGN_IN (see config.py).
     ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs.
     ``ebay`` lets Sabo look up prices on eBay and list cards there.
+    ``card_reader`` lets "Scan card" fill in the form from the picture.
     ``backups_dir`` is where the database is copied before the inventory is emptied for testing."""
     engine = make_engine(db_url)
     init_db(engine)
@@ -96,6 +100,7 @@ def create_app(
     app.state.sign_in_required = sign_in_required
     app.state.plaid = plaid
     app.state.ebay = ebay
+    app.state.card_reader = card_reader
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
@@ -114,6 +119,7 @@ def create_app(
     app.include_router(periods.router)
     app.include_router(notifications.router)
     app.include_router(inventory.router)
+    app.include_router(card_scans.router)
     app.include_router(clear_inventory.router)
     app.include_router(performance.router)
     app.include_router(sabo.router)
@@ -134,5 +140,11 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
 settings = load_settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
 app = create_app(
-    settings.db_url, settings.files_dir, settings.sign_in_required, settings.plaid, settings.ebay, settings.backups_dir
+    settings.db_url,
+    settings.files_dir,
+    settings.sign_in_required,
+    settings.plaid,
+    settings.ebay,
+    settings.card_reader,
+    settings.backups_dir,
 )

@@ -34,7 +34,7 @@ def save_photo(
         raise BookkeepingError("This server has no folder for files, so photos cannot be kept.")
     if len(data) > MAX_PHOTO_BYTES:
         raise BookkeepingError(f"The photo is larger than {MAX_PHOTO_BYTES // (1024 * 1024)} MB.")
-    content_type, extension = _detect(data)
+    content_type, extension = detect_type(data)
     folder = files_dir / PHOTOS_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     stored_name = f"{card.serial}-{side.value}-{secrets.token_hex(8)}{extension}"
@@ -65,7 +65,7 @@ def read_photo(photo: CardPhoto, files_dir: Path | None) -> PhotoFile:
     return PhotoFile(photo_path(photo, files_dir).read_bytes(), photo.content_type)
 
 
-def _detect(data: bytes) -> tuple[str, str]:
+def detect_type(data: bytes) -> tuple[str, str]:
     """Only kinds that both browsers and eBay can show."""
     if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg", ".jpg"

@@ -16,6 +16,8 @@ EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_REDIRECT_NAME
                     Unset (the default) turns its eBay part off. Never commit them. EBAY_CLIENT_SECRET also encrypts
                     the saved eBay sign-in, so changing it means connecting eBay again.
 EBAY_ENV            "sandbox" (the default: eBay's pretend site) or "production" (real listings)
+ANTHROPIC_API_KEY   key that lets "Scan card" read a card's details from its picture, from platform.claude.com. Each
+                    card read costs a little. Unset (the default) turns it off. Never commit it.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .card_reader import CardReader
 from .ebay import EbayClient
 from .plaid import PlaidClient
 
@@ -38,6 +41,7 @@ class Settings:
     sign_in_required: bool = False
     plaid: PlaidClient | None = None
     ebay: EbayClient | None = None
+    card_reader: CardReader | None = None
 
     @property
     def files_dir(self) -> Path:
@@ -57,6 +61,7 @@ def load_settings() -> Settings:
         sign_in_required=_load_sign_in_required(),
         plaid=_load_plaid(),
         ebay=_load_ebay(),
+        card_reader=_load_card_reader(),
     )
 
 
@@ -83,3 +88,8 @@ def _load_ebay() -> EbayClient | None:
     if not client_id or not secret:
         return None
     return EbayClient(client_id, secret, redirect_name, os.environ.get("EBAY_ENV", "").strip().lower() or "sandbox")
+
+
+def _load_card_reader() -> CardReader | None:
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    return CardReader(api_key) if api_key else None
