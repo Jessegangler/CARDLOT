@@ -1,6 +1,6 @@
 // The front or back picture of a card: click to add one, or to replace it.
 
-import { useEffect, useRef } from "react";
+import { BlobPicture } from "../../../lib/BlobPicture";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { loadPhoto, savePhoto, type PhotoSide } from "./saboSellerApi";
 
@@ -33,7 +33,7 @@ export function CardPhotoSlot({ cardId, serial, side, hasPhoto, onAdded }: CardP
       title={error || photo.error || `${hasPhoto ? "Replace" : "Add"} the ${side} photo`}
     >
       {photo.data ? (
-        <Picture blob={photo.data} name={`${side} of ${serial}`} />
+        <BlobPicture blob={photo.data} name={`${side} of ${serial}`} />
       ) : (
         <span>{busy ? "…" : `+ ${side}`}</span>
       )}
@@ -46,15 +46,4 @@ export function CardPhotoSlot({ cardId, serial, side, hasPhoto, onAdded }: CardP
       {error ? <span role="alert">{error}</span> : null}
     </label>
   );
-}
-
-/** The picture itself. Its address only works in this tab, and is let go when the picture changes. */
-function Picture({ blob, name }: { blob: Blob; name: string }) {
-  const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(blob);
-    if (image.current) image.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [blob]);
-  return <img ref={image} alt={name} />;
 }

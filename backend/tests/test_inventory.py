@@ -24,7 +24,7 @@ def test_only_the_sent_fields_change_and_each_change_is_audited(client):
     changes = {"location": " Binder 2 ", "listed_price_cents": 2500, "listed_date": "2026-12-05", "sport": "Hockey"}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=changes, headers=headers)
     assert saved.status_code == 200
-    assert saved.json() == card | changes | {"location": "Binder 2", "sale": None}
+    assert saved.json() == card | changes | {"location": "Binder 2", "sale": None, "photos": []}
 
     cleared = client.put(f"/api/inventory/cards/{card['id']}", json={"listed_date": None}, headers=headers).json()
     assert cleared["listed_date"] is None and cleared["listed_price_cents"] == 2500
@@ -40,7 +40,7 @@ def test_cost_and_status_stay_read_only(client):
     card = bought_card(client, headers)
     body = {"cost_cents": 1, "status": "sold", "times_shown": 9, "description": "TEST Rookie Auto"}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=body, headers=headers).json()
-    assert saved == card | {"description": "TEST Rookie Auto", "sale": None}
+    assert saved == card | {"description": "TEST Rookie Auto", "sale": None, "photos": []}
 
 
 def test_bad_edits_are_refused(client):
@@ -111,7 +111,7 @@ def test_a_sport_can_go_on_every_card_of_the_player(client):
 
     url = f"/api/inventory/cards/{card['id']}"
     body = {"sport": "Basketball", "sport_for_player": "Sam Testman"}
-    assert client.put(url, json=body, headers=headers).json() == card | {"sport": "Basketball", "sale": None}
+    assert client.put(url, json=body, headers=headers).json() == card | {"sport": "Basketball", "sale": None, "photos": []}
     assert [sport_of(each) for each in (card, same_player, other_player)] == ["Basketball", "Basketball", ""]
     with client.app.state.session_factory() as session:
         details = list(session.scalars(select(AuditLog.detail).where(AuditLog.action == "card.edit")))
@@ -142,7 +142,7 @@ def test_a_lot_never_mixes_purchase_dates(client):
     assert change(same_day, lot="test purchase 1").json()["lot"] == "TEST Purchase 1"
     refused = change(later, lot="TEST purchase 1")
     assert refused.status_code == 400 and "bought on 2026-12-01" in refused.json()["detail"]
-    assert client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json() == later | {"sale": None}
+    assert client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json() == later | {"sale": None, "photos": []}
     assert change(first, purchase_date="2026-12-02").status_code == 400
     # Out of the lot, the date can change. A card alone in its lot can change too.
     assert change(same_day, lot="", purchase_date="2026-12-02").status_code == 200
@@ -175,7 +175,7 @@ def test_a_sheet_lot_with_mixed_dates_works_as_before(client):
     details = {"lot": "TEST sheet lot", "purchase_date": "2026-12-01", "location": "Binder 2"}
     details |= {"sport": "Hockey", "listed_price_cents": 2500}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=details, headers=headers)
-    assert saved.status_code == 200 and saved.json() == card | details | {"sale": None}
+    assert saved.status_code == 200 and saved.json() == card | details | {"sale": None, "photos": []}
     sale = {
         "entry_date": "2026-12-05",
         "reference": "TEST sale",
