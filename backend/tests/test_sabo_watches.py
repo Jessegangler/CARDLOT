@@ -16,6 +16,7 @@ from cardlot.models import (
     Channel,
     FeedLine,
     JournalEntry,
+    Notification,
     Payout,
     PayoutStatus,
     PeriodLock,
@@ -199,3 +200,55 @@ def test_it_stays_quick_with_thousands_of_cards(client):
     took = time.perf_counter() - started
     print(f"Sabo's check over 3,000 cards took {took * 1000:.0f} ms")
     assert lines["listed_too_long"].startswith("1,980 listings") and took < 5
+
+
+def notices(client):
+    with client.app.state.session_factory() as session:
+        return [(n.kind, n.screen, n.title) for n in session.scalars(select(Notification).order_by(Notification.id))]
+
+
+def draft_payout(imported):
+    return Payout(
+        channel=Channel.EBAY,
+        payout_ref="TEST-P1",
+        deposit_date=TODAY,
+        net_cents=100,
+        status=PayoutStatus.DRAFT,
+        imported_at=imported,
+    )
+
+
+def test_a_bell_watch_sends_one_notice_when_found_and_again_only_after_it_came_back(client):
+    last_month_locked(client)
+    add(client, draft_payout(datetime(2026, 12, 1, tzinfo=UTC)))
+    check(client)
+    check(client)
+    expected = ("sabo_bookkeeping", "payouts", "Sabo: 1 payout has been a draft for more than 3 days")
+    assert notices(client) == [expected]
+
+    with session_scope(client.app.state.session_factory) as session:
+        session.scalars(select(Payout)).one().status = PayoutStatus.POSTED
+    check(client)
+    with session_scope(client.app.state.session_factory) as session:
+        session.scalars(select(Payout)).one().status = PayoutStatus.DRAFT
+    check(client)
+    assert notices(client) == [expected, expected]
+
+
+def test_the_bell_is_chosen_per_watch_and_each_person_can_switch_sabos_kinds_off(client):
+    last_month_locked(client)
+    add(client, listed("CL-000001", 45))
+    check(client)
+    assert notices(client) == []  # this watch doesn't ring the bell at first
+
+    headers = sign_in(client, "test-approver")
+    client.patch("/api/sabo/watches/listed_too_long", json={"active": False}, headers=headers)
+    client.patch("/api/sabo/watches/listed_too_long", json={"active": True, "bell": True}, headers=headers)
+    assert notices(client) == [("sabo_sales", "inventory", "Sabo: 1 listing has sat 30 days or more")]
+    assert client.get("/api/notifications", headers=headers).json()[0]["kind"] == "sabo_sales"
+
+    labels = [k["label"] for k in client.get("/api/users/me/notification-settings", headers=headers).json()["kinds"]]
+    assert labels[-4:] == ["Sabo: sales", "Sabo: acquisitions", "Sabo: bookkeeping", "Sabo: operations"]
+    off = {"kinds": [{"kind": "sabo_sales", "shown": False}]}
+    client.put("/api/users/me/notification-settings", json=off, headers=headers)
+    assert client.get("/api/notifications", headers=headers).json() == []

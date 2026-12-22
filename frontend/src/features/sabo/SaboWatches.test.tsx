@@ -114,6 +114,11 @@ describe("Sabo's box and what it watches (#202)", () => {
       expect(sent[1]).toMatchObject({ path: "/api/sabo/watches/listed_too_long", body: { number: 45 } }),
     );
 
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Bell" })[0]);
+    await waitFor(() =>
+      expect(sent[2]).toMatchObject({ path: "/api/sabo/watches/listed_too_long", body: { bell: true } }),
+    );
+
     const notYet = screen.getByRole("region", { name: "Not yet" });
     expect(within(notYet).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(notYet).getByRole("link", { name: "See the plan" })).toHaveAttribute(

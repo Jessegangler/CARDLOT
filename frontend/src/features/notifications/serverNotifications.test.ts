@@ -12,7 +12,7 @@ const LINE = {
 };
 
 describe("Server notifications", () => {
-  let onServer: (Omit<typeof LINE, "account_id"> & { account_id: number | null })[];
+  let onServer: (Omit<typeof LINE, "account_id"> & { account_id: number | null; kind?: string })[];
   let saved: unknown[];
   // The app's state is still untyped JavaScript.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,6 +64,22 @@ describe("Server notifications", () => {
     shown.open();
     expect(logic.renderVals().isSettings).toBe(true);
     expect(logic.renderVals().settingsTab).toBe("backups");
+  });
+
+  it.each([
+    ["inventory", "Open Inventory", { screen: "inventory", tab: "db" }],
+    ["sabo", "Open Sabo", { screen: "sabo" }],
+    ["payouts", "Open Payouts", { screen: "bookkeeping", bk: { tab: "payouts", focus: null } }],
+  ])("opens the right page from Sabo's news about %s", async (screen, label, state) => {
+    const title = "Sabo: 2 payouts have been a draft for more than 3 days";
+    onServer = [{ ...LINE, title, screen, account_id: null, kind: "sabo_bookkeeping" }];
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    const [shown] = logic.renderVals().notifTop;
+    expect(shown.linkLabel).toBe(label);
+    shown.open();
+    expect(logic.state).toMatchObject(state);
+    if (screen === "sabo") expect(logic.state.sabo.tab).toBe("home");
   });
 
   it("does not pop up the ones that were already there at sign-in", async () => {
