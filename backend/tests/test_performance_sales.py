@@ -3,8 +3,9 @@
 from datetime import date
 
 from conftest import account_id, get_user, sign_in
+from sqlalchemy import select
 
-from cardlot.models import Card, CardStatus, Channel
+from cardlot.models import AuditLog, Card, CardStatus, Channel
 from cardlot.services import problems, sales
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.completed_sales import completed_sales
@@ -176,6 +177,9 @@ def test_a_lot_is_paid_back_on_the_day_its_sales_pass_its_cost(session):
         cards_lost=0,
         cards_in_stock=3,
         cost_cents=900,
+        logged_paid_cents=900,
+        low_value_cost_cents=0,
+        low_value_cards=None,
         received_cents=1500,
         in_stock_cost_cents=500,
         listed_value_cents=700,
@@ -215,3 +219,35 @@ def test_goals_are_kept_changed_one_at_a_time_and_taken_away(client):
     assert client.put(url, json={"sales": 0}, headers=headers).status_code == 422
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json={"sales": 1}, headers=accountant).status_code == 403
+
+
+def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthly_ones(client):
+    headers = sign_in(client, "test-approver")
+    url = "/api/performance/goals"
+    client.put(url, json={"sales": 150000}, headers=headers)
+    assert client.put(
+        url, params={"period": "year"}, json={"sales": 2000000, "cards": 400}, headers=headers
+    ).json() == {
+        "sales": 2000000,
+        "profit": None,
+        "cards": 400,
+    }
+    client.put(url, params={"period": "quarter"}, json={"profit": 90000}, headers=headers)
+
+    other_partner = sign_in(client, "test-accountant")  # anyone signed in sees the same goals
+    assert client.get(url, params={"period": "year"}, headers=other_partner).json()["sales"] == 2000000
+    assert client.get(url, params={"period": "quarter"}, headers=other_partner).json() == {
+        "sales": None,
+        "profit": 90000,
+        "cards": None,
+    }
+    assert client.get(url, headers=other_partner).json()["sales"] == 150000
+
+    client.put(url, params={"period": "year"}, json={"cards": None}, headers=headers)
+    assert client.get(url, params={"period": "year"}, headers=headers).json()["cards"] is None
+    assert client.put(url, params={"period": "decade"}, json={"sales": 1}, headers=headers).status_code == 422
+    assert client.put(url, params={"period": "year"}, json={"sales": 1}, headers=other_partner).status_code == 403
+
+    with client.app.state.session_factory() as session:
+        logged = session.scalars(select(AuditLog.detail).where(AuditLog.action == "goal.set")).all()
+    assert "year: none -> 2000000" in logged and "month: none -> 150000" in logged

@@ -45,6 +45,8 @@ export function useAction(): {
   busy: boolean;
   error: string;
   run: (action: () => Promise<unknown>, after?: () => void) => Promise<void>;
+  /** For an error that no longer holds. */
+  clearError: () => void;
 } {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,5 +62,6 @@ export function useAction(): {
       setBusy(false);
     }
   }, []);
-  return { busy, error, run };
+  const clearError = useCallback(() => setError(""), []);
+  return { busy, error, run, clearError };
 }

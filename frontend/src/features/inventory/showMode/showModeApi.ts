@@ -4,11 +4,11 @@
  * Every sale has Michigan's 6% inside its price: we only sell at shows in Michigan.
  */
 
-import { deleteJson, getJson, postJson } from "../../../lib/apiClient";
+import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
 import type { CardRow } from "../cards/cardsApi";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { tradedCards } from "../trade/tradeApi";
-import type { OpenShow, ShowPayment, ShowResult, WaitingShow } from "./showModeLogic";
+import type { OpenShow, ShowPayment } from "./showModeLogic";
 
 const SHOWS = "/api/card-shows";
 
@@ -27,6 +27,7 @@ export interface SaleIn {
   /** What the buyer hands over. The server takes the tax out and splits the rest over the cards. */
   total_cents: number;
   cards: SaleLineIn[];
+  buyer: string;
 }
 
 /** A sale an older CARDLOT kept in the browser, with the tax on top of its price. */
@@ -43,6 +44,8 @@ export interface BuyIn {
   /** What we pay for all of it. A card without a price shares what is left. */
   total_cents: number;
   cards: { description: string; price_cents: number | null }[];
+  /** Small cards for the low-value pile. A buy of its own, without `cards`. */
+  pile_count: number;
   payment: { method: PaymentMethod; partner: PartnerName | null; personal_choice: PersonalPaymentChoice };
   /** "" for a single card. */
   lot: string;
@@ -77,21 +80,6 @@ export function loadOpenShow(): Promise<OpenShow | null> {
   return getJson<OpenShow | null>(`${SHOWS}/open`);
 }
 
-/** The show that was closed last, and what it made. Null once another one is opened. */
-export function loadLastShow(): Promise<ShowResult | null> {
-  return getJson<ShowResult | null>(`${SHOWS}/last`);
-}
-
-/** The closed shows with entries that wait for Jesse. */
-export function loadWaiting(): Promise<WaitingShow[]> {
-  return getJson<WaitingShow[]>(`${SHOWS}/waiting`);
-}
-
-/** Posts everything of one show that waits. Answers with the shows that still have something. Only Jesse may. */
-export function postAll(showId: number): Promise<WaitingShow[]> {
-  return postJson<WaitingShow[]>(`${SHOWS}/${showId}/post-all`, {});
-}
-
 /** For a sale someone forgot. The cash is counted again at the next closing. */
 export function openAgain(showId: number): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/open-again`, {});
@@ -104,6 +92,11 @@ export function openShow(show: ShowIn): Promise<OpenShow> {
 /** Books the sale at once and marks its cards sold. */
 export function bookSale(showId: number, sale: SaleIn): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/sales`, sale);
+}
+
+/** Books the corrected sale in the place of the one with `clientId`, which stays as it is until this is saved. */
+export function changeSale(showId: number, clientId: string, sale: SaleIn): Promise<OpenShow> {
+  return putJson<OpenShow>(`${SHOWS}/${showId}/sales/${encodeURIComponent(clientId)}`, sale);
 }
 
 /** Takes the sale out of the books and puts its cards back. */
@@ -123,12 +116,20 @@ export function bookTrade(showId: number, trade: TradeIn): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/trades`, trade);
 }
 
+export function changeBuy(showId: number, clientId: string, buy: BuyIn): Promise<OpenShow> {
+  return putJson<OpenShow>(`${SHOWS}/${showId}/buys/${encodeURIComponent(clientId)}`, buy);
+}
+
+export function changeTrade(showId: number, clientId: string, trade: TradeIn): Promise<OpenShow> {
+  return putJson<OpenShow>(`${SHOWS}/${showId}/trades/${encodeURIComponent(clientId)}`, trade);
+}
+
 /** Takes the buy or trade out of the books, and its cards out of the inventory. Our traded cards come back. */
 export function undoBuy(showId: number, clientId: string): Promise<OpenShow> {
   return deleteJson<OpenShow>(`${SHOWS}/${showId}/buys/${encodeURIComponent(clientId)}`);
 }
 
 /** Books the cash count. The sales are in the books already. */
-export function closeShow(showId: number, countedCashCents: number): Promise<OpenShow> {
+export function closeShow(showId: number, countedCashCents: number | null): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/close`, { counted_cash_cents: countedCashCents });
 }

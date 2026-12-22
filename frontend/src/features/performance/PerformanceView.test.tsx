@@ -53,6 +53,10 @@ const LOW_VALUE = {
 let sales = SALES;
 let check = CHECK;
 let sent: unknown[] = [];
+let putPaths: string[] = [];
+const NO_GOALS = { sales: null, profit: null, cards: null };
+/** What the server keeps, by period, as the goals are saved. */
+let goals: Record<string, Record<string, number | null>> = {};
 const openBooks = vi.fn();
 const openInventory = vi.fn();
 const tile = (label: string) => screen.getByText(label, { selector: ".perf-tile-label" }).closest("button")!;
@@ -62,16 +66,23 @@ const openPage = (name: string) => fireEvent.click(screen.getByRole("button", { 
 describe("performance", () => {
   const open = async (more = {}) => {
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      const url = new URL(path, "http://test");
+      const period = url.searchParams.get("period") ?? "month";
       if (init?.method === "PUT") {
-        sent.push(JSON.parse(String(init.body)));
+        const body = JSON.parse(String(init.body));
+        sent.push(body);
+        putPaths.push(path);
+        if (url.pathname.endsWith("/goals")) {
+          goals[period] = { ...NO_GOALS, ...goals[period], ...body };
+          return new Response(JSON.stringify(goals[period]));
+        }
         return new Response("{}");
       }
-      const url = new URL(path, "http://test");
       const { date_from: from, date_to: to } = Object.fromEntries(url.searchParams);
       if (url.pathname.endsWith("/summary")) return new Response(JSON.stringify(SUMMARY));
       if (url.pathname.endsWith("/low-value")) return new Response(JSON.stringify(LOW_VALUE));
       if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
-      if (url.pathname.endsWith("/goals")) return new Response('{"sales":null,"profit":null,"cards":null}');
+      if (url.pathname.endsWith("/goals")) return new Response(JSON.stringify(goals[period] ?? NO_GOALS));
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
       if (url.pathname.includes("/outside-analytics/"))
         return new Response('{"state":"not_connected","error":"","figures":{},"show_title":"","show_date":""}');
@@ -88,6 +99,8 @@ describe("performance", () => {
     sales = SALES;
     check = CHECK;
     sent = [];
+    putPaths = [];
+    goals = {};
   });
   afterEach(() => {
     cleanup();
@@ -213,7 +226,7 @@ describe("performance", () => {
     await waitFor(() => expect(sent).toEqual([{ sales: 150000 }]));
   });
 
-  it("keeps a goal for the quarter apart from the monthly one", async () => {
+  it("keeps a goal for the quarter on the server, apart from the monthly one (#262)", async () => {
     localStorage.clear();
     await open();
     openPage("Goals");
@@ -222,10 +235,22 @@ describe("performance", () => {
     fireEvent.change(box, { target: { value: "40" } });
     fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Save goal" }));
     expect(await screen.findByText("of 40")).toBeInTheDocument();
-    expect(screen.getByText(/saved on this computer only/)).toBeInTheDocument();
-    expect(sent).toEqual([]);
+    expect(screen.queryByText(/saved on this computer only/)).toBeNull();
+    expect(sent).toEqual([{ cards: 40 }]);
+    expect(putPaths).toEqual(["/api/performance/goals?period=quarter"]);
     fireEvent.click(screen.getByRole("button", { name: "Month" }));
     expect(await screen.findByLabelText("Goal for cards sold each month")).toHaveValue("");
+  });
+
+  it("brings a yearly goal kept in this browser over to the server once, then forgets it (#262)", async () => {
+    localStorage.clear();
+    localStorage.setItem("cardlot.goals.year", JSON.stringify({ sales: 500000, profit: null }));
+    await open();
+    openPage("Goals");
+    fireEvent.click(await screen.findByRole("button", { name: "Year" }));
+    await waitFor(() => expect(sent).toEqual([{ sales: 500000 }]));
+    expect(putPaths).toEqual(["/api/performance/goals?period=year"]);
+    expect(localStorage.getItem("cardlot.goals.year")).toBeNull();
   });
 
   it("starts on Goals with the recap whose sticky note was clicked, once", async () => {

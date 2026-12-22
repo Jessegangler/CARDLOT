@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import JournalEntry, MileageLeg, User
+from ..models import EntrySource, JournalEntry, MileageLeg, User
 from . import accounts as acct
 from .ledger import require_writer
 
@@ -32,6 +32,8 @@ class NewLeg:
     tolls_cents: int
     purpose: str
     show_key: str = ""
+    # A leg brought over from a browser where its month was already posted: the entry that paid it.
+    entry_id: int | None = None
 
 
 def legs_in_year(session: Session, year: int) -> list[MileageLeg]:
@@ -63,12 +65,26 @@ def add_leg(session: Session, user: User, new: NewLeg) -> MileageLeg:
         tolls_cents=new.tolls_cents,
         purpose=new.purpose.strip(),
         show_key=new.show_key.strip(),
+        entry_id=_paid_by(session, new),
         created_by_id=user.id,
     )
     session.add(leg)
     session.flush()
     audit.log(session, user, "mileage.leg_add", "mileage_leg", leg.id, _words(leg))
     return leg
+
+
+def _paid_by(session: Session, new: NewLeg) -> int | None:
+    """A leg logged in a browser before the log was on the server (#76) may already be paid: it keeps that entry, so
+    it is never paid twice. Only a mileage entry for the same driver counts."""
+    if new.entry_id is None:
+        return None
+    entry = session.get(JournalEntry, new.entry_id)
+    if entry is None or entry.source != EntrySource.MILEAGE or new.driver.value not in entry.reference:
+        raise BookkeepingError(
+            f"Entry {new.entry_id} isn't {new.driver.value}'s mileage, so the leg can't be marked paid."
+        )
+    return entry.id
 
 
 def delete_leg(session: Session, user: User, leg_id: int) -> None:

@@ -87,6 +87,7 @@ function LotFigures({ lot }: { lot: Lot }) {
   const figures = [
     ["Bought", lot.bought_on ? dayLabel(lot.bought_on, true) : "—"],
     ["Cost", cents(lot.cost_cents)],
+    ...(lot.low_value_cost_cents ? [["In low-value cards", cents(lot.low_value_cost_cents)]] : []),
     ["Money back", cents(lot.received_cents)],
     ["Payback", payback === null ? "—" : `${payback}%`],
     ["To recover", cents(stillToRecover(lot))],

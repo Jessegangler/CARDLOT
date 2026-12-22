@@ -45,10 +45,12 @@ export function TotalsBar({ show }: { show: OpenShow }) {
           </div>
         </>
       ) : null}
-      <div className="show-totals-box">
-        <dt className="lbl">{show.closed ? "Should have been in the box" : "Should be in the box"}</dt>
-        <dd>{signedCents(show.expected_cash_cents)}</dd>
-      </div>
+      {show.has_cash_box ? (
+        <div className="show-totals-box">
+          <dt className="lbl">{show.closed ? "Should have been in the box" : "Should be in the box"}</dt>
+          <dd>{signedCents(show.expected_cash_cents)}</dd>
+        </div>
+      ) : null}
     </dl>
   );
 }
