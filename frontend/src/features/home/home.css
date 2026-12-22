@@ -838,3 +838,181 @@
     radial-gradient(140px 51px at 0 0, rgba(190, 215, 255, 0.49), transparent 75%),
     linear-gradient(115deg, transparent 72%, rgba(255, 255, 255, 0.18) 76%, transparent 84%);
 }
+
+/* #137: the two boxes open. The open box grows across the row and the other shrinks to a strip. */
+.home-stat-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  transition: grid-template-columns 0.3s ease;
+}
+.home-stat-row.open-listings {
+  grid-template-columns: 1fr 170px;
+}
+.home-stat-row.open-sales {
+  grid-template-columns: 170px 1fr;
+}
+.home-box-grow {
+  margin-left: auto;
+  border: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.home-box-grow:hover,
+.home-box-grow:focus-visible {
+  background: rgba(255, 255, 255, 0.3);
+}
+.home-box-strip {
+  cursor: pointer;
+}
+.home-box-strip .home-box-head {
+  flex-wrap: wrap;
+}
+.home-strip-number {
+  font: 800 22px Inter;
+  color: var(--ink);
+}
+.home-open {
+  display: grid;
+  gap: 12px;
+  animation: fadeIn 0.25s ease;
+}
+.home-open .card {
+  box-shadow: none;
+  padding: 0;
+  background: none;
+}
+.home-open-sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  align-items: baseline;
+  color: var(--muted);
+}
+.home-open-sums b {
+  font-size: 20px;
+  color: var(--ink);
+}
+.home-open-for {
+  margin-left: auto;
+  font-size: 13px;
+}
+.home-open-more {
+  justify-self: start;
+}
+.home-open-sort {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.home-open-sort .chip {
+  border: 0;
+  cursor: pointer;
+}
+.home-open-sort .chip.on {
+  background: var(--ink);
+  color: var(--page);
+}
+.home-listings {
+  display: grid;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.home-listing {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--track);
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.home-listing:hover,
+.home-listing:focus-visible {
+  background: var(--track);
+}
+.home-listing-card {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.home-listing-card span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.home-sale-figures {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(64px, auto));
+  gap: 4px 14px;
+  text-align: right;
+  font-size: 13px;
+  flex: none;
+}
+.home-listing .home-sale-figures {
+  grid-template-columns: repeat(4, minmax(64px, auto));
+}
+.home-sale-figures > span {
+  display: grid;
+  align-content: start;
+}
+/* In the open sales box the figures sit on their own line under the card, so its name has room. */
+.home-open .perf-sale {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+.home-open .perf-sale .home-sale-figures {
+  grid-column: 2;
+  justify-content: start;
+  text-align: left;
+}
+.home-listing {
+  align-items: start;
+}
+.home-sale-figures i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.home-sale-figures .loss {
+  color: #b51d31;
+}
+.home-sale-figures .long {
+  color: #b45309;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .home-stat-row,
+  .home-stat-row.open-listings,
+  .home-stat-row.open-sales {
+    grid-template-columns: 1fr;
+  }
+  .home-stat-row-open .home-box-strip {
+    order: 1;
+  }
+  .home-listing {
+    flex-direction: column;
+  }
+  .home-sale-figures,
+  .home-listing .home-sale-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    text-align: left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-stat-row {
+    transition: none;
+  }
+  .home-open {
+    animation: none;
+  }
+}
