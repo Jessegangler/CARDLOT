@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import enum
 import html
-import re
 import threading
 from dataclasses import dataclass
 from datetime import date
@@ -19,7 +18,8 @@ from ..errors import BookkeepingError
 from ..models import Card, CardStatus, EbayConnection, PhotoSide, User
 from ..money import dollars, fmt, to_cents
 from . import card_photos, ebay_account
-from .card_match import CARD_NUMBER, REFERENCE_NUMBER, Grade, read_title
+from .card_details import GradeNotClear, listing_facts
+from .card_match import REFERENCE_NUMBER, Grade
 from .ledger import require_writer
 from .price_check import LOWEST_PRICE_CENTS
 
@@ -29,6 +29,8 @@ REAL_SITE = "production"
 # eBay's ids for trading card conditions (developer.ebay.com, "Condition descriptor IDs for trading cards").
 GRADER_DESCRIPTOR = "27501"
 GRADE_DESCRIPTOR = "27502"
+CERT_NUMBER_DESCRIPTOR = "27503"  # open text, at most 30 characters
+MAX_CERT_NUMBER_LENGTH = 30
 CARD_CONDITION_DESCRIPTOR = "40001"
 GRADER_IDS = {
     "PSA": "275010",
@@ -64,9 +66,6 @@ GRADE_IDS = {
 
 # Our sport names that eBay calls something else. "" is left out: eBay has no single name for it.
 EBAY_SPORTS = {"Racing": "Auto Racing", "Boxing / MMA": "", "Multi-sport": ""}
-# "2025 Topps Chrome - Ben Rice #139": two words between the dash and the number are the player.
-PLAYER = re.compile(r" - ([^\W\d_][\w.'’-]*\s[^\W\d_][\w.'’-]*)\s#")
-ROOKIE = re.compile(r"\b(RC|rookie)\b", re.IGNORECASE)
 
 # Two clicks at the same moment must not make two listings.
 _one_at_a_time = threading.Lock()
@@ -133,6 +132,10 @@ def _require_listable(card: Card) -> None:
         raise BookkeepingError(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
     if card.group_count > 1:
         raise BookkeepingError(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
+    try:
+        listing_facts(card)
+    except GradeNotClear as unclear:
+        raise BookkeepingError(str(unclear)) from None
 
 
 def _photo_files(session: Session, card: Card, files_dir: Path | None) -> list[card_photos.PhotoFile]:
@@ -200,12 +203,12 @@ def offer_details(connected: EbayConnection, card: Card, price_cents: int) -> di
 
 def item_details(card: Card, condition: Condition, image_urls: list[str]) -> dict[str, Any]:
     title = listing_title(card.description)
-    grade = read_title(card.description).grade
+    facts = listing_facts(card)
     return {
         "availability": {"shipToLocationAvailability": {"quantity": 1}},
         # In the card category eBay reads these two as Graded and Ungraded.
-        "condition": "LIKE_NEW" if grade else "USED_VERY_GOOD",
-        "conditionDescriptors": _condition_descriptors(grade, condition),
+        "condition": "LIKE_NEW" if facts.grade else "USED_VERY_GOOD",
+        "conditionDescriptors": _condition_descriptors(facts.grade, facts.cert_number, condition),
         "product": {
             "title": title,
             "description": f"<p>{html.escape(title)}</p><p>The photos show the exact card you will receive.</p>",
@@ -224,25 +227,33 @@ def listing_title(description: str) -> str:
 
 
 def item_specifics(card: Card) -> dict[str, list[str]]:
-    """Only what the database really says. Anything eBay still wants, it names when it refuses the listing."""
-    facts = read_title(card.description)
-    number, player = CARD_NUMBER.search(card.description), PLAYER.search(card.description)
+    """Only what the database really says: the card's saved details, or its title where they are blank. Anything
+    eBay still wants, it names when it refuses the listing."""
+    facts = listing_facts(card)
     found = {
         "Sport": EBAY_SPORTS.get(card.sport, card.sport),
-        "Player/Athlete": player.group(1) if player else "",
+        "Player/Athlete": facts.player,
+        "Team": facts.team,
         "Year Manufactured": facts.year,
-        "Card Number": number.group(1) if number else "",
-        "Features": "Rookie" if ROOKIE.search(card.description) else "",
-        "Autographed": "Yes" if "auto" in facts.words else "",
+        "Manufacturer": facts.manufacturer,
+        "Set": facts.set_name,
+        "Insert Set": facts.insert_name,
+        "Parallel/Variety": facts.variation,
+        "Card Number": facts.card_number,
+        "Features": "Rookie" if facts.is_rookie else "",
+        "Autographed": "Yes" if facts.is_autographed else "",
         "Graded": "Yes" if facts.grade else "No",
     }
     return {name: [value] for name, value in found.items() if value}
 
 
-def _condition_descriptors(grade: Grade | None, condition: Condition) -> list[dict[str, Any]]:
+def _condition_descriptors(grade: Grade | None, cert_number: str, condition: Condition) -> list[dict[str, Any]]:
     if grade is None:
         return [{"name": CARD_CONDITION_DESCRIPTOR, "values": [CONDITION_IDS[condition]]}]
-    return [
+    descriptors: list[dict[str, Any]] = [
         {"name": GRADER_DESCRIPTOR, "values": [GRADER_IDS[grade.company]]},
         {"name": GRADE_DESCRIPTOR, "values": [GRADE_IDS[grade.grade]]},
     ]
+    if cert_number:
+        descriptors.append({"name": CERT_NUMBER_DESCRIPTOR, "additionalInfo": cert_number[:MAX_CERT_NUMBER_LENGTH]})
+    return descriptors
