@@ -43,18 +43,19 @@ export function ChannelsPage({ sales, check, range, openBooks, reload }: PagePro
   );
 }
 
+/** Every sale starts ticked: after an import most of them sold in one place, so only the others need a click. */
 function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
-  const [picked, setPicked] = useState<number[]>([]);
+  const [unticked, setUnticked] = useState<number[]>([]);
   const [channel, setChannel] = useState(SELLING_CHANNELS[0]);
   const save = useAction();
-  const chosen = sales.filter((sale) => picked.includes(sale.card_id));
+  const chosen = sales.filter((sale) => !unticked.includes(sale.card_id));
   const allPicked = chosen.length === sales.length;
   return (
     <section className="card">
       <div className="lbl">Say where these sold</div>
       <p className="perf-note">
-        {sales.length} {sales.length === 1 ? "sale" : "sales"} came from the inventory sheet, which has no channel. Tick
-        the cards, choose the channel, and they move into the table above.
+        {sales.length} {sales.length === 1 ? "sale" : "sales"} came from the inventory sheet, which has no channel.
+        Untick any that sold somewhere else, choose the channel, and the ticked ones move into the table above.
       </p>
       <Problem error={save.error} />
       <div className="perf-channel-bar">
@@ -62,7 +63,7 @@ function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
           <input
             type="checkbox"
             checked={allPicked}
-            onChange={() => setPicked(allPicked ? [] : sales.map((sale) => sale.card_id))}
+            onChange={() => setUnticked(allPicked ? sales.map((sale) => sale.card_id) : [])}
           />{" "}
           Tick all
         </label>
@@ -84,7 +85,7 @@ function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
                   channel,
                 ),
               () => {
-                setPicked([]);
+                setUnticked([]);
                 saved();
               },
             )
@@ -95,13 +96,15 @@ function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
       </div>
       <div className="perf-drawer-rows">
         {sales.map((sale) => (
-          <label key={sale.card_id} className={picked.includes(sale.card_id) ? "perf-sale picked" : "perf-sale"}>
+          <label key={sale.card_id} className={unticked.includes(sale.card_id) ? "perf-sale" : "perf-sale picked"}>
             <input
               type="checkbox"
               aria-label={`Pick ${sale.description}`}
-              checked={picked.includes(sale.card_id)}
+              checked={!unticked.includes(sale.card_id)}
               onChange={(e) =>
-                setPicked(e.target.checked ? [...picked, sale.card_id] : picked.filter((id) => id !== sale.card_id))
+                setUnticked(
+                  e.target.checked ? unticked.filter((id) => id !== sale.card_id) : [...unticked, sale.card_id],
+                )
               }
             />
             <span className="perf-sale-card">

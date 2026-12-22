@@ -168,17 +168,26 @@ describe("performance", () => {
     expect(screen.queryByRole("cell", { name: "Trade" })).toBeNull();
   });
 
-  it("sets the channel of sheet sales on Channels", async () => {
+  it("sets every sheet sale's channel on Channels with one press", async () => {
     sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
     await open();
     openPage("Channels");
+    fireEvent.click(screen.getByRole("button", { name: "Set 2 to eBay" }));
+    await waitFor(() => expect(sent).toEqual([{ card_ids: [2, 1], channel: "ebay" }]));
+  });
+
+  it("leaves out the sheet sales that are unticked on Channels", async () => {
+    sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
+    await open();
+    openPage("Channels");
+    fireEvent.click(screen.getByLabelText("Tick all"));
+    expect(screen.getByRole("button", { name: "Tick some cards" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Pick TEST card 1"));
     const choices = within(screen.getByLabelText("Channel")).getAllByRole("option");
     expect(choices.map((choice) => choice.textContent)).toEqual(["eBay", "Whatnot", "In person"]);
     fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "whatnot" } });
     fireEvent.click(screen.getByRole("button", { name: "Set 1 to Whatnot" }));
     await waitFor(() => expect(sent).toEqual([{ card_ids: [1], channel: "whatnot" }]));
-    expect(await screen.findByRole("button", { name: "Tick some cards" })).toBeDisabled();
   });
 
   it("adds up the giveaways on Marketing", async () => {
