@@ -109,7 +109,9 @@ export function buildPartnerMoneyPreview(input: PartnerMoneyInput): PartnerMoney
     debit = `2220 Due to Member - ${name}`;
     credit = BANK;
   }
-  const cardPrices = (input.cards ?? []).map((card) => parseDollarsToCents(card.price) ?? 0).filter((cents) => cents > 0);
+  const cardPrices = (input.cards ?? [])
+    .map((card) => parseDollarsToCents(card.price) ?? 0)
+    .filter((cents) => cents > 0);
   const debits = cardPrices.length > 0 ? cardPrices : [amountCents];
   const lines =
     amountCents > 0
