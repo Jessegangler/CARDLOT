@@ -28,6 +28,13 @@
 .purchase-lines .low-value-move {
   white-space: normal;
 }
+.low-value-answers {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  border: none;
+}
 .low-value-steps {
   margin: 8px 0 0;
   padding-left: 20px;

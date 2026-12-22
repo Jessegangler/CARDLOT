@@ -209,13 +209,13 @@ export interface ExpenseAccount {
   months: { label: string; cents: number }[];
 }
 
-/** Each expense account's total and its months, biggest first. */
+/** Each expense account's total and its months, biggest first. A row without a month is an account with nothing yet. */
 export function expenseAccounts(rows: ExpenseRow[]): ExpenseAccount[] {
   const accounts = new Map<number, ExpenseAccount>();
   for (const row of rows) {
     const account = accounts.get(row.account_id) ?? { id: row.account_id, name: row.name, cents: 0, months: [] };
     account.cents += row.amount_cents;
-    account.months.push({ label: periodLabel(row.month), cents: row.amount_cents });
+    if (row.month) account.months.push({ label: periodLabel(row.month), cents: row.amount_cents });
     accounts.set(row.account_id, account);
   }
   return [...accounts.values()].sort((a, b) => b.cents - a.cents);
