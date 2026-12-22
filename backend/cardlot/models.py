@@ -135,6 +135,9 @@ class Card(Base):
     description: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[CardStatus] = mapped_column(Enum(CardStatus), default=CardStatus.HOLD)
     cost_cents: Mapped[int] = mapped_column(Integer, default=0)
+    # Shipping, tax and fees paid on top of cost_cents, from the inventory sheet's "Price after fees". Not part of
+    # 1290: the books have them as expenses. None when the sheet does not say.
+    purchase_fees_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # B1 B: cheap similar cards from a bulk lot are one row; cost per card = cost_cents / group_count.
     group_count: Mapped[int] = mapped_column(Integer, default=1)
     sold_channel: Mapped[Channel | None] = mapped_column(Enum(Channel), nullable=True)
@@ -151,6 +154,27 @@ class Card(Base):
     # Where the card physically is, e.g. 'Bundle box' after its third Whatnot showing with no bids (B3 A).
     location: Mapped[str] = mapped_column(String(60), default="", server_default="")
     times_shown: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # What is printed on the card and what shape it is in (blueprint page 7, 'Card details' and 'Grading').
+    player: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    year: Mapped[str] = mapped_column(String(10), default="", server_default="")  # text, for "2025-26"
+    manufacturer: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    set_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    card_number: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    insert_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    variation: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    team: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    print_run: Mapped[str] = mapped_column(String(20), default="", server_default="")  # "/399" or "20/25"
+    is_rookie: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_autographed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_relic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # The parallel's colour is the team's, and the number stamped on the card is the player's jersey number.
+    is_color_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_number_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    grader: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    grade: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    cert_number: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    condition: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    notes: Mapped[str] = mapped_column(String(500), default="", server_default="")
     # A sale from before the app, as the inventory sheet recorded it (blueprint: "stored as history"). Sales made
     # in the app are Sale rows instead; services/completed_sales.py reads both.
     sheet_sold_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -231,6 +255,8 @@ class WhatnotShow(Base):
     show_date: Mapped[date] = mapped_column(Date)
     status: Mapped[ShowStatus] = mapped_column(Enum(ShowStatus), default=ShowStatus.OPEN)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Low-value cards planned as giveaways. What was really given away is a LowValueMove, saved with the results.
+    giveaway_cards: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     cards: Mapped[list[WhatnotShowCard]] = relationship(back_populates="show", order_by="WhatnotShowCard.id")
 
@@ -253,6 +279,37 @@ class WhatnotShowCard(Base):
 
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()
+
+
+class LowValueMoveKind(enum.StrEnum):
+    ADDED = "added"
+    BINDER = "binder"
+    GIVEAWAY = "giveaway"
+
+
+class LowValueMove(Base):
+    """Cards going into or out of the low-value pool, which is the sum of these rows (services/low_value_cards.py).
+
+    ``cards`` and ``cost_cents`` are below zero when cards leave. The database deletes a move with its draft entry or
+    its binder, which puts the cards back.
+    """
+
+    __tablename__ = "low_value_moves"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[LowValueMoveKind] = mapped_column(Enum(LowValueMoveKind))
+    move_date: Mapped[date] = mapped_column(Date)
+    cards: Mapped[int] = mapped_column(Integer)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(255), default="")
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
+    # The binder these cards became.
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
+    show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    entry: Mapped[JournalEntry | None] = relationship()
+    card: Mapped[Card | None] = relationship()
 
 
 class ContactKind(enum.StrEnum):

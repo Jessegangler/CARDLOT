@@ -5,17 +5,33 @@
  */
 
 import { postJson } from "../../../lib/apiClient";
-import type { PartnerName, PaymentMethod, PersonalPaymentChoice, PurchaseInput } from "./purchaseLogic";
+import type {
+  PartnerName,
+  PaymentMethod,
+  PersonalPaymentChoice,
+  PurchaseCardDetails,
+  PurchaseChannel,
+  PurchaseInput,
+} from "./purchaseLogic";
 import { parseCount, parseDollarsToCents } from "./purchaseLogic";
 
 const PURCHASE_PATH = "/api/bookkeeping/events/purchase";
+
+export interface PurchaseRequestCard extends Partial<PurchaseCardDetails> {
+  description: string;
+  price_cents: number;
+  group_count: number;
+  sport: string;
+  assigned_to: string;
+}
 
 export interface PurchaseRequest {
   entry_date: string;
   reference: string;
   /** False: the entry waits as a Draft until Jesse posts it (only Jesse can post). */
   post_now: boolean;
-  cards: { description: string; price_cents: number; group_count: number; sport: string; assigned_to: string }[];
+  cards: PurchaseRequestCard[];
+  channel: PurchaseChannel;
   /** The lot the cards go in, for the lot tracker. "" is none. */
   lot: string;
   cards_total_cents: number;
@@ -41,6 +57,7 @@ export interface PurchaseForm extends PurchaseInput {
   /** Free-text label for the entry, e.g. the vendor name. */
   reference: string;
   lot?: string;
+  channel?: PurchaseChannel;
 }
 
 /** Turns the screen's form into the request body. Call it only after the preview says the form can be saved. */
@@ -56,7 +73,9 @@ export function buildPurchaseRequest(form: PurchaseForm, postNow = false): Purch
       group_count: parseCount(card.count) ?? 1,
       sport: card.sport ?? "",
       assigned_to: card.assignedTo ?? "",
+      ...card.details,
     })),
+    channel: form.channel ?? "none",
     lot: form.lot?.trim() ?? "",
     cards_total_cents: parseDollarsToCents(form.receiptCardTotal) ?? 0,
     shipping_cents: parseDollarsToCents(form.shippingPaid) ?? 0,

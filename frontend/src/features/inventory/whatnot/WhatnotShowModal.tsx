@@ -8,6 +8,9 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { useLoad } from "../../bookkeeping/useLoad";
+import { loadLowValueCards, type LowValueCards } from "../lowValue/lowValueApi";
+import { takeOutNote } from "../lowValue/lowValueLogic";
 import { createShow, findCard, fromServer, loadOpenShows, saveResults } from "./whatnotApi";
 import {
   NEXT_STEP_LABELS,
@@ -34,7 +37,7 @@ function todayLocal(): string {
 
 export function WhatnotShowModal({ v }: ViewProps) {
   const [show, setShow] = useState<WhatnotShow>(
-    () => loadWhatnotShow() ?? { id: null, name: "", date: todayLocal(), cards: [] },
+    () => loadWhatnotShow() ?? { id: null, name: "", date: todayLocal(), cards: [], giveawayCards: 0 },
   );
   const [serial, setSerial] = useState("");
   const [listed, setListed] = useState("");
@@ -46,6 +49,7 @@ export function WhatnotShowModal({ v }: ViewProps) {
     storeWhatnotShow(next);
   };
   const saved = show.id !== null;
+  const lowValue = useLoad(loadLowValueCards).data;
   const summary = summariseShow(show);
 
   // Nothing on this device: pick up a show whose card list is already saved and whose results are not in yet.
@@ -78,7 +82,7 @@ export function WhatnotShowModal({ v }: ViewProps) {
   const saveShowResults = () =>
     run(async () => {
       if (show.id === null) return;
-      await saveResults(show.id, summary);
+      await saveResults(show.id, summary, show.giveawayCards, v.role === "approver");
       storeWhatnotShow(null);
       v.closeWhatnot();
       v.sayWhatnot(`Results saved: ${summary.soldCount} sold for ${formatCents(summary.soldTotalCents)}.`);
@@ -251,6 +255,15 @@ export function WhatnotShowModal({ v }: ViewProps) {
           );
         })}
 
+        {lowValue && (lowValue.cards > 0 || show.giveawayCards > 0) ? (
+          <GiveawayCount
+            pool={lowValue}
+            saved={saved}
+            cards={show.giveawayCards}
+            onChange={(giveawayCards) => update({ ...show, giveawayCards })}
+          />
+        ) : null}
+
         {saved ? (
           <>
             <div className="lbl trade-section">
@@ -287,6 +300,38 @@ export function WhatnotShowModal({ v }: ViewProps) {
             </button>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface GiveawayCountProps {
+  pool: LowValueCards;
+  saved: boolean;
+  cards: number;
+  onChange: (cards: number) => void;
+}
+
+/** Low-value cards given to viewers: a plan before the show, and what really went out after it. */
+function GiveawayCount({ pool, saved, cards, onChange }: GiveawayCountProps) {
+  const note = takeOutNote(pool, cards || null);
+  return (
+    <div className="trade-section">
+      <label>
+        <span className="lbl">
+          {saved ? "Low-value cards that really went out as giveaways" : "Low-value cards to give away"}
+        </span>
+        <input
+          className="in"
+          inputMode="numeric"
+          value={cards || ""}
+          onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, "")))}
+          placeholder="0"
+        />
+      </label>
+      <div className={note.ok || cards === 0 ? "lbl" : "purchase-error"}>
+        {note.text || `${pool.cards.toLocaleString("en-US")} low-value cards left`}
+        {note.ok ? ", booked as advertising. Whatnot charges you the shipping on each giveaway." : ""}
       </div>
     </div>
   );

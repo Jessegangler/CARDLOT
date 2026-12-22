@@ -5,14 +5,27 @@
  */
 
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
+import { FLAG_FIELDS, TEXT_FACT_FIELDS, type CardFacts, type FlagFact, type TextFact } from "./cardFacts";
 
-/** A card as GET /api/inventory/cards/:id sends it (`CardOut` in backend/cardlot/routes/events.py). */
-export interface CardRecord {
+/** How a sold card did. `net_cents` is the price after fees, or the price itself when `fees_known` is false. */
+export interface CardSale {
+  sold_date: string;
+  price_cents: number;
+  net_cents: number;
+  fees_known: boolean;
+  profit_before_fees_cents: number;
+  profit_cents: number;
+}
+
+/** A card as GET /api/inventory/cards/:id sends it (`CardDetailsOut` in backend/cardlot/routes/inventory.py). */
+export interface CardRecord extends CardFacts {
   id: number;
   serial: string;
   description: string;
   status: string;
   cost_cents: number;
+  /** Paid on top of the cost for shipping, tax and fees. Null when not known. */
+  purchase_fees_cents: number | null;
   group_count: number;
   lot: string;
   purchase_date: string | null;
@@ -22,10 +35,24 @@ export interface CardRecord {
   assigned_to: string;
   location: string;
   times_shown: number;
+  /** Null when the card is not sold, or its sale is not recorded. */
+  sale: CardSale | null;
 }
 
 export type EditableField =
-  "description" | "sport" | "lot" | "purchase_date" | "listed_price" | "listed_date" | "assigned_to" | "location";
+  | "description"
+  | "sport"
+  | "lot"
+  | "purchase_date"
+  | "listed_price"
+  | "listed_date"
+  | "assigned_to"
+  | "location"
+  | TextFact
+  | FlagFact;
+
+/** What a ticked field, such as Rookie, holds in the form. Not ticked is "". */
+export const YES = "Yes";
 
 /** The form keeps every field as typed text. */
 export type CardDraft = Record<EditableField, string>;
@@ -39,6 +66,10 @@ export const FIELD_LABELS: Record<EditableField, string> = {
   listed_date: "Listed date",
   assigned_to: "Assigned to",
   location: "Location",
+  ...(Object.fromEntries([...TEXT_FACT_FIELDS, ...FLAG_FIELDS].map(({ name, label }) => [name, label])) as Record<
+    TextFact | FlagFact,
+    string
+  >),
 };
 
 /** For a card that shows more than one sport. */
@@ -85,6 +116,10 @@ export function draftOf(card: CardRecord): CardDraft {
     listed_date: card.listed_date ?? "",
     assigned_to: card.assigned_to,
     location: card.location,
+    ...(Object.fromEntries([
+      ...TEXT_FACT_FIELDS.map(({ name }) => [name, card[name]]),
+      ...FLAG_FIELDS.map(({ name }) => [name, card[name] ? YES : ""]),
+    ]) as Record<TextFact | FlagFact, string>),
   };
 }
 
@@ -113,12 +148,16 @@ export function draftProblems(draft: CardDraft): string[] {
   return problems;
 }
 
+/** The body of PUT /api/inventory/cards/:id. */
+export type CardChanges = Record<string, string | number | boolean | null>;
+
 /** Only the changed fields, in the server's names and units. */
-export function updateBody(card: CardRecord, draft: CardDraft): Record<string, string | number | null> {
-  const body: Record<string, string | number | null> = {};
+export function updateBody(card: CardRecord, draft: CardDraft): CardChanges {
+  const body: CardChanges = {};
   for (const field of changedFields(card, draft)) {
     if (field === "listed_price") body.listed_price_cents = listedCents(draft.listed_price);
     else if (field === "purchase_date" || field === "listed_date") body[field] = draft[field] || null;
+    else if (FLAG_FIELDS.some(({ name }) => name === field)) body[field] = draft[field] === YES;
     else body[field] = draft[field].trim();
   }
   return body;

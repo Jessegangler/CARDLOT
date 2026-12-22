@@ -4,7 +4,10 @@ import { getJson } from "../../../lib/apiClient";
 
 export interface InventorySummary {
   cards_in_stock: number;
+  /** Everything in stock, the low-value cards included. */
   cost_in_stock_cents: number;
+  /** Cards kept only by count. They are in no other figure here. */
+  low_value: { cards: number; cost_cents: number };
   cards_listed: number;
   listed_value_cents: number;
   listed_without_price: number;

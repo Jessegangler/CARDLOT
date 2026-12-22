@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from . import __version__
 from .bank_polling import poll_banks
+from .card_reader import CardReader, load_card_reader
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .ebay import EbayClient
@@ -29,12 +30,14 @@ from .routes import (
     auth,
     bank_connections,
     bookkeeping,
+    card_scans,
     clear_inventory,
     contacts,
     dashboard,
     events,
     feeds,
     inventory,
+    low_value_cards,
     notifications,
     payouts,
     performance,
@@ -66,6 +69,7 @@ def create_app(
     sign_in_required: bool = True,
     plaid: PlaidClient | None = None,
     ebay: EbayClient | None = None,
+    card_reader: CardReader | None = None,
     backups_dir: Path | None = None,
     whatnot_api: WhatnotClient | None = None,
     youtube_api: YouTubeClient | None = None,
@@ -77,6 +81,7 @@ def create_app(
     ``sign_in_required`` is the setting CARDLOT_SIGN_IN (see config.py).
     ``plaid`` turns the live bank feed on; the banks are checked in the background while the server runs.
     ``ebay`` lets Sabo look up prices on eBay and list cards there.
+    ``card_reader`` fills in the add-inventory form from a card's pictures.
     ``backups_dir`` is where the database is copied before the inventory is emptied for testing.
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing."""
     engine = make_engine(db_url)
@@ -101,6 +106,7 @@ def create_app(
     app.state.sign_in_required = sign_in_required
     app.state.plaid = plaid
     app.state.ebay = ebay
+    app.state.card_reader = card_reader
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
@@ -120,6 +126,8 @@ def create_app(
     app.include_router(periods.router)
     app.include_router(notifications.router)
     app.include_router(inventory.router)
+    app.include_router(low_value_cards.router)
+    app.include_router(card_scans.router)
     app.include_router(clear_inventory.router)
     app.include_router(performance.router)
     app.include_router(sabo.router)
@@ -145,6 +153,7 @@ app = create_app(
     settings.sign_in_required,
     settings.plaid,
     settings.ebay,
+    load_card_reader(),
     settings.backups_dir,
     settings.whatnot,
     settings.youtube,

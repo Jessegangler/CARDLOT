@@ -57,6 +57,7 @@ def posting_rule_accounts() -> frozenset[str]:
             acct.OTHER_REVENUES,
             acct.COST_OF_GOODS_SOLD,
             acct.SHIPPING_AND_POSTAGE,
+            acct.ADVERTISING,
             acct.MERCHANT_FEES,
             acct.EBAY_FEES,
             acct.EBAY_HOLDS,

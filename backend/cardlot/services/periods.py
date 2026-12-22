@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import (
-    Card,
     CardStatus,
     Channel,
     EntrySource,
@@ -32,7 +31,7 @@ from ..models import (
 )
 from ..money import split_even
 from . import accounts as acct
-from . import ledger, reports
+from . import ledger, low_value_cards, reports
 from .booking import book
 from .ledger import LineInput
 from .sales import MICHIGAN
@@ -84,9 +83,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
     ).all()
     clearing = reports.net_by_account(session, None, last).get(acct.account_id(session, acct.CLEARING), 0)
     inventory_books = reports.net_by_account(session, None, last).get(acct.account_id(session, acct.CARD_INVENTORY), 0)
-    inventory_cards = session.scalar(
-        select(func.coalesce(func.sum(Card.cost_cents), 0)).where(Card.status.in_(UNSOLD_STATUSES))
-    )
+    inventory_cards = low_value_cards.unsold_cost_cents(session)
     bank_difference = _bank_difference_at(session, last)
     holds = {
         code: reports.net_by_account(session, None, last).get(acct.account_id(session, code), 0)

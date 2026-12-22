@@ -23,7 +23,7 @@ def test_only_the_sent_fields_change_and_each_change_is_audited(client):
     changes = {"location": " Binder 2 ", "listed_price_cents": 2500, "listed_date": "2026-12-05", "sport": "Hockey"}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=changes, headers=headers)
     assert saved.status_code == 200
-    assert saved.json() == card | changes | {"location": "Binder 2"}
+    assert saved.json() == card | changes | {"location": "Binder 2", "sale": None}
 
     cleared = client.put(f"/api/inventory/cards/{card['id']}", json={"listed_date": None}, headers=headers).json()
     assert cleared["listed_date"] is None and cleared["listed_price_cents"] == 2500
@@ -39,7 +39,7 @@ def test_cost_and_status_stay_read_only(client):
     card = bought_card(client, headers)
     body = {"cost_cents": 1, "status": "sold", "times_shown": 9, "description": "TEST Rookie Auto"}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=body, headers=headers).json()
-    assert saved == card | {"description": "TEST Rookie Auto"}
+    assert saved == card | {"description": "TEST Rookie Auto", "sale": None}
 
 
 def test_bad_edits_are_refused(client):
@@ -109,7 +109,7 @@ def test_a_sport_can_go_on_every_card_of_the_player(client):
 
     url = f"/api/inventory/cards/{card['id']}"
     body = {"sport": "Basketball", "sport_for_player": "Sam Testman"}
-    assert client.put(url, json=body, headers=headers).json() == card | {"sport": "Basketball"}
+    assert client.put(url, json=body, headers=headers).json() == card | {"sport": "Basketball", "sale": None}
     assert [sport_of(each) for each in (card, same_player, other_player)] == ["Basketball", "Basketball", ""]
     with client.app.state.session_factory() as session:
         details = list(session.scalars(select(AuditLog.detail).where(AuditLog.action == "card.edit")))
