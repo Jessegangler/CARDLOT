@@ -7,6 +7,7 @@ import type { ViewProps } from "../../../app/types";
 import { useAction } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
 import { sportIcon } from "../cards/cardEditLogic";
+import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import "./stream.css";
@@ -238,6 +239,7 @@ function UpNow({ row, after, busy, mark }: UpNowProps) {
           Shown before <b>{card.times_shown}×</b>
         </span>
       </div>
+      {card.consignment ? <div className="stream-owner">{splitNote(card, cents || row.listed_cents)}</div> : null}
       {gone ? (
         <div role="alert" className="purchase-error">
           This card already left another way. Don&apos;t sell it: skip it.

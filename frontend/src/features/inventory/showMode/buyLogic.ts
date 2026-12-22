@@ -137,8 +137,7 @@ export function buyToSend(draft: BuyDraft, show: OpenShow): BuyIn {
       partner: personal ? draft.partner : null,
       personal_choice: personal ? draft.personalChoice : null,
     },
-    // The low-value pile has no lots.
-    lot: draft.pileCount.trim() ? "" : (draft.lot ?? lotFor(show, draft.vendor)).trim(),
+    lot: (draft.lot ?? lotFor(show, draft.vendor)).trim(),
   };
 }
 

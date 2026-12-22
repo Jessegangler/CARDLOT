@@ -24,6 +24,9 @@ const NO_PRICE = {
   listed: null,
   seen_sold_price_cents: null,
   basis: "none",
+  own_sale: null,
+  reason: "I have no sale to go by. What do you want to ask for it?",
+  listed_search_url: "https://ebay.test/now",
   market_cents: null,
   paid_percent_less: null,
   sell: false,
@@ -34,8 +37,8 @@ const NO_PRICE = {
 };
 const ASKING = {
   ...NO_PRICE,
-  listed: { price_cents: 2000, title: "TEST", url: "https://ebay.test/now", sold_on: "" },
-  basis: "listed",
+  own_sale: { price_cents: 2000, where: "on Whatnot", sold_on: "2026-12-01", title: "TEST" },
+  basis: "own_sale",
   market_cents: 2000,
   paid_percent_less: 75,
   sell: true,
@@ -66,7 +69,7 @@ async function fakeServer(path: string, init: RequestInit = {}): Promise<Respons
       { ...ASKING, card_id: 1, photos },
     ];
     const checks = answers.filter((each) => body.card_ids.includes(each.card_id));
-    return json({ sold_state: "not_approved", listed_state: "ready", error: "", checks });
+    return json({ sold_state: "not_used", listed_state: "not_used", error: "", checks });
   }
   if (path === "/api/sabo/listings") return listAnswer();
   if (path.includes("/photos/") && method === "PUT") photos = ["front"];
@@ -111,11 +114,11 @@ describe("Sabo's eBay seller assistant", () => {
     expect(sent).toEqual([]);
   });
 
-  it("puts the card to sell on top, and says when a price is only an asking price", async () => {
+  it("puts the card to sell on top, going only by our own sales, never eBay's prices (#265)", async () => {
     await checkCards();
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("CL-000001");
-    expect(screen.getByText("Sell it! It is listed now from $20.00 and we paid 75% less.")).toBeInTheDocument();
-    expect(screen.getByText(/asking price, not a sale/)).toBeInTheDocument();
+    expect(screen.getByText("Sell it! We sold it for $20.00 on Whatnot and we paid 75% less.")).toBeInTheDocument();
+    expect(screen.getByText(/I don't use eBay's prices/)).toBeInTheDocument();
     expect(screen.getByLabelText("Price for CL-000001")).toHaveValue("19.99");
   });
 

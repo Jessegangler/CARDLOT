@@ -22,6 +22,7 @@ BACKUP_FAILED = "backup_failed"
 LOW_VALUE_COUNT = "low_value_count"
 SHOW_ENTRIES = "show_entries"
 CALENDAR_REMINDER = "calendar_reminder"
+SHOW_MONEY = "show_money"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -30,6 +31,7 @@ KINDS = {
     LOW_VALUE_COUNT: "More low-value cards sold than the pile had",
     SHOW_ENTRIES: "A card show waits for your OK",
     CALENDAR_REMINDER: "Calendar reminders",
+    SHOW_MONEY: "Money from a card show never came",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -97,6 +99,18 @@ def show_waits_for_ok(session: Session, show_name: str) -> None:
             body="The event is finished, but nothing of it is in the books until one of you says OK, in Events.",
             screen="inventory",
             kind=SHOW_ENTRIES,
+        )
+    )
+
+
+def show_money_missing(session: Session, show_name: str, payments: int, cents: int) -> None:
+    which = "1 payment" if payments == 1 else f"{payments} payments"
+    session.add(
+        Notification(
+            title=f"{show_name}: {dollars(cents)} never came",
+            body=f"A week later, {which} by Venmo, Zelle or PayPal can't be found in the bank or statement lines.",
+            screen="reconcile",
+            kind=SHOW_MONEY,
         )
     )
 
