@@ -7,3 +7,4 @@ frontend/sell-pick-cards src/features/inventory
 frontend/waiting-sales-screen src/features/inventory
 frontend/todos-notes-screen src/features/home
 frontend/sale-fee tests/test_sale_fee.py tests/test_performance_sales.py tests/test_api_ledger.py tests/test_sales_and_problems.py tests/test_sale_lookup.py tests/test_history.py
+frontend/what-we-track-screen src/app src/features/home src/features/operations
