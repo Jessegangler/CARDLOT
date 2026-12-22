@@ -1,99 +1,109 @@
-// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// Sabo overview: S/A/B/O cards and activity feed.
-// The view only renders; every value and handler comes from the view model (v).
+// Sabo's overview: the four jobs, with a count where CARDLOT has one.
 
-import { Fragment } from "react";
-import type { Item, ViewProps } from "../../app/types";
+import type { ReactNode } from "react";
+import { booksApi } from "../bookkeeping/api";
+import { useLoad } from "../bookkeeping/useLoad";
+import { loadCards } from "../inventory/cards/cardsApi";
+import { HOLD_BY_COST } from "./saboLogic";
+import type { SaboTab } from "./SaboView";
 
-export function SaboOverviewTab({ v }: ViewProps) {
+interface Props {
+  openTab: (tab: SaboTab) => void;
+  openBooks: (tab: string) => void;
+}
+
+export function SaboOverviewTab({ openTab, openBooks }: Props) {
+  const hold = useLoad(() => loadCards({ ...HOLD_BY_COST, limit: 1 }));
+  const drafts = useLoad(() => booksApi.payouts("draft"));
+  const problem = hold.error || drafts.error;
+
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
-        {(v.sbPillars ?? []).map((p: Item, pIndex: number) => (
-          <Fragment key={pIndex}>
-            <div className="pil" style={{ borderTop: `4px solid ${p.c}` }}>
-              <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-                <span className="pilL" style={{ background: p.c }}>
-                  {p.k}
-                </span>
-                <div>
-                  <div style={{ fontWeight: "700", fontSize: "15px" }}>{p.name}</div>
-                  <div style={{ fontSize: "12px", color: "var(--muted)" }}>{p.who}</div>
-                </div>
-              </div>
-              <div style={{ font: "400 38px 'Bebas Neue', Impact, sans-serif", lineHeight: "1", color: "var(--ink)" }}>
-                {p.n} <span style={{ font: "500 13px Inter", color: "var(--muted)" }}>{p.nl}</span>
-              </div>
-              <div style={{ fontSize: "13px", color: "var(--muted2)", minHeight: "38px" }}>{p.what}</div>
-              <button className="btn" onClick={p.go} style={{ justifySelf: "start" }}>
-                {p.act}
-              </button>
-            </div>
-          </Fragment>
-        ))}
-      </div>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 2fr) minmax(260px, 1fr)",
-          gap: "14px",
-          alignItems: "start",
-        }}
-      >
-        <div className="card" style={{ padding: "0", overflow: "hidden" }}>
-          <div
-            style={{
-              padding: "14px 16px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              borderBottom: "1px solid var(--line)",
-            }}
-          >
-            <b>What Sabo did and suggested</b>
-            <span style={{ fontSize: "12px", color: "var(--muted)" }}>Every item is also in History</span>
-          </div>
-          {(v.sbFeed ?? []).map((f: Item, fIndex: number) => (
-            <Fragment key={fIndex}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "30px minmax(0, 1fr) auto",
-                  gap: "10px",
-                  alignItems: "center",
-                  padding: "10px 16px",
-                  borderBottom: "1px solid var(--track)",
-                }}
-              >
-                <span className="pilL" style={{ width: "26px", height: "26px", fontSize: "17px", background: f.c }}>
-                  {f.k}
-                </span>
-                <div style={{ fontSize: "13px" }}>
-                  {f.t}
-                  <div style={{ fontSize: "12px", color: "var(--muted)" }}>{f.s}</div>
-                </div>
-                <span style={{ fontSize: "12px", color: "var(--muted)", whiteSpace: "nowrap" }}>{f.when}</span>
-              </div>
-            </Fragment>
-          ))}
+      {problem ? (
+        <div role="alert" className="purchase-error">
+          {problem}
         </div>
-        <div className="card" style={{ display: "grid", gap: "10px" }}>
-          <b>How Sabo works</b>
-          <div style={{ fontSize: "13px", lineHeight: "1.6", color: "var(--muted2)" }}>
-            {
-              "Sabo reads our inventory, sales, books and calendar, and drafts the boring parts. It never lists, buys, bids, posts or sends on its own. Anything Sabo filled in is marked "
-            }
-            <span className="sbTag">
-              <span className="sbAv"></span>
-              {" Sabo"}
-            </span>
-            {" so you know to check it."}
-          </div>
-          <div style={{ fontSize: "13px", lineHeight: "1.6", color: "var(--muted2)" }}>
-            Only Jesse approves, reverses and locks the books.
-          </div>
+      ) : null}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
+        <Job
+          name="Sales"
+          who="Jaren lists · eBay"
+          color="#d7263d"
+          count={hold.data?.total}
+          countLabel={hold.data?.total === 1 ? "card on Hold" : "cards on Hold"}
+          action="Check prices"
+          onOpen={() => openTab("sell")}
+        >
+          Checks cards on Hold against eBay and says which are worth selling. You list each one with a click.
+        </Job>
+        <Job
+          name="Acquisitions"
+          who="Lucas buys"
+          color="#1f4fd1"
+          action="See what's coming"
+          onOpen={() => openTab("deals")}
+        >
+          Will find eBay auctions ending soon, and check asking prices at the table: buy, counter or pass.
+        </Job>
+        <Job
+          name="Bookkeeping"
+          who="Jesse approves"
+          color="#0e7c86"
+          count={drafts.data?.length}
+          countLabel={drafts.data?.length === 1 ? "payout to review" : "payouts to review"}
+          action="Open payouts"
+          onOpen={() => openBooks("payouts")}
+        >
+          Fills in payouts and their cost of goods from the payout file. Jesse checks and approves them.
+        </Job>
+        <Job name="Operations" who="Everyone" color="#0a1f44" action="Open operations" onOpen={() => openTab("ops")}>
+          Will plan show days, watch shipping and keep deadlines. Company files and the mileage log are there too.
+        </Job>
+      </div>
+      <div className="card" style={{ display: "grid", gap: "10px" }}>
+        <b>How Sabo works</b>
+        <div style={{ fontSize: "13px", lineHeight: "1.6", color: "var(--muted2)" }}>
+          Sabo drafts, a partner decides. Nothing is listed, bought, posted or sent on its own. Only Jesse approves,
+          reverses and locks the books.
         </div>
       </div>
     </>
+  );
+}
+
+interface JobProps {
+  name: string;
+  who: string;
+  color: string;
+  /** Leave out where there is nothing to count yet. */
+  count?: number | null;
+  countLabel?: string;
+  action: string;
+  onOpen: () => void;
+  children: ReactNode;
+}
+
+function Job({ name, who, color, count, countLabel, action, onOpen, children }: JobProps) {
+  return (
+    <div className="pil" style={{ borderTop: `4px solid ${color}` }}>
+      <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+        <span className="pilL" style={{ background: color }}>
+          {name[0]}
+        </span>
+        <div>
+          <div style={{ fontWeight: "700", fontSize: "15px" }}>{name}</div>
+          <div style={{ fontSize: "12px", color: "var(--muted)" }}>{who}</div>
+        </div>
+      </div>
+      {typeof count === "number" ? (
+        <div style={{ font: "400 38px 'Bebas Neue', Impact, sans-serif", lineHeight: "1", color: "var(--ink)" }}>
+          {count} <span style={{ font: "500 13px Inter", color: "var(--muted)" }}>{countLabel}</span>
+        </div>
+      ) : null}
+      <div style={{ fontSize: "13px", color: "var(--muted2)", minHeight: "38px" }}>{children}</div>
+      <button className="btn" onClick={onOpen} style={{ justifySelf: "start" }}>
+        {action}
+      </button>
+    </div>
   );
 }

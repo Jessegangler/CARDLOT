@@ -42,7 +42,7 @@ describe("History screens", () => {
     render(<BusinessHistory v={{ goTo }} />);
     const newestDay = (await screen.findAllByRole("heading", { level: 3 }))[0];
     expect(newestDay).toHaveTextContent("Dec 20, 2026");
-    expect(newestDay.parentElement).toHaveTextContent("Changed CL-000451");
+    expect(newestDay.parentElement).toHaveTextContent("Test Partner changed CL-000451");
     fireEvent.click(screen.getByRole("button", { name: "Inventory ›" }));
     expect(goTo).toHaveBeenCalledWith({ screen: "inventory", tab: "db", card: "CL-000451" });
 

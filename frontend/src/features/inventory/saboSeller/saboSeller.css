@@ -24,6 +24,9 @@
 }
 .saboSeller {
   max-width: 1080px;
+}
+.saboSeller,
+.saboSeller-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
