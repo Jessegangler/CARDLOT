@@ -365,46 +365,36 @@
   display: flex;
   flex-direction: column;
 }
-/* Takes the space that is left and no more. A scene that doesn't fit wraps to a second row of scenes, which the edge
-   hides, so none is cut in half. There is always room for one. */
+/* The wall takes all the space that is left and no more, out to the column's edges (its padding is 18px 16px). The scenes
+   that fit stretch to fill it without a gap. One that doesn't fit wraps to a second row of scenes, which the edge hides. */
 .side-decor {
   flex: 1 1 0;
-  min-height: 262px;
+  min-height: 282px;
   display: flex;
   flex-flow: column wrap;
   align-content: flex-start;
-  gap: 14px;
-  margin-top: 18px;
+  margin: 18px -16px -18px;
   overflow: hidden;
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
+/* A little wider than tall at the least; from there they grow. */
 .sports-scene {
-  flex: none;
+  display: block;
+  flex: 1 0 auto;
   width: 100%;
-  max-width: 260px;
-  margin: 0 max(0px, (100% - 260px) / 2);
+  aspect-ratio: 1 / 0.88;
+  /* Lets a little of the column through, so the wall sits softly behind the page. */
+  opacity: 0.84;
 }
-/* The 2.5D effect: a slow loop in which each scene turns a little and its layers slide by their own depth. */
+/* The 2.5D effect: a slow loop in which the layers of each scene slide by their own depth. */
 @media (prefers-reduced-motion: no-preference) {
-  .sports-scene {
-    animation: scene-turn 4.5s ease-in-out infinite alternate;
-  }
   .sports-layer {
     animation: scene-slide 4.5s ease-in-out infinite alternate;
   }
   /* Every other scene goes the opposite way, so the stack doesn't sway as one. */
-  .sports-scene:nth-child(even),
   .sports-scene:nth-child(even) .sports-layer {
     animation-direction: alternate-reverse;
-  }
-}
-@keyframes scene-turn {
-  from {
-    transform: perspective(700px) rotateY(-5deg) scale(0.98);
-  }
-  to {
-    transform: perspective(700px) rotateY(5deg) scale(0.98);
   }
 }
 @keyframes scene-slide {

@@ -1,12 +1,12 @@
-// The one figure every sports scene on Home is drawn with (art/SportsScenes.tsx), so the set shares a style: thick
-// ink outlines, flat colours and one hard-edged shadow. A scene says where the joints are; this file adds the body,
-// the uniform and the headgear. The players are made up: no real faces, names, numbers or team marks.
+// The one figure every sports scene on Home is drawn with (art/SportsScenes.tsx), so the set shares a style: flat,
+// angular shapes, a thin ink line and one big hard-edged shadow. A scene says where the joints are; this file adds the
+// body, the uniform and the headgear. The players are made up: no real faces, names, numbers or team marks.
 
 import { useId, type ReactNode } from "react";
 import { angleOf, between, INK, limb, spot, type Point } from "./figureShapes";
 
 /** Where the light comes from: the lit colour is shifted this way, which leaves the shadow on the other side. */
-const LIGHT_SHIFT = "translate(-2.2 -2.2)";
+const LIGHT_SHIFT = "translate(-3.6 -2.4)";
 
 /** How far along the upper arm a sleeve reaches, and along the thigh a pair of shorts. */
 const SLEEVE_REACH = 0.5;
@@ -45,7 +45,7 @@ export function Shape({ paths, color, shade, children }: ShapeProps) {
   return (
     <g>
       <clipPath id={clip}>{each({})}</clipPath>
-      {each({ fill: INK, stroke: INK, strokeWidth: 4.4, strokeLinejoin: "round" })}
+      {each({ fill: INK, stroke: INK, strokeWidth: 2, strokeLinejoin: "miter" })}
       {each({ fill: shade })}
       <g clipPath={`url(#${clip})`}>
         <g transform={LIGHT_SHIFT}>{each({ fill: color })}</g>
@@ -94,17 +94,7 @@ export interface Pose {
 function Hand({ at, angle, tone }: { at: Point; angle: number; tone: Tone }) {
   return (
     <g transform={`translate(${at[0]} ${at[1]}) rotate(${angle})`}>
-      <Shape
-        paths={[
-          limb([0, 0], [5, 0], 4, 5, 4.6),
-          limb([4, -3.4], [11, -4.4], 1.9, 1.9, 1.6),
-          limb([5, -0.6], [12.6, -0.8], 1.9, 1.9, 1.6),
-          limb([4, 2.6], [11.4, 3], 1.9, 1.9, 1.6),
-          limb([1, 3], [6, 8], 2, 2, 1.6),
-        ]}
-        color={tone[0]}
-        shade={tone[1]}
-      />
+      <Shape paths={["M-3 -4 L5 -6 L13 -4 L14 0 L12 4 L6 5 L4 9 L0 7 L-3 4 Z"]} color={tone[0]} shade={tone[1]} />
     </g>
   );
 }
@@ -133,7 +123,7 @@ function Arm({ arm, uniform }: { arm: Limb; uniform: Uniform }) {
 function Shoe({ at, toes, tone, flip }: { at: Point; toes: number; tone: Tone; flip: boolean }) {
   return (
     <g transform={`translate(${at[0]} ${at[1]}) rotate(${toes}) scale(1 ${flip ? -1 : 1})`}>
-      <Shape paths={["M-6 -5 Q0 -7 5 -4 Q10 0 16 1 Q20 3 19 7 L-6 7 Q-8 1 -6 -5 Z"]} color={tone[0]} shade={tone[1]}>
+      <Shape paths={["M-6 -5 L4 -5 L19 3 L20 7 L-7 7 Z"]} color={tone[0]} shade={tone[1]}>
         <path d="M-9 5 H22 V9 H-9 Z" fill="#fff" />
       </Shape>
     </g>
@@ -190,7 +180,7 @@ function Torso({ pose, uniform }: { pose: Pose; uniform: Uniform }) {
       <Shape
         paths={[
           limb(near, far, pads, pads, pads),
-          limb(chest, waist, 14, 13, 11),
+          `M${near.join(" ")} L${far.join(" ")} L${farHip.join(" ")} L${nearHip.join(" ")} Z`,
           limb(near, waist, pads, 9.5, 9),
           limb(far, waist, pads, 9.5, 9),
         ]}
@@ -208,18 +198,12 @@ function Head({ uniform }: { uniform: Uniform }) {
   const { skin, helmet, sport, trim, hair = INK } = uniform;
   return (
     <g>
-      <Shape
-        paths={["M-8 -3 C-9 -12 8 -13 9 -4 L11.6 1 L9.4 2.4 L9 8 Q7 12 1.5 11.4 L-5 7 Z"]}
-        color={skin[0]}
-        shade={skin[1]}
-      />
-      <path d="M4 -3.4 L8.6 -2.6" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M5.6 -0.9 L7.8 -0.6" stroke={INK} strokeWidth="2" strokeLinecap="round" />
-      <path d="M4.4 6 Q6.6 5 9 5.6 L8.6 8 Q6 8.4 4.4 6 Z" fill="#fff" stroke={INK} strokeWidth="1" />
+      <Shape paths={["M-8 -8 L8 -11 L9.6 -3 L13 2 L9.6 3 L9 11 L2 12 L-5 7 Z"]} color={skin[0]} shade={skin[1]} />
+      <path d="M3.4 -3.4 L9.6 -2.2 L9 -0.4 L4.4 -1.2 Z" fill={INK} />
       {sport === "basketball" ? (
         <>
           <Shape
-            paths={["M-7 6 C-13 -4 -9 -14 1 -13.6 C7 -13.4 10 -9 9.4 -5.4 L3 -6.4 L0.4 -1 L-2.4 -1.4 L-3 4 Z"]}
+            paths={["M-6 6 L-11 -3 L-8 -13 L4 -15 L10 -10 L9.6 -5.6 L2 -6.4 L0 0 L-3 4 Z"]}
             color={hair}
             shade={hair}
           />
@@ -229,7 +213,7 @@ function Head({ uniform }: { uniform: Uniform }) {
       ) : null}
       {sport === "baseball" ? (
         <Shape
-          paths={["M-10.4 2 C-13 -14 7 -17 10 -5 L18 -3.4 Q19 -1 16 -1 L3.4 -3.4 L2 4.6 Q-1 8 -4.4 5 L-5 2 Z"]}
+          paths={["M-10 4 L-12 -5 L-6 -14 L5 -15 L10 -6 L20 -3.4 L19 -1 L3.4 -3 L2 5 L-3 7 Z"]}
           color={helmet[0]}
           shade={helmet[1]}
         >
@@ -239,18 +223,18 @@ function Head({ uniform }: { uniform: Uniform }) {
       {sport === "football" ? (
         <>
           <Shape
-            paths={["M10.4 -5.6 C7 -17 -14.6 -17 -14.4 0 C-14.4 7 -10 11.4 -3 11.6 L1 9.6 L1.4 1.6 L4 -2.6 Z"]}
+            paths={["M11 -5 L7 -14 L-5 -17 L-14 -9 L-15 3 L-9 11 L0 11.6 L1.4 1.6 L4 -2.6 Z"]}
             color={helmet[0]}
             shade={helmet[1]}
           >
-            <path d="M-15 0 C-15 -16 4 -18 11 -6" stroke={trim} strokeWidth="5" fill="none" />
+            <path d="M-15 1 L-13 -9 L-4 -15 L8 -12" stroke={trim} strokeWidth="5" fill="none" />
           </Shape>
           <g fill="none" strokeLinecap="round" strokeLinejoin="round">
             {[
-              { stroke: INK, strokeWidth: 4.4 },
+              { stroke: INK, strokeWidth: 3.4 },
               { stroke: "#f2f5fb", strokeWidth: 1.9 },
             ].map((line) => (
-              <path key={line.stroke} d="M0 4.4 L14.6 2.6 L14 10.6 Q8 14 0 10.6 M14.4 6.6 L1 7.6" {...line} />
+              <path key={line.stroke} d="M0 4 L15 2.6 L13 11.6 L0 10.6 M14 7 L1 7.4" {...line} />
             ))}
           </g>
         </>

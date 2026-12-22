@@ -1,6 +1,7 @@
-// Square comic-style sports scenes for the side columns of Home (SideDecor.tsx): football, basketball and baseball.
-// Every scene is the same recipe: a two-colour burst, a dotted shadow, the ground, a made-up player (figure.tsx) and
-// the ball. Just for the look. To add one, write a scene here and list it in SideDecor.tsx.
+// Comic-style sports scenes for the side columns of Home (SideDecor.tsx), in the colours of Detroit's teams: baseball
+// in navy and orange, football in Honolulu blue and silver, basketball in royal blue and red. Every scene is the same
+// simple recipe: a flat sky, one big disc, the ground, a made-up player (figure.tsx) and the ball. Just for the look.
+// To add one, write a scene here and list it in SideDecor.tsx.
 
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { Athlete, Shape, type Pose, type Tone, type Uniform } from "./figure";
@@ -11,20 +12,19 @@ const TAN_SKIN: Tone = ["#c98a5b", "#99603a"];
 const BROWN_SKIN: Tone = ["#96603c", "#693d22"];
 const DARK_SKIN: Tone = ["#6f4428", "#4a2a17"];
 
-const WHITE: Tone = ["#ffffff", "#c3cde0"];
-const BLACK: Tone = ["#333a52", "#1b2034"];
-const RED: Tone = ["#e5293e", "#a5132a"];
-const BLUE: Tone = ["#2f6bed", "#173f9e"];
-const SKY: Tone = ["#2a9be8", "#14609f"];
-const GOLD: Tone = ["#ffc72e", "#d38a10"];
-const GREEN: Tone = ["#1fa35c", "#0f6a39"];
-const PURPLE: Tone = ["#7a45d6", "#4b2494"];
-const SILVER: Tone = ["#d5dce8", "#93a0b8"];
+const WHITE: Tone = ["#ffffff", "#aebccf"];
+const BLACK: Tone = ["#2b3448", "#0b1220"];
+const NAVY: Tone = ["#17386b", "#0c2340"];
+const ORANGE: Tone = ["#fa4616", "#b32a05"];
+const HONOLULU: Tone = ["#0a86cc", "#005488"];
+const SILVER: Tone = ["#c6ced6", "#838f9c"];
+const ROYAL: Tone = ["#2a55d8", "#142f8a"];
+const RED: Tone = ["#dc1f3c", "#8d0a22"];
 
-/** How many rays the burst behind each player has. */
-const RAYS = 14;
-/** Rays run well past the corners, so the burst fills the square wherever its centre is. */
-const RAY_LENGTH = 320;
+/** Big enough to frame the player. */
+const DISC_RADIUS = 78;
+/** The area a scene is painted on, well past its square on every side. */
+const OUTSIDE = { x: -200, y: -200, width: 600, height: 600 };
 
 /** How far each layer moves either way, in the scene's own units. Minus moves the other way: further back. */
 const BACK = -9;
@@ -41,51 +41,40 @@ function Layer({ depth, children }: { depth: number; children: ReactNode }) {
 }
 
 interface PanelProps {
-  /** The burst: its darker colour, its lighter colour, and where it comes from. */
-  dark: string;
-  light: string;
-  from: [number, number];
+  sky: string;
+  /** The big disc behind the player, and where its centre is. */
+  disc: string;
+  at: [number, number];
   children: ReactNode;
 }
 
-/** The square every scene sits in: burst, dots in the corner, a white edge and an ink frame. */
-function Panel({ dark, light, from: [x, y], children }: PanelProps) {
+/**
+ * What every scene is drawn on: a flat sky, a big disc, and dots in the corner. A scene is laid out in a 200 by 200
+ * square, but its picture has no edge: sky, crowd and ground run on past the square (OUTSIDE), so it fills whatever
+ * shape it gets.
+ */
+function Panel({ sky, disc, at: [x, y], children }: PanelProps) {
   const id = useId();
-  const ray = (i: number) => {
-    const edge = (half: number) => {
-      const angle = ((i + half) * 2 * Math.PI) / RAYS;
-      return `${(x + RAY_LENGTH * Math.cos(angle)).toFixed(1)} ${(y + RAY_LENGTH * Math.sin(angle)).toFixed(1)}`;
-    };
-    return `M${x} ${y} L${edge(0)} L${edge(0.5)} Z`;
-  };
   return (
-    <svg className="sports-scene" viewBox="0 0 200 200" aria-hidden="true">
+    <svg className="sports-scene" viewBox="4 4 192 192" aria-hidden="true">
       <defs>
-        <clipPath id={`${id}-frame`}>
-          <rect x="5" y="5" width="190" height="190" rx="6" />
-        </clipPath>
         <pattern id={`${id}-dots`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <circle cx="3.5" cy="3.5" r="1.7" fill={INK} />
         </pattern>
-        <linearGradient id={`${id}-fade`} x1="1" y1="0" x2="0.35" y2="0.7">
+        <linearGradient id={`${id}-fade`} gradientUnits="userSpaceOnUse" x1="200" y1="0" x2="70" y2="140">
           <stop offset="0" stopColor="#fff" />
           <stop offset="1" stopColor="#000" />
         </linearGradient>
-        <mask id={`${id}-corner`}>
-          <rect width="200" height="200" fill={`url(#${id}-fade)`} />
+        <mask id={`${id}-corner`} maskUnits="userSpaceOnUse" {...OUTSIDE}>
+          <rect {...OUTSIDE} fill={`url(#${id}-fade)`} />
         </mask>
       </defs>
-      <rect width="200" height="200" rx="10" fill={INK} />
-      <rect x="2.5" y="2.5" width="195" height="195" rx="8" fill="#fff" />
-      <g clipPath={`url(#${id}-frame)`}>
-        <rect width="200" height="200" fill={dark} />
-        <Layer depth={BACK}>
-          <path d={Array.from({ length: RAYS }, (_, i) => ray(i)).join(" ")} fill={light} />
-        </Layer>
-        <rect width="200" height="200" fill={`url(#${id}-dots)`} mask={`url(#${id}-corner)`} opacity=".3" />
-        {children}
-      </g>
-      <rect x="5" y="5" width="190" height="190" rx="6" fill="none" stroke={INK} strokeWidth="3" />
+      <rect {...OUTSIDE} fill={sky} />
+      <Layer depth={BACK}>
+        <circle cx={x} cy={y} r={DISC_RADIUS} fill={disc} opacity=".78" />
+      </Layer>
+      <rect {...OUTSIDE} fill={`url(#${id}-dots)`} mask={`url(#${id}-corner)`} opacity=".18" />
+      {children}
     </svg>
   );
 }
@@ -111,37 +100,39 @@ function Impact({ x, y, r }: { x: number; y: number; r: number }) {
   return <polygon points={points} fill="#ffe14d" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />;
 }
 
-/** The dark row of heads behind the field. */
+/** The dark, jagged stands behind the field. */
 function Crowd({ y }: { y: number }) {
+  const peaks = Array.from({ length: 32 }, (_, i) => `L${OUTSIDE.x + i * 20} ${y - ((i * 7) % 5) * 4}`);
   return (
     <Layer depth={MIDDLE}>
-      <g fill={INK} opacity=".45">
-        <rect x="-20" y={y} width="240" height="80" />
-        {Array.from({ length: 23 }, (_, i) => (
-          <circle key={i} cx={-18 + i * 11} cy={y - (i % 3) * 2} r="6.4" />
-        ))}
-      </g>
+      <path d={`M-200 400 ${peaks.join(" ")} V400 Z`} fill={INK} opacity=".38" />
     </Layer>
   );
 }
 
-function Turf({ y, children }: { y: number; children?: ReactNode }) {
+function Ground({ y, color, children }: { y: number; color: string; children?: ReactNode }) {
   return (
     <g>
-      <rect y={y} width="200" height={200 - y} fill="#2fa65a" />
-      <path d={`M0 ${y} H200`} stroke={INK} strokeWidth="3" />
+      <rect x="-200" y={y} width="600" height="400" fill={color} />
+      <path d={`M-200 ${y} H400`} stroke={INK} strokeWidth="3" />
       {children}
     </g>
   );
 }
 
+function Turf({ y, children }: { y: number; children?: ReactNode }) {
+  return (
+    <Ground y={y} color="#1d7a4c">
+      {children}
+    </Ground>
+  );
+}
+
 function Court({ y }: { y: number }) {
   return (
-    <g>
-      <rect y={y} width="200" height={200 - y} fill="#e0a05a" />
-      <path d={`M20 ${y} L0 200 M70 ${y} L58 200 M130 ${y} L142 200 M180 ${y} L200 200`} stroke="#b97a38" />
-      <path d={`M0 ${y} H200`} stroke={INK} strokeWidth="3" />
-    </g>
+    <Ground y={y} color="#d9995a">
+      <path d={`M20 ${y} l-60 108 M70 ${y} l-36 108 M130 ${y} l36 108 M180 ${y} l60 108`} stroke="#b97a38" />
+    </Ground>
   );
 }
 
@@ -244,20 +235,19 @@ const HOME_RUN_UNIFORM: Uniform = {
   skin: TAN_SKIN,
   jersey: WHITE,
   pants: WHITE,
-  helmet: RED,
-  socks: RED,
+  helmet: NAVY,
+  socks: NAVY,
   shoes: BLACK,
-  gloves: RED,
-  trim: "#e5293e",
+  gloves: ORANGE,
+  trim: "#fa4616",
 };
 
 /** A home-run swing: the ball jumping off the bat toward the seats. */
 export function HomeRun() {
   return (
-    <Panel dark="#123a9c" light="#2560dc" from={[160, 62]}>
+    <Panel sky="#0c2340" disc="#fa4616" at={[128, 84]}>
       <Crowd y={140} />
-      <rect y="164" width="200" height="36" fill="#c98046" />
-      <path d="M0 164 H200" stroke={INK} strokeWidth="3" />
+      <Ground y={164} color="#b8683a" />
       <Layer depth={FRONT}>
         <Impact x={164} y={62} r={25} />
         <Athlete pose={HOME_RUN_POSE} uniform={HOME_RUN_UNIFORM}>
@@ -317,18 +307,18 @@ const DUNK_POSE: Pose = {
 const DUNK_UNIFORM: Uniform = {
   sport: "basketball",
   skin: DARK_SKIN,
-  jersey: RED,
-  pants: RED,
-  helmet: RED,
+  jersey: WHITE,
+  pants: WHITE,
+  helmet: WHITE,
   socks: WHITE,
-  shoes: WHITE,
-  trim: "#ffffff",
+  shoes: ROYAL,
+  trim: "#dc1f3c",
 };
 
 /** A one-handed dunk, high above the floor. */
 export function Dunk() {
   return (
-    <Panel dark="#e0701a" light="#ffab38" from={[146, 40]}>
+    <Panel sky="#c8102e" disc="#142f8a" at={[112, 84]}>
       <Crowd y={176} />
       <Streaks
         lines={[
@@ -387,21 +377,21 @@ const THREE_UNIFORM: Uniform = {
   sport: "basketball",
   skin: LIGHT_SKIN,
   hair: "#6b3a1c",
-  jersey: WHITE,
-  pants: WHITE,
-  helmet: WHITE,
+  jersey: RED,
+  pants: RED,
+  helmet: RED,
   socks: WHITE,
-  shoes: GREEN,
-  trim: "#1fa35c",
+  shoes: ROYAL,
+  trim: "#ffffff",
 };
 
 /** A jump shot from behind the three-point line, with the basket far off. */
 export function ThreePointer() {
   return (
-    <Panel dark="#0d7a4a" light="#1fa866" from={[40, 60]}>
+    <Panel sky="#1d42ba" disc="#f2f5fa" at={[112, 82]}>
       <Crowd y={148} />
       <Court y={164} />
-      <path d="M0 176 Q96 172 104 200" stroke="#fff" strokeWidth="4" fill="none" />
+      <path d="M-200 184 Q90 160 104 200 Q108 230 100 300" stroke="#fff" strokeWidth="4" fill="none" />
       <g transform="scale(-1 1)">
         <Hoop x={-42} y={92} size={0.8} />
       </g>
@@ -460,22 +450,22 @@ const CATCH_POSE: Pose = {
 const CATCH_UNIFORM: Uniform = {
   sport: "football",
   skin: BROWN_SKIN,
-  jersey: PURPLE,
-  pants: WHITE,
-  helmet: PURPLE,
-  socks: PURPLE,
+  jersey: HONOLULU,
+  pants: SILVER,
+  helmet: SILVER,
+  socks: HONOLULU,
   shoes: BLACK,
-  gloves: GOLD,
-  trim: "#ffc72e",
+  gloves: WHITE,
+  trim: "#ffffff",
 };
 
 /** A leaping touchdown catch at the back of the end zone. */
 export function TouchdownCatch() {
   return (
-    <Panel dark="#e09a12" light="#ffc93f" from={[150, 34]}>
+    <Panel sky="#aeb8c2" disc="#f7f9fb" at={[112, 82]}>
       <Crowd y={150} />
       <Turf y={170}>
-        <path d="M0 184 H200" stroke="#fff" strokeWidth="5" />
+        <path d="M-200 184 H400" stroke="#fff" strokeWidth="5" />
       </Turf>
       <Shape paths={["M172 158 H182 V188 H172 Z"]} color="#ff6a1f" shade="#b9400a" />
       <Layer depth={FRONT}>
@@ -532,21 +522,21 @@ const THROW_POSE: Pose = {
 const THROW_UNIFORM: Uniform = {
   sport: "football",
   skin: LIGHT_SKIN,
-  jersey: RED,
-  pants: WHITE,
-  helmet: RED,
-  socks: RED,
-  shoes: WHITE,
+  jersey: HONOLULU,
+  pants: SILVER,
+  helmet: SILVER,
+  socks: HONOLULU,
+  shoes: BLACK,
   trim: "#ffffff",
 };
 
 /** A quarterback about to let a touchdown pass go. */
 export function TouchdownPass() {
   return (
-    <Panel dark="#13718f" light="#22a3c4" from={[54, 36]}>
+    <Panel sky="#0a2a44" disc="#b0b7bc" at={[92, 82]}>
       <Crowd y={146} />
       <Turf y={164}>
-        <path d="M30 164 L14 200 M100 164 V200 M170 164 L186 200" stroke="#fff" strokeWidth="4" />
+        <path d="M30 164 l-48 108 M100 164 v108 M170 164 l48 108" stroke="#fff" strokeWidth="4" />
       </Turf>
       <Layer depth={FRONT}>
         <Athlete pose={THROW_POSE} uniform={THROW_UNIFORM}>
@@ -595,12 +585,12 @@ const RUN_POSE: Pose = {
 const RUN_UNIFORM: Uniform = {
   sport: "football",
   skin: DARK_SKIN,
-  jersey: SKY,
+  jersey: WHITE,
   pants: SILVER,
   helmet: SILVER,
-  socks: SKY,
+  socks: HONOLULU,
   shoes: BLACK,
-  trim: "#ffffff",
+  trim: "#0a86cc",
 };
 const TACKLER_POSE: Pose = {
   head: [36, 128],
@@ -638,22 +628,22 @@ const TACKLER_POSE: Pose = {
 const TACKLER_UNIFORM: Uniform = {
   sport: "football",
   skin: TAN_SKIN,
-  jersey: GOLD,
+  jersey: BLACK,
   pants: BLACK,
   helmet: BLACK,
   socks: BLACK,
   shoes: BLACK,
-  trim: "#ffc72e",
+  trim: "#c6ced6",
 };
 
 /** A shifty running back cutting away from a diving tackler, with the goal line just ahead. */
 export function TouchdownRun() {
   return (
-    <Panel dark="#c81f3a" light="#ee4a55" from={[120, 90]}>
+    <Panel sky="#0076b6" disc="#0a2a44" at={[118, 88]}>
       <Crowd y={140} />
       <Turf y={158}>
-        <path d="M164 158 H200 V200 H188 Z" fill="#1c7b3f" />
-        <path d="M164 158 L188 200" stroke="#fff" strokeWidth="6" />
+        <path d="M164 158 H400 V326 H260 Z" fill="#0a86cc" />
+        <path d="M164 158 L260 326" stroke="#fff" strokeWidth="6" />
       </Turf>
       <Layer depth={FRONT}>
         <Streaks
@@ -710,18 +700,18 @@ const DIVE_POSE: Pose = {
 const DIVE_UNIFORM: Uniform = {
   sport: "baseball",
   skin: BROWN_SKIN,
-  jersey: BLUE,
+  jersey: NAVY,
   pants: WHITE,
-  helmet: BLUE,
-  socks: BLUE,
+  helmet: NAVY,
+  socks: NAVY,
   shoes: BLACK,
-  trim: "#ffc72e",
+  trim: "#fa4616",
 };
 
 /** An outfielder laid out flat to rob a hit. */
 export function DivingCatch() {
   return (
-    <Panel dark="#4a2596" light="#7443cc" from={[164, 64]}>
+    <Panel sky="#fa4616" disc="#fbe9d2" at={[120, 88]}>
       <Crowd y={132} />
       <Turf y={166} />
       <Layer depth={FRONT}>
@@ -786,18 +776,18 @@ const CROSSOVER_POSE: Pose = {
 const CROSSOVER_UNIFORM: Uniform = {
   sport: "basketball",
   skin: BROWN_SKIN,
-  jersey: GOLD,
-  pants: GOLD,
-  helmet: GOLD,
+  jersey: ROYAL,
+  pants: ROYAL,
+  helmet: ROYAL,
   socks: WHITE,
-  shoes: PURPLE,
-  trim: "#7a45d6",
+  shoes: RED,
+  trim: "#dc1f3c",
 };
 
 /** A guard driving low to the floor with the dribble. */
 export function Crossover() {
   return (
-    <Panel dark="#1c2f86" light="#3b57c9" from={[70, 90]}>
+    <Panel sky="#c8102e" disc="#f2f5fa" at={[92, 86]}>
       <Crowd y={150} />
       <Court y={166} />
       <Layer depth={FRONT}>
@@ -816,6 +806,258 @@ export function Crossover() {
           ]}
         />
         <Basketball x={70} y={162} turn={15} />
+      </Layer>
+    </Panel>
+  );
+}
+
+const LAYUP_POSE: Pose = {
+  head: [98, 68],
+  tilt: 10,
+  facing: "left",
+  nearArm: {
+    joints: [
+      [108, 94],
+      [84, 78],
+      [72, 54],
+    ],
+    fingers: -110,
+  },
+  farArm: {
+    joints: [
+      [92, 92],
+      [74, 106],
+      [86, 120],
+    ],
+  },
+  nearLeg: {
+    joints: [
+      [122, 134],
+      [96, 144],
+      [106, 172],
+    ],
+    toes: 140,
+  },
+  farLeg: {
+    joints: [
+      [116, 132],
+      [142, 150],
+      [168, 162],
+    ],
+    toes: 100,
+  },
+};
+const LAYUP_UNIFORM: Uniform = {
+  sport: "basketball",
+  skin: TAN_SKIN,
+  hair: "#2a1a12",
+  jersey: WHITE,
+  pants: WHITE,
+  helmet: WHITE,
+  socks: WHITE,
+  shoes: ROYAL,
+  trim: "#2a55d8",
+};
+
+/** A finger roll, laid in off the drive. */
+export function FingerRoll() {
+  return (
+    <Panel sky="#1d42ba" disc="#c8102e" at={[96, 86]}>
+      <Crowd y={174} />
+      <g transform="scale(-1 1)">
+        <Hoop x={-42} y={76} />
+      </g>
+      <Layer depth={FRONT}>
+        <Streaks
+          lines={[
+            [150, 96, 180, 106],
+            [146, 112, 184, 122],
+            [158, 80, 178, 86],
+          ]}
+        />
+        <Basketball x={62} y={38} turn={15} />
+        <Athlete pose={LAYUP_POSE} uniform={LAYUP_UNIFORM} />
+      </Layer>
+    </Panel>
+  );
+}
+
+const KICK_POSE: Pose = {
+  head: [72, 52],
+  tilt: 6,
+  facing: "right",
+  nearArm: {
+    joints: [
+      [60, 80],
+      [38, 94],
+      [20, 82],
+    ],
+  },
+  farArm: {
+    joints: [
+      [80, 78],
+      [102, 76],
+      [118, 60],
+    ],
+  },
+  nearLeg: {
+    joints: [
+      [82, 122],
+      [110, 116],
+      [138, 100],
+    ],
+    toes: -40,
+  },
+  farLeg: {
+    joints: [
+      [74, 122],
+      [80, 148],
+      [68, 174],
+    ],
+  },
+};
+const KICK_UNIFORM: Uniform = {
+  sport: "football",
+  skin: BROWN_SKIN,
+  jersey: WHITE,
+  pants: SILVER,
+  helmet: SILVER,
+  socks: HONOLULU,
+  shoes: BLACK,
+  trim: "#0a86cc",
+};
+
+/** A field goal, on its way between the posts. */
+export function FieldGoal() {
+  const posts = "M150 166 V112 M126 24 V112 H174 V24";
+  return (
+    <Panel sky="#0076b6" disc="#d3dae1" at={[92, 84]}>
+      <Crowd y={148} />
+      <Turf y={166} />
+      <path d={posts} stroke={INK} strokeWidth="9" fill="none" strokeLinecap="round" />
+      <path d={posts} stroke="#ffc72e" strokeWidth="4.6" fill="none" strokeLinecap="round" />
+      <Layer depth={FRONT}>
+        <Streaks
+          lines={[
+            [146, 82, 148, 72],
+            [154, 84, 155, 74],
+            [138, 80, 141, 71],
+          ]}
+        />
+        <Football x={151} y={48} turn={-70} />
+        <Athlete pose={KICK_POSE} uniform={KICK_UNIFORM} />
+      </Layer>
+    </Panel>
+  );
+}
+
+const STIFF_ARM_POSE: Pose = {
+  head: [92, 56],
+  tilt: -8,
+  facing: "left",
+  nearArm: {
+    joints: [
+      [116, 78],
+      [126, 104],
+      [104, 110],
+    ],
+  },
+  farArm: {
+    joints: [
+      [96, 80],
+      [72, 86],
+      [48, 84],
+    ],
+  },
+  nearLeg: {
+    joints: [
+      [124, 122],
+      [98, 136],
+      [110, 164],
+    ],
+    toes: 150,
+  },
+  farLeg: {
+    joints: [
+      [116, 122],
+      [144, 142],
+      [168, 160],
+    ],
+    toes: 120,
+  },
+};
+const STIFF_ARM_UNIFORM: Uniform = {
+  sport: "football",
+  skin: BROWN_SKIN,
+  jersey: WHITE,
+  pants: SILVER,
+  helmet: SILVER,
+  socks: HONOLULU,
+  shoes: BLACK,
+  trim: "#0a86cc",
+};
+const DEFENDER_POSE: Pose = {
+  head: [26, 84],
+  tilt: -16,
+  facing: "right",
+  nearArm: {
+    joints: [
+      [4, 112],
+      [24, 130],
+      [46, 122],
+    ],
+  },
+  farArm: {
+    joints: [
+      [18, 108],
+      [30, 116],
+      [50, 106],
+    ],
+  },
+  nearLeg: {
+    joints: [
+      [-6, 152],
+      [18, 164],
+      [6, 188],
+    ],
+  },
+  farLeg: {
+    joints: [
+      [2, 152],
+      [-14, 172],
+      [-34, 188],
+    ],
+  },
+};
+const DEFENDER_UNIFORM: Uniform = {
+  sport: "football",
+  skin: LIGHT_SKIN,
+  jersey: BLACK,
+  pants: BLACK,
+  helmet: BLACK,
+  socks: BLACK,
+  shoes: BLACK,
+  trim: "#c6ced6",
+};
+
+/** A ball carrier holding off a defender with a stiff arm. */
+export function StiffArm() {
+  return (
+    <Panel sky="#0a2a44" disc="#0076b6" at={[104, 86]}>
+      <Crowd y={142} />
+      <Turf y={160} />
+      <Layer depth={FRONT}>
+        <Streaks
+          lines={[
+            [146, 66, 176, 62],
+            [152, 84, 186, 82],
+            [150, 102, 178, 102],
+          ]}
+        />
+        <Athlete pose={DEFENDER_POSE} uniform={DEFENDER_UNIFORM} />
+        <Athlete pose={STIFF_ARM_POSE} uniform={STIFF_ARM_UNIFORM}>
+          <Football x={102} y={103} turn={20} r={15} />
+        </Athlete>
       </Layer>
     </Panel>
   );

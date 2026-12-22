@@ -1,13 +1,16 @@
-// Sports scenes stacked down the empty space under the side columns (art/SportsScenes.tsx). Just for the look; hidden
-// from screen readers. Only the scenes that fit show, so they never make the page longer (home.css). The left column
-// has the most room, so it gets the most scenes.
+// The wall of sports scenes that fills the empty space under the side columns (art/SportsScenes.tsx). Just for the look;
+// hidden from screen readers. As many show as fit, so they never make the page longer (home.css). The left column has
+// the most room, so it gets the most scenes.
 
 import "./home.css";
 import {
   Crossover,
   DivingCatch,
   Dunk,
+  FieldGoal,
+  FingerRoll,
   HomeRun,
+  StiffArm,
   ThreePointer,
   TouchdownCatch,
   TouchdownPass,
@@ -15,8 +18,8 @@ import {
 } from "./art/SportsScenes";
 
 const SCENES = {
-  left: [HomeRun, Dunk, TouchdownPass, Crossover, DivingCatch],
-  right: [ThreePointer, TouchdownCatch, TouchdownRun],
+  left: [HomeRun, Dunk, TouchdownPass, DivingCatch, FingerRoll, FieldGoal, Crossover],
+  right: [ThreePointer, TouchdownCatch, TouchdownRun, StiffArm],
 };
 
 export function SideDecor({ side }: { side: "left" | "right" }) {
