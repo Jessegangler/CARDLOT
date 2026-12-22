@@ -15,10 +15,12 @@ interface RecapShelfProps {
   sales: Sale[];
   goals: Goals;
   today: string;
+  /** The recap to play straight away, if any. */
+  startWith: Period | null;
 }
 
-export function RecapShelf({ length, sales, goals, today }: RecapShelfProps) {
-  const [open, setOpen] = useState<Period | null>(null);
+export function RecapShelf({ length, sales, goals, today, startWith }: RecapShelfProps) {
+  const [open, setOpen] = useState(startWith);
   const close = useCallback(() => setOpen(null), []);
   const periods = sales.length ? finishedPeriods(length, today, sales[0].sold_date) : [];
   const nextDay = dayLabel(addDays(periodOf(length, today).to, 1), true);
@@ -33,7 +35,9 @@ export function RecapShelf({ length, sales, goals, today }: RecapShelfProps) {
             </button>
           ))}
         </div>
-        <div className="perf-note">The next one is ready on {nextDay}, and leaves a sticky note on Home.</div>
+        <div className="perf-note">
+          The next one is ready on {nextDay}, and leaves a sticky note on everyone's board on Home.
+        </div>
       </section>
       {open ? <RecapStory period={open} sales={sales} goals={goals} close={close} /> : null}
     </>

@@ -6,7 +6,9 @@ import { Fragment } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
+import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
+import { useRecapNotes } from "../performance/recap/useRecapNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { RecentSales } from "./RecentSales";
 import { GameDayBanner, SideDecor } from "./SideDecor";
@@ -14,6 +16,7 @@ import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
 
 export function HomeView({ v }: ViewProps) {
+  const recaps = useRecapNotes();
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
@@ -184,7 +187,7 @@ export function HomeView({ v }: ViewProps) {
             </section>
           </div>
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
-          <RecapNotes />
+          <Problem error={recaps.error} />
           <div style={{ containerType: "inline-size" }}>
             <div className="todoGrid">
               {(v.members ?? []).map((m: Item, mIndex: number) => (
@@ -374,6 +377,7 @@ export function HomeView({ v }: ViewProps) {
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteCount}</span>
                     </div>
+                    <RecapNotes recaps={recaps} person={m.name} me={v.me} open={v.openRecap} />
                     <div className="board" data-board={m.name}>
                       {(m.notes ?? []).map((n: Item, nIndex: number) => (
                         <Fragment key={nIndex}>

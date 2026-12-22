@@ -1,9 +1,28 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Goals, Sale } from "../performanceApi";
 import { finishedPeriods, periodOf } from "../periods";
 import { RecapNotes } from "./RecapNotes";
+import { RecapStory } from "./RecapStory";
 import { buildRecap, goalResults, noteColor, recapsForNotes } from "./recapLogic";
+import { useRecapNotes } from "./useRecapNotes";
+
+const open = vi.fn();
+
+/** Two of the three boards on Home, looked at by Jaren. */
+function Boards() {
+  const recaps = useRecapNotes();
+  return (
+    <>
+      {["Lucas", "Jaren"].map((person) => (
+        <section key={person} aria-label={person}>
+          <RecapNotes recaps={recaps} person={person} me="Jaren" open={open} />
+        </section>
+      ))}
+    </>
+  );
+}
+const board = (person: string) => within(screen.getByRole("region", { name: person }));
 
 const NO_GOALS: Goals = { sales: null, profit: null, cards: null };
 let nextId = 1;
@@ -135,24 +154,35 @@ describe("sticky notes on Home", () => {
     expect(color({})).toBe("yellow");
   });
 
-  it("opens the recap from its note, walks through it and closes with Escape", async () => {
-    const { container } = render(<RecapNotes />);
-    fireEvent.click(await screen.findByRole("button", { name: /Q4 2026 is a wrap/ }));
-    expect(await screen.findByRole("dialog", { name: "Recap of Q4 2026" })).toBeInTheDocument();
+  it("says which goals a note is about, on every board, and opens that period", async () => {
+    render(<Boards />);
+    expect(await screen.findAllByRole("button", { name: /Quarterly goals.*Q4 2026 is a wrap!/ })).toHaveLength(2);
+    expect(board("Jaren").getByRole("button", { name: /Monthly goals.*December 2026/ })).toBeInTheDocument();
+    fireEvent.click(board("Lucas").getByRole("button", { name: /Yearly goals.*2026/ }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ length: "year", key: "2026" }));
+  });
+
+  it("plays the recap a slide at a time and closes with Escape", () => {
+    const close = vi.fn();
+    const { container } = render(
+      <RecapStory period={november} sales={[sale("2026-11-05", 2000)]} goals={NO_GOALS} close={close} />,
+    );
     expect(container.querySelector(".recap-confetti")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(container.querySelector(".recap-confetti")).toBeNull();
     expect(screen.getByRole("heading", { name: "1 card" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(close).toHaveBeenCalled();
   });
 
-  it("remembers a note that was put away", async () => {
-    render(<RecapNotes />);
-    fireEvent.click(await screen.findByRole("button", { name: "Put away the 2026 note" }));
+  it("lets everyone put away their own note only, and remembers it", async () => {
+    render(<Boards />);
+    fireEvent.click(await screen.findByRole("button", { name: "Put away the Q4 2026 note" }));
+    expect(board("Lucas").queryByRole("button", { name: /Put away/ })).toBeNull();
     cleanup();
-    render(<RecapNotes />);
-    expect(await screen.findByRole("button", { name: /December 2026 is a wrap/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^🎉 2026 is a wrap/ })).toBeNull();
+    render(<Boards />);
+    expect(await screen.findAllByRole("button", { name: /is a wrap!/ })).toHaveLength(5);
+    expect(board("Jaren").queryByRole("button", { name: /Q4 2026/ })).toBeNull();
+    expect(board("Lucas").getByRole("button", { name: /Q4 2026/ })).toBeInTheDocument();
   });
 });
