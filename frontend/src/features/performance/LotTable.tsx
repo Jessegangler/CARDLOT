@@ -5,6 +5,7 @@ import { useLoad, type Loaded } from "../bookkeeping/useLoad";
 import { EmptyDatabase, MissingNote, type OpenBooks } from "./MissingNote";
 import { dayLabel } from "./dateRange";
 import {
+  costOnTop,
   costSplit,
   listingsCoverIt,
   lotStatus,
@@ -129,17 +130,23 @@ function LotRow({ lot, picked, toggle }: { lot: Lot; picked?: boolean; toggle?: 
           <b>{lot.lot}</b>
         )}
         <div className="perf-note">{lotStatus(lot)}</div>
+        {lot.part_of ? <div className="perf-note">Part of {lot.part_of}</div> : null}
       </td>
       <td>{lot.bought_on ? dayLabel(lot.bought_on, true) : "—"}</td>
       <td>
         {lot.cards_sold} / {lot.cards_in_stock}
-        {lot.cards_lost ? <div className="perf-note">{lot.cards_lost} lost</div> : null}
+        {lot.cards_lost ? <div className="perf-note">{lot.cards_lost} lost or given away</div> : null}
       </td>
       <td>
         {money(lot.cost_cents)}
         {lot.low_value_cost_cents ? (
           <div className="perf-note" title={costSplit(lot, money)}>
             {money(lot.low_value_cost_cents)} low-value
+          </div>
+        ) : null}
+        {lot.grading_cents ? (
+          <div className="perf-note" title={costOnTop(lot, money)}>
+            {money(lot.grading_cents)} grading
           </div>
         ) : null}
       </td>
