@@ -5,6 +5,7 @@
  *   statement is for), so the server puts it where it belongs and refuses a file of another kind. Payout CSVs are dropped in Reconcile,
  *   on the deposit they paid.
  * - Bringing the books over from Xero: the go-live steps in order, each showing what is already in the app.
+ * - Compare with Xero: the balances in both, before the books move over.
  * - Exports: the chart, this year's reports as CSV, and the year-end package for the accountant.
  */
 
@@ -14,6 +15,7 @@ import { todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { CompareWithXero } from "./CompareWithXero";
 import { ImportChartModal } from "./chart/ImportChartModal";
 import { describeUpload } from "./describeUpload";
 import { StatementAccountField } from "./StatementAccountField";
@@ -80,6 +82,7 @@ export function ImportsExportsScreen({ isApprover, go }: ScreenProps) {
         </LoadState>
       </Card>
       <Exports />
+      <CompareWithXero isApprover={isApprover} />
     </div>
   );
 }
