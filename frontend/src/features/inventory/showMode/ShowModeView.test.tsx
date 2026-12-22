@@ -144,9 +144,13 @@ it("picks up the show another device opened, wraps it up, and opens it again", a
 it("shows the totals of the show, by way of paying", async () => {
   const sale = { payment_method: "show_cash", total_cents: 1060, tax_cents: 60, lines: [] };
   const sales = [sale, sale, { ...sale, payment_method: "venmo", total_cents: 530, tax_cents: 30 }];
-  closed = { ...show, sales: sales.map((one, index) => ({ ...one, client_id: `s${index}` })), closed: true };
+  const buy = savedBuy({ client_id: "b1", cards: [{ description: "TEST A" }], total_cents: 2000, payment: {} });
+  const trade = { ...buy, client_id: "b2", price_cents: 500, cards_out: [judge, trout] };
+  const buys = [{ ...buy, payment_method: "zelle" }, trade];
+  closed = { ...show, sales: sales.map((one, index) => ({ ...one, client_id: `s${index}` })), buys, closed: true };
   open = null;
   render(<ShowModeView v={{}} />);
+  await screen.findByText("0 cards sold, 1 card bought, 2 traded away for 1. Paid for buys: $20.00 Zelle.");
   const totals = await screen.findByLabelText("The show so far");
   const shown = [...totals.querySelectorAll("div")].map((box) => box.textContent);
   expect(shown).toEqual([
@@ -154,7 +158,9 @@ it("shows the totals of the show, by way of paying", async () => {
     "Cash$21.20",
     "Venmo$5.30",
     "Tax in it$1.50",
-    "Spent on buys$0.00",
+    "Spent on buys$20.00",
+    "Cards traded2 out, 1 in",
+    "Cash paid in trades$5.00",
     "Should have been in the box$100.00",
   ]);
 });

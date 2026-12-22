@@ -79,7 +79,7 @@ export function taxInsideCents(totalCents: number): number {
 /** A closed show and what it made. */
 export interface ShowResult {
   show: OpenShow;
-  /** What the sales brought in after tax, minus what the cards cost. */
+  /** What our cards brought in after tax, sold or traded, minus what they cost. */
   profit_cents: number;
   /** Cards that aren't in the profit, because we don't know their cost. */
   left_out: number;
@@ -92,13 +92,26 @@ export interface ShowTotals {
   /** The same, by way of paying: only the ones that were used, cash first. */
   paid: { payment: ShowPayment; cents: number }[];
   taxCents: number;
-  /** On buys and trades, however it was paid. */
+  /** On buys, however it was paid. A trade has its own numbers. */
   spentCents: number;
+  /** The same, by way of paying. */
+  spent: { payment: PaymentMethod; cents: number }[];
+  /** Cards, counting everything from the low-value pile. */
+  cardsSold: number;
+  cardsBought: number;
+  tradedAway: number;
+  tradedIn: number;
+  /** What we paid on top in trades. */
+  tradeCashCents: number;
 }
 
 export function showTotals(show: OpenShow): ShowTotals {
   const total = (sales: ShowSale[]) => sales.reduce((sum, sale) => sum + sale.total_cents, 0);
   const payments = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
+  const trades = show.buys.filter((buy) => buy.cards_out.length > 0);
+  const buys = show.buys.filter((buy) => buy.cards_out.length === 0);
+  const price = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + buy.price_cents, 0);
+  const cards = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + buy.cards.length, 0);
   return {
     sales: show.sales.length,
     soldCents: total(show.sales),
@@ -106,7 +119,16 @@ export function showTotals(show: OpenShow): ShowTotals {
       .map((payment) => ({ payment, cents: total(show.sales.filter((sale) => sale.payment_method === payment)) }))
       .filter(({ cents }) => cents > 0),
     taxCents: show.sales.reduce((sum, sale) => sum + sale.tax_cents, 0),
-    spentCents: show.buys.reduce((sum, buy) => sum + buy.price_cents, 0),
+    spentCents: price(buys),
+    spent: [...new Set(buys.map((buy) => buy.payment_method))].map((payment) => ({
+      payment,
+      cents: price(buys.filter((buy) => buy.payment_method === payment)),
+    })),
+    cardsSold: show.sales.flatMap((sale) => sale.lines).reduce((sum, line) => sum + line.count, 0),
+    cardsBought: cards(buys),
+    tradedAway: trades.reduce((sum, trade) => sum + trade.cards_out.length, 0),
+    tradedIn: cards(trades),
+    tradeCashCents: price(trades),
   };
 }
 
