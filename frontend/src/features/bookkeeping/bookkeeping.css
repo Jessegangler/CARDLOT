@@ -1064,6 +1064,12 @@
   padding-top: 5px;
   padding-bottom: 5px;
 }
+/* The app keeps table cells on one line; long journal titles need to wrap instead of pushing the amounts away. */
+.acct .rptTable td:not(.num),
+.acct .jrnRow td:not(.num),
+.acct .jrnLines td:not(.num) {
+  white-space: normal;
+}
 .rptCode {
   color: var(--muted);
   margin-right: 8px;
@@ -1080,4 +1086,58 @@
   font-weight: 700;
   background: var(--soft);
   border-top: 1px solid var(--line2, #c9d1db);
+}
+.rptJournal {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.rptJournal .jrnLines {
+  margin-top: 6px;
+}
+
+/* Bank accounts (screens/BankAccountsScreen.tsx and screens/bank/): a card per account, like Xero's. */
+.bnkGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  gap: 14px;
+}
+.bnkCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.bnkHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.bnkHead h2 {
+  margin: 0;
+  font:
+    600 16px Inter,
+    sans-serif;
+}
+.bnkChart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.bnkLine {
+  fill: none;
+  stroke: #257de0;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.bnkDot {
+  fill: #257de0;
+  stroke: var(--card, #fff);
+  stroke-width: 2;
+}
+.bnkChartDates {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
 }

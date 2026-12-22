@@ -1,58 +1,86 @@
-/** Bank accounts (B7): each money account, its statement balance next to its CARDLOT balance, and what to reconcile. */
+/**
+ * Bank accounts (B7), laid out like Xero's: a card per money account with what is left to reconcile, its balance in
+ * CARDLOT beside the bank's own, and how the balance moved. Below them, the live bank feed.
+ */
 
-import { accountLabel, money, shortDate } from "../format";
-import type { GoTo, ScreenProps } from "../navigation";
-import { Card, LoadState } from "../ui";
-import type { Loaded } from "../useLoad";
+import { useState } from "react";
+import { booksApi } from "../api";
+import type { ScreenProps } from "../navigation";
+import { ErrorNote, LoadState } from "../ui";
+import { useAction, useLoad } from "../useLoad";
+import { BankAccountCard } from "./bank/BankAccountCard";
 import { BankFeedCard } from "./BankFeedCard";
-import { useMoneyAccounts, type MoneyAccount } from "./moneyAccounts";
+import { AccountFormModal } from "./chart/AccountFormModal";
+import { describeUpload } from "./describeUpload";
+import { useMoneyAccounts } from "./moneyAccounts";
 
 export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
   const banks = useMoneyAccounts();
+  const options = useLoad(() => booksApi.accountOptions());
+  const [adding, setAdding] = useState(false);
+  const [imported, setImported] = useState("");
+  const upload = useAction();
+
+  function importStatement(file: File | undefined) {
+    if (!file) return;
+    setImported("");
+    void upload.run(async () => {
+      const [result] = await booksApi.upload([file], { kind: "bank_statement" });
+      setImported(describeUpload(result));
+    }, banks.reload);
+  }
+
   return (
     <>
-      <BankFeedCard isApprover={isApprover} onNewLines={banks.reload} />
-      <Card title="Money accounts" flow="B7">
-        <MoneyAccountsTable banks={banks} go={go} />
-      </Card>
-    </>
-  );
-}
-
-export function MoneyAccountsTable({ banks, go }: { banks: Loaded<MoneyAccount[]>; go: GoTo }) {
-  return (
-    <LoadState loading={banks.loading} error={banks.error} empty={banks.data?.length === 0}>
-      <table className="bkTable">
-        <thead>
-          <tr>
-            <th>Account</th>
-            <th className="num">Statement</th>
-            <th className="num">In CARDLOT</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(banks.data ?? []).map(({ account, books }) => (
-            <tr key={account.id}>
-              <td>
-                {accountLabel(account)}
-                <div style={{ fontSize: "12px" }}>
-                  {books.unmatched_lines.length ? (
-                    <button className="acctLink" onClick={() => go("reconcile", account.id)}>
-                      Reconcile {books.unmatched_lines.length} items
-                    </button>
-                  ) : books.statement_balance_cents === null ? null : (
-                    <span className="bkMuted">Reconciled</span>
-                  )}
-                </div>
-              </td>
-              <td className="num" title={books.statement_date ? `On ${shortDate(books.statement_date)}` : ""}>
-                {books.statement_balance_cents === null ? "none yet" : money(books.statement_balance_cents)}
-              </td>
-              <td className="num">{money(books.book_balance_cents)}</td>
-            </tr>
+      <div className="bkRow bkActionBar">
+        {isApprover ? (
+          <button className="btn" disabled={!options.data} onClick={() => setAdding(true)}>
+            + Add Bank Account
+          </button>
+        ) : null}
+        <label className="btn2 bkFileButton">
+          {upload.busy ? "Importing…" : "Import a bank statement"}
+          <input
+            type="file"
+            hidden
+            accept=".csv"
+            disabled={upload.busy}
+            onChange={(e) => {
+              importStatement(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <button className="btn2" onClick={() => go("bank-rules")}>
+          Manage bank rules
+        </button>
+      </div>
+      {imported ? <p className="bkMuted">{imported}</p> : null}
+      <ErrorNote text={upload.error || options.error} />
+      <LoadState
+        loading={banks.loading}
+        error={banks.error}
+        empty={banks.data === null ? undefined : banks.data.length === 0}
+        emptyText="No money accounts yet."
+      >
+        <div className="bnkGrid">
+          {(banks.data ?? []).map((bank) => (
+            <BankAccountCard key={bank.account.id} bank={bank} go={go} />
           ))}
-        </tbody>
-      </table>
-    </LoadState>
+        </div>
+      </LoadState>
+      <BankFeedCard isApprover={isApprover} onNewLines={banks.reload} />
+      {adding && options.data ? (
+        <AccountFormModal
+          mode={{ kind: "add-bank" }}
+          options={options.data}
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            banks.reload();
+          }}
+        />
+      ) : null}
+    </>
   );
 }

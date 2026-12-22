@@ -5,7 +5,7 @@
 export function operationsInitialState(_logic) {
   return {
     ops: {
-      tab: "docs",
+      tab: "miles",
       folder: "All",
       q: "",
       added: [],

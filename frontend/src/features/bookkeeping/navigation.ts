@@ -123,6 +123,8 @@ export const MENUS: Menu[] = [
         { label: "Profit and Loss", tab: "reports", focus: "profit-and-loss" },
         { label: "Balance Sheet", tab: "reports", focus: "balance-sheet" },
         { label: "Trial Balance", tab: "reports", focus: "trial-balance" },
+        { label: "Account Transactions", tab: "reports", focus: "account-transactions" },
+        { label: "Journal Report", tab: "reports", focus: "journal-report" },
       ],
     ],
   },

@@ -5,7 +5,7 @@ import { booksApi, type StatementColumn, type StatementKey, type StatementQuery,
 import { accountingAmount } from "../../format";
 import { Card, ErrorNote, LoadState } from "../../ui";
 import { useAction, useLoad } from "../../useLoad";
-import { AccountTransactionsCard } from "./AccountTransactionsCard";
+import { AccountTransactionsReport } from "./AccountTransactionsReport";
 import {
   DAY_LAYOUTS,
   NO_COMPARISON,
@@ -52,10 +52,9 @@ export function StatementReport({ reportKey, isApprover }: { reportKey: Statemen
             ‹ Back to {statement?.title}
           </button>
         </div>
-        <AccountTransactionsCard
-          row={open.row}
-          dateFrom={open.column.date_from}
-          dateTo={open.column.date_to}
+        <AccountTransactionsReport
+          accountId={open.row.account_id}
+          dates={{ from: open.column.date_from, to: open.column.date_to }}
           isApprover={isApprover}
         />
       </>
