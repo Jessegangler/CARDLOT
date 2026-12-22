@@ -34,6 +34,18 @@ class SaleItemRecordOut(BaseModel):
     waiting: bool
 
 
+class PileItemRecordOut(BaseModel):
+    """Low-value cards sold by count. ``returned`` of them are back in the pile."""
+
+    id: int
+    description: str
+    count: int
+    price_cents: int
+    refunded_cents: int
+    cost_cents: int
+    returned: int
+
+
 class SaleRecordOut(BaseModel):
     """``can_refund`` is false for eBay and Whatnot: those refunds come in with the payout.
     ``has_fees``: the way it was paid charges fees, so a refund can return one or add a dispute fee."""
@@ -50,6 +62,7 @@ class SaleRecordOut(BaseModel):
     can_refund: bool
     has_fees: bool
     items: list[SaleItemRecordOut]
+    pile_items: list[PileItemRecordOut]
 
     @classmethod
     def of(cls, sale: Sale, reference: str, waiting: set[int]) -> SaleRecordOut:
@@ -79,6 +92,18 @@ class SaleRecordOut(BaseModel):
                     waiting=item.id in waiting,
                 )
                 for item in sale.items
+            ],
+            pile_items=[
+                PileItemRecordOut(
+                    id=item.id,
+                    description=item.description,
+                    count=item.count,
+                    price_cents=item.price_cents,
+                    refunded_cents=item.refunded_cents,
+                    cost_cents=item.cost_cents,
+                    returned=item.returned,
+                )
+                for item in sale.pile_items
             ],
         )
 

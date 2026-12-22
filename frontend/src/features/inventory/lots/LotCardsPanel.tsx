@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useEscape } from "../../../lib/useEscape";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
-import { paybackPercent, stillToRecover } from "../../performance/lotLogic";
+import { costOnTop, paybackPercent, profitWithTheRest, stillToRecover } from "../../performance/lotLogic";
 import type { Lot } from "../../performance/performanceApi";
 import { money } from "../../performance/salesLogic";
 import { CardDetails } from "../cards/CardDetails";
@@ -66,7 +66,7 @@ function LotCards({ lot, saves, openCard }: { lot: Lot; saves: number; openCard:
     <details className="lot-list" open>
       <summary>
         <b>{lot.lot}</b> · {lot.cards_in_stock} here, {lot.cards_sold} sold
-        {lot.cards_lost ? `, ${lot.cards_lost} lost` : ""}
+        {lot.cards_lost ? `, ${lot.cards_lost} lost or given away` : ""}
       </summary>
       <div className="lot-list-scroll">
         <LotFigures lot={lot} />
@@ -92,16 +92,39 @@ function LotFigures({ lot }: { lot: Lot }) {
     ["Payback", payback === null ? "—" : `${payback}%`],
     ["To recover", cents(stillToRecover(lot))],
     ["Asking prices", cents(lot.listed_value_cents)],
+    ...(lot.low_value_cost_cents
+      ? [
+          ["Low-value cards, worth about", cents(lot.low_value_worth_cents)],
+          ["Profit with the rest, about", cents(profitWithTheRest(lot))],
+        ]
+      : []),
   ];
+  const notes = [
+    lot.part_of ? `Part of ${lot.part_of}, bought for ${cents(lot.part_of_bought_cents ?? 0)}.` : "",
+    costOnTop(lot, cents),
+    lot.paid_back_on
+      ? `Earned back its cost on ${dayLabel(lot.paid_back_on, true)}. What still sells is profit, before fees.`
+      : "",
+    lot.low_value_cost_cents
+      ? "The estimate counts the low-value cards at what others sold for, or at their cost, and the logged cards still here at their cost."
+      : "",
+  ].filter(Boolean);
   return (
-    <dl className="lot-figures">
-      {figures.map(([label, value]) => (
-        <div key={label}>
-          <dt className="lbl">{label}</dt>
-          <dd>{value}</dd>
+    <>
+      <dl className="lot-figures">
+        {figures.map(([label, value]) => (
+          <div key={label}>
+            <dt className="lbl">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {notes.map((note) => (
+        <div key={note} className="low-value-intro">
+          {note}
         </div>
       ))}
-    </dl>
+    </>
   );
 }
 
