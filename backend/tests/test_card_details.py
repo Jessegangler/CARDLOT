@@ -1,14 +1,14 @@
 """#227 step 2: a listing and a price check use the card's saved details first, and its title only where they are
 blank. Made-up cards only."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from conftest import sign_in
-from test_sabo import FakeEbay, add_card, add_photo, app_client, check, connect, list_it, sold
+from test_sabo import FakeEbay, add_card, add_photo, app_client, check, connect, list_it
 
 from cardlot.ebay import CONNECTION_FAILED, EbayError
-from cardlot.models import Card, EbayRequiredDetails, utcnow
+from cardlot.models import Card, CardStatus, Channel, EbayRequiredDetails, utcnow
 from cardlot.services.card_details import GradeNotClear, listing_facts, price_facts, saved_grade
 from cardlot.services.card_match import Grade
 
@@ -161,11 +161,18 @@ def test_a_grade_ebay_cannot_be_told_is_refused_before_anything_is_sent(client, 
     assert ebay.items == {} and ebay.offers == []
 
 
-def test_a_card_with_a_vague_title_but_saved_details_gets_a_price_check(client, ebay):
-    ebay.sold = [sold("20.00", "2026-12-20", "2025 TEST Sam Testman #139")]
+def test_a_card_with_a_vague_title_but_saved_details_gets_a_price_check(client):
+    add_card(
+        client,
+        "2025 TEST Sam Testman #139",
+        status=CardStatus.SOLD,
+        sold_channel=Channel.WHATNOT,
+        sheet_sold_date=date.today() - timedelta(days=3),
+        sheet_sold_price_cents=2000,
+    )
     card_id = add_card(client, "Sam Testman", year="2025", card_number="139")
     [result] = check(client, card_id)["checks"]
-    assert not result["title_too_vague"] and result["sold"]["price_cents"] == 2000
+    assert not result["title_too_vague"] and result["own_sale"]["price_cents"] == 2000
 
 
 def preview(client, card_id):

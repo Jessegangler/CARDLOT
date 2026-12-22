@@ -65,8 +65,20 @@ def load_card(session: Session, card_id: int) -> Card:
 def load_sellable_card(session: Session, card_id: int) -> Card:
     """B2 B: a card that is already Sold (or away at the grader, or lost) is refused."""
     card = load_card(session, card_id)
+    if card.status == CardStatus.WITH_SELLER and card.consignment:
+        raise BookkeepingError(f"{card.serial} is with {card.consignment.contact.name}, who sells it for us.")
     if card.status not in SELLABLE_STATUSES:
         raise BookkeepingError(f"Card {card.serial} is {card.status.value} and cannot be sold.")
+    return card
+
+
+def load_own_card(session: Session, card_id: int) -> Card:
+    """A card we can sell and that is ours, for what we may not do with someone else's: trade it, or have it graded."""
+    card = load_sellable_card(session, card_id)
+    if card.is_someone_elses:
+        raise BookkeepingError(
+            f"{card.serial} belongs to {card.consignment.contact.name}. We can only sell it for them."
+        )
     return card
 
 
