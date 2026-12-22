@@ -52,3 +52,43 @@
   font-size: 14px;
   color: var(--muted);
 }
+.drive {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+.drive-logged {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.drive-pick.on {
+  background: var(--ink);
+  color: var(--page);
+}
+.drive-place {
+  flex: 1 1 160px;
+  width: auto;
+}
+.drive-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 100px);
+  align-items: end;
+  gap: 10px;
+}
+.drive-row .lbl {
+  text-transform: capitalize;
+}
+.drive-way {
+  align-self: center;
+}
+@media (max-width: 600px) {
+  .drive-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .drive-way {
+    grid-column: 1 / -1;
+  }
+}

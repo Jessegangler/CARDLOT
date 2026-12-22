@@ -26,13 +26,13 @@ import {
   untypedFields,
   type Leg,
   type LegDraft,
+  MEETING_PLACE,
+  PARTNERS,
   type MonthGroup,
 } from "./mileageLogic";
 
 const STORAGE_KEY = "cardlot_mileage_legs";
-const PARTNERS: PartnerName[] = ["jesse", "lucas", "jaren"];
 const CATEGORIES = ["Card show", "Card shop", "Post office", "Supplies", "Other"];
-const MEETING_PLACE = "Meeting place (Lucas's)";
 
 /** Legs kept in this browser before the log was on the server (#76), to bring over once. */
 function legsKeptHere(): Leg[] {

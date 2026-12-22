@@ -10,6 +10,7 @@ import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { BUY_PAYMENT_LABELS } from "../inventory/showMode/buyLogic";
 import { openAgain } from "../inventory/showMode/showModeApi";
 import type { OpenShow } from "../inventory/showMode/showModeLogic";
+import { LogTheDrive } from "../operations/mileage/LogTheDrive";
 import { BookkeepingPage } from "./BookkeepingPage";
 import type { Update } from "./CardShowPage";
 import { keptEntries, stillWaiting } from "./entries";
@@ -60,6 +61,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
           </button>
         </div>
       ) : null}
+      <LogTheDrive show={show} />
       <RunningList v={v} show={show} update={update} hideCosts={false} />
       {made?.can_open_again ? (
         <div className="show-mode-row show-mode-between">

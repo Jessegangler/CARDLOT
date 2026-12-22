@@ -45,8 +45,18 @@ export async function loadLegs(year: string): Promise<Leg[]> {
   return (await getJson<ServerLeg[]>(`${LEGS}?year=${year}`)).map(fromServer);
 }
 
-export async function addLeg(leg: Leg): Promise<Leg> {
-  const saved = await postJson<ServerLeg>(LEGS, {
+/** The drives to and from a card show (#237), also the ones logged by hand. */
+export async function loadShowLegs(showId: number): Promise<Leg[]> {
+  return (await getJson<ServerLeg[]>(`/api/mileage/shows/${showId}/legs`)).map(fromServer);
+}
+
+/** All of them or none. One that was saved before is skipped. */
+export function logDrive(showId: number, legs: Leg[]): Promise<unknown> {
+  return postJson(`/api/mileage/shows/${showId}/legs`, legs.map(toServer));
+}
+
+function toServer(leg: Leg) {
+  return {
     trip_date: leg.date,
     driver: leg.driver,
     category: leg.category,
@@ -59,8 +69,11 @@ export async function addLeg(leg: Leg): Promise<Leg> {
     tolls_cents: leg.tollsCents,
     purpose: leg.purpose,
     entry_id: leg.postedEntryId,
-  });
-  return fromServer(saved);
+  };
+}
+
+export async function addLeg(leg: Leg): Promise<Leg> {
+  return fromServer(await postJson<ServerLeg>(LEGS, toServer(leg)));
 }
 
 export function deleteLeg(id: string): Promise<unknown> {

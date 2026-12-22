@@ -99,3 +99,38 @@ def test_a_leg_brought_over_from_a_browser_keeps_the_entry_that_paid_it(client):
     jarens = client.post(LEGS, json=leg(driver="jaren", entry_id=entry_id), headers=headers)
     assert jarens.status_code == 400 and "isn't jaren's mileage" in jarens.json()["detail"]
     assert client.post(LEGS, json=leg(entry_id=99999), headers=headers).status_code == 400
+
+
+def test_the_drive_to_a_show_is_saved_both_ways_and_once(client):
+    headers, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
+    show = {"client_id": "test-show-1", "name": "TEST Novi", "show_date": "2026-12-20", "start_cash_cents": 0}
+    show_id = client.post("/api/card-shows", json=show | {"place": "TEST Hall"}, headers=headers).json()["id"]
+    path = f"/api/mileage/shows/{show_id}/legs"
+    there = leg(day="2026-12-20", event="TEST Novi")
+    back = there | {"from_place": "TEST Hall", "to_place": "TEST Meeting spot", "parking_cents": 0}
+    refused = client.post(path, json=[there, back], headers=headers)
+    assert refused.status_code == 400 and "Finish the event" in refused.json()["detail"]
+    client.post(f"/api/card-shows/{show_id}/close", json={"counted_cash_cents": 0}, headers=headers)
+
+    assert client.post(path, json=[there, back | {"from_place": " "}], headers=headers).status_code == 400
+    assert client.get(path, headers=headers).json() == []  # all of it or nothing
+    assert client.post(path, json=[there, back], headers=accountant).status_code == 403
+    for _ in range(2):
+        saved = client.post(path, json=[there, back], headers=headers).json()
+        assert [(each["to_place"], each["show_key"]) for each in saved] == [
+            ("TEST Hall", f"card_show:{show_id}"),
+            ("TEST Meeting spot", f"card_show:{show_id}"),
+        ]
+    other = client.post(path, json=[there | {"driver": "jaren"}], headers=headers).json()
+    assert [each["driver"] for each in other] == ["lucas", "lucas", "jaren"]
+
+
+def test_a_drive_logged_by_hand_counts_for_its_show(client):
+    headers = sign_in(client, "test-approver")
+    show = {"client_id": "test-show-1", "name": "TEST Novi", "show_date": "2026-12-20", "start_cash_cents": 0}
+    show_id = client.post("/api/card-shows", json=show | {"place": "TEST Hall"}, headers=headers).json()["id"]
+    by_place = leg(day="2026-12-20", event="", to_place="test  hall")
+    for each in (by_place, leg(day="2026-12-20", event="", to_place="TEST Shop"), leg(day="2026-12-19")):
+        client.post(LEGS, json=each, headers=headers)
+    found = client.get(f"/api/mileage/shows/{show_id}/legs", headers=headers).json()
+    assert [each["to_place"] for each in found] == ["test  hall"]

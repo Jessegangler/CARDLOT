@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import MileageLeg
 from ..services import accounts as acct
-from ..services import mileage_legs
+from ..services import card_shows, mileage_legs, show_drives
 
 router = APIRouter(prefix="/api/mileage", tags=["mileage"])
 
@@ -32,6 +32,9 @@ class LegIn(BaseModel):
     show_key: str = Field(default="", max_length=60)
     # Only when bringing a leg over from a browser whose month was already posted (#76): the entry that paid it.
     entry_id: int | None = None
+
+    def to_service(self) -> mileage_legs.NewLeg:
+        return mileage_legs.NewLeg(**self.model_dump(exclude={"miles"}), miles_tenths=int(self.miles * 10))
 
 
 class LegOut(BaseModel):
@@ -85,10 +88,31 @@ def list_legs(
 
 @router.post("/legs", status_code=201)
 def add_leg(body: LegIn, session: DbSession, user: CurrentUser) -> LegOut:
-    fields = body.model_dump(exclude={"miles"})
-    leg = mileage_legs.add_leg(session, user, mileage_legs.NewLeg(**fields, miles_tenths=int(body.miles * 10)))
+    leg = mileage_legs.add_leg(session, user, body.to_service())
     session.commit()
     return LegOut.of(leg, mileage_legs.is_paid(session, leg))
+
+
+@router.get("/shows/{show_id}/legs")
+def show_legs(show_id: int, session: DbSession, _user: CurrentUser) -> list[LegOut]:
+    """The drives to and from a card show, also the ones logged by hand."""
+    legs = show_drives.legs_of(session, card_shows.load_show(session, show_id))
+    return [LegOut.of(leg, mileage_legs.is_paid(session, leg)) for leg in legs]
+
+
+@router.post("/shows/{show_id}/legs")
+def log_drive(
+    show_id: int,
+    body: Annotated[list[LegIn], Field(min_length=1, max_length=40)],
+    session: DbSession,
+    user: CurrentUser,
+) -> list[LegOut]:
+    """Saves the drive to a finished show, there and back: all of it or nothing, and never twice (#237)."""
+    show = card_shows.load_show(session, show_id)
+    key = {"show_key": show_drives.key_of(show), "entry_id": None}
+    show_drives.log(session, user, show, [leg.model_copy(update=key).to_service() for leg in body])
+    session.commit()
+    return show_legs(show_id, session, user)
 
 
 @router.delete("/legs/{leg_id}")
