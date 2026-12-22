@@ -284,7 +284,7 @@ export const homeMethods = {
                           cat: "Tasks",
                           when: 0,
                           time: "Just now",
-                          title: s.me + " left you a sticky note",
+                          title: (s.meName || s.me) + " left you a sticky note",
                           body: '"' + v + '" It is on your board on Home.',
                           link: { screen: "home" },
                           linkLabel: "Open my board",

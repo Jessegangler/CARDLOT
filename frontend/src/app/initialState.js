@@ -6,7 +6,9 @@ export function appInitialState(logic) {
   return {
     /** "starting" until the server says whether to show the sign-in screen. */
     screen: "starting",
+    /** The signed-in person's key (their username, capitalized); meName is the name shown. */
     me: "",
+    meName: "",
     /** Server role (B0): "approver" posts, reverses and locks; "partner" drafts; "accountant" reads. */
     role: "",
     toast: "",

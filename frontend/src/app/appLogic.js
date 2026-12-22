@@ -25,7 +25,7 @@ import { operationsMethods } from "../features/operations/viewModel.js";
 import { saboMethods } from "../features/sabo/viewModel.js";
 import { calendarMethods } from "../features/calendar/viewModel.js";
 import { notificationsMethods } from "../features/notifications/viewModel.js";
-import { displayName, restoreSession, signIn, signOut } from "./session";
+import { displayName, personKey, restoreSession, signIn, signOut } from "./session";
 
 /**
  * The app's state and behaviour, ported from the mockup's single component.
@@ -57,7 +57,7 @@ export class AppLogic {
       this.setState({ screen: "login" });
       return;
     }
-    this.setState({ screen: "home", me: displayName(user), role: user.role });
+    this.setState({ screen: "home", me: personKey(user), meName: displayName(user), role: user.role });
     this.startServerNotifications();
   }
 
@@ -67,7 +67,14 @@ export class AppLogic {
     this.setState({ loginBusy: true, loginError: "" });
     try {
       const user = await signIn(s.loginName || "", s.loginPassword || "");
-      this.setState({ screen: "home", menu: false, me: displayName(user), role: user.role, loginPassword: "" });
+      this.setState({
+        screen: "home",
+        menu: false,
+        me: personKey(user),
+        meName: displayName(user),
+        role: user.role,
+        loginPassword: "",
+      });
       this.startServerNotifications();
     } catch (error) {
       this.setState({ loginError: error instanceof Error ? error.message : "Sign-in failed." });
@@ -79,7 +86,7 @@ export class AppLogic {
   async signOut() {
     this.stopServerNotifications();
     await signOut();
-    this.setState({ screen: "starting", menu: false, me: "", role: "", loginPassword: "" });
+    this.setState({ screen: "starting", menu: false, me: "", meName: "", role: "", loginPassword: "" });
     await this.resumeSession();
   }
 
@@ -151,9 +158,11 @@ export class AppLogic {
     const o = others[s.screen] || ["", ""];
     return {
       nav,
+      // me: the stable key for themes, to-dos, notes and notifications; meName: the name to show.
       me: s.me,
+      meName: s.meName || s.me,
       role: s.role,
-      meInitial: s.me ? s.me[0] : "",
+      meInitial: (s.meName || s.me || "").charAt(0),
       toast: s.toast,
       isLogin: s.screen === "login",
       isStarting: s.screen === "starting",
@@ -171,6 +180,7 @@ export class AppLogic {
       isSettings: s.screen === "settings",
       settingsTab: s.settingsTab || "notifications",
       saySettings: (text) => this.say(text),
+      setMeName: (name) => this.setState({ meName: name }),
       goOps: (tab) => this.setState({ screen: "ops", ops: Object.assign({}, s.ops, { tab }), menu: false }),
       themeCls: "th-" + (s.themes[s.me] || "light"),
       themePickOpen: s.themePick,

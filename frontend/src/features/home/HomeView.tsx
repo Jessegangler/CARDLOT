@@ -124,7 +124,7 @@ export function HomeView({ v }: ViewProps) {
             <div>
               <h1 className="h2" style={{ fontSize: "28px" }}>
                 {"Game day, "}
-                {v.me}
+                {v.meName}
               </h1>
               <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "6px", flexWrap: "wrap" }}>
                 <span className="lbl">Signed in as:</span>
@@ -143,7 +143,7 @@ export function HomeView({ v }: ViewProps) {
             <ListingsBox impressions={<OutsideImpressions now={outside} />} />
             <SalesBox range={range} today={today} />
           </div>
-          <SaboBanner me={String(v.me ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
+          <SaboBanner me={String(v.meName ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}
           <Problem error={recaps.error} />
           <NotConnected

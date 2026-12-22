@@ -19,6 +19,12 @@ interface SignInResponse {
   user: SignedInUser;
 }
 
+/** Who the person is inside the app: the username with a capital first letter, e.g. "Jesse". It never changes, so
+ * themes, to-dos, sticky notes and notifications are kept under it. Show displayName instead. */
+export function personKey(user: SignedInUser): string {
+  return user.username.charAt(0).toUpperCase() + user.username.slice(1);
+}
+
 /** The name shown in the app: the display name, or the username with a capital first letter. */
 export function displayName(user: SignedInUser): string {
   const name = user.display_name.trim() || user.username;
