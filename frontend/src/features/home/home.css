@@ -911,6 +911,11 @@
   margin-left: auto;
   font-size: 13px;
 }
+.home-all-sales {
+  display: grid;
+  max-height: 460px;
+  overflow-y: auto;
+}
 .home-open-more {
   justify-self: start;
 }

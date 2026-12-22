@@ -70,9 +70,32 @@ export function SalesOpen({ range, sales, startBar, openPerformance }: SalesOpen
         onOpen={setChosen}
         saleFigures={SaleFigures}
       />
+      {!bar && sales.length ? <AllSales sales={sales} /> : null}
       <button className="btn home-open-more" onClick={openPerformance}>
         More in Performance →
       </button>
+    </div>
+  );
+}
+
+/** With no bar chosen, every sale in the dates, newest first. Choosing a bar narrows it to that bar's sales. */
+function AllSales({ sales }: { sales: Sale[] }) {
+  const newestFirst = [...sales].sort((a, b) => b.sold_date.localeCompare(a.sold_date) || a.card_id - b.card_id);
+  return (
+    <div className="home-all-sales" aria-label="Every sale in these dates">
+      <div className="lbl">Every sale in these dates · choose a bar to narrow it</div>
+      {newestFirst.map((sale) => (
+        <div key={sale.card_id} className="perf-sale">
+          <span />
+          <span className="perf-sale-card">
+            <b>{sale.description}</b>
+            <span>
+              {dayLabel(sale.sold_date)} · {sale.channel}
+            </span>
+          </span>
+          <SaleFigures {...sale} />
+        </div>
+      ))}
     </div>
   );
 }
