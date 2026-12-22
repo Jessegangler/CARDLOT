@@ -4,18 +4,17 @@ download what the screen shows."""
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import date
-from typing import Literal
+from datetime import date, datetime
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
 from ..deps import CurrentUser, DbSession
-from ..errors import NotFound
-from ..models import Account
-from ..services import report_files, reports, statements
+from ..services import ledger_reports, report_files, statements
 from ..services.report_files import FileFormat
 from ..services.statements import CompareBy
+from .bookkeeping import EntryOut, entry_detail
 
 router = APIRouter(prefix="/api/bookkeeping/reports", tags=["bookkeeping reports"])
 
@@ -62,22 +61,51 @@ def trial_balance(
 
 @router.get("/account-transactions", response_model=None)
 def account_transactions(
-    account_id: int,
     date_from: date,
     date_to: date,
     session: DbSession,
     _user: CurrentUser,
+    account_id: Annotated[list[int] | None, Query()] = None,
     format: ReportFormat = "json",
-) -> dict | Response:
-    """The drill-down behind any number in a report."""
-    account = session.get(Account, account_id)
-    if account is None:
-        raise NotFound(f"Account {account_id} does not exist.")
-    opening, rows = reports.account_transactions(session, account_id, date_from, date_to)
+) -> list[dict] | Response:
+    """The entries behind any number in a report: one item per account asked for, or per account with anything booked
+    in the dates when none is."""
+    activities = ledger_reports.account_activity(session, account_id or [], date_from, date_to)
     if format == "json":
-        return {"account_id": account_id, "opening_balance_cents": opening, "rows": [asdict(row) for row in rows]}
-    period = f"{date_from.isoformat()} to {date_to.isoformat()}"
-    return _file(report_files.transactions_grid(account.name, period, rows), "account-transactions", format)
+        return [
+            {
+                **asdict(activity),
+                "debit_cents": activity.debit_cents,
+                "credit_cents": activity.credit_cents,
+                "closing_balance_cents": activity.closing_balance_cents,
+            }
+            for activity in activities
+        ]
+    return _file(report_files.activity_grid(activities, date_from, date_to), "account-transactions", format)
+
+
+class ReportedJournalOut(EntryOut):
+    posted_at: datetime | None
+    posted_by: str
+
+
+@router.get("/journals", response_model=None)
+def journal_report(
+    date_from: date, date_to: date, session: DbSession, _user: CurrentUser, format: ReportFormat = "json"
+) -> list[ReportedJournalOut] | Response:
+    """Every booked entry of any kind with its debits and credits, newest first."""
+    journals = ledger_reports.journals(session, date_from, date_to)
+    if format != "json":
+        return _file(report_files.journal_grid(journals, date_from, date_to), "journal-report", format)
+    names = ledger_reports.usernames(session)
+    return [
+        ReportedJournalOut(
+            **entry_detail(entry).model_dump(),
+            posted_at=entry.posted_at,
+            posted_by=names.get(entry.posted_by_id, ""),
+        )
+        for entry in journals
+    ]
 
 
 def _respond(statement: statements.Statement, format: ReportFormat) -> dict | Response:

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { booksApi, type Statement } from "../api";
+import { booksApi, type AccountActivity, type ReportedJournal, type Statement } from "../api";
 import { ReportsScreen } from "./ReportsScreen";
 
 const NONE = { level: 0, amounts: [], account_id: null, code: null, account_type: "" };
@@ -26,6 +26,41 @@ const PROFIT_AND_LOSS: Statement = {
     { ...NONE, kind: "result", label: "Net Income", amounts: [-15000, 18000] },
   ],
 };
+
+const ACTIVITY: AccountActivity = {
+  account_id: 50,
+  label: "5000 Cost of Goods Sold",
+  opening_balance_cents: 5000,
+  debit_cents: 2000,
+  credit_cents: 0,
+  closing_balance_cents: 7000,
+  rows: [
+    {
+      entry_id: 9,
+      entry_date: "2026-12-05",
+      contact: "",
+      description: "",
+      reference: "COGS - eBay payout TEST-1",
+      debit_cents: 2000,
+      credit_cents: 0,
+      running_balance_cents: 7000,
+      related_accounts: ["1290 Card Inventory", "1210 TEST", "1250 TEST"],
+    },
+  ],
+};
+
+function journal(id: number, reference: string, accountName: string): ReportedJournal {
+  const line = { id, account_id: id, account_code: null, account_name: accountName, description: "", tax_rate: "" };
+  return {
+    id,
+    reference,
+    entry_date: "2026-12-05",
+    total_cents: 500,
+    posted_at: null,
+    posted_by: "test-approver",
+    lines: [{ ...line, debit_cents: 500, credit_cents: 0, card_id: null, contact_id: null }],
+  } as unknown as ReportedJournal;
+}
 
 describe("ReportsScreen", () => {
   beforeEach(() => {
@@ -53,9 +88,8 @@ describe("ReportsScreen", () => {
   });
 
   it("opens the entries behind the number clicked, for that column's dates", async () => {
-    const transactions = vi
-      .spyOn(booksApi, "accountTransactions")
-      .mockResolvedValue({ account_id: 4, opening_balance_cents: 0, rows: [] });
+    vi.spyOn(booksApi, "accounts").mockResolvedValue([]);
+    const transactions = vi.spyOn(booksApi, "accountActivity").mockResolvedValue([]);
     render(<ReportsScreen isApprover={true} go={vi.fn()} focus="profit-and-loss" />);
     fireEvent.click(await screen.findByRole("button", { name: "Sale of Goods, Nov 2026: 300.00" }));
     expect(transactions).toHaveBeenCalledWith(4, "2026-11-01", "2026-11-30");
@@ -82,5 +116,28 @@ describe("ReportsScreen", () => {
     fireEvent.change(screen.getByLabelText("As of"), { target: { value: "" } });
     expect(screen.getByText("Pick the dates.")).toBeTruthy();
     expect(booksApi.statement).not.toHaveBeenCalled();
+  });
+
+  it("shows an account's lines with where the money went, and opens the entry", async () => {
+    vi.spyOn(booksApi, "accounts").mockResolvedValue([]);
+    vi.spyOn(booksApi, "accountActivity").mockResolvedValue([ACTIVITY]);
+    const entry = vi.spyOn(booksApi, "entry").mockReturnValue(new Promise(() => {}));
+    render(<ReportsScreen isApprover={true} go={vi.fn()} focus="account-transactions" />);
+    expect(await screen.findByText("1290 Card Inventory and 2 more")).toBeTruthy();
+    expect(screen.getByText("Closing balance").closest("tr")?.textContent).toContain("70.00");
+    fireEvent.click(screen.getByRole("button", { name: "Dec 5, 2026" }));
+    expect(entry).toHaveBeenCalledWith(9);
+  });
+
+  it("lists every entry on the Journal Report and finds one by its account", async () => {
+    vi.spyOn(booksApi, "journalReport").mockResolvedValue([
+      journal(1, "COGS - eBay payout TEST-1", "Card Inventory"),
+      journal(2, "TEST meal", "Meals"),
+    ]);
+    render(<ReportsScreen isApprover={true} go={vi.fn()} focus="journal-report" />);
+    expect(await screen.findByText(/COGS - eBay payout TEST-1/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "meals" } });
+    expect(screen.queryByText(/COGS - eBay payout/)).toBeNull();
+    expect(screen.getByText(/TEST meal/)).toBeTruthy();
   });
 });

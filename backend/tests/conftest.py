@@ -1,6 +1,7 @@
 """Shared test fixtures: a fresh in-memory database with the chart of accounts and three synthetic users."""
 
 from collections.abc import Iterator
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,8 +10,12 @@ from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.models import Account, Role, User
+from cardlot.services import manual_journals
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
+from cardlot.services.ledger import LineInput
+
+BANK = "JLJCARDLOT LLC"
 
 
 @pytest.fixture
@@ -47,6 +52,33 @@ def lines_by_account(entry) -> dict[str, int]:
         key = line.account.code or line.account.name
         totals[key] = totals.get(key, 0) + line.debit_cents - line.credit_cents
     return {key: amount for key, amount in totals.items() if amount}
+
+
+@pytest.fixture
+def book(session):
+    """Posts a two-line journal: ``book(day, debit account, credit account, cents)``."""
+
+    def post(day, debit, credit, cents, title="TEST"):
+        lines = [
+            LineInput(account_id(session, debit), debit_cents=cents, description=title),
+            LineInput(account_id(session, credit), credit_cents=cents, description=title),
+        ]
+        user = get_user(session, "test-approver")
+        manual_journals.create_journal(session, user, entry_date=day, reference=title, lines=lines, post_now=True)
+
+    return post
+
+
+@pytest.fixture
+def books(book):
+    """Two years: $100 profit in 2025; in 2026 a $300 sale in November and a $500 one in December, with costs."""
+    book(date(2025, 6, 1), BANK, "4000", 10000)
+    book(date(2026, 11, 10), BANK, "4000", 30000)
+    book(date(2026, 11, 10), "5000", "1290", 12000)
+    book(date(2026, 12, 5), BANK, "4000", 50000)
+    book(date(2026, 12, 5), "5000", "1290", 20000)
+    book(date(2026, 12, 6), "6000", BANK, 45000)
+    book(date(2026, 12, 7), "1500", BANK, 9000)
 
 
 # HTTP tests: the whole app on a temporary SQLite file, with two synthetic logins.

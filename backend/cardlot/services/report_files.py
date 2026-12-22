@@ -7,6 +7,7 @@ import enum
 import io
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 
 from fpdf import FPDF
 from openpyxl import Workbook
@@ -14,8 +15,9 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from ..config import ORGANISATION_NAME
+from ..models import JournalEntry
 from ..money import fmt
-from .reports import TransactionRow
+from .ledger_reports import AccountActivity
 from .statements import RowKind, Statement, StatementKey
 
 Table = list[list[str]]
@@ -81,20 +83,59 @@ def statement_grid(statement: Statement) -> Grid:
     return grid
 
 
-def transactions_grid(account_name: str, period: str, rows: Sequence[TransactionRow]) -> Grid:
+def activity_grid(activities: Sequence[AccountActivity], date_from: date, date_to: date) -> Grid:
+    """Account Transactions: each account with its opening balance, its lines, their totals and its closing balance."""
     columns = [
-        GridColumn("Date", 12),
-        GridColumn("Reference", 40),
-        GridColumn("Description", 40),
-        GridColumn("Debit", 14, is_money=True),
-        GridColumn("Credit", 14, is_money=True),
-        GridColumn("Running balance", 16, is_money=True),
+        GridColumn("Date", 11),
+        GridColumn("Contact", 16),
+        GridColumn("Description", 32),
+        GridColumn("Reference", 32),
+        GridColumn("Debit", 12, is_money=True),
+        GridColumn("Credit", 12, is_money=True),
+        GridColumn("Running balance", 15, is_money=True),
+        GridColumn("Related account", 26),
     ]
-    grid = Grid(f"Account Transactions: {account_name}", period, columns)
-    for row in rows:
-        amounts = (row.debit_cents or None, row.credit_cents or None, row.running_balance_cents)
-        grid.rows.append(GridRow((row.entry_date.isoformat(), row.reference, row.description, *amounts)))
+    grid = Grid("Account Transactions", _dates(date_from, date_to), columns)
+
+    def add(text: str, debit: int | None, credit: int | None, balance: int | None) -> None:
+        grid.rows.append(GridRow((text, "", "", "", debit, credit, balance, ""), bold=True))
+
+    for activity in activities:
+        add(activity.label, None, None, None)
+        add("Opening balance", None, None, activity.opening_balance_cents)
+        for row in activity.rows:
+            text = (row.entry_date.isoformat(), row.contact, row.description, row.reference)
+            amounts = (row.debit_cents or None, row.credit_cents or None, row.running_balance_cents)
+            grid.rows.append(GridRow((*text, *amounts, ", ".join(row.related_accounts))))
+        add("Total", activity.debit_cents, activity.credit_cents, None)
+        add("Closing balance", None, None, activity.closing_balance_cents)
     return grid
+
+
+def journal_grid(journals: Sequence[JournalEntry], date_from: date, date_to: date) -> Grid:
+    """Journal Report: every entry with its lines and totals."""
+    columns = [
+        GridColumn("Date", 11),
+        GridColumn("Code", 8),
+        GridColumn("Account", 34),
+        GridColumn("Description", 40),
+        GridColumn("Debit", 13, is_money=True),
+        GridColumn("Credit", 13, is_money=True),
+    ]
+    grid = Grid("Journal Report", _dates(date_from, date_to), columns)
+    for entry in journals:
+        grid.rows.append(GridRow((f"ID {entry.id}  {entry.reference}", "", "", "", None, None), bold=True))
+        day = entry.entry_date.isoformat()
+        for line in entry.lines:
+            text = (day, line.account.code or "", line.account.name, line.description)
+            grid.rows.append(GridRow((*text, line.debit_cents or None, line.credit_cents or None)))
+        totals = (entry.debit_total_cents, entry.credit_total_cents)
+        grid.rows.append(GridRow(("", "", "Total", "", *totals), bold=True))
+    return grid
+
+
+def _dates(first: date, last: date) -> str:
+    return f"{first.isoformat()} to {last.isoformat()}"
 
 
 def write(grid: Grid, file_format: FileFormat) -> bytes:
@@ -182,11 +223,23 @@ class _ReportPdf(FPDF):
 
     def row(self, row: GridRow) -> None:
         self.set_font(PDF_FONT, "B" if row.bold else "", 8.5)
-        for column, width, value in zip(self.grid.columns, self.widths, row.cells, strict=True):
-            self.cell(
-                width, PDF_ROW_MM, self._fit(_text(value), width), border="B", align="R" if column.is_money else ""
-            )
+        index = 0
+        while index < len(row.cells):
+            span = self._span(row, index)
+            align = "R" if self.grid.columns[index].is_money else "L"
+            width = sum(self.widths[index : index + span])
+            text = self._fit(_text(row.cells[index]), width)
+            self.cell(width, PDF_ROW_MM, text, border="B", align=align)
+            index += span
         self.ln(PDF_ROW_MM)
+
+    def _span(self, row: GridRow, index: int) -> int:
+        """How many columns a cell takes: text runs on over the empty text cells after it, as a heading does."""
+        span = 1
+        if row.bold and not self.grid.columns[index].is_money:
+            while index + span < len(row.cells) and row.cells[index + span] == "":
+                span += 1
+        return span
 
     def _fit(self, text: str, width: float) -> str:
         """Cut to the column. The built-in fonts only have Latin-1 letters: any other prints as "?"."""

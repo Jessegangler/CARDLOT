@@ -2,7 +2,7 @@
 
 import type { StatementKey } from "../../api";
 
-export type ReportKey = StatementKey;
+export type ReportKey = StatementKey | "account-transactions" | "journal-report";
 
 export const REPORT_GROUPS = ["Financial statements", "For the accountant"] as const;
 
@@ -24,5 +24,17 @@ export const REPORTS: { key: ReportKey; label: string; group: (typeof REPORT_GRO
     label: "Trial Balance",
     group: "For the accountant",
     answers: "Every account's balance as a debit or a credit. Both sides come to the same total.",
+  },
+  {
+    key: "account-transactions",
+    label: "Account Transactions",
+    group: "For the accountant",
+    answers: "Everything booked to an account, with a running balance and where the money went.",
+  },
+  {
+    key: "journal-report",
+    label: "Journal Report",
+    group: "For the accountant",
+    answers: "Every entry with its debits and credits, cost of goods sold included, and who posted it.",
   },
 ];
