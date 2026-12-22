@@ -50,6 +50,10 @@ class NewCardIn(CardFacts):
         return purchases.NewCard(**self.model_dump(include=own_fields), details=self.model_dump(exclude=own_fields))
 
 
+# eBay's page for a live listing. Cards listed on eBay's pretend site are never marked Listed, so this is the real one.
+EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
+
+
 class CardConsignmentOut(BaseModel):
     """Who it is with, or whose it is, and the fee: one of the two. ``direction`` "in" is someone else's card."""
 
@@ -88,6 +92,9 @@ class CardOut(CardFacts):
     assigned_to: str
     location: str
     times_shown: int
+    # The eBay listing, kept for good once a card is listed (#228): its item number and the page to see it on.
+    ebay_item_id: str = ""
+    ebay_url: str = ""
     consignment: CardConsignmentOut | None = None
     lowest_price_cents: int | None = None
     # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
@@ -112,6 +119,8 @@ class CardOut(CardFacts):
             assigned_to=card.assigned_to,
             location=card.location,
             times_shown=card.times_shown,
+            ebay_item_id=card.ebay_item_id,
+            ebay_url=f"{EBAY_ITEM_PAGE}{card.ebay_item_id}" if card.ebay_item_id else "",
             consignment=CardConsignmentOut.of(card),
             lowest_price_cents=card.lowest_price_cents,
             **{name: getattr(card, name) for name in CardFacts.model_fields},
