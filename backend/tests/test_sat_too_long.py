@@ -86,3 +86,18 @@ def test_a_season_can_be_changed(client):
     assert bad.status_code == 400
     accountant = sign_in(client, "test-accountant")
     assert client.put("/api/sabo/seasons", json=body, headers=accountant).status_code == 403
+
+
+def test_sabo_counts_purchases_and_cheap_cards_apart(client):
+    from cardlot.services.sabo_watches import BY_KEY
+
+    old = date(2024, 1, 5)
+    for _ in range(3):
+        add(client, old)
+    add(client, date(2024, 2, 1), lot="TEST cheap", listed_price_cents=500, group_count=4)
+    today = date(2026, 12, 22)
+    with client.app.state.session_factory() as session:
+        assert BY_KEY["sat_too_long"].count(session, today, 365) == 1
+        assert BY_KEY["sat_too_long_cheap"].count(session, today, 365) == 4
+        assert BY_KEY["sat_too_long"].count(session, date(2024, 6, 1), 365) == 0
+        assert BY_KEY["sat_too_long"].count(session, date(2024, 6, 1), 100) == 1
