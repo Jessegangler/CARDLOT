@@ -1,12 +1,5 @@
-frontend/ebay-call-limits
-frontend/sell-from-card-api tests/test_sell_from_card.py tests/test_sabo.py src/features/inventory/cards
-frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py src/features/notifications
-frontend/still-live-on-ebay tests/test_still_live.py tests/test_sabo_watches.py tests/test_card_shows.py tests/test_consignments.py
-frontend/achievements-api tests/test_achievements.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py tests/test_history.py
-frontend/sell-pick-cards src/features/inventory
-frontend/waiting-sales-screen src/features/inventory
-frontend/todos-notes-screen src/features/home
-frontend/sale-fee tests/test_sale_fee.py tests/test_performance_sales.py tests/test_api_ledger.py tests/test_sales_and_problems.py tests/test_sale_lookup.py tests/test_history.py
+frontend/ebay-call-limits tests/test_outside_analytics.py tests/test_ebay_client.py src/features/performance src/features/home
+frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py
 frontend/what-we-track-screen src/app src/features/home src/features/operations
 frontend/priced-too-low-high tests/test_sabo.py tests/test_sabo_watches.py tests/test_card_details.py
 frontend/connections-page tests/test_connections.py src/lib src/features/settings src/features/performance src/features/sabo src/app
