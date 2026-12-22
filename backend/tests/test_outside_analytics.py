@@ -252,11 +252,14 @@ def test_youtube_hidden_subscribers(tmp_path, server):
         ((200, {"items": []}), "no channel called @testman"),
     ],
 )
-def test_youtube_problems_are_explained_and_tried_again(tmp_path, server, answer, reason):
+def test_youtube_problems_are_explained_and_tried_again(tmp_path, server, answer, reason, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr("cardlot.services.outside_analytics.time.monotonic", lambda: clock[0])
     client = youtube_client(tmp_path, server, answer)
     failed = ask(client, "youtube")
     assert failed["state"] == "error" and reason in failed["error"]
     server.answers["/channels"] = (200, {"items": [{"statistics": {"viewCount": "1", "subscriberCount": "2"}}]})
+    clock[0] += 5 * 60 + 1  # a failed look is kept 5 minutes, so an open page can't ask over and over (#275)
     assert ask(client, "youtube")["state"] == "ready"
 
 
