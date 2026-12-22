@@ -24,14 +24,36 @@ class SoldLineIn(BaseModel):
     price_cents: int
 
 
+class CardIn(BaseModel):
+    """``paid_cents`` is what the buyer pays for this card, tax included. Left out, it shares the rest of the total."""
+
+    card_id: int
+    paid_cents: int | None = None
+
+
 class SaleIn(BaseModel):
+    """``total_cents`` is what the buyer hands over: the sales tax is inside it."""
+
+    client_id: str = ClientId
+    payment_method: acct.PaymentMethod
+    total_cents: int
+    cards: list[CardIn]
+
+    def to_service(self) -> card_shows.NewSale:
+        cards = [card_shows.CardToSell(card.card_id, card.paid_cents) for card in self.cards]
+        return card_shows.NewSale(self.client_id, self.payment_method, self.total_cents, cards)
+
+
+class LoggedSaleIn(BaseModel):
+    """A sale kept in the browser before, with the tax on top of its prices."""
+
     client_id: str = ClientId
     payment_method: acct.PaymentMethod
     cards: list[SoldLineIn]
 
-    def to_service(self) -> card_shows.SaleToLog:
+    def to_service(self) -> card_shows.LoggedSale:
         cards = [SoldCard(card.card_id, card.price_cents) for card in self.cards]
-        return card_shows.SaleToLog(self.client_id, self.payment_method, cards)
+        return card_shows.LoggedSale(self.client_id, self.payment_method, cards)
 
 
 class BookedBuyIn(BaseModel):
@@ -50,7 +72,7 @@ class ShowIn(BaseModel):
     name: str = Field(max_length=120)
     show_date: date
     start_cash_cents: int
-    sales: list[SaleIn] = []
+    sales: list[LoggedSaleIn] = []
     buys: list[BookedBuyIn] = []
 
 
@@ -72,12 +94,16 @@ class LineOut(BaseModel):
     description: str
     count: int
     price_cents: int
-    tax_cents: int
+    was_listed: bool
 
 
 class SaleOut(BaseModel):
+    """The lines are without the tax. ``total_cents`` is what the buyer handed over."""
+
     client_id: str
     payment_method: str
+    total_cents: int
+    tax_cents: int
     lines: list[LineOut]
 
     @classmethod
@@ -89,11 +115,17 @@ class SaleOut(BaseModel):
                 description=line.description,
                 count=line.count,
                 price_cents=line.price_cents,
-                tax_cents=card_shows.tax_cents(line),
+                was_listed=line.was_listed,
             )
             for line in sale.lines
         ]
-        return cls(client_id=sale.client_id, payment_method=sale.payment_method, lines=lines)
+        return cls(
+            client_id=sale.client_id,
+            payment_method=sale.payment_method,
+            total_cents=card_shows.sale_total_cents(sale),
+            tax_cents=card_shows.sale_tax_cents(sale),
+            lines=lines,
+        )
 
 
 class BuyOut(BaseModel):
@@ -143,7 +175,7 @@ class ShowOut(BaseModel):
             expected_cash_cents=card_shows.expected_cash_cents(show),
             closed=show.closed_at is not None,
             entry_id=show.entry_id,
-            sales=[SaleOut.of(sale) for sale in show.sales],
+            sales=[SaleOut.of(sale) for sale in card_shows.standing_sales(show)],
             buys=[BuyOut.of(buy) for buy in card_shows.standing_buys(show)],
         )
 
@@ -172,18 +204,19 @@ def create(body: ShowIn, session: DbSession, user: CurrentUser) -> ShowOut:
 
 
 @router.post("/{show_id}/sales")
-def log_sale(show_id: int, body: SaleIn, session: DbSession, user: CurrentUser) -> ShowOut:
-    """Nothing is booked until the show is closed."""
+def sell(show_id: int, body: SaleIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Booked at once, and the cards are marked sold."""
     show = card_shows.load_show(session, show_id)
-    card_shows.log_sale(session, user, show, body.to_service())
+    card_shows.sell(session, user, show, body.to_service())
     session.commit()
     return ShowOut.of(show)
 
 
 @router.delete("/{show_id}/sales/{client_id}")
-def remove_sale(show_id: int, client_id: str, session: DbSession, user: CurrentUser) -> ShowOut:
+def undo_sale(show_id: int, client_id: str, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Takes the sale out of the books and puts its cards back."""
     show = card_shows.load_show(session, show_id)
-    card_shows.remove_sale(session, user, show, client_id)
+    card_shows.undo_sale(session, user, show, client_id)
     session.commit()
     return ShowOut.of(show)
 

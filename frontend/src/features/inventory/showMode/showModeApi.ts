@@ -1,7 +1,7 @@
 /**
  * Show mode requests (backend/cardlot/routes/card_shows.py). Every change answers with the whole show. Ids are made on
  * the device, so a request that is sent twice counts once.
- * BACKEND (B4 B): every buyer is taken as Michigan (the server's default); out-of-state buyers at a show are rare.
+ * Every sale has Michigan's 6% inside its price: we only sell at shows in Michigan.
  */
 
 import { deleteJson, getJson, postJson } from "../../../lib/apiClient";
@@ -17,6 +17,15 @@ export interface FoundCard {
 }
 
 export interface SaleIn {
+  client_id: string;
+  payment_method: ShowPayment;
+  /** What the buyer hands over. The server takes the tax out and splits the rest over the cards. */
+  total_cents: number;
+  cards: { card_id: number }[];
+}
+
+/** A sale an older CARDLOT kept in the browser, with the tax on top of its price. */
+export interface LoggedSaleIn {
   client_id: string;
   payment_method: ShowPayment;
   cards: { card_id: number; price_cents: number }[];
@@ -37,7 +46,7 @@ export interface ShowIn {
   show_date: string;
   start_cash_cents: number;
   /** Only for a show that was kept in the browser: what was already logged and booked. */
-  sales?: SaleIn[];
+  sales?: LoggedSaleIn[];
   buys?: (Omit<BuyIn, "lot"> & { entry_id: number; card_id: number | null })[];
 }
 
@@ -54,11 +63,13 @@ export function openShow(show: ShowIn): Promise<OpenShow> {
   return postJson<OpenShow>(SHOWS, show);
 }
 
-export function logSale(showId: number, sale: SaleIn): Promise<OpenShow> {
+/** Books the sale at once and marks its cards sold. */
+export function bookSale(showId: number, sale: SaleIn): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/sales`, sale);
 }
 
-export function removeSale(showId: number, clientId: string): Promise<OpenShow> {
+/** Takes the sale out of the books and puts its cards back. */
+export function undoSale(showId: number, clientId: string): Promise<OpenShow> {
   return deleteJson<OpenShow>(`${SHOWS}/${showId}/sales/${encodeURIComponent(clientId)}`);
 }
 
@@ -67,7 +78,7 @@ export function bookBuy(showId: number, buy: BuyIn): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/buys`, buy);
 }
 
-/** All sales and the cash count in one entry, or only the count when nothing was sold. */
+/** Books the cash count. The sales are in the books already. */
 export function closeShow(showId: number, countedCashCents: number): Promise<OpenShow> {
   return postJson<OpenShow>(`${SHOWS}/${showId}/close`, { counted_cash_cents: countedCashCents });
 }
