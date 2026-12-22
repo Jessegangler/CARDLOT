@@ -79,7 +79,10 @@ describe("performance", () => {
       return new Response(JSON.stringify(sales.filter((one) => one.sold_date >= from && one.sold_date <= to)));
     });
     render(<Performance v={{ openInventory, openBooks, ...more }} />);
-    if (!("recapToOpen" in more)) await screen.findByText("Transactions", { selector: ".perf-tile-label" });
+    // An empty inventory shows one note instead of the boxes (#199).
+    if ("recapToOpen" in more) return;
+    if (check.cards === 0) await screen.findByText("The inventory database is empty");
+    else await screen.findByText("Transactions", { selector: ".perf-tile-label" });
   };
   beforeEach(() => {
     sales = SALES;
