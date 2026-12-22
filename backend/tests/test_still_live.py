@@ -75,9 +75,10 @@ def test_an_undone_sale_puts_the_card_back_and_off_the_list(client, headers):
 def test_moving_a_listed_card_to_hold_puts_it_on_the_list_once(client, headers):
     [card_id] = bought(client, headers, "TEST A")
     listed(client, card_id, "123456789012")
-    moved = client.put(f"/api/inventory/cards/{card_id}", json={"status": "hold"}, headers=headers)
+    body = {"card_ids": [card_id], "changes": {"status": "hold"}}
+    moved = client.patch("/api/inventory/cards/bulk", json=body, headers=headers)
     assert moved.status_code == 200, moved.text
     [row] = client.get(LIST, headers=headers).json()
     assert (row["card_id"], row["how"]) == (card_id, "taken off")
-    client.put(f"/api/inventory/cards/{card_id}", json={"description": "TEST A renamed"}, headers=headers)
+    client.patch("/api/inventory/cards/bulk", json=body, headers=headers)
     assert len(client.get(LIST, headers=headers).json()) == 1
