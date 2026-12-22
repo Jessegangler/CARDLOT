@@ -319,21 +319,31 @@ export interface CloseCheck {
   blocking: boolean;
 }
 
-export interface ReportRow {
-  account_id: number;
-  code: string | null;
-  name: string;
-  kind: string;
-  amount_cents: number;
+/** One amount column of a statement, and the dates its amounts cover, for a click through to the entries. */
+export interface StatementColumn {
+  label: string;
+  date_from: string;
+  date_to: string;
 }
 
-export interface Report {
-  key: string;
+/** A line of a statement, already in reading order. `amounts` has one per column, or none on a heading. */
+export interface StatementRow {
+  kind: "heading" | "account" | "total" | "result";
+  label: string;
+  level: number;
+  amounts: (number | null)[];
+  account_id: number | null;
+  code: string | null;
+  account_type: string;
+}
+
+/** Profit and Loss, Balance Sheet or Trial Balance (backend services/statements.py). */
+export interface Statement {
+  key: StatementKey;
   title: string;
-  date_from: string | null;
-  date_to: string;
-  sections: { title: string; total_cents: number; rows: ReportRow[] }[];
-  totals: Record<string, number>;
+  period: string;
+  columns: StatementColumn[];
+  rows: StatementRow[];
 }
 
 export interface TransactionRow {
@@ -430,10 +440,15 @@ export interface SetupStatus {
   statement_lines: number;
 }
 
-export type ReportKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
+export type StatementKey = "profit-and-loss" | "balance-sheet" | "trial-balance";
+export type CompareBy = "month" | "quarter" | "year";
+export type FileFormat = "pdf" | "xlsx" | "csv";
 
-/** Query parameters for a report: P&L takes a range, the others a single date. */
-export type ReportRange = { date_from: string; date_to: string } | { as_of: string };
+/** The dates a statement is for (P&L takes a range, the others one day) and how many earlier periods go beside it. */
+export type StatementQuery = ({ date_from: string; date_to: string } | { as_of: string }) & {
+  compare?: number;
+  by?: CompareBy;
+};
 
 function query(params: Record<string, string | number | undefined>): string {
   const pairs = Object.entries(params).filter(([, value]) => value !== undefined && value !== "");
@@ -573,9 +588,10 @@ export const booksApi = {
   payTax: (quarter: string, entryDate: string, amountCents: number) =>
     postJson<Entry>(`${BOOKS}/tax-quarters/${quarter}/payment`, { entry_date: entryDate, amount_cents: amountCents }),
 
-  report: (key: ReportKey, range: ReportRange) => getJson<Report>(`${BOOKS}/reports/${key}${query(range)}`),
-  downloadReport: (key: ReportKey, range: ReportRange) =>
-    downloadFile(`${BOOKS}/reports/${key}${query({ ...range, format: "csv" })}`, `${key}.csv`),
+  statement: (key: StatementKey, asked: StatementQuery) =>
+    getJson<Statement>(`${BOOKS}/reports/${key}${query({ ...asked })}`),
+  downloadStatement: (key: StatementKey, asked: StatementQuery, format: FileFormat) =>
+    downloadFile(`${BOOKS}/reports/${key}${query({ ...asked, format })}`, `${key}.${format}`),
   accountTransactions: (accountId: number, dateFrom: string, dateTo: string) =>
     getJson<AccountTransactions>(
       `${BOOKS}/reports/account-transactions${query({ account_id: accountId, date_from: dateFrom, date_to: dateTo })}`,
