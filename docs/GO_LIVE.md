@@ -109,8 +109,12 @@ With a Plaid account the bank's lines arrive by themselves, so bank statement CS
    `PLAID_SECRET`: if it changes, connect the bank again.
 3. In **Bank accounts**, connect the account and sign in on the bank's page.
 
-CARDLOT checks every 5 minutes, but Plaid itself looks at the bank only about one to four times a day. Only settled
-transactions come in. A line that is also in a statement CSV is kept once.
+CARDLOT checks when it starts and every 4 hours; Plaid itself looks at the bank only about one to four times a day.
+Only settled transactions come in. A line that is also in a statement CSV is kept once.
+
+If the transactions stop coming for any reason (the bank wants a new sign-in, Plaid can't reach the bank, the keys are
+missing), everyone gets a notification under the bell, and again every day until it works. CARDLOT has to be running
+to notice.
 
 `PLAID_ENV=sandbox` uses Plaid's pretend banks. Try it only with a separate test `CARDLOT_DATA_DIR`, because the
 pretend transactions land in the books like real ones.

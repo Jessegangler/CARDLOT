@@ -7,9 +7,10 @@ pending one can still change its amount or disappear.
 
 from __future__ import annotations
 
+import logging
 import threading
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -17,9 +18,17 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
-from ..models import Account, BankConnection, FeedLine, FeedLineStatus, User, utcnow
+from ..models import Account, BankConnection, FeedLine, FeedLineStatus, User, as_utc, utcnow
 from ..money import to_cents
-from ..plaid import CHANGED_WHILE_READING, SIGN_IN_REQUIRED, LinkPage, PlaidClient, PlaidError
+from ..plaid import (
+    CHANGED_WHILE_READING,
+    CONNECTION_FAILED,
+    SANDBOX,
+    SIGN_IN_REQUIRED,
+    LinkPage,
+    PlaidClient,
+    PlaidError,
+)
 from . import feeds, ledger, notifications, token_cipher
 
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
@@ -29,6 +38,18 @@ UNREADABLE_TOKEN = "UNREADABLE_TOKEN"
 ACCOUNT_NOT_SHARED = "ACCOUNT_NOT_SHARED"
 # Errors that signing in at the bank again puts right.
 SIGN_IN_AGAIN_CODES = (SIGN_IN_REQUIRED, ACCOUNT_NOT_SHARED)
+# Reasons CARDLOT finds itself for a feed that brings nothing in.
+BANK_NOT_READ = "BANK_NOT_READ"
+CHECK_CRASHED = "CHECK_CRASHED"
+NOT_CHECKED = "NOT_CHECKED"
+ACCOUNT_NOT_CHOSEN = "ACCOUNT_NOT_CHOSEN"
+
+# Plaid reads the bank at least once a day, so a day and a half without a reading means something is wrong.
+LONGEST_NORMAL_SILENCE = timedelta(hours=36)
+# A stopped feed is brought up again every day until it works, so one missed notification can't hide it.
+WARN_AGAIN_AFTER = timedelta(days=1)
+
+logger = logging.getLogger(__name__)
 
 # The background check and a click on "Check now" must not import the same transactions at the same moment.
 _one_at_a_time = threading.RLock()
@@ -142,13 +163,61 @@ def disconnect(session: Session, plaid: PlaidClient, user: User, connection: Ban
         session.flush()
 
 
-def sync_all(session: Session, plaid: PlaidClient) -> None:
-    """The background check. Connections made in the other Plaid environment are left alone."""
-    for connection in session.scalars(
-        select(BankConnection).where(BankConnection.environment == plaid.environment)
-    ).all():
-        sync(session, plaid, connection)
+def check_all(session: Session, plaid: PlaidClient | None) -> None:
+    """The background check: bring in what is new, and warn about every feed that has stopped, whatever the reason.
+
+    A bank that wants a new sign-in is not asked again until Jesse signs in. Plaid's pretend banks are left alone when
+    the app runs on the real ones."""
+    for connection in session.scalars(select(BankConnection)).all():
+        if plaid is None or connection.environment != plaid.environment:
+            if connection.environment == SANDBOX:
+                continue
+            connection.error_code = NOT_CHECKED
+            connection.error_message = "The server was started without this bank's Plaid keys, so it can't check it."
+        elif connection.error_code not in SIGN_IN_AGAIN_CODES:
+            _sync_safely(session, plaid, connection)
+        _warn_if_stopped(session, connection)
         session.commit()
+
+
+def _sync_safely(session: Session, plaid: PlaidClient, connection: BankConnection) -> None:
+    """An answer CARDLOT can't handle must not stop the other banks' checks, or go unnoticed."""
+    try:
+        sync(session, plaid, connection)
+    except Exception:
+        logger.exception("Checking bank connection %s failed.", connection.id)
+        session.rollback()
+        connection.error_code = CHECK_CRASHED
+        connection.error_message = "CARDLOT could not handle the bank's answer. The server window shows the details."
+
+
+def _warn_if_stopped(session: Session, connection: BankConnection) -> None:
+    """Notify at once, again when the reason changes, and every day until the feed works."""
+    code = connection.error_code
+    if not code and not connection.plaid_account_id:
+        code = ACCOUNT_NOT_CHOSEN
+    if not code:
+        connection.warned_at, connection.warned_code = None, ""
+        return
+    now = utcnow()
+    last_worked = as_utc(connection.last_synced_at or connection.created_at)
+    if code == CONNECTION_FAILED and now - last_worked < LONGEST_NORMAL_SILENCE:
+        return  # the internet was out for a moment
+    if (
+        connection.warned_at is not None
+        and connection.warned_code == code
+        and now - as_utc(connection.warned_at) < WARN_AGAIN_AFTER
+    ):
+        return
+    connection.warned_at, connection.warned_code = now, code
+    bank = connection.institution_name
+    if code in SIGN_IN_AGAIN_CODES:
+        title, what_to_do = f"{bank} needs you to sign in again", "Open Bank accounts and click Sign in again."
+    elif code == ACCOUNT_NOT_CHOSEN:
+        title, what_to_do = f"Choose the account at {bank}", "Open Bank accounts and pick which account this is."
+    else:
+        title, what_to_do = f"The live feed from {bank} has stopped", connection.error_message
+    notifications.bank_feed_stopped(session, connection, title, what_to_do)
 
 
 def sync(session: Session, plaid: PlaidClient, connection: BankConnection) -> list[FeedLine]:
@@ -165,10 +234,10 @@ def sync(session: Session, plaid: PlaidClient, connection: BankConnection) -> li
                     raise PlaidError(ACCOUNT_NOT_SHARED, "The bank no longer shares this account. Sign in again.")
                 return []
             changes = _read_changes(plaid, token, connection.cursor)
+            bank_read_at = plaid.bank_last_read_at(token)
         except PlaidError as error:
-            if error.code in SIGN_IN_AGAIN_CODES and connection.error_code != error.code:
-                notifications.bank_sign_in_needed(session, connection)
             connection.error_code, connection.error_message = error.code, str(error)
+            _warn_if_stopped(session, connection)
             return []
         connection.plaid_account_id = bank_account["account_id"]
         connection.bank_account_mask = bank_account.get("mask") or ""
@@ -177,12 +246,25 @@ def sync(session: Session, plaid: PlaidClient, connection: BankConnection) -> li
         connection.error_code = connection.error_message = ""
         connection.last_synced_at = utcnow()
         _save_balance(connection, bank_account)
+        _note_bank_not_read(connection, bank_read_at)
+        _warn_if_stopped(session, connection)
         session.flush()
         if added:
             audit.log(session, None, "feed.live", "account", connection.account_id, f"{len(added)} lines from the bank")
             notifications.new_bank_lines(session, connection, added)
             feeds.auto_reconcile_payouts(session, None)
         return added
+
+
+def _note_bank_not_read(connection: BankConnection, bank_read_at: datetime | None) -> None:
+    """Plaid answers normally, with nothing new, even while it can't reach the bank. Only its last reading tells."""
+    last_read = as_utc(bank_read_at or connection.created_at)
+    if utcnow() - last_read > LONGEST_NORMAL_SILENCE:
+        connection.error_code = BANK_NOT_READ
+        connection.error_message = (
+            f"Plaid has not been able to read the bank since {last_read:%b %d}. Compare with the bank's own website; "
+            "a statement file brings in what is missing."
+        )
 
 
 def _signed_in_bank(sessions: list[dict[str, Any]]) -> dict[str, Any] | None:

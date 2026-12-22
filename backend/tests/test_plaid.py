@@ -2,7 +2,7 @@
 
 import json
 import threading
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -50,6 +50,15 @@ def test_first_connection_asks_for_history_and_a_repair_does_not(client, plaid_s
     assert path == "/link/token/create" and headers["PLAID-SECRET"] == "TEST-secret"
     assert first["transactions"] == {"days_requested": MAX_HISTORY_DAYS}
     assert repair["access_token"] == "TEST-access" and "products" not in repair
+
+
+def test_says_when_plaid_last_reached_the_bank(client, plaid_server):
+    read = {"last_successful_update": "2026-12-20T08:30:00Z", "last_failed_update": None}
+    plaid_server.answer = (200, json.dumps({"item": {}, "status": {"transactions": read}}))
+    assert client.bank_last_read_at("TEST-access") == datetime(2026, 12, 20, 8, 30, tzinfo=UTC)
+    for nothing_yet in (None, {"transactions": None}, {"transactions": {"last_successful_update": None}}):
+        plaid_server.answer = (200, json.dumps({"item": {}, "status": nothing_yet}))
+        assert client.bank_last_read_at("TEST-access") is None
 
 
 def test_refusals_carry_plaids_code_and_a_plain_reason(client, plaid_server):
