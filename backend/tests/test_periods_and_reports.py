@@ -9,12 +9,14 @@ import pytest
 from conftest import account_id, get_user, lines_by_account
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import JournalEntry
+from cardlot.models import BankConnection, FeedLine, JournalEntry
 from cardlot.services import (
     expenses,
     feeds,
+    ledger,
     partners,
     periods,
+    problems,
     purchases,
     receipts,
     reports,
@@ -102,6 +104,51 @@ def test_close_checks_lock_and_unlock(session, approver):
     periods.unlock_month(session, approver, "2026-12", "TEST accountant fix")
 
 
+def bank_check(session, month):
+    return next(check for check in periods.close_checks(session, month) if check.key == "bank_reconciled")
+
+
+def test_month_end_uses_the_closing_balance_of_a_day_with_several_lines(session, approver, book):
+    book(date(2026, 12, 30), BANK, "4000", 3000)
+    feeds.import_bank_file(
+        session,
+        approver,
+        '"Date","Description","Comments","Check Number","Amount","Balance"\n'
+        '"12/30/2026","TEST LATER","","","$20.00","$30.00"\n'
+        '"12/30/2026","TEST EARLIER","","","$10.00","$10.00"\n',
+    )
+    assert bank_check(session, "2026-12").ok
+
+
+def test_month_end_with_only_the_live_feed_works_back_from_todays_balance(session, book):
+    bank_id = account_id(session, BANK)
+    assert not bank_check(session, "2026-12").ok  # nothing says what the bank held
+    book(date(2026, 12, 30), BANK, "4000", 3000)
+    session.add_all(
+        [
+            BankConnection(
+                account_id=bank_id,
+                environment="sandbox",
+                institution_name="Test Bank",
+                access_token_encrypted="TEST",
+                start_date=date(2026, 12, 1),
+                balance_cents=3700,
+                balance_date=date(2027, 1, 5),
+            ),
+            FeedLine(
+                account_id=bank_id,
+                line_date=date(2027, 1, 4),
+                description="TEST January",
+                amount_cents=700,
+                dedup_key="TEST",
+            ),
+        ]
+    )
+    session.flush()
+    assert bank_check(session, "2026-12").ok
+    assert not bank_check(session, "2026-11").ok  # the feed starts later, so it can't tell
+
+
 def test_lock_is_approver_only(session):
     with pytest.raises(PermissionDenied):
         periods.lock_month(session, get_user(session, "test-partner"), "2026-12")
@@ -121,6 +168,22 @@ def test_sales_tax_quarter_and_payment(session, approver):
     assert periods.sales_tax_quarter(session, "2026-Q4").tax_collected_cents == 240
     with pytest.raises(BookkeepingError, match="quarter"):
         periods.sales_tax_quarter(session, "2026-Q5")
+
+
+def test_a_cancelled_sale_is_not_taxable(session, approver):
+    sale = sell_a_card(session, approver)
+    problems.cancel_sale(session, approver, sale_id=sale.id, entry_date=date(2026, 12, 11), post_now=True)
+    quarter = periods.sales_tax_quarter(session, "2026-Q4")
+    assert (quarter.michigan_taxable_cents, quarter.shipping_left_out_cents, quarter.tax_collected_cents) == (0, 0, 0)
+
+
+def test_a_years_profit_is_split_once_unless_reversed(session, approver, books):
+    entry = periods.split_year_profit(session, approver, 2026)
+    with pytest.raises(BookkeepingError, match="already split"):
+        periods.split_year_profit(session, approver, 2026)
+    ledger.reverse_entry(session, approver, entry, date(2026, 12, 31))
+    again = periods.split_year_profit(session, approver, 2026)
+    assert lines_by_account(again) == lines_by_account(entry)
 
 
 def test_case_8_year_end_split(session, approver):

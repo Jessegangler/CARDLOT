@@ -94,6 +94,14 @@ def test_unmatched_order_waits_for_jesse_then_matches_by_hand(session, approver)
     assert payout.status == PayoutStatus.POSTED and line.match_method.value == "manual"
 
 
+def test_an_order_of_several_cards_waits_for_jesse(session, approver):
+    card = stock_card(session, approver)
+    several = CASE_1.replace('"Description"', '"Description","Quantity"').replace('"55.63","--"', '"55.63","--","3"')
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, several, "TEST.csv")
+    assert payout.status == PayoutStatus.DRAFT and card.status == CardStatus.HOLD
+    assert "sold 3 cards at once" in payout.lines[0].review_reason
+
+
 def test_item_id_match_and_title_suggestions(session, approver):
     card = stock_card(session, approver)
     card.serial, card.ebay_item_id = "CL-000777", "TEST-ITEM-1"

@@ -17,9 +17,12 @@ from ..money import split_even
 from . import accounts as acct
 from .booking import book
 from .card_names import use_one_spelling
-from .cards import cost_per_card_cents, create_card, load_card, load_sellable_card
+from .cards import create_card, load_card, load_sellable_card, take_one_sold
 from .ledger import LineInput, require_writer
 from .lots import check_lot_date
+
+# Tells a grading fee from the purchase of a card when an entry is undone (services/entry_undo.py).
+GRADING_LINE_PREFIX = "Grading: "
 
 
 @dataclass(frozen=True)
@@ -161,13 +164,12 @@ def record_trade(
     lines: list[LineInput] = []
     for traded in cards_out:
         card = load_sellable_card(session, traded.card_id)
-        cost = cost_per_card_cents(card)
+        cost = take_one_sold(card, Channel.TRADE)
         lines += [
             LineInput(sales_id, credit_cents=traded.credit_cents, description=card.description, card_id=card.id),
             LineInput(cogs_id, debit_cents=cost, description=card.description, card_id=card.id),
             LineInput(inventory_id, credit_cents=cost, description=card.description, card_id=card.id),
         ]
-        card.status, card.sold_channel = CardStatus.SOLD, Channel.TRADE
     created = [create_new_card(session, card, entry_date) for card in cards_in]
     use_one_spelling(session, user)
     lines += [
@@ -213,7 +215,9 @@ def send_to_grader(
         card.cost_cents += added
         card.status = CardStatus.AT_GRADER
         lines.append(
-            LineInput(inventory_id, debit_cents=added, description=f"Grading: {card.description}", card_id=card.id)
+            LineInput(
+                inventory_id, debit_cents=added, description=GRADING_LINE_PREFIX + card.description, card_id=card.id
+            )
         )
     total = sum(line.debit_cents for line in lines)
     lines.append(

@@ -1,0 +1,144 @@
+"""Deleting a draft or reversing a posted entry from the bookkeeping screens, together with what it did to the cards.
+
+An entry's lines on 1290 Card Inventory name the cards it moved: a debit brought a card in or raised its cost
+(grading), a credit took one out. Undoing only the entry would leave 1290 and the cards apart, so the cards go back
+too. When that can't be done cleanly, nothing is undone and the message names the card or the way out.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.orm import Session
+
+from ..errors import BookkeepingError
+from ..models import (
+    Card,
+    CardPhoto,
+    CardStatus,
+    EntrySource,
+    EntryStatus,
+    JournalEntry,
+    JournalLine,
+    Payout,
+    Sale,
+    SaleItemOutcome,
+    User,
+    WhatnotShowCard,
+)
+from . import accounts as acct
+from . import ledger
+from .cards import SELLABLE_STATUSES, load_card, put_back, sold_in_app
+from .purchases import GRADING_LINE_PREFIX
+
+# The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
+CARD_MOVING_SOURCES = {EntrySource.PURCHASE, EntrySource.PARTNER, EntrySource.WRITE_OFF}
+
+
+def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> None:
+    if entry.status == EntryStatus.DRAFT:
+        ledger.require_writer(user, "delete drafts")
+        _undo_cards(session, entry)
+        _delete_sales(session, entry)
+    ledger.delete_draft(session, user, entry)
+
+
+def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reversal_date: date) -> JournalEntry:
+    reversal = ledger.reverse_entry(session, user, entry, reversal_date)
+    _undo_cards(session, entry)
+    session.flush()
+    return reversal
+
+
+def _undo_cards(session: Session, entry: JournalEntry) -> None:
+    if entry.source == EntrySource.REFUND:
+        raise BookkeepingError(
+            f"'{entry.reference}' also changed a sale and its cards, so it can't be undone here. "
+            "Correct it with a manual journal."
+        )
+    if session.scalars(
+        select(Payout.id).where(or_(Payout.entry_id == entry.id, Payout.cogs_entry_id == entry.id))
+    ).first():
+        raise BookkeepingError(
+            f"'{entry.reference}' belongs to a payout and its cards, so it can't be undone here. "
+            "Correct it with a manual journal."
+        )
+    if entry.source == EntrySource.SALE:
+        _undo_sales(session, entry)
+    elif entry.source in CARD_MOVING_SOURCES:
+        _undo_card_lines(session, entry)
+
+
+def _undo_sales(session: Session, entry: JournalEntry) -> None:
+    for sale in _sales_of(session, entry):
+        if sale.shipping_refunded_cents or any(
+            item.outcome != SaleItemOutcome.SOLD or item.refunded_cents for item in sale.items
+        ):
+            raise BookkeepingError(f"'{entry.reference}' has a refund or a cancellation, so it can't be undone here.")
+        for item in sale.items:
+            put_back(item.card, item.cost_cents)
+            item.outcome, item.refunded_cents = SaleItemOutcome.CANCELLED, item.price_cents
+        sale.shipping_refunded_cents = sale.shipping_cents
+
+
+def _delete_sales(session: Session, entry: JournalEntry) -> None:
+    """A sale that was only ever a draft leaves no trace, like its entry."""
+    for sale in _sales_of(session, entry):
+        for item in sale.items:
+            session.delete(item)
+        session.delete(sale)
+    session.flush()
+
+
+def _sales_of(session: Session, entry: JournalEntry) -> list[Sale]:
+    return list(session.scalars(select(Sale).where(Sale.entry_id == entry.id)))
+
+
+def _undo_card_lines(session: Session, entry: JournalEntry) -> None:
+    inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
+    lines = [line for line in entry.lines if line.account_id == inventory_id and line.card_id is not None]
+    for line in lines:
+        card = load_card(session, line.card_id)
+        if line.credit_cents:
+            put_back(card, line.credit_cents)
+            continue
+        if _changed_later(session, card, entry):
+            raise BookkeepingError(f"{card.serial} was sold or changed after '{entry.reference}'. Undo that first.")
+        if line.description.startswith(GRADING_LINE_PREFIX):
+            card.cost_cents -= line.debit_cents
+            if card.status == CardStatus.AT_GRADER:
+                card.status = CardStatus.HOLD
+        else:
+            _remove(session, card, line.debit_cents)
+
+
+def _changed_later(session: Session, card: Card, entry: JournalEntry) -> bool:
+    """Something newer that still stands was booked on the card, or it is gone without an entry (a Whatnot show)."""
+    later = (
+        select(JournalLine.id)
+        .join(JournalEntry)
+        .where(
+            JournalLine.card_id == card.id,
+            JournalEntry.id > entry.id,
+            JournalEntry.reversed_by_entry_id.is_(None),
+            JournalEntry.reverses_entry_id.is_(None),
+        )
+    )
+    return card.status in (CardStatus.SOLD, CardStatus.LOST) or session.scalars(later).first() is not None
+
+
+def _remove(session: Session, card: Card, cost_cents: int) -> None:
+    """Take out a card that came in with the entry. Journal lines keep their amounts and words, and only lose the link
+    to the card. Photo files stay on disk, so a restored backup still has them."""
+    has_history = session.scalars(select(Card.id).where(Card.id == card.id, Card.id.in_(sold_in_app()))).first()
+    in_a_show = session.scalars(select(WhatnotShowCard.id).where(WhatnotShowCard.card_id == card.id)).first()
+    if has_history or in_a_show or card.status not in SELLABLE_STATUSES or card.cost_cents != cost_cents:
+        raise BookkeepingError(
+            f"{card.serial} has been in a sale or a show, or its cost has changed, so it can't be taken out again. "
+            "Correct it with a manual journal."
+        )
+    session.execute(update(JournalLine).where(JournalLine.card_id == card.id).values(card_id=None))
+    session.execute(delete(CardPhoto).where(CardPhoto.card_id == card.id))
+    session.delete(card)
+    session.flush()

@@ -97,8 +97,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
-        if plaid is not None:
-            threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
+        threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
         yield
         stop.set()
 
