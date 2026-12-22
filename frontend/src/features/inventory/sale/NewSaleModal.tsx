@@ -9,11 +9,31 @@ import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
+import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
-import { formatCents } from "../purchase/purchaseLogic";
+import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
-import { buildDirectSaleRequest, findCard, postDirectSale } from "./saleApi";
-import { SALE_PAYMENT_LABELS, buildSalePreview, type SaleCard, type SalePayment } from "./saleLogic";
+import { useLoad } from "../../bookkeeping/useLoad";
+import { CardPicker } from "../cards/CardPicker";
+import { loadCard, type CardRow } from "../cards/cardsApi";
+import {
+  buildDirectSaleRequest,
+  cancelWaiting,
+  loadWaiting,
+  markWaitingPaid,
+  postDirectSale,
+  saveWaiting,
+  type WaitingSale,
+} from "./saleApi";
+import {
+  SALE_PAYMENT_LABELS,
+  buildSalePreview,
+  saleCardOf,
+  sellableCards,
+  type PileCards,
+  type SaleCard,
+  type SalePayment,
+} from "./saleLogic";
 
 const PAYMENTS: SalePayment[] = ["show_cash", "paypal", "venmo", "zelle"];
 
@@ -22,6 +42,12 @@ function todayLocal(): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** "today", "1 day", "3 days": how long a sale has waited. */
+function daysSince(created: string, now: number): string {
+  const days = Math.floor((now - new Date(created).getTime()) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
 }
 
 function messageOf(error: unknown): string {
@@ -33,14 +59,20 @@ export function NewSaleModal({ v }: ViewProps) {
   const [buyerName, setBuyerName] = useState("");
   const [buyerState, setBuyerState] = useState("MI");
   const [date, setDate] = useState(todayLocal);
-  const [cards, setCards] = useState<SaleCard[]>([]);
-  const [serial, setSerial] = useState("");
+  // Cards ticked in the inventory table come in filled in; the ones that can't be sold are named once.
+  const [ticked] = useState(() => sellableCards((v.saleCards ?? []) as CardRow[]));
+  const [cards, setCards] = useState<SaleCard[]>(ticked.cards);
+  const [fromPile, setFromPile] = useState<PileCards | null>(null);
   const [shipping, setShipping] = useState("");
   const [payment, setPayment] = useState<SalePayment>("paypal");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The sale waiting for payment that is open here, if any (#272, part 4).
+  const [opened, setOpened] = useState<WaitingSale | null>(null);
+  const waitingList = useLoad(loadWaiting);
+  const [now] = useState(() => Date.now());
 
-  const input = { buyerName, buyerState, cards, shipping };
+  const input = { buyerName, buyerState, cards, fromPile, shipping };
   const preview = buildSalePreview(input);
 
   const run = async (work: () => Promise<void>) => {
@@ -57,30 +89,79 @@ export function NewSaleModal({ v }: ViewProps) {
   const changePrice = (index: number, price: string) =>
     setCards(cards.map((each, i) => (i === index ? { ...each, price } : each)));
 
-  const addCard = () =>
-    run(async () => {
-      const found = await findCard(serial);
-      if (found.status === "sold") throw new ApiError(`${found.serial} is already sold.`, 0);
-      if (cards.some((card) => card.cardId === found.id)) throw new ApiError(`${found.serial} is already added.`, 0);
-      setCards([...cards, { cardId: found.id, serial: found.serial, description: found.description, price: "" }]);
-      setSerial("");
-    });
+  const addCard = (card: CardRow) => {
+    if (!cards.some((each) => each.cardId === card.id)) setCards([...cards, saleCardOf(card)]);
+  };
 
   const save = () =>
     run(async () => {
-      await postDirectSale(buildDirectSaleRequest(input, payment, date, v.role === "approver"));
+      // An opened waiting sale is saved as it is on screen first, so what is booked is what was shown.
+      if (opened) await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date);
+      else await postDirectSale(buildDirectSaleRequest(input, payment, date, v.role === "approver"));
       v.saveSale(buyerName.trim(), formatCents(preview.totalCents));
+    });
+
+  const saveAsWaiting = () =>
+    run(async () => {
+      setOpened(await saveWaiting(input, payment, opened));
+      waitingList.reload();
+    });
+
+  const openWaiting = (sale: WaitingSale) =>
+    run(async () => {
+      const found = await Promise.all(sale.cards.map((each) => loadCard(each.card_id)));
+      setBuyerName(sale.buyer_name);
+      setBuyerState(sale.buyer_state);
+      setPayment(sale.payment_method);
+      setShipping(sale.shipping_cents ? formatCents(sale.shipping_cents).replace("$", "") : "");
+      setCards(
+        found.map((card, index) => ({
+          cardId: card.id,
+          serial: card.serial,
+          description: card.description,
+          price: formatCents(sale.cards[index].price_cents).replace("$", ""),
+          costCents: Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
+        })),
+      );
+      setOpened(sale);
+    });
+
+  const cancelOpened = () =>
+    run(async () => {
+      if (!opened) return;
+      await cancelWaiting(opened.id);
+      setOpened(null);
+      setCards([]);
+      setBuyerName("");
+      waitingList.reload();
     });
 
   return (
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">Sell cards</h2>
+          <h2 className="h2">Sell to a buyer</h2>
           <button className="btn2" onClick={v.closeSale} aria-label="Close">
             ✕
           </button>
         </div>
+
+        {waitingList.data?.length ? (
+          <div className="sale-waiting" aria-label="Waiting for payment">
+            <span className="lbl">Waiting for payment</span>
+            {waitingList.data.map((sale) => (
+              <button
+                key={sale.id}
+                className={opened?.id === sale.id ? "btn" : "btn2"}
+                disabled={busy}
+                onClick={() => openWaiting(sale)}
+              >
+                {sale.buyer_name} · {formatCents(sale.total_cents)} · {daysSince(sale.created_at, now)}
+                {sale.gone.length ? ` · ${sale.gone.join(", ")} sold elsewhere` : ""}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <div className="purchase-grid">
           <NameBox
@@ -106,22 +187,55 @@ export function NewSaleModal({ v }: ViewProps) {
           </label>
         </div>
 
+        {ticked.leftOut.length ? (
+          <div role="status" className="sale-invoice-note">
+            Left out, as they can't be sold now (sold, at the grader or lost): {ticked.leftOut.join(", ")}.
+          </div>
+        ) : null}
+        <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
         <div className="purchase-card-row">
-          <input
-            className="in purchase-card-name"
-            value={serial}
-            onChange={(e) => setSerial(e.target.value)}
-            placeholder="Serial, e.g. CL-000412"
-            aria-label="Serial"
-          />
-          <button className="btn2" disabled={serial.trim() === "" || busy} onClick={addCard}>
-            Add card
-          </button>
+          {fromPile ? null : (
+            <button className="btn2" onClick={() => setFromPile({ count: "", price: "", description: "" })}>
+              From the low-value pile
+            </button>
+          )}
         </div>
+        {fromPile ? (
+          <div className="purchase-card-row">
+            <input
+              className="in purchase-card-price"
+              value={fromPile.count}
+              onChange={(e) => setFromPile({ ...fromPile, count: e.target.value })}
+              placeholder="How many"
+              aria-label="How many low-value cards"
+            />
+            <input
+              className="in purchase-card-name"
+              value={fromPile.description}
+              onChange={(e) => setFromPile({ ...fromPile, description: e.target.value })}
+              placeholder="Low-value cards (a name if you like)"
+              aria-label="Name for the low-value cards"
+            />
+            <input
+              className="in purchase-card-price"
+              value={fromPile.price}
+              onChange={(e) => setFromPile({ ...fromPile, price: e.target.value })}
+              placeholder="For all"
+              aria-label="Price for all the low-value cards"
+            />
+            <button className="btn2" aria-label="Remove the low-value cards" onClick={() => setFromPile(null)}>
+              ✕
+            </button>
+          </div>
+        ) : null}
         {cards.map((card, index) => (
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">
               {card.serial} {card.description}
+              {card.costCents !== undefined ? <span className="lbl"> · cost {formatCents(card.costCents)}</span> : null}
+              {card.consignment ? (
+                <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
+              ) : null}
             </span>
             <input
               className="in purchase-card-price"
@@ -203,10 +317,18 @@ export function NewSaleModal({ v }: ViewProps) {
           <button className="btn2" onClick={v.closeSale}>
             Cancel
           </button>
+          {opened ? (
+            <button className="btn2" disabled={busy} onClick={cancelOpened}>
+              Cancel this sale
+            </button>
+          ) : null}
           <button className="btn2" disabled={!preview.canSave} onClick={() => window.print()}>
             Print or save invoice
           </button>
-          <button className="btn" disabled={!preview.canSave || busy} onClick={save}>
+          <button className="btn2" disabled={!preview.canSave || busy} onClick={saveAsWaiting}>
+            {opened ? "Save the changes, still waiting" : "Save, waiting for payment"}
+          </button>
+          <button className="btn" disabled={!preview.canSave || busy || Boolean(opened?.gone.length)} onClick={save}>
             {busy ? "Saving…" : "Paid: save the sale"}
           </button>
         </div>

@@ -1,6 +1,7 @@
 /** Card database rules: the status views, the filters, and which way a column sorts first. Pure functions. */
 
 import type {
+  CardConsignment,
   CardFilters,
   CardRow,
   CardStatus,
@@ -15,13 +16,26 @@ export const STATUS_LABELS: Record<CardStatus, string> = {
   hold: "Hold",
   listed: "Listed",
   at_grader: "At grader",
+  with_seller: "With a seller",
   sold: "Sold",
   lost: "Lost / gone",
+  given_away: "Given away",
 };
 
-/** "Sold, waiting for the wrap-up of Novi" while the show it moved at isn't in the books yet. */
-export function statusLabel({ status, show_to_wrap_up: show }: { status: string; show_to_wrap_up?: string }): string {
+/**
+ * "Sold, waiting for the wrap-up of Novi" while the show it moved at isn't in the books yet. On consignment it says who
+ * has our card, or whose card we have.
+ */
+export function statusLabel(card: {
+  status: string;
+  show_to_wrap_up?: string;
+  consignment?: CardConsignment | null;
+}): string {
+  const { status, show_to_wrap_up: show, consignment } = card;
+  if (consignment && status === "with_seller") return `With ${consignment.name}`;
   const label = STATUS_LABELS[status as CardStatus] ?? status;
+  if (consignment?.direction === "in" && (status === "hold" || status === "listed"))
+    return `${label}, belongs to ${consignment.name}`;
   return show ? `${label}, waiting for the wrap-up of ${show}` : label;
 }
 
@@ -31,16 +45,22 @@ export const VIEWS: { key: string; label: string; statuses: CardStatus[] }[] = [
   { key: "hold", label: "Hold", statuses: ["hold"] },
   { key: "listed", label: "Listed", statuses: ["listed"] },
   { key: "at_grader", label: "At grader", statuses: ["at_grader"] },
+  { key: "with_seller", label: "With a seller", statuses: ["with_seller"] },
   { key: "sold", label: "Sold", statuses: ["sold"] },
-  { key: "lost", label: "Lost / gone", statuses: ["lost"] },
+  { key: "lost", label: "Lost / gone", statuses: ["lost", "given_away"] },
   { key: "all", label: "All", statuses: [] },
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Sold, lost or given away: no longer ours. */
+export function isGone(card: { status: CardStatus }): boolean {
+  return card.status === "sold" || card.status === "lost" || card.status === "given_away";
+}
+
 /** Days since the card was bought, for cards still on hand. Sold or lost cards, or no purchase date: null. */
 export function daysInStock(card: CardRow, today: Date = new Date()): number | null {
-  if (!card.purchase_date || card.status === "sold" || card.status === "lost") return null;
+  if (!card.purchase_date || isGone(card)) return null;
   const [year, month, day] = card.purchase_date.split("-").map(Number);
   const bought = Date.UTC(year, month - 1, day);
   const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());

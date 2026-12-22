@@ -136,7 +136,8 @@ def test_a_sheet_sale_without_its_net_counts_the_price_and_says_so(session):
     session.add_all([sheet_card(1), sheet_card(2, sheet_sold_net_cents=None)])
     sell(session, app_card(3), 1500, TODAY)
     found = completed_sales(session, date(2026, 12, 1), TODAY)
-    assert [(sale.net_cents, sale.fees_known) for sale in found] == [(750, True), (900, False), (1500, True)]
+    # The app sale is PayPal with no fee entered yet, so its profit is before fees (#272).
+    assert [(sale.net_cents, sale.fees_known) for sale in found] == [(750, True), (900, False), (1500, False)]
 
 
 def test_the_data_check_counts_what_is_there_and_what_is_missing(session):
@@ -178,8 +179,12 @@ def test_a_lot_is_paid_back_on_the_day_its_sales_pass_its_cost(session):
         cards_in_stock=3,
         cost_cents=900,
         logged_paid_cents=900,
+        grading_cents=0,
         low_value_cost_cents=0,
         low_value_cards=None,
+        low_value_worth_cents=0,
+        part_of=None,
+        part_of_bought_cents=None,
         received_cents=1500,
         in_stock_cost_cents=500,
         listed_value_cents=700,

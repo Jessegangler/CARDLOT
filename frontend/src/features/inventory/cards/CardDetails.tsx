@@ -12,6 +12,7 @@ import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { playerInTitle } from "../playerInTitle";
 import { formatCents } from "../purchase/purchaseLogic";
+import { canWriteOff } from "../returns/refundLogic";
 import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import {
   ASSIGNED_TO,
@@ -32,6 +33,7 @@ import { FLAG_FIELDS, TEXT_FACT_FIELDS } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
+import { EbayListing } from "./EbayListing";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { statusLabel } from "./cardTableLogic";
 import { playerToUpdate } from "./playerSport";
@@ -53,9 +55,11 @@ interface Props {
   onSaved: () => void;
   /** Where the card's row is on screen now, so the screen can open out of it and fly back into it. */
   spotOf: () => Spot | null;
+  /** Opens the form for a card that is lost, damaged or given away. Left out where there is no room for it. */
+  onLeaving?: (card: CardRecord) => void;
 }
 
-export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
+export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Props) {
   const loaded = useLoad(() => loadCard(cardId), String(cardId));
   const [shown, setShown] = useState<CardRecord | null>(null);
   const [draft, setDraft] = useState<CardDraft | null>(null);
@@ -200,9 +204,16 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
                 {busy ? "Saving…" : "🔓 Lock and save"}
               </button>
             ) : (
-              <button className="btn2" onClick={unlock}>
-                🔒 Edit
-              </button>
+              <>
+                {onLeaving && canWriteOff(card) ? (
+                  <button className="btn2" onClick={() => onLeaving(card)}>
+                    Lost or given away
+                  </button>
+                ) : null}
+                <button className="btn2" onClick={unlock}>
+                  🔒 Edit
+                </button>
+              </>
             )}
             <button className="btn2" onClick={close} aria-label="Close">
               ✕
@@ -255,6 +266,15 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf }: Props) {
             </span>
           </div>
           <CardMoney card={card} />
+          {editing ? null : (
+            <EbayListing
+              card={card}
+              onListed={(next) => {
+                setShown({ ...card, ...next });
+                onSaved();
+              }}
+            />
+          )}
           <div className="card-field">
             <span className="lbl">Times shown on Whatnot</span>
             <span className="card-field-value">{card.times_shown}</span>

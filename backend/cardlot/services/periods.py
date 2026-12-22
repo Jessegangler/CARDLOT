@@ -36,7 +36,7 @@ from .booking import book
 from .ledger import LineInput
 from .sales import MICHIGAN
 
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
 # Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
@@ -173,7 +173,7 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:
-        kept_price = sum(item.price_cents - item.refunded_cents for item in sale.items)
+        kept_price = sum(item.price_cents - item.refunded_cents for item in [*sale.items, *sale.pile_items])
         shipping += sale.shipping_cents - sale.shipping_refunded_cents
         if sale.buyer_state == MICHIGAN:
             michigan += kept_price

@@ -63,20 +63,28 @@ export interface Lot {
   lot: string;
   bought_on: string | null;
   cards_sold: number;
+  /** Or given away. */
   cards_lost: number;
   cards_in_stock: number;
   /** The whole lot, `low_value_cost_cents` included. */
   cost_cents: number;
   /** What the logged cards were bought for: without the fees when buying, and without grading since. */
   logged_paid_cents: number;
+  /** What grading its cards cost since, also of the ones that are sold. */
+  grading_cents: number;
   /** The part of the cost in low-value cards, which were never logged one by one. */
   low_value_cost_cents: number;
   /** How many those are. Null when nobody counted them. */
   low_value_cards: number | null;
+  /** What they may bring in, at the average price low-value cards sold for so far. Their cost while none were sold. */
+  low_value_worth_cents: number;
   received_cents: number;
   in_stock_cost_cents: number;
   listed_value_cents: number;
   paid_back_on: string | null;
+  /** The lot it was split off from, and what that one was bought for. */
+  part_of: string | null;
+  part_of_bought_cents: number | null;
   /** Sold cards whose sale is not recorded, so `received_cents` is too low. */
   sales_missing: number;
 }

@@ -11,7 +11,15 @@ import type { CardChanges, CardRecord } from "./cardEditLogic";
 import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
 import { NO_FILTERS } from "./cardTableLogic";
 
-export type CardStatus = "hold" | "listed" | "at_grader" | "sold" | "lost";
+export type CardStatus = "hold" | "listed" | "at_grader" | "with_seller" | "sold" | "lost" | "given_away";
+
+/** Someone else's card that we sell ("in"), or one of ours that someone else sells ("out"), with the fee agreed. */
+export interface CardConsignment {
+  direction: "in" | "out";
+  name: string;
+  fee_basis_points: number | null;
+  fee_per_card_cents: number | null;
+}
 
 /** One row of the card table: everything `CardOut` sends. */
 export interface CardRow extends Partial<CardFacts> {
@@ -24,6 +32,9 @@ export interface CardRow extends Partial<CardFacts> {
   lot: string;
   purchase_date: string | null;
   listed_price_cents: number | null;
+  consignment?: CardConsignment | null;
+  /** The least its owner takes for it. */
+  lowest_price_cents?: number | null;
   /** What a person saw it last sell for, typed in for Sabo. */
   seen_sold_price_cents?: number | null;
   listed_date: string | null;
@@ -31,6 +42,9 @@ export interface CardRow extends Partial<CardFacts> {
   assigned_to: string;
   location: string;
   times_shown: number;
+  /** The card's eBay listing, kept once it is listed (#228). Empty when it has none. */
+  ebay_item_id?: string;
+  ebay_url?: string;
   /** The card show it came in or went out at, while that show isn't in the books yet. */
   show_to_wrap_up?: string;
 }
@@ -189,6 +203,12 @@ export async function countPlayerCards(player: string): Promise<number | null> {
       limit: 1,
     })
   ).total;
+}
+
+/** Marks a card listed on eBay's own site by hand, from the finished listing's link (#228). */
+export function markListedByHand(cardId: number, link: string, cents: number): Promise<Partial<CardRecord>> {
+  const body = { link, price_cents: cents };
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/listed-by-hand`, body);
 }
 
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */

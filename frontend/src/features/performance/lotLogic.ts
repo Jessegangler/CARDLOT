@@ -34,6 +34,26 @@ export function costSplit(lot: Lot, money: (cents: number) => string): string {
   return `${logged} on logged cards, ${money(lot.low_value_cost_cents)} in low-value cards`;
 }
 
+/** What was paid to buy the lot, before any grading. */
+export function boughtFor(lot: Lot): number {
+  return lot.logged_paid_cents + lot.low_value_cost_cents;
+}
+
+/** "Bought for $1,000 + grading $60 = $1,060 in it". "" when nothing came on top. */
+export function costOnTop(lot: Lot, money: (cents: number) => string): string {
+  const fees = lot.cost_cents - boughtFor(lot) - lot.grading_cents;
+  if (!fees && !lot.grading_cents) return "";
+  const parts = [`Bought for ${money(boughtFor(lot))}`];
+  if (fees) parts.push(`fees ${money(fees)}`);
+  if (lot.grading_cents) parts.push(`grading ${money(lot.grading_cents)}`);
+  return `${parts.join(" + ")} = ${money(lot.cost_cents)} in it`;
+}
+
+/** The profit if the low-value cards bring in what they are worth, and the logged ones still here just their cost. */
+export function profitWithTheRest(lot: Lot): number {
+  return lot.received_cents + lot.low_value_worth_cents + lot.in_stock_cost_cents - lot.cost_cents;
+}
+
 /** What is still to come in to cover the cost, 0 once paid back. */
 export function stillToRecover(lot: Lot): number {
   return Math.max(0, lot.cost_cents - lot.received_cents);

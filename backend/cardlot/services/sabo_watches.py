@@ -38,11 +38,13 @@ from ..models import (
     WhatnotShow,
     utcnow,
 )
-from . import grading
+from . import consignments, grading
 from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
 from .ledger import require_writer
 from .lots import lot_figures
+from .price_check import check_prices
 from .receipts import count_by_entry
+from .still_live import count_still_live
 
 HIDE_DAYS = 7
 JOBS = ("sales", "acquisitions", "bookkeeping", "operations")
@@ -88,16 +90,40 @@ def _listed_without_price(session: Session, _today: date, _number: int | None) -
     return _cards([card for card in _in_status(session, CardStatus.LISTED) if card.listed_price_cents is None])
 
 
+def _sat_too_long(session: Session, today: date, days: int | None, cheap: bool) -> list:
+    from .sat_too_long import NO_SEASON_DAYS, sat_too_long  # here, so the two modules never import each other
+
+    found = sat_too_long(session, today, no_season_days=days or NO_SEASON_DAYS)
+    return [purchase for purchase in found if purchase.cheap is cheap]
+
+
+def _purchases_sat_too_long(session: Session, today: date, days: int | None) -> int:
+    """Purchases with cards that sat unsold through a season, or the days for sports without one (#264): one each."""
+    return len(_sat_too_long(session, today, days, cheap=False))
+
+
+def _cheap_cards_sat_too_long(session: Session, today: date, days: int | None) -> int:
+    """Cards under the cheap line that sat too long, for the weekly summary (#264)."""
+    return sum(purchase.cards for purchase in _sat_too_long(session, today, days, cheap=True))
+
+
 def _hold_unassigned(session: Session, _today: date, _number: int | None) -> int:
     return _cards([card for card in _in_status(session, CardStatus.HOLD) if not card.assigned_to])
 
 
-def _hold_worth_selling(session: Session, _today: date, percent: int | None) -> int:
-    """Cards on Hold whose typed-in sold price is at least this percent over what we paid. Never asks eBay."""
+def _hold_worth_selling(session: Session, today: date, percent: int | None) -> int:
+    """Cards on Hold that we sold the same card for, away from eBay, at least this percent over what we paid (#265).
+    Never asks eBay, and never goes by a price read on eBay."""
     over = 1 + (percent or 0) / 100
-    hold = _in_status(session, CardStatus.HOLD)
+    hold = [card for card in _in_status(session, CardStatus.HOLD) if not card.is_someone_elses]
+    worth = check_prices(session, None, hold, today).checks if hold else []
+    by_id = {card.id: card for card in hold}
     return _cards(
-        [card for card in hold if card.seen_sold_price_cents and card.seen_sold_price_cents >= card.cost_cents * over]
+        [
+            by_id[check.card_id]
+            for check in worth
+            if check.market_cents and check.market_cents >= by_id[check.card_id].cost_cents * over
+        ]
     )
 
 
@@ -116,7 +142,9 @@ def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
 
 def _missing_purchase_facts(session: Session, _today: date, _number: int | None) -> int:
     stock = session.scalars(select(Card).where(Card.status.in_(IN_STOCK_STATUSES)))
-    return _cards([card for card in stock if card.purchase_date is None or not card.lot])
+    return _cards(
+        [card for card in stock if not card.is_someone_elses and (card.purchase_date is None or not card.lot)]
+    )
 
 
 def _bank_lines_waiting(session: Session, today: date, days: int | None) -> int:
@@ -172,13 +200,22 @@ def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
     return grading.due_soon(session, today, 7 if days is None else days)
 
 
+def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> int:
+    return count_still_live(session)
+
+
 def _grading_late(session: Session, today: date, _number: int | None) -> int:
     return grading.late(session, today)
+
+
+def _consignments_late(session: Session, today: date, _number: int | None) -> int:
+    return consignments.late(session, today)
 
 
 INVENTORY = {"screen": "inventory", "tab": "db"}
 WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
+STILL_LIVE = {"screen": "sabo", "tab": "ops"}
 
 WATCHES: list[Watch] = [
     Watch(
@@ -202,6 +239,28 @@ WATCHES: list[Watch] = [
         "Inventory: listed cards' asking price",
     ),
     Watch(
+        "sat_too_long",
+        "sales",
+        "Purchases with cards that sat unsold through a season",
+        lambda n, _: f"{_plural(n, 'purchase has', 'purchases have')} cards that sat unsold too long",
+        _purchases_sat_too_long,
+        INVENTORY,
+        "Inventory: each card's purchase date, sport and lot; the seasons on Sabo's page",
+        number=365,
+        number_words="days",
+    ),
+    Watch(
+        "sat_too_long_cheap",
+        "sales",
+        "Cheap cards that sat unsold too long",
+        lambda n, _: f"{_plural(n, 'card under $20 has', 'cards under $20 have')} sat too long",
+        _cheap_cards_sat_too_long,
+        INVENTORY,
+        "Inventory: cards under $20 by asking price, or cost when there is none",
+        number=365,
+        number_words="days",
+    ),
+    Watch(
         "hold_unassigned",
         "sales",
         "Cards on Hold that nobody is assigned to",
@@ -213,14 +272,14 @@ WATCHES: list[Watch] = [
     Watch(
         "hold_worth_selling",
         "sales",
-        "Cards on Hold that sold elsewhere for more than we paid, going by a sold price someone typed in",
+        "Cards on Hold we've sold the same card for, away from eBay, for more than we paid",
         lambda n, percent: (
             f"{_plural(n, 'card on Hold looks', 'cards on Hold look')} worth selling: "
-            f"a sold price typed in is {percent}% or more over cost"
+            f"we sold the same card for {percent}% or more over cost"
         ),
         _hold_worth_selling,
         {"screen": "sabo", "tab": "sell"},
-        "Sold prices typed in under Sabo › Sell on eBay. eBay is never asked",
+        "Our own sales on Whatnot, by DM and in person in the last 180 days. eBay's prices are never used",
         number=20,
         number_words="% over cost",
         number_range=(0, 1000),
@@ -347,6 +406,26 @@ WATCHES: list[Watch] = [
         _grading_late,
         AT_GRADER,
         "Inventory › At grader: return dates that have passed",
+        bell=True,
+    ),
+    Watch(
+        "consignments_late",
+        "operations",
+        "Consigned cards past the date they were due back",
+        lambda n, _: f"{_plural(n, 'consignment is', 'consignments are')} past the date the cards were due back",
+        _consignments_late,
+        {"screen": "inventory", "tab": "consignment"},
+        "Inventory › Consignment: the date each one ends",
+        bell=True,
+    ),
+    Watch(
+        "still_live_on_ebay",
+        "operations",
+        "Cards that left us while still listed on eBay",
+        lambda n, _: f"{_plural(n, 'card has', 'cards have')} left us but may still be on sale on eBay",
+        _still_live_on_ebay,
+        STILL_LIVE,
+        "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
         bell=True,
     ),
 ]

@@ -17,7 +17,7 @@ export interface Pile {
 }
 
 /** One line of the sale: a card, or `count` cards from the low-value pile (then without an `id`). */
-export interface SaleCard {
+export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   id: number | null;
   count: number;
   serial: string;
@@ -69,6 +69,8 @@ export function saleCard(card: CardRow, paidCents: number | null = null): SaleCa
     cost_cents: cost,
     weight: PRICE_RANGES.find(([highest]) => worth <= highest)?.[1] ?? worth,
     group_count: card.group_count,
+    consignment: card.consignment,
+    lowest_price_cents: card.lowest_price_cents,
     paid: typedPrice(paidCents),
   };
 }
@@ -144,6 +146,9 @@ export function checkPrices(total: string, cards: { price: string; weight: numbe
   if (totalCents <= 0) return stop(noTotal);
   if (set > totalCents || (free.length === 0 && set !== totalCents)) {
     return { ...stop(`The cards add up to ${formatCents(set)}, not ${formatCents(totalCents)}.`), totalCents };
+  }
+  if (free.length > 0 && set === totalCents) {
+    return { ...stop("Nothing is left for the other cards. Lower a price, or raise the total."), totalCents };
   }
   const rest = splitByWeight(
     totalCents - set,

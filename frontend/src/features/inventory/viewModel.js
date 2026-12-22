@@ -18,6 +18,7 @@ export const inventoryMethods = {
       ["an", "Inventory analytics"],
       ["lots", "Lot tracker"],
       ["grading", "At grader"],
+      ["consignment", "Consignment"],
       ["low", "Low-value cards"],
       ["sales", "Sales"],
       ["returns", "Returns and lost cards"],
@@ -51,10 +52,12 @@ export const inventoryMethods = {
             this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for Jesse.`);
           },
           showSale: s.saleOpen,
-          openSale: () => this.setState({ saleOpen: true }),
-          closeSale: () => this.setState({ saleOpen: false }),
+          /** With the cards ticked in the table, they are filled in already (#272). */
+          openSale: (cards) => this.setState({ saleOpen: true, saleCards: Array.isArray(cards) ? cards : [] }),
+          saleCards: s.saleCards || [],
+          closeSale: () => this.setState({ saleOpen: false, saleCards: [] }),
           saveSale: (buyer, total) => {
-            this.setState({ saleOpen: false });
+            this.setState({ saleOpen: false, saleCards: [] });
             this.say(`Sale to ${buyer} saved as a draft: ${total}. Jesse posts it.`);
           },
           showTrade: s.tradeOpen,
@@ -159,6 +162,7 @@ export const inventoryMethods = {
       tAn: s.tab === "an",
       tLots: s.tab === "lots",
       tGrading: s.tab === "grading",
+      tConsignment: s.tab === "consignment",
       tLow: s.tab === "low",
       tSales: s.tab === "sales",
       tReturns: s.tab === "returns",
