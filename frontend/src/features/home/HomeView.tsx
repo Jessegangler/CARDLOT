@@ -147,6 +147,7 @@ export function HomeView({ v }: ViewProps) {
             today={today}
             impressions={<OutsideImpressions now={outside} />}
             openPerformance={() => v.goTo({ screen: "performance" })}
+            openBooks={(tab: string) => v.goTo({ screen: "bookkeeping", books: { tab } })}
           />
           <SaboBanner me={String(v.meName ?? "")} tips={own.data ? saboTips(own.data) : []} goTo={v.goTo} />
           {/* BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log. */}

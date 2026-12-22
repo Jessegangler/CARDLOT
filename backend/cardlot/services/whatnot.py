@@ -26,7 +26,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import CardStatus, Channel, ShowResult, ShowStatus, User, WhatnotShow, WhatnotShowCard, utcnow
 from ..money import split_proportional
 from . import low_value_cards
-from .cards import load_card, load_sellable_card
+from .cards import card_leaving, load_card, load_sellable_card
 from .ledger import require_writer
 
 BUNDLE_BOX = "Bundle box"
@@ -69,6 +69,7 @@ def create_show(
             raise BookkeepingError(f"{card.serial} is a group of {card.group_count} cards. Pick single cards.")
         if picked.listed_cents < 0:
             raise BookkeepingError(f"{card.serial}: the listed price cannot be negative.")
+        card_leaving(session, [card], Channel.WHATNOT)  # eBay could sell it in the middle of the stream
         show.cards.append(WhatnotShowCard(card_id=card.id, listed_cents=picked.listed_cents, position=position))
     session.add(show)
     session.flush()

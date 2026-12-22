@@ -12,9 +12,10 @@ interface HomeStatsRowProps {
   today: string;
   impressions: ReactNode;
   openPerformance: () => void;
+  openBooks?: (tab: string) => void;
 }
 
-export function HomeStatsRow({ range, today, impressions, openPerformance }: HomeStatsRowProps) {
+export function HomeStatsRow({ range, today, impressions, openPerformance, openBooks }: HomeStatsRowProps) {
   const [open, setOpen] = useState<Box | null>(null);
   const [startBar, setStartBar] = useState<string | null>(null);
 
@@ -46,6 +47,7 @@ export function HomeStatsRow({ range, today, impressions, openPerformance }: Hom
         box={control("sales")}
         startBar={startBar}
         openPerformance={openPerformance}
+        openBooks={openBooks}
       />
     </div>
   );

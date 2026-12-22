@@ -13,12 +13,11 @@ from sqlalchemy import ColumnElement, Float, Select, case, cast, func, literal, 
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from ..models import Card, CardStatus
+from .cards import GONE_STATUSES
 from .text_search import contains_text
 
 # Several players on one card are saved in one column with this between them (imports/card_title.py).
 PLAYER_SEPARATOR = ", "
-
-GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST)
 
 
 class CardSort(enum.StrEnum):

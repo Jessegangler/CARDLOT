@@ -169,7 +169,7 @@ class DataCheck:
 
 def data_check(session: Session) -> DataCheck:
     has_sale = select(SaleItem.id).where(SaleItem.card_id == Card.id).exists()
-    # Whatnot cards wait for their payout and traded ones never had a price, so the sheet cannot help those.
+    # Whatnot cards wait for their payout and traded ones never had a price in the sheet, so it can't help those.
     came_in_sold = or_(Card.sold_channel.is_(None), Card.sold_channel.not_in((Channel.WHATNOT, Channel.TRADE)))
     booked = JournalEntry.status.in_(BOOKED_STATUSES)
 
