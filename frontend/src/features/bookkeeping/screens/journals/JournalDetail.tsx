@@ -283,7 +283,7 @@ function describeOrigin(journal: Journal): string {
     case "cogs":
       return "Cost of goods sold, written by the app";
     case "write_off":
-      return "Lost or damaged card, written by the app";
+      return "Lost, damaged or given away, written by the app";
     case "reversal":
       return "Reversal";
     case "xero_history":

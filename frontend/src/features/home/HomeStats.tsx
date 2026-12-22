@@ -10,11 +10,13 @@ import type { MouseEvent, ReactNode } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
 import { dayLabel, type DateRange } from "../performance/dateRange";
-import { loadGoals, loadSales, type Sale } from "../performance/performanceApi";
+import { missingSales, type Missing } from "../performance/missingData";
+import { MissingNote, type OpenBooks } from "../performance/MissingNote";
+import { loadDataCheck, loadGoals, loadSales, type Sale } from "../performance/performanceApi";
 import { money, salesBetween, slices, total } from "../performance/salesLogic";
 import "./home.css";
 import { ListingsOpen, SalesOpen } from "./HomeStatsOpen";
-import { salesBars } from "./homeStatsLogic";
+import { noSalesWords, salesBars } from "./homeStatsLogic";
 
 /** How a box is shown: as usual, opened across the row, or as a narrow strip beside the open one. */
 export type BoxMode = "normal" | "open" | "strip";
@@ -192,10 +194,26 @@ interface SalesBoxProps {
   /** The bar to start the open box on. */
   startBar: string | null;
   openPerformance: () => void;
+  /** Opens a Bookkeeping screen, for the button that says how to fill in missing sales (#267). */
+  openBooks?: OpenBooks;
 }
 
-export function SalesBox({ range, today, box, startBar, openPerformance }: SalesBoxProps) {
-  const loaded = useLoad(async () => ({ range, sales: await loadSales(range.from, range.to) }), JSON.stringify(range));
+/** Why there are no sales: an empty inventory, or sold cards with no sold date or price. Null when there simply are
+ * none in the chosen dates. A failed check says nothing rather than hiding the sales. */
+async function whyNoSales(sales: Sale[]): Promise<Missing | null> {
+  if (sales.length) return null;
+  try {
+    return missingSales(sales, await loadDataCheck());
+  } catch {
+    return null;
+  }
+}
+
+export function SalesBox({ range, today, box, startBar, openPerformance, openBooks = () => undefined }: SalesBoxProps) {
+  const loaded = useLoad(async () => {
+    const sales = await loadSales(range.from, range.to);
+    return { range, sales, missing: await whyNoSales(sales) };
+  }, JSON.stringify(range));
   if (box.mode === "strip") {
     const sold = loaded.data ? money(total(loaded.data.sales, "sales")) : "…";
     return <Strip title="Total sales" number={`${sold} sold`} box={box} />;
@@ -211,9 +229,11 @@ export function SalesBox({ range, today, box, startBar, openPerformance }: Sales
       {loaded.error ? <p className="home-stat-note">{loaded.error}</p> : null}
       {!loaded.data && loaded.loading ? <p className="home-stat-note">Loading…</p> : null}
       {loaded.data && !loaded.error && open ? (
-        <SalesOpen {...loaded.data} startBar={startBar} openPerformance={openPerformance} />
+        <SalesOpen {...loaded.data} startBar={startBar} openPerformance={openPerformance} openBooks={openBooks} />
       ) : null}
-      {loaded.data && !loaded.error && !open ? <SalesFigures {...loaded.data} expand={box.expand} /> : null}
+      {loaded.data && !loaded.error && !open ? (
+        <SalesFigures {...loaded.data} expand={box.expand} openBooks={openBooks} />
+      ) : null}
       {!open ? <MonthGoal today={today} /> : null}
     </section>
   );
@@ -222,11 +242,14 @@ export function SalesBox({ range, today, box, startBar, openPerformance }: Sales
 interface SalesFiguresProps {
   range: DateRange;
   sales: Sale[];
+  missing: Missing | null;
   expand: Expandable["expand"];
+  openBooks: OpenBooks;
 }
 
-function SalesFigures({ range, sales, expand }: SalesFiguresProps) {
-  if (sales.length === 0) return <p className="home-stat-note">No sales in these dates.</p>;
+function SalesFigures({ range, sales, missing, expand, openBooks }: SalesFiguresProps) {
+  if (missing) return <MissingNote missing={missing} openBooks={openBooks} />;
+  if (sales.length === 0) return <p className="home-stat-note">{noSalesWords(range)}</p>;
   const parts = slices(sales, "channel", "sales").map(({ label, value }, index) => ({
     label,
     value,

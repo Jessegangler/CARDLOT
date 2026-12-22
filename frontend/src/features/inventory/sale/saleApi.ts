@@ -9,6 +9,7 @@
 
 import { getJson, postJson, putJson } from "../../../lib/apiClient";
 import type { CardRow } from "../cards/cardsApi";
+import { parseCards } from "../lowValue/lowValueLogic";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { SaleInput, SalePayment } from "./saleLogic";
 
@@ -28,6 +29,7 @@ export interface DirectSaleRequest {
   reference: string;
   post_now: boolean;
   cards: { card_id: number; price_cents: number }[];
+  from_pile: { count: number; price_cents: number; description: string }[];
   payment_method: SalePayment;
   buyer_state: string;
   shipping_cents: number;
@@ -51,6 +53,15 @@ export function buildDirectSaleRequest(
     reference: `${payment === "show_cash" ? "Cash sale" : "Direct sale"} to ${input.buyerName.trim()}`,
     post_now: postNow,
     cards: input.cards.map((card) => ({ card_id: card.cardId, price_cents: parseDollarsToCents(card.price) ?? 0 })),
+    from_pile: input.fromPile
+      ? [
+          {
+            count: parseCards(input.fromPile.count) ?? 0,
+            price_cents: parseDollarsToCents(input.fromPile.price) ?? 0,
+            description: input.fromPile.description.trim(),
+          },
+        ]
+      : [],
     payment_method: payment,
     buyer_state: input.buyerState.trim().toUpperCase(),
     shipping_cents: parseDollarsToCents(input.shipping) ?? 0,
