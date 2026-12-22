@@ -20,6 +20,7 @@ class HistoryEventOut(BaseModel):
     who: str
     area: str
     text: str
+    card_show_id: int | None
 
 
 class HistoryPageOut(BaseModel):

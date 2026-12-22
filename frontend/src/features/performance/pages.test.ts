@@ -75,6 +75,9 @@ describe("lots", () => {
     listed_value_cents: 400,
     paid_back_on: null,
     sales_missing: 0,
+    logged_paid_cents: 0,
+    low_value_cost_cents: 0,
+    low_value_cards: null,
     ...changes,
   });
 
@@ -83,6 +86,7 @@ describe("lots", () => {
     expect(listingsCoverIt(lot({ listed_value_cents: 100 }))).toBe(false);
     const done = lot({ received_cents: 1200, paid_back_on: "2026-04-16" });
     expect([lotStatus(done), stillToRecover(done), listingsCoverIt(done)]).toEqual(["Paid back in 30 days", 0, null]);
+    expect(lotStatus(lot({ cards_in_stock: 0, low_value_cost_cents: 100 }))).toBe("Not paid back yet");
     expect(lotStatus(lot({ sales_missing: 3 }))).toBe("3 sold without a price");
     expect(lotStatus(lot({ cards_in_stock: 0 }))).toBe("All gone, not paid back");
     expect(paybackPercent(lot({ cost_cents: 0 }))).toBeNull();

@@ -1,12 +1,13 @@
-// FOR TESTING ONLY, to be removed before go-live (issue 92): empties the inventory so the sheet can be imported again.
-// The server saves a backup first (backend/cardlot/routes/clear_inventory.py).
+// DEVELOPMENT TOOLS (#258): empties the inventory so the sheet can be imported again. The server saves a backup first
+// (backend/cardlot/development/routes.py).
 
 import { useState } from "react";
-import { postJson } from "../../../lib/apiClient";
-import { useEscapeToClose } from "../../../lib/useEscape";
-import { useAction, useLoad } from "../../bookkeeping/useLoad";
-import { loadContents } from "../cards/cardsApi";
-import "../inventory.css";
+import { postJson } from "../../lib/apiClient";
+import { useEscapeToClose } from "../../lib/useEscape";
+import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { loadContents } from "../inventory/cards/cardsApi";
+import "../inventory/inventory.css";
+import "./development.css";
 
 interface Cleared {
   removed: number;

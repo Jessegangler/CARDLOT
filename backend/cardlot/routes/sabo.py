@@ -60,6 +60,8 @@ class ListingIn(BaseModel):
     card_id: int
     price_cents: int
     condition: ebay_listing.Condition = ebay_listing.Condition.NEAR_MINT
+    # One of the seller's other shipping policies, for this listing only; blank uses the usual one.
+    shipping_policy_id: str = Field(default="", max_length=40)
 
 
 @router.get("/ebay")
@@ -121,7 +123,7 @@ def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user
     check also says which ``photos`` the card has."""
     found = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_(body.card_ids)))}
     cards = [found[card_id] for card_id in dict.fromkeys(body.card_ids) if card_id in found]
-    results = asdict(price_check.check_prices(request.app.state.ebay, cards))
+    results = asdict(price_check.check_prices(session, request.app.state.ebay, cards))
     photos = session.execute(select(CardPhoto.card_id, CardPhoto.side).where(CardPhoto.card_id.in_(found))).all()
     for check in results["checks"]:
         check["photos"] = [side for card_id, side in photos if card_id == check["card_id"]]
@@ -164,8 +166,19 @@ def list_card(body: ListingIn, request: Request, session: DbSession, user: Curre
     card = _card(session, body.card_id)
     files_dir = request.app.state.files_dir
     return asdict(
-        ebay_listing.list_card(session, _ebay(request), user, card, body.price_cents, body.condition, files_dir)
+        ebay_listing.list_card(
+            session, _ebay(request), user, card, body.price_cents, body.condition, files_dir, body.shipping_policy_id
+        )
     )
+
+
+@router.get("/cards/{card_id}/listing-preview")
+def listing_preview(card_id: int, request: Request, session: DbSession, _user: CurrentUser) -> dict:
+    """What would go to eBay for this card, and ``missing``: what to fix first (#227). Sends nothing to eBay, so it
+    works before eBay is connected, for listing by hand."""
+    preview = ebay_listing.listing_preview(session, request.app.state.ebay, _card(session, card_id))
+    session.commit()  # keeps eBay's list of required details for a day
+    return asdict(preview)
 
 
 def _ebay(request: Request) -> EbayClient:

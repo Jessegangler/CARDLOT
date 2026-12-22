@@ -4,8 +4,8 @@
  */
 
 import { postJson } from "../../../lib/apiClient";
-import { parseCount, parseDollarsToCents } from "../purchase/purchaseLogic";
-import type { TradeInput } from "./tradeLogic";
+import { parseCount, parseDollarsToCents, type PaymentMethod } from "../purchase/purchaseLogic";
+import { cashOnTopCents, type TradeInput } from "./tradeLogic";
 
 const TRADE_PATH = "/api/bookkeeping/events/trade";
 
@@ -15,7 +15,11 @@ export interface TradeRequest {
   post_now: boolean;
   cards_out: { card_id: number; credit_cents: number }[];
   cards_in: { description: string; price_cents: number; group_count: number }[];
+  /** The cash on top: only one of the two is above zero. */
   cash_paid_cents: number;
+  cash_received_cents: number;
+  cash_method: PaymentMethod;
+  to_reseller: boolean;
   /** BACKEND: the store is typed as text; a contacts lookup is needed before this can be set. */
   store_id: number | null;
 }
@@ -27,6 +31,7 @@ export interface TradeForm extends TradeInput {
 
 /** The cards and the cash as the server takes them, also for a trade at a card show. */
 export function tradedCards(trade: TradeInput) {
+  const cash = cashOnTopCents(trade) ?? 0;
   return {
     cards_out: trade.cardsOut.map(({ card, credit }) => ({
       card_id: card.id,
@@ -37,7 +42,8 @@ export function tradedCards(trade: TradeInput) {
       price_cents: parseDollarsToCents(card.price) ?? 0,
       group_count: parseCount(card.count) ?? 1,
     })),
-    cash_paid_cents: parseDollarsToCents(trade.cashPaid) ?? 0,
+    cash_paid_cents: Math.max(cash, 0),
+    cash_received_cents: Math.max(-cash, 0),
   };
 }
 
@@ -48,6 +54,8 @@ export function buildTradeRequest(form: TradeForm, postNow: boolean): TradeReque
     reference: form.reference.trim(),
     post_now: postNow,
     ...tradedCards(form),
+    cash_method: form.cashMethod,
+    to_reseller: form.toReseller ?? false,
     store_id: null,
   };
 }

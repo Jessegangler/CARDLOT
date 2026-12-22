@@ -15,9 +15,18 @@ export const LINE_TABS: { key: LineTab; label: string }[] = [
   { key: "discuss", label: "Discuss" },
 ];
 
+/** A payment at a card show without its final OK: booking it here too would count it twice, so it can only wait. */
+export function waitsForShow(line: FeedLine): boolean {
+  return Boolean(line.suggestion?.show_id);
+}
+
+export function tabsFor(line: FeedLine): { key: LineTab; label: string }[] {
+  return waitsForShow(line) ? LINE_TABS.filter(({ key }) => key === "match" || key === "discuss") : LINE_TABS;
+}
+
 /** Match when the app already found the booked entry, Create otherwise (like Xero's default). */
 export function openingTab(line: FeedLine): LineTab {
-  return line.suggestion?.entry_ids.length ? "match" : "create";
+  return line.suggestion?.entry_ids.length || waitsForShow(line) ? "match" : "create";
 }
 
 /** Lines whose date, description, note or amount contains the search text. "25" finds -$25.00. */

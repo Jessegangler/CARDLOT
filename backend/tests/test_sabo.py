@@ -1,6 +1,6 @@
 """Sabo's selling assistant against a stand-in for eBay: price checks, the 35% rule, connecting and listing."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from conftest import TEST_PASSWORD, sign_in
@@ -12,7 +12,6 @@ from cardlot.db import session_scope
 from cardlot.ebay import (
     BASIC_SIGN_IN_SCOPES,
     CONNECTION_FAILED,
-    NOT_APPROVED,
     SCOPE_MESSAGES,
     SCOPE_ORDERS,
     SCOPE_ORDERS_CHANGE,
@@ -21,7 +20,7 @@ from cardlot.ebay import (
     SIGN_IN_SCOPES,
     EbayError,
 )
-from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, Role
+from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, Role
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
 from cardlot.services.price_check import suggested_price
@@ -55,12 +54,17 @@ class FakeEbay:
         self.saved_locations, self.offers = [], []
         self.items, self.published = {}, []
         self.publish_error = None
+        self.required, self.required_asked = [], 0  # eBay's required item specifics, or an error to raise
 
     def recently_sold(self, _words):
         return self._answer(self.sold)
 
     def listed_now(self, _words):
         return self._answer(self.listed)
+
+    def required_details(self):
+        self.required_asked += 1
+        return self._answer(self.required)
 
     @staticmethod
     def _answer(found):
@@ -167,67 +171,79 @@ def list_it(client, card_id, price_cents=1999, **more):
     return client.post("/api/sabo/listings", json={"card_id": card_id, "price_cents": price_cents, **more})
 
 
-# Price checks
+# Price checks: only our own sales away from eBay (#265)
 
 
-def test_the_newest_matching_sale_counts_before_the_cards_listed_now(client, ebay):
-    ebay.sold = [sold("90.00", "2026-12-01"), sold("20.00", "2026-12-20"), sold("1.00", "2026-12-21", "2025 other")]
-    ebay.listed = [listed("30.00"), listed("25.00"), listed("0.99", itemGroupType="SELLER_DEFINED_VARIATIONS")]
+def our_sale(client, channel=Channel.WHATNOT, price_cents=4000, days_ago=10, title=TITLE):
+    """A card like the one being checked, that we sold ourselves."""
+    return add_card(
+        client,
+        title,
+        status=CardStatus.SOLD,
+        sold_channel=channel,
+        sheet_sold_date=date.today() - timedelta(days=days_ago),
+        sheet_sold_price_cents=price_cents,
+    )
+
+
+def test_the_newest_of_our_own_sales_away_from_ebay_sets_the_price(client, ebay):
+    ebay.sold = EbayError(CONNECTION_FAILED, "eBay must not be asked")
+    ebay.listed = EbayError(CONNECTION_FAILED, "eBay must not be asked")
+    our_sale(client, Channel.WHATNOT, 9000, days_ago=40)
+    our_sale(client, Channel.IN_PERSON, 4000, days_ago=5)
     found = check(client, add_card(client, cost_cents=1000))
-    assert (found["sold_state"], found["listed_state"]) == ("ready", "ready")
+    assert (found["sold_state"], found["listed_state"], found["error"]) == ("not_used", "not_used", "")
     [result] = found["checks"]
-    assert result["sold"]["price_cents"] == 2000 and result["sold"]["sold_on"] == "2026-12-20"
-    assert result["listed"]["price_cents"] == 2500
-    assert (result["basis"], result["market_cents"], result["paid_percent_less"]) == ("sold", 2000, 50)
-    assert result["sell"] and result["suggested_price_cents"] == 1999
+    assert (result["basis"], result["market_cents"], result["suggested_price_cents"]) == ("own_sale", 4000, 3999)
+    assert result["own_sale"]["where"] == "in person or at a card show"
+    assert result["reason"].startswith("Suggested $39.99. We sold this card for $40.00 in person")
+    assert result["sell"] and result["sold"] is None and result["listed"] is None
+
+
+def test_ebay_sales_and_prices_typed_from_ebay_are_never_used(client):
+    our_sale(client, Channel.EBAY, 4000)
+    card_id = add_card(client, cost_cents=1000, seen_sold_price_cents=5000)
+    [result] = check(client, card_id)["checks"]
+    assert (result["basis"], result["market_cents"], result["suggested_price_cents"]) == ("none", None, None)
+    assert result["reason"] == "I have no sale to go by. What do you want to ask for it?"
+    assert result["seen_sold_price_cents"] == 5000  # still shown, never used
+    assert "LH_Sold=1" in result["sold_search_url"] and "LH_Sold" not in result["listed_search_url"]
+
+
+def test_a_sale_older_than_180_days_or_of_another_grade_does_not_count(client):
+    our_sale(client, days_ago=200)
+    our_sale(client, title=f"PSA 10 {TITLE}")
+    [result] = check(client, add_card(client))["checks"]
+    assert result["basis"] == "none"
 
 
 @pytest.mark.parametrize(("cost_cents", "sell"), [(1300, True), (1301, False), (3000, False)])
-def test_sell_only_when_we_paid_35_percent_less(client, ebay, cost_cents, sell):
-    ebay.sold = [sold("20.00", "2026-12-20")]
+def test_sell_only_when_we_paid_35_percent_less(client, cost_cents, sell):
+    our_sale(client, price_cents=2000)
     [result] = check(client, add_card(client, cost_cents=cost_cents))["checks"]
     assert result["sell"] is sell
 
 
-def test_listed_prices_stand_in_when_sold_prices_are_not_approved(client, ebay):
-    ebay.sold = EbayError(NOT_APPROVED, "TEST")
-    ebay.listed = [listed("25.00")]
-    found = check(client, add_card(client))
-    assert (found["sold_state"], found["listed_state"], found["error"]) == ("not_approved", "ready", "")
-    assert (found["checks"][0]["basis"], found["checks"][0]["market_cents"]) == ("listed", 2500)
-
-
-def test_sold_prices_stand_when_the_listed_search_fails(client, ebay):
-    ebay.sold, ebay.listed = [sold("20.00", "2026-12-20")], EbayError(CONNECTION_FAILED, "Could not reach eBay.")
-    found = check(client, add_card(client))
-    assert (found["listed_state"], found["error"]) == ("failed", "Could not reach eBay.")
-    assert found["checks"][0]["basis"] == "sold"
-
-
-def test_a_typed_sold_price_works_without_ebay(tmp_path):
+def test_it_works_without_ebay(tmp_path):
     client = app_client(tmp_path, None)
     client.headers = sign_in(client, "test-partner")
     card_id = add_card(client)
     assert client.get("/api/sabo/ebay").json() == {"environment": "", "connected": False, "ready_to_list": False}
     [before] = check(client, card_id)["checks"]
-    assert before["basis"] == "none" and not before["sell"] and "LH_Sold=1" in before["sold_search_url"]
-
-    client.put(f"/api/sabo/cards/{card_id}/seen-sold", json={"price_cents": 1000})
-    [after] = check(client, card_id)["checks"]
-    assert (after["basis"], after["market_cents"], after["sell"]) == ("seen", 1000, True)
-    client.put(f"/api/sabo/cards/{card_id}/seen-sold", json={"price_cents": None})
-    assert check(client, card_id)["checks"][0]["basis"] == "none"
+    assert before["basis"] == "none" and not before["sell"]
+    our_sale(client, price_cents=1000)
+    assert check(client, card_id)["checks"][0]["basis"] == "own_sale"
     assert "not set up" in list_it(client, card_id).json()["detail"]
 
 
-def test_a_vague_title_is_not_looked_up(client, ebay):
-    ebay.sold = EbayError(CONNECTION_FAILED, "should not be asked")
+def test_a_vague_title_is_not_priced(client):
+    our_sale(client, title="Sam Testman")
     found = check(client, add_card(client, "Sam Testman"))
-    assert found["sold_state"] == "ready" and found["checks"][0]["title_too_vague"]
+    assert found["checks"][0]["title_too_vague"] and found["checks"][0]["basis"] == "none"
 
 
-def test_the_cost_of_a_group_is_per_card(client, ebay):
-    ebay.sold = [sold("1.00", "2026-12-20")]
+def test_the_cost_of_a_group_is_per_card(client):
+    our_sale(client, price_cents=100)
     assert check(client, add_card(client, cost_cents=1000, group_count=40))["checks"][0]["paid_percent_less"] == 75
 
 

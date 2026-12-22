@@ -23,8 +23,9 @@ from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
+from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
-from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
+from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
@@ -36,7 +37,7 @@ from .routes import (
     bookkeeping,
     card_scans,
     card_shows,
-    clear_inventory,
+    consignments,
     contacts,
     dashboard,
     events,
@@ -59,7 +60,9 @@ from .routes import (
     sale_records,
     search,
     setup,
+    show_events,
     tasks,
+    todos,
     users,
     whatnot,
     xero_comparison,
@@ -76,6 +79,7 @@ HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
     (PermissionDenied, 403),
     (NotFound, 404),
+    (ChangedMeanwhile, 409),
     (BookkeepingError, 400),
 ]
 
@@ -119,7 +123,7 @@ def create_app(
 
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
-        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir)
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -148,13 +152,16 @@ def create_app(
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
+    app.include_router(todos.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
+    app.include_router(consignments.router)
     app.include_router(contacts.router)
     app.include_router(receipts.router)
     app.include_router(whatnot.router)
     app.include_router(card_shows.router)
+    app.include_router(show_events.router)
     app.include_router(events.router)
     app.include_router(sale_records.router)
     app.include_router(payouts.router)
@@ -169,7 +176,7 @@ def create_app(
     app.include_router(low_value_cards.router)
     app.include_router(grading.router)
     app.include_router(card_scans.router)
-    app.include_router(clear_inventory.router)
+    app.include_router(development_router)  # DEVELOPMENT TOOLS: delete this line and the import (#258)
     app.include_router(performance.router)
     app.include_router(sabo.router)
     app.include_router(sabo_watches.router)
