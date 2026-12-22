@@ -183,7 +183,9 @@ def results(session: Session, show: CardShow) -> Results:
         best_hour=_best_hour(sold),
         cash=CashCount(show.start_cash_cents, expected, counted, None if counted is None else counted - expected),
         waiting_entries=len(show_posting.waiting(session, show)),
-        money_to_arrive=_money_to_arrive(session, sold),
+        money_to_arrive=_by_way_of_paying(
+            (sale.payment_method, sale_total_cents(sale)) for sale in unconfirmed_sales(session, sold)
+        ),
         previous_show_id=_previous_show_id(session, show),
     )
 
@@ -256,14 +258,10 @@ def _best_hour(sales: list[CardShowSale]) -> BestHour | None:
     return best and BestHour(best, counts[best], cents[best])
 
 
-def _money_to_arrive(session: Session, sales: list[CardShowSale]) -> list[Paid]:
-    """What no line from the bank or a statement has confirmed yet."""
+def unconfirmed_sales(session: Session, sales: list[CardShowSale]) -> list[CardShowSale]:
+    """Paid by Venmo, Zelle or PayPal, and not matched to a line from the bank or a statement yet."""
     seen = set(session.scalars(select(FeedMatch.entry_id).where(FeedMatch.entry_id.in_([s.entry_id for s in sales]))))
-    return _by_way_of_paying(
-        (sale.payment_method, sale_total_cents(sale))
-        for sale in sales
-        if sale.payment_method in ARRIVES_LATER and sale.entry_id not in seen
-    )
+    return [sale for sale in sales if sale.payment_method in ARRIVES_LATER and sale.entry_id not in seen]
 
 
 def _previous_show_id(session: Session, show: CardShow) -> int | None:

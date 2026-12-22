@@ -354,6 +354,8 @@ class CardShow(Base):
     has_cash_box: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     counted_cash_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When services/show_money.py looked for Venmo, Zelle and PayPal payments that never came. Once per show.
+    money_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The entry made at closing. None when nothing was sold and the cash was right.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .db import session_scope
 from .plaid import PlaidClient
-from .services import bank_connections
+from .services import bank_connections, show_money
 
 CHECK_EVERY_SECONDS = 4 * 60 * 60
 
@@ -29,6 +29,7 @@ def poll_banks(session_factory: sessionmaker[Session], plaid: PlaidClient | None
         try:
             with session_scope(session_factory) as session:
                 bank_connections.check_all(session, plaid)
+                show_money.notice_missing_money(session)
         except Exception:
             logger.exception("The bank check failed; trying again in %s seconds.", CHECK_EVERY_SECONDS)
         stop.wait(CHECK_EVERY_SECONDS)
