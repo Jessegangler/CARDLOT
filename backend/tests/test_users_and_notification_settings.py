@@ -23,7 +23,7 @@ def test_everyone_sees_the_logins_without_any_password_hash(client):
     partner = add_partner(client)
     users = client.get("/api/users", headers=partner).json()
     assert {u["username"] for u in users} == {"test-approver", "test-accountant", "test-partner"}
-    assert all(set(u) == {"id", "username", "display_name", "role"} for u in users)
+    assert all(set(u) == {"id", "username", "display_name", "role", "picture_url"} for u in users)
 
 
 def test_only_the_approver_changes_roles_and_it_is_audited(client):

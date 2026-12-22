@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Role, User
-from ..services import auth, notifications
+from ..services import auth, notifications, profile_pictures
+from ..services.card_photos import MAX_PHOTO_BYTES
 from .auth import UserOut
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -58,6 +60,31 @@ def update_me(body: MeIn, user: CurrentUser, session: DbSession) -> UserOut:
     auth.rename(session, user, body.display_name)
     session.commit()
     return UserOut.of(user)
+
+
+@router.put("/me/picture")
+async def save_my_picture(file: UploadFile, request: Request, session: DbSession, user: CurrentUser) -> UserOut:
+    """Your own picture only: there is no way to send one for someone else. JPEG, PNG, WebP or HEIC, up to 12 MB."""
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    profile_pictures.save_picture(session, user, data, request.app.state.files_dir)
+    session.commit()
+    return UserOut.of(user)
+
+
+@router.delete("/me/picture")
+def remove_my_picture(session: DbSession, user: CurrentUser) -> UserOut:
+    profile_pictures.remove_picture(session, user)
+    session.commit()
+    return UserOut.of(user)
+
+
+@router.get("/{user_id}/picture")
+def get_picture(user_id: int, request: Request, session: DbSession, _user: CurrentUser) -> FileResponse:
+    """For signed-in people only."""
+    person = session.get(User, user_id)
+    if person is None:
+        raise NotFound(f"No user {user_id}.")
+    return FileResponse(profile_pictures.picture_path(person, request.app.state.files_dir), media_type="image/jpeg")
 
 
 @router.get("/me/notification-settings")
