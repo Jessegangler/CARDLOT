@@ -1,7 +1,7 @@
 frontend/ebay-call-limits
 frontend/sell-from-card-api tests/test_sell_from_card.py tests/test_sabo.py src/features/inventory/cards
 frontend/calendar-reminders tests/test_calendar.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py src/features/notifications
-frontend/still-live-on-ebay tests/test_still_live.py tests/test_sabo_watches.py tests/test_card_shows.py tests/test_consignment.py
+frontend/still-live-on-ebay tests/test_still_live.py tests/test_sabo_watches.py tests/test_card_shows.py tests/test_consignments.py
 frontend/achievements-api tests/test_achievements.py tests/test_users_and_notification_settings.py tests/test_sabo_watches.py tests/test_history.py
 frontend/sell-pick-cards src/features/inventory
 frontend/waiting-sales-screen src/features/inventory
