@@ -1,1 +1,1 @@
-frontend/backup-holds-all light
+frontend/home-calendar-note src/features/home src/features/calendar
