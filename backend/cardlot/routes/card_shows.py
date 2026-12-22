@@ -25,10 +25,13 @@ class SoldLineIn(BaseModel):
 
 
 class CardIn(BaseModel):
-    """``paid_cents`` is what the buyer pays for this card, tax included. Left out, it shares the rest of the total."""
+    """Without a ``card_id`` it is ``count`` cards from the low-value pile, or one that isn't in CARDLOT.
+    ``paid_cents`` is what the buyer pays for this card, tax included. Left out, it shares the rest of the total."""
 
-    card_id: int
+    card_id: int | None = None
     paid_cents: int | None = None
+    count: int = Field(default=1, ge=1, le=1_000_000)
+    description: str = Field(default="", max_length=200)
 
 
 class SaleIn(BaseModel):
@@ -40,7 +43,7 @@ class SaleIn(BaseModel):
     cards: list[CardIn]
 
     def to_service(self) -> card_shows.NewSale:
-        cards = [card_shows.CardToSell(card.card_id, card.paid_cents) for card in self.cards]
+        cards = [card_shows.CardToSell(**card.model_dump()) for card in self.cards]
         return card_shows.NewSale(self.client_id, self.payment_method, self.total_cents, cards)
 
 

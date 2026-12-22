@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { bookSale, findCard, undoSale } from "./showModeApi";
 import { hasSaved, type OpenShow, type ShowSale } from "./showModeLogic";
 import {
@@ -11,6 +12,8 @@ import {
   emptyDraft,
   keepSales,
   keptSales,
+  pileCard,
+  saleCard,
   toSend,
   type Draft,
   type KeptSales,
@@ -86,7 +89,14 @@ export function useSales(show: OpenShow, update: (send: () => Promise<OpenShow>)
     tryAgain: (sale) => send(sale.draft),
     fix: async (sale) => {
       await update(() => undoSale(showId, sale.client_id));
-      const cards = await Promise.all(sale.lines.map((line) => findCard(line.serial)));
+      const pile = sale.lines.some((line) => !line.serial) ? await loadLowValueCards() : null;
+      const cards = await Promise.all(
+        sale.lines.map(async (line) =>
+          pile && !line.serial
+            ? pileCard(pile, line.count, line.description, line.paid_cents)
+            : saleCard(await findCard(line.serial), line.paid_cents),
+        ),
+      );
       setDraft(draftOf(sale, cards));
     },
     fixWaiting: async (sale) => {

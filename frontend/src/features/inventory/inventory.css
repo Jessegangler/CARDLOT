@@ -222,6 +222,10 @@
   flex: none;
   text-align: right;
 }
+.show-mode .show-mode-count {
+  width: 130px;
+  flex: none;
+}
 .show-mode-change {
   min-width: 130px;
   text-align: right;

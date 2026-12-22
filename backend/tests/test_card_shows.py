@@ -261,6 +261,73 @@ def test_a_sale_undone_in_bookkeeping_leaves_the_show(client, headers):
     assert show["sales"] == [] and show["expected_cash_cents"] == 10000
 
 
+LOW_VALUE = "/api/inventory/low-value"
+
+
+def pile_of(client, headers, cards, cost_cents):
+    added = {"move_date": "2026-11-01", "cards": cards, "cost_cents": cost_cents, "payment": {"method": "bank"}}
+    assert client.post(f"{LOW_VALUE}/add", json=added | {"post_now": True}, headers=headers).status_code == 201
+
+
+def pile(client, headers):
+    """How many cards are left, their cost, and what 1290 has that no card accounts for."""
+    now = client.get(LOW_VALUE, headers=headers).json()
+    return now["cards"], now["cost_cents"], now["books"]["difference_cents"]
+
+
+def test_500_cards_from_the_pile_for_10_dollars_and_undo(client, headers):
+    pile_of(client, headers, 2000, 10000)
+    before = pile(client, headers)
+    books = balances(client)
+    path = f"{URL}/{opened(client, headers)['id']}"
+    body = sale(total=1000) | {"cards": [{"count": 500}]}
+    [sold] = client.post(f"{path}/sales", json=body, headers=headers).json()["sales"]
+    assert [(line["count"], line["price_cents"], line["description"]) for line in sold["lines"]] == [
+        (500, 943, "Low-value cards")
+    ]
+    assert pile(client, headers) == (1500, 7500, before[2])
+    after = balances(client)
+    assert after["Cost of Goods Sold"] - books.get("Cost of Goods Sold", 0) == 2500
+    assert after.get("Advertising") == books.get("Advertising")
+
+    # Only the sale itself can be undone, so its other cards never stay behind.
+    move = client.get(LOW_VALUE, headers=headers).json()["moves"][0]
+    refused = client.delete(f"{LOW_VALUE}/moves/{move['id']}", headers=headers)
+    assert refused.status_code == 400 and "Show mode" in refused.json()["detail"]
+    client.delete(f"{path}/sales/test-sale-1", headers=headers)
+    assert pile(client, headers) == before and balances(client) == books
+
+
+def test_cards_and_the_pile_in_one_sale_split_as_in_jesses_example(client, headers):
+    pile_of(client, headers, 1000, 10000)
+    cards = bought(client, headers, "TEST A", "TEST B", "TEST C")
+    with client.app.state.session_factory() as session:
+        for card_id, asking in zip(cards, (6000, 1200, 800), strict=True):
+            session.get(Card, card_id).listed_price_cents = asking
+        session.commit()
+    path = f"{URL}/{opened(client, headers)['id']}"
+    body = sale(*cards, total=6000)
+    body["cards"].append({"count": 20})
+    [sold] = client.post(f"{path}/sales", json=body, headers=headers).json()["sales"]
+    assert [line["price_cents"] for line in sold["lines"]] == [4142, 690, 690, 138]
+    assert sold["tax_cents"] == 340
+
+
+def test_more_than_the_pile_holds_still_sells_and_tells_jesse(client, headers):
+    pile_of(client, headers, 10, 100)
+    path = f"{URL}/{opened(client, headers)['id']}"
+    body = sale(total=500) | {"cards": [{"count": 8}, {"count": 5, "description": "TEST Bazooka box"}]}
+    assert client.post(f"{path}/sales", json=body, headers=headers).status_code == 200
+    assert pile(client, headers) == (0, 0, 0)
+    notices = client.get("/api/notifications", headers=headers).json()
+    assert [one["title"] for one in notices] == ["13 low-value cards sold, but the pile had 10"]
+    # Nothing is left, and a card CARDLOT doesn't know still sells, without a made-up cost.
+    unknown = sale(total=500, key="test-sale-2") | {"cards": [{"description": "TEST Unknown card"}]}
+    assert client.post(f"{path}/sales", json=unknown, headers=headers).status_code == 200
+    client.delete(f"{path}/sales/test-sale-1", headers=headers)
+    assert pile(client, headers) == (10, 100, 0)
+
+
 def test_only_one_show_is_open_and_an_empty_one_books_only_a_wrong_count(client, headers):
     show = opened(client, headers)
     other = {"client_id": "test-show-2", "name": "TEST 2", "show_date": "2026-12-21", "start_cash_cents": 0}

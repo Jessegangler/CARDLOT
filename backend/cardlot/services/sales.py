@@ -49,6 +49,15 @@ class SoldCard:
 
 
 @dataclass(frozen=True)
+class SoldFromPile:
+    """Low-value cards sold by count: they have no row of their own, only a price and a cost."""
+
+    description: str
+    price_cents: int
+    cost_cents: int
+
+
+@dataclass(frozen=True)
 class ShowSale:
     """One sale logged in show mode (B4 B)."""
 
@@ -107,9 +116,11 @@ def record_show_sale(
     cards: list[SoldCard],
     tax_cents: int,
     payment_method: acct.PaymentMethod,
+    from_pile: list[SoldFromPile] | None = None,
     post_now: bool = False,
 ) -> JournalEntry:
     """One buyer at a show, booked when they pay (#233). The prices are without ``tax_cents``."""
+    from_pile = from_pile or []
     require_writer(user, "record show sales")
     _check_payment_method(payment_method)
     sale = Sale(
@@ -120,11 +131,29 @@ def record_show_sale(
         tax_cents=tax_cents,
     )
     lines = _sold_card_lines(session, sale, cards)
+    for sold in from_pile:
+        lines += [
+            LineInput(
+                acct.account_id(session, acct.SALE_OF_GOODS),
+                credit_cents=sold.price_cents,
+                description=sold.description,
+            ),
+            LineInput(
+                acct.account_id(session, acct.COST_OF_GOODS_SOLD),
+                debit_cents=sold.cost_cents,
+                description=sold.description,
+            ),
+            LineInput(
+                acct.account_id(session, acct.CARD_INVENTORY),
+                credit_cents=sold.cost_cents,
+                description=sold.description,
+            ),
+        ]
     lines += [
         LineInput(acct.account_id(session, acct.SALES_TAX), credit_cents=tax_cents),
         LineInput(
             acct.payment_account_id(session, payment_method),
-            debit_cents=sum(card.price_cents for card in cards) + tax_cents,
+            debit_cents=sum(sold.price_cents for sold in [*cards, *from_pile]) + tax_cents,
         ),
     ]
     entry = _book_sale(session, user, show_date, reference, Channel.IN_PERSON, lines, None, post_now)

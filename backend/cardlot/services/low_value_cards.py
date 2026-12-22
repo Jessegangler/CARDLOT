@@ -4,7 +4,8 @@ The pool is never a ``Card``, so it cannot distort sell-through, days to sell or
 is part of 1290 like any other stock. Cards leave it by count, each at the pool's average cost:
 * a binder becomes one ordinary card, sold like any other (a direct sale, a card show, Whatnot, eBay). Its cost only
   moves within 1290, so nothing is booked until it sells;
-* a giveaway moves its cost from 1290 to 6000 Advertising. That cost never reaches 5000, or it would be deducted twice.
+* a giveaway moves its cost from 1290 to 6000 Advertising. That cost never reaches 5000, or it would be deducted twice;
+* a sale at a card show moves its cost from 1290 to 5000, in the entry of that sale (services/card_shows.py).
 
 The pool is the sum of its moves, so every change stays on record. A move goes with its entry: once the entry is
 deleted or reversed, the cards are back where they were.
@@ -196,16 +197,26 @@ def give_away(
     )
 
 
+def sold_at_show(
+    session: Session, user: User | None, *, entry: JournalEntry, cards: int, cost_cents: int, note: str = ""
+) -> LowValueMove:
+    """Cards sold straight from the pile. ``entry`` is the sale's, which books their cost, so they come back with it."""
+    kind = LowValueMoveKind.SOLD
+    return _record(session, user, kind, entry.entry_date, -cards, -cost_cents, note, entry=entry)
+
+
 def undo(session: Session, user: User | None, move_id: int, today: date) -> None:
     """Take a move back: a draft entry is deleted, a posted one is reversed today, and a binder is taken apart."""
     require_writer(user, "undo low-value card changes")
     move = next((each for each in moves(session) if each.id == move_id), None)
     if move is None:
         raise NotFound("That change does not exist, or it is already undone.")
+    if move.kind == LowValueMoveKind.SOLD:
+        raise BookkeepingError("These cards are part of a sale at a card show. Undo that sale in Show mode.")
     left = pool(session)
     cards, cost_cents = left.cards - move.cards, left.cost_cents - move.cost_cents
     if cards < 0 or cost_cents < 0 or (cards == 0 and cost_cents):
-        raise BookkeepingError("Some of these cards already went into binders or giveaways. Undo those first.")
+        raise BookkeepingError("Some of these cards already went into binders, giveaways or sales. Undo those first.")
     detail = f"{move.kind.value}, {move.cards} cards, {move.cost_cents} cents"
     if move.entry_id is not None:
         entry = session.get(JournalEntry, move.entry_id)

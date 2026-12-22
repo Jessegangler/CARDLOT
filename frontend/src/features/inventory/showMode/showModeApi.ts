@@ -10,13 +10,21 @@ import type { OpenShow, ShowPayment } from "./showModeLogic";
 
 const SHOWS = "/api/card-shows";
 
+/** Without a `card_id` it is `count` cards from the low-value pile, or one that isn't in CARDLOT. */
+export interface SaleLineIn {
+  card_id: number | null;
+  count: number;
+  description: string;
+  /** What the buyer pays for it, when the seller set it. */
+  paid_cents: number | null;
+}
+
 export interface SaleIn {
   client_id: string;
   payment_method: ShowPayment;
   /** What the buyer hands over. The server takes the tax out and splits the rest over the cards. */
   total_cents: number;
-  /** `paid_cents` is what the buyer pays for that card, when the seller set it. */
-  cards: { card_id: number; paid_cents: number | null }[];
+  cards: SaleLineIn[];
 }
 
 /** A sale an older CARDLOT kept in the browser, with the tax on top of its price. */

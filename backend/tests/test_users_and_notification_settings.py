@@ -98,6 +98,7 @@ def test_warnings_cant_be_switched_off_and_unknown_kinds_are_refused(client):
         "bank_lines": False,
         "bank_feed_stopped": True,
         "backup_failed": True,
+        "low_value_count": False,
         "sabo_sales": False,
         "sabo_acquisitions": False,
         "sabo_bookkeeping": False,
