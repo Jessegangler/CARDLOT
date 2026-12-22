@@ -1,6 +1,7 @@
 /** Small building blocks shared by the bookkeeping screens. */
 
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useEscape } from "../../lib/useEscape";
 import type { Account } from "./api";
 import { accountLabel } from "./format";
 
@@ -91,13 +92,7 @@ export function Modal({
   footer: ReactNode;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
+  useEscape(true, onClose);
 
   return (
     <div className="bkOverlay">

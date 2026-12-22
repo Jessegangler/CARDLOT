@@ -49,7 +49,7 @@
 .biz-chip.on {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--page);
 }
 .biz-day h3 {
   margin: 0 0 6px;

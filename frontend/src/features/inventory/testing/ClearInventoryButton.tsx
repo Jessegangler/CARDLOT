@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { postJson } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { loadContents } from "../cards/cardsApi";
 import "../inventory.css";
@@ -28,6 +29,7 @@ export function ClearInventoryButton({ onCleared }: { onCleared: (message: strin
 }
 
 function AreYouSure({ close, onCleared }: { close: () => void; onCleared: (message: string) => void }) {
+  useEscapeToClose(close);
   const contents = useLoad(loadContents);
   const clearing = useAction();
   const sold = contents.data?.sold_in_app ?? 0;

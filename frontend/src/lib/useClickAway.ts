@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type RefCallback } from "react";
+import { useEscape } from "./useEscape";
 
 /**
  * Closes a menu or pop-up list on a click anywhere outside it, or on Escape.
@@ -13,22 +14,17 @@ export function useClickAway(open: boolean, close: () => void): RefCallback<HTML
     latestClose.current = close;
   }, [close]);
 
+  useEscape(open, close);
+
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: MouseEvent) => {
       const clicked = event.target as Node;
       if (![...menuParts.current].some((part) => part.contains(clicked))) latestClose.current();
     };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") latestClose.current();
-    };
     // Capture phase, so a screen that stops its own mouse events cannot keep the menu open.
     document.addEventListener("mousedown", closeOutside, true);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOutside, true);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
+    return () => document.removeEventListener("mousedown", closeOutside, true);
   }, [open]);
 
   return useCallback((part: HTMLElement | null) => {

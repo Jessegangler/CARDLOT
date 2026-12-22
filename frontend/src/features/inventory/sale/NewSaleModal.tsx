@@ -8,6 +8,7 @@
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
@@ -28,6 +29,7 @@ function messageOf(error: unknown): string {
 }
 
 export function NewSaleModal({ v }: ViewProps) {
+  useEscapeToClose(v.closeSale);
   const [buyerName, setBuyerName] = useState("");
   const [buyerState, setBuyerState] = useState("MI");
   const [date, setDate] = useState(todayLocal);
