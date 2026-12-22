@@ -52,6 +52,8 @@ interface CardTableProps {
   initialSearch?: string;
   /** Opens the Low-value cards tab. Without it, their row above the table is left out. */
   openLowValue?: () => void;
+  /** "Sell to a buyer" for the ticked cards (#272). Without it, the button is left out. */
+  onSell?: (cards: CardRow[]) => void;
 }
 
 /** Opens the table the way this person left it: their filters, status tab and columns. */
@@ -74,6 +76,7 @@ function LoadedCardTable({
   onImported,
   initialSearch = "",
   openLowValue,
+  onSell,
   settings,
   problem = "",
 }: LoadedCardTableProps) {
@@ -304,6 +307,11 @@ function LoadedCardTable({
               <button className="btn" onClick={() => setEditing(true)}>
                 Change selected (E)
               </button>
+              {onSell ? (
+                <button className="btn2" onClick={() => onSell(chosen)}>
+                  Sell to a buyer
+                </button>
+              ) : null}
               <button className="btn2" onClick={() => setSelected(new Set())}>
                 Clear
               </button>

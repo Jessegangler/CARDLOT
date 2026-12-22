@@ -79,6 +79,7 @@ export function InventoryDatabase({ v }: ViewProps) {
         onImported={v.inventoryChanged}
         initialSearch={v.cardsSearch?.text ?? ""}
         openLowValue={() => v.openInventory("low")}
+        onSell={v.openSale}
       />
     </div>
   );
