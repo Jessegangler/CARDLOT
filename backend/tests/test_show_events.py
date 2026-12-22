@@ -12,6 +12,7 @@ from cardlot.services import accounts as acct
 from cardlot.services import show_money
 from cardlot.services.auth import create_user
 
+EXPENSE = "/api/bookkeeping/events/expense"
 PLAN = {"client_id": "test-plan-1", "name": "TEST Novi", "show_date": "2027-01-10", "place": "TEST hall"}
 
 
@@ -338,3 +339,47 @@ def test_one_notice_says_what_never_came_a_week_after_a_show(client, headers):
     assert notices_after(22, 2120) == []  # the lines don't reach a week past the show yet
     assert notices_after(28, -500) == ["TEST show: $21.20 never came"]  # two came, though nobody matched them yet
     assert notices_after() == ["TEST show: $21.20 never came"]  # said once
+
+
+def test_a_table_fee_is_suggested_by_date_and_linked_by_a_person(client, headers, partner):
+    [card] = bought(client, headers, "TEST A")
+    path = f"{URL}/{opened(client, headers)['id']}"  # on December 20
+    client.post(f"{path}/sales", json=sale(card), headers=headers)
+    finished(client, headers, path, 12120)
+
+    def expense(day, reference, category="booth_and_table_fees", post_now=True):
+        paid = {"entry_date": day, "reference": reference, "category": category, "amount_cents": 7500}
+        body = paid | {"payment": {"method": "bank"}, "post_now": post_now}
+        return client.post(EXPENSE, json=body, headers=headers).json()["entry"]["id"]
+
+    early, near = expense("2026-10-01", "TEST license"), expense("2026-12-18", "TEST table")
+    draft = expense("2026-12-20", "TEST draft", post_now=False)
+    supplies = expense("2026-12-20", "TEST supplies", category="shipping_supplies")
+    before = balances(client)
+
+    def fee():
+        return client.get(f"{path}/results", headers=headers).json()["table_fee"]
+
+    def link(entry_id, show=path):
+        return client.put(f"{show}/table-fee", json={"entry_id": entry_id}, headers=partner)
+
+    assert fee() is None  # never by itself
+    suggested = client.get(f"{path}/table-fees", headers=partner).json()
+    assert [each["entry_id"] for each in suggested] == [near, early]
+    made = link(near).json()
+    assert (made["table_fee"]["cents"], made["profit_cents"]) == (7500, 1000)
+    assert balances(client) == before
+    assert link(draft).status_code == link(supplies).status_code == 400
+
+    second = f"{URL}/{opened(client, headers, key='test-show-2', name='TEST next')['id']}"
+    assert [each["entry_id"] for each in client.get(f"{second}/table-fees", headers=headers).json()] == [early]
+    refused = link(near, second)
+    assert refused.status_code == 400 and "TEST show already" in refused.json()["detail"]
+
+    assert link(None).json()["table_fee"] is None
+    link(near)
+    events = client.get("/api/audit-log", headers=headers).json()["events"]
+    assert events[0]["text"] == "Linked the table fee of the card show TEST show, $75.00"
+    reverse = {"reversal_date": "2026-12-21"}
+    assert client.post(f"/api/bookkeeping/entries/{near}/reverse", json=reverse, headers=headers).status_code == 200
+    assert fee() is None  # no longer in the books

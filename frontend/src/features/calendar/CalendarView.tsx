@@ -757,11 +757,6 @@ export function CalendarView({ v }: ViewProps) {
             >
               + Add event
             </button>
-            <NotConnected
-              kind="build"
-              what="Events stay until you close or refresh CARDLOT. Saving them comes next."
-              plan={150}
-            />
           </section>
         </aside>
       </main>

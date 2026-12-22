@@ -31,6 +31,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
     CardPhoto,
+    CardShowBuy,
     CardStatus,
     Channel,
     ConsignmentCard,
@@ -53,6 +54,7 @@ from .ledger import LineInput, require_writer
 from .lot_shares import standing
 from .lots import lot_date
 from .purchases import NewCard, Payment, create_new_card
+from .replace_entry import replace_entry, take_back
 
 BINDER_LOT = "Low-value binders"
 POOL_DESCRIPTION = "Low-value cards"
@@ -166,6 +168,79 @@ def add_cards(
     return _record(
         session, user, LowValueMoveKind.ADDED, move_date, cards, cost_cents, note, entry=entry, lot=lot.strip()
     )
+
+
+def change_added(
+    session: Session,
+    user: User | None,
+    move_id: int,
+    *,
+    move_date: date,
+    cards: int,
+    cost_cents: int,
+    note: str = "",
+    lot: str = "",
+    keep_payment: bool = True,
+    payment: Payment | None = None,
+    post_now: bool = False,
+) -> LowValueMove:
+    """Correct cards that were added before: how many, what they cost, when, from which lot. ``keep_payment`` leaves how
+    they were paid as it was, or not booked. Otherwise ``payment`` says it again, as in ``add_cards``."""
+    require_writer(user, "change low-value cards")
+    move = next((each for each in moves(session) if each.id == move_id), None)
+    if move is None or move.kind != LowValueMoveKind.ADDED:
+        raise NotFound("Those cards were undone already, or were not added here.")
+    entry = move.entry
+    if entry is not None and session.scalar(select(CardShowBuy.id).where(CardShowBuy.entry_id == entry.id)):
+        raise BookkeepingError("These cards were bought at an event. Change that buy in Events.")
+    if cards < 1:
+        raise BookkeepingError("Say how many cards there are.")
+    if cost_cents < 0:
+        raise BookkeepingError("The total cost cannot be negative.")
+    if keep_payment:
+        paid_from = None if entry is None else next(line.account_id for line in entry.lines if line.credit_cents)
+    elif payment is not None:
+        paid_from = acct.payment_account_id(session, payment.method, payment.partner, payment.personal_choice)
+    else:
+        paid_from = None
+    before = f"{move.cards} cards, {move.cost_cents} cents"
+    ledger.require_open_period(session, move.move_date)
+    ledger.require_open_period(session, move_date)
+    if paid_from is not None and not cost_cents:
+        raise BookkeepingError("Enter what the cards cost.")
+    if paid_from is None:
+        move.entry = None  # before its draft is deleted, or the move would go with it
+        session.flush()
+        if entry is not None:
+            take_back(session, user, entry)
+    else:
+        words = f"{POOL_DESCRIPTION}: {cards:,} bought"
+        lines = _cost_lines(acct.account_id(session, acct.CARD_INVENTORY), paid_from, cost_cents)
+        if entry is None:
+            move.entry = book(
+                session,
+                user,
+                entry_date=move_date,
+                reference=words,
+                source=EntrySource.PURCHASE,
+                lines=lines,
+                post_now=post_now,
+            )
+        else:
+            move.entry = replace_entry(session, user, entry, entry_date=move_date, reference=words, lines=lines)
+    move.move_date, move.cards, move.cost_cents = move_date, cards, cost_cents
+    move.note, move.lot = note.strip(), lot.strip()
+    session.flush()
+    require_possible_pool(session)
+    audit.log(
+        session,
+        user,
+        "low_value.change",
+        "low_value_move",
+        move.id,
+        f"{before}, now {cards} cards, {cost_cents} cents",
+    )
+    return move
 
 
 def make_binder(
@@ -396,20 +471,23 @@ def _book_cost(
     channel: Channel = Channel.NONE,
     post_now: bool,
 ) -> JournalEntry:
-    lines = [
-        LineInput(debit, debit_cents=cost_cents, description=POOL_DESCRIPTION),
-        LineInput(credit, credit_cents=cost_cents, description=POOL_DESCRIPTION),
-    ]
     return book(
         session,
         user,
         entry_date=entry_date,
         reference=reference,
         source=source,
-        lines=lines,
+        lines=_cost_lines(debit, credit, cost_cents),
         channel=channel,
         post_now=post_now,
     )
+
+
+def _cost_lines(debit: int, credit: int, cost_cents: int) -> list[LineInput]:
+    return [
+        LineInput(debit, debit_cents=cost_cents, description=POOL_DESCRIPTION),
+        LineInput(credit, credit_cents=cost_cents, description=POOL_DESCRIPTION),
+    ]
 
 
 def _record(

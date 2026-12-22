@@ -74,6 +74,16 @@ export function addLowValueCards(request: AddRequest): Promise<LowValueMove> {
   return postJson<LowValueMove>(`${LOW_VALUE_PATH}/add`, request);
 }
 
+export interface ChangeRequest extends AddRequest {
+  /** How they were paid stays as it was, and `payment` is not read. */
+  keep_payment: boolean;
+}
+
+/** Corrects cards that were added before. */
+export function changeAdded(moveId: number, request: ChangeRequest): Promise<LowValueMove> {
+  return putJson<LowValueMove>(`${LOW_VALUE_PATH}/moves/${moveId}`, request);
+}
+
 export function makeBinder(moveDate: string, cards: number, description: string, lot: string): Promise<LowValueMove> {
   return postJson<LowValueMove>(`${LOW_VALUE_PATH}/binders`, { move_date: moveDate, cards, description, lot });
 }

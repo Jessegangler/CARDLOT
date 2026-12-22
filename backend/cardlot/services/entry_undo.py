@@ -68,6 +68,7 @@ def _undo_cards(session: Session, entry: JournalEntry) -> None:
             "Correct it with a manual journal."
         )
     if entry.source == EntrySource.SALE:
+        _undo_fees(session, entry)
         _undo_sales(session, entry)
     elif entry.source in CARD_MOVING_SOURCES:
         _undo_card_lines(session, entry)
@@ -90,6 +91,14 @@ def _undo_sales(session: Session, entry: JournalEntry) -> None:
         for item in sale.pile_items:  # the cards go back by themselves: their move goes with the entry
             item.returned, item.refunded_cents = item.count, item.price_cents
         sale.shipping_refunded_cents = sale.shipping_cents
+
+
+def _undo_fees(session: Session, entry: JournalEntry) -> None:
+    """A fee added after the sale (#272, part 5) leaves the sale with its entry, so it can be added again."""
+    for sale in session.scalars(select(Sale).where(Sale.fee_entry_id == entry.id)):
+        sale.fee_cents = sale.fee_entry_id = None
+        for item in sale.items:
+            item.net_after_fees_cents = None
 
 
 def _delete_sales(session: Session, entry: JournalEntry) -> None:

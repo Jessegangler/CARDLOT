@@ -454,6 +454,12 @@ class CardShow(Base):
     money_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The entry made at closing. None when nothing was sold and the cash was right.
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
+    # The expense that paid for the table, once someone linked it (services/show_table_fee.py).
+    table_fee_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
+    # Someone said there was no drive to log (services/show_drives.py). Empty again when that is undone.
+    no_drive_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     sales: Mapped[list[CardShowSale]] = relationship(back_populates="show", order_by="CardShowSale.id")
@@ -798,6 +804,13 @@ class Sale(Base):
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
+    # before fees. Booked once: with the sale, or later by ``sales.add_fee``.
+    fee_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The fee's own entry when it was added later, so undoing that entry takes the fee off the sale again.
+    fee_entry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
+    )
 
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
     pile_items: Mapped[list[SalePileItem]] = relationship(order_by="SalePileItem.id", cascade="all, delete-orphan")
@@ -1002,6 +1015,8 @@ class Notification(Base):
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
     # Empty or unknown kinds are always shown.
     kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Who it is for: a username, or empty for everyone (#150). A calendar reminder can be for one partner only.
+    for_username: Mapped[str] = mapped_column(String(80), default="", server_default="")
 
 
 class NotificationSetting(Base):
@@ -1097,6 +1112,8 @@ class Todo(Base):
     due: Mapped[date | None] = mapped_column(Date, nullable=True)
     from_name: Mapped[str] = mapped_column(String(40), default="")  # who it came from, for one from a sticky note
     from_note: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The due date it was overdue on when the bell said so, so it says it once; a new due date can say it again.
+    overdue_told_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -1119,6 +1136,51 @@ class StickyNote(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WaitingSale(Base):
+    """A DM or in-person sale whose invoice went out, waiting for the buyer to pay (#272, part 4). It books nothing and
+    the cards aren't sold: "Paid" books it as a direct sale, once (``paid_sale_id``). ``cards`` is
+    [{"card_id", "price_cents"}]. ``version`` goes up with every save, so two partners can't overwrite each other."""
+
+    __tablename__ = "waiting_sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    buyer_name: Mapped[str] = mapped_column(String(120))
+    buyer_state: Mapped[str] = mapped_column(String(2), default="MI")
+    payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
+    shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
+    cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"), nullable=True)
+
+
+class WeekReelSetting(Base):
+    """How "This week" on Home is set for the whole business (#202, part 4): which areas of History it shows (empty
+    for all but System) and how many days back. One row."""
+
+    __tablename__ = "week_reel_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    areas: Mapped[list[str]] = mapped_column(JSON, default=list)
+    days: Mapped[int] = mapped_column(Integer, default=7)
+
+
+class SportSeason(Base):
+    """A sport's usual season, by month and day, for "sat too long" (#264). A person can change it. A season whose
+    start comes after its end runs over New Year. Sports not here have no season."""
+
+    __tablename__ = "sport_seasons"
+
+    sport: Mapped[str] = mapped_column(String(40), primary_key=True)
+    start_month: Mapped[int] = mapped_column(Integer)
+    start_day: Mapped[int] = mapped_column(Integer)
+    end_month: Mapped[int] = mapped_column(Integer)
+    end_day: Mapped[int] = mapped_column(Integer)
 
 
 class CalendarEvent(Base):
@@ -1162,6 +1224,31 @@ class EventReminder(Base):
     minutes_before: Mapped[int] = mapped_column(Integer)
 
     event: Mapped[CalendarEvent] = relationship(back_populates="reminders")
+
+
+class ReminderSent(Base):
+    """A reminder already put in the bell for one day of its event, so a restart or a repeat never says it twice."""
+
+    __tablename__ = "calendar_reminders_sent"
+    __table_args__ = (UniqueConstraint("reminder_id", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reminder_id: Mapped[int] = mapped_column(ForeignKey("event_reminders.id"))
+    day: Mapped[date] = mapped_column(Date)
+
+
+class SatTooLongRung(Base):
+    """What the "sat too long" watches already said in the bell (#264): each purchase once ("purchase", its date and
+    lot), and the Monday summary of cheap cards once a week ("weekly", that Monday)."""
+
+    __tablename__ = "sat_too_long_rung"
+    __table_args__ = (UniqueConstraint("kind", "purchase_date", "lot"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    purchase_date: Mapped[date] = mapped_column(Date)
+    lot: Mapped[str] = mapped_column(String(120), default="")
+    rang_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class RestoreNote(Base):
@@ -1257,3 +1344,32 @@ class MileageLeg(Base):
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Achievement(Base):
+    """A goal a partner can reach (#202, part 5), such as 20 bank lines reconciled in a day. ``step`` is an audit
+    action where one row is one thing (``STEPS`` in services/achievements.py); ``per`` is day, week or month."""
+
+    __tablename__ = "achievements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    step: Mapped[str] = mapped_column(String(80))
+    target: Mapped[int] = mapped_column(Integer)
+    per: Mapped[str] = mapped_column(String(5))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AchievementReached(Base):
+    """A partner reached an achievement in one period ("2026-12-22", "2026-W52", "2026-12"): said once."""
+
+    __tablename__ = "achievements_reached"
+    __table_args__ = (UniqueConstraint("achievement_id", "user_id", "period"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    achievement_id: Mapped[int] = mapped_column(ForeignKey("achievements.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    period: Mapped[str] = mapped_column(String(10))
+    reached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

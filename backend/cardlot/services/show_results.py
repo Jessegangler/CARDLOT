@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import CardShow, CardShowBuy, CardShowSale, FeedMatch, JournalLine, LowValueMove, Sale, SaleItem
-from . import show_posting
+from . import show_posting, show_table_fee
 from .accounts import COST_OF_GOODS_SOLD, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .card_shows import (
     bought_cards,
@@ -151,7 +151,8 @@ class Results:
     sales: SalesTotals
     buys: BuyTotals
     trades: TradeTotals
-    profit_cents: int
+    profit_cents: int  # before the table fee
+    table_fee: show_table_fee.TableFee | None
     cards_without_cost: int
     best_sale: BestSale | None
     best_pickup: BestPickup | None
@@ -179,6 +180,7 @@ def results(session: Session, show: CardShow) -> Results:
         ),
         trades=_trade_totals(trades),
         profit_cents=made.cents,
+        table_fee=show_table_fee.table_fee(session, show),
         cards_without_cost=made.left_out,
         best_sale=_best_sale(session, sold),
         best_pickup=_best_pickup(booked),

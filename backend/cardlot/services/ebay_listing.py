@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import enum
 import html
+import re
 import threading
 from dataclasses import dataclass
 from datetime import UTC, date, timedelta
@@ -390,3 +391,32 @@ def _condition_descriptors(grade: Grade | None, cert_number: str, condition: Con
     if cert_number:
         descriptors.append({"name": CERT_NUMBER_DESCRIPTOR, "additionalInfo": cert_number[:MAX_CERT_NUMBER_LENGTH]})
     return descriptors
+
+
+ITEM_NUMBER = re.compile(r"(?:/itm/(?:[^/?#]+/)?|^)(\d{9,15})(?:[/?#]|$)")
+
+
+def listed_by_hand(session: Session, user: User, card: Card, link: str, price_cents: int) -> Card:
+    """A card listed on eBay's own site by a person, without CARDLOT (#228): the pasted link of the finished listing
+    marks it Listed, with its price, date and item number, so its link stays and its payout is matched."""
+    require_writer(user, "list cards on eBay")
+    found = ITEM_NUMBER.search(link.strip())
+    if found is None:
+        raise BookkeepingError("Paste the link of the listing on eBay, such as https://www.ebay.com/itm/123456789012.")
+    if price_cents < LOWEST_PRICE_CENTS:
+        raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
+    if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
+        raise BookkeepingError(f"Card {card.serial} is {card.status.value}; only a Hold or Listed card can be listed.")
+    if card.status == CardStatus.LISTED and card.ebay_item_id:
+        raise BookkeepingError(f"Card {card.serial} already has its listing.")
+    _mark_listed(card, found.group(1), price_cents)
+    audit.log(
+        session,
+        user,
+        "card.list_ebay",
+        "card",
+        card.id,
+        f"{card.serial} at {dollars(price_cents)}, by hand, item {found.group(1)}",
+    )
+    session.flush()
+    return card

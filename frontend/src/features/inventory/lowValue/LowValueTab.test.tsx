@@ -144,6 +144,16 @@ describe("low-value cards tab", () => {
     expect(sent[0].body).toMatchObject({ cards: 10000, cost_cents: 50000, payment: null });
   });
 
+  it("corrects cards that were added before, and leaves how they were paid alone", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Change Added: TEST collection" }));
+    type(/How many cards/, "1,200");
+    fireEvent.click(screen.getByRole("button", { name: "Save the changes" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "PUT", path: "/api/inventory/low-value/moves/3" });
+    expect(sent[0].body).toMatchObject({ cards: 1200, cost_cents: 5000, keep_payment: true, payment: null });
+  });
+
   it("makes a binder, and shows its cost first", async () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Make a binder to sell" }));

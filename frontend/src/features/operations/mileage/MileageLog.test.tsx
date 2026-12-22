@@ -23,10 +23,12 @@ const saginaw = {
 };
 
 let onServer: (typeof saginaw)[] = [];
+let withoutDrive: { id: number; name: string; show_date: string; place: string }[] = [];
 let sent: { path: string; method: string; body: Record<string, unknown> | null }[] = [];
 
 beforeEach(() => {
   onServer = [{ ...saginaw }];
+  withoutDrive = [];
   sent = [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -43,6 +45,9 @@ beforeEach(() => {
       onServer = onServer.map((leg) => ({ ...leg, entry_id: 77 }));
       return new Response(JSON.stringify({ entry: { id: 77 } }));
     }
+    if (path.endsWith("/no-drive")) withoutDrive = [];
+    if (path.endsWith("/shows-without-drive")) return new Response(JSON.stringify(withoutDrive));
+    if (path.startsWith("/api/mileage/shows/")) return new Response("[]");
     return new Response("{}");
   });
 });
@@ -140,5 +145,18 @@ describe("MileageLog on the server (#76)", () => {
     await waitFor(() => expect(sent.filter(({ method }) => method === "POST")).toHaveLength(1));
     expect(sent[0].body).toMatchObject({ from_place: "TEST A", miles: "10.5", entry_id: 42 });
     expect(localStorage.getItem("cardlot_mileage_legs")).toBeNull();
+  });
+
+  it("reminds of a show without a drive, also before its month is posted, until there was no trip", async () => {
+    withoutDrive = [{ id: 7, name: "TEST Novi show", show_date: `${YEAR}-01-20`, place: "TEST Hall" }];
+    await open();
+    expect(await screen.findByText(/No drive is logged yet for TEST Novi show/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Log the drive" }));
+    fireEvent.click(await screen.findByRole("button", { name: "No trip to log" }));
+    expect(await screen.findByText("There was no trip to log for TEST Novi show.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "/api/mileage/shows/7/no-drive", method: "PUT", body: { no_drive: true } }]);
+    await waitFor(() => expect(screen.queryByText(/No drive is logged yet/)).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent[1].body).toEqual({ no_drive: false }));
   });
 });

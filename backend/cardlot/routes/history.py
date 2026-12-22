@@ -21,6 +21,7 @@ class HistoryEventOut(BaseModel):
     area: str
     text: str
     card_show_id: int | None
+    recap: bool
 
 
 class HistoryPageOut(BaseModel):
