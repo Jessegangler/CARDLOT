@@ -197,8 +197,9 @@ export async function countPlayerCards(player: string): Promise<number | null> {
 }
 
 /** Marks a card listed on eBay's own site by hand, from the finished listing's link (#228). */
-export function markListedByHand(cardId: number, link: string, priceCents: number): Promise<Partial<CardRecord>> {
-  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/listed-by-hand`, { link, price_cents: priceCents });
+export function markListedByHand(cardId: number, link: string, cents: number): Promise<Partial<CardRecord>> {
+  const body = { link, price_cents: cents };
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/listed-by-hand`, body);
 }
 
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */
