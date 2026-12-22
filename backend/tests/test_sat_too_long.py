@@ -109,7 +109,8 @@ def sabo_notices(client):
     from cardlot.models import Notification
 
     with client.app.state.session_factory() as session:
-        return [n.title for n in session.scalars(select(Notification).order_by(Notification.id))]
+        sales = select(Notification).where(Notification.kind == "sabo_sales").order_by(Notification.id)
+        return [n.title for n in session.scalars(sales)]
 
 
 def check(client, today):
