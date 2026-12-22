@@ -141,6 +141,42 @@ export interface UploadResult {
 /** The kinds of file the upload endpoint knows (backend services/uploads.py KIND_NAMES). */
 export type UploadKind = "xero_journal_report" | "inventory_sheet" | "bank_statement" | "ebay_payout";
 
+/** One line of the compared month. `has_match`: the other side has one of the same amount. */
+export interface ComparedEntry {
+  entry_date: string;
+  reference: string;
+  amount_cents: number;
+  has_match: boolean;
+}
+
+interface SideTotals {
+  balance_cents: number;
+  month_cents: number;
+}
+
+/** An account in Xero and in CARDLOT. Amounts are debits minus credits; the entries are only there when it differs. */
+export interface AccountComparison {
+  code: string;
+  name: string;
+  in_xero: boolean;
+  in_cardlot: boolean;
+  matches: boolean;
+  xero: SideTotals;
+  cardlot: SideTotals;
+  difference_cents: number;
+  month_difference_cents: number;
+  xero_entries: ComparedEntry[];
+  cardlot_entries: ComparedEntry[];
+}
+
+export interface XeroComparison {
+  month_from: string;
+  date_to: string;
+  first_journal_date: string;
+  last_journal_date: string;
+  accounts: AccountComparison[];
+}
+
 export interface PayoutSummary {
   id: number;
   channel: string;
@@ -545,7 +581,10 @@ export const booksApi = {
     return postForm<BatchResult[]>(`${BOOKS}/payout-batch/approve`, form);
   },
   /** `expected` comes from the Imports and exports form: the server refuses any other kind of file. */
-  upload: (files: File[], expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string }) => {
+  upload: (
+    files: File[],
+    expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string; accountName?: string },
+  ) => {
     const form = filesForm(files);
     if (expected) {
       form.append("expected_kind", expected.kind);
@@ -553,8 +592,18 @@ export const booksApi = {
         form.append("date_from", expected.dateFrom);
         form.append("date_to", expected.dateTo);
       }
+      if (expected.accountName) form.append("account_name", expected.accountName);
     }
     return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
+  },
+
+  /** Saves nothing: only the balances are compared. */
+  compareWithXero: (file: File, dateFrom: string, dateTo: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("date_from", dateFrom);
+    form.append("date_to", dateTo);
+    return postForm<XeroComparison>(`${BOOKS}/xero-comparison`, form);
   },
 
   payouts: (status?: string) => getJson<PayoutSummary[]>(`${BOOKS}/payouts${query({ status })}`),
