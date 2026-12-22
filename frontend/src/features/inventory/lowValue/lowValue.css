@@ -28,3 +28,8 @@
 .purchase-lines .low-value-move {
   white-space: normal;
 }
+.low-value-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.7;
+}
