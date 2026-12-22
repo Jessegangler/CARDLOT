@@ -678,7 +678,7 @@ it("buys small cards for the pile by count, without a name", async () => {
   type("Card bought 1", "");
   press("Buy for $20.00");
   await screen.findByText(/^Everything so far \(1\)/);
-  expect(calls[0].body).toMatchObject({ vendor: "", total_cents: 2000, cards: [], pile_count: 300, lot: "" });
+  expect(calls[0].body).toMatchObject({ vendor: "", total_cents: 2000, cards: [], pile_count: 300, lot: "TEST show" });
 });
 
 it("starts a planned show with the cash in the box", async () => {

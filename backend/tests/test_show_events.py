@@ -154,10 +154,11 @@ def test_a_trade_is_changed_from_cash_to_us_to_an_even_swap(client, headers):
 def test_small_cards_bought_at_the_booth_go_in_the_pile_without_a_name(client, headers):
     pile_of(client, headers, 100, 500)
     path = f"{URL}/{opened(client, headers)['id']}"
-    small = {**buy(total=2000), "vendor": "", "pile_count": 300}
+    small = {**buy(total=2000), "vendor": "", "pile_count": 300, "lot": "TEST show"}
     shown = client.post(f"{path}/buys", json=small, headers=headers).json()
     assert (shown["buys"][0]["pile_count"], shown["expected_cash_cents"]) == (300, 8000)
     assert pile_now(client, headers) == (400, 2500)
+    assert shown["buys"][0]["lot"] == "TEST show"
     client.delete(f"{path}/buys/test-buy-1", headers=headers)
     assert pile_now(client, headers) == (100, 500)
     both = {**buy("TEST A", key="test-buy-2"), "pile_count": 5}
