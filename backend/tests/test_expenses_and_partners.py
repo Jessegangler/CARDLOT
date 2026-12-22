@@ -184,7 +184,7 @@ def test_contributed_cards_come_back_in_order_over_http(client):
         "entry_date": "2026-12-15",
         "partner": "lucas",
         "cards": [{"description": "TEST one", "price_cents": 2500}, {"description": "TEST two", "price_cents": 100}],
-        "how_valued": "TEST sold prices. Lucas paid $5.00 for them.",
+        "how_valued": "What Lucas paid: TEST receipt",
         "post_now": True,
     }
     path = "/api/bookkeeping/events/contribution-cards"

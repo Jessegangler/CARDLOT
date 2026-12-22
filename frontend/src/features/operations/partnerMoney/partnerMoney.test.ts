@@ -41,7 +41,7 @@ describe("buildPartnerMoneyPreview", () => {
 });
 
 describe("a partner's own cards", () => {
-  it("come into 1290 at their value and credit that partner's capital", () => {
+  it("come into 1290 at what was paid and credit that partner's capital", () => {
     const amount = cardsValue([
       { description: "TEST card", price: "$1,200" },
       { description: "TEST group", price: "30.50", count: "20" },
@@ -51,9 +51,8 @@ describe("a partner's own cards", () => {
     expect(preview.lines.map((line) => line.account)).toEqual(["1290 Card Inventory", "3110 Capital Account - Lucas"]);
   });
 
-  it("keep what the partner paid in the entry's text", () => {
-    expect(cardsNote("eBay sold prices.", "lucas", "40")).toBe("eBay sold prices. Lucas paid $40.00 for them.");
-    expect(cardsNote("eBay sold prices", "jaren", "")).toBe("eBay sold prices. What Jaren paid is not known.");
+  it("say in the entry's text that the value is what the partner paid", () => {
+    expect(cardsNote(" TEST receipt ", "lucas")).toBe("What Lucas paid: TEST receipt");
   });
 });
 

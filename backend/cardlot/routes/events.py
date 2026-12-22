@@ -500,7 +500,8 @@ def contribution(body: ContributionIn, session: DbSession, user: CurrentUser) ->
 
 @router.post("/contribution-cards")
 def contribution_cards(body: CardContributionIn, session: DbSession, user: CurrentUser) -> EventOut:
-    """B6 C, type Cards. ``price_cents`` is each card's value. The cards come back in the order they were sent."""
+    """B6 C, type Cards. ``price_cents`` is what the partner paid for the card. The cards come back in the
+    order they were sent."""
     entry = partners.contribute_cards(
         session,
         user,

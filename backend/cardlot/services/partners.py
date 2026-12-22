@@ -69,7 +69,8 @@ def contribute_cards(
     how_valued: str,
     post_now: bool = False,
 ) -> JournalEntry:
-    """B6 C, type Cards: each card enters inventory at its value; credit the partner's capital."""
+    """B6 C, type Cards: each card enters inventory at what the partner paid for it (Jesse's rule, not today's
+    value); credit the partner's capital."""
     require_writer(user, "record contributions")
     total = sum(card.price_cents for card in cards)
     _check_value_and_reason(total, how_valued)

@@ -53,10 +53,8 @@ export function postPartnerMoney(request: PartnerMoneyRequest): Promise<unknown>
 export interface CardContribution {
   partner: PartnerName;
   cards: PurchaseCardInput[];
-  /** How the value was set. */
+  /** How the partner knows what they paid. */
   note: string;
-  /** What the partner paid for the cards, as typed. Empty when they don't know. */
-  paid: string;
   entryDate: string;
 }
 
@@ -65,7 +63,7 @@ export function postCardContribution(form: CardContribution, postNow: boolean): 
     entry_date: form.entryDate,
     partner: form.partner,
     cards: form.cards.map(requestCard),
-    how_valued: cardsNote(form.note, form.partner, form.paid),
+    how_valued: cardsNote(form.note, form.partner),
     post_now: postNow,
   });
 }

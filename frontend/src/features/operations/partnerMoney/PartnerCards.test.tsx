@@ -26,8 +26,7 @@ describe("putting a partner's own cards in", () => {
   ])("saved by a %s, posted at once: %s", async (role, posted) => {
     render(<PartnerMoneyModal v={{ role, savePartnerMoney }} />);
     type(/What they put in/, "cards");
-    type(/How the value was set/, "TEST sold prices");
-    type(/What Lucas paid/, "5");
+    type(/How they know the price/, "TEST receipt");
     type("Card 1 title", "TEST card");
     type("Card 1 player", "TEST player");
     type("Card 1 price", "25");
@@ -41,7 +40,7 @@ describe("putting a partner's own cards in", () => {
     expect(sent[0].path).toBe("/api/bookkeeping/events/contribution-cards");
     expect(sent[0].body).toMatchObject({
       partner: "lucas",
-      how_valued: "TEST sold prices. Lucas paid $5.00 for them.",
+      how_valued: "What Lucas paid: TEST receipt",
       post_now: posted,
       cards: [{ description: "TEST card", price_cents: 2500, group_count: 1 }],
     });

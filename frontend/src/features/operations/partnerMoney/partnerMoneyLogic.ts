@@ -1,8 +1,7 @@
 /**
  * Partner money rules (flowchart page B6, section C: money or things a partner puts in or takes out).
  * Put in: debit what came in (bank, equipment, computer, services as sweat equity, or cards), credit the partner's
- * capital. Cards come in at what they are worth that day, which becomes their cost. What the partner paid for them is
- * kept in the entry's text, because the tax preparer needs it.
+ * capital. Cards come in at what the partner paid for them, not what they are worth now (Jesse's rule).
  * Take out (a draw): debit the partner's draws account, credit the bank. Only Jesse records a draw, posted at once,
  * with a note that all three partners agreed.
  * Pay back: a partner who paid personally is paid back from the bank: debit 2220 Due to Member, credit the bank.
@@ -41,20 +40,17 @@ const CAPITAL: Record<PartnerName, string> = { jesse: "3100", lucas: "3110", jar
 const DRAWS: Record<PartnerName, string> = { jesse: "3200", lucas: "3210", jaren: "3220" };
 const BANK = "Business bank account";
 
-/** Room for what the partner paid after it: the server keeps 255 characters. */
+/** Leaves room for the words `cardsNote` puts before it: the server keeps 255 characters. */
 export const LONGEST_NOTE = 180;
 
-/** What a list of cards is worth together, as the amount box would hold it. */
+/** What the partner paid for a list of cards together, as the amount box would hold it. */
 export function cardsValue(cards: PurchaseCardInput[]): string {
   return formatCents(cards.reduce((sum, card) => sum + (parseDollarsToCents(card.price) ?? 0), 0));
 }
 
-/** The text on a card contribution: how the value was set, and what the partner paid. */
-export function cardsNote(note: string, partner: PartnerName, paid: string): string {
-  const cents = paid.trim() === "" ? null : parseDollarsToCents(paid);
-  const who = PARTNER_LABELS[partner];
-  const cost = cents === null ? `What ${who} paid is not known.` : `${who} paid ${formatCents(cents)} for them.`;
-  return `${note.trim().replace(/\.$/, "")}. ${cost}`;
+/** The text on a card contribution: the value is what the partner paid, and how they know that. */
+export function cardsNote(note: string, partner: PartnerName): string {
+  return `What ${PARTNER_LABELS[partner]} paid: ${note.trim()}`;
 }
 
 export interface PartnerMoneyInput {
@@ -86,7 +82,11 @@ export function buildPartnerMoneyPreview(input: PartnerMoneyInput): PartnerMoney
   const amount = parseDollarsToCents(input.amount);
   if (amount === null || amount <= 0) problems.push("Enter an amount above zero.");
   if (input.kind === "contribution" && input.note.trim() === "") {
-    problems.push("Say how the value was set, for example the receipt or what it sells for.");
+    problems.push(
+      input.contributionType === "cards"
+        ? "Say how they know the price, for example the receipt."
+        : "Say how the value was set, for example the receipt or what it sells for.",
+    );
   }
   if (input.kind === "draw") {
     if (!input.isApprover) problems.push("Only Jesse can record a draw.");
