@@ -93,7 +93,8 @@ def _listed_without_price(session: Session, _today: date, _number: int | None) -
     return _cards([card for card in _in_status(session, CardStatus.LISTED) if card.listed_price_cents is None])
 
 
-def _number_of(session: Session, key: str) -> int:
+def number_of(session: Session, key: str) -> int:
+    """A watch's number as the business set it, or its default."""
     row = session.get(SaboWatchSetting, key)
     return row.number if row is not None and row.number is not None else BY_KEY[key].number
 
@@ -105,8 +106,8 @@ def _sat_too_long(
     cheap line is the cheap watch's, in dollars; each watch passes its own and reads the other's."""
     from .sat_too_long import sat_too_long  # here, so the two modules never import each other
 
-    days = days or _number_of(session, "sat_too_long")
-    dollars = dollars or _number_of(session, "sat_too_long_cheap")
+    days = days or number_of(session, "sat_too_long")
+    dollars = dollars or number_of(session, "sat_too_long_cheap")
     found = sat_too_long(session, today, no_season_days=days, cheap_cents=dollars * 100)
     return [purchase for purchase in found if purchase.cheap is cheap]
 
@@ -594,7 +595,7 @@ def _ring_sat_too_long(session: Session, today: date, states: list[WatchState]) 
             session.add(_notice(cheap, count))
 
 
-def _purchase_words(session: Session, purchase) -> str:
+def purchase_words(session: Session, purchase) -> str:
     """ "31 of the 50 cards from TEST show (August 2025) haven't sold"."""
     total = session.scalar(
         select(func.coalesce(func.sum(Card.group_count), 0)).where(
@@ -614,7 +615,7 @@ def _purchase_words(session: Session, purchase) -> str:
 
 
 def _purchases_notice(session: Session, purchases: list) -> Notification:
-    lines = [_purchase_words(session, purchase) for purchase in purchases]
+    lines = [purchase_words(session, purchase) for purchase in purchases]
     title = lines[0] if len(lines) == 1 else f"{len(lines)} purchases have cards that sat unsold too long"
     advice = "Try a lower price on the listed ones, and list or take the rest to a show. Sabo only suggests."
     return Notification(

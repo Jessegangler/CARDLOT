@@ -160,3 +160,19 @@ def test_several_purchases_at_one_check_are_one_notice_and_the_lines_can_change(
     assert sabo_notices(client) == ["Sabo: 2 purchases have cards that sat unsold too long"]
     with client.app.state.session_factory() as session:
         assert BY_KEY["sat_too_long"].count(session, date(2024, 12, 1), 300) == 1
+
+
+def test_the_opened_list_names_each_card_with_a_suggestion(client):
+    headers = sign_in(client, "test-approver")
+    old = date(2024, 1, 5)
+    add(client, old, lot="TEST show")
+    add(client, old, lot="TEST show", status=CardStatus.LISTED, listed_price_cents=4000)
+    add(client, old, lot="TEST show", times_shown=2)
+    [found] = client.get("/api/sabo/sat-too-long", headers=headers).json()
+    assert found["words"] == "3 cards from TEST show (January 2024) haven't sold"
+    assert [(row["suggestion"], row["price_cents"]) for row in found["rows"]] == [
+        ("List it, or take it to a show", 5000),
+        ("Try a lower price", 4000),
+        ("Try a card show", 5000),
+    ]
+    assert found["rows"][0]["owned"].startswith("Owned ")
