@@ -35,9 +35,11 @@ function choose(label: string) {
 
 describe("Home's boxes", () => {
   let goal: number | null;
+  let check: { cards: number; recorded_sales: number; sold_without_sale: number };
 
   beforeEach(() => {
     goal = 10000;
+    check = { cards: 40, recorded_sales: 3, sold_without_sale: 0 };
     vi.stubGlobal(
       "fetch",
       vi.fn(async (path: string) => {
@@ -47,6 +49,7 @@ describe("Home's boxes", () => {
           "/api/performance/goals": { sales: goal, profit: null, cards: null },
           "/api/performance/sales": SALES.filter((sale) => sale.sold_date >= from && sale.sold_date <= to),
           "/api/inventory/summary": { cards_listed: 12 },
+          "/api/performance/data-check": { ...check, booked_expenses: 0, booked_purchases: 0 },
         };
         return new Response(JSON.stringify(answers[pathname]));
       }),
@@ -82,8 +85,22 @@ describe("Home's boxes", () => {
     goal = null;
     render(<Home />);
     choose("Q1 2026");
-    expect(await screen.findByText("No sales in these dates.")).toBeInTheDocument();
+    expect(await screen.findByText("No sales from Jan 1 to Mar 31, 2026.")).toBeInTheDocument();
     expect(await screen.findByText(/No goal yet/)).toBeInTheDocument();
+  });
+
+  it("says why there are no sales when sold cards have no sold date or price", async () => {
+    check = { cards: 40, recorded_sales: 0, sold_without_sale: 7 };
+    render(<Home />);
+    choose("Q1 2026");
+    expect(await screen.findByText("7 sold cards have no sold date or price")).toBeInTheDocument();
+  });
+
+  it("says the inventory is empty", async () => {
+    check = { cards: 0, recorded_sales: 0, sold_without_sale: 0 };
+    render(<Home />);
+    choose("Q1 2026");
+    expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
   });
 
   it("counts the listed cards, right now", async () => {
