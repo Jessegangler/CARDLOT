@@ -63,9 +63,13 @@ export const inventoryMethods = {
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),
           closeTrade: () => this.setState({ tradeOpen: false }),
-          saveTrade: (outCount, inCount) => {
+          saveTrade: (outCount, inCount, note) => {
             this.setState({ tradeOpen: false });
-            this.say(`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`);
+            this.say(
+              [`Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`, note]
+                .filter(Boolean)
+                .join(" "),
+            );
           },
           savePurchase: (cardCount, total, warnings, lot) => {
             this.setState({ purchaseOpen: false, cardsAdded: this.state.cardsAdded + 1 });
@@ -98,8 +102,7 @@ export const inventoryMethods = {
           bSetChoice: (e) => setB({ personalChoice: e.target.value || null }),
           bRows: b.rows,
           bShared: b.shared,
-          bShare: (field, value) =>
-            this.setState({ bulk: { ...shareWithRows(this.state.bulk, field, value), error: "" } }),
+          bShare: (field, value) => this.setState({ bulk: { ...shareWithRows(this.state.bulk, field, value), error: "" } }),
           bChangeRows: (update) => setB({ rows: update(this.state.bulk.rows) }),
           bShipping: b.shipping,
           bSetShipping: (e) => setB({ shipping: e.target.value }),
