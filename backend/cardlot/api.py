@@ -53,6 +53,7 @@ from .routes import (
     sabo,
     setup,
     tasks,
+    users,
     whatnot,
     xero_comparison,
 )
@@ -130,6 +131,7 @@ def create_app(
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
+    app.include_router(users.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
