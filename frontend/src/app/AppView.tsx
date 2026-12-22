@@ -24,6 +24,7 @@ import { OperationsView } from "../features/operations/OperationsView";
 import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMoneyModal";
 import { PerformanceView } from "../features/performance/PerformanceView";
 import { PlaceholderView } from "./PlaceholderView";
+import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { StartingView } from "./StartingView";
@@ -33,6 +34,7 @@ export function AppView({ v }: ViewProps) {
   return (
     <>
       <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.isHome ? <HomeView v={v} /> : null}

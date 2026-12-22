@@ -46,6 +46,7 @@ class LineInput:
     description: str = ""
     card_id: int | None = None
     contact_id: int | None = None
+    is_grading: bool = False  # a grading fee added to the card's cost
 
 
 def require_approver(user: User | None, action: str) -> None:
@@ -205,6 +206,7 @@ def _journal_lines(lines: Sequence[LineInput]) -> list[JournalLine]:
             description=line.description,
             card_id=line.card_id,
             contact_id=line.contact_id,
+            is_grading=line.is_grading,
         )
         for line in lines
     ]

@@ -1141,3 +1141,33 @@
   justify-content: space-between;
   font-size: 12px;
 }
+/* Compare with Xero (CompareWithXero.tsx): the full width of the screen, for its seven columns. */
+.acct .card:has(.xeroCompare) {
+  grid-column: 1 / -1;
+}
+.xeroCompareButton {
+  margin-top: 10px;
+}
+.xeroCompareScroll {
+  overflow-x: auto;
+}
+.xeroCompareScroll .acctLink {
+  margin-left: 8px;
+}
+.xeroCompareSides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 24px;
+  padding: 4px 0 12px;
+}
+.xeroCompareSides ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.xeroCompareSides li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}

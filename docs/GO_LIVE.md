@@ -16,8 +16,8 @@ cd ../frontend
 npm install
 ```
 
-Pick a data folder outside the repo, in a place that is backed up (for example a synced cloud folder), and
-use it every time:
+Pick a data folder outside the repo and use it every time. Not a synced cloud folder: syncing the database while it is
+in use can damage it. Its backups go to one instead (see [Backups](#backups)).
 
 ```
 export CARDLOT_DATA_DIR=~/CARDLOT-data
@@ -81,10 +81,26 @@ file of another kind. Beside it, the go-live steps below show what is already in
    **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
    total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
    has no room for it. Do this before you book a journal for the difference.
-3. **Bank statement CSVs** covering the months already in Xero. In **Reconcile**, lines that agree with a Xero
+3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for. Only the
+   business bank's layout is known so far: PayPal and Venmo statements are refused. In **Reconcile**, lines that agree with a Xero
    journal show it as the suggestion: click "OK every suggested match", then code anything left.
 
 eBay payout files that Xero already booked are refused with "already in the Xero history". That is expected.
+
+### Practice copy
+
+Before trusting CARDLOT without Xero, Jesse does a real month in a practice copy and compares it with Xero. The steps
+are in [issue #141](https://github.com/Jessegangler/CARDLOT/issues/141).
+
+Double-click `scripts\start-practice-copy.bat`. It opens a second CARDLOT at <http://localhost:5273>, with the words
+"Practice copy" in yellow across the top of every page. It is safe to run next to the real one:
+
+- Its data is in `CARDLOT-practice-data` in your user folder. The first time, it makes that folder, and it starts empty.
+  It refuses to open a folder it didn't make.
+- Its web address is its own, so the mileage legs, open shows and goals that the browser keeps are its own too.
+- The bank, eBay, Whatnot and YouTube connections are off in it, even when their keys are set.
+
+To stop it, close its two black windows. To start over, delete `CARDLOT-practice-data`.
 
 ## 5. Every week
 
@@ -183,12 +199,61 @@ payment.
 
 ## Backups
 
+CARDLOT backs itself up while it runs: when it starts, and then every hour, it makes a backup if the newest good one is
+more than a day old. Each backup is the whole database and every uploaded file (receipts, card photos, imports), and
+counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
+
+- `cardlot-checked-<date-time>.db` (UTC) is one backup of the database.
+- `files` holds the uploaded files. Files never change once saved, so all backups share it.
+
+When a backup fails, or the second folder below can't be reached, everyone gets a notification under the bell.
+
+The last 14 daily ones and the last 12 month-end ones are kept. **Settings › Backups** lists them. To make one yourself,
+for example before a big import, click **Back up now** there, or run:
+
 ```
 cd backend && . .venv/bin/activate && python -m cardlot.manage backup
 ```
 
-This saves a copy of the database in `$CARDLOT_DATA_DIR/backups/`. Run it daily, and before any big import.
-To restore, stop the API and copy a backup over `$CARDLOT_DATA_DIR/cardlot.db`.
+**Keep a second copy off the computer.** Without it, a broken disk takes the books and every backup. Make a folder in a
+**private** OneDrive or Google Drive that syncs by itself (the backups hold bank and buyer details, so never a shared
+one), and set `CARDLOT_BACKUP_DIR` to it. On Windows, once, then close both CARDLOT windows and start it again:
+
+```
+mkdir "%USERPROFILE%\OneDrive\CARDLOT-backups"
+setx CARDLOT_BACKUP_DIR "%USERPROFILE%\OneDrive\CARDLOT-backups"
+```
+
+CARDLOT refuses to start when that folder is inside the repo or the data folder.
+
+### Restoring a backup
+
+1. Close CARDLOT: both windows, backend and frontend.
+2. Pick the backup in `$CARDLOT_DATA_DIR/backups/`. The date and time in its name are UTC. On a new computer, use the
+   second folder instead: it holds the same files.
+3. Restore it, with `CARDLOT_DATA_DIR` set as always:
+
+   ```
+   cd backend && . .venv/bin/activate
+   python -m cardlot.manage restore <the backup file>
+   ```
+
+   On Windows (`scripts\start-cardlot.bat` uses this data folder when none is set):
+
+   ```
+   cd backend
+   set "CARDLOT_DATA_DIR=%USERPROFILE%\CARDLOT-test-data"
+   .venv\Scripts\python -m cardlot.manage restore "%CARDLOT_DATA_DIR%\backups\<the backup file>"
+   ```
+
+4. Start CARDLOT and compare the trial balance and the number of cards with what you expect.
+
+It refuses while CARDLOT is running, and changes nothing when the backup is damaged. The books as they were are saved
+first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore that one to go back. Uploaded files that
+are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
+backup was made has to be entered again.
+
+To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.
 
 ## Never in git
 
