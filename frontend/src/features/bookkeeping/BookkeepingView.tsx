@@ -54,10 +54,15 @@ export function BookkeepingView({ v }: ViewProps) {
         <button className="xBack" onClick={v.goHome}>
           ‹ CARDLOT
         </button>
-        <TopMenu organisation={ORGANISATION_NAME} current={tab} go={go} onSignOut={v.goLogin} />
+        <TopMenu
+          organisation={ORGANISATION_NAME}
+          current={tab}
+          go={go}
+          onSignOut={v.signInOn ? v.goLogin : undefined}
+        />
         <span style={{ flex: "1" }}></span>
         <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
-          {v.me}
+          {v.meName}
           {isApprover ? " · you approve and lock" : " · you can look, upload and start drafts. Jesse approves."}
         </span>
       </nav>

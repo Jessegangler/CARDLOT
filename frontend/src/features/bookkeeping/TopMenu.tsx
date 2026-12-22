@@ -22,7 +22,8 @@ export function TopMenu({
   organisation: string;
   current: BooksTab;
   go: GoTo;
-  onSignOut: () => void;
+  /** Leave it out while sign-in is off. */
+  onSignOut?: () => void;
 }) {
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -55,7 +56,11 @@ export function TopMenu({
     }));
   const toggle = (label: string) => () => setOpenLabel(label === openLabel ? null : label);
 
-  const organisationSections = [...ORGANISATION_MENU.map(toItems), [{ label: "Sign out", onSelect: onSignOut }]];
+  // While sign-in is off (no onSignOut) the browser signs itself straight back in, so there is nothing to sign out of.
+  const signOut = onSignOut
+    ? { label: "Sign out", onSelect: onSignOut }
+    : { label: "Sign-in is off while we test", onSelect: () => setOpenLabel(null) };
+  const organisationSections = [...ORGANISATION_MENU.map(toItems), [signOut]];
 
   return (
     <div className="xMenus" ref={barRef}>

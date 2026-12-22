@@ -1,5 +1,5 @@
 // Settings (the gear in the top bar): the tab strip, and one file per page (NotificationsTab, AccountTab, UsersTab,
-// BackupsTab). Backups are real. Each other page's BACKEND note says which call will save it.
+// BackupsTab). Every page saves to the server; what still needs a connection says so.
 
 import type { ViewProps } from "../../app/types";
 import { AccountTab } from "./AccountTab";
@@ -25,7 +25,6 @@ export function SettingsView({ v }: ViewProps) {
     <main className="set-page">
       <div>
         <h1 className="h2">Settings</h1>
-        {tab !== "backups" ? <div className="set-sub">Mock-up: changes here are not saved yet.</div> : null}
       </div>
       <div className="set-tabs" role="tablist">
         {SETTINGS_TABS.map(([key, label]) => (
@@ -42,8 +41,10 @@ export function SettingsView({ v }: ViewProps) {
       </div>
 
       {tab === "notifications" ? <NotificationsTab say={say} /> : null}
-      {tab === "account" ? <AccountTab me={String(v.me ?? "")} say={say} /> : null}
-      {tab === "users" ? <UsersTab isApprover={isApprover} /> : null}
+      {tab === "account" ? (
+        <AccountTab me={String(v.meName ?? "")} say={say} renamed={v.setMeName} signInOn={!!v.signInOn} />
+      ) : null}
+      {tab === "users" ? <UsersTab isApprover={isApprover} say={say} /> : null}
 
       {tab === "backups" ? <BackupsTab say={say} /> : null}
     </main>

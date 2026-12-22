@@ -1,7 +1,8 @@
 """Accounting > Manual journals, as Xero has it: list, write, change, void, and the history of each journal (B0).
 
 What the page lists:
-* journals written by hand, and the cost of goods sold (COGS) journals the app writes for each payout;
+* journals written by hand, the cost of goods sold (COGS) journals the app writes for each payout, and the write-offs of
+  lost or damaged cards, which are COGS journals too;
 * the manual journals that came over from Xero, COGS ones included (the Journal Report marks them "- Manual");
 * every other draft, because this is where Jesse posts them.
 
@@ -30,7 +31,7 @@ from .go_live import XERO_REFERENCE_PREFIX
 
 XERO_REFERENCE_PARTS = re.compile(rf"^{XERO_REFERENCE_PREFIX}(?P<journal_id>\d+): (?P<title>.*)$", re.DOTALL)
 XERO_MANUAL_TITLE = re.compile(r"^(?P<narration>.*) - Manual(?:, Reversal of ID (?P<reverses>\d+))?$", re.DOTALL)
-OWN_SOURCES = (EntrySource.MANUAL, EntrySource.COGS)
+OWN_SOURCES = (EntrySource.MANUAL, EntrySource.COGS, EntrySource.WRITE_OFF)
 # Receipts are logged under "entry", everything else about a journal under "journal_entry".
 HISTORY_OBJECT_TYPES = ("journal_entry", "entry")
 NOTE_ACTION = "entry.note"

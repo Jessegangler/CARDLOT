@@ -1,5 +1,5 @@
 // View model for inventory: turns state into the values and handlers the views render.
-// Methods run with `this` = the AppLogic instance (state, setState, log, say).
+// Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import { ApiError } from "../../lib/apiClient";
 import { savePictures } from "./addCards/cardScanApi";

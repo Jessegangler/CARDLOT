@@ -69,18 +69,6 @@ describe("App", () => {
     expect(documentsTab).toHaveClass("acctTabOn");
   });
 
-  it("puts what you just did at the top of Operations History, under today's date", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2027, 0, 5, 9, 30) });
-    await signIn();
-    fireEvent.click(await screen.findByRole("button", { name: "Jesse" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Cross off" })[0]);
-    fireEvent.click(screen.getAllByRole("button", { name: "Operations" })[0]);
-    fireEvent.click(screen.getByRole("button", { name: "History" }));
-    const newestDay = screen.getAllByRole("heading", { level: 3 })[0];
-    expect(newestDay).toHaveTextContent("Jan 5, 2027");
-    expect(newestDay.parentElement).toHaveTextContent(/crossed off/i);
-  });
-
   it("shows the neon logo as a home button", async () => {
     await signIn();
     const inventory = (await screen.findAllByRole("button", { name: "Inventory" }))[0];
@@ -106,6 +94,33 @@ describe("App", () => {
     }
   });
 
+  it("has no gear: the account menu holds the settings, and says sign-in is off instead of Log out", async () => {
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu for Test-approver" }));
+    expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+    for (const item of ["Add a picture", "My account", "Notification settings", "Users and roles", "Backups"]) {
+      expect(screen.getByRole("menuitem", { name: item })).toBeInTheDocument();
+    }
+    expect(screen.getByText("Sign-in is off while we test")).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Log out" })).not.toBeInTheDocument();
+  });
+
+  it("logs out from the account menu when sign-in is on", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        String(input) === "/api/auth/me"
+          ? Promise.resolve(jsonResponse({ ...TEST_USER, sign_in_on: true }))
+          : fakeServer(input, init),
+      ),
+    );
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu for Test-approver" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Log out" }));
+    expect(await screen.findByLabelText(/username/i)).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.some(([path]) => String(path) === "/api/auth/sign-out")).toBe(true);
+  });
+
   it("shows the server's reason when the password is wrong", async () => {
     await signIn("wrong");
     expect(await screen.findByRole("alert")).toHaveTextContent("Wrong username or password.");
@@ -127,6 +142,44 @@ describe("App", () => {
     expect(buttons.length).toBeGreaterThan(0);
   });
 
+  it("keeps your theme and to-dos yours after you change the name shown", async () => {
+    const jesse = { id: 2, username: "jesse", display_name: "", role: "approver" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        if (path === "/api/auth/sign-in") return Promise.resolve(jsonResponse({ token: "TEST-TOKEN", user: jesse }));
+        if (path === "/api/users/me" && init?.method === "PATCH") {
+          const { display_name } = JSON.parse(String(init.body));
+          if (!display_name) return Promise.resolve(jsonResponse({ detail: "Please enter a name." }, 400));
+          return Promise.resolve(jsonResponse({ ...jesse, display_name }));
+        }
+        return fakeServer(input, init);
+      }),
+    );
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(/username/i), { target: { value: "jesse" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "test-password" } });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Account menu/ }));
+    fireEvent.click(screen.getByText("Theme"));
+    fireEvent.click(screen.getByRole("button", { name: "Night game" }));
+    expect(document.querySelector(".th-night")).not.toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "My account" }));
+    fireEvent.change(screen.getByLabelText("Name shown in the app"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please enter a name.");
+    fireEvent.change(screen.getByLabelText("Name shown in the app"), { target: { value: "Jesse G" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByText("Name saved.")).toBeInTheDocument();
+
+    expect(document.querySelector(".th-night")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "CardLot home" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Game day, Jesse G");
+    expect(screen.getByText("(you)")).toBeInTheDocument();
+  });
+
   it("opens every main area without crashing", async () => {
     await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {
@@ -136,7 +189,7 @@ describe("App", () => {
 
   describe.each([
     { menu: "waffle menu", button: "Extra tools", inside: "Mileage log" },
-    { menu: "settings menu", button: "Settings", inside: "Backups" },
+    { menu: "account menu", button: /^Account menu/, inside: "Backups" },
     { menu: "notifications", button: /notifications/i, inside: "History" },
   ])("$menu", ({ button, inside }) => {
     async function openMenu() {

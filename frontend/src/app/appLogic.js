@@ -3,11 +3,11 @@
    - State is split by feature: app/initialState.js plus features/<name>/initialState.js.
    - Handlers and per-feature view values live in features/<name>/viewModel.js and are mixed in below.
    - renderVals() builds the view model (v) every view reads; useAppLogic() re-renders on setState().
-   - Every number and list is still mock data. The BACKEND comments next to each view (indexed in
-     docs/backend-notes.md) name the API call that replaces it; keep the field names so views keep working.
+   - Never show made-up data: what isn't connected yet shows lib/NotConnected.tsx. The BACKEND comments (indexed
+     in docs/backend-notes.md) name the API call it waits for.
    - Roles (B0): Jesse posts, reverses and locks the books; Lucas and Jaren upload, enter and start drafts.
      Enforce on the server, not only in the UI.
-   - Never store account, card or ID numbers in code or fixtures. Mock IDs here are fake (MOCK-...).
+   - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
 import { appInitialState } from "./initialState.js";
@@ -18,7 +18,6 @@ import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
 import { homeInitialState } from "../features/home/initialState.js";
-import { todayLocal } from "../features/performance/dateRange";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
 import { inventoryMethods } from "../features/inventory/viewModel.js";
@@ -26,7 +25,16 @@ import { operationsMethods } from "../features/operations/viewModel.js";
 import { saboMethods } from "../features/sabo/viewModel.js";
 import { calendarMethods } from "../features/calendar/viewModel.js";
 import { notificationsMethods } from "../features/notifications/viewModel.js";
-import { displayName, restoreSession, signIn, signOut } from "./session";
+import {
+  displayName,
+  loadMe,
+  personKey,
+  removePicture,
+  restoreSession,
+  signIn,
+  signOut,
+  uploadPicture,
+} from "./session";
 
 /**
  * The app's state and behaviour, ported from the mockup's single component.
@@ -58,8 +66,39 @@ export class AppLogic {
       this.setState({ screen: "login" });
       return;
     }
-    this.setState({ screen: "home", me: displayName(user), role: user.role });
+    this.setState({ screen: "home", me: personKey(user), meName: displayName(user), role: user.role });
+    this.signedIn(user);
+  }
+
+  /** After any sign-in: the picture, and whether sign-in is on, which decides if Log out shows. */
+  signedIn(user) {
+    this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
+    loadMe().then(
+      (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
+      () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
+    );
+  }
+
+  async changePicture(file) {
+    if (!file) return;
+    try {
+      const user = await uploadPicture(file);
+      this.setState({ mePicture: user.picture_url || null });
+      this.say("Picture saved.");
+    } catch (error) {
+      this.say(error instanceof Error ? error.message : "That picture could not be saved.");
+    }
+  }
+
+  async dropPicture() {
+    try {
+      await removePicture();
+      this.setState({ mePicture: null });
+      this.say("Picture removed.");
+    } catch (error) {
+      this.say(error instanceof Error ? error.message : "The picture could not be removed.");
+    }
   }
 
   async signIn() {
@@ -68,8 +107,15 @@ export class AppLogic {
     this.setState({ loginBusy: true, loginError: "" });
     try {
       const user = await signIn(s.loginName || "", s.loginPassword || "");
-      this.setState({ screen: "home", menu: false, me: displayName(user), role: user.role, loginPassword: "" });
-      this.startServerNotifications();
+      this.setState({
+        screen: "home",
+        menu: false,
+        me: personKey(user),
+        meName: displayName(user),
+        role: user.role,
+        loginPassword: "",
+      });
+      this.signedIn(user);
     } catch (error) {
       this.setState({ loginError: error instanceof Error ? error.message : "Sign-in failed." });
     } finally {
@@ -80,7 +126,17 @@ export class AppLogic {
   async signOut() {
     this.stopServerNotifications();
     await signOut();
-    this.setState({ screen: "starting", menu: false, me: "", role: "", loginPassword: "" });
+    this.setState({
+      screen: "starting",
+      menu: false,
+      settingsMenu: false,
+      me: "",
+      meName: "",
+      mePicture: null,
+      signInOn: false,
+      role: "",
+      loginPassword: "",
+    });
     await this.resumeSession();
   }
 
@@ -106,23 +162,6 @@ export class AppLogic {
       window.localStorage.setItem("cardlot.theme." + user, th);
     } catch (e) {}
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
-  }
-
-  log(cat, text) {
-    const d = new Date(),
-      hh = String(d.getHours()).padStart(2, "0"),
-      mm = String(d.getMinutes()).padStart(2, "0");
-    this.setState({
-      hist: [
-        {
-          id: "h" + Date.now() + Math.random(),
-          ts: todayLocal(d) + " " + hh + ":" + mm,
-          cat,
-          who: this.state.me,
-          text,
-        },
-      ].concat(this.state.hist),
-    });
   }
 
   say(t) {
@@ -169,9 +208,16 @@ export class AppLogic {
     const o = others[s.screen] || ["", ""];
     return {
       nav,
+      // me: the stable key for themes, to-dos, notes and notifications; meName: the name to show.
       me: s.me,
+      meName: s.meName || s.me,
       role: s.role,
-      meInitial: s.me ? s.me[0] : "",
+      meInitial: (s.meName || s.me || "").charAt(0),
+      mePicture: s.mePicture || null,
+      meRole: { approver: "Approver", partner: "Partner", accountant: "Accountant" }[s.role] || "",
+      signInOn: !!s.signInOn,
+      changePicture: (file) => this.changePicture(file),
+      dropPicture: () => this.dropPicture(),
       toast: s.toast,
       isLogin: s.screen === "login",
       isStarting: s.screen === "starting",
@@ -180,7 +226,7 @@ export class AppLogic {
       toggleMenu: () => this.setState({ menu: !s.menu, settingsMenu: false, bell: false, themePick: false }),
       closeMenu: set({ menu: false, themePick: false }),
       menuOpen: s.menu,
-      // The gear: theme and the Settings pages (features/settings/SettingsView.tsx).
+      // The account menu (the round button): picture, theme and the Settings pages (features/settings).
       toggleSettingsMenu: () =>
         this.setState({ settingsMenu: !s.settingsMenu, menu: false, bell: false, themePick: false }),
       closeSettingsMenu: set({ settingsMenu: false, themePick: false }),
@@ -189,6 +235,7 @@ export class AppLogic {
       isSettings: s.screen === "settings",
       settingsTab: s.settingsTab || "notifications",
       saySettings: (text) => this.say(text),
+      setMeName: (name) => this.setState({ meName: name }),
       goOps: (tab) => this.setState({ screen: "ops", ops: Object.assign({}, s.ops, { tab }), menu: false }),
       themeCls: "th-" + (s.themes[s.me] || "light"),
       themePickOpen: s.themePick,

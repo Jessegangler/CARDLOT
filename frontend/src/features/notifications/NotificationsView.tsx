@@ -40,7 +40,7 @@ export function NotificationsView({ v }: ViewProps) {
                 textTransform: "uppercase",
               }}
             >
-              {v.me}'s inbox
+              {v.meName}'s inbox
             </div>
             <h1 className="h2" style={{ fontSize: "40px", fontStyle: "italic" }}>
               All notifications
@@ -60,7 +60,7 @@ export function NotificationsView({ v }: ViewProps) {
           </div>
         </div>
         {v.tabInbox ? <InboxTab v={v} /> : null}
-        {v.tabHistory ? <HistoryTab v={v} /> : null}
+        {v.tabHistory ? <HistoryTab /> : null}
       </main>
     </>
   );
