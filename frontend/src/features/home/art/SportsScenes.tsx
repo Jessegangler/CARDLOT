@@ -918,7 +918,7 @@ const KICK_POSE: Pose = {
 };
 const KICK_UNIFORM: Uniform = {
   sport: "football",
-  skin: BROWN_SKIN,
+  skin: LIGHT_SKIN,
   jersey: WHITE,
   pants: SILVER,
   helmet: SILVER,
