@@ -2,19 +2,19 @@
 // what, and an Open button that goes to the page it happened on. Filters by partner, by area and by words.
 // One person repeating one step within the hour (listing 10 cards, approving 6 bank matches) is one line that
 // opens to show each step (historyLogic.ts groupEvents).
-// Reads the same log as Notifications › History (state.hist); every this.log() call lands here too.
-// BACKEND (business history): GET /api/audit-log?who=&area=&q=&before= (paged), append-only.
+// Reads the server's audit log (historyApi.ts), as Notifications › History does.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
-import { areaInfo, linkFor, type AppLink } from "./historyLinks";
-import { byDay, dayHeading, filterHistory, groupEvents, timeLabel, type HistoryEvent } from "./historyLogic";
+import { useLoad } from "../../bookkeeping/useLoad";
+import { todayLocal } from "../../performance/dateRange";
+import { loadHistory, useHistory } from "./historyApi";
+import { areaInfo, HISTORY_AREAS, linkFor, type AppLink } from "./historyLinks";
+import { byDay, dayHeading, groupEvents, timeLabel } from "./historyLogic";
 import "./history.css";
 
-const PEOPLE = ["All", "Jesse", "Lucas", "Jaren", "CARDLOT"];
 const COLORS: Record<string, string> = { Jesse: "#d7263d", Lucas: "#1f4fd1", Jaren: "#1f9d55", CARDLOT: "#6b7486" };
-const AREAS = ["All", "Purchases", "Listings", "Sales", "Shipping", "Bookkeeping", "Inventory", "Mileage", "Tasks"];
-const SHOWN = 60;
+const TALLIED = HISTORY_AREAS.slice(0, 5);
 
 /** "Shipped the Wemby" reads "Jaren shipped the Wemby"; "eBay …" and "CL-…" keep their capitals. */
 function asSentence(text: string): string {
@@ -22,27 +22,29 @@ function asSentence(text: string): string {
 }
 
 export function BusinessHistory({ v }: ViewProps) {
-  const events = (v.bizHist ?? []) as HistoryEvent[];
   const goTo = v.goTo as (link: AppLink) => void;
-  const [who, setWho] = useState("All");
-  const [area, setArea] = useState("All");
+  const [who, setWho] = useState("");
+  const [area, setArea] = useState("");
   const [q, setQ] = useState("");
-  const [more, setMore] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
 
-  const found = filterHistory(events, { who, area, q });
-  const days = byDay(more ? found : found.slice(0, SHOWN));
-  const thisMonth = events.filter((event) => event.ts.startsWith("2026-12"));
-  const count = (cat: string) => thisMonth.filter((event) => event.cat === cat).length;
+  const { page, events, loading, error, loadMore } = useHistory({ q, who, area });
+  const today = todayLocal();
+  const monthName = new Date().toLocaleDateString("en-US", { month: "long" });
+  const thisMonth = useLoad(() => loadHistory({ from: `${today.slice(0, 7)}-01` }, 1), today);
+  const total = page?.total ?? 0;
+  const filtered = Boolean(q.trim() || who || area);
 
   return (
     <div className="biz-history">
       <div className="biz-history-tally">
-        {["Purchases", "Listings", "Sales", "Shipping", "Bookkeeping"].map((cat) => (
-          <button key={cat} className="card biz-tally" onClick={() => setArea(area === cat ? "All" : cat)}>
+        {TALLIED.map((cat) => (
+          <button key={cat} className="card biz-tally" onClick={() => setArea(area === cat ? "" : cat)}>
             <span aria-hidden="true">{areaInfo(cat).icon}</span>
-            <b>{count(cat)}</b>
-            <span className="lbl">{cat} in December</span>
+            <b>{thisMonth.data ? (thisMonth.data.areaCounts[cat] ?? 0) : "–"}</b>
+            <span className="lbl">
+              {cat} steps in {monthName}
+            </span>
           </button>
         ))}
       </div>
@@ -54,42 +56,51 @@ export function BusinessHistory({ v }: ViewProps) {
             className="in"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="A card, a serial #, a payout, a person…"
+            placeholder="A serial #, an entry, a person…"
           />
         </label>
         <div className="biz-chips">
           <span className="lbl">Who</span>
-          {PEOPLE.map((person) => (
+          {["", ...(page?.people ?? [])].map((person) => (
             <button
-              key={person}
+              key={person || "all"}
               className={person === who ? "chip biz-chip on" : "chip biz-chip"}
               aria-pressed={person === who}
               onClick={() => setWho(person)}
             >
-              {person === "CARDLOT" ? "The app" : person}
+              {person || "All"}
             </button>
           ))}
         </div>
         <div className="biz-chips">
           <span className="lbl">Area</span>
-          {AREAS.map((name) => (
+          {["", ...HISTORY_AREAS].map((name) => (
             <button
-              key={name}
+              key={name || "all"}
               className={name === area ? "chip biz-chip on" : "chip biz-chip"}
               aria-pressed={name === area}
               onClick={() => setArea(name)}
             >
-              {name === "All" ? "All" : `${areaInfo(name).icon} ${name}`}
+              {name ? `${areaInfo(name).icon} ${name}` : "All"}
             </button>
           ))}
         </div>
         <div className="lbl">
-          {found.length} of {events.length} events · kept forever, nothing here can be edited or deleted
+          {total} {total === 1 ? "event" : "events"} · kept forever, nothing here can be edited or deleted
         </div>
       </div>
 
-      {days.length === 0 ? <div className="card">Nothing matches.</div> : null}
-      {days.map(({ day, events: list }) => (
+      {error ? (
+        <div className="card" role="alert">
+          {error}
+        </div>
+      ) : null}
+      {events.length === 0 && !error ? (
+        <div className="card">
+          {loading ? "Loading…" : filtered ? "Nothing matches." : "Nothing has been done in CARDLOT yet."}
+        </div>
+      ) : null}
+      {byDay(events).map(({ day, events: list }) => (
         <section key={day} className="card biz-day">
           <h3>{dayHeading(day)}</h3>
           {groupEvents(list).map((event) => {
@@ -129,9 +140,9 @@ export function BusinessHistory({ v }: ViewProps) {
           })}
         </section>
       ))}
-      {found.length > SHOWN ? (
-        <button className="btn2" onClick={() => setMore(!more)}>
-          {more ? "Show fewer" : `Show all ${found.length}`}
+      {events.length < total && !loading ? (
+        <button className="btn2" onClick={() => void loadMore()}>
+          Show older ({total - events.length} more)
         </button>
       ) : null}
     </div>

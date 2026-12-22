@@ -170,7 +170,7 @@ export function InboxTab({ v }: ViewProps) {
               {" unread notifications as read?"}
             </div>
             <div style={{ fontSize: "12px", color: "var(--muted)" }}>
-              They will no longer show as new. Each one stays in History.
+              They will no longer show as new. Each one stays in this list.
             </div>
             <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
               <button className="btn2" onClick={v.cancelAll} style={{ minHeight: "34px", padding: "4px 12px" }}>

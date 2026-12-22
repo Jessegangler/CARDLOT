@@ -567,6 +567,11 @@
   display: grid;
   gap: 10px;
 }
+.week-reel-empty {
+  margin: 0;
+  padding: 18px;
+  color: var(--muted);
+}
 .week-reel-slide {
   width: 100%;
   font: inherit;

@@ -18,7 +18,6 @@ import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
 import { homeInitialState } from "../features/home/initialState.js";
-import { todayLocal } from "../features/performance/dateRange";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
 import { inventoryMethods } from "../features/inventory/viewModel.js";
@@ -106,23 +105,6 @@ export class AppLogic {
       window.localStorage.setItem("cardlot.theme." + user, th);
     } catch (e) {}
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
-  }
-
-  log(cat, text) {
-    const d = new Date(),
-      hh = String(d.getHours()).padStart(2, "0"),
-      mm = String(d.getMinutes()).padStart(2, "0");
-    this.setState({
-      hist: [
-        {
-          id: "h" + Date.now() + Math.random(),
-          ts: todayLocal(d) + " " + hh + ":" + mm,
-          cat,
-          who: this.state.me,
-          text,
-        },
-      ].concat(this.state.hist),
-    });
   }
 
   say(t) {

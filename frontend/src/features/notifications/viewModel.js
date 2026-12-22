@@ -72,7 +72,6 @@ export const notificationsMethods = {
           this.setState({ notifs: s.notifs.map((x) => (x.id === id ? Object.assign({}, x, { read: v }) : x)) });
           const t = s.notifs.find((x) => x.id === id);
           if (t) this.saveNotificationsRead([t], v);
-          this.log("Notifications", (v ? "Marked read: " : "Marked unread: ") + (t ? t.title : ""));
         };
         const go = (n) => () => {
           const o = {
@@ -81,15 +80,14 @@ export const notificationsMethods = {
           };
           if (n.link) {
             o.screen = n.link.screen;
+            o.cardSerial = n.link.card || "";
             if (n.link.tab) o.tab = n.link.tab;
             if (n.link.books) o.bk = n.link.books;
             if (n.link.cal) o.cal = Object.assign({}, s.cal, n.link.cal, { view: "month" });
           }
           this.setState(o);
           this.saveNotificationsRead([n], true);
-          if (n.link && n.link.card && this._sbOpen) this._sbOpen(n.link.card);
           if (n.link && n.link.sabo) this.setState({ sabo: Object.assign({}, this.state.sabo, { tab: n.link.sabo }) });
-          this.log("Notifications", "Opened: " + n.title);
         };
         const view = (n) => ({
           icon: n.icon,
@@ -203,7 +201,6 @@ export const notificationsMethods = {
               ),
             });
             this.saveNotificationsRead(mine, true);
-            this.log("Notifications", "Marked all " + unread + " unread notifications as read");
           },
           openHistory: () => this.setState({ screen: "notifs", nTab: "history", bell: false }),
           nTabs: [
@@ -216,92 +213,6 @@ export const notificationsMethods = {
           })),
           tabInbox: s.nTab === "inbox",
           tabHistory: s.nTab === "history",
-          ...(() => {
-            const q = s.hq.trim().toLowerCase(),
-              cats = [
-                "All",
-                "Tasks",
-                "Notifications",
-                "Sales",
-                "Inventory",
-                "Calendar",
-                "Performance",
-                "Bookkeeping",
-                "System",
-              ];
-            const HB = {
-              Tasks: "#fff4bf",
-              Notifications: "#e3eaff",
-              Sales: "#dcfce7",
-              Inventory: "#fdecd3",
-              Calendar: "#dbeafe",
-              Performance: "#ede9fe",
-              Bookkeeping: "#d1fae5",
-              System: "#eef0f4",
-            };
-            const HI = {
-              Tasks: "📝",
-              Notifications: "🔔",
-              Sales: "💰",
-              Inventory: "🔍",
-              Calendar: "📅",
-              Performance: "📈",
-              Bookkeeping: "🧾",
-              System: "🛡️",
-            };
-            const rows = s.hist.filter(
-              (h) =>
-                (s.hCat === "All" || h.cat === s.hCat) &&
-                (!s.hFrom || h.ts.slice(0, 10) >= s.hFrom) &&
-                (!s.hTo || h.ts.slice(0, 10) <= s.hTo) &&
-                (!q || (h.text + " " + h.who + " " + h.cat).toLowerCase().indexOf(q) >= 0),
-            );
-            const chipS = (on) =>
-              "border: 2px solid var(--ink); border-radius: 999px; padding: 5px 12px; font: 700 12px Inter; cursor: pointer; min-height: 32px; background: " +
-              (on ? "var(--ink)" : "var(--card)") +
-              "; color: " +
-              (on ? "var(--page)" : "var(--ink)");
-            const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-            const fmt = (ts) => {
-              const h = +ts.slice(11, 13),
-                ap = h >= 12 ? "PM" : "AM";
-              return (
-                M[+ts.slice(5, 7) - 1] +
-                " " +
-                +ts.slice(8, 10) +
-                ", " +
-                (h % 12 || 12) +
-                ":" +
-                ts.slice(14, 16) +
-                " " +
-                ap
-              );
-            };
-            return {
-              hq: s.hq,
-              hFrom: s.hFrom,
-              hTo: s.hTo,
-              setHq: (e) => this.setState({ hq: e.target.value }),
-              setHFrom: (e) => this.setState({ hFrom: e.target.value }),
-              setHTo: (e) => this.setState({ hTo: e.target.value }),
-              hCats: cats.map((c) => ({
-                l: c,
-                on: s.hCat === c ? "true" : "false",
-                style: chipS(s.hCat === c),
-                go: () => this.setState({ hCat: c }),
-              })),
-              hRows: rows.map((h) => ({
-                ts: fmt(h.ts),
-                cat: h.cat,
-                who: h.who,
-                text: h.text,
-                bg: HB[h.cat] || "#eef0f4",
-                icon: HI[h.cat] || "•",
-              })),
-              hCount: rows.length + " of " + s.hist.length + " events",
-              hNone: rows.length === 0,
-            };
-          })(),
           notifTop: mine.slice(0, 6).map(view),
           openAllNotifs: () => this.setState({ screen: "notifs", bell: false }),
           isNotifs: s.screen === "notifs",

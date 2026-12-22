@@ -15,6 +15,7 @@ import { AppHeader } from "./AppHeader";
 import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
+import { CardBySerial } from "../features/inventory/cards/CardBySerial";
 import { HomeView } from "../features/home/HomeView";
 import { InventoryView } from "../features/inventory/InventoryView";
 import { LoginView } from "./LoginView";
@@ -40,7 +41,6 @@ export function AppView({ v }: ViewProps) {
         {/* BACKEND (Login): username per partner + second step code (B11 B). Session sets 'me' and role (Jesse = bookkeeping approver). */}
         {v.isStarting ? <StartingView /> : null}
         {v.isLogin ? <LoginView v={v} /> : null}
-        {/* BACKEND (Notifications page): Inbox = GET /notifications?type&unread. History = GET /audit-log?q&from&to&type (append-only, never edited or deleted; every create/approve/move/cross-off/read writes one row). */}
         {v.isNotifs ? <NotificationsView v={v} /> : null}
         {v.isOther ? <PlaceholderView v={v} /> : null}
         {/* =====================================================================
@@ -70,6 +70,7 @@ export function AppView({ v }: ViewProps) {
         {v.isInv ? <InventoryView v={v} /> : null}
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
+        {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}
         {/* BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport. */}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}

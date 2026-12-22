@@ -8,12 +8,11 @@ export const homeMethods = {
   /** Opens a page from a link (see operations/history/historyLinks.ts): a screen, and its tab or card. */
   goToLink(link) {
     const s = this.state;
-    const o = { screen: link.screen, menu: false, bell: false };
+    const o = { screen: link.screen, menu: false, bell: false, cardSerial: link.card || "" };
     if (link.tab) o.tab = link.tab;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });
     this.setState(o);
-    if (link.card && this._sbOpen) this._sbOpen(link.card);
     window.scrollTo?.(0, 0);
   },
 
@@ -107,7 +106,6 @@ export const homeMethods = {
         }
         this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
         this.say("Thrown away. Done!");
-        this.log("Tasks", "Threw away sticky note from " + note.from + ': "' + note.text + '"');
         return;
       }
       if (todo && todo.getAttribute("data-todo") === owner) {
@@ -123,7 +121,6 @@ export const homeMethods = {
         ]);
         this.setState({ tasks, notes: s.notes.filter((n) => n.id !== id) });
         this.say("Moved to " + owner + "'s to-do. Everyone can see it's being worked on.");
-        this.log("Tasks", "Moved sticky note from " + note.from + ' into to-do: "' + note.text + '"');
         return;
       }
       if (todo) {
@@ -154,6 +151,8 @@ export const homeMethods = {
     const s = this.state;
     return {
       goTo: (link) => this.goToLink(link),
+      cardSerial: s.cardSerial || "",
+      closeCardSerial: () => this.setState({ cardSerial: "" }),
       trashBump: s.trashBump || 0,
       meBtns: ["Jesse", "Lucas", "Jaren"].map((n) => ({
         name: n,
@@ -223,7 +222,6 @@ export const homeMethods = {
                 this.say("Pick a finish-by date first.");
                 return;
               }
-              this.log("Tasks", "Set due date " + t.due + " on: " + t.text);
               setTask(t.id, { askDue: false });
             },
             done: () => {
@@ -233,7 +231,6 @@ export const homeMethods = {
               }
               setTask(t.id, { isDone: !t.isDone });
               if (!t.isDone) this.say(who + " crossed off: " + t.text);
-              this.log("Tasks", (t.isDone ? "Un-crossed: " : "Crossed off: ") + t.text);
             },
           };
         });
@@ -278,7 +275,6 @@ export const homeMethods = {
                 });
                 if (v) {
                   this.say("Sticky note left for " + who + ".");
-                  this.log("Tasks", "Left a sticky note for " + who + ': "' + v + '"');
                   if (who !== s.me)
                     this.setState({
                       notifs: [
