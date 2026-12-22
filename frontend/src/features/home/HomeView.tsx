@@ -17,6 +17,8 @@ import { UpNext } from "./UpNext";
 
 export function HomeView({ v }: ViewProps) {
   const recaps = useRecapNotes();
+  // With sign-in switched off nobody is picked at first. Whoever clicks a note is then taken to be its owner.
+  const nobodyPicked = !(v.members ?? []).some((m: Item) => m.name === v.me);
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
@@ -377,7 +379,12 @@ export function HomeView({ v }: ViewProps) {
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteCount}</span>
                     </div>
-                    <RecapNotes recaps={recaps} person={m.name} me={v.me} open={v.openRecap} />
+                    <RecapNotes
+                      recaps={recaps}
+                      person={m.name}
+                      mine={nobodyPicked || m.name === v.me}
+                      open={v.openRecap}
+                    />
                     <div className="board" data-board={m.name}>
                       {(m.notes ?? []).map((n: Item, nIndex: number) => (
                         <Fragment key={nIndex}>

@@ -1,5 +1,6 @@
 // Home: on every partner's sticky note board, a note for each month, quarter or year that just ended. Green when its
-// goals were reached and red when not. Clicking one opens Performance, Goals and plays its recap.
+// goals were reached and red when not. Clicking one opens Performance, Goals and plays its recap, and the note has then
+// done its job: it leaves the board of the person who clicked it.
 
 import type { Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
@@ -22,24 +23,29 @@ const COLOR_HINTS: Record<NoteColor, string> = {
 
 interface RecapNotesProps {
   recaps: RecapNotesState;
-  /** Whose board this is, and who is looking: like any note, only its owner puts it away. */
+  /** Whose board this is. */
   person: string;
-  me: string;
+  /** Whether the board belongs to whoever is looking. A look at someone else's note leaves it there for them. */
+  mine: boolean;
   open: (period: Period) => void;
 }
 
-export function RecapNotes({ recaps, person, me, open }: RecapNotesProps) {
+export function RecapNotes({ recaps, person, mine, open }: RecapNotesProps) {
   const notes = recaps.notesFor(person);
   if (!notes.length) return null;
+  const watch = (period: Period) => {
+    if (mine) recaps.putAway(person, period);
+    open(period);
+  };
   return (
     <div className="recap-notes">
       {notes.map(({ period, color }) => (
         <div key={period.key} className={`recap-note recap-note-${color}`}>
-          <button className="recap-note-open" title={COLOR_HINTS[color]} onClick={() => open(period)}>
+          <button className="recap-note-open" title={COLOR_HINTS[color]} onClick={() => watch(period)}>
             <span>🎉 {GOALS_LABELS[period.length]}</span>
             <b>{periodName(period)} is a wrap!</b>
           </button>
-          {person === me ? (
+          {mine ? (
             <button
               className="recap-note-away"
               aria-label={`Put away the ${periodName(period)} note`}

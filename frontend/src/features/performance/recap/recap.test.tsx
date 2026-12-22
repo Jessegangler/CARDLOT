@@ -16,7 +16,7 @@ function Boards() {
     <>
       {["Lucas", "Jaren"].map((person) => (
         <section key={person} aria-label={person}>
-          <RecapNotes recaps={recaps} person={person} me="Jaren" open={open} />
+          <RecapNotes recaps={recaps} person={person} mine={person === "Jaren"} open={open} />
         </section>
       ))}
     </>
@@ -160,6 +160,17 @@ describe("sticky notes on Home", () => {
     expect(board("Jaren").getByRole("button", { name: /Monthly goals.*December 2026/ })).toBeInTheDocument();
     fireEvent.click(board("Lucas").getByRole("button", { name: /Yearly goals.*2026/ }));
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ length: "year", key: "2026" }));
+    expect(board("Lucas").getByRole("button", { name: /Yearly goals/ })).toBeInTheDocument();
+  });
+
+  it("takes your own note down once you clicked it, and leaves the others theirs", async () => {
+    render(<Boards />);
+    await screen.findAllByRole("button", { name: /Quarterly goals/ });
+    fireEvent.click(board("Jaren").getByRole("button", { name: /Quarterly goals/ }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ key: "2026-Q4" }));
+    expect(board("Jaren").queryByRole("button", { name: /Quarterly goals/ })).toBeNull();
+    expect(board("Jaren").getByRole("button", { name: /Monthly goals/ })).toBeInTheDocument();
+    expect(board("Lucas").getByRole("button", { name: /Quarterly goals/ })).toBeInTheDocument();
   });
 
   it("plays the recap a slide at a time and closes with Escape", () => {

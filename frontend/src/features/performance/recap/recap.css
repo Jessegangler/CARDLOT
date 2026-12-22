@@ -13,31 +13,33 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(440px, 100%);
-  height: min(680px, 100%);
+  /* A square, or as much of one as the window has room for. */
+  width: min(640px, 100%);
+  height: min(640px, 100%);
   box-sizing: border-box;
-  padding: 18px;
+  padding: 20px 28px 28px;
   overflow: hidden;
-  border-radius: 24px;
-  background: linear-gradient(160deg, #1f4fd1, #0a1f44 75%);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  border: 3px solid #fff;
+  border-radius: 20px;
+  background: #1f4fd1;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   color: #fff;
 }
 .recap-opening,
 .recap-star {
-  background: linear-gradient(160deg, #d7263d, #0a1f44 80%);
+  background: #c41f35;
 }
 .recap-money,
 .recap-bestMonth {
-  background: linear-gradient(160deg, #1f9d55, #0a1f44 80%);
+  background: #14713c;
 }
 .recap-bestDay,
 .recap-favourite {
-  background: linear-gradient(160deg, #b4481e, #0a1f44 80%);
+  background: #a83f16;
 }
 .recap-goals,
 .recap-finale {
-  background: linear-gradient(160deg, #6a3fd0, #0a1f44 80%);
+  background: #0a1f44;
 }
 .recap-top,
 .recap-buttons {
@@ -101,11 +103,11 @@
 @keyframes recap-in {
   from {
     opacity: 0;
-    transform: translateY(24px) scale(0.92);
+    transform: translateY(24px);
   }
 }
 .recap-icon {
-  font-size: 64px;
+  font-size: 80px;
   line-height: 1.1;
 }
 .recap-kicker {
@@ -118,16 +120,25 @@
   margin: 0;
   overflow-wrap: anywhere;
   font:
-    400 64px/1 "Bebas Neue",
+    400 clamp(56px, 13vmin, 84px) / 1 "Bebas Neue",
     Impact,
     sans-serif;
 }
 .recap-headline.long {
-  font-size: 40px;
+  font-size: clamp(38px, 9vmin, 56px);
+}
+/* These two carry a list under the headline, so the rest is smaller to fit the square. */
+.recap-goals .recap-icon,
+.recap-finale .recap-icon {
+  font-size: 56px;
+}
+.recap-goals .recap-headline,
+.recap-finale .recap-headline {
+  font-size: clamp(44px, 10vmin, 60px);
 }
 .recap-slide p {
   margin: 0;
-  font: 500 17px/1.5 Inter;
+  font: 500 19px/1.5 Inter;
 }
 .recap-figures {
   display: grid;
@@ -171,9 +182,13 @@
 .recap-goal-track .reached {
   background: #4ade80;
 }
+.recap-buttons {
+  padding-top: 14px;
+  justify-content: space-between;
+}
 .recap-back,
 .recap-next {
-  flex: 1;
+  flex: 0 1 200px;
   min-height: 48px;
   border: 0;
   border-radius: 999px;
