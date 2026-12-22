@@ -105,7 +105,7 @@ def test_filters_on_what_the_title_said(client):
             "grade": "9.5",
         },
         {"player": "Test Alpha, Test Beta", "year": "2024-25", "listed_date": date(2026, 5, 1), "grade": "10"},
-        {"player": "Test Alphason", "year": "2025"},
+        {"player": "Test Alphason", "year": "2025", "grade": "Authentic"},
         {},
     ]
     with client.app.state.session_factory() as session:
@@ -124,6 +124,7 @@ def test_filters_on_what_the_title_said(client):
     assert find(listed_from="2026-05-01", listed_to="2026-05-31") == [2]
     assert find(team="") == [2, 3, 4]
     assert find(sort="grade", descending=True) == [2, 1, 3, 4]
+    assert find(sort="grade") == [1, 2, 3, 4]
     choices = client.get(f"{URL}/filter-choices", headers=headers).json()
     assert choices["players"] == ["", "Test Alpha", "Test Alphason", "Test Beta"]
 

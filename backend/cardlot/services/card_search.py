@@ -146,7 +146,7 @@ def _sort_value(sort: CardSort) -> ColumnElement:
     if sort == CardSort.DAYS_IN_STOCK:
         return case((Card.status.in_(GONE_STATUSES), None), else_=Card.purchase_date)
     if sort == CardSort.GRADE:
-        return cast(func.nullif(Card.grade, ""), Float)  # 10 is above 9.5
+        return func.nullif(cast(Card.grade, Float), 0)  # 10 is above 9.5; words like "Authentic" go last
     column: InstrumentedAttribute = getattr(Card, sort.value)
     if column.type.python_type is str:
         return func.nullif(func.lower(column), "")

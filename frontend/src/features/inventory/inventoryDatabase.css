@@ -408,10 +408,10 @@
   border-radius: 0;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
-.inv-count-hint {
+.inv-columns {
   margin-left: auto;
 }
-.inv-count-hint ~ .card-table-keys {
+.inv-db .card-table-count .card-table-keys {
   margin-left: 0;
 }
 .inv-db .card-table-count .card-table-keys {
@@ -533,12 +533,6 @@
 
 /* On a phone or a narrow window each card is a block: the title on top, then its details with their names. */
 @media (max-width: 1060px) {
-  .inv-count-hint {
-    display: none;
-  }
-  .inv-columns {
-    margin-left: auto;
-  }
   .inv-db .card-table thead {
     display: none;
   }
