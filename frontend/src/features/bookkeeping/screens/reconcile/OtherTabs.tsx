@@ -54,8 +54,8 @@ function monthsBefore(iso: string, months: number): string {
 export function AccountTransactionsTab({ accountId }: { accountId: number }) {
   const today = todayIso();
   const from = monthsBefore(today, TRANSACTION_MONTHS);
-  const transactions = useLoad(() => booksApi.accountTransactions(accountId, from, today), `${accountId}|${today}`);
-  const t = transactions.data;
+  const transactions = useLoad(() => booksApi.accountActivity(accountId, from, today), `${accountId}|${today}`);
+  const t = transactions.data?.[0];
   return (
     <LoadState
       loading={transactions.loading}

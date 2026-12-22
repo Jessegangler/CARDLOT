@@ -346,20 +346,34 @@ export interface Statement {
   rows: StatementRow[];
 }
 
-export interface TransactionRow {
+/** One booked line, on Account Transactions (backend services/ledger_reports.py). */
+export interface ActivityRow {
   entry_id: number;
   entry_date: string;
-  reference: string;
+  contact: string;
   description: string;
+  reference: string;
   debit_cents: number;
   credit_cents: number;
   running_balance_cents: number;
+  /** The other accounts of the entry, as "code name". */
+  related_accounts: string[];
 }
 
-export interface AccountTransactions {
+export interface AccountActivity {
   account_id: number;
+  label: string;
   opening_balance_cents: number;
-  rows: TransactionRow[];
+  debit_cents: number;
+  credit_cents: number;
+  closing_balance_cents: number;
+  rows: ActivityRow[];
+}
+
+/** An entry on the Journal Report. */
+export interface ReportedJournal extends Entry {
+  posted_at: string | null;
+  posted_by: string;
 }
 
 export interface TaxQuarter {
@@ -592,11 +606,23 @@ export const booksApi = {
     getJson<Statement>(`${BOOKS}/reports/${key}${query({ ...asked })}`),
   downloadStatement: (key: StatementKey, asked: StatementQuery, format: FileFormat) =>
     downloadFile(`${BOOKS}/reports/${key}${query({ ...asked, format })}`, `${key}.${format}`),
-  accountTransactions: (accountId: number, dateFrom: string, dateTo: string) =>
-    getJson<AccountTransactions>(
+  /** One account, or every account with something booked in the dates. */
+  accountActivity: (accountId: number | undefined, dateFrom: string, dateTo: string) =>
+    getJson<AccountActivity[]>(
       `${BOOKS}/reports/account-transactions${query({ account_id: accountId, date_from: dateFrom, date_to: dateTo })}`,
     ),
-
+  downloadAccountActivity: (accountId: number | undefined, dateFrom: string, dateTo: string, format: FileFormat) =>
+    downloadFile(
+      `${BOOKS}/reports/account-transactions${query({ account_id: accountId, date_from: dateFrom, date_to: dateTo, format })}`,
+      `account-transactions.${format}`,
+    ),
+  journalReport: (dateFrom: string, dateTo: string) =>
+    getJson<ReportedJournal[]>(`${BOOKS}/reports/journals${query({ date_from: dateFrom, date_to: dateTo })}`),
+  downloadJournalReport: (dateFrom: string, dateTo: string, format: FileFormat) =>
+    downloadFile(
+      `${BOOKS}/reports/journals${query({ date_from: dateFrom, date_to: dateTo, format })}`,
+      `journal-report.${format}`,
+    ),
   profitSplit: (year: number) => postJson<Entry>(`${BOOKS}/year-end/${year}/profit-split`, {}),
   yearEndSummary: (year: number) => getJson<YearEndSummary>(`${BOOKS}/year-end/${year}/summary`),
   downloadYearEnd: (year: number) => downloadFile(`${BOOKS}/year-end/${year}/package`, `cardlot-year-end-${year}.zip`),

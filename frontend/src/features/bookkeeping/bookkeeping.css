@@ -1064,6 +1064,12 @@
   padding-top: 5px;
   padding-bottom: 5px;
 }
+/* The app keeps table cells on one line; long journal titles need to wrap instead of pushing the amounts away. */
+.acct .rptTable td:not(.num),
+.acct .jrnRow td:not(.num),
+.acct .jrnLines td:not(.num) {
+  white-space: normal;
+}
 .rptCode {
   color: var(--muted);
   margin-right: 8px;
@@ -1080,4 +1086,11 @@
   font-weight: 700;
   background: var(--soft);
   border-top: 1px solid var(--line2, #c9d1db);
+}
+.rptJournal {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.rptJournal .jrnLines {
+  margin-top: 6px;
 }

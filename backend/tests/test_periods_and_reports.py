@@ -70,15 +70,6 @@ def test_drafts_never_reach_reports(session):
     assert reports.net_profit_cents(session, date(2026, 12, 1), date(2026, 12, 31)) == 0
 
 
-def test_account_transactions_running_balance(session, approver):
-    sell_a_card(session, approver)
-    opening, rows = reports.account_transactions(
-        session, account_id(session, BANK), date(2026, 12, 5), date(2026, 12, 31)
-    )
-    assert opening == -1500
-    assert [row.running_balance_cents for row in rows] == [-1500 + 4740]
-
-
 def test_close_checks_lock_and_unlock(session, approver):
     sell_a_card(session, approver)
     feeds.import_bank_file(

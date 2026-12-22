@@ -4,44 +4,15 @@ import io
 from datetime import date
 
 import pytest
-from conftest import account_id, get_user, sign_in
+from conftest import BANK, sign_in
 from openpyxl import load_workbook
 
 from cardlot.errors import BookkeepingError
-from cardlot.services import manual_journals, report_files, statements
-from cardlot.services.ledger import LineInput
+from cardlot.services import report_files, statements
 from cardlot.services.report_files import FileFormat
 from cardlot.services.statements import CompareBy, RowKind
 
-BANK = "JLJCARDLOT LLC"
 LAST_DAY = date(2026, 12, 31)
-
-
-@pytest.fixture
-def book(session):
-    """Posts a two-line journal: ``book(day, debit account, credit account, cents)``."""
-
-    def post(day, debit, credit, cents, title="TEST"):
-        lines = [
-            LineInput(account_id(session, debit), debit_cents=cents, description=title),
-            LineInput(account_id(session, credit), credit_cents=cents, description=title),
-        ]
-        user = get_user(session, "test-approver")
-        manual_journals.create_journal(session, user, entry_date=day, reference=title, lines=lines, post_now=True)
-
-    return post
-
-
-@pytest.fixture
-def books(book):
-    """Two years: $100 profit in 2025; in 2026 a $300 sale in November and a $500 one in December, with costs."""
-    book(date(2025, 6, 1), BANK, "4000", 10000)
-    book(date(2026, 11, 10), BANK, "4000", 30000)
-    book(date(2026, 11, 10), "5000", "1290", 12000)
-    book(date(2026, 12, 5), BANK, "4000", 50000)
-    book(date(2026, 12, 5), "5000", "1290", 20000)
-    book(date(2026, 12, 6), "6000", BANK, 45000)
-    book(date(2026, 12, 7), "1500", BANK, 9000)
 
 
 def test_profit_and_loss_reads_like_xeros(session, books):
