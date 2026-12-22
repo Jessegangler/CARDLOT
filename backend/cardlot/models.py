@@ -386,6 +386,24 @@ class WhatnotShowPlan(Base):
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
+class StillLiveOnEbay(Base):
+    """A card that left us while it was Listed (#231, step 1): its eBay listing may still be for sale. It stays on the
+    "Still live on eBay" list until a person ticks that the listing is ended. ``how`` is how it left."""
+
+    __tablename__ = "ebay_still_live"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    how: Mapped[str] = mapped_column(String(20))
+    ebay_item_id: Mapped[str] = mapped_column(String(40), default="")
+    left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    card: Mapped[Card] = relationship()
+
+
 class WhatnotShowCard(Base):
     """A card in a show. A sold card waits here for the Whatnot payout (B3 B matches orders by show and card)."""
 
@@ -1101,6 +1119,49 @@ class StickyNote(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CalendarEvent(Base):
+    """An event on the business calendar (#150), with its repeat rule; the days it happens on are worked out from it,
+    the same way as ``calendar/events.ts``. ``weekdays`` is a list of 0 (Sunday) to 6, for weekly and every-2-weeks.
+    ``stop`` is never, date (``stop_date``) or count (``stop_count`` times). Deleting the series sets ``deleted_at``."""
+
+    __tablename__ = "calendar_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    type: Mapped[str] = mapped_column(String(10), default="meet")
+    start_date: Mapped[date] = mapped_column(Date)
+    start_time: Mapped[str] = mapped_column(String(5), default="")  # "14:30", "" when all day or not set
+    end_time: Mapped[str] = mapped_column(String(5), default="")
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    repeat: Mapped[str] = mapped_column(String(10), default="none")
+    weekdays: Mapped[list[int]] = mapped_column(JSON, default=list)
+    stop: Mapped[str] = mapped_column(String(5), default="never")
+    stop_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    stop_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    location: Mapped[str] = mapped_column(String(120), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    reminders: Mapped[list[EventReminder]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", order_by="EventReminder.id"
+    )
+
+
+class EventReminder(Base):
+    """A reminder for a calendar event (#150), ``minutes_before`` it starts. ``username`` empty means everyone."""
+
+    __tablename__ = "event_reminders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("calendar_events.id"), index=True)
+    username: Mapped[str] = mapped_column(String(80), default="")
+    minutes_before: Mapped[int] = mapped_column(Integer)
+
+    event: Mapped[CalendarEvent] = relationship(back_populates="reminders")
 
 
 class SaboWatchSetting(Base):

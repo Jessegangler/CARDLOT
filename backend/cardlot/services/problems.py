@@ -212,6 +212,7 @@ def write_off_card(
             f"{card.serial} belongs to {card.consignment.contact.name}. Mark it lost under Inventory › Consignment."
         )
     was_single = card.group_count == 1
+    card_leaving(session, [card], Channel.NONE)
     cost = take_one_sold(card, Channel.NONE)
     if was_single:
         card.status, card.sold_channel = CardStatus.LOST, None
