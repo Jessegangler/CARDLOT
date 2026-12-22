@@ -2,6 +2,7 @@
 import "./theme/themes.css";
 import "./theme/base.css";
 import "./theme/neon-logo.css";
+import "./theme/neon-mist.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";

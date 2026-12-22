@@ -24,6 +24,9 @@ export function AppHeader({ v }: ViewProps) {
           flexWrap: "wrap",
         }}
       >
+        <span className="neonMist" aria-hidden="true">
+          <span className="neonMistEdge"></span>
+        </span>
         <button
           className="nb"
           onClick={v.goHome}
