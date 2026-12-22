@@ -1,6 +1,7 @@
 // View model for calendar: turns state into the values and handlers the views render.
-// Ported from the clickable mockup; every "BACKEND" note says which API call replaces the mock data.
-// Methods run with `this` = the AppLogic instance (state, setState, log, say).
+// Methods run with `this` = the AppLogic instance (state, setState, say).
+
+import { BLANK_FORM, dayKey as key, formProblem, happensOn, timeText } from "./events";
 
 export const calendarMethods = {
   /** Calendar: month / week / quarter / year views, event form, upcoming list. */
@@ -30,24 +31,6 @@ export const calendarMethods = {
     ];
     const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const c = s.cal;
-    const key = (y, m, d) => y * 10000 + (m + 1) * 100 + d;
-    const rm = (r) => (Math.floor(r.start / 100) % 100) - 1;
-    const occurs = (r, y, m, d) => {
-      const k = key(y, m, d);
-      if (k < r.start) return false;
-      const wd = new Date(y, m, d).getDay();
-      if (r.rep === "none") return k === r.start;
-      if (r.rep === "weekly") return r.days.indexOf(wd) >= 0;
-      if (r.rep === "biweekly") {
-        const a = new Date(Math.floor(r.start / 10000), rm(r), r.start % 100);
-        const diff = Math.round((new Date(y, m, d) - a) / 86400000);
-        return r.days.indexOf(wd) >= 0 && Math.floor(diff / 7) % 2 === 0;
-      }
-      if (r.rep === "monthly") return d === r.start % 100;
-      if (r.rep === "quarterly") return d === r.start % 100 && (m - rm(r) + 12) % 3 === 0;
-      if (r.rep === "yearly") return d === r.start % 100 && m === rm(r);
-      return false;
-    };
     const repText = (r) =>
       r.rep === "none"
         ? "One time"
@@ -58,11 +41,12 @@ export const calendarMethods = {
             : r.rep.charAt(0).toUpperCase() + r.rep.slice(1);
     const evOn = (y, m, d) =>
       s.events
-        .filter((r) => !s.hidden[r.type] && occurs(r, y, m, d))
+        .filter((r) => !s.hidden[r.type] && happensOn(r, key(y, m, d)))
         .map((r) => ({
           title: r.title,
           short: r.title.length > 22 ? r.title.slice(0, 21) + "…" : r.title,
-          time: r.time || "All day",
+          time: timeText(r),
+          location: r.location.trim(),
           notes: r.notes || "",
           hasShort: !!r.notes && r.notes.length <= 34,
           hasLong: !!r.notes && r.notes.length > 34,
@@ -75,11 +59,30 @@ export const calendarMethods = {
           fg: typ[r.type][2],
           repeatText: repText(r),
           delLabel: r.rep === "none" ? "Delete" : "Delete series",
-          del: () => this.setState({ events: s.events.filter((x) => x !== r) }),
+          del: () =>
+            this.setState({
+              events: s.events.filter((x) => x !== r),
+              ...(s.editing === r ? { editing: null, adding: false, form: BLANK_FORM } : {}),
+            }),
+          // A series opens on its first day, so a change is for the whole series.
+          edit: () => {
+            clearTimeout(this._grow);
+            const [y, m, d] = [Math.floor(r.start / 10000), (Math.floor(r.start / 100) % 100) - 1, r.start % 100];
+            const view = c.view === "week" ? "week" : "month";
+            this.setState({
+              cal: { ...c, view, y, m, d },
+              open: null,
+              adding: true,
+              editing: r,
+              form: r,
+              formTried: false,
+            });
+          },
         }));
     const setCal = (o) => this.setState({ cal: Object.assign({}, c, o) });
     const isSel = (y, m, d) => y === c.y && m === c.m && d === c.d;
-    const isToday = (y, m, d) => y === 2026 && m === 11 && d === 20;
+    const now = new Date();
+    const isToday = (y, m, d) => key(y, m, d) === key(now.getFullYear(), now.getMonth(), now.getDate());
     const dayStyle = (y, m, d, big) => {
       const sel = isSel(y, m, d);
       return (
@@ -105,6 +108,8 @@ export const calendarMethods = {
         open: c.view === "week" ? null : key(y, m, d),
         adding: false,
         flash: s.flash + 1,
+        ...(s.editing ? { editing: null, form: BLANK_FORM } : {}),
+        formTried: false,
       });
       this._grow = setTimeout(() => this.setState({ adding: true }), 450);
     };
@@ -112,7 +117,7 @@ export const calendarMethods = {
     const stop = (e) => e.stopPropagation();
     const closeDayPanel = () => {
       clearTimeout(this._grow);
-      this.setState({ open: null, adding: false });
+      this.setState({ open: null, adding: false, ...(s.editing ? { editing: null, form: BLANK_FORM } : {}) });
     };
     const closeDay = (e) => {
       e.stopPropagation();
@@ -309,7 +314,7 @@ export const calendarMethods = {
     const selEvents = evOn(c.y, c.m, c.d);
     const upcoming = [];
     for (let i = 0; i < 14 && upcoming.length < 7; i++) {
-      const t = new Date(2026, 11, 20 + i);
+      const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
       const y = t.getFullYear(),
         m = t.getMonth(),
         d = t.getDate();
@@ -324,6 +329,7 @@ export const calendarMethods = {
       );
     }
     const f = s.form;
+    const problem = formProblem(f, key(c.y, c.m, c.d));
     const setF = (o) => this.setState({ form: Object.assign({}, f, o) });
     const dayBtns = ["S", "M", "T", "W", "T", "F", "S"].map((l, i) => {
       const on = f.days.indexOf(i) >= 0;
@@ -363,7 +369,7 @@ export const calendarMethods = {
       startAddSel: startAdd(c.y, c.m, c.d),
       cancelAdd: (e) => {
         clearTimeout(this._grow);
-        this.setState({ adding: false });
+        this.setState({ adding: false, ...(s.editing ? { editing: null, form: BLANK_FORM } : {}) });
       },
       dayPanelOpen: !!s.open || !!s.adding,
       closeDayPanel,
@@ -409,39 +415,38 @@ export const calendarMethods = {
           (f.rep === k ? "var(--page)" : "var(--ink)"),
         pick: () => setF({ rep: k, days: f.days.length ? f.days : [selDate.getDay()] }),
       })),
-      fNotes: f.notes,
-      fEnd: f.end,
-      setNotes: (e) => setF({ notes: e.target.value }),
-      setEnd: (e) => setF({ end: e.target.value }),
-      fTitle: f.title,
-      fType: f.type,
-      fTime: f.time,
-      fRepeat: f.rep,
-      typeOpts: Object.keys(typ).map((k) => ({ k, label: typ[k][0] })),
-      setTitle: (e) => setF({ title: e.target.value }),
-      setType: (e) => setF({ type: e.target.value }),
-      setTime: (e) => setF({ time: e.target.value }),
-      setRepeat: (e) => setF({ rep: e.target.value, days: f.days.length ? f.days : [selDate.getDay()] }),
       showDays: f.rep === "weekly" || f.rep === "biweekly",
       showEnds: f.rep !== "none",
       dayBtns,
-      saveEvent: () =>
+      f,
+      setF,
+      isEditing: !!s.editing,
+      formDay: [c.y, String(c.m + 1).padStart(2, "0"), String(c.d).padStart(2, "0")].join("-"),
+      setFormDay: (e) => {
+        const [y, m, d] = e.target.value.split("-").map(Number);
+        if (y >= 2000 && m && d) setCal({ y, m: m - 1, d });
+      },
+      formProblem: s.formTried ? problem : "",
+      saveEvent: () => {
+        if (problem) {
+          this.setState({ formTried: true });
+          return;
+        }
+        const event = {
+          ...f,
+          title: f.title.trim(),
+          days: f.days.length ? f.days : [selDate.getDay()],
+          start: key(c.y, c.m, c.d),
+        };
         this.setState({
-          events: s.events.concat([
-            {
-              title: f.title || "New event",
-              type: f.type,
-              time: f.time,
-              rep: f.rep,
-              days: f.days.length ? f.days : [selDate.getDay()],
-              start: key(c.y, c.m, c.d),
-              notes: f.notes,
-            },
-          ]),
-          form: { title: "", type: "meet", time: "", end: "", rep: "none", days: [], notes: "" },
+          events: s.editing ? s.events.map((x) => (x === s.editing ? event : x)) : s.events.concat([event]),
+          editing: null,
+          form: BLANK_FORM,
+          formTried: false,
           adding: false,
           open: c.view === "month" ? key(c.y, c.m, c.d) : null,
-        }),
+        });
+      },
     };
     return {
       isCal: s.screen === "calendar",

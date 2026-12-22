@@ -1,0 +1,16 @@
+/* The strip the practice copy shows on every page. It stays in view while scrolling and above every dialog. */
+.practiceCopyBanner {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  /* It lies over the top edge of dialogs, so a click goes through to what is under it. */
+  pointer-events: none;
+  padding: 5px 16px;
+  border-bottom: 2px solid #1b1f2a;
+  background: #ffc928;
+  color: #1b1f2a;
+  font:
+    600 13px Inter,
+    sans-serif;
+  text-align: center;
+}
