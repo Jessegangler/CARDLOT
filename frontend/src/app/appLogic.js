@@ -18,7 +18,6 @@ import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
 import { homeInitialState } from "../features/home/initialState.js";
-import { todayLocal } from "../features/performance/dateRange";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
 import { inventoryMethods } from "../features/inventory/viewModel.js";

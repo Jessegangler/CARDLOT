@@ -40,7 +40,10 @@ describe("History screens", () => {
   it("Operations shows the server's log, filters it there and opens an event's card", async () => {
     const goTo = vi.fn();
     render(<BusinessHistory v={{ goTo }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Inventory ›" }));
+    const newestDay = (await screen.findAllByRole("heading", { level: 3 }))[0];
+    expect(newestDay).toHaveTextContent("Dec 20, 2026");
+    expect(newestDay.parentElement).toHaveTextContent("Changed CL-000451");
+    fireEvent.click(screen.getByRole("button", { name: "Inventory ›" }));
     expect(goTo).toHaveBeenCalledWith({ screen: "inventory", tab: "db", card: "CL-000451" });
 
     fireEvent.click(screen.getByRole("button", { name: "Test Partner" }));
