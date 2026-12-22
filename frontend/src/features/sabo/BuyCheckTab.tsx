@@ -1,117 +1,21 @@
-// Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
-// Buy check: buy / counter / pass from comps.
-// The view only renders; every value and handler comes from the view model (v).
+// Buy check: at a show table, whether their price is a good one. Waits for sold prices and the card scanner.
+/* BACKEND (Buy check): POST /sabo/buy-check { photo | text, ask } -> { match, comps, market, maxBuy, verdict }.
+   maxBuy = market x (1 - 0.15 fees - 0.30 margin) - $0.75 supplies.
+   Verdict: ask <= maxBuy BUY, ask <= maxBuy x 1.3 COUNTER at maxBuy, else PASS. "Bought it" writes a draft row to a
+   show lot, not to the books. */
 
-import { Fragment } from "react";
-import type { Item, ViewProps } from "../../app/types";
+import { NotConnected } from "../../lib/NotConnected";
 
-export function BuyCheckTab({ v }: ViewProps) {
+export function BuyCheckTab() {
   return (
-    <>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-          gap: "14px",
-          alignItems: "start",
-        }}
-      >
-        <div className="card" style={{ display: "grid", gap: "12px" }}>
-          <div className="lbl">At the table: what are they asking?</div>
-          <button className="btn2" onClick={v.sbSnap} style={{ textAlign: "left" }}>
-            📷 Snap the card (scanner fills this in)
-          </button>{" "}
-          <label>
-            <span className="lbl">Card</span>
-            <select className="in" value={v.sbBuyIdx ?? ""} onChange={v.sbSetBuy}>
-              {(v.sbBuyOpts ?? []).map((o: Item, oIndex: number) => (
-                <Fragment key={oIndex}>
-                  <option value={o.v}>{o.l}</option>
-                </Fragment>
-              ))}
-            </select>
-          </label>{" "}
-          <label>
-            <span className="lbl">Their asking price</span>
-            <input
-              className="in"
-              value={v.sbAsk ?? ""}
-              onChange={v.sbSetAsk}
-              placeholder="$0.00"
-              style={{ fontSize: "18px", fontWeight: "700" }}
-            />
-          </label>
-          <div style={{ fontSize: "13px", lineHeight: "1.8" }}>
-            {"eBay sold median: "}
-            <b>{v.sbBm}</b>
-            {" ("}
-            {v.sbBn})<br />
-            {"Most we should pay for a 30% margin: "}
-            <b>{v.sbMaxBuy}</b>
-          </div>
-        </div>
-        <div className="card" style={{ display: "grid", gap: "12px", minHeight: "200px" }}>
-          {v.sbHasVerdict ? (
-            <>
-              <div
-                style={{
-                  background: v.sbVerdictBg,
-                  color: v.sbVerdictFg,
-                  boxShadow: "var(--raised-small)",
-                  borderRadius: "12px",
-                  padding: "18px",
-                  textAlign: "center",
-                }}
-              >
-                <div style={{ font: "400 44px 'Bebas Neue', Impact, sans-serif", lineHeight: "1" }}>{v.sbVerdict}</div>
-                <div style={{ fontSize: "13px", marginTop: "4px" }}>{v.sbAtAsk}</div>
-              </div>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button className="btn" onClick={v.sbBuyIt}>
-                  Bought it
-                </button>
-                <button className="btn2" onClick={v.sbPass}>
-                  Passed
-                </button>
-              </div>
-            </>
-          ) : null}
-          <div>
-            <div className="lbl">Bought at today's show</div>
-            {v.sbHasBought ? (
-              <>
-                <table style={{ fontSize: "13px", marginTop: "6px" }}>
-                  <tbody>
-                    {(v.sbBought ?? []).map((b: Item, bIndex: number) => (
-                      <Fragment key={bIndex}>
-                        <tr>
-                          <td>{b.t}</td>
-                          <td style={{ textAlign: "right" }}>{b.p}</td>
-                        </tr>
-                      </Fragment>
-                    ))}
-                    <tr>
-                      <td>
-                        <b>Total</b>
-                      </td>
-                      <td style={{ textAlign: "right" }}>
-                        <b>{v.sbBoughtTot}</b>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </>
-            ) : null}
-            {v.sbNoBought ? (
-              <>
-                <div style={{ fontSize: "13px", color: "var(--muted)", marginTop: "6px" }}>
-                  Nothing yet. Type an asking price to get buy, counter or pass.
-                </div>
-              </>
-            ) : null}
-          </div>
-        </div>
+    <div className="sbSec">
+      <div className="sbWhat">
+        Tell Sabo the card and what they are asking. She will say buy, pass, or what to offer instead.
       </div>
-    </>
+      <NotConnected
+        what="Buy, counter or pass will show here for any card."
+        connection="eBay sold prices, and the card scanner"
+      />
+    </div>
   );
 }

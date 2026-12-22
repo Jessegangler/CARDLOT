@@ -545,7 +545,10 @@ export const booksApi = {
     return postForm<BatchResult[]>(`${BOOKS}/payout-batch/approve`, form);
   },
   /** `expected` comes from the Imports and exports form: the server refuses any other kind of file. */
-  upload: (files: File[], expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string }) => {
+  upload: (
+    files: File[],
+    expected?: { kind: UploadKind; dateFrom?: string; dateTo?: string; accountName?: string },
+  ) => {
     const form = filesForm(files);
     if (expected) {
       form.append("expected_kind", expected.kind);
@@ -553,6 +556,7 @@ export const booksApi = {
         form.append("date_from", expected.dateFrom);
         form.append("date_to", expected.dateTo);
       }
+      if (expected.accountName) form.append("account_name", expected.accountName);
     }
     return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
   },
