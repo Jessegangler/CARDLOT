@@ -44,7 +44,7 @@ export function SaboWatchesTab({ goTo, canChange }: Props) {
               <WatchRow
                 key={watch.key}
                 watch={watch}
-                busy={save.busy || !canChange}
+                busy={save.busy || !canChange || Boolean(watch.always_on)}
                 change={(what) => change(watch, what)}
                 open={() => goTo(appLink(watch.link))}
               />

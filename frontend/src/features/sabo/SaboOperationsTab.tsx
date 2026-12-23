@@ -15,6 +15,8 @@ import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { HOLD_BY_COST } from "./saboLogic";
 import { ShippingWatch } from "./ShippingWatch";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
+import { EbayConnection } from "./EbayConnection";
+import { ListAgain } from "./ListAgain";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 
 const ROWS_PER_STEP = 25;
@@ -29,8 +31,10 @@ export function SaboOperationsTab({ openOperations, canChange }: Props) {
   return (
     <>
       <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
+        <EbayConnection />
         <EbayAutoEndSwitch />
         <StillLiveOnEbay />
+        <ListAgain />
       </Section>
       <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">
         <NotConnected kind="build" what="Each show's to-dos will be drafted here." plan={150} />

@@ -37,7 +37,8 @@ export function EbaySetup({ status, onChanged }: EbaySetupProps) {
   );
 }
 
-function SignIn({ onDone }: { onDone: () => void }) {
+/** Also used to connect again, on Sabo's Operations page. */
+export function SignIn({ onDone }: { onDone: () => void }) {
   const [address, setAddress] = useState("");
   const { busy, error, run } = useAction();
   const open = (withoutCancelling: boolean) =>

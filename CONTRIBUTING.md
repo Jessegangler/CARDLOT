@@ -132,6 +132,9 @@ The test for every change: could a human programmer fix a bug in it without aski
 - Format and lint with Ruff (settings in `backend/pyproject.toml`). Both must be clean before a PR.
 - Business logic lives in plain functions or service modules, not inside the API route. Routes check input, call
   the service, and return the result.
+- **Anything a person enters is saved in the database, or as a file in `files_dir`. Never only in the browser.** Then
+  every backup has it by itself (#256). Tests fail for a file kept somewhere else, and for browser storage that isn't on
+  the list in `frontend/src/lib/browserStorage.test.ts`.
 - Every database change that matters to the books writes an audit log entry (`cardlot/audit.py`).
 - Tests with pytest in `backend/tests/`. See "How much to test" for when to write one. Fixtures are synthetic only.
 

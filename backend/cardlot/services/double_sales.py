@@ -207,21 +207,39 @@ def already_booked(session: Session, order_id: str) -> bool:
     return session.scalars(query).first() is not None
 
 
-def found(session: Session, card: Card, order: dict[str, Any], left: Left) -> DoubleSale:
-    total = ((order.get("pricingSummary") or {}).get("total") or {}).get("value")
+def confirm_typed(session: Session, card: Card, order: dict[str, Any]) -> bool:
+    """A person typed this double sale in, and now eBay has it: eBay's own number and figures take over."""
+    typed = session.scalars(_unsettled(DoubleSale.card_id == card.id, DoubleSale.by_hand)).first()
+    if typed is None:
+        return False
+    typed.by_hand, typed.ebay_order_id = False, order["orderId"]
+    _fill_in(typed, order)
+    session.flush()
+    return True
+
+
+def _fill_in(row: DoubleSale, order: dict[str, Any]) -> None:
     ordered = order.get("creationDate")
+    row.order_cents = to_cents(((order.get("pricingSummary") or {}).get("total") or {}).get("value") or "0")
+    row.ordered_at = datetime.fromisoformat(ordered.replace("Z", "+00:00")) if ordered else None
+    row.other_cards = max(sum(line.get("quantity", 1) for line in order.get("lineItems", [])) - 1, 0)
+
+
+def found(
+    session: Session, card: Card, order: dict[str, Any], left: Left, user: User | None = None, by_hand: bool = False
+) -> DoubleSale:
+    """``by_hand``: a person typed the order's number in and eBay couldn't be asked, so nothing else is known."""
     row = DoubleSale(
         card=card,
         ebay_order_id=order["orderId"],
-        order_cents=to_cents(total or "0"),
-        ordered_at=datetime.fromisoformat(ordered.replace("Z", "+00:00")) if ordered else None,
-        other_cards=max(sum(line.get("quantity", 1) for line in order.get("lineItems", [])) - 1, 0),
+        by_hand=by_hand,
         where_sold=left.where[:WHERE_LENGTH],
         sold_at=left.at,
         sold_by=left.by,
     )
+    _fill_in(row, order)
     session.add(row)
-    audit.log(session, None, "card.sold_twice", "card", card.id, f"{card.serial}, order {row.ebay_order_id}")
+    audit.log(session, user, "card.sold_twice", "card", card.id, f"{card.serial}, order {row.ebay_order_id}")
     session.flush()
     return row
 
@@ -293,7 +311,7 @@ def cancel_on_ebay(session: Session, ebay: EbayClient | None, user: User, row_id
 
 def _cancel(session: Session, ebay: EbayClient, user: User, row: DoubleSale) -> None:
     order_id = row.ebay_order_id
-    order = _ask_ebay(session, ebay, order_id)
+    order = ask_ebay(session, ebay, order_id)
     if order is None:
         return _cancel_failed(
             session, user, row, "CARDLOT couldn't look at the order on eBay, so it cancelled nothing."
@@ -308,14 +326,15 @@ def _cancel(session: Session, ebay: EbayClient, user: User, row: DoubleSale) -> 
         cancellation_id = ebay.cancel_order(token, order_id)
     except EbayError as problem:
         # An error doesn't prove that nothing happened, so the order itself decides.
-        order = _ask_ebay(session, ebay, order_id)
+        order = ask_ebay(session, ebay, order_id)
         if order is None or _cancel_state(order) != CANCELED:
             return _cancel_failed(session, user, row, _why(problem))
         _mark_cancelled(session, user, order_id)
     else:
+        # Asked before anything is saved: a slow answer must not keep a sale at the booth waiting for the database.
+        order = ask_ebay(session, ebay, order_id)
         for each in _mark_cancelled(session, user, order_id, "double_sale.cancelled_on_ebay"):
             each.cancellation_id = cancellation_id
-        order = _ask_ebay(session, ebay, order_id)
     if order is not None:
         _note_refund(session, order)
 
@@ -341,7 +360,7 @@ def say_cancelled(session: Session, ebay: EbayClient | None, user: User, row_id:
     row = _load(session, row_id)
     if row.cancelled_at is not None:
         return  # Said already, maybe on another device.
-    order = _ask_ebay(session, ebay, row.ebay_order_id)
+    order = ask_ebay(session, ebay, row.ebay_order_id)
     if order is not None and _cancel_state(order) not in (CANCELED, CANCEL_IN_PROGRESS):
         raise BookkeepingError(
             f"eBay doesn't show order {row.ebay_order_id} as cancelled yet. Cancel it there, wait a moment, "
@@ -427,12 +446,14 @@ def note_cancelled_on_ebay(session: Session, order_id: str) -> None:
 def check_refunds(session: Session, ebay: EbayClient, token: str) -> None:
     """Look up each cancelled order that isn't settled yet. Only getOrder says whether a refund went through."""
     order_ids = dict.fromkeys(row.ebay_order_id for row in session.scalars(_unsettled(_IS_CANCELLED)))
+    orders = {}
     for order_id in order_ids:
         try:
-            order = ebay.order(token, order_id)
+            orders[order_id] = ebay.order(token, order_id)
         except EbayError as problem:
             logger.warning("Could not check the refund of an eBay order: %s", problem)
-            return
+            break
+    for order_id, order in orders.items():
         if _cancel_state(order) in (CANCELED, CANCEL_IN_PROGRESS):
             _note_refund(session, order)
         else:
@@ -479,7 +500,7 @@ def _cancel_state(order: dict[str, Any]) -> str:
     return (order.get("cancelStatus") or {}).get("cancelState") or ""
 
 
-def _ask_ebay(session: Session, ebay: EbayClient | None, order_id: str) -> dict[str, Any] | None:
+def ask_ebay(session: Session, ebay: EbayClient | None, order_id: str) -> dict[str, Any] | None:
     if ebay is None or ebay_account.connection(session, ebay) is None:
         return None
     try:

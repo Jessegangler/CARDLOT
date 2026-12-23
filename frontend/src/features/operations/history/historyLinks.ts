@@ -49,6 +49,7 @@ export const HISTORY_AREAS = [
   "Bookkeeping",
   "Inventory",
   "Mileage",
+  "Documents",
   "Performance",
   "Shipping",
   "Tasks",

@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { formatCents } from "../purchase/purchaseLogic";
 import { PreviewTable } from "./PreviewTable";
@@ -84,6 +85,7 @@ export function WriteOffCardsForm({ cards, canPost, onSaved, onClose }: Props) {
         />
         <Field label="Date *" type="date" value={date} onChange={setDate} />
       </div>
+      <LiveOnEbayWarning cardIds={going.map((card) => card.id)} />
       <PreviewTable lines={going.length ? writeOffLines(cost, givenAway) : []} />
       {groups ? <div className="low-value-intro">A group row goes as a whole, with all its cards.</div> : null}
       {leftOut.length ? (

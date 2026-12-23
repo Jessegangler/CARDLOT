@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..models import AuditLog, CardShow, EntrySource, JournalEntry, User
 from . import show_posting
 
-BOOKKEEPING, INVENTORY, SYSTEM = "Bookkeeping", "Inventory", "System"
+BOOKKEEPING, DOCUMENTS, INVENTORY, SYSTEM = "Bookkeeping", "Documents", "Inventory", "System"
 LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS = "Listings", "Performance", "Purchases", "Sales", "Tasks"
 SHIPPING = "Shipping"
 
@@ -80,6 +80,12 @@ WORDINGS = {
     "rule.create": Wording(BOOKKEEPING, "Added a bank rule", with_detail=False),
     "rule.delete": Wording(BOOKKEEPING, "Deleted a bank rule", with_detail=False),
     "rule.update": Wording(BOOKKEEPING, "Changed a bank rule", with_detail=False),
+    "document.add": Wording(DOCUMENTS, "Added the document"),
+    "document.version": Wording(DOCUMENTS, "Uploaded a new version:"),
+    "document.rename": Wording(DOCUMENTS, "Renamed a document:"),
+    "document.move": Wording(DOCUMENTS, "Moved the document"),
+    "document.delete": Wording(DOCUMENTS, "Deleted the document"),
+    "document.restore": Wording(DOCUMENTS, "Restored the document"),
     "xero.import": Wording(BOOKKEEPING, "Imported the Xero history:"),
     "card.edit": Wording(INVENTORY, "Changed"),
     "card.one_spelling": Wording(INVENTORY, "Made one spelling of"),
@@ -117,6 +123,7 @@ WORDINGS = {
     "ebay.listing_ended_by_hand": Wording(LISTINGS, "Ticked off an eBay listing as ended:"),
     "ebay.listing_ended": Wording(LISTINGS, "Ended the eBay listing of a card that left:"),
     "card.sold_on_ebay": Wording(SALES, "Heard that eBay sold:"),
+    "card.sold_on_ebay_by_hand": Wording(SALES, "Said that eBay sold:"),
     "card.ebay_order_cancelled": Wording(SALES, "Freed a card whose eBay order was cancelled:"),
     "card.sold_twice": Wording(SALES, "Found a card sold twice:"),
     "double_sale.cancelled": Wording(SALES, "Noted the eBay order of a card sold twice as cancelled:"),
@@ -193,6 +200,7 @@ class HistoryFilter:
     area: str = ""
     since: datetime | None = None
     until: datetime | None = None
+    hidden_area: str = ""  # an area this login may not see at all
 
 
 @dataclass(frozen=True)
@@ -267,7 +275,11 @@ def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | N
         ],
         total=counts.get(wanted.area, 0) if wanted.area else sum(counts.values()),
         area_counts=counts,
-        people=sorted(session.scalars(_joined(select(WHO).distinct()).where(*_conditions(HistoryFilter())))),
+        people=sorted(
+            session.scalars(
+                _joined(select(WHO).distinct()).where(*_conditions(HistoryFilter(hidden_area=wanted.hidden_area)))
+            )
+        ),
     )
 
 
@@ -299,6 +311,8 @@ def _joined(query: Select) -> Select:
 
 def _conditions(wanted: HistoryFilter) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = [AuditLog.action.not_in(LEFT_OUT_ACTIONS)]
+    if wanted.hidden_area:
+        conditions.append(AREA != wanted.hidden_area)
     if wanted.who:
         conditions.append(WHO == wanted.who)
     if wanted.since:

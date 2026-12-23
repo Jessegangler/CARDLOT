@@ -58,6 +58,9 @@ export function useEntries(show: OpenShow, update: Update): Entries {
   useEffect(() => keepEntries(kept), [kept]);
   const { drafts, hideCosts } = kept;
   const waiting = useMemo(() => stillWaiting(kept.waiting, show), [kept.waiting, show]);
+  // The server has one whose answer got lost. Forget it for good: only hidden, it would be sent again, and booked again,
+  // as soon as someone undoes or changes that sale.
+  if (waiting.length < kept.waiting.length) setKept((now) => ({ ...now, waiting: stillWaiting(now.waiting, show) }));
 
   const setDrafts = useCallback((change: (drafts: Drafts) => Drafts) => {
     setKept((now) => ({ ...now, drafts: change(now.drafts) }));

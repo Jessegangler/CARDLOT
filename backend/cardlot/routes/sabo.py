@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Request, UploadFile
+from fastapi import APIRouter, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -22,7 +23,9 @@ from ..services import (
     double_sales,
     ebay_account,
     ebay_ending,
+    ebay_health,
     ebay_listing,
+    ebay_orders,
     price_check,
     sabo_watches,
     sat_too_long,
@@ -107,6 +110,7 @@ def start_sign_in(request: Request, user: CurrentUser, body: SignInIn | None = N
 def finish_sign_in(body: FinishSignInIn, request: Request, session: DbSession, user: CurrentUser) -> EbayStatusOut:
     ebay_account.finish_sign_in(session, _ebay(request), user, body.address)
     session.commit()
+    ebay_health.look_now.set()  # a problem with the old sign-in goes away at once
     return ebay_status(request, session, user)
 
 
@@ -380,6 +384,113 @@ def double_sale_keep(row_id: int, request: Request, session: DbSession, user: Cu
     return list_double_sales(request, session, user)
 
 
+class LiveCardOut(BaseModel):
+    """A card eBay may be selling now. ``link`` is its listing, or our active listings without an item number."""
+
+    card_id: int
+    serial: str
+    description: str
+    link: str
+    say: str
+
+
+@router.get("/listed-now")
+def listed_now(card_id: Annotated[list[int], Query()], session: DbSession, _user: CurrentUser) -> list[LiveCardOut]:
+    """Which of these cards are live on eBay, to warn before they are sold, traded or sent off (#231, step 1)."""
+    return [LiveCardOut(**vars(card)) for card in still_live.listed_among(session, card_id)]
+
+
+class EbayProblemOut(BaseModel):
+    kind: str
+    since: datetime
+    title: str
+    body: str
+
+
+class EbayHealthOut(BaseModel):
+    """``last_checked_at`` is the last time eBay answered. ``at_risk`` is only filled while something is wrong."""
+
+    connected: bool
+    last_checked_at: datetime | None
+    problem: EbayProblemOut | None
+    sign_in_helps: bool  # connecting eBay again is the fix
+    at_risk: list[LiveCardOut]
+
+
+@router.get("/ebay-health")
+def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) -> EbayHealthOut:
+    """Whether CARDLOT can still work with eBay, as saved at the last check: this never asks eBay (#231, step 5)."""
+    ebay = request.app.state.ebay
+    problem = ebay_health.problem_now(session)
+    return EbayHealthOut(
+        connected=ebay is not None and ebay_account.connection(session, ebay) is not None,
+        last_checked_at=ebay_health.last_looked(session),
+        problem=EbayProblemOut(kind=problem.kind, since=problem.since, title=problem.title, body=problem.body)
+        if problem
+        else None,
+        sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
+        at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
+        if problem and problem.kind != ebay_health.LISTING  # those are on the "Still live on eBay" list
+        else [],
+    )
+
+
+class ListAgainOut(BaseModel):
+    id: int
+    serial: str
+    description: str
+    price_cents: int | None
+
+
+@router.get("/list-again")
+def cards_to_list_again(session: DbSession, _user: CurrentUser) -> list[ListAgainOut]:
+    """Cards whose listing was ended because they left, and that came back unsold (#231, step 2)."""
+    return [
+        ListAgainOut(
+            id=row.id,
+            serial=row.card.serial,
+            description=row.card.description,
+            price_cents=row.card.listed_price_cents,
+        )
+        for row in still_live.to_list_again(session)
+    ]
+
+
+@router.post("/list-again/{row_id}")
+def list_card_again(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> dict:
+    """A person clicked "List it again": its ended listing goes live on eBay as it was."""
+    return asdict(ebay_listing.list_again(session, request.app.state.ebay, user, row_id))
+
+
+@router.post("/list-again/{row_id}/no")
+def keep_card_off_ebay(row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    still_live.keep_off_ebay(session, user, row_id)
+    session.commit()
+    return {"listed": False}
+
+
+class SoldOnEbayIn(BaseModel):
+    order_number: str = Field(max_length=40)
+
+
+@router.post("/cards/{card_id}/sold-on-ebay")
+def sold_on_ebay(card_id: int, body: SoldOnEbayIn, request: Request, session: DbSession, user: CurrentUser) -> CardOut:
+    """A person saw that eBay sold this card (#231, step 5). It works without eBay connected."""
+    card = _card(session, card_id)
+    ebay_orders.sold_by_hand(session, request.app.state.ebay, user, card, body.order_number)
+    session.commit()
+    return CardOut.of(card)
+
+
+@router.post("/cards/{card_id}/ebay-order-cancelled")
+def ebay_order_cancelled(card_id: int, session: DbSession, user: CurrentUser) -> CardOut:
+    """The eBay order this card waits for was cancelled, or its number was wrong: the card is free again."""
+    card = _card(session, card_id)
+    ebay_orders.free_by_hand(session, user, card)
+    session.commit()
+    return CardOut.of(card)
+
+
 class AutoEndOut(BaseModel):
     """Jesse's switch "End a listing by itself when its card is sold somewhere else" (#231, step 2)."""
 
@@ -394,7 +505,7 @@ class AutoEndIn(BaseModel):
 
 
 def _auto_end_out(setting: ebay_ending.AutoEndSetting, user: User) -> AutoEndOut:
-    return AutoEndOut(**vars(setting), can_change=user.role == Role.APPROVER and ebay_ending.SWITCH_READY)
+    return AutoEndOut(**vars(setting), can_change=user.role == Role.APPROVER)
 
 
 @router.get("/ebay-auto-end")
