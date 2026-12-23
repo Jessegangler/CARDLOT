@@ -1,1 +1,11 @@
-frontend/ebay-payout-fetch tests/ src
+frontend/waiting-sale-pile-cards src/features/inventory/sale src/features/inventory/cards
+frontend/ebay-orders tests/ src
+claude/project-thread-bfpbq6 src/features/home src/app
+claude/project-thread-by4ilz src/features/performance
+claude/project-thread-f4s6s5 tests/test_card_details.py src/features/inventory
+claude/project-thread-kg5gko src
+claude/project-thread-85w58d src/features/performance
+claude/project-thread-t9lt6f src/features/performance
+frontend/ebay-double-sale tests/ src
+frontend/keeping-up-day tests/test_todos.py tests/test_todo_bell.py src/features/home src/features/operations
+frontend/no-dead-end-notes src/lib src/features/settings
