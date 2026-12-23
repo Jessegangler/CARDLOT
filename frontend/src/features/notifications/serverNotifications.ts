@@ -79,7 +79,9 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   const when = Math.round((startOfDay(now) - startOfDay(created)) / MS_PER_DAY);
   const isBackup = notification.screen === "backups";
   // A listing CARDLOT couldn't end on eBay is Sabo's news too: it opens Sabo's page.
-  const fromSabo = (notification.kind ?? "").startsWith("sabo_") || notification.kind === "ebay_listing_not_ended";
+  const fromSabo =
+    (notification.kind ?? "").startsWith("sabo_") ||
+    ["ebay_listing_not_ended", "ebay_sold", "ebay_sold_twice"].includes(notification.kind ?? "");
   const isPaper = notification.screen === "documents";
   const fromHome = notification.screen === "home";
   return {

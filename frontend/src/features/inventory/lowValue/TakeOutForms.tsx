@@ -38,8 +38,8 @@ export function BinderForm({ pool, lots, onSaved, onClose }: TakeOutProps & { lo
       onSave={save}
     >
       <div className="purchase-grid">
-        <Field label="Cards in it *" value={count} onChange={setCount} placeholder="500" />
-        <Field label="Name *" value={name} onChange={setName} placeholder="Binder: 500 baseball commons" />
+        <Field label="Cards in it *" value={count} onChange={setCount} placeholder="How many" />
+        <Field label="Name *" value={name} onChange={setName} placeholder="What to call the binder" />
         <LotSelect label="Lot" none="Mixed, from several lots" lots={withLowValue(lots)} value={lot} onPick={setLot} />
         <Field label="Date *" type="date" value={date} onChange={setDate} />
       </div>
@@ -73,7 +73,7 @@ export function GiveawayForm({ pool, canPost, onSaved, onClose }: TakeOutProps &
       onSave={save}
     >
       <div className="purchase-grid">
-        <Field label="Cards given away *" value={count} onChange={setCount} placeholder="25" />
+        <Field label="Cards given away *" value={count} onChange={setCount} placeholder="How many" />
         <Field label="What for" value={reason} onChange={setReason} placeholder="Extra cards in eBay orders" />
         <Field label="Date *" type="date" value={date} onChange={setDate} />
       </div>
@@ -106,7 +106,7 @@ export function LostForm({ pool, canPost, onSaved, onClose }: TakeOutProps & { c
       onSave={save}
     >
       <div className="purchase-grid">
-        <Field label="Cards *" value={count} onChange={setCount} placeholder="200" />
+        <Field label="Cards *" value={count} onChange={setCount} placeholder="How many" />
         <Field label="What happened *" value={reason} onChange={setReason} placeholder="Water damage" />
         <Field label="Date *" type="date" value={date} onChange={setDate} />
       </div>

@@ -7,10 +7,12 @@
 import { useState } from "react";
 import { ApiError } from "../../lib/apiClient";
 import { useLoad } from "../bookkeeping/useLoad";
+import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { endListing, loadStillLive, tickEnded } from "./stillLiveApi";
 
 export function StillLiveOnEbay() {
   const list = useLoad(loadStillLive);
+  useCardSaved(list.reload);
   const [busy, setBusy] = useState(0);
   const [error, setError] = useState("");
 
@@ -40,7 +42,10 @@ export function StillLiveOnEbay() {
       <ul className="sbList">
         {list.data.map((row) => (
           <li key={row.id}>
-            <strong>{row.serial}</strong> {row.description}, {row.how}. {row.say}{" "}
+            <span {...cardLink({ id: row.card_id, title: row.description })}>
+              <strong>{row.serial}</strong> {row.description}
+            </span>
+            , {row.how}. {row.say}{" "}
             <a href={row.link} target="_blank" rel="noreferrer">
               {row.ebay_item_id ? "Open the listing ↗" : "Open my eBay listings ↗"}
             </a>{" "}

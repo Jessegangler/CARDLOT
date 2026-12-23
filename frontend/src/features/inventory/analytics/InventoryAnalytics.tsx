@@ -11,7 +11,7 @@ import { Figure, Problem } from "../../performance/page";
 import "../../performance/performance.css";
 import { loadDataCheck, loadSales, type Sale } from "../../performance/performanceApi";
 import { money, show } from "../../performance/salesLogic";
-import { CardDetails } from "../cards/CardDetails";
+import { cardLink, useCardSaved } from "../cards/cardLink";
 import { CardFilterPanel } from "../cards/CardFilterPanel";
 import { NO_FILTERS, countFilters } from "../cards/cardTableLogic";
 import { loadCards, loadFilterChoices, type CardFilters, type CardRow } from "../cards/cardsApi";
@@ -49,7 +49,7 @@ export function InventoryAnalytics({ v }: ViewProps) {
   const sales = useLoad(() => loadSales(BEGINNING, todayLocal()));
   const check = useLoad(loadDataCheck);
   const choices = useLoad(loadFilterChoices);
-  const [openId, setOpenId] = useState<number | null>(null);
+  useCardSaved(cards.reload);
   const filterCount = countFilters(filters);
   const ready = cards.data && sales.data && check.data;
   return (
@@ -82,11 +82,7 @@ export function InventoryAnalytics({ v }: ViewProps) {
           withoutSale={check.data.sold_without_sale}
           openBooks={v.openBooks}
           openLots={v.goLots}
-          openCard={setOpenId}
         />
-      ) : null}
-      {openId !== null ? (
-        <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={cards.reload} spotOf={() => null} />
       ) : null}
     </>
   );
@@ -101,10 +97,9 @@ interface AnalyticsProps {
   withoutSale: number;
   openBooks: OpenBooks;
   openLots: () => void;
-  openCard: (cardId: number) => void;
 }
 
-function Analytics({ cards, sales, withoutSale, openBooks, openLots, openCard }: AnalyticsProps) {
+function Analytics({ cards, sales, withoutSale, openBooks, openLots }: AnalyticsProps) {
   const stock = inStock(cards);
   const ids = new Set(cards.map((card) => card.id));
   const sold = sales.filter((sale) => ids.has(sale.card_id));
@@ -205,7 +200,7 @@ function Analytics({ cards, sales, withoutSale, openBooks, openLots, openCard }:
       <div className="perf-columns">
         <section className="card">
           <div className="lbl">Most money on Hold, not for sale yet</div>
-          <Unlisted cards={biggestUnlisted(stock)} open={openCard} />
+          <Unlisted cards={biggestUnlisted(stock)} />
         </section>
         <section className="card">
           <div className="lbl">What is filled in, for the cards in stock</div>
@@ -263,10 +258,14 @@ function Track({ share, done = false }: { share: number; done?: boolean }) {
   );
 }
 
-function Unlisted({ cards, open }: { cards: CardRow[]; open: (cardId: number) => void }) {
+function Unlisted({ cards }: { cards: CardRow[] }) {
   if (cards.length === 0) return <div className="perf-note">Nothing is on Hold.</div>;
   return cards.map((card) => (
-    <button key={card.id} className="sp stock-held" onClick={() => open(card.id)}>
+    <button
+      key={card.id}
+      className="sp stock-held"
+      {...cardLink({ id: card.id, title: card.description, sport: card.sport })}
+    >
       <span>
         {card.serial} · {card.description}
       </span>

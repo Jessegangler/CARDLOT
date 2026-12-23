@@ -93,6 +93,7 @@ async function findCards(
     .map((card) => ({
       card,
       title: card.description,
+      peek: { title: card.description, sport: card.sport },
       note: hideCosts ? card.serial : `${card.serial} · ${ownerNote(card) || `cost ${formatCents(card.cost_cents)}`}`,
       matchText: [card.description, card.serial, card.lot, card.player].join(" "),
     }));
