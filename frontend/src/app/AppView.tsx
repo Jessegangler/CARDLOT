@@ -31,6 +31,7 @@ import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
+import { UpdateNote } from "../features/update/UpdateNote";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 
@@ -40,6 +41,8 @@ export function AppView({ v }: ViewProps) {
       <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
+        {v.showChrome ? <UpdateNote canUpdate={v.role !== "accountant"} /> : null}
+        {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.showChrome ? <DoubleSaleAlert /> : null}
         {v.isHome ? <HomeView v={v} /> : null}
         {v.isCal ? <CalendarView v={v} /> : null}

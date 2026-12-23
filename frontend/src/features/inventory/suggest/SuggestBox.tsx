@@ -34,6 +34,8 @@ export interface Suggestion {
   peek?: PeekCard;
   /** What typed words are matched against, when that is more than the title. */
   matchText?: string;
+  /** Shown before the title, e.g. a card's front. */
+  picture?: ReactNode;
 }
 
 export interface SuggestBoxProps<T extends Suggestion> {
@@ -165,6 +167,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
               onClick={() => pick(suggestion)}
               {...(suggestion.peek ? peekRow(suggestion.peek) : {})}
             >
+              {suggestion.picture}
               <MatchInBold title={suggestion.title} match={typedLower} />
               <span className="card-suggestion-count">{suggestion.note}</span>
             </li>

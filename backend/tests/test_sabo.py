@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pytest
 from conftest import TEST_PASSWORD, sign_in
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from cardlot.api import create_app
 from cardlot.config import load_settings
@@ -22,10 +23,11 @@ from cardlot.ebay import (
     SIGN_IN_WITHOUT_CANCELLING,
     EbayError,
 )
-from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role
+from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role, StillLiveOnEbay, User
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
 from cardlot.services.price_check import suggested_price
+from cardlot.services.whatnot import PickedCard, create_show
 
 TITLE = "2025 Topps Chrome - Sam Testman #139 Refractor (RC)"
 JPEG = b"\xff\xd8\xffTEST"
@@ -545,3 +547,36 @@ def test_after_a_restore_a_new_price_is_saved_but_not_sent_to_ebay(client, ebay)
     [problem] = saved["ebay_price_problems"]
     assert saved["listed_price_cents"] == 2500 and "after a restore" in problem
     assert live_price(ebay) == "19.99"
+
+
+@pytest.mark.parametrize("how", ["sold at the booth", "put in a Whatnot show"])
+def test_a_card_that_leaves_while_ebay_publishes_it_does_not_come_back_as_listed(client, ebay, how):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    publish = ebay.publish_offer
+
+    def leaves_while_publishing(token, offer_id):
+        with client.app.state.session_factory() as session:
+            if how == "sold at the booth":
+                card = session.get(Card, card_id)
+                card.status, card.sold_channel = CardStatus.SOLD, Channel.IN_PERSON
+            else:
+                create_show(
+                    session,
+                    session.scalars(select(User)).first(),
+                    "TEST show",
+                    date.today(),
+                    [PickedCard(card_id, 2000)],
+                )
+            session.commit()
+        return publish(token, offer_id)
+
+    ebay.publish_offer = leaves_while_publishing
+    refused = list_it(client, card_id)
+    assert refused.status_code == 400 and "Still live on eBay" in refused.json()["detail"]
+    with client.app.state.session_factory() as session:
+        card = session.get(Card, card_id)
+        assert card.status == (CardStatus.SOLD if how == "sold at the booth" else CardStatus.LISTED)
+        [row] = session.scalars(select(StillLiveOnEbay).where(StillLiveOnEbay.card_id == card_id)).all()
+        assert row.ebay_offer_id and row.ebay_item_id and row.ended_at is None
