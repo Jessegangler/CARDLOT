@@ -24,13 +24,15 @@ interface SellerCardProps {
   card: CardRow;
   check: PriceCheck | undefined;
   status: EbayStatus | null;
+  /** The price a person already chose, for the price box. Null starts it with Sabo's suggestion. */
+  startPriceCents: number | null;
   /** Asks the server for this card's check again, after a photo or a sold price was added. */
   recheck: () => void;
 }
 
 const asPrice = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
 
-export function SellerCard({ card, check, status, recheck }: SellerCardProps) {
+export function SellerCard({ card, check, status, startPriceCents, recheck }: SellerCardProps) {
   return (
     <li className={check?.sell ? "card saboSeller-card sell" : "card saboSeller-card"}>
       <div className="saboSeller-title">
@@ -52,6 +54,7 @@ export function SellerCard({ card, check, status, recheck }: SellerCardProps) {
             card={card}
             check={check}
             status={status}
+            startPriceCents={startPriceCents}
             onPhotoAdded={recheck}
           />
         </>
@@ -114,6 +117,7 @@ interface ListingFormProps {
   card: CardRow;
   check: PriceCheck;
   status: EbayStatus | null;
+  startPriceCents: number | null;
   onPhotoAdded: () => void;
 }
 
@@ -122,8 +126,8 @@ function savedCondition(saved: string | undefined): Condition {
   return CONDITIONS.find((each) => each.value === saved)?.value ?? CONDITIONS[0].value;
 }
 
-function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
-  const [price, setPrice] = useState(asPrice(check.suggested_price_cents));
+function ListingForm({ card, check, status, startPriceCents, onPhotoAdded }: ListingFormProps) {
+  const [price, setPrice] = useState(asPrice(startPriceCents ?? check.suggested_price_cents));
   // null until a person picks one: until then the card's saved condition is used.
   const [pickedCondition, setPickedCondition] = useState<Condition | null>(null);
   const [listing, setListing] = useState<NewListing | null>(null);
