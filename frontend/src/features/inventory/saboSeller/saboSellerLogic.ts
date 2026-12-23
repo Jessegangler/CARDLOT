@@ -7,8 +7,10 @@ import type { CheckResults, Condition, EbayStatus, ListingPreview, PriceCheck, S
 
 /** How many cards Sabo checks at the press of the button. */
 export const BATCH_SIZE = 30;
+/** The most cards one price check takes (MAX_CARDS_PER_CHECK in backend/cardlot/services/price_check.py). */
+export const MOST_CARDS_PER_CHECK = 50;
 const EBAY = "eBay";
-const LOWEST_EBAY_PRICE_CENTS = 99;
+export const LOWEST_EBAY_PRICE_CENTS = 99;
 
 /** The assistant opens on the cards assigned to eBay. */
 export const EBAY_CARDS: CardFilters = { ...NO_FILTERS, assigned_to: [EBAY] };

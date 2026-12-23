@@ -39,14 +39,14 @@ export const PLAYER_FIELD: TextFactField = {
 };
 
 export const PRINTED_FIELDS: TextFactField[] = [
-  { name: "year", label: "Year", maxLength: 10, placeholder: "2025 or 2025-26" },
-  { name: "manufacturer", label: "Manufacturer", maxLength: 40, placeholder: "Topps" },
-  { name: "set_name", label: "Set", maxLength: 80, placeholder: "Chrome" },
-  { name: "card_number", label: "Card number", maxLength: 20, placeholder: "88" },
-  { name: "insert_name", label: "Insert name", maxLength: 80, placeholder: "Power Players" },
-  { name: "variation", label: "Variation / parallel", maxLength: 80, placeholder: "Purple Rainbow Foil" },
+  { name: "year", label: "Year", maxLength: 10, placeholder: "YYYY or YYYY-YY" },
+  { name: "manufacturer", label: "Manufacturer", maxLength: 40 },
+  { name: "set_name", label: "Set", maxLength: 80 },
+  { name: "card_number", label: "Card number", maxLength: 20 },
+  { name: "insert_name", label: "Insert name", maxLength: 80 },
+  { name: "variation", label: "Variation / parallel", maxLength: 80, placeholder: "Color or pattern" },
   { name: "team", label: "Team", maxLength: 60 },
-  { name: "print_run", label: "Numbered", maxLength: 20, placeholder: "20/25 or /250" },
+  { name: "print_run", label: "Numbered", maxLength: 20, placeholder: "As printed, with the /" },
 ];
 
 export const FLAG_FIELDS: { name: FlagFact; label: string }[] = [
@@ -59,7 +59,7 @@ export const FLAG_FIELDS: { name: FlagFact; label: string }[] = [
 
 export const GRADING_FIELDS: TextFactField[] = [
   { name: "grader", label: "Graded by", maxLength: 20, choices: ["", "PSA", "Beckett", "SGC", "CGC", "Other"] },
-  { name: "grade", label: "Grade", maxLength: 10, placeholder: "10" },
+  { name: "grade", label: "Grade", maxLength: 10 },
   { name: "cert_number", label: "Cert number", maxLength: 30 },
   {
     name: "condition",

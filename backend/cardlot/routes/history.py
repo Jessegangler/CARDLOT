@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, BaseModel
 
 from ..deps import CurrentUser, DbSession
+from ..models import Role
 from ..services import history
 
 router = APIRouter(prefix="/api/audit-log", tags=["history"])
@@ -34,7 +35,7 @@ class HistoryPageOut(BaseModel):
 @router.get("")
 def list_history(
     session: DbSession,
-    _user: CurrentUser,
+    user: CurrentUser,
     q: str = "",
     who: str = "",
     area: str = "",
@@ -45,5 +46,7 @@ def list_history(
 ) -> HistoryPageOut:
     """Newest first. ``since`` is the first moment to show and ``until`` the first one not to. For the next page,
     send the last event's id as ``before``."""
-    page = history.find(session, history.HistoryFilter(q, who, area, since, until), limit, before)
+    # The accountant opens only two document folders, and these lines name the papers in all of them.
+    hidden_area = history.DOCUMENTS if user.role == Role.ACCOUNTANT else ""
+    page = history.find(session, history.HistoryFilter(q, who, area, since, until, hidden_area), limit, before)
     return HistoryPageOut.model_validate(page, from_attributes=True)

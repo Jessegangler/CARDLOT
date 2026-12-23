@@ -118,11 +118,14 @@ export function isLost(status: number): boolean {
   return [0, 502, 503, 504].includes(status);
 }
 
-const STORAGE_KEY = "cardlot_show_entries";
+/** Each show has its own place, so starting the next show can't wipe a sale that never reached the server. */
+const storageKey = (showId: number) => `cardlot_show_entries_${showId}`;
+/** Where the last show was kept before that. Still read, so an update in the middle of a show loses nothing. */
+const OLD_STORAGE_KEY = "cardlot_show_entries";
 
 export function keepEntries(kept: KeptEntries): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
+    localStorage.setItem(storageKey(kept.showId), JSON.stringify(kept));
   } catch {
     // Storage blocked: it is still on the screen.
   }
@@ -130,7 +133,8 @@ export function keepEntries(kept: KeptEntries): void {
 
 export function keptEntries(showId: number): KeptEntries {
   try {
-    const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as KeptEntries | null;
+    const stored = localStorage.getItem(storageKey(showId)) ?? localStorage.getItem(OLD_STORAGE_KEY);
+    const kept = JSON.parse(stored ?? "null") as KeptEntries | null;
     if (kept?.showId === showId && kept.drafts && Array.isArray(kept.waiting)) {
       return { ...kept, drafts: { ...emptyDrafts(), ...kept.drafts } };
     }
