@@ -56,7 +56,7 @@ export interface InboxItem {
   link:
     | { screen: "bookkeeping"; books: { tab: string; focus: number | null } }
     | { screen: "settings"; settingsTab: SettingsTab }
-    | { screen: "inventory"; tab: string }
+    | { screen: "inventory"; tab: string; watch?: string }
     | { screen: "events" }
     | { screen: "calendar" }
     | { screen: "home" }
@@ -99,7 +99,8 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
     body: notification.body,
     read: notification.read,
     link: linkFor(notification),
-    linkLabel: notification.kind === "show_entries" ? "Open Events" : (LINK_LABELS[notification.screen] ?? "Open"),
+    linkLabel:
+      notification.kind === "show_entries" ? "Open Events" : (LINK_LABELS[notification.screen.split(":")[0]] ?? "Open"),
   };
 }
 
@@ -110,9 +111,10 @@ function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.screen === "documents") return { screen: "ops", ops: "docs" };
   if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
   if (notification.kind === "show_entries") return { screen: "events" };
-  if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
+  const [screen, page] = notification.screen.split(":");
+  if (screen === "inventory") return { screen: "inventory", tab: "db", ...(page ? { watch: page } : {}) };
   if (notification.kind === "ebay_listing_not_ended") return { screen: "sabo", sabo: "ops" };
-  if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
+  if (screen === "sabo") return { screen: "sabo", sabo: page ?? "home" };
   if (notification.screen === "calendar") return { screen: "calendar" };
   if (notification.screen === "home") return { screen: "home" };
   return { screen: "bookkeeping", books: { tab: notification.screen, focus: notification.account_id } };

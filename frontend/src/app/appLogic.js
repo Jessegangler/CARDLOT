@@ -174,6 +174,7 @@ export class AppLogic {
     }
     const o = { screen: link.screen, menu: false, bell: false };
     if (link.tab) o.tab = link.tab;
+    if (link.screen === "inventory") o.cardsSearch = null;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, this.state.ops, { tab: link.ops });
     if (link.screen === "events") o.eventsPage = link.events ?? ALL_EVENTS;
