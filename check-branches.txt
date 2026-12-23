@@ -1,1 +1,1 @@
-frontend/ebay-price-follows tests/ src
+frontend/ebay-payout-fetch tests/ src
