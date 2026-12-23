@@ -2,11 +2,13 @@
 
 import gc
 
+import pytest
 from conftest import sign_in
 from fastapi.testclient import TestClient
 
 from cardlot.api import create_app
-from cardlot.models import Card, RestoreNote
+from cardlot.errors import BookkeepingError
+from cardlot.models import Card, CardStatus, RestoreNote
 from cardlot.services.cards import next_serial
 
 PURCHASE = {
@@ -57,6 +59,14 @@ def test_restore_asked_on_screen_is_done_at_the_next_start_and_can_be_undone(cli
         assert note.serial_floor == "CL-000002" and note.asked_by == "test-approver"
         assert next_serial(session) == "CL-000003"  # never CL-000002 again: eBay may know it
 
+    # CL-000002 was added after the backup: someone looks at it before anything goes to eBay again.
+    [added] = status["cards"]
+    assert (added["serial"], status["compared"]) == ("CL-000002", True) and "Added after the backup" in added["what"]
+    too_soon = client.delete("/api/backups/restore/ebay-hold", headers=headers)
+    assert too_soon.status_code == 400 and "1 card on the list" in too_soon.json()["detail"]
+    settled = client.post(f"/api/backups/restore/cards/{added['id']}/settle", headers=headers)
+    assert settled.json()["cards"] == []
+
     lifted = client.delete("/api/backups/restore/ebay-hold", headers=headers)
     assert lifted.json()["ebay_on_hold"] is False
 
@@ -64,6 +74,30 @@ def test_restore_asked_on_screen_is_done_at_the_next_start_and_can_be_undone(cli
     assert undo.status_code == 200, undo.text
     client = restart(client, tmp_path)
     assert cards(client) == ["CL-000001", "CL-000002"]
+    assert client.get("/api/backups/restore", headers=sign_in(client, "test-approver")).json()["cards"] == []
+
+
+def set_status(client, status):
+    with client.app.state.session_factory() as session:
+        session.query(Card).one().status = status
+        session.commit()
+
+
+def test_a_card_sold_after_the_backup_cant_be_listed_again_until_its_sale_is_entered_again(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+    client.post("/api/backups", headers=headers)
+    backup = client.get("/api/backups", headers=headers).json()["zips"][0]["name"]
+    set_status(client, CardStatus.SOLD)
+    client.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=headers)
+    client = restart(client, tmp_path)
+    headers = sign_in(client, "test-approver")
+    [sold] = client.get("/api/backups/restore", headers=headers).json()["cards"]
+    assert sold["what"] == "It was sold. CARDLOT now has it on Hold."
+    with pytest.raises(BookkeepingError, match="still to be checked after the restore"):
+        set_status(client, CardStatus.LISTED)
+    set_status(client, CardStatus.SOLD)
+    assert client.get("/api/backups/restore", headers=headers).json()["cards"] == []
 
 
 def test_a_restore_can_be_taken_back_before_the_restart_and_only_the_approver_asks(client, tmp_path):

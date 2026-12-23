@@ -21,6 +21,8 @@ export interface Sale {
   /** False for a card of ours with no cost filled in. Older servers leave it out. */
   cost_known?: boolean;
   days_to_sell: number | null;
+  /** Where the card is kept now, to find it when packing the order. */
+  location?: string;
   /** The card's saved details (#100); blank when nobody filled them in. Older servers leave them out. */
   player?: string;
   team?: string;

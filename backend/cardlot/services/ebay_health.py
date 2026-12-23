@@ -36,13 +36,16 @@ from . import token_cipher
 from .notifications import EBAY_LISTING_NOT_ENDED
 
 WAIT_FOR_EBAY = timedelta(minutes=15)
-SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING = (
+WAIT_FOR_PAYOUTS = timedelta(hours=3)  # they are asked for once an hour, so this is a few tries
+BY_FILE = "drop the payout file under Bookkeeping › Payouts (on eBay: Seller Hub › Payments › Reports)"
+SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS = (
     "sign_in",
     "keys",
     "permission",
     "no_answer",
     "refused",
     "listing",
+    "payouts",
 )
 NEEDS_JESSE = (SIGN_IN, KEYS, PERMISSION)  # these never pass by themselves, so they count at once
 KEY_CODES = ("invalid_client", "unauthorized_client")
@@ -109,6 +112,23 @@ def failed(session: Session, problem: EbayError) -> None:
     row.reason = reason[:REASON_LENGTH]
 
 
+def payouts_came(session: Session) -> None:
+    """eBay was asked for payouts and answered, whether there was a new one or not."""
+    row = _row(session)
+    row.payouts_came_at, row.payouts_failing_since, row.payouts_reason = utcnow(), None, ""
+
+
+def payouts_failed(session: Session, problem: Exception) -> None:
+    row = _row(session)
+    row.payouts_failing_since = row.payouts_failing_since or utcnow()
+    row.payouts_reason = str(problem)[:REASON_LENGTH]
+
+
+def payouts_last_came(session: Session) -> datetime | None:
+    row = _the_row(session)
+    return _aware(row.payouts_came_at) if row and row.payouts_came_at else None
+
+
 def forget(session: Session) -> None:
     """For the practice copy, where eBay is always off: a problem copied along with the books isn't one there."""
     session.execute(delete(EbayHealth))
@@ -154,7 +174,7 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
             return Problem(row.kind, since, f"Sabo can't end eBay listings since {_clock(since)}", _body(session, row))
     stuck = _stuck(session)
     if not stuck:
-        return None
+        return _payouts_problem(row, now)
     since = min(_aware(each.end_failing_since or each.left_at) for each in stuck)
     title = (
         f"{stuck[0].card.serial} may still be for sale on eBay"
@@ -170,6 +190,17 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
     return Problem(LISTING, since, title, body, max(each.id for each in stuck))
 
 
+def _payouts_problem(row: EbayHealth | None, now: datetime) -> Problem | None:
+    """Only payouts don't come in: the listings and orders are fine."""
+    if row is None or row.payouts_failing_since is None:
+        return None
+    since = _aware(row.payouts_failing_since)
+    if now - since < WAIT_FOR_PAYOUTS:
+        return None
+    body = f"{row.payouts_reason} CARDLOT keeps trying. Until then, {BY_FILE}."
+    return Problem(PAYOUTS, since, f"eBay payouts aren't coming in since {_clock(since)}", body)
+
+
 def _body(session: Session, row: EbayHealth) -> str:
     count = len(cards_at_risk(session))
     risk = (
@@ -177,7 +208,7 @@ def _body(session: Session, row: EbayHealth) -> str:
         if not count
         else f"{count:,} listed {'card' if count == 1 else 'cards'} could sell twice."
     )
-    return f"{row.reason} {risk} {FIXES[row.kind]} Until then, end listings by hand."
+    return f"{row.reason} {risk} {FIXES[row.kind]} Until then, end listings by hand, and {BY_FILE}."
 
 
 def _clock(when: datetime) -> str:

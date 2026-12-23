@@ -25,6 +25,18 @@ export interface RestoreStatus {
   pending: string | null;
   last: { ok: boolean; backup: string; saved_first: string; reason: string; at: string } | null;
   ebay_on_hold: boolean;
+  /** False when there were no newer books here to compare with, as on a new PC. */
+  compared?: boolean;
+  /** Changed after the backup: each is settled before anything goes to eBay again. */
+  cards?: RestoredCard[];
+}
+
+export interface RestoredCard {
+  id: number;
+  serial: string;
+  description: string;
+  /** What happened to it after the backup, in words. */
+  what: string;
 }
 
 export interface ZipName {
@@ -49,5 +61,7 @@ export const askToRestore = (name: string, confirm: string) =>
 export const undoRestore = (confirm: string) => postJson<RestoreStatus>(`${BACKUPS}/restore/undo`, { confirm });
 
 export const cancelRestore = () => deleteJson<RestoreStatus>(`${BACKUPS}/restore`);
+
+export const settleCard = (id: number) => postJson<RestoreStatus>(`${BACKUPS}/restore/cards/${id}/settle`, {});
 
 export const liftEbayHold = () => deleteJson<RestoreStatus>(`${BACKUPS}/restore/ebay-hold`);
