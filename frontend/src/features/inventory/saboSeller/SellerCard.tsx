@@ -5,6 +5,7 @@ import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
 import { ownerNote } from "../consignment/consignmentLogic";
 import type { CardRow } from "../cards/cardsApi";
+import { SeeOnEbay } from "../cards/SeeOnEbay";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
 import { ListingPreview } from "./ListingPreview";
@@ -85,12 +86,7 @@ function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; 
   const save = () => run(() => saveSeenSold(card.id, cents || null), onSaved);
   return (
     <div>
-      <a href={check.listed_search_url} target="_blank" rel="noreferrer">
-        See this card on eBay ↗
-      </a>{" "}
-      <a href={check.sold_search_url} target="_blank" rel="noreferrer">
-        Sold ones ↗
-      </a>
+      <SeeOnEbay forSale={check.listed_search_url} sold={check.sold_search_url} />
       <span className="saboSeller-typed">
         <input
           className="in"
