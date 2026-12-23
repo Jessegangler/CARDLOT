@@ -48,6 +48,8 @@ class CompletedSale:
     rookie: bool = False
     # Someone else's card: the price, net and profit are only what we kept of it.
     consigned: bool = False
+    # Where the card is kept, as its record says now, to find it when packing the order (#366).
+    location: str = ""
 
 
 def completed_sales(session: Session, date_from: date, date_to: date) -> list[CompletedSale]:
@@ -193,4 +195,5 @@ def _completed(
         year=card.year,
         rookie=card.is_rookie,
         consigned=card.is_someone_elses,
+        location=card.location,
     )

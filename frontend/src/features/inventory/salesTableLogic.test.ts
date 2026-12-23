@@ -17,8 +17,9 @@ it("keeps a loss as a number in the CSV, so a sum counts it, and says when fees 
     cost_cents: 1550,
     profit_cents: -550,
     days_to_sell: null,
+    location: "TEST box",
   };
   expect(salesCsv([sale]).split("\r\n")[1]).toBe(
-    "2026-12-01,CL-900001,'=Made-up card,Hockey,,eBay,10.00,,15.50,-5.50,No,",
+    "2026-12-01,CL-900001,'=Made-up card,Hockey,,eBay,10.00,,15.50,-5.50,No,,TEST box",
   );
 });

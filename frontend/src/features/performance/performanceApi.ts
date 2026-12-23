@@ -19,6 +19,8 @@ export interface Sale {
   cost_cents: number;
   profit_cents: number;
   days_to_sell: number | null;
+  /** Where the card is kept now, to find it when packing the order. */
+  location?: string;
   /** The card's saved details (#100); blank when nobody filled them in. Older servers leave them out. */
   player?: string;
   team?: string;
