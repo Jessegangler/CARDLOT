@@ -76,7 +76,7 @@ export function RestoreArea({ zips }: { zips: string[] }) {
       {now?.last && !now.pending ? (
         <div className={now.last.ok ? "set-saved" : "set-warning"} role="status">
           {now.last.ok
-            ? `CARDLOT is back to ${now.last.backup}. Everyone signs in again, with the password from that time.`
+            ? `CARDLOT is back to ${now.last.backup}. Everyone signs in again, with the password from that time. On a new PC, set the same bank and eBay keys as before: then both work without connecting them again.`
             : `The restore didn't happen, and the books are as they were: ${now.last.reason}`}
           {now.last.ok && now.last.saved_first ? (
             <span>

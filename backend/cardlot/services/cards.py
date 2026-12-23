@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay
+from . import ebay_ending
 
 SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
@@ -105,10 +106,17 @@ def take_one_sold(card: Card, channel: Channel) -> int:
 def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[Card]:
     """Call the moment cards leave us, in the same save and before they are marked sold. Gives back the ones that are
     Listed, so whoever is selling can check eBay, and puts each on the "Still live on eBay" list (#231, step 1) until
-    a person ticks that its listing is ended. It never blocks the sale: the buyer is standing there."""
+    its listing is ended. When Jesse's switch is on, CARDLOT ends the listings it made right after this save (step 2,
+    services/ebay_ending.py). It never blocks the sale: the buyer is standing there."""
     listed = [card for card in cards if card.status == CardStatus.LISTED]
     if how == Channel.EBAY:  # eBay sold it: its listing is over
         return listed
+    sold = [card.serial for card in cards if card.ebay_order_id]
+    if sold:
+        raise BookkeepingError(
+            f"Sold on eBay, waiting for payout: {', '.join(sold)}. It can't leave another way. "
+            "If the eBay order is cancelled, CARDLOT frees it at the next check."
+        )
     already = set(
         session.scalars(
             select(StillLiveOnEbay.card_id).where(
@@ -116,9 +124,15 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
             )
         )
     )
-    for card in listed:
-        if card.id not in already:
-            session.add(StillLiveOnEbay(card_id=card.id, how=how.value, ebay_item_id=card.ebay_item_id))
+    added = [
+        StillLiveOnEbay(
+            card_id=card.id, how=how.value, ebay_item_id=card.ebay_item_id, ebay_offer_id=card.ebay_offer_id
+        )
+        for card in listed
+        if card.id not in already
+    ]
+    session.add_all(added)
+    ebay_ending.wait_to_end(session, added)
     return listed
 
 
@@ -136,6 +150,7 @@ def put_back(card: Card, cost_cents: int) -> None:
     if card.status in GONE_STATUSES:
         card.status, card.sold_channel = CardStatus.HOLD, None
         card.cost_cents = cost_cents
+        card.ebay_order_id = ""  # it came back, so it no longer waits for an eBay order's payout (#231)
         return
     card.group_count += 1
     card.cost_cents += cost_cents

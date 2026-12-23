@@ -12,15 +12,17 @@ from cardlot.db import session_scope
 from cardlot.ebay import (
     BASIC_SIGN_IN_SCOPES,
     CONNECTION_FAILED,
+    SCOPE_CANCEL,
     SCOPE_MESSAGES,
     SCOPE_ORDERS,
     SCOPE_ORDERS_CHANGE,
     SCOPE_PAYOUTS,
     SELLER_SCOPES,
     SIGN_IN_SCOPES,
+    SIGN_IN_WITHOUT_CANCELLING,
     EbayError,
 )
-from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, Role
+from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
 from cardlot.services.price_check import suggested_price
@@ -270,6 +272,10 @@ def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_list
     assert client.app.state.ebay.scopes_asked == list(SIGN_IN_SCOPES)
     assert {SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES} <= set(SIGN_IN_SCOPES)
 
+    client.post("/api/sabo/ebay/sign-in", json={"without_cancelling": True})
+    assert client.app.state.ebay.scopes_asked == list(SIGN_IN_WITHOUT_CANCELLING)
+    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CANCELLING) == {SCOPE_CANCEL}
+
     state = client.post("/api/sabo/ebay/sign-in", json={"basic": True}).json()["url"].split("state=")[1]
     assert client.app.state.ebay.scopes_asked == list(BASIC_SIGN_IN_SCOPES)
     assert set(SELLER_SCOPES) <= set(BASIC_SIGN_IN_SCOPES) and SCOPE_PAYOUTS not in BASIC_SIGN_IN_SCOPES
@@ -437,3 +443,63 @@ def test_listed_cards_priced_too_low_or_too_high_against_our_own_sales(client):
         assert BY_KEY["listed_too_high"].count(session, today, 40) == 0
         prices = {card.id: card.listed_price_cents for card in session.query(Card)}
     assert (prices[low], prices[fair], prices[high]) == (3000, 4200, 5500)  # nothing changed
+
+
+# A price changed in CARDLOT follows to eBay (#228)
+
+
+def listed_card(client, **fields):
+    connect(client)
+    card_id = add_card(client, **fields)
+    add_photo(client, card_id)
+    assert list_it(client, card_id).status_code == 201
+    return card_id
+
+
+def live_price(ebay):
+    return ebay.offers[0]["pricingSummary"]["price"]["value"]
+
+
+def test_a_new_price_on_a_listed_card_goes_to_ebay_with_the_rest_of_the_offer_kept(client, ebay):
+    card_id = listed_card(client)
+    before = dict(ebay.offers[0])
+    saved = client.put(f"/api/inventory/cards/{card_id}", json={"listed_price_cents": 2500})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["ebay_price_problems"] == []
+    assert live_price(ebay) == "25.00"
+    assert ebay.offers[0]["listingPolicies"] == before["listingPolicies"]
+
+
+def test_a_bulk_price_change_and_its_undo_both_reach_ebay(client, ebay):
+    card_id = listed_card(client)
+    body = {"card_ids": [card_id], "changes": {"price_change_percent": 10}}
+    done = client.patch("/api/inventory/cards/bulk", json=body).json()
+    assert done["ebay_price_problems"] == []
+    assert live_price(ebay) == "21.99"
+    assert client.post("/api/inventory/cards/bulk/undo", json={"items": done["undo"]}).status_code == 200
+    assert live_price(ebay) == "19.99"
+
+
+def test_when_ebay_refuses_the_price_is_saved_and_the_old_ebay_price_is_named(client, ebay):
+    card_id = listed_card(client)
+
+    def refuse(*_args):
+        raise EbayError("TEST", "eBay said no.", 400)
+
+    ebay.update_offer = refuse
+    saved = client.put(f"/api/inventory/cards/{card_id}", json={"listed_price_cents": 2500}).json()
+    assert saved["listed_price_cents"] == 2500
+    [problem] = saved["ebay_price_problems"]
+    assert problem.startswith("CL-000001: the price on eBay is still $19.99.")
+    assert live_price(ebay) == "19.99"
+
+
+def test_after_a_restore_a_new_price_is_saved_but_not_sent_to_ebay(client, ebay):
+    card_id = listed_card(client)
+    with client.app.state.session_factory() as session:
+        session.add(RestoreNote(backup_name="CARDLOT-backup-TEST.zip", ebay_hold=True))
+        session.commit()
+    saved = client.put(f"/api/inventory/cards/{card_id}", json={"listed_price_cents": 2500}).json()
+    [problem] = saved["ebay_price_problems"]
+    assert saved["listed_price_cents"] == 2500 and "after a restore" in problem
+    assert live_price(ebay) == "19.99"

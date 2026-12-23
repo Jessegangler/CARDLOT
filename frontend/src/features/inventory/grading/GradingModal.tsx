@@ -7,6 +7,7 @@ import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { todayLocal } from "../../performance/dateRange";
+import { cardLink } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
 import "../inventory.css";
 import {
@@ -79,7 +80,7 @@ export function GradingModal({ v }: ViewProps) {
         />
         {cards.map((card, index) => (
           <div key={card.cardId} className="show-mode-line">
-            <span>
+            <span {...cardLink({ id: card.cardId, title: card.description })}>
               {card.serial} {card.description}
             </span>
             <span>+{formatCents(preview.addedCents[index] ?? 0)} cost</span>

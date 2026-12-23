@@ -158,6 +158,11 @@ class Card(Base):
     lot: Mapped[str] = mapped_column(String(120), default="")
     # B2 A: saved when the card is listed; the main way to match listings made before serial numbers.
     ebay_item_id: Mapped[str] = mapped_column(String(30), default="", index=True)
+    # eBay's offer behind a listing CARDLOT made, which is what ends it (#231, step 2). Empty for a listing made on
+    # eBay by hand: CARDLOT can't end those.
+    ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    # The eBay order that bought this card, until the payout books the sale (#231, step 3). Empty otherwise.
+    ebay_order_id: Mapped[str] = mapped_column(String(40), default="", server_default="")
     listed_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     listed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sport: Mapped[str] = mapped_column(String(40), default="", server_default="")
@@ -388,7 +393,8 @@ class WhatnotShowPlan(Base):
 
 class StillLiveOnEbay(Base):
     """A card that left us while it was Listed (#231, step 1): its eBay listing may still be for sale. It stays on the
-    "Still live on eBay" list until a person ticks that the listing is ended. ``how`` is how it left."""
+    "Still live on eBay" list until a person ticks that the listing is ended, or CARDLOT ends it on eBay (step 2).
+    ``how`` is how it left. ``end_problem`` says why CARDLOT's last try to end it by itself failed."""
 
     __tablename__ = "ebay_still_live"
 
@@ -397,11 +403,60 @@ class StillLiveOnEbay(Base):
     card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
     how: Mapped[str] = mapped_column(String(20))
     ebay_item_id: Mapped[str] = mapped_column(String(40), default="")
+    ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    end_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
     left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     card: Mapped[Card] = relationship()
+
+
+class DoubleSale(Base):
+    """A card that eBay sold although it had left us another way (#231, step 4). Every screen shows it until it is
+    settled. Nothing about the buyer is kept."""
+
+    __tablename__ = "ebay_double_sales"
+    __table_args__ = (UniqueConstraint("card_id", "ebay_order_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    ebay_order_id: Mapped[str] = mapped_column(String(40), index=True)
+    order_cents: Mapped[int] = mapped_column(Integer, default=0)
+    ordered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    other_cards: Mapped[int] = mapped_column(Integer, default=0)  # in the same order
+    # How it left us, in words, as known when eBay's order came in: "sold at TEST show".
+    where_sold: Mapped[str] = mapped_column(String(200), default="")
+    sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sold_by: Mapped[str] = mapped_column(String(120), default="")
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # When a person said they cancelled it on eBay, or eBay's order showed it (then without a person).
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # eBay's number for the cancellation, when CARDLOT sent it for that person. Empty when it was done on eBay's page.
+    cancellation_id: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Why CARDLOT's last try to cancel failed, so everyone sees it.
+    cancel_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    refund_state: Mapped[str] = mapped_column(String(20), default="")  # see services/double_sales.py
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(20), default="")
+
+    card: Mapped[Card] = relationship()
+
+
+class EbayAutoEnd(Base):
+    """Jesse's switch "End a listing by itself when its card is sold somewhere else" (#231, step 2). Off until he
+    turns it on; no row means off. One row at most."""
+
+    __tablename__ = "ebay_auto_end"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    is_on: Mapped[bool] = mapped_column(Boolean, default=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    changed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    changed_by: Mapped[User | None] = relationship()
 
 
 class WhatnotShowCard(Base):
@@ -790,6 +845,29 @@ class Receipt(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Document(Base):
+    """One version of a company paper (#151). The file lives under files/documents/ as ``file_key``; ``name`` is only
+    for people. ``replaces_id`` is the version before this one, and each can be replaced only once."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    folder: Mapped[str] = mapped_column(String(40), index=True)
+    file_key: Mapped[str] = mapped_column(String(80), unique=True)
+    size: Mapped[int] = mapped_column(Integer)
+    content_type: Mapped[str] = mapped_column(String(100))
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    replaces_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True, unique=True)
+
+    uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
+    deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])
+    replaces: Mapped[Document | None] = relationship(remote_side=[id])
 
 
 class Sale(Base):

@@ -112,11 +112,15 @@ def mark_card(
         return
     if sold_cents is None or sold_cents <= 0:
         raise BookkeepingError(f"{row.card.serial} is sold: enter its price.")
+    if row.card.ebay_order_id:
+        raise BookkeepingError(f"{row.card.serial} already sold on eBay. Don't sell it on the stream.")
     rows = [row]
     if with_card_id is not None:
         other = _row(show, with_card_id)
         if other is row or other.mark is not None:
             raise BookkeepingError("Pick another card that isn't marked yet for the 2-for-1.")
+        if other.card.ebay_order_id:
+            raise BookkeepingError(f"{other.card.serial} already sold on eBay. Don't sell it on the stream.")
         rows.append(other)
         row.mark_bundle = other.mark_bundle = max((each.mark_bundle or 0 for each in show.cards), default=0) + 1
     shares = split_proportional(sold_cents, [each.listed_cents for each in rows])
