@@ -5,6 +5,7 @@
 import type { ViewProps } from "./types";
 import { GradingModal } from "../features/inventory/grading/GradingModal";
 import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
+import { SaboSeller } from "../features/inventory/saboSeller/SaboSeller";
 import { NewSaleModal } from "../features/inventory/sale/NewSaleModal";
 import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
@@ -85,6 +86,7 @@ export function AppView({ v }: ViewProps) {
         />
         {/* BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport. */}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
+        {v.resellCards?.length ? <SaboSeller only={v.resellCards} useListedPrice onClose={v.closeResell} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}
         {v.showSale ? <NewSaleModal v={v} /> : null}
