@@ -15,6 +15,7 @@ import re
 import threading
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -25,7 +26,7 @@ from ..db import session_scope
 from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, StillLiveOnEbay, User, WhatnotShowPlan, utcnow
-from . import double_sales, ebay_account, ebay_ending, ebay_health, notifications, sabo_watches
+from . import double_sales, ebay_account, ebay_ending, ebay_health, notifications, payout_fetch, sabo_watches
 from .cards import SELLABLE_STATUSES
 from .ledger import require_writer
 
@@ -33,6 +34,7 @@ CHECK_EVERY_SECONDS = 5 * 60
 DAYS_BACK = 7  # far enough to catch what sold while CARDLOT was closed
 MOST_DAYS_BACK = 90
 WATCH_EVERY_SECONDS = 60
+PAYOUTS_EVERY_SECONDS = 60 * 60
 WATCH_MINUTES = 30
 # A little further back than the watch itself, so an order from right before the sale is in it too.
 WATCH_BACK = timedelta(minutes=WATCH_MINUTES + 10)
@@ -229,17 +231,36 @@ def _watch_orders(factory: sessionmaker[Session], ebay: EbayClient) -> None:
             sabo_watches.look_at_ebay_watch(session)
 
 
-def keep_checking(factory: sessionmaker[Session], ebay: EbayClient, stop: threading.Event) -> None:
+def look_for_payouts(factory: sessionmaker[Session], ebay: EbayClient, files_dir: Path | None) -> None:
+    """Once an hour (#229). It has a permission of its own, so its failure says nothing about listings and orders."""
+    try:
+        with session_scope(factory) as session:
+            if ebay_account.connection(session, ebay) is None:
+                return
+            payout_fetch.bring_in_new(session, ebay, files_dir)
+    except BookkeepingError as problem:  # an EbayError too
+        with session_scope(factory) as session:
+            ebay_health.payouts_failed(session, problem)
+    with session_scope(factory) as session:
+        sabo_watches.look_at_ebay_watch(session)
+
+
+def keep_checking(
+    factory: sessionmaker[Session], ebay: EbayClient, stop: threading.Event, files_dir: Path | None = None
+) -> None:
     """Runs in its own thread until ``stop`` is set, and looks at eBay before anything else. One failed round must not
     end it, so it is logged. A round is a few questions to eBay however many cards are watched, and ebay_limits.py stops
     it when eBay says to slow down. ``ebay_health.look_now`` makes it look at once."""
-    next_full = 0.0
+    next_full = next_payouts = 0.0
     while not stop.is_set():
         try:
             if ebay_health.look_now.is_set() or time.monotonic() >= next_full:
                 ebay_health.look_now.clear()
                 next_full = time.monotonic() + CHECK_EVERY_SECONDS
                 look_at_ebay(factory, ebay)
+                if time.monotonic() >= next_payouts:
+                    next_payouts = time.monotonic() + PAYOUTS_EVERY_SECONDS
+                    look_for_payouts(factory, ebay, files_dir)
             else:
                 _watch_orders(factory, ebay)
         except Exception:

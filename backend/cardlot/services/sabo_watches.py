@@ -254,7 +254,10 @@ def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> 
 
 def _ebay_stopped(session: Session, _today: date, _number: int | None) -> int:
     """The cards that could sell twice while CARDLOT can't end eBay listings; 1 when none are listed."""
-    return max(1, len(ebay_health.cards_at_risk(session))) if ebay_health.problem_now(session) else 0
+    problem = ebay_health.problem_now(session)
+    if problem is None:
+        return 0
+    return 1 if problem.kind == ebay_health.PAYOUTS else max(1, len(ebay_health.cards_at_risk(session)))
 
 
 def _ebay_words(session: Session) -> str:
@@ -749,7 +752,10 @@ def suggestions(session: Session, today: date) -> list[Found]:
 
 def can_put_off(session: Session, watch: Watch) -> bool:
     """ "Not now" isn't for the eBay watch while cards could sell twice."""
-    return not watch.always_on or not ebay_health.cards_at_risk(session)
+    if not watch.always_on:
+        return True
+    problem = ebay_health.problem_now(session)
+    return problem is None or problem.kind == ebay_health.PAYOUTS or not ebay_health.cards_at_risk(session)
 
 
 def look_at_ebay_watch(session: Session) -> None:

@@ -144,7 +144,9 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
         if ebay is not None:  # first of all: eBay may have sold cards while CARDLOT was closed (#231)
-            threading.Thread(target=ebay_orders.keep_checking, args=(session_factory, ebay, stop), daemon=True).start()
+            threading.Thread(
+                target=ebay_orders.keep_checking, args=(session_factory, ebay, stop, files_dir), daemon=True
+            ).start()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
         threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()

@@ -109,6 +109,7 @@ def test_warnings_cant_be_switched_off_and_unknown_kinds_are_refused(client):
         "ebay_listing_not_ended": True,
         "ebay_sold": False,
         "ebay_sold_twice": True,
+        "ebay_payout": False,
         "sabo_sales": False,
         "sabo_acquisitions": False,
         "sabo_bookkeeping": False,

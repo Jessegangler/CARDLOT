@@ -30,6 +30,7 @@ SHOW_DRIVE = "show_drive"
 EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
+EBAY_PAYOUT = "ebay_payout"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -46,6 +47,7 @@ KINDS = {
     EBAY_LISTING_NOT_ENDED: "CARDLOT can't end eBay listings",
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
+    EBAY_PAYOUT: "An eBay payout came in",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -156,6 +158,27 @@ def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
             "eBay sold a card that had already left another way. Cancel the eBay order today: see the red bar on top."
         )
         session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
+def ebay_payout_came_in(session: Session, payout_ref: str, net_cents: int, needs_a_look: bool) -> None:
+    """CARDLOT fetched it by itself (#229): a draft until Jesse approves it."""
+    body = "Some of its lines need a look first. " if needs_a_look else ""
+    session.add(
+        Notification(
+            title=f"eBay payout {payout_ref} came in: {dollars(net_cents)}",
+            body=f"{body}Jesse: check it and approve it, under Bookkeeping › Payouts.",
+            screen="payouts",
+            kind=EBAY_PAYOUT,
+        )
+    )
+
+
+def ebay_payout_refused(session: Session, problem: str) -> None:
+    """Said once, though CARDLOT tries it again every hour."""
+    title = "An eBay payout couldn't be brought in"
+    said = select(Notification.id).where(Notification.title == title, Notification.body == problem)
+    if session.scalars(said).first() is None:
+        session.add(Notification(title=title, body=problem, screen="payouts", kind=EBAY_PAYOUT))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
