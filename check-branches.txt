@@ -1,1 +1,1 @@
-frontend/end-ebay-listing tests/ src
+frontend/ebay-price-follows tests/ src
