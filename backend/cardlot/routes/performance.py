@@ -13,6 +13,7 @@ from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..models import Channel, GoalMetric, GoalPeriod
 from ..services import goals, performance
+from ..services.avoidable_costs import avoidable_costs
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -59,6 +60,12 @@ def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[in
     """What isn't in the profit, for each month of the year: ``[{month, new_cards_cents, sales_tax_cents, draws_cents,
     booked, drafts}]``."""
     return [asdict(month) for month in beside_profit(session, year)]
+
+
+@router.get("/avoidable-costs")
+def get_avoidable_costs(session: DbSession, _user: CurrentUser) -> list[dict]:
+    """Lost cards and sales that fees ate, over all time. See services/avoidable_costs.py for the fields."""
+    return [asdict(cost) for cost in avoidable_costs(session)]
 
 
 @router.get("/data-check")

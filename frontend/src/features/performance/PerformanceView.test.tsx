@@ -72,6 +72,11 @@ const LOW_VALUE = {
   ],
 };
 
+const AVOIDABLE = [
+  { kind: "lost_card", card_id: 8, description: "TEST lost card", on: "2026-12-05", amount_cents: 750 },
+  { kind: "high_fees", card_id: 9, description: "TEST cheap card", on: "2026-12-01", amount_cents: 410 },
+].map((cost, index) => ({ ...cost, price_cents: index ? 600 : null, note: index ? "" : "lost in mail" }));
+
 let sales = SALES;
 let check = CHECK;
 let sent: unknown[] = [];
@@ -103,6 +108,7 @@ describe("performance", () => {
       const { date_from: from, date_to: to } = Object.fromEntries(url.searchParams);
       if (url.pathname.endsWith("/summary")) return new Response(JSON.stringify(SUMMARY));
       if (url.pathname.endsWith("/low-value")) return new Response(JSON.stringify(LOW_VALUE));
+      if (url.pathname.endsWith("/avoidable-costs")) return new Response(JSON.stringify(AVOIDABLE));
       if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
       if (url.pathname.endsWith("/goals")) return new Response(JSON.stringify(goals[period] ?? NO_GOALS));
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
@@ -287,6 +293,18 @@ describe("performance", () => {
     expect(screen.getByText(/Selling fees come from your inventory spreadsheet/)).toBeInTheDocument();
     // The other expenses are still missing.
     expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
+  });
+
+  it("lists avoidable costs and the lessons they teach", async () => {
+    await open();
+    openPage("Fees and expenses");
+    const list = within(await screen.findByRole("region", { name: "Avoidable costs" }));
+    const lost = list.getByText("TEST lost card").closest(".perf-listed");
+    expect(lost).toHaveTextContent("Dec 5, 2026 · lost in mail$7.50");
+    expect(lost).toHaveAttribute("data-open-card", "8");
+    expect(list.getByText("TEST cheap card").closest(".perf-listed")).toHaveTextContent("on a $6.00 sale$4.10");
+    const lesson = screen.getByText("Track every card, and insure the ones over $20").closest(".perf-listed");
+    expect(lesson).toHaveTextContent("From 1 cost, $7.50");
   });
 
   it("has nothing to compare all time with on Fees and expenses", async () => {
