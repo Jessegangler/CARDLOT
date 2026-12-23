@@ -3,6 +3,7 @@
 // Arrows move, Enter opens, Escape closes.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { peekRow } from "../inventory/cards/CardPeek";
 import { getJson } from "../../lib/apiClient";
 import { useClickAway } from "../../lib/useClickAway";
 import {
@@ -151,6 +152,9 @@ export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
                     onMouseEnter={() => setCursor(mine)}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => choose(row)}
+                    {...(row.kind === "found" && row.found.card_id !== null
+                      ? peekRow({ title: row.found.title, cardId: row.found.card_id })
+                      : {})}
                   >
                     <RowText row={row} />
                   </div>

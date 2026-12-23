@@ -3,7 +3,7 @@
 // Save posts to POST /api/bookkeeping/events/expense as a Draft for Jesse.
 // The receipt goes after the expense, to the new entry's id. If only the receipt fails, the expense is kept (saving
 // again would book it twice) and the message says so.
-// BACKEND (B6 A): the vendor is typed text; `vendor_id` is null until the contacts lookup is wired.
+// The vendor is typed as text, so `vendor_id` stays null.
 
 import { useEffect, useMemo, useState } from "react";
 import type { ViewProps } from "../../../app/types";
@@ -108,7 +108,7 @@ export function ExpenseModal({ v }: ViewProps) {
               ))}
             </select>
           </label>
-          <NameBox kind="vendor" label="Vendor" value={vendor} onChange={setVendor} placeholder="Amazon" />
+          <NameBox kind="vendor" label="Vendor" value={vendor} onChange={setVendor} placeholder="Who we paid" />
           <label>
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />

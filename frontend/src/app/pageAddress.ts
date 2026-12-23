@@ -31,7 +31,7 @@ const PAGES: Record<string, string[]> = {
   events: ["all", "shows", "whatnot"],
   bookkeeping: Object.keys(SCREEN_TITLES),
   ops: ["miles", "docs", "history", "track"],
-  sabo: ["home", "sell", "deals", "buy", "ops", "wn"],
+  sabo: ["home", "sell", "deals", "buy", "ops", "wn", "watches"],
   notifs: ["inbox", "history"],
   settings: ["notifications", "account", "users", "backups", "connections"],
 };

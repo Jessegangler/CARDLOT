@@ -2,7 +2,7 @@
 // newest first. The same sales Performance shows.
 
 import { useLoad } from "../bookkeeping/useLoad";
-import { CardPeek, peekRow } from "../inventory/cards/CardPeek";
+import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { BEGINNING, dayLabel } from "../performance/dateRange";
 import { loadSales, type Sale } from "../performance/performanceApi";
 import { groupOf, money } from "../performance/salesLogic";
@@ -12,6 +12,7 @@ const SHOWN = 6;
 
 export function RecentSales({ today }: { today: string }) {
   const sales = useLoad(() => loadSales(BEGINNING, today), today);
+  useCardSaved(sales.reload);
   // The server sends the oldest first.
   const latest = (sales.data ?? []).slice(-SHOWN).reverse();
   return (
@@ -26,7 +27,6 @@ export function RecentSales({ today }: { today: string }) {
       {latest.map((sale, index) => (
         <SaleRow key={`${sale.card_id} ${sale.sold_date}`} sale={sale} latest={index === 0} />
       ))}
-      <CardPeek />
     </section>
   );
 }
@@ -36,7 +36,7 @@ function SaleRow({ sale, latest }: { sale: Sale; latest: boolean }) {
   return (
     <div
       className={latest ? "recent-sale latest" : "recent-sale"}
-      {...peekRow({ title: sale.description, sport: sale.sport })}
+      {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}
     >
       <span className="recent-sale-title">{sale.description}</span>
       <span className="recent-sale-row">
