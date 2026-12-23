@@ -1,14 +1,21 @@
 /**
  * The red bar on every page, card show mode too, while a card is sold on eBay and another way (#231, step 4). It stays
- * until someone settles it. CARDLOT cancels nothing: a person does it on eBay's page with the steps here, and CARDLOT
- * then follows the order until eBay says the buyer is refunded.
+ * until someone settles it. Nothing is cancelled without a person's yes. CARDLOT then follows the order until eBay says
+ * the buyer is refunded.
  */
 
 import { useEffect, useState } from "react";
 import { serverTime } from "../../lib/serverTime";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
-import { keepEbayOrder, loadDoubleSales, sayCancelled, sayRefunded, type DoubleSale } from "./doubleSalesApi";
+import {
+  cancelOnEbay,
+  keepEbayOrder,
+  loadDoubleSales,
+  sayCancelled,
+  sayRefunded,
+  type DoubleSale,
+} from "./doubleSalesApi";
 import "./doubleSale.css";
 
 const LOOK_AGAIN_MS = 15_000;
@@ -28,7 +35,13 @@ export function DoubleSaleAlert() {
   return (
     <section className="double-sale" role="alert" aria-label="Sold twice">
       {data.open.map((sale) => (
-        <OneSale key={sale.id} sale={sale} cancelsLastYear={data.cancels_last_year} reload={reload} />
+        <OneSale
+          key={sale.id}
+          sale={sale}
+          cancelsLastYear={data.cancels_last_year}
+          canCancel={data.can_cancel}
+          reload={reload}
+        />
       ))}
     </section>
   );
@@ -37,10 +50,11 @@ export function DoubleSaleAlert() {
 interface OneSaleProps {
   sale: DoubleSale;
   cancelsLastYear: number;
+  canCancel: boolean;
   reload: () => void;
 }
 
-function OneSale({ sale, cancelsLastYear, reload }: OneSaleProps) {
+function OneSale({ sale, cancelsLastYear, canCancel, reload }: OneSaleProps) {
   const [cancelling, setCancelling] = useState(false);
   const { busy, error, run } = useAction();
   return (
@@ -55,12 +69,17 @@ function OneSale({ sale, cancelsLastYear, reload }: OneSaleProps) {
         {formatCents(sale.order_cents)}
         {sale.ordered_at ? `, ${when(sale.ordered_at)}` : ""}.
       </div>
+      {sale.cancel_problem ? (
+        <div className="double-sale-problem">Cancelling on eBay ran into a problem: {sale.cancel_problem}</div>
+      ) : null}
       {sale.cancelled_at ? (
         <Refund sale={sale} busy={busy} onRefunded={() => void run(() => sayRefunded(sale.id), reload)} />
       ) : cancelling ? (
-        <CancelSteps
+        <CancelOrder
           sale={sale}
           cancelsLastYear={cancelsLastYear}
+          canCancel={canCancel}
+          onCancel={() => void run(() => cancelOnEbay(sale.id), reload)}
           busy={busy}
           onCancelled={() => void run(() => sayCancelled(sale.id), reload)}
           onBack={() => setCancelling(false)}
@@ -80,15 +99,82 @@ function OneSale({ sale, cancelsLastYear, reload }: OneSaleProps) {
   );
 }
 
-interface CancelStepsProps {
+interface CancelOrderProps {
   sale: DoubleSale;
   cancelsLastYear: number;
+  canCancel: boolean;
   busy: boolean;
+  onCancel: () => void;
   onCancelled: () => void;
   onBack: () => void;
 }
 
-function CancelSteps({ sale, cancelsLastYear, busy, onCancelled, onBack }: CancelStepsProps) {
+/** What will happen, then a yes. The steps for eBay's own page are there when CARDLOT can't do it, or just failed. */
+function CancelOrder(props: CancelOrderProps) {
+  const { sale, cancelsLastYear, canCancel, busy, onCancel, onCancelled, onBack } = props;
+  const [byHand, setByHand] = useState(false);
+  return (
+    <div className="double-sale-steps">
+      {sale.other_cards ? (
+        <strong>
+          This order has {sale.other_cards} more {sale.other_cards === 1 ? "card" : "cards"}. Cancelling it cancels
+          everything in it.
+        </strong>
+      ) : null}
+      <div>
+        The buyer gets the full {formatCents(sale.order_cents)} back. A cancelled order can&apos;t be brought back. The
+        reason eBay gets is out of stock, which can count as a defect on our seller account. Cancelled for this in the
+        last 12 months, by our own count: {cancelsLastYear}.
+      </div>
+      <BuyerMessage />
+      {!canCancel || byHand || sale.cancel_problem ? <StepsOnEbay sale={sale} /> : null}
+      <div className="double-sale-buttons">
+        {canCancel ? (
+          <button className="btn" disabled={busy} onClick={onCancel}>
+            {busy ? "Asking eBay…" : `Yes, cancel and refund order ${sale.order_id}`}
+          </button>
+        ) : null}
+        {!canCancel || byHand || sale.cancel_problem ? (
+          <button className={canCancel ? "btn2" : "btn"} disabled={busy} onClick={onCancelled}>
+            I cancelled it on eBay
+          </button>
+        ) : (
+          <button className="btn2" disabled={busy} onClick={() => setByHand(true)}>
+            Do it on eBay&apos;s page instead
+          </button>
+        )}
+        <button className="btn2" disabled={busy} onClick={onBack}>
+          Back
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StepsOnEbay({ sale }: { sale: DoubleSale }) {
+  return (
+    <ol>
+      <li>
+        <OrdersLink /> and find order <b>{sale.order_id}</b>.
+      </li>
+      <li>More actions, Cancel order. The reason is out of stock: eBay forbids picking another one.</li>
+      <li>
+        If eBay asks &quot;Relist item?&quot;, pick <b>No</b>. Otherwise it puts the card up for sale again.
+      </li>
+    </ol>
+  );
+}
+
+function OrdersLink() {
+  return (
+    <a href={EBAY_ORDERS} target="_blank" rel="noreferrer">
+      Open our eBay orders ↗
+    </a>
+  );
+}
+
+/** To copy: eBay's Message API can't tie a message to an order, so a person sends it from the order. */
+function BuyerMessage() {
   const [message, setMessage] = useState(MESSAGE);
   const [copied, setCopied] = useState("");
   const copy = () => {
@@ -100,72 +186,39 @@ function CancelSteps({ sale, cancelsLastYear, busy, onCancelled, onBack }: Cance
     );
   };
   return (
-    <div className="double-sale-steps">
-      {sale.other_cards ? (
-        <strong>
-          This order has {sale.other_cards} more {sale.other_cards === 1 ? "card" : "cards"}. Cancelling it cancels
-          everything in it.
-        </strong>
-      ) : null}
-      <div>
-        The buyer gets the full {formatCents(sale.order_cents)} back. A cancelled order can&apos;t be brought back, and
-        eBay counts it against us. Cancelled for this in the last 12 months, by our own count: {cancelsLastYear}.
-      </div>
-      <ol>
-        <li>
-          <a href={EBAY_ORDERS} target="_blank" rel="noreferrer">
-            Open our eBay orders ↗
-          </a>{" "}
-          and find order <b>{sale.order_id}</b>.
-        </li>
-        <li>More actions, Cancel order. The reason is out of stock: eBay forbids picking another one.</li>
-        <li>
-          If eBay asks &quot;Relist item?&quot;, pick <b>No</b>. Otherwise it puts the card up for sale again.
-        </li>
-        <li>Send the buyer this message from the order. You can change it first.</li>
-      </ol>
-      <textarea
-        className="in"
-        rows={4}
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        aria-label="Message to the buyer"
-      />
+    <>
+      <label>
+        Message to the buyer. Send it from the order on eBay, once it is cancelled:
+        <textarea className="in" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
+      </label>
       <div className="double-sale-buttons">
         <button className="btn2" onClick={copy}>
           Copy the message
         </button>
         <span role="status">{copied}</span>
       </div>
-      <div className="double-sale-buttons">
-        <button className="btn" disabled={busy} onClick={onCancelled}>
-          I cancelled it on eBay
-        </button>
-        <button className="btn2" disabled={busy} onClick={onBack}>
-          Back
-        </button>
-      </div>
-    </div>
+    </>
   );
 }
 
 function Refund({ sale, busy, onRefunded }: { sale: DoubleSale; busy: boolean; onRefunded: () => void }) {
   return (
-    <div className="double-sale-buttons">
-      <span>
+    <div className="double-sale-steps">
+      <div>
         {sale.refund_failed ? (
           <strong>The refund failed on eBay. Open the order and send it again.</strong>
         ) : (
           "Cancelled. Waiting for eBay to say the buyer is refunded."
         )}{" "}
-        <a href={EBAY_ORDERS} target="_blank" rel="noreferrer">
-          Open our eBay orders ↗
-        </a>
-      </span>
+        <OrdersLink />
+      </div>
+      <BuyerMessage />
       {sale.can_tick_refund ? (
-        <button className="btn2" disabled={busy} onClick={onRefunded}>
-          eBay shows the buyer is refunded
-        </button>
+        <div className="double-sale-buttons">
+          <button className="btn2" disabled={busy} onClick={onRefunded}>
+            eBay shows the buyer is refunded
+          </button>
+        </div>
       ) : null}
     </div>
   );

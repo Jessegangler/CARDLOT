@@ -103,7 +103,9 @@ export interface ListingPreview {
 }
 
 export const loadEbayStatus = () => getJson<EbayStatus>("/api/sabo/ebay");
-export const startEbaySignIn = () => postJson<{ url: string }>("/api/sabo/ebay/sign-in", {});
+/** `withoutCancelling` leaves out the permission to cancel orders, for when eBay refuses the full sign-in. */
+export const startEbaySignIn = (withoutCancelling = false) =>
+  postJson<{ url: string }>("/api/sabo/ebay/sign-in", { without_cancelling: withoutCancelling });
 export const finishEbaySignIn = (address: string) => postJson<EbayStatus>("/api/sabo/ebay/finish", { address });
 export const loadListingChoices = () => getJson<ListingChoices>("/api/sabo/ebay/listing-choices");
 export const saveListingSettings = (settings: ListingSettings) =>

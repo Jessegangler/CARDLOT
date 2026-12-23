@@ -19,6 +19,8 @@ export interface DoubleSale {
   other_cards: number;
   cancelled_at: string | null;
   refund_failed: boolean;
+  /** Why CARDLOT's last try to cancel it failed, or "". */
+  cancel_problem: string;
   /** CARDLOT can't see a refund under way on eBay, so a person may say it is done. */
   can_tick_refund: boolean;
 }
@@ -27,10 +29,18 @@ export interface DoubleSales {
   open: DoubleSale[];
   /** Our own count of eBay orders cancelled for this, in the last 12 months. */
   cancels_last_year: number;
+  /** The button cancels on eBay. Without it, a person does it on eBay's page. */
+  can_cancel: boolean;
 }
 
 export function loadDoubleSales(): Promise<DoubleSales> {
   return getJson<DoubleSales>(DOUBLE_SALES);
+}
+
+/** Cancels the whole order on eBay and refunds the buyer. It can't be taken back, so only after a person's yes. When
+ * eBay refuses, the sale comes back with `cancel_problem`. */
+export function cancelOnEbay(id: number): Promise<DoubleSales> {
+  return postJson<DoubleSales>(`${DOUBLE_SALES}/${id}/cancel`, {});
 }
 
 /** A person cancelled the order on eBay's page. CARDLOT asks eBay, and throws when eBay doesn't agree. */

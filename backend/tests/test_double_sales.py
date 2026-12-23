@@ -7,7 +7,7 @@ from conftest import get_user, lines_by_account
 from sqlalchemy import func, select
 from test_ebay_payouts import entries, payout_file, stock_card
 
-from cardlot.ebay import CONNECTION_FAILED, EbayError
+from cardlot.ebay import CONNECTION_FAILED, NOT_APPROVED, SCOPE_CANCEL, EbayError
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import (
     Card,
@@ -17,6 +17,7 @@ from cardlot.models import (
     EbayConnection,
     Notification,
     PayoutStatus,
+    RestoreNote,
     Sale,
     StillLiveOnEbay,
     utcnow,
@@ -41,12 +42,25 @@ class FakeEbay:
     """One order, as eBay has it now."""
 
     environment = "production"
+    can_cancel_orders = True
 
     def __init__(self, serial):
+        self.sent, self.answer = [], None  # ``answer``: an EbayError to raise when asked to cancel
+        self.shows_it = True  # the order shows a cancellation at once
         self.cancel_state, self.refunds, self.down = "NONE_REQUESTED", [], False
         self.serial = serial
 
-    def seller_token(self, _refresh_token, _scopes=()):
+    def cancel_order(self, _token, order_id):
+        self.sent.append(order_id)
+        if self.shows_it:
+            self.cancel_state = "CANCELED"
+        if self.answer:
+            raise self.answer
+        return "TEST-CANCELLATION-1"
+
+    def seller_token(self, _refresh_token, scopes=()):
+        if self.answer and self.answer.code == NOT_APPROVED and SCOPE_CANCEL in scopes:
+            raise self.answer
         if self.down:
             raise EbayError(CONNECTION_FAILED, "Could not reach eBay.")
         return "TEST-token"
@@ -129,6 +143,80 @@ def test_a_cancel_changes_no_card_and_is_done_only_once_ebay_refunded(session, a
     assert double_sales.open_ones(session) == [] and row.outcome == double_sales.REFUNDED
     assert (card.status, card.sold_channel, card.ebay_order_id) == (CardStatus.SOLD, Channel.IN_PERSON, "")
     assert double_sales.cancels_last_year(session) == 1
+
+
+def test_the_button_cancels_once_and_only_for_a_person_who_may(session, approver, card, ebay):
+    ebay_orders.check_orders(session, ebay)
+    row = only_row(session)
+    with pytest.raises(PermissionDenied):
+        double_sales.cancel_on_ebay(session, ebay, get_user(session, "test-accountant"), row.id)
+    assert ebay.sent == []
+    ebay.refunds = ["PENDING"]
+    double_sales.cancel_on_ebay(session, ebay, approver, row.id)
+    double_sales.cancel_on_ebay(session, ebay, approver, row.id)
+    assert ebay.sent == [ORDER] and row.cancellation_id == "TEST-CANCELLATION-1"
+    assert row.cancelled_at is not None and row.settled_at is None
+    assert (card.status, card.sold_channel, card.ebay_order_id) == (CardStatus.SOLD, Channel.IN_PERSON, "")
+
+
+@pytest.mark.parametrize(
+    ("answer", "words"),
+    [
+        (EbayError("OrderNotFoundError", "eBay refused: TEST not found (X)"), "TEST not found"),
+        (EbayError(NOT_APPROVED, "TEST", 400), "hasn't allowed"),
+        (EbayError(CONNECTION_FAILED, "TEST"), "may or may not be cancelled"),
+    ],
+)
+def test_a_failed_cancel_stays_on_screen_with_the_reason(session, approver, card, ebay, answer, words):
+    ebay_orders.check_orders(session, ebay)
+    ebay.answer, ebay.shows_it = answer, False
+    double_sales.cancel_on_ebay(session, ebay, approver, only_row(session).id)
+    (shown,) = double_sales.open_ones(session)
+    assert words in shown.cancel_problem and shown.cancelled_at is None
+    assert double_sales.cancels_last_year(session) == 0
+
+
+def test_a_lost_answer_counts_as_cancelled_when_ebays_order_says_so(session, approver, card, ebay):
+    ebay_orders.check_orders(session, ebay)
+    ebay.answer = EbayError(CONNECTION_FAILED, "TEST")
+    double_sales.cancel_on_ebay(session, ebay, approver, only_row(session).id)
+    (shown,) = double_sales.open_ones(session)
+    assert shown.cancelled_at is not None and shown.cancel_problem == ""
+
+
+def test_nothing_is_sent_when_the_card_is_back_or_ebay_is_down_or_on_hold(session, approver, card, ebay):
+    ebay_orders.check_orders(session, ebay)
+    row = only_row(session)
+    ebay.down = True
+    double_sales.cancel_on_ebay(session, ebay, approver, row.id)
+    assert "cancelled nothing" in row.cancel_problem
+    ebay.down, ebay.cancel_state = False, "IN_PROGRESS"
+    double_sales.cancel_on_ebay(session, ebay, approver, row.id)
+    assert "already has a request" in row.cancel_problem
+    ebay.cancel_state = "NONE_REQUESTED"
+    hold = RestoreNote(backup_name="TEST", saved_first="", asked_by="TEST", serial_floor="", ebay_hold=True)
+    session.add(hold)
+    session.flush()
+    with pytest.raises(BookkeepingError, match="after a restore"):
+        double_sales.cancel_on_ebay(session, ebay, approver, row.id)
+    hold.ebay_hold = False
+    cards.put_back(card, 5000)
+    with pytest.raises(BookkeepingError, match="back in stock"):
+        double_sales.cancel_on_ebay(session, ebay, approver, row.id)
+    assert ebay.sent == []
+
+
+def test_a_cancel_ebay_took_may_show_late_but_not_never(session, approver, card, ebay):
+    ebay_orders.check_orders(session, ebay)
+    row = only_row(session)
+    ebay.shows_it = False
+    double_sales.cancel_on_ebay(session, ebay, approver, row.id)
+    ebay_orders.check_orders(session, ebay)
+    assert row.cancelled_at is not None
+    row.cancelled_at = utcnow() - timedelta(minutes=31)
+    session.flush()
+    ebay_orders.check_orders(session, ebay)
+    assert row.cancelled_at is None and "still isn't cancelled" in row.cancel_problem
 
 
 def test_a_cancel_said_while_ebay_is_down_is_checked_later(session, approver, card, ebay):

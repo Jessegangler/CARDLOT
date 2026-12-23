@@ -118,6 +118,8 @@ WORDINGS = {
     "card.ebay_order_cancelled": Wording(SALES, "Freed a card whose eBay order was cancelled:"),
     "card.sold_twice": Wording(SALES, "Found a card sold twice:"),
     "double_sale.cancelled": Wording(SALES, "Noted the eBay order of a card sold twice as cancelled:"),
+    "double_sale.cancelled_on_ebay": Wording(SALES, "Cancelled the eBay order of a card sold twice:"),
+    "double_sale.cancel_failed": Wording(SALES, "Tried to cancel the eBay order of a card sold twice:"),
     "double_sale.not_cancelled": Wording(SALES, "Found the eBay order of a card sold twice not cancelled after all:"),
     "double_sale.refunded": Wording(SALES, "Saw on eBay that the buyer of a card sold twice is refunded:"),
     "double_sale.refund_ticked": Wording(SALES, "Ticked off the refund for a card sold twice:"),

@@ -1,9 +1,10 @@
 """A card sold on eBay and another way, minutes apart (#231, step 4). We can't send it, so a person cancels the eBay
 order and the buyer gets the money back.
 
-CARDLOT finds it, tells everyone, and follows it until eBay says the buyer is refunded. The cancelling itself is done
-by a person on eBay's own page: nothing here cancels, refunds or writes to a buyer. eBay's new Cancellation API has a
-call for it (createOrderCancellation), but what it takes and answers has to be read in eBay's reference first (#231).
+CARDLOT finds it, tells everyone, and follows it until eBay says the buyer is refunded. Only a person's click cancels an
+order (``cancel_on_ebay``), always with the reason out of stock, which is the true one: eBay forbids picking another to
+avoid the mark against us. When that doesn't work, the person does it on eBay's own page and says so
+(``say_cancelled``). Nothing here writes to a buyer.
 
 The other sale stays as it is. The eBay order never becomes a sale and never takes a cost, and cancelling it touches no
 card. Nothing about the buyer is kept, only the order's number, time and total.
@@ -12,6 +13,7 @@ card. Nothing about the buyer is kept, only the order's number, time and total.
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -20,7 +22,15 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
+from ..ebay import (
+    CONNECTION_FAILED,
+    HTTP_FORBIDDEN,
+    NOT_APPROVED,
+    SCOPE_CANCEL,
+    SCOPE_ORDERS,
+    EbayClient,
+    EbayError,
+)
 from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
@@ -42,7 +52,7 @@ from ..models import (
     utcnow,
 )
 from ..money import to_cents
-from . import ebay_account, ebay_payouts
+from . import ebay_account, ebay_payouts, restore_pending
 from .cards import SELLABLE_STATUSES
 from .ledger import require_writer
 from .still_live import HOW_WORDS
@@ -55,6 +65,17 @@ CANCELED, CANCEL_IN_PROGRESS = "CANCELED", "IN_PROGRESS"
 REFUND_DONE, REFUND_FAILED, REFUND_WAITING = "REFUNDED", "FAILED", "PENDING"
 
 REFUNDED, REFUND_TICKED, KEPT = "refunded", "refund_ticked", "kept"  # DoubleSale.outcome
+# eBay took our cancellation, but its order may show it a little later. Until then that isn't a contradiction.
+TIME_TO_SHOW_IT = timedelta(minutes=30)
+PROBLEM_LENGTH = DoubleSale.cancel_problem.type.length
+HTTP_SERVER_ERROR = 500
+NOT_ALLOWED = (
+    "eBay hasn't allowed CARDLOT to cancel orders yet. Cancel this one on eBay's page. For next time, Jesse connects "
+    "eBay again."
+)
+NO_ANSWER = "eBay didn't answer, so the order may or may not be cancelled. Look at it on eBay before you try again."
+_cancelling = threading.Lock()  # one cancel at a time, however many people press the button
+
 COUNT_CANCELS_FOR = timedelta(days=365)
 WHERE_LENGTH = DoubleSale.where_sold.type.length
 
@@ -89,6 +110,7 @@ class Shown:
     other_cards: int  # in the same order: cancelling it cancels them too
     cancelled_at: datetime | None
     refund_failed: bool
+    cancel_problem: str  # why CARDLOT's last try to cancel it failed
     can_tick_refund: bool  # eBay isn't working on a refund that CARDLOT can see, so a person may say it's done
 
 
@@ -223,6 +245,7 @@ def open_ones(session: Session) -> list[Shown]:
             other_cards=row.other_cards,
             cancelled_at=row.cancelled_at,
             refund_failed=row.refund_state == REFUND_FAILED,
+            cancel_problem=row.cancel_problem,
             can_tick_refund=row.cancelled_at is not None and row.refund_state != REFUND_WAITING,
         )
         for row in session.scalars(_unsettled())
@@ -240,6 +263,75 @@ def _unsettled(*only: Any):
 
 
 # Settling it: each of these is a person's click
+
+
+def can_cancel(session: Session, ebay: EbayClient | None) -> bool:
+    """Whether the button cancels on eBay. Whether eBay allows it is only known once it is tried."""
+    return ebay is not None and ebay.can_cancel_orders and ebay_account.connection(session, ebay) is not None
+
+
+def cancel_on_ebay(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> None:
+    """A person read what will happen and pressed yes: cancel the whole order on eBay, which refunds the buyer. Sent
+    once and never retried. When it fails, the reason stays with the double sale for everyone to see."""
+    require_writer(user, "cancel eBay orders")
+    row = _load(session, row_id)
+    if row.cancelled_at is not None:
+        return  # Done already, maybe from another device.
+    if not can_cancel(session, ebay):
+        raise BookkeepingError("CARDLOT can't cancel on eBay now. Cancel the order on eBay's page.")
+    restore_pending.check_ebay_allowed(session)
+    if left_another_way(session, row.card) is None:
+        raise BookkeepingError(f"{row.card.serial} is back in stock, so the eBay order can be sent. Keep it instead.")
+    if not _cancelling.acquire(blocking=False):
+        raise BookkeepingError("Someone is cancelling an eBay order right now. Wait a moment.")
+    try:
+        _cancel(session, ebay, user, row)
+    finally:
+        _cancelling.release()
+    session.flush()
+
+
+def _cancel(session: Session, ebay: EbayClient, user: User, row: DoubleSale) -> None:
+    order_id = row.ebay_order_id
+    order = _ask_ebay(session, ebay, order_id)
+    if order is None:
+        return _cancel_failed(
+            session, user, row, "CARDLOT couldn't look at the order on eBay, so it cancelled nothing."
+        )
+    if _cancel_state(order) == CANCELED:
+        _mark_cancelled(session, user, order_id)
+        return _note_refund(session, order)
+    if _cancel_state(order) == CANCEL_IN_PROGRESS:
+        return _cancel_failed(session, user, row, "eBay already has a request to cancel this order. Answer it there.")
+    try:
+        token = ebay.seller_token(ebay_account.refresh_token(session, ebay), (SCOPE_CANCEL,))
+        cancellation_id = ebay.cancel_order(token, order_id)
+    except EbayError as problem:
+        # An error doesn't prove that nothing happened, so the order itself decides.
+        order = _ask_ebay(session, ebay, order_id)
+        if order is None or _cancel_state(order) != CANCELED:
+            return _cancel_failed(session, user, row, _why(problem))
+        _mark_cancelled(session, user, order_id)
+    else:
+        for each in _mark_cancelled(session, user, order_id, "double_sale.cancelled_on_ebay"):
+            each.cancellation_id = cancellation_id
+        order = _ask_ebay(session, ebay, order_id)
+    if order is not None:
+        _note_refund(session, order)
+
+
+def _why(problem: EbayError) -> str:
+    if problem.code == NOT_APPROVED or problem.status == HTTP_FORBIDDEN:
+        return NOT_ALLOWED
+    if problem.code == CONNECTION_FAILED or problem.status >= HTTP_SERVER_ERROR:
+        return NO_ANSWER
+    return str(problem)
+
+
+def _cancel_failed(session: Session, user: User, row: DoubleSale, why: str) -> None:
+    row.cancel_problem = why[:PROBLEM_LENGTH]
+    detail = f"{row.card.serial}, order {row.ebay_order_id}. {row.cancel_problem}"
+    audit.log(session, user, "double_sale.cancel_failed", "card", row.card_id, detail)
 
 
 def say_cancelled(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> None:
@@ -310,15 +402,18 @@ def _settle(session: Session, user: User | None, row: DoubleSale, outcome: str) 
     audit.log(session, user, f"double_sale.{outcome}", "card", row.card_id, detail)
 
 
-def _mark_cancelled(session: Session, user: User | None, order_id: str) -> None:
+def _mark_cancelled(
+    session: Session, user: User | None, order_id: str, action: str = "double_sale.cancelled"
+) -> list[DoubleSale]:
     """eBay cancels a whole order, so every card of it that sold twice. No card and no sale changes."""
     rows = list(session.scalars(_unsettled(DoubleSale.ebay_order_id == order_id, DoubleSale.cancelled_at.is_(None))))
     for row in rows:
-        row.cancelled_at, row.cancelled_by_id = utcnow(), user.id if user else None
-        audit.log(session, user, "double_sale.cancelled", "card", row.card_id, f"{row.card.serial}, order {order_id}")
+        row.cancelled_at, row.cancelled_by_id, row.cancel_problem = utcnow(), user.id if user else None, ""
+        audit.log(session, user, action, "card", row.card_id, f"{row.card.serial}, order {order_id}")
     if rows:
         session.flush()
         ebay_payouts.accept_cancelled_order(session, order_id)
+    return rows
 
 
 # What eBay says
@@ -348,8 +443,13 @@ _IS_CANCELLED = DoubleSale.cancelled_at.is_not(None)
 
 
 def _not_cancelled_after_all(session: Session, order_id: str) -> None:
-    """Someone said it was cancelled while eBay couldn't be asked, but it isn't: the alert asks for it again."""
-    for row in session.scalars(_unsettled(DoubleSale.ebay_order_id == order_id)):
+    """Someone said it was cancelled while eBay couldn't be asked, but it isn't: the alert asks for it again. So it does
+    when eBay took our cancellation and its order still doesn't show it after TIME_TO_SHOW_IT."""
+    is_late = or_(DoubleSale.cancellation_id == "", DoubleSale.cancelled_at < utcnow() - TIME_TO_SHOW_IT)
+    for row in session.scalars(_unsettled(DoubleSale.ebay_order_id == order_id, is_late)):
+        if row.cancellation_id:
+            row.cancel_problem = "eBay took the cancellation, but the order still isn't cancelled. Look at it on eBay."
+        row.cancellation_id = ""
         row.cancelled_at = row.cancelled_by_id = None
         row.refund_state = ""
         audit.log(

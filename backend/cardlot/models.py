@@ -434,6 +434,10 @@ class DoubleSale(Base):
     # When a person said they cancelled it on eBay, or eBay's order showed it (then without a person).
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancelled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # eBay's number for the cancellation, when CARDLOT sent it for that person. Empty when it was done on eBay's page.
+    cancellation_id: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Why CARDLOT's last try to cancel failed, so everyone sees it.
+    cancel_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
     refund_state: Mapped[str] = mapped_column(String(20), default="")  # see services/double_sales.py
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     settled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)

@@ -8,6 +8,7 @@ page and CARDLOT receives a token, never the eBay password.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import secrets
 import threading
@@ -37,16 +38,38 @@ SELLER_SCOPES = (
 SCOPE_ANALYTICS = "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly"
 # For what comes next (#227 step 1), asked for now so Jesse signs in only once:
 SCOPE_ORDERS = "https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly"  # see orders (#231)
-# For changing orders. Cancelling one (#231, step 4) will need more: eBay's new Cancellation API has its own scope,
-# sell.cancellation, which isn't asked for yet because nothing uses it.
 SCOPE_ORDERS_CHANGE = "https://api.ebay.com/oauth/api_scope/sell.fulfillment"
 SCOPE_PAYOUTS = "https://api.ebay.com/oauth/api_scope/sell.finances"  # payouts and fees (#229)
 SCOPE_MESSAGES = "https://api.ebay.com/oauth/api_scope/commerce.message"  # a note to the buyer (#231)
+SCOPE_CANCEL = "https://api.ebay.com/oauth/api_scope/sell.cancellation"  # cancel an order (#231, step 4)
 # What listing needs. If eBay refuses a sign-in over a permission our keys don't have, this is offered instead.
 BASIC_SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
 # Everything the seller agrees to when signing in. Each token then asks only for what it needs, so a sign-in from
 # before a scope was added can still list cards, and a missing one never breaks listing.
-SIGN_IN_SCOPES = (*BASIC_SIGN_IN_SCOPES, SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES)
+SIGN_IN_SCOPES = (
+    *BASIC_SIGN_IN_SCOPES,
+    SCOPE_ORDERS,
+    SCOPE_ORDERS_CHANGE,
+    SCOPE_PAYOUTS,
+    SCOPE_MESSAGES,
+    SCOPE_CANCEL,
+)
+# For keys without the newest permission: orders and payouts must not have to wait for it.
+SIGN_IN_WITHOUT_CANCELLING = tuple(scope for scope in SIGN_IN_SCOPES if scope != SCOPE_CANCEL)
+
+# eBay's Cancellation API is GraphQL: https://developer.ebay.com/develop/api/spec/sell_cancellation.graphqls. The
+# answer is one of several types, and eBay may add more. Nothing about the buyer is asked for.
+CANCEL_ORDER = """
+mutation CancelOrder($input: CreateOrderCancellationInput!) {
+  createOrderCancellation(input: $input) {
+    __typename
+    ... on CreateOrderCancellationSuccess { orderCancellation { cancellationId } }
+    ... on BusinessError { errorCode errorMessage }
+  }
+}
+"""
+CANCEL_SUCCESS = "CreateOrderCancellationSuccess"
+OUT_OF_STOCK = "OUT_OF_STOCK"
 
 REQUEST_TIMEOUT_SECONDS = 30
 RESULTS_PER_SEARCH = 200
@@ -59,6 +82,8 @@ CONNECTION_FAILED = "CONNECTION_FAILED"
 HTTP_TOO_MANY_REQUESTS = 429
 NOT_APPROVED = "invalid_scope"
 SIGN_IN_AGAIN = "invalid_grant"
+NO_CANCELLING_HERE = "NO_CANCELLING_HERE"
+CANCEL_NOT_UNDERSTOOD = "CANCEL_NOT_UNDERSTOOD"
 HTTP_FORBIDDEN = 403
 
 
@@ -69,6 +94,7 @@ class EbayAddresses:
     sign_in: str
     listing: str
     finances: str = ""  # eBay serves payouts from another host; "" means ``api``
+    graphql: str = ""  # eBay's pretend site has none
 
 
 ADDRESSES_BY_ENVIRONMENT = {
@@ -85,6 +111,7 @@ ADDRESSES_BY_ENVIRONMENT = {
         sign_in="https://auth.ebay.com/oauth2/authorize",
         listing="https://www.ebay.com/itm/",
         finances="https://apiz.ebay.com",
+        graphql="https://graphqlapi.ebay.com/graphql",
     ),
 }
 
@@ -260,6 +287,39 @@ class EbayClient:
     def order(self, token: str, order_id: str) -> dict[str, Any]:
         return self._seller_call("GET", f"/sell/fulfillment/v1/order/{urllib.parse.quote(order_id)}", token)
 
+    @property
+    def can_cancel_orders(self) -> bool:
+        return bool(self._addresses.graphql)
+
+    def cancel_order(self, token: str, order_id: str) -> str:
+        """Cancel a whole order because we no longer have the card, and give eBay's number for the cancellation. eBay
+        refunds the buyer and it can't be taken back, so call this only after a person's click. Never listed again:
+        the card is gone. ``token`` needs SCOPE_CANCEL. Never retried: after an error, look at the order first."""
+        if not self.can_cancel_orders:
+            raise EbayError(NO_CANCELLING_HERE, "Orders can't be cancelled on eBay's pretend site.")
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE,
+            "Content-Type": "application/json",
+        }
+        wanted = {"orderId": order_id, "contractCancellationReason": OUT_OF_STOCK, "relistAllItems": False}
+        body = json.dumps({"query": CANCEL_ORDER, "variables": {"input": wanted}}).encode()
+        answer = self._send("POST", self._addresses.graphql, headers, body)
+        result = (answer.get("data") or {}).get("createOrderCancellation") or {}
+        kind = result.get("__typename", "")
+        if kind == CANCEL_SUCCESS:
+            return (result.get("orderCancellation") or {}).get("cancellationId") or kind
+        if result.get("errorMessage"):
+            raise EbayError(kind, f"eBay refused: {result['errorMessage']} ({result.get('errorCode') or kind})")
+        if kind:
+            raise EbayError(CANCEL_NOT_UNDERSTOOD, f"eBay gave an answer CARDLOT doesn't know: {kind}.")
+        # GraphQL says what went wrong in ``errors``, with HTTP status 200 even for "too many requests".
+        reason = str(((answer.get("errors") or [{}])[0] or {}).get("message") or "no reason given")
+        if "too many requests" in reason.lower():
+            path = urllib.parse.urlparse(self._addresses.graphql).path
+            raise EbayError(SLOW_DOWN, self.limits.slow_down(path, None), HTTP_TOO_MANY_REQUESTS)
+        raise EbayError(CANCEL_NOT_UNDERSTOOD, f"eBay refused: {reason}")
+
     def _finances_pages(self, path: str, token: str, query: dict[str, Any], key: str) -> list[dict[str, Any]]:
         headers = {"Authorization": f"Bearer {token}", "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE}
         host = self._addresses.finances or self._addresses.api
@@ -347,7 +407,7 @@ class EbayClient:
                 words = self.limits.slow_down(path, error.headers.get("Retry-After") if error.headers else None)
                 raise EbayError(SLOW_DOWN, words, error.code) from error
             raise _refusal(error) from error
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             raise EbayError(CONNECTION_FAILED, "Could not reach eBay. Check the internet and try again.") from error
 
 
