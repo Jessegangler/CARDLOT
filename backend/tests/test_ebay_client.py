@@ -8,7 +8,16 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from cardlot.ebay import CONNECTION_FAILED, NOT_APPROVED, SCOPE_SOLD_PRICES, EbayAddresses, EbayClient, EbayError
+from cardlot.ebay import (
+    CANCEL_NOT_UNDERSTOOD,
+    CONNECTION_FAILED,
+    NO_CANCELLING_HERE,
+    NOT_APPROVED,
+    SCOPE_SOLD_PRICES,
+    EbayAddresses,
+    EbayClient,
+    EbayError,
+)
 from cardlot.ebay_limits import SLOW_DOWN, CallLimits
 
 TOKEN = {"access_token": "TEST-token", "expires_in": 7200, "refresh_token": "TEST-refresh"}
@@ -179,3 +188,60 @@ def test_figures_stop_well_short_of_the_days_limit_and_listings_keep_going():
     assert limits.before_call("/sell/inventory/v1/offer") is None
     clock[0] += timedelta(days=1)  # a new day on eBay's clock
     assert limits.before_call(traffic) is None
+
+
+# Cancelling an order (#231, step 4)
+
+
+@pytest.fixture
+def cancelling(server):
+    base = f"http://127.0.0.1:{server.server_port}"
+    return EbayClient(
+        "TEST-id", "TEST-secret", "x", "production", EbayAddresses(base, base, base, base, "", f"{base}/graphql")
+    )
+
+
+def test_an_order_is_cancelled_as_out_of_stock_and_never_listed_again(cancelling, server):
+    done = {"__typename": "CreateOrderCancellationSuccess", "orderCancellation": {"cancellationId": "TEST-C1"}}
+    server.answers["/graphql"] = (200, {"data": {"createOrderCancellation": done}})
+    assert cancelling.cancel_order("TEST-token", "TEST-ORDER-1") == "TEST-C1"
+    ((method, _, headers, body),) = server.asked
+    assert method == "POST" and headers["X-EBAY-C-MARKETPLACE-ID"] == "EBAY_US"
+    sent = json.loads(body)
+    assert sent["variables"] == {
+        "input": {"orderId": "TEST-ORDER-1", "contractCancellationReason": "OUT_OF_STOCK", "relistAllItems": False}
+    }
+    assert "TEST-ORDER-1" not in sent["query"] and "buyer" not in sent["query"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        (
+            {
+                "data": {
+                    "createOrderCancellation": {
+                        "__typename": "OrderNotFoundError",
+                        "errorCode": "X",
+                        "errorMessage": "x",
+                    }
+                }
+            },
+            "OrderNotFoundError",
+        ),
+        ({"data": {"createOrderCancellation": {"__typename": "SomethingNew"}}}, CANCEL_NOT_UNDERSTOOD),
+        ({"data": None, "errors": [{"message": "TEST validation"}]}, CANCEL_NOT_UNDERSTOOD),
+        ({"errors": [{"message": "Too many requests"}]}, SLOW_DOWN),
+    ],
+)
+def test_anything_but_success_is_an_error(cancelling, server, answer, code):
+    server.answers["/graphql"] = (200, answer)
+    with pytest.raises(EbayError) as refused:
+        cancelling.cancel_order("TEST-token", "TEST-ORDER-1")
+    assert refused.value.code == code
+
+
+def test_the_pretend_site_cancels_nothing(client, server):
+    with pytest.raises(EbayError) as refused:
+        client.cancel_order("TEST-token", "TEST-ORDER-1")
+    assert refused.value.code == NO_CANCELLING_HERE and server.asked == []

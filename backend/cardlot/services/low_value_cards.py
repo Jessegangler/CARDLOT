@@ -244,10 +244,18 @@ def change_added(
 
 
 def make_binder(
-    session: Session, user: User | None, *, move_date: date, cards: int, description: str, lot: str = ""
+    session: Session,
+    user: User | None,
+    *,
+    move_date: date,
+    cards: int,
+    description: str,
+    lot: str = "",
+    show_id: int | None = None,
 ) -> LowValueMove:
     """Take cards out to sell together, as one card in the inventory with their share of the cost. With a ``lot``, the
-    binder belongs to it, so what it sells for counts as money back. Leave it empty for cards from several lots."""
+    binder belongs to it, so what it sells for counts as money back. Leave it empty for cards from several lots.
+    ``show_id`` is the Whatnot show they were sold on by count (services/whatnot_pile_sales.py)."""
     require_writer(user, "make binders")
     if not description.strip():
         raise BookkeepingError("Give the binder a name.")
@@ -260,7 +268,17 @@ def make_binder(
     binder = create_card(session, description.strip(), cost_cents, purchase_date=bought_on)
     binder.lot = lot or BINDER_LOT
     use_one_spelling(session, user)
-    return _record(session, user, LowValueMoveKind.BINDER, move_date, -cards, -cost_cents, card=binder, lot=lot)
+    return _record(
+        session,
+        user,
+        LowValueMoveKind.BINDER,
+        move_date,
+        -cards,
+        -cost_cents,
+        card=binder,
+        show_id=show_id,
+        lot=lot,
+    )
 
 
 def pull_out(

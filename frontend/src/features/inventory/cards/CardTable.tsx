@@ -4,6 +4,7 @@
 // Ticking cards (or the keys in bulkEditLogic.KEYS) selects them for BulkEditBar, which changes many at once (#147).
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { canEdit } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { saveFile } from "../../../lib/apiClient";
 import { todayLocal } from "../../performance/dateRange";
@@ -12,7 +13,7 @@ import { BulkEditBar } from "./BulkEditBar";
 import { idsBetween, isTyping, KEYS, toggled } from "./bulkEditLogic";
 import { CardDetails } from "./CardDetails";
 import { CardFilterPanel } from "./CardFilterPanel";
-import { CardPeek, peekRow } from "./CardPeek";
+import { peekRow } from "./CardPeek";
 import { cardsCsv } from "./cardsCsv";
 import { ColumnMenu } from "./ColumnMenu";
 import { FIXED_COLUMN, columnsFor, moveColumn, type ColumnKey } from "./columns";
@@ -331,7 +332,7 @@ function LoadedCardTable({
                   Sell to a buyer
                 </button>
               ) : null}
-              {chosen.some((card) => card.status === "hold") ? (
+              {canEdit() && chosen.some((card) => card.status === "hold") ? (
                 <button className="btn2" onClick={() => setToEbay(chosen.filter((card) => card.status === "hold"))}>
                   Sell on eBay
                 </button>
@@ -533,6 +534,18 @@ function LoadedCardTable({
                         {column.key === FIXED_COLUMN && !columnKeys.includes("serial") ? (
                           <small>{card.serial}</small>
                         ) : null}
+                        {column.key === FIXED_COLUMN && card.status === "hold" && canEdit() ? (
+                          <button
+                            className="card-table-ebay"
+                            aria-label={`Sell ${card.serial} on eBay`}
+                            onClick={(event) => {
+                              event.stopPropagation(); // the row itself opens the card
+                              setToEbay([card]);
+                            }}
+                          >
+                            Sell on eBay
+                          </button>
+                        ) : null}
                       </td>
                     ),
                   )}
@@ -560,7 +573,6 @@ function LoadedCardTable({
           </button>
         ) : null}
       </div>
-      {openId === null ? <CardPeek /> : null}
       {openId !== null ? (
         <CardDetails
           cardId={openId}

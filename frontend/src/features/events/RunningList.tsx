@@ -2,6 +2,7 @@
 // when it is in the books already and after the show is finished. A changed line keeps what it was before.
 
 import { useState } from "react";
+import { cardLinkAtShow } from "../inventory/cards/cardLink";
 import type { ViewProps } from "../../app/types";
 import { serverTime } from "../../lib/serverTime";
 import { useAction } from "../bookkeeping/useLoad";
@@ -75,13 +76,18 @@ export function RunningList({ v, show, update, hideCosts }: RunningListProps) {
                 <span key={index}>{card}</span>
               ))}
               {row.gave.length ? <small>For our {row.gave.join(", ")}</small> : null}
-              {row.serials.length || row.wasListed ? (
+              {row.wasListed ? (
                 <small>
-                  {row.serials.join(", ")}
-                  {row.wasListed ? <b> · Marked Listed. Check eBay.</b> : null}
+                  <b>Marked Listed. Check eBay.</b>
                 </small>
               ) : null}
             </button>
+            {row.known.map(({ serial, description }) => (
+              <small key={serial}>
+                {/* Card details shows what we paid, so while costs are hidden only the picture shows. */}
+                <span {...cardLinkAtShow({ id: serial, title: description }, hideCosts)}>{serial}</span>{" "}
+              </small>
+            ))}
             {row.changes.length ? (
               <details className="events-changes">
                 <summary>Changed</summary>

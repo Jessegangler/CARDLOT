@@ -20,11 +20,11 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, Channel, PhotoSide, User
-from ..services import ebay_listing, price_check, sabo_watches, show_posting
+from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
-from ..services.cards import card_leaving, sold_in_app
+from ..services.cards import back_with_us, card_leaving, sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
@@ -446,6 +446,11 @@ def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: Curren
     for item in body.items:
         card = cards[item.id]
         values = {field: _parsed(field, value) for field, value in item.old.items()}
+        if values.get("status") == CardStatus.LISTED and card.status != CardStatus.LISTED:
+            if ebay_ending.listing_is_over(session, card):
+                values.pop("status")  # its eBay listing was ended meanwhile, so it isn't Listed any more
+            else:
+                back_with_us(session, [card])
         changed += _apply(session, user, card, values)
     session.commit()
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)

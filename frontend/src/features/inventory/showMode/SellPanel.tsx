@@ -2,7 +2,9 @@
 // the keyboard: Enter adds a card, Enter in the empty search box goes to the price, and Enter there sells.
 
 import { useEffect, useRef } from "react";
+import { cardLinkAtShow } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { ownerNote, splitNote } from "../consignment/consignmentLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
@@ -87,7 +89,13 @@ export function SellPanel(props: SellPanelProps) {
           {draft.cards.map((card, index) => (
             <div key={`${card.id}-${index}`} className="show-mode-line">
               <span className="show-mode-what">
-                {lineName(card)}
+                <span
+                  {...(card.id && card.serial
+                    ? cardLinkAtShow({ id: card.id, title: card.description }, hideCosts)
+                    : {})}
+                >
+                  {lineName(card)}
+                </span>
                 <small>
                   {card.serial || "From the low-value pile"}
                   {hideCosts ? null : ownerNote(card) ? (
@@ -121,6 +129,8 @@ export function SellPanel(props: SellPanelProps) {
           ))}
         </div>
       ) : null}
+
+      <LiveOnEbayWarning cardIds={draft.cards.flatMap((card) => card.id ?? [])} />
 
       <div className="show-mode-tabs" role="group" aria-label="How they paid">
         {PAYMENTS.map((each) => (

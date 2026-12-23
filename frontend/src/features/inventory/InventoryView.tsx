@@ -63,7 +63,6 @@ export function InventoryView({ v }: ViewProps) {
           {v.tLow ? <LowValueTab v={v} /> : null}
           {v.tSales ? <SalesTab openBooks={v.openBooks} /> : null}
           {v.tReturns ? <ReturnsTab v={v} /> : null}
-          {/* BACKEND (seller tools): listing helpers. eBay Custom Label must be the card serial (B2 A). */}
         </main>
       </div>
     </>

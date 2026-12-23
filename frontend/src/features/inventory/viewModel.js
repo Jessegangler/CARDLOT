@@ -15,12 +15,12 @@ export const inventoryMethods = {
     const sideDefs = [
       ["dash", "Dashboard"],
       ["db", "Inventory database"],
+      ["sales", "Sales"],
       ["an", "Inventory analytics"],
       ["lots", "Lot tracker"],
       ["grading", "At grader"],
       ["consignment", "Consignment"],
       ["low", "Low-value cards"],
-      ["sales", "Sales"],
       ["returns", "Returns and lost cards"],
     ];
     const side = sideDefs.map(([k, l]) => ({
@@ -80,8 +80,12 @@ export const inventoryMethods = {
                 .join(" "),
             );
           },
-          savePurchase: (cardCount, total, warnings, lot) => {
-            this.setState({ purchaseOpen: false, cardsAdded: this.state.cardsAdded + 1 });
+          resellCards: s.resellCards,
+          /** A listed card has changed in the table, so it loads again. */
+          closeResell: () => this.setState({ resellCards: [], cardsAdded: this.state.cardsAdded + 1 }),
+          /** `resellCards`: the new cards to open in Sabo's seller assistant, after "Save and resell". */
+          savePurchase: (cardCount, total, warnings, lot, resellCards = []) => {
+            this.setState({ purchaseOpen: false, resellCards, cardsAdded: this.state.cardsAdded + 1 });
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
             const note = warnings.length ? " " + warnings.join(" ") : "";
             this.say(

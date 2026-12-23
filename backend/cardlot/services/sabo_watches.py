@@ -39,7 +39,7 @@ from ..models import (
     WhatnotShow,
     utcnow,
 )
-from . import consignments, grading
+from . import consignments, ebay_health, grading
 from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
 from .ledger import require_writer
 from .lots import lot_figures
@@ -71,6 +71,9 @@ class Watch:
     rings_itself: bool = False
     # The cards it means, for a watch about cards: its button opens exactly those in Inventory (#264).
     cards: Callable[[Session, date, int | None], list[Card]] | None = None
+    # Can't be switched off, and says more than a count: ``tell`` gives its line (#231, step 5).
+    always_on: bool = False
+    tell: Callable[[Session], str] | None = None
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -253,6 +256,19 @@ def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> 
     return count_still_live(session)
 
 
+def _ebay_stopped(session: Session, _today: date, _number: int | None) -> int:
+    """The cards that could sell twice while CARDLOT can't end eBay listings; 1 when none are listed."""
+    problem = ebay_health.problem_now(session)
+    if problem is None:
+        return 0
+    return 1 if problem.kind == ebay_health.PAYOUTS else max(1, len(ebay_health.cards_at_risk(session)))
+
+
+def _ebay_words(session: Session) -> str:
+    problem = ebay_health.problem_now(session)
+    return f"{problem.title}. {problem.body}" if problem else "eBay works again"
+
+
 def _grading_late(session: Session, today: date, _number: int | None) -> int:
     return grading.late(session, today)
 
@@ -264,6 +280,7 @@ def _consignments_late(session: Session, today: date, _number: int | None) -> in
 INVENTORY = {"screen": "inventory", "tab": "db"}
 WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
+EBAY_STOPPED = "ebay_stopped"
 STILL_LIVE = {"screen": "sabo", "tab": "ops"}
 SAT_TOO_LONG = {"screen": "sabo", "tab": "sell"}  # the list of the cards meant, on Sabo's Sell tab
 PRICES = {"screen": "sabo", "tab": "sell"}  # each with its price, what it's worth and where that comes from
@@ -519,6 +536,19 @@ WATCHES: list[Watch] = [
         "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
         bell=True,
     ),
+    Watch(
+        EBAY_STOPPED,
+        "operations",
+        "Whether CARDLOT can still end eBay listings and see eBay's orders",
+        lambda n, _: f"{_plural(n, 'card', 'cards')} could sell twice: CARDLOT can't end eBay listings",
+        _ebay_stopped,
+        STILL_LIVE,
+        "What eBay answered at the last checks. It can't be switched off: a card could sell twice",
+        bell=True,
+        rings_itself=True,  # ebay_health.keep_notice, at once and not at the next hourly look
+        always_on=True,
+        tell=_ebay_words,
+    ),
 ]
 BY_KEY = {watch.key: watch for watch in WATCHES}
 
@@ -561,7 +591,7 @@ def watch_states(session: Session) -> list[WatchState]:
     states = []
     for watch in WATCHES:
         row = saved.get(watch.key)
-        if row is None:
+        if row is None or watch.always_on:
             states.append(WatchState(watch, True, watch.number, watch.bell))
         else:
             number = row.number if watch.number is not None and row.number is not None else watch.number
@@ -583,6 +613,8 @@ def change_watch(
     watch = BY_KEY.get(key)
     if watch is None:
         raise NotFound(f"Sabo has no watch called {key!r}.")
+    if watch.always_on and (active is False or bell is False):
+        raise BookkeepingError(f'"{watch.about}" is always on: a card could sell twice without it.')
     if number is not None:
         if watch.number is None:
             raise BookkeepingError(f'"{watch.about}" has no number to change.')
@@ -647,6 +679,7 @@ def run_checks(session: Session, today: date, now: datetime | None = None) -> li
             session.add(_notice(state, count))
             row.rang_at = now
     _ring_sat_too_long(session, today, watch_states(session))
+    ebay_health.keep_notice(session, now)
     session.add(SaboCheck(checked_at=now))
     session.flush()
     return new
@@ -747,10 +780,38 @@ def suggestions(session: Session, today: date) -> list[Found]:
     found = []
     for row in rows:
         state = states.get(row.watch)
-        if state is None or not state.active or (row.hidden_until and row.hidden_until > today):
+        if state is None or not state.active:
             continue
-        found.append(Found(row, state.watch, state.watch.say(row.count, state.number)))
+        if row.hidden_until and row.hidden_until > today and can_put_off(session, state.watch):
+            continue
+        tell = state.watch.tell
+        found.append(Found(row, state.watch, tell(session) if tell else state.watch.say(row.count, state.number)))
     return found
+
+
+def can_put_off(session: Session, watch: Watch) -> bool:
+    """ "Not now" isn't for the eBay watch while cards could sell twice."""
+    if not watch.always_on:
+        return True
+    problem = ebay_health.problem_now(session)
+    return problem is None or problem.kind == ebay_health.PAYOUTS or not ebay_health.cards_at_risk(session)
+
+
+def look_at_ebay_watch(session: Session) -> None:
+    """Right after each eBay check, without waiting for the hourly look: open, update or close its line and its
+    notice."""
+    now = utcnow()
+    count = _ebay_stopped(session, now.date(), None)
+    row = session.scalars(
+        select(SaboFinding).where(SaboFinding.watch == EBAY_STOPPED, SaboFinding.resolved_at.is_(None))
+    ).first()
+    if count and row is None:
+        session.add(SaboFinding(watch=EBAY_STOPPED, count=count, first_seen_at=now, last_seen_at=now))
+    elif count:
+        row.count, row.last_seen_at = count, now
+    elif row is not None:
+        row.resolved_at = now
+    ebay_health.keep_notice(session, now)
 
 
 def last_checked(session: Session) -> datetime | None:
@@ -763,6 +824,8 @@ def not_now(session: Session, user: User, finding_id: int, today: date) -> SaboF
     row = session.get(SaboFinding, finding_id)
     if row is None or row.resolved_at is not None:
         raise NotFound("That suggestion is already sorted out.")
+    if row.watch in BY_KEY and not can_put_off(session, BY_KEY[row.watch]):
+        raise BookkeepingError("This one can't be put off while cards could sell twice on eBay.")
     row.hidden_until = today + timedelta(days=HIDE_DAYS)
     about = BY_KEY[row.watch].about if row.watch in BY_KEY else row.watch
     audit.log(session, user, "sabo.not_now", "sabo_finding", row.id, f"{about}: not now, for {HIDE_DAYS} days")

@@ -2,10 +2,12 @@
 // The plan is kept on the server as it's made, shared by the partners (#262, useSharedPlan.ts). "Save the show"
 // makes it a show; then the stream is run from the Whatnot stream page.
 
+import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import "../inventory.css";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { takeOutNote } from "../lowValue/lowValueLogic";
@@ -84,7 +86,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
               value={draft.name}
               maxLength={120}
               onChange={(e) => update({ name: e.target.value })}
-              placeholder="Wednesday night break"
+              placeholder="Name of the show"
             />
           </label>
           <label>
@@ -94,7 +96,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
         </div>
 
         <CardPicker
-          label={`Cards for the show (${draft.cards.length}) *`}
+          label={`Cards for the show (${draft.cards.length})`}
           picked={draft.cards.map((card) => card.cardId)}
           onPick={({ id, serial, description, listed_price_cents: listed }) =>
             update({
@@ -108,7 +110,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
         {draft.cards.map((card) => (
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">
-              {card.description}
+              <span {...cardLink({ id: card.cardId, title: card.description })}>{card.description}</span>
               <span className="picked-card-note">{card.serial}</span>
               {plan.gone[card.cardId] ? (
                 <span className="purchase-error">
@@ -139,6 +141,14 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
             </button>
           </div>
         ))}
+
+        {pool && pool.cards > 0 && !draft.cards.length ? (
+          <div className="lbl">
+            Only selling low-value cards by count? Then save the show without cards, and sell from the pile on the
+            stream.
+          </div>
+        ) : null}
+        <LiveOnEbayWarning cardIds={draft.cards.map((card) => card.cardId)} />
 
         {pool && giveaways && (pool.cards > 0 || draft.giveawayCards > 0) ? (
           <div className="trade-section">
@@ -176,7 +186,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
             disabled={
               !draft.name.trim() ||
               !draft.date ||
-              !draft.cards.length ||
+              !(draft.cards.length || pool?.cards) ||
               unpriced.length > 0 ||
               goneCards.length > 0 ||
               Boolean(plan.changedMeanwhile) ||
