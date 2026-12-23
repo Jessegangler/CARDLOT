@@ -72,7 +72,8 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
   const opening = useAction();
   const open = (event: EventRow) => {
     // A stream that isn't done opens the page it is run from, a finished one its own page.
-    if (event.type === "whatnot") v.openEvents("whatnot", event.state === "done" ? event.id : undefined);
+    if (event.type === "whatnot" && event.state === "done") v.openEvents("whatnot", event.id);
+    else if (event.type === "whatnot") v.openEvents("whatnot");
     else if (event.id) v.openEvents("shows", event.id);
     else if (event.calendar_event_id) {
       const eventId = event.calendar_event_id;
