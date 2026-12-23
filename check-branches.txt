@@ -1,1 +1,1 @@
-frontend/ebay-double-sale tests/ src
+claude/restructure-app tests/development/test_clear_inventory.py
