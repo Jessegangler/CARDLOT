@@ -518,10 +518,22 @@
 .card-table td {
   white-space: nowrap;
 }
+/* A card's row or name that opens the card (cards/cardLink.ts). */
+[data-open-card] {
+  cursor: pointer;
+}
+span[data-open-card]:hover {
+  text-decoration: underline;
+}
 /* The card picture that follows the mouse (cards/CardPeek.tsx). */
 .card-peek {
   position: fixed;
   z-index: 40;
+  right: auto;
+  bottom: auto;
+  margin: 0;
+  border: 0;
+  overflow: visible;
   width: 150px;
   aspect-ratio: 5 / 7;
   padding: 5px;

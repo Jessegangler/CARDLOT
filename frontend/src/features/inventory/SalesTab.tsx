@@ -12,6 +12,7 @@ import { incomplete, missingSales } from "../performance/missingData";
 import "../performance/performance.css";
 import { loadDataCheck, loadSales, type Sale } from "../performance/performanceApi";
 import { metricOf, show, type Metric } from "../performance/salesLogic";
+import { useCardSaved } from "./cards/cardLink";
 import { CardSearchBox } from "./cards/CardSearchBox";
 import "./inventory.css";
 import "./inventoryDatabase.css";
@@ -41,6 +42,7 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
   const [sort, setSort] = useState(NEWEST_FIRST);
   const [limit, setLimit] = useState(PAGE);
   const loaded = useLoad(() => loadSales(range.from, range.to), `${range.from} ${range.to}`);
+  useCardSaved(loaded.reload);
   const check = useLoad(loadDataCheck);
   const missing = check.data && loaded.data ? missingSales(loaded.data, check.data) : null;
   const notes = missing ? [missing] : check.data ? incomplete(loaded.data ?? [], check.data) : [];
@@ -115,9 +117,7 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
               {loaded.error}
             </div>
           ) : null}
-          {sales.length ? (
-            <SalesTable sales={sales.slice(0, limit)} sort={sort} changeSort={setSort} onSaved={loaded.reload} />
-          ) : null}
+          {sales.length ? <SalesTable sales={sales.slice(0, limit)} sort={sort} changeSort={setSort} /> : null}
           {!loaded.loading && !loaded.error && sales.length === 0 ? (
             <div className="inv-none">
               <span className="sbAv sbAvL" />
