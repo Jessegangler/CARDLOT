@@ -16,6 +16,7 @@ const row = (id: number) => ({
   mark_cents: null as number | null,
   mark_bundle: null,
   marked_at: null as string | null,
+  pile_cards: null,
 });
 let show: ReturnType<typeof newShow>;
 const newShow = () => ({
@@ -27,6 +28,7 @@ const inventoryChanged = vi.fn();
 
 /** Keeps marks and the giveaway count like the server does. */
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
+  if (path.includes("low-value")) return new Response(JSON.stringify({ cards: 0 }));
   if (!init?.body) return new Response(JSON.stringify([show]));
   const body = JSON.parse(String(init.body));
   calls.push({ path, body });
