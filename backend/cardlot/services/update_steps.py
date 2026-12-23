@@ -71,6 +71,14 @@ class Machine(Protocol):
 
     def install_frontend(self) -> None: ...
 
+    def opened_by_start_script(self) -> bool:
+        """Whether the running CARDLOT is one this machine can close and open again."""
+        ...
+
+    def open_updater(self) -> None:
+        """Start the update program beside CARDLOT, so that it lives on when CARDLOT closes."""
+        ...
+
 
 class Step(StrEnum):
     CLOSING = "closing"
@@ -302,8 +310,11 @@ class Updater:
 
     # ----- The step file
 
+    def git_dir(self) -> Path:
+        return Path(self._git("rev-parse", "--absolute-git-dir").strip())
+
     def _step_file(self) -> Path:
-        return Path(self._git("rev-parse", "--absolute-git-dir").strip()) / STEP_FILE
+        return self.git_dir() / STEP_FILE
 
     def _write(self, progress: Progress) -> None:
         self._step_file().write_text(json.dumps(asdict(progress)), encoding="utf-8")

@@ -4,7 +4,9 @@
 
 import type { ReactNode } from "react";
 import type { ViewProps } from "../../app/types";
+import { useLoad } from "../bookkeeping/useLoad";
 import { CardTable } from "./cards/CardTable";
+import { loadWaiting } from "./sale/saleApi";
 import "./inventoryDatabase.css";
 
 /** Line drawings on a 24 by 24 grid, one per button. */
@@ -37,6 +39,8 @@ function Tool({ icon, hint, onClick, children }: ToolProps) {
 }
 
 export function InventoryDatabase({ v }: ViewProps) {
+  // Counted again when the window closes, as a sale may have been saved, paid or cancelled in it.
+  const waiting = useLoad(loadWaiting, `${v.showSale} ${v.cardsAdded}`).data?.length ?? 0;
   return (
     <div className="inv-db">
       <div className="inv-deck">
@@ -67,7 +71,7 @@ export function InventoryDatabase({ v }: ViewProps) {
         </div>
         <div className="inv-tools">
           <Tool icon="sell" onClick={v.openSale} hint="A DM sale, or one person outside a show">
-            Sell to a buyer
+            Sell to a buyer{waiting ? ` · ${waiting} waiting for payment` : ""}
           </Tool>
           <Tool icon="trade" onClick={v.openTrade} hint="Our cards for theirs">
             Trade cards
