@@ -9,7 +9,7 @@ from test_card_shows import URL, bought, opened, sale
 from cardlot.api import create_app
 from cardlot.db import session_scope
 from cardlot.ebay import CONNECTION_FAILED, EbayError
-from cardlot.models import AuditLog, Card, CardStatus, EbayAutoEnd, EbayConnection, Notification, RestoreNote, Role
+from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, Notification, RestoreNote, Role
 from cardlot.services import token_cipher
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
@@ -29,7 +29,7 @@ class EndingEbay:
     environment = "production"
 
     def __init__(self):
-        self.withdrawn = []
+        self.withdrawn, self.published = [], []
         self.withdraw_error = None  # an EbayError to raise instead of withdrawing
         self.sold_offers = set()  # offers whose listing already sold on eBay
         self.stays_live = False  # eBay takes the withdraw but the listing is still for sale
@@ -44,7 +44,18 @@ class EndingEbay:
             raise self.withdraw_error
         self.withdrawn.append(offer_id)
 
+    def publish_offer(self, _token, offer_id):
+        self.withdrawn.remove(offer_id)
+        self.published.append(offer_id)
+        return ITEM
+
+    def listing_url(self, listing_id):
+        return f"https://ebay.test/itm/{listing_id}"
+
     def offer(self, _token, offer_id):
+        return {**self._offer(offer_id), "pricingSummary": {"price": {"currency": "USD", "value": "24.99"}}}
+
+    def _offer(self, offer_id):
         sold = 1 if offer_id in self.sold_offers else 0
         if offer_id in self.withdrawn and not self.stays_live:
             listing = {"listingId": ITEM, "listingStatus": "ENDED", "soldQuantity": sold}
@@ -87,12 +98,8 @@ def listed(client, card_id, item=ITEM, offer=OFFER):
         session.commit()
 
 
-def switch_on(client, _headers):
-    """The switch can't be turned on from the screen until step 5 of #231 is in; these tests turn it on directly, as
-    step 5 will, to check what it then does."""
-    with client.app.state.session_factory() as session:
-        session.add(EbayAutoEnd(is_on=True))
-        session.commit()
+def switch_on(client, headers):
+    assert client.put(SWITCH, json={"on": True}, headers=headers).json()["on"] is True
 
 
 def on_hold_after_a_restore(client):
@@ -122,19 +129,21 @@ def audit_details(client, action):
         return list(session.scalars(select(AuditLog.detail).where(AuditLog.action == action)))
 
 
-def test_the_switch_starts_off_and_nobody_can_turn_it_on_before_step_5(client, headers):
+def test_the_switch_starts_off_and_only_jesse_can_change_it(client, headers):
     assert client.get(SWITCH, headers=headers).json() == {
         "on": False,
         "changed_at": None,
         "changed_by": "",
-        "can_change": False,
+        "can_change": True,
     }
-    refused = client.put(SWITCH, json={"on": True}, headers=headers)
-    assert refused.status_code == 400 and "step 5" in refused.json()["detail"]
     for name in ("test-partner", "test-accountant"):
-        assert client.put(SWITCH, json={"on": True}, headers=sign_in(client, name)).status_code == 403
+        other = sign_in(client, name)
+        assert client.get(SWITCH, headers=other).json()["can_change"] is False
+        assert client.put(SWITCH, json={"on": True}, headers=other).status_code == 403
     assert client.get(SWITCH, headers=headers).json()["on"] is False
-    assert audit_details(client, "ebay.auto_end") == []
+    switch_on(client, headers)
+    assert client.get(SWITCH, headers=headers).json()["changed_by"] == "test-approver"
+    assert audit_details(client, "ebay.auto_end") == ["on"]
 
 
 def test_with_the_switch_off_nothing_ends_without_a_click(client, headers, ebay):
@@ -279,3 +288,69 @@ def test_a_group_with_copies_left_keeps_its_listing(client, headers, ebay):
     [row] = client.get(LIST, headers=headers).json()
     assert (row["card_id"], row["end_problem"]) == (group, "")
     assert not_ended_notices(client) == []
+
+
+def whatnot_show(client, headers, card_id, result):
+    """A card on a Whatnot show's list, and then its result."""
+    show = {"name": "TEST stream", "show_date": "2026-12-20", "cards": [{"card_id": card_id, "listed_cents": 1000}]}
+    made = client.post("/api/whatnot/shows", json=show, headers=headers)
+    assert made.status_code in (200, 201), made.text
+
+    def finish():
+        body = {"results": [{"card_id": card_id, "result": result}]}
+        done = client.post(f"/api/whatnot/shows/{made.json()['id']}/results", json=body, headers=headers)
+        assert done.status_code in (200, 201), done.text
+
+    return finish
+
+
+def status_of(client, card_id):
+    with client.app.state.session_factory() as session:
+        return session.get(Card, card_id).status
+
+
+def test_a_card_put_in_a_whatnot_show_ends_and_can_be_listed_again_if_it_does_not_sell(client, headers, ebay):
+    [card_id] = bought(client, headers, "TEST A")
+    listed(client, card_id)
+    switch_on(client, headers)
+    finish = whatnot_show(client, headers, card_id, "no_bids")
+    assert ebay.withdrawn == [OFFER]  # it stays Listed on the show's list, but eBay can't sell it during the stream
+    assert client.get("/api/sabo/list-again", headers=headers).json() == []
+    finish()
+    assert status_of(client, card_id) == CardStatus.HOLD
+    [offered] = client.get("/api/sabo/list-again", headers=headers).json()
+    assert ebay.published == []  # only a click lists it
+    assert client.post(f"/api/sabo/list-again/{offered['id']}", headers=headers).status_code == 200
+    assert ebay.published == [OFFER] and status_of(client, card_id) == CardStatus.LISTED
+    assert client.get("/api/sabo/list-again", headers=headers).json() == []
+
+
+def test_a_card_back_from_a_whatnot_show_whose_listing_still_stands_stays_listed(client, headers, ebay):
+    [card_id] = bought(client, headers, "TEST A")
+    listed(client, card_id)
+    whatnot_show(client, headers, card_id, "no_bids")()
+    assert status_of(client, card_id) == CardStatus.LISTED
+    assert client.get(LIST, headers=headers).json() == [] and ebay.withdrawn == []
+
+
+def test_an_undone_sale_does_not_say_listed_when_its_listing_was_ended(client, headers, ebay):
+    [card_id] = bought(client, headers, "TEST A")
+    listed(client, card_id)
+    switch_on(client, headers)
+    path = f"{URL}/{opened(client, headers)['id']}"
+    client.post(f"{path}/sales", json=sale(card_id), headers=headers)
+    assert ebay.withdrawn == [OFFER]
+    client.delete(f"{path}/sales/test-sale-1", headers=headers)
+    assert status_of(client, card_id) == CardStatus.HOLD
+    assert len(client.get("/api/sabo/list-again", headers=headers).json()) == 1
+
+
+def test_the_last_copy_of_a_group_ends_its_listing(client, headers, ebay):
+    [group] = bought(client, headers, "TEST lot of 2", group_count=2)
+    listed(client, group)
+    switch_on(client, headers)
+    path = f"{URL}/{opened(client, headers)['id']}"
+    client.post(f"{path}/sales", json=sale(group), headers=headers)
+    assert ebay.withdrawn == []
+    client.post(f"{path}/sales", json=sale(group, key="test-sale-2"), headers=headers)
+    assert ebay.withdrawn == [OFFER]

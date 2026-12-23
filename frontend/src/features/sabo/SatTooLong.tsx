@@ -5,11 +5,13 @@
 
 import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
+import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { loadSatTooLong, type SatPurchase } from "./satTooLongApi";
 
 export function SatTooLong() {
   const list = useLoad(loadSatTooLong);
+  useCardSaved(list.reload);
   if (list.error) return <div className="sbWhat">{list.error}</div>;
   if (!list.data) return <div className="sbWhat">Loading…</div>;
   if (list.data.length === 0) return <div className="sbWhat">No card has sat unsold too long.</div>;
@@ -64,7 +66,7 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
           </thead>
           <tbody>
             {purchase.rows.map((card) => (
-              <tr key={card.id}>
+              <tr key={card.id} className="tr" {...cardLink({ id: card.id, title: card.description })}>
                 <td>
                   <strong>{card.serial}</strong> {card.description}
                 </td>

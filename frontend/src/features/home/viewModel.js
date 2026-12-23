@@ -1,6 +1,7 @@
 // View model for home: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { PARTNER_COLORS } from "../../lib/partnerColors";
 import { addDays, todayLocal } from "../performance/dateRange";
 import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, PARTNERS, taskOf } from "./todosApi";
 
@@ -324,14 +325,14 @@ export const homeMethods = {
       meBtns: (canSwitchPartner ? PARTNERS : []).map((n) => ({
         name: n,
         on: s.me === n ? "true" : "false",
-        go: () => this.setState({ me: n }),
+        go: () => this.setState({ me: n, tryingAs: n }),
         style:
-          "border: 2px solid var(--ink); border-radius: 999px; padding: 4px 12px; font: 700 12px Inter; cursor: pointer; min-height: 32px; background: " +
-          (s.me === n ? "var(--ink)" : "var(--card)") +
-          "; color: " +
-          (s.me === n ? "var(--page)" : "var(--ink)"),
+          "border-radius: 999px; padding: 4px 12px; font: 700 12px Inter; cursor: pointer; min-height: 32px; " +
+          (s.me === n
+            ? `border: 2px solid ${PARTNER_COLORS[n]}; background: ${PARTNER_COLORS[n]}; color: #fff; box-shadow: 0 0 12px ${PARTNER_COLORS[n]}`
+            : "border: 2px solid var(--ink); background: var(--card); color: var(--ink)"),
       })),
-      members: PARTNERS.map((who, wi) => {
+      members: PARTNERS.map((who) => {
         const today = todayLocal(),
           MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         const setTask = (tid, o) => {
@@ -446,7 +447,7 @@ export const homeMethods = {
           });
         return {
           name: who,
-          color: ["#d7263d", "#1f4fd1", "#1f9d55"][wi],
+          color: PARTNER_COLORS[who],
           youTag: s.me === who ? "(you)" : "",
           count: tasks.filter((t) => !t.isDone).length,
           tasks,

@@ -100,7 +100,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         <Card title="Profit split" flow="B10 F case 8">
           <p className="bkMuted">
             Books the year's profit or loss in equal thirds to the partners' capital accounts and closes each partner's
-            draws into capital, dated Dec 31. Run it once, after December is locked.
+            draws into capital, dated Dec 31. Run it once, when all of December is booked and before you lock December.
           </p>
           {isApprover ? (
             <button

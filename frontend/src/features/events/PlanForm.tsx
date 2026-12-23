@@ -28,13 +28,7 @@ export function PlanForm({ plan, save, onSave, onCancel }: PlanFormProps) {
     >
       <label>
         <span className="lbl">Name of the show *</span>
-        <input
-          className="in"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Novi card show"
-          maxLength={120}
-        />
+        <input className="in" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
       </label>
       <label>
         <span className="lbl">Date *</span>

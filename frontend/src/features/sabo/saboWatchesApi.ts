@@ -18,6 +18,8 @@ export interface Watch {
   number_min: number;
   number_max: number;
   bell: boolean;
+  /** Can't be switched off: a card could sell twice without it. */
+  always_on?: boolean;
   source: string;
   link: WatchLink;
 }
@@ -30,6 +32,8 @@ export interface Suggestion {
   count: number;
   first_seen_at: string;
   link: WatchLink;
+  /** False: "Not now" isn't offered. */
+  can_put_off?: boolean;
 }
 
 export interface Suggestions {
@@ -56,8 +60,10 @@ export const JOB_NAMES: Record<Job, string> = {
   operations: "Operations",
 };
 
-/** A server link as the app's goTo takes it: Bookkeeping screens go under books, with no focus. */
+/** A server link as the app's goTo takes it: Bookkeeping screens go under books, with no focus, and the Whatnot
+ * stream is in Events now (#273), no longer in Inventory. */
 export function appLink(link: WatchLink) {
+  if (link.screen === "inventory" && link.tab === "whatnot") return { screen: "events", events: { tab: "whatnot" } };
   const { books, ...rest } = link;
   return books ? { ...rest, books: { tab: books, focus: null } } : rest;
 }

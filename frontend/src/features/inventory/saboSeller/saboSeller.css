@@ -195,3 +195,17 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.saboSeller-fill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 6px 0;
+  color: var(--text);
+}
+.saboSeller-copy {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
