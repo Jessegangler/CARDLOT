@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
 import { TitleBox } from "../suggest/FormBoxes";
 import {
@@ -233,6 +234,7 @@ export function NewDealForm({ direction, today, saved, close }: NewDealFormProps
           </button>
         </div>
       ))}
+      <LiveOnEbayWarning cardIds={lines.flatMap((line) => line.cardId ?? [])} />
       <p className="consign-note">
         {isIn
           ? "They get a serial number like ours, but never count as our stock. Add photos and details on the card itself."

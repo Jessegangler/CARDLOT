@@ -19,7 +19,7 @@ from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayEr
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
-from . import card_photos, ebay_account, restore_pending
+from . import card_photos, ebay_account, restore_pending, still_live
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .ebay_ending import is_live_offer
@@ -165,6 +165,31 @@ def list_card(
     return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test)
 
 
+def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> Listed:
+    """A person clicked "List it again" for a card that came back unsold (#231, step 2): its ended offer goes live as it
+    was, at the same price."""
+    require_writer(user, "list cards on eBay")
+    if ebay is None or ebay_account.connection(session, ebay) is None:
+        raise BookkeepingError("eBay is not connected. List the card on eBay, then paste its link on the card's page.")
+    restore_pending.check_ebay_allowed(session)
+    with _one_at_a_time:
+        row = next((each for each in still_live.to_list_again(session) if each.id == row_id), None)
+        if row is None:
+            raise BookkeepingError("This card can't be listed again any more: it left, or is listed already.")
+        card, token = row.card, ebay_account.seller_token(session, ebay)
+        offer = ebay.offer(token, row.ebay_offer_id)
+        listing_id = (
+            offer["listing"]["listingId"] if is_live_offer(offer) else ebay.publish_offer(token, row.ebay_offer_id)
+        )
+        price_cents = to_cents(offer["pricingSummary"]["price"]["value"])
+        _mark_listed(card, listing_id, price_cents, row.ebay_offer_id)
+        detail = f"{card.serial} at {dollars(price_cents)}, again, item {listing_id}"
+        audit.log(session, user, "card.list_ebay", "card", card.id, detail)
+        # Saved before the next click can get in: the listing is already live.
+        session.commit()
+    return Listed(listing_id, ebay.listing_url(listing_id), price_cents, is_test=False)
+
+
 @dataclass(frozen=True)
 class Preview:
     """What would go to eBay for one card (#227), and what stops it. Nothing is sent to eBay to make it."""
@@ -215,6 +240,8 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
     missing = []
     if card.status != CardStatus.HOLD:
         missing.append(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
+    if card.ebay_order_id:
+        missing.append(f"{card.serial} already sold on eBay and waits for the payout.")
     if card.group_count > 1:
         missing.append(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
     try:
@@ -414,6 +441,8 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
     if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
         raise BookkeepingError(f"Card {card.serial} is {card.status.value}; only a Hold or Listed card can be listed.")
+    if card.ebay_order_id:
+        raise BookkeepingError(f"{card.serial} already sold on eBay and waits for the payout.")
     if card.status == CardStatus.LISTED and card.ebay_item_id:
         raise BookkeepingError(f"Card {card.serial} already has its listing.")
     _mark_listed(card, found.group(1), price_cents)

@@ -34,6 +34,7 @@ import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
 import { EbayListing } from "./EbayListing";
+import { SoldOnEbay } from "./SoldOnEbay";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { statusLabel } from "./cardTableLogic";
 import { playerToUpdate } from "./playerSport";
@@ -96,6 +97,10 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
     );
   }
 
+  const showChange = (next: Partial<CardRecord>) => {
+    setShown({ ...card, ...next });
+    onSaved();
+  };
   const editing = draft !== null;
   const values = draft ?? draftOf(card);
   const problems = draft ? draftProblems(draft) : [];
@@ -267,13 +272,10 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
           </div>
           <CardMoney card={card} />
           {editing ? null : (
-            <EbayListing
-              card={card}
-              onListed={(next) => {
-                setShown({ ...card, ...next });
-                onSaved();
-              }}
-            />
+            <>
+              <EbayListing card={card} onListed={showChange} />
+              <SoldOnEbay card={card} onChanged={showChange} />
+            </>
           )}
           <div className="card-field">
             <span className="lbl">Times shown on Whatnot</span>

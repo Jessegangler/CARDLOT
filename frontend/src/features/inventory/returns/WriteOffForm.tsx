@@ -5,6 +5,7 @@ import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import type { CardRow } from "../cards/cardsApi";
 import { STATUS_LABELS, isGone } from "../cards/cardTableLogic";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { formatCents } from "../purchase/purchaseLogic";
 import { PreviewTable } from "./PreviewTable";
@@ -76,6 +77,7 @@ export function WriteOffForm({ canPost, onSaved, onClose }: WriteOffFormProps) {
                 <Field label="Reason *" value={reason} onChange={setReason} placeholder="Water damage" />
                 <Field label="Date *" type="date" value={date} onChange={setDate} />
               </div>
+              <LiveOnEbayWarning cardIds={[card.id]} />
               <PreviewTable lines={writeOffLines(cost)} />
             </>
           )}

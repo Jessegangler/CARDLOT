@@ -18,6 +18,8 @@ export interface Watch {
   number_min: number;
   number_max: number;
   bell: boolean;
+  /** Can't be switched off: a card could sell twice without it. */
+  always_on?: boolean;
   source: string;
   link: WatchLink;
 }
@@ -30,6 +32,8 @@ export interface Suggestion {
   count: number;
   first_seen_at: string;
   link: WatchLink;
+  /** False: "Not now" isn't offered. */
+  can_put_off?: boolean;
 }
 
 export interface Suggestions {

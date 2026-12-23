@@ -8,6 +8,7 @@ import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { todayLocal } from "../../performance/dateRange";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import "../inventory.css";
 import {
   PARTNER_LABELS,
@@ -92,6 +93,8 @@ export function GradingModal({ v }: ViewProps) {
             </button>
           </div>
         ))}
+
+        <LiveOnEbayWarning cardIds={cards.map((card) => card.cardId)} />
 
         <div className="purchase-grid">
           <label>

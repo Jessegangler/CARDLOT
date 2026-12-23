@@ -13,20 +13,23 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import StillLiveOnEbay, User, utcnow
-from .ebay_ending import can_end
+from ..models import Card, CardStatus, StillLiveOnEbay, User, utcnow
+from . import ebay_health
+from .ebay_ending import can_end, on_open_whatnot_show
 from .ledger import require_writer
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
 # The seller's own active listings on eBay, for a card CARDLOT has no item number for.
 EBAY_ACTIVE_LISTINGS = "https://www.ebay.com/sh/lst/active"
+TAKEN_OFF = "none"
 HOW_WORDS = {
     "in_person": "sold in person or at a card show",
     "whatnot": "sold or put in a show on Whatnot",
     "direct": "sold by DM",
     "trade": "traded",
     "ebay": "sold on eBay",
-    "none": "taken off",
+    "consignment": "handed over to be sold for us",
+    TAKEN_OFF: "taken off",
 }
 
 
@@ -46,10 +49,7 @@ class StillLive:
 
 
 def _shown(row: StillLiveOnEbay, connected: bool) -> StillLive:
-    if row.ebay_item_id:
-        link, say = f"{EBAY_ITEM_PAGE}{row.ebay_item_id}", "This card is live on eBay. End the listing now."
-    else:
-        link, say = EBAY_ACTIVE_LISTINGS, "This card is marked Listed. Check eBay."
+    link, say = _link(row.ebay_item_id)
     return StillLive(
         id=row.id,
         card_id=row.card_id,
@@ -63,6 +63,12 @@ def _shown(row: StillLiveOnEbay, connected: bool) -> StillLive:
         can_end=can_end(row, connected),
         end_problem=row.end_problem,
     )
+
+
+def _link(item_id: str) -> tuple[str, str]:
+    if item_id:
+        return f"{EBAY_ITEM_PAGE}{item_id}", "This card is live on eBay. End the listing now."
+    return EBAY_ACTIVE_LISTINGS, "This card is marked Listed. Check eBay."
 
 
 def _waiting():
@@ -89,4 +95,58 @@ def mark_ended(session: Session, user: User, row_id: int) -> None:
         raise BookkeepingError(f"The listing for {row.card.serial} is already ticked off as ended.")
     row.ended_at, row.ended_by_id = utcnow(), user.id
     audit.log(session, user, "ebay.listing_ended_by_hand", "card", row.card_id, row.card.serial)
+    ebay_health.keep_notice(session)
+
+
+@dataclass(frozen=True)
+class LiveCard:
+    card_id: int
+    serial: str
+    description: str
+    link: str
+    say: str
+
+
+def live_card(card: Card) -> LiveCard:
+    """What a screen says about a card that is on eBay now, with the way to its listing."""
+    link, say = _link(card.ebay_item_id)
+    return LiveCard(card.id, card.serial, card.description, link, say)
+
+
+def listed_among(session: Session, card_ids: list[int]) -> list[LiveCard]:
+    """The Listed ones of these cards, to warn before they leave."""
+    query = select(Card).where(Card.id.in_(card_ids), Card.status == CardStatus.LISTED).order_by(Card.serial)
+    return [live_card(card) for card in session.scalars(query)]
+
+
+def to_list_again(session: Session) -> list[StillLiveOnEbay]:
+    """Cards whose listing CARDLOT made was ended because they left, and that came back unsold: from a Whatnot show, or
+    because the sale was undone. A person says whether to list them again. Not the bundle box: it never goes to eBay."""
+    from .whatnot import BUNDLE_BOX  # here, so the two modules never import each other
+
+    latest: dict[int, StillLiveOnEbay] = {}
+    for row in session.scalars(select(StillLiveOnEbay).order_by(StillLiveOnEbay.id)):
+        latest[row.card_id] = row
+    return [
+        row
+        for row in latest.values()
+        if row.ended_at is not None
+        and row.ebay_offer_id
+        and row.how != TAKEN_OFF
+        and not row.stays_off
+        and row.card.status == CardStatus.HOLD
+        and row.card.group_count == 1
+        and not row.card.ebay_order_id
+        and row.card.location != BUNDLE_BOX
+        and not on_open_whatnot_show(session, row.card)
+    ]
+
+
+def keep_off_ebay(session: Session, user: User, row_id: int) -> None:
+    """A person said no to listing it again."""
+    require_writer(user, "decide about eBay listings")
+    row = session.get(StillLiveOnEbay, row_id)
+    if row is None:
+        raise NotFound(f"Nothing on the list has number {row_id}.")
+    row.stays_off = True
     session.flush()

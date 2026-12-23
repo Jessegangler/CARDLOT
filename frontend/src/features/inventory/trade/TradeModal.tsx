@@ -21,6 +21,7 @@ import {
   type PurchaseCardInput,
 } from "../purchase/purchaseLogic";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { putInLot } from "../cards/cardsApi";
 import { NameBox, TitleBox } from "../suggest/FormBoxes";
 import { buildTradeRequest, postTrade } from "./tradeApi";
@@ -190,6 +191,8 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
             </button>
           </div>
         ))}
+
+        <LiveOnEbayWarning cardIds={cardsOut.map(({ card }) => card.id)} />
 
         <div className="lbl trade-section">New cards coming in</div>
         {cardsIn.map((card, index) => (

@@ -108,6 +108,7 @@ function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
   if (notification.kind === "show_entries") return { screen: "events" };
   if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
+  if (notification.kind === "ebay_listing_not_ended") return { screen: "sabo", sabo: "ops" };
   if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
   if (notification.screen === "calendar") return { screen: "calendar" };
   if (notification.screen === "home") return { screen: "home" };

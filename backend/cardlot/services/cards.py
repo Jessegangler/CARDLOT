@@ -9,7 +9,7 @@ from sqlalchemy import CompoundSelect, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay
+from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, utcnow
 from . import ebay_ending
 
 SERIAL_PREFIX = "CL-"
@@ -117,13 +117,16 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
             f"Sold on eBay, waiting for payout: {', '.join(sold)}. It can't leave another way. "
             "If the eBay order is cancelled, CARDLOT frees it at the next check."
         )
-    already = set(
-        session.scalars(
-            select(StillLiveOnEbay.card_id).where(
+    already = {
+        row.card_id: row
+        for row in session.scalars(
+            select(StillLiveOnEbay).where(
                 StillLiveOnEbay.card_id.in_([card.id for card in listed]), StillLiveOnEbay.ended_at.is_(None)
             )
         )
-    )
+    }
+    for row in already.values():  # another copy of a group, or the last one: this is the departure that counts now
+        row.how, row.left_at = how.value, utcnow()
     added = [
         StillLiveOnEbay(
             card_id=card.id, how=how.value, ebay_item_id=card.ebay_item_id, ebay_offer_id=card.ebay_offer_id
@@ -132,7 +135,7 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
         if card.id not in already
     ]
     session.add_all(added)
-    ebay_ending.wait_to_end(session, added)
+    ebay_ending.wait_to_end(session, [*already.values(), *added])
     return listed
 
 

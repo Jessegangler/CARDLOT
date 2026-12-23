@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { ownerNote, splitNote } from "../consignment/consignmentLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
@@ -121,6 +122,8 @@ export function SellPanel(props: SellPanelProps) {
           ))}
         </div>
       ) : null}
+
+      <LiveOnEbayWarning cardIds={draft.cards.flatMap((card) => card.id ?? [])} />
 
       <div className="show-mode-tabs" role="group" aria-label="How they paid">
         {PAYMENTS.map((each) => (
