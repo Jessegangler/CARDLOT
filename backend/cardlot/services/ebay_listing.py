@@ -300,6 +300,60 @@ def _publish(
     return ebay.publish_offer(token, offer_id), price_cents
 
 
+# Fields eBay answers with that an offer sent back must not carry.
+READ_ONLY_OFFER_FIELDS = ("offerId", "status", "statusReason", "listing")
+
+
+def follow_price(session: Session, ebay: EbayClient | None, changed: list[tuple[Card, int | None]]) -> list[str]:
+    """When a listed card's asking price changes in CARDLOT, one at a time or in bulk, change it on eBay too (#228).
+    ``changed``: each card with its asking price before. Gives back what went wrong, one line per card, each saying the
+    eBay price is still the old one; nothing comes back when all went through or nothing was on eBay. updateOffer
+    replaces the whole offer, so the live offer is sent back whole, with only its price changed."""
+    moved = [
+        (card, old)
+        for card, old in changed
+        if card.status == CardStatus.LISTED and card.ebay_item_id and card.listed_price_cents not in (None, old)
+    ]
+    if not moved or ebay is None or ebay_account.connection(session, ebay) is None:
+        return []
+    problems: list[str] = []
+
+    def still_old(card: Card, old: int | None, why: str) -> None:
+        was = dollars(old) if old is not None else "what it was"
+        problems.append(f"{card.serial}: the price on eBay is still {was}. {why}")
+
+    try:
+        restore_pending.check_ebay_allowed(session)
+        token = ebay_account.seller_token(session, ebay)
+    except BookkeepingError as stopped:  # held after a restore, or eBay refused the sign-in (an EbayError)
+        for card, old in moved:
+            still_old(card, old, str(stopped))
+        return problems
+    for card, old in moved:
+        price = card.listed_price_cents
+        assert price is not None
+        if price < LOWEST_PRICE_CENTS:
+            still_old(card, old, f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
+            continue
+        try:
+            live = next((offer for offer in ebay.offers_for(token, card.serial) if _is_live(offer)), None)
+            if live is None or (live.get("listing") or {}).get("listingId") != card.ebay_item_id:
+                still_old(card, old, "This listing wasn't made from CARDLOT, so change its price on eBay.")
+                continue
+            offer = {key: value for key, value in live.items() if key not in READ_ONLY_OFFER_FIELDS}
+            offer["pricingSummary"] = {
+                **(live.get("pricingSummary") or {}),
+                "price": {"currency": "USD", "value": fmt(price).replace(",", "")},
+            }
+            ebay.update_offer(token, live["offerId"], offer)
+        except EbayError as refused:
+            still_old(card, old, str(refused))
+            continue
+        audit.log(session, None, "card.ebay_price", "card", card.id, f"{card.serial} at {dollars(price)} on eBay")
+    session.flush()
+    return problems
+
+
 def _is_live(offer: dict[str, Any]) -> bool:
     listing = offer.get("listing") or {}
     return offer.get("status") == "PUBLISHED" and listing.get("listingStatus") == "ACTIVE"
