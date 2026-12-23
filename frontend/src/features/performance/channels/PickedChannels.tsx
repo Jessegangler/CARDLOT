@@ -6,7 +6,7 @@ import { dayLabel } from "../dateRange";
 import type { Sale } from "../performanceApi";
 import { money, saleValue, total } from "../salesLogic";
 import { ChannelName } from "./ChannelLegend";
-import { channelColor, movedSince, salesOn, sideBySide } from "./channelLogic";
+import { channelColor, feesMissing, movedSince, salesOn, sideBySide } from "./channelLogic";
 
 interface Props {
   channels: string[];
@@ -45,24 +45,35 @@ export function PickedChannels({ channels, sales, earlier, beforeLabel, clear, o
 }
 
 function SideBySide({ channels, sales }: { channels: string[]; sales: Sale[] }) {
+  const missing = channels.flatMap((channel) => {
+    const note = feesMissing(salesOn(sales, channel));
+    return note ? [`${channel}: ${note.toLowerCase()}.`] : [];
+  });
   return (
-    <div className="channel-measures">
-      {sideBySide(sales, channels).map((measure) => (
-        <div key={measure.label}>
-          <div className="perf-tile-label">{measure.label}</div>
-          {measure.channels.map(({ channel, text, length, best }) => (
-            <div key={channel} className="channel-measure">
-              <span>{channel}</span>
-              <span className="channel-length">
-                <i style={{ width: `${length}%`, background: channelColor(channel) }} />
-              </span>
-              <b>{text}</b>
-              <span className="channel-best">{best ? "★ best" : ""}</span>
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
+    <>
+      {missing.length ? (
+        <p className="channel-warning">
+          {missing.join(" ")} The profit there is before those fees, so no channel is marked best for fees or profit.
+        </p>
+      ) : null}
+      <div className="channel-measures">
+        {sideBySide(sales, channels).map((measure) => (
+          <div key={measure.label}>
+            <div className="perf-tile-label">{measure.label}</div>
+            {measure.channels.map(({ channel, text, length, best }) => (
+              <div key={channel} className="channel-measure">
+                <span>{channel}</span>
+                <span className="channel-length">
+                  <i style={{ width: `${length}%`, background: channelColor(channel) }} />
+                </span>
+                <b>{text}</b>
+                <span className="channel-best">{best ? "★ best" : ""}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

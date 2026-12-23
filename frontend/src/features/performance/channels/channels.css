@@ -39,6 +39,14 @@
   font-size: 13px;
 }
 
+/* Said where missing fees make a channel look better than it is */
+.channel-warning {
+  margin: 8px 0 0;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* Bars that add up to a whole */
 .channel-bar-row {
   display: grid;

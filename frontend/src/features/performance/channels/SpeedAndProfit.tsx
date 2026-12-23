@@ -4,7 +4,7 @@ import type { Sale } from "../performanceApi";
 import { groupOf, metricOf, money, show } from "../salesLogic";
 import { ChannelLegend } from "./ChannelLegend";
 import { PlotScale } from "./ChannelTrend";
-import { channelColor, placeOn, salesOn, scaleTicks } from "./channelLogic";
+import { channelColor, feesMissing, placeOn, salesOn, scaleTicks } from "./channelLogic";
 
 interface Props {
   sales: Sale[];
@@ -19,7 +19,7 @@ export function SpeedAndProfit({ sales, channels, openCard }: Props) {
   const average = (channel: string) => {
     const sold = salesOn(sales, channel);
     return sold.length
-      ? `${show("days", metricOf(sold, "days", 1))}, ${show("average", metricOf(sold, "average", 1))} a card`
+      ? `${show("days", metricOf(sold, "days", 1))}, ${show("average", metricOf(sold, "average", 1))} a card${feesMissing(sold) ? " before missing fees" : ""}`
       : "no sales";
   };
   return (
