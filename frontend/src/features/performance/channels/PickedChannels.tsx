@@ -1,12 +1,20 @@
 // What clicking rows in the Channels table opens: two or more channels are measured side by side, and each one lists its
-// cards. Clicking a card opens Card details.
+// cards. Clicking a measure sorts the cards by it.
 
-import { useState } from "react";
-import { dayLabel } from "../dateRange";
+import type { Ref } from "react";
 import type { Sale } from "../performanceApi";
-import { money, saleValue, total } from "../salesLogic";
+import { money, total } from "../salesLogic";
 import { ChannelName } from "./ChannelLegend";
-import { channelColor, feesMissing, movedSince, salesOn, sideBySide } from "./channelLogic";
+import { SoldCards } from "./SoldCards";
+import {
+  CARD_ORDERS,
+  channelColor,
+  feesMissing,
+  movedSince,
+  salesOn,
+  sideBySide,
+  type CardOrder,
+} from "./channelLogic";
 
 interface Props {
   channels: string[];
@@ -15,19 +23,33 @@ interface Props {
   /** "the 90 days before", or null for all time. */
   beforeLabel: string | null;
   clear: () => void;
-  openCard: (cardId: number) => void;
+  order: CardOrder;
+  sortBy: (order: CardOrder) => void;
+  ref: Ref<HTMLElement>;
 }
 
-export function PickedChannels({ channels, sales, earlier, beforeLabel, clear, openCard }: Props) {
+export function PickedChannels({ channels, sales, earlier, beforeLabel, clear, order, sortBy, ref }: Props) {
   return (
-    <section className="card fadeIn" aria-label="Picked channels">
+    <section ref={ref} className="card fadeIn" aria-label="Picked channels">
       <div className="perf-card-head">
         <div className="lbl">{channels.length > 1 ? "Side by side" : "A closer look"}</div>
         <button className="btn2" onClick={clear}>
           Show all channels
         </button>
       </div>
-      {channels.length > 1 ? <SideBySide channels={channels} sales={sales} /> : null}
+      {channels.length > 1 ? <SideBySide channels={channels} sales={sales} order={order} sortBy={sortBy} /> : null}
+      <div className="perf-splits channel-orders" role="group" aria-label="Sort the cards by">
+        {CARD_ORDERS.map(({ key, label }) => (
+          <button
+            key={key}
+            className={key === order ? "chip perf-split on" : "chip perf-split"}
+            aria-pressed={key === order}
+            onClick={() => sortBy(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="channel-lists">
         {channels.map((channel) => (
           <ChannelCards
@@ -36,7 +58,7 @@ export function PickedChannels({ channels, sales, earlier, beforeLabel, clear, o
             sales={salesOn(sales, channel)}
             earlier={salesOn(earlier, channel)}
             beforeLabel={beforeLabel}
-            openCard={openCard}
+            order={order}
           />
         ))}
       </div>
@@ -44,7 +66,7 @@ export function PickedChannels({ channels, sales, earlier, beforeLabel, clear, o
   );
 }
 
-function SideBySide({ channels, sales }: { channels: string[]; sales: Sale[] }) {
+function SideBySide({ channels, sales, order, sortBy }: Pick<Props, "channels" | "sales" | "order" | "sortBy">) {
   const missing = channels.flatMap((channel) => {
     const note = feesMissing(salesOn(sales, channel));
     return note ? [`${channel}: ${note.toLowerCase()}.`] : [];
@@ -58,36 +80,28 @@ function SideBySide({ channels, sales }: { channels: string[]; sales: Sale[] }) 
       ) : null}
       <div className="channel-measures">
         {sideBySide(sales, channels).map((measure) => (
-          <div key={measure.label}>
-            <div className="perf-tile-label">{measure.label}</div>
+          <button
+            key={measure.label}
+            className={measure.order === order ? "on" : undefined}
+            title={`Sort the cards below: ${CARD_ORDERS.find(({ key }) => key === measure.order)?.label.toLowerCase()}`}
+            onClick={() => sortBy(measure.order)}
+          >
+            <span className="perf-tile-label">{measure.label}</span>
             {measure.channels.map(({ channel, text, length, best }) => (
-              <div key={channel} className="channel-measure">
+              <span key={channel} className="channel-measure">
                 <span>{channel}</span>
                 <span className="channel-length">
                   <i style={{ width: `${length}%`, background: channelColor(channel) }} />
                 </span>
                 <b>{text}</b>
                 <span className="channel-best">{best ? "★ best" : ""}</span>
-              </div>
+              </span>
             ))}
-          </div>
+          </button>
         ))}
       </div>
     </>
   );
-}
-
-const ORDERS = [
-  { key: "profit", label: "Most profit" },
-  { key: "loss", label: "Least profit" },
-  { key: "newest", label: "Newest" },
-] as const;
-type Order = (typeof ORDERS)[number]["key"];
-
-function inOrder(sales: Sale[], order: Order): Sale[] {
-  if (order === "newest") return [...sales].sort((a, b) => b.sold_date.localeCompare(a.sold_date));
-  const best = [...sales].sort((a, b) => saleValue(b, "profit") - saleValue(a, "profit"));
-  return order === "profit" ? best : best.reverse();
 }
 
 interface ChannelCardsProps {
@@ -95,11 +109,10 @@ interface ChannelCardsProps {
   sales: Sale[];
   earlier: Sale[];
   beforeLabel: string | null;
-  openCard: (cardId: number) => void;
+  order: CardOrder;
 }
 
-function ChannelCards({ channel, sales, earlier, beforeLabel, openCard }: ChannelCardsProps) {
-  const [order, setOrder] = useState<Order>("profit");
+function ChannelCards({ channel, sales, earlier, beforeLabel, order }: ChannelCardsProps) {
   const moved = movedSince(sales, earlier);
   return (
     <div className="channel-list" role="group" aria-label={channel}>
@@ -122,39 +135,7 @@ function ChannelCards({ channel, sales, earlier, beforeLabel, openCard }: Channe
       {sales.length === 0 ? (
         <div className="perf-empty">Nothing sold here in these dates.</div>
       ) : (
-        <>
-          <div className="perf-splits channel-orders">
-            {ORDERS.map(({ key, label }) => (
-              <button
-                key={key}
-                className={key === order ? "chip perf-split on" : "chip perf-split"}
-                aria-pressed={key === order}
-                onClick={() => setOrder(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="perf-drawer-rows">
-            {inOrder(sales, order).map((sale) => (
-              <button key={sale.card_id} className="channel-sale" onClick={() => openCard(sale.card_id)}>
-                <span className="perf-sale-card">
-                  <b>{sale.description}</b>
-                  <span>
-                    {dayLabel(sale.sold_date)}
-                    {sale.days_to_sell === null ? "" : ` · sold in ${sale.days_to_sell} days`}
-                  </span>
-                </span>
-                <span className="perf-sale-money">
-                  <b>{money(sale.price_cents, true)}</b>
-                  <span className={sale.profit_cents < 0 ? "perf-loss" : undefined}>
-                    profit {money(sale.profit_cents, true)}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </>
+        <SoldCards sales={sales} order={order} />
       )}
     </div>
   );

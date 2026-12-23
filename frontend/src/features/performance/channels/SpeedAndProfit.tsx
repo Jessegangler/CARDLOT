@@ -1,19 +1,22 @@
 // One dot per card sold: how long it took to sell against what it earned. Clicking a dot opens the card.
 
+import { cardLink } from "../../inventory/cards/cardLink";
 import type { Sale } from "../performanceApi";
 import { groupOf, metricOf, money, show } from "../salesLogic";
-import { ChannelLegend } from "./ChannelLegend";
+import { ChannelLegend, type ChannelPicks } from "./ChannelLegend";
 import { PlotScale } from "./ChannelTrend";
 import { channelColor, feesMissing, placeOn, salesOn, scaleTicks } from "./channelLogic";
 
 interface Props {
+  /** Every channel's sales, for the averages beside the names. */
   sales: Sale[];
-  channels: string[];
-  openCard: (cardId: number) => void;
+  picks: ChannelPicks;
 }
 
-export function SpeedAndProfit({ sales, channels, openCard }: Props) {
-  const dots = sales.flatMap((sale) => (sale.days_to_sell === null ? [] : [{ sale, days: sale.days_to_sell }]));
+export function SpeedAndProfit({ sales, picks }: Props) {
+  const { picked } = picks;
+  const shown = picked.length ? sales.filter((sale) => picked.includes(groupOf(sale, "channel"))) : sales;
+  const dots = shown.flatMap((sale) => (sale.days_to_sell === null ? [] : [{ sale, days: sale.days_to_sell }]));
   const profits = scaleTicks(dots.map(({ sale }) => sale.profit_cents));
   const days = scaleTicks(dots.map((dot) => dot.days));
   const average = (channel: string) => {
@@ -28,7 +31,7 @@ export function SpeedAndProfit({ sales, channels, openCard }: Props) {
       <p className="perf-note">
         Every dot is a card. Higher earned more, further left sold faster. Click a dot to open its card.
       </p>
-      <ChannelLegend channels={channels} note={average} />
+      <ChannelLegend picks={picks} note={average} />
       {dots.length === 0 ? (
         <div className="perf-empty">None of these cards has a purchase date, so there are no days to count.</div>
       ) : (
@@ -50,7 +53,7 @@ export function SpeedAndProfit({ sales, channels, openCard }: Props) {
                   }}
                   aria-label={`Open ${sale.description}`}
                   data-tip={`${sale.description}\n${groupOf(sale, "channel")}: ${show("days", held)}, ${money(sale.profit_cents, true)} profit`}
-                  onClick={() => openCard(sale.card_id)}
+                  {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}
                 />
               );
             })}

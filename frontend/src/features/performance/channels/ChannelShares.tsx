@@ -4,7 +4,7 @@
 import type { BreakdownRow } from "../breakdownLogic";
 import type { Sale } from "../performanceApi";
 import { money } from "../salesLogic";
-import { ChannelLegend } from "./ChannelLegend";
+import { ChannelLegend, type ChannelPicks } from "./ChannelLegend";
 import { channelColor, feesMissing, salesOn, shares } from "./channelLogic";
 
 const BARS: { label: string; value: (row: BreakdownRow) => number; text: (value: number) => string }[] = [
@@ -19,11 +19,11 @@ const ROOM_FOR_TEXT_PERCENT = 9;
 interface Props {
   rows: BreakdownRow[];
   sales: Sale[];
-  picked: string[];
-  toggle: (channel: string) => void;
+  picks: ChannelPicks;
 }
 
-export function ChannelShares({ rows, sales, picked, toggle }: Props) {
+export function ChannelShares({ rows, sales, picks }: Props) {
+  const { picked, toggle } = picks;
   const sold = rows.filter((row) => row.cards > 0);
   const missing = sold.map((row) => row.label).filter((label) => feesMissing(salesOn(sales, label)));
   const losing = sold.filter((row) => row.profitCents < 0).map((row) => row.label);
@@ -31,7 +31,7 @@ export function ChannelShares({ rows, sales, picked, toggle }: Props) {
     <section className="card">
       <div className="lbl">Who brings in what</div>
       <p className="perf-note">
-        Each channel's part of the cards sold, the sales and the profit. Click a color to look closer.
+        Each channel's part of the cards sold, the sales and the profit. Click a color to see only that channel.
       </p>
       {BARS.map((bar) => (
         <div key={bar.label} className="channel-bar-row">
@@ -53,7 +53,7 @@ export function ChannelShares({ rows, sales, picked, toggle }: Props) {
           </div>
         </div>
       ))}
-      <ChannelLegend channels={sold.map((row) => row.label)} />
+      <ChannelLegend picks={picks} />
       {missing.length ? (
         <p className="channel-warning">Fees are missing for {missing.join(" and ")}, so that profit may be too high.</p>
       ) : null}

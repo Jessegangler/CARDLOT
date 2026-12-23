@@ -1,10 +1,12 @@
-// One line per channel over the chosen dates. Moving over the graph reads out every channel at that point.
+// One line per channel over the chosen dates. Moving over the graph reads out every channel at that point, and clicking
+// lists the cards sold then.
 
 import { useState } from "react";
-import type { Bucket } from "../dateRange";
+import { dayLabel, type Bucket } from "../dateRange";
 import type { Sale } from "../performanceApi";
-import { show } from "../salesLogic";
-import { ChannelLegend, ChannelName } from "./ChannelLegend";
+import { groupOf, show, salesBetween } from "../salesLogic";
+import { ChannelLegend, ChannelName, type ChannelPicks } from "./ChannelLegend";
+import { SoldCards } from "./SoldCards";
 import { channelColor, placeOn, salesOn, scaleTicks, trend, type TrendMetric } from "./channelLogic";
 
 const CHOICES: { key: TrendMetric; label: string }[] = [
@@ -18,19 +20,23 @@ const MOST_DATES = 7;
 
 interface Props {
   sales: Sale[];
-  channels: string[];
+  picks: ChannelPicks;
   unit: string;
   bars: Bucket[];
 }
 
-export function ChannelTrend({ sales, channels, unit, bars }: Props) {
+export function ChannelTrend({ sales, picks, unit, bars }: Props) {
+  const channels = picks.picked.length ? picks.picked : picks.all;
   const [metric, setMetric] = useState<TrendMetric>("sales");
   const [at, setAt] = useState<number | null>(null);
+  const [openFrom, setOpenFrom] = useState<string | null>(null);
   const lines = channels.map((channel) => ({ channel, values: trend(salesOn(sales, channel), bars, metric) }));
   const ticks = scaleTicks(lines.flatMap((line) => line.values));
   const across = (index: number) => (100 * (index + 0.5)) / bars.length;
   const up = (value: number) => placeOn(ticks, value);
   const everyDate = Math.ceil(bars.length / MOST_DATES);
+  const open = bars.find((bar) => bar.from === openFrom);
+  const openSales = open ? salesBetween(sales, open).filter((sale) => channels.includes(groupOf(sale, "channel"))) : [];
   const point = at === null ? undefined : bars[at];
   return (
     <section className="card">
@@ -51,7 +57,8 @@ export function ChannelTrend({ sales, channels, unit, bars }: Props) {
           ))}
         </div>
       </div>
-      <ChannelLegend channels={channels} />
+      <p className="perf-note">Click a {unit} to list the cards sold in it.</p>
+      <ChannelLegend picks={picks} />
       <div className="channel-plot" onMouseLeave={() => setAt(null)}>
         <PlotScale ticks={ticks} text={(value) => show(metric, value)} />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -78,12 +85,13 @@ export function ChannelTrend({ sales, channels, unit, bars }: Props) {
           {bars.map((bar, index) => (
             <button
               key={bar.from}
-              className={index === at ? "on" : undefined}
+              className={index === at || bar === open ? "on" : undefined}
+              aria-pressed={bar === open}
               aria-label={`${bar.label}: ${lines.map((line) => `${line.channel} ${show(metric, line.values[index])}`).join(", ")}`}
               onMouseEnter={() => setAt(index)}
               onFocus={() => setAt(index)}
               onBlur={() => setAt(null)}
-              onClick={() => setAt(index)}
+              onClick={() => setOpenFrom(bar === open ? null : bar.from)}
             >
               {index % everyDate === 0 ? <span>{bar.label}</span> : null}
             </button>
@@ -101,6 +109,28 @@ export function ChannelTrend({ sales, channels, unit, bars }: Props) {
           </div>
         ) : null}
       </div>
+      {open ? (
+        <div className="channel-list fadeIn">
+          <div className="perf-card-head">
+            <b>
+              {open.from === open.to ? dayLabel(open.from) : `${dayLabel(open.from)} – ${dayLabel(open.to)}`}:{" "}
+              {openSales.length} sold
+            </b>
+            <button className="chip perf-split" onClick={() => setOpenFrom(null)}>
+              Close
+            </button>
+          </div>
+          {openSales.length ? (
+            <SoldCards
+              sales={openSales}
+              order={metric === "cards" ? "newest" : metric === "sales" ? "price" : "profit"}
+              showChannel
+            />
+          ) : (
+            <div className="perf-empty">Nothing sold then.</div>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }
