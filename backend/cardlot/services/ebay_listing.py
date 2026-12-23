@@ -277,6 +277,8 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
         missing.append(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
     if card.ebay_order_id:
         missing.append(f"{card.serial} already sold on eBay and waits for the payout.")
+    if on_open_whatnot_show(session, card):
+        missing.append(f"{card.serial} is in a Whatnot show that isn't finished, so it could sell twice.")
     if card.group_count > 1:
         missing.append(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
     try:

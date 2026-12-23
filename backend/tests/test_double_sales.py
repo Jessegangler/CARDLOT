@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from conftest import get_user, lines_by_account
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 from test_ebay_payouts import entries, payout_file, stock_card
 
 from cardlot.ebay import CONNECTION_FAILED, NOT_APPROVED, SCOPE_CANCEL, EbayError
@@ -157,6 +158,19 @@ def test_the_button_cancels_once_and_only_for_a_person_who_may(session, approver
     assert ebay.sent == [ORDER] and row.cancellation_id == "TEST-CANCELLATION-1"
     assert row.cancelled_at is not None and row.settled_at is None
     assert (card.status, card.sold_channel, card.ebay_order_id) == (CardStatus.SOLD, Channel.IN_PERSON, "")
+
+
+def test_two_clicks_at_the_same_moment_send_one_cancellation(session, approver, card, ebay):
+    ebay_orders.check_orders(session, ebay)
+    row_id = only_row(session).id
+    session.commit()
+    ebay.shows_it = False  # eBay's order may show a cancellation only a little later
+    with Session(session.get_bind()) as second:
+        read_before = second.get(DoubleSale, row_id)  # the second click got this far before the first one saved
+        assert read_before.cancelled_at is None
+        double_sales.cancel_on_ebay(session, ebay, approver, row_id)
+        double_sales.cancel_on_ebay(second, ebay, get_user(second, "test-approver"), row_id)
+    assert ebay.sent == [ORDER]
 
 
 @pytest.mark.parametrize(

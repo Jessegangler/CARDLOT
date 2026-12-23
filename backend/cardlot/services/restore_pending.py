@@ -143,6 +143,27 @@ def at_start(plan: BackupPlan | None) -> None:
     (plan.backups_dir / DONE).write_text(json.dumps(done), encoding="utf-8")
 
 
+def restore_from_command_line(plan: BackupPlan, backup: Path) -> restore.Restored:
+    """Restore with CARDLOT closed (``manage restore``), with the same eBay hold, serial floor and list of cards as a
+    restore from the screen."""
+    floor = _highest_serial(sqlite_path(plan.db_url))
+    try:
+        saved = str(backup_zip.make_zip(plan).path)
+    except Exception:  # noqa: BLE001 (books too damaged to back up are a reason to restore, not to stop)
+        saved = ""
+    restored = restore.restore(plan, backup)
+    asked = Asked(
+        backup=str(backup),
+        # Without a ZIP there is nothing to compare with, and the screen then asks to check the cards by hand.
+        saved_first=saved or str(restored.saved_first or ""),
+        asked_by="command line",
+        asked_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        serial_floor=floor,
+    )
+    _note(plan, asked)
+    return restored
+
+
 def _note(plan: BackupPlan, asked: Asked) -> None:
     engine = make_engine(plan.db_url)
     try:
