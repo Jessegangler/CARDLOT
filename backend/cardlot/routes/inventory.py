@@ -20,7 +20,7 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
-from ..services import ebay_listing, show_posting, waiting_sales
+from ..services import ebay_listing, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -30,6 +30,7 @@ from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
+from ..services.waiting_sales import waiting_for
 from .card_facts import CardFacts
 from .events import CardOut
 
@@ -148,7 +149,7 @@ def list_cards(
 
 def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
     ids = [card.id for card in cards]
-    names, buyers = show_posting.names_by_card(session, ids), waiting_sales.waiting_for(session)
+    names, buyers = show_posting.names_by_card(session, ids), waiting_for(session)
     fronts = select(CardPhoto.card_id).where(CardPhoto.card_id.in_(ids), CardPhoto.side == PhotoSide.FRONT)
     pictured = set(session.scalars(fronts))
     return [
