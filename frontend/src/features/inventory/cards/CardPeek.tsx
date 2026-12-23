@@ -1,16 +1,21 @@
-// The little card picture that follows the mouse while hovering a card in a list (the card table, Recent sales),
-// and keeps up with the list as it scrolls under a mouse that isn't moving.
+// The little card picture that follows the mouse while hovering a card in any list, and keeps up with the list as it
+// scrolls under a mouse that isn't moving. Rendered once, by AppView; a list marks its rows with cardLink or peekRow.
 // No photos yet, so it draws the card from its title: year, rookie tag, sport ball and name.
 // BACKEND (issue #49): once cards have a front photo, show it here instead of the drawn card.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { sportIcon } from "./cardEditLogic";
+import { findCard } from "./cardsApi";
 
 export interface PeekCard {
   title: string;
+  /** Left out when the list doesn't know it: with a cardId, the picture looks it up. */
   sport?: string;
+  /** Its id or serial. */
+  cardId?: number | string;
 }
 
 const COLORS: Record<string, [string, string]> = {
@@ -33,14 +38,16 @@ export function readTitle(title: string): { year: string; rookie: boolean; name:
   return { year, rookie, name };
 }
 
-/** Marks a row as showing this card's picture. Spread it on the row, and render one <CardPeek /> on the screen. */
+/** Marks a row as showing this card's picture. For a row that opens its card some other way; else use cardLink. */
 export function peekRow(card: PeekCard) {
-  return { "data-peek-title": card.title, "data-peek-sport": card.sport ?? "" };
+  return { "data-peek-title": card.title, "data-peek-sport": card.sport, "data-peek-card": card.cardId };
 }
 
 function cardAt(element: Element | null): PeekCard | null {
   const row = element?.closest<HTMLElement>("[data-peek-title]");
-  return row ? { title: row.dataset.peekTitle ?? "", sport: row.dataset.peekSport } : null;
+  if (!row) return null;
+  const { peekTitle, peekSport, peekCard } = row.dataset;
+  return { title: peekTitle ?? "", sport: peekSport, cardId: peekCard };
 }
 
 /**
@@ -72,13 +79,17 @@ export function CardPeek() {
       mouse = null;
       setPeek(null);
     };
+    // A click can open a window over the list; the next mouse move shows the picture again if the row is still there.
+    const onClick = () => setPeek(null);
     const page = document.documentElement;
     window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("click", onClick);
     // Scroll events don't bubble; capture also catches a list that scrolls inside the page.
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     page.addEventListener("pointerleave", onPointerLeave);
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("click", onClick);
       window.removeEventListener("scroll", onScroll, { capture: true });
       page.removeEventListener("pointerleave", onPointerLeave);
     };
@@ -87,20 +98,41 @@ export function CardPeek() {
   return peek ? <CardPicture card={peek.card} x={peek.x} y={peek.y} /> : null;
 }
 
+/** Sports looked up so far, by card, so going back over a list asks the server nothing. */
+const foundSports = new Map<string, string>();
+
+/** A card was changed, and its sport may be a different one now. */
+export function forgetSports(): void {
+  foundSports.clear();
+}
+
+async function sportOf({ sport, cardId }: PeekCard): Promise<string> {
+  if (sport !== undefined || cardId === undefined) return sport ?? "";
+  const known = foundSports.get(String(cardId));
+  if (known !== undefined) return known;
+  const found = (await findCard(cardId)).sport;
+  foundSports.set(String(cardId), found);
+  return found;
+}
+
 function CardPicture({ card, x, y }: { card: PeekCard; x: number; y: number }) {
   const { year, rookie, name } = readTitle(card.title);
-  const colors = COLORS[card.sport ?? ""] ?? ["#39415a", "#111827"];
+  const lookedUp = useLoad(() => sportOf(card), `${card.cardId} ${card.sport}`);
+  const sport = card.sport ?? (lookedUp.loading ? "" : (lookedUp.data ?? ""));
+  // The browser's top layer, so the picture is also above a list that opens there (suggest/SuggestBox.tsx).
+  const onTop = useCallback((picture: HTMLDivElement | null) => picture?.showPopover?.(), []);
+  const colors = COLORS[sport] ?? ["#39415a", "#111827"];
   // Keep it on screen: to the right of the mouse, or to the left near the right edge.
   const left = x + 190 > window.innerWidth ? x - 176 : x + 18;
   const top = Math.min(y + 12, window.innerHeight - 230);
   return (
-    <div className="card-peek" style={{ left, top }} aria-hidden="true">
+    <div className="card-peek" popover="manual" ref={onTop} style={{ left, top }} aria-hidden="true">
       <div className="card-peek-face" style={{ background: `linear-gradient(160deg, ${colors[0]}, ${colors[1]})` }}>
         <div className="card-peek-top">
           <span>{year}</span>
           {rookie ? <span className="card-peek-rc">RC</span> : null}
         </div>
-        <div className="card-peek-ball">{card.sport ? sportIcon(card.sport) : "🃏"}</div>
+        <div className="card-peek-ball">{sport ? sportIcon(sport) : "🃏"}</div>
         <div className="card-peek-name">{name}</div>
       </div>
     </div>

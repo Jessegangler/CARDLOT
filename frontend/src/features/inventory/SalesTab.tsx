@@ -11,23 +11,34 @@ import { MissingNote, type OpenBooks } from "../performance/MissingNote";
 import { incomplete, missingSales } from "../performance/missingData";
 import "../performance/performance.css";
 import { loadDataCheck, loadSales, type Sale } from "../performance/performanceApi";
-import { metricOf, show, type Metric } from "../performance/salesLogic";
+import { groupOf, metricOf, show, type Metric } from "../performance/salesLogic";
+import { useCardSaved } from "./cards/cardLink";
 import { CardSearchBox } from "./cards/CardSearchBox";
 import "./inventory.css";
 import "./inventoryDatabase.css";
 import "./salesTab.css";
 import { SalesTable } from "./SalesTable";
-import { NEWEST_FIRST, channelTabs, salesCsv, searchSales, sortSales } from "./salesTableLogic";
+import {
+  NEWEST_FIRST,
+  channelTabs,
+  nextSaleSort,
+  salesCsv,
+  searchSales,
+  sortSales,
+  type SaleSort,
+  type SaleSortKey,
+} from "./salesTableLogic";
 
 const FIRST_RANGE = "Year to date";
 const PAGE = 100;
 
-const FIGURES: { metric: Metric; label: string }[] = [
-  { metric: "cards", label: "Cards sold" },
-  { metric: "sales", label: "Sales" },
-  { metric: "profit", label: "Profit" },
-  { metric: "average", label: "Profit per card" },
-  { metric: "days", label: "Average time to sell" },
+/** Clicking a figure sorts the sales by what it adds up, the most first. */
+const FIGURES: { metric: Metric; label: string; sortBy: SaleSortKey }[] = [
+  { metric: "cards", label: "Cards sold", sortBy: "sold_date" },
+  { metric: "sales", label: "Sales", sortBy: "price_cents" },
+  { metric: "profit", label: "Profit", sortBy: "profit_cents" },
+  { metric: "average", label: "Profit per card", sortBy: "profit_cents" },
+  { metric: "days", label: "Average time to sell", sortBy: "days_to_sell" },
 ];
 
 export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
@@ -36,11 +47,12 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
     () => presets(today).find((preset) => preset.label === FIRST_RANGE) as DateRange,
   );
   const [search, setSearch] = useState("");
-  /** null is every channel. */
+  /** A channel tab's name; null is every channel. */
   const [channel, setChannel] = useState<string | null>(null);
   const [sort, setSort] = useState(NEWEST_FIRST);
   const [limit, setLimit] = useState(PAGE);
   const loaded = useLoad(() => loadSales(range.from, range.to), `${range.from} ${range.to}`);
+  useCardSaved(loaded.reload);
   const check = useLoad(loadDataCheck);
   const missing = check.data && loaded.data ? missingSales(loaded.data, check.data) : null;
   const notes = missing ? [missing] : check.data ? incomplete(loaded.data ?? [], check.data) : [];
@@ -48,8 +60,11 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
   const found = searchSales(loaded.data ?? [], search);
   const tabs = channelTabs(found);
   // A channel without sales in the new dates or search has no tab, so show them all rather than an empty list.
-  const openTab = tabs.some((tab) => tab.channel === channel) ? channel : null;
-  const sales = sortSales(openTab === null ? found : found.filter((sale) => sale.channel === openTab), sort);
+  const openTab = tabs.some((tab) => tab.label === channel) ? channel : null;
+  const sales = sortSales(
+    openTab === null ? found : found.filter((sale) => groupOf(sale, "channel") === openTab),
+    sort,
+  );
 
   const changeSearch = (text: string) => {
     setSearch(text);
@@ -79,7 +94,7 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
             </h1>
             <DateRangePicker range={range} today={today} change={changeRange} />
           </div>
-          <SalesFigures sales={sales} range={range} loading={loaded.data === null} />
+          <SalesFigures sales={sales} range={range} loading={loaded.data === null} sort={sort} changeSort={setSort} />
         </div>
         <div className="inv-search">
           <div className="inv-search-row">
@@ -97,11 +112,11 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
             <ChannelButton label="All" count={found.length} on={openTab === null} pick={() => changeChannel(null)} />
             {tabs.map((tab) => (
               <ChannelButton
-                key={tab.channel}
+                key={tab.label}
                 label={tab.label}
                 count={tab.count}
-                on={tab.channel === openTab}
-                pick={() => changeChannel(tab.channel)}
+                on={tab.label === openTab}
+                pick={() => changeChannel(tab.label)}
               />
             ))}
           </div>
@@ -115,9 +130,7 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
               {loaded.error}
             </div>
           ) : null}
-          {sales.length ? (
-            <SalesTable sales={sales.slice(0, limit)} sort={sort} changeSort={setSort} onSaved={loaded.reload} />
-          ) : null}
+          {sales.length ? <SalesTable sales={sales.slice(0, limit)} sort={sort} changeSort={setSort} /> : null}
           {!loaded.loading && !loaded.error && sales.length === 0 ? (
             <div className="inv-none">
               <span className="sbAv sbAvL" />
@@ -153,16 +166,28 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
   );
 }
 
-function SalesFigures({ sales, range, loading }: { sales: Sale[]; range: DateRange; loading: boolean }) {
+interface SalesFiguresProps {
+  sales: Sale[];
+  range: DateRange;
+  loading: boolean;
+  sort: SaleSort;
+  changeSort: (sort: SaleSort) => void;
+}
+
+function SalesFigures({ sales, range, loading, sort, changeSort }: SalesFiguresProps) {
   return (
-    <dl className="sales-figures">
-      {FIGURES.map(({ metric, label }) => (
-        <div key={metric}>
-          <dt>{label}</dt>
-          <dd>{loading ? "…" : show(metric, metricOf(sales, metric, daysIn(range)))}</dd>
-        </div>
+    <div className="sales-figures">
+      {FIGURES.map(({ metric, label, sortBy }) => (
+        <button
+          key={metric}
+          title={sort.key === sortBy ? "Turn the order of the sales around" : "Sort the sales by this"}
+          onClick={() => changeSort(nextSaleSort(sort, sortBy))}
+        >
+          <span>{label}</span>
+          <b>{loading ? "…" : show(metric, metricOf(sales, metric, daysIn(range)))}</b>
+        </button>
       ))}
-    </dl>
+    </div>
   );
 }
 

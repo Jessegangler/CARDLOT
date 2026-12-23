@@ -1,14 +1,11 @@
-// The rows of the Sales tab. They work like the inventory database's (cards/CardTable.tsx): the card's picture follows
-// the mouse, also while scrolling, and a click opens Card details out of the row, which it flies back into.
+// The rows of the Sales tab. Each one shows its card's picture under the mouse and opens the card (cards/cardLink.ts).
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { dayLabel } from "../performance/dateRange";
 import type { Sale } from "../performance/performanceApi";
 import { groupOf, money } from "../performance/salesLogic";
-import { CardDetails } from "./cards/CardDetails";
-import { CardPeek, peekRow } from "./cards/CardPeek";
+import { cardLink } from "./cards/cardLink";
 import { sportIcon } from "./cards/cardEditLogic";
-import { landOn } from "./cards/cardMotion";
 import { nextSaleSort, type SaleSort, type SaleSortKey } from "./salesTableLogic";
 
 interface Column {
@@ -79,66 +76,44 @@ interface SalesTableProps {
   sales: Sale[];
   sort: SaleSort;
   changeSort: (sort: SaleSort) => void;
-  /** A card was changed in Card details. */
-  onSaved: () => void;
 }
 
-export function SalesTable({ sales, sort, changeSort, onSaved }: SalesTableProps) {
-  const [opened, setOpened] = useState<Sale | null>(null);
-  const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
-  const openedRow = useCallback(() => (opened ? (rowRefs.current.get(keyOf(opened)) ?? null) : null), [opened]);
-  const spotOf = useCallback(() => openedRow()?.getBoundingClientRect() ?? null, [openedRow]);
-  const closeDetails = () => {
-    landOn(openedRow());
-    setOpened(null);
-  };
+export function SalesTable({ sales, sort, changeSort }: SalesTableProps) {
   return (
-    <>
-      <div className="card-table-scroll">
-        <table>
-          <thead>
-            <tr>
-              {COLUMNS.map(({ key, label, className }) => (
-                <th key={key} className={className}>
-                  <button className="card-table-sort" onClick={() => changeSort(nextSaleSort(sort, key))}>
-                    {label}
-                    {sort.key === key ? (sort.ascending ? " ▲" : " ▼") : ""}
-                  </button>
-                </th>
+    <div className="card-table-scroll">
+      <table>
+        <thead>
+          <tr>
+            {COLUMNS.map(({ key, label, className }) => (
+              <th key={key} className={className}>
+                <button className="card-table-sort" onClick={() => changeSort(nextSaleSort(sort, key))}>
+                  {label}
+                  {sort.key === key ? (sort.ascending ? " ▲" : " ▼") : ""}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sales.map((sale) => (
+            <tr
+              key={keyOf(sale)}
+              className="tr"
+              {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}
+            >
+              {COLUMNS.map(({ key, label, className, cell }) => (
+                <td
+                  key={key}
+                  className={className}
+                  data-label={key === "description" || key === "sport" ? undefined : label}
+                >
+                  {cell(sale)}
+                </td>
               ))}
             </tr>
-          </thead>
-          <tbody>
-            {sales.map((sale) => (
-              <tr
-                key={keyOf(sale)}
-                ref={(row) => {
-                  if (row) rowRefs.current.set(keyOf(sale), row);
-                  else rowRefs.current.delete(keyOf(sale));
-                }}
-                className="tr"
-                onClick={() => setOpened(sale)}
-                {...peekRow({ title: sale.description, sport: sale.sport })}
-              >
-                {COLUMNS.map(({ key, label, className, cell }) => (
-                  <td
-                    key={key}
-                    className={className}
-                    data-label={key === "description" || key === "sport" ? undefined : label}
-                  >
-                    {cell(sale)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {opened ? (
-        <CardDetails cardId={opened.card_id} onClose={closeDetails} onSaved={onSaved} spotOf={spotOf} />
-      ) : (
-        <CardPeek />
-      )}
-    </>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

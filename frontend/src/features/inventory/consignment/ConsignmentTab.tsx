@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
+import { cardLink, useCardSaved } from "../cards/cardLink";
 import { dueNote } from "../grading/gradingLogic";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -36,6 +37,7 @@ const SIDES: { direction: Direction; label: string; none: string }[] = [
 
 export function ConsignmentTab({ v }: ViewProps) {
   const page = useLoad(loadConsignments, String(v.cardsAdded));
+  useCardSaved(page.reload);
   const [direction, setDirection] = useState<Direction>("in");
   const [adding, setAdding] = useState<Direction | null>(null);
   const today = todayLocal();
@@ -222,7 +224,7 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
                   }
                 />
               ) : null}
-              <span>
+              <span {...cardLink({ id: card.card_id, title: card.description })}>
                 {card.description} <small>{card.serial}</small>
               </span>
             </label>

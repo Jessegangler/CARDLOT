@@ -1,6 +1,7 @@
 // One card in Sabo's list: what we paid, both eBay prices, Sabo's advice, and the button that puts it on eBay.
 
 import { useState } from "react";
+import { cardLink } from "../cards/cardLink";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
 import { ownerNote } from "../consignment/consignmentLogic";
@@ -37,7 +38,9 @@ export function SellerCard({ card, check, status, startPriceCents, recheck }: Se
     <li className={check?.sell ? "card saboSeller-card sell" : "card saboSeller-card"}>
       <div className="saboSeller-title">
         <span className="card-table-serial">{card.serial}</span>
-        <b>{card.description}</b>
+        <b>
+          <span {...cardLink({ id: card.id, title: card.description, sport: card.sport })}>{card.description}</span>
+        </b>
         <span>{ownerNote(card) || `Paid ${costLabel(card, formatCents)}`}</span>
       </div>
       {check ? (
