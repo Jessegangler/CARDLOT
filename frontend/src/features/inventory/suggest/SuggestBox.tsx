@@ -31,6 +31,8 @@ export interface Suggestion {
   note: string;
   /** What typed words are matched against, when that is more than the title. */
   matchText?: string;
+  /** Shown before the title, e.g. a card's front. */
+  picture?: ReactNode;
 }
 
 export interface SuggestBoxProps<T extends Suggestion> {
@@ -161,6 +163,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(suggestion)}
             >
+              {suggestion.picture}
               <MatchInBold title={suggestion.title} match={typedLower} />
               <span className="card-suggestion-count">{suggestion.note}</span>
             </li>

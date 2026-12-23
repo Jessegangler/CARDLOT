@@ -57,8 +57,12 @@ export const inventoryMethods = {
           saleCards: s.saleCards || [],
           closeSale: () => this.setState({ saleOpen: false, saleCards: [] }),
           saveSale: (buyer, total) => {
-            this.setState({ saleOpen: false, saleCards: [] });
-            this.say(`Sale to ${buyer} saved as a draft: ${total}. Jesse posts it.`);
+            this.setState({ saleOpen: false, saleCards: [], cardsAdded: this.state.cardsAdded + 1 });
+            this.say(
+              s.role === "approver"
+                ? `Sale to ${buyer} posted: ${total}.`
+                : `Sale to ${buyer} saved as a draft: ${total}. Jesse posts it.`,
+            );
           },
           showTrade: s.tradeOpen,
           openTrade: () => this.setState({ tradeOpen: true }),

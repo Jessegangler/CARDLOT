@@ -6,6 +6,7 @@
  */
 
 import type { CardRow } from "../cards/cardsApi";
+import { feeCents as consignmentFee } from "../consignment/consignmentLogic";
 import { parseCards } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 
@@ -17,6 +18,9 @@ export const SALE_PAYMENT_LABELS: Record<SalePayment, string> = {
   zelle: "Zelle",
 };
 
+/** PayPal and Venmo keep a fee; cash and Zelle don't. */
+export const keepsFee = (payment: SalePayment) => payment === "paypal" || payment === "venmo";
+
 export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_cents"> {
   cardId: number;
   serial: string;
@@ -24,6 +28,7 @@ export interface SaleCard extends Pick<CardRow, "consignment" | "lowest_price_ce
   price: string;
   /** What it cost us, per card, shown next to it; never on the invoice. */
   costCents?: number;
+  hasPhoto?: boolean;
 }
 
 const SELLABLE = new Set(["hold", "listed"]);
@@ -38,6 +43,7 @@ export function saleCardOf(card: CardRow): SaleCard {
     costCents: Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
     consignment: card.consignment,
     lowest_price_cents: card.lowest_price_cents,
+    hasPhoto: card.has_front_photo,
   };
 }
 
@@ -71,7 +77,11 @@ export interface InvoiceLine {
   cents: number;
 }
 
+export type SaleStep = "buyer" | "cards" | "prices";
+
 export interface SalePreview {
+  /** What is missing, by the step it belongs to; `problems` has them all. */
+  missing: Record<SaleStep, string[]>;
   invoice: InvoiceLine[];
   cardsCents: number;
   shippingCents: number;
@@ -88,17 +98,17 @@ export function saleTaxCents(cardsCents: number, buyerState: string): number {
 }
 
 export function buildSalePreview(input: SaleInput): SalePreview {
-  const problems: string[] = [];
+  const missing: SalePreview["missing"] = { buyer: [], cards: [], prices: [] };
   const state = input.buyerState.trim().toUpperCase();
-  if (input.buyerName.trim() === "") problems.push("Enter the buyer's name.");
-  if (!/^[A-Z]{2}$/.test(state)) problems.push("Enter the buyer's state as two letters, like MI.");
-  if (input.cards.length === 0 && !input.fromPile) problems.push("Add at least one card.");
+  if (input.buyerName.trim() === "") missing.buyer.push("Enter the buyer's name.");
+  if (!/^[A-Z]{2}$/.test(state)) missing.buyer.push("Enter the buyer's state as two letters, like MI.");
+  if (input.cards.length === 0 && !input.fromPile) missing.cards.push("Add at least one card.");
   const invoice: InvoiceLine[] = [];
   let cardsCents = 0;
   for (const card of input.cards) {
     const price = parseDollarsToCents(card.price);
     if (price === null || price <= 0) {
-      problems.push(`${card.serial} needs a price.`);
+      missing.prices.push(`${card.serial} needs a price.`);
       continue;
     }
     cardsCents += price;
@@ -108,20 +118,22 @@ export function buildSalePreview(input: SaleInput): SalePreview {
     const { count, price, description } = input.fromPile;
     const cards = parseCards(count);
     const cents = parseDollarsToCents(price);
-    if (cards === null) problems.push("Say how many low-value cards were sold.");
-    if (cents === null || cents <= 0) problems.push("The low-value cards need a price.");
+    if (cards === null) missing.cards.push("Say how many low-value cards were sold.");
+    if (cents === null || cents <= 0) missing.prices.push("The low-value cards need a price.");
     if (cards !== null && cents) {
       cardsCents += cents;
       invoice.push({ label: `${cards.toLocaleString("en-US")} × ${description.trim() || PILE_NAME}`, cents });
     }
   }
   const shipping = parseDollarsToCents(input.shipping);
-  if (shipping === null) problems.push("Shipping is not a dollar amount.");
+  if (shipping === null) missing.prices.push("Shipping is not a dollar amount.");
   const shippingCents = shipping ?? 0;
   const taxCents = saleTaxCents(cardsCents, state);
   if (shippingCents > 0) invoice.push({ label: "Shipping", cents: shippingCents });
   if (taxCents > 0) invoice.push({ label: `Michigan sales tax (6% of ${formatCents(cardsCents)})`, cents: taxCents });
+  const problems = [...missing.buyer, ...missing.cards, ...missing.prices];
   return {
+    missing,
     invoice,
     cardsCents,
     shippingCents,
@@ -130,4 +142,58 @@ export function buildSalePreview(input: SaleInput): SalePreview {
     problems,
     canSave: problems.length === 0,
   };
+}
+
+export interface SaleProfit {
+  /** What we keep: after what the cards cost, a card owner's part and the fee, before shipping. */
+  profitCents: number;
+  /** Null when it isn't entered, and then the profit is before fees. */
+  feeCents: number | null;
+  feeProblem: string;
+}
+
+/** Ours only: never on the invoice. `pileCostCents` is what the low-value cards in the sale cost us on average. */
+export function saleProfit(
+  input: SaleInput,
+  payment: SalePayment,
+  feeTyped: string,
+  totalCents: number,
+  pileCostCents: number,
+): SaleProfit {
+  let profitCents = 0;
+  for (const card of input.cards) {
+    const price = parseDollarsToCents(card.price) ?? 0;
+    const ours = card.consignment?.direction === "in" ? consignmentFee(card.consignment, price) : null;
+    profitCents += ours ?? price - (card.costCents ?? 0);
+  }
+  if (input.fromPile) profitCents += (parseDollarsToCents(input.fromPile.price) ?? 0) - pileCostCents;
+  const { cents: feeCents, problem: feeProblem } = readSaleFee(payment, feeTyped, totalCents);
+  return { profitCents: profitCents - (feeCents ?? 0), feeCents, feeProblem };
+}
+
+/** The fee as typed. Empty is fine: it can be added later. Never guessed. */
+export function readSaleFee(payment: SalePayment, typed: string, totalCents: number) {
+  if (!keepsFee(payment) || typed.trim() === "") return { cents: null, problem: "" };
+  const cents = parseDollarsToCents(typed);
+  if (cents === null) return { cents: null, problem: "The fee is not a dollar amount." };
+  if (cents > totalCents) return { cents: null, problem: "The fee can't be more than the buyer pays." };
+  return { cents, problem: "" };
+}
+
+/** The invoice as text, to paste in a DM. */
+export function invoiceText(input: SaleInput, preview: SalePreview, payment: SalePayment): string {
+  return [
+    `CARDLOT LLC, invoice for ${input.buyerName.trim()}`,
+    "",
+    ...preview.invoice.map((line) => `${line.label}: ${formatCents(line.cents)}`),
+    `Total: ${formatCents(preview.totalCents)}`,
+    "",
+    howToPay(payment),
+  ].join("\n");
+}
+
+export function howToPay(payment: SalePayment): string {
+  return payment === "show_cash"
+    ? "Paid in cash."
+    : `Pay with ${SALE_PAYMENT_LABELS[payment]}, using the business payment link only.`;
 }

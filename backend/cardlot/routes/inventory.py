@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardStatus, Channel, PhotoSide, User
-from ..services import ebay_listing, show_posting
+from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
+from ..services import ebay_listing, show_posting, waiting_sales
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -147,8 +147,20 @@ def list_cards(
 
 
 def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
-    names = show_posting.names_by_card(session, [card.id for card in cards])
-    return [card.model_copy(update={"show_to_wrap_up": names.get(card.id, "")}) for card in cards]
+    ids = [card.id for card in cards]
+    names, buyers = show_posting.names_by_card(session, ids), waiting_sales.waiting_for(session)
+    fronts = select(CardPhoto.card_id).where(CardPhoto.card_id.in_(ids), CardPhoto.side == PhotoSide.FRONT)
+    pictured = set(session.scalars(fronts))
+    return [
+        card.model_copy(
+            update={
+                "show_to_wrap_up": names.get(card.id, ""),
+                "waiting_for": buyers.get(card.id, ""),
+                "has_front_photo": card.id in pictured,
+            }
+        )
+        for card in cards
+    ]
 
 
 class TitleSuggestion(BaseModel):

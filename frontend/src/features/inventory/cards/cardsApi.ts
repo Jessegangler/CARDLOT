@@ -47,6 +47,9 @@ export interface CardRow extends Partial<CardFacts> {
   ebay_url?: string;
   /** The card show it came in or went out at, while that show isn't in the books yet. */
   show_to_wrap_up?: string;
+  /** The buyer whose payment it waits for (#272). Empty when it isn't in a waiting sale. */
+  waiting_for?: string;
+  has_front_photo?: boolean;
 }
 
 /** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */
@@ -74,7 +77,11 @@ export interface Sort {
 
 /** Filters that take several values: any one may match, and "" means the cards where it isn't filled in. */
 export type ListFilter =
-  "sport" | "lot" | "assigned_to" | "location" | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
+  | "sport"
+  | "lot"
+  | "assigned_to"
+  | "location"
+  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
 /** Yes, no, or null for any. "numbered" is a card with a print run, such as /299. */
 export type FlagFilter = FlagFact | "numbered";
 

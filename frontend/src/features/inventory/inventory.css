@@ -777,3 +777,36 @@
   align-items: center;
   margin-bottom: 10px;
 }
+
+/* Sell to a buyer (#272): six steps on one page, with the totals always in view. */
+.sale-step {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.sale-step h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.sale-step .purchase-grid {
+  margin: 8px 0;
+}
+.sale-fees {
+  margin-bottom: 10px;
+}
+.sale-totals {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+.card-front-small img {
+  width: 34px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}

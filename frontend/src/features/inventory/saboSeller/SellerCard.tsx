@@ -38,6 +38,11 @@ export function SellerCard({ card, check, status, recheck }: SellerCardProps) {
         <b>{card.description}</b>
         <span>{ownerNote(card) || `Paid ${costLabel(card, formatCents)}`}</span>
       </div>
+      {card.waiting_for ? (
+        <p role="alert" className="purchase-error">
+          Waiting for payment from {card.waiting_for}. Cancel that sale first if this card should go on eBay.
+        </p>
+      ) : null}
       {check ? (
         <>
           <div className="saboSeller-prices">

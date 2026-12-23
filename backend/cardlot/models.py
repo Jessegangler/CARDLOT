@@ -1170,6 +1170,8 @@ class WaitingSale(Base):
     payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    # Low-value cards sold by count: [{"count", "price_cents", "description"}]. None on sales saved before this.
+    from_pile: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

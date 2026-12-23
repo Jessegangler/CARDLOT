@@ -99,6 +99,9 @@ class CardOut(CardFacts):
     lowest_price_cents: int | None = None
     # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
     show_to_wrap_up: str = ""
+    # The buyer whose payment it waits for (#272), so nobody sells it to someone else.
+    waiting_for: str = ""
+    has_front_photo: bool = False
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
