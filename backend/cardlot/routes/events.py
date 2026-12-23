@@ -100,6 +100,7 @@ class CardOut(CardFacts):
     # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
     show_to_wrap_up: str = ""
     sold_on_ebay: bool = False  # sold there, waiting for the payout (#231)
+    ebay_order_id: str = ""  # that order, while it waits
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -122,6 +123,7 @@ class CardOut(CardFacts):
             times_shown=card.times_shown,
             ebay_item_id=card.ebay_item_id,
             sold_on_ebay=bool(card.ebay_order_id) and card.status != CardStatus.SOLD,
+            ebay_order_id=card.ebay_order_id if card.status != CardStatus.SOLD else "",
             ebay_url=f"{EBAY_ITEM_PAGE}{card.ebay_item_id}" if card.ebay_item_id else "",
             consignment=CardConsignmentOut.of(card),
             lowest_price_cents=card.lowest_price_cents,

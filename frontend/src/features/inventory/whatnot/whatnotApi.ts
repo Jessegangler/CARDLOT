@@ -34,6 +34,20 @@ export interface OpenedShow extends StreamShow {
   cards: ShownCard[];
 }
 
+/** A card of a finished show, with what was saved at the end. */
+export interface ShownCard extends ShowCard {
+  result: Mark | null;
+  /** This card's own share, also in a 2-for-1. */
+  sold_cents: number | null;
+  bundle: number | null;
+  /** Whether a sold card's sale came in with the Whatnot payout. */
+  in_books: boolean | null;
+}
+
+export interface OpenedShow extends StreamShow {
+  cards: ShownCard[];
+}
+
 export interface StreamShow {
   id: number;
   name: string;

@@ -272,6 +272,56 @@
   background: #ffd23f;
   transition: height 0.15s ease-out;
 }
+/* A bar of sales in its parts (#326): cost at the bottom, then fees, then profit. */
+.perf-bar.split .perf-bar-fill {
+  display: flex;
+  flex-direction: column-reverse;
+  background: none;
+}
+.perf-bar.split.on .perf-bar-fill {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+/* The lit share stands at the side, so the parts stay in view beside it. */
+.perf-bar.split .perf-bar-fill span {
+  left: 62%;
+  border-left: 1px solid var(--ink);
+}
+.perf-part {
+  display: block;
+  flex: none;
+}
+.perf-part-cost {
+  background: #d7263d;
+}
+.perf-part-fees {
+  background: #8a94ad;
+}
+.perf-part-profit {
+  background: #1f4fd1;
+}
+.perf-part-unknown {
+  background: repeating-linear-gradient(45deg, #1f4fd1 0 4px, #c9d2ea 4px 8px);
+}
+.perf-bar-lost {
+  color: var(--danger);
+  font: 700 11px Inter;
+  text-align: center;
+}
+.perf-parts-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.perf-parts-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
 .perf-bar-label {
   padding-top: 6px;
   overflow: hidden;
@@ -679,7 +729,7 @@
 .perf-pickable {
   cursor: pointer;
 }
-.perf-pickable:hover td {
+.perf-pickable:not(.perf-lot-picked):hover td {
   background: var(--soft);
 }
 .perf-expand {
@@ -714,4 +764,13 @@
 }
 .perf-more {
   margin-top: 8px;
+}
+/* A sale that opens its card (inventory/cards/cardLink.ts). */
+div.perf-sale[data-open-card]:hover,
+.perf-listed[data-open-card]:hover,
+.perf-group-cards li[data-open-card]:hover {
+  background: var(--hover);
+}
+.perf-sale b[data-open-card]:hover {
+  text-decoration: underline;
 }

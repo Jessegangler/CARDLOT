@@ -5,8 +5,7 @@
 // lives in purchaseApi.ts.
 // Save posts to POST /api/bookkeeping/events/purchase. Saved by Jesse, it is posted at once (so Reconcile can match
 // the Venmo or PayPal line); saved by anyone else, it waits as a Draft for Jesse.
-// BACKEND (B1 A): the vendor is typed as text, but the server takes a `vendor_id`. A contacts lookup is needed
-// before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
+// The vendor is typed as text: `vendor_id` stays null and the name goes in `reference`.
 // Several cards bought together are a lot named after the vendor and numbered (nextLotName in purchaseLogic.ts), for
 // the lot tracker.
 // "Save and resell" saves the same way, then opens Sabo's eBay seller assistant on the new cards. It stays dim until

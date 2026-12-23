@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { useCardSaved } from "../cards/cardLink";
 import "../inventory.css";
 import "../lowValue/lowValue.css";
 import { findSales, loadWaitingSales, type SaleRecord } from "./returnsApi";
@@ -17,6 +18,10 @@ export function ReturnsTab({ v }: ViewProps) {
   const [writingOff, setWritingOff] = useState(false);
   const waiting = useLoad(loadWaitingSales);
   const found = useLoad(() => findSales(search), search);
+  useCardSaved(() => {
+    waiting.reload();
+    found.reload();
+  });
   const canPost = v.role === "approver";
 
   const saved = (message: string) => {

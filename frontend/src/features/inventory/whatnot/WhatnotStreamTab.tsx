@@ -3,6 +3,7 @@
 // or a second person's screen shows the same place. Marks are only notes: "Save results" is what changes the cards.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { useAction } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
@@ -187,7 +188,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
             <ol className="stream-next">
               {next.slice(0, NEXT_SHOWN).map((row) => (
                 <li key={row.card.id}>
-                  <span>{row.card.description}</span>
+                  <span {...linkTo(row.card)}>{row.card.description}</span>
                   <b>{formatCents(row.listed_cents)}</b>
                 </li>
               ))}
@@ -240,7 +241,9 @@ function UpNow({ row, after, busy, mark }: UpNowProps) {
           {card.sport ? sportIcon(card.sport) : "🃏"}
         </span>
       </div>
-      <h2 className="stream-title">{card.description}</h2>
+      <h2 className="stream-title">
+        <span {...linkTo(card)}>{card.description}</span>
+      </h2>
       <div className="stream-facts">
         <span>{card.serial}</span>
         <span>
@@ -369,6 +372,8 @@ function Finish({ show, v, close }: { show: StreamShow; close: () => void } & Vi
   );
 }
 
+const linkTo = ({ id, description, sport }: ShowCard["card"]) => cardLink({ id, title: description, sport });
+
 interface RunningOrderProps {
   waiting: ShowCard[];
   marked: ShowCard[];
@@ -397,7 +402,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
             >
               <span className="stream-place">{index === 0 ? "Now" : index + 1}</span>
               <span className="stream-row-name">
-                {description} <span className="stream-note">{serial}</span>
+                <span {...linkTo(row.card)}>{description}</span> <span className="stream-note">{serial}</span>
               </span>
               <span>{formatCents(row.listed_cents)}</span>
               <span className="stream-row-buttons">
@@ -436,7 +441,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
           <li key={row.card.id} className="stream-row">
             <span className={`stream-mark stream-mark-${row.mark}`}>{row.mark ? MARK_LABELS[row.mark] : ""}</span>
             <span className="stream-row-name">
-              {row.card.description}{" "}
+              <span {...linkTo(row.card)}>{row.card.description}</span>{" "}
               <span className="stream-note">
                 {[row.card.serial, row.mark_bundle ? "2-for-1" : "", nextStep(row.mark, row.card.times_shown)]
                   .filter(Boolean)

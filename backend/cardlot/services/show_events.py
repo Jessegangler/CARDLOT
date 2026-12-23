@@ -36,12 +36,18 @@ class Event:
     sales: int  # buyers at a card show, cards on a stream
     sold_cents: int
     bought: int  # buys and trades
+    calendar_event_id: int | None = None  # only on the calendar so far (services/calendar_shows.py); ``id`` is then 0
 
 
 def state_of(show: CardShow) -> EventState:
     if show.planned:
         return EventState.PLANNED
     return EventState.OPEN if show.closed_at is None else EventState.DONE
+
+
+def state_of_stream(show: WhatnotShow) -> EventState:
+    """A stream has no start button, so until its results are in it counts as planned."""
+    return EventState.DONE if show.status == ShowStatus.DONE else EventState.PLANNED
 
 
 def all_events(session: Session) -> list[Event]:
@@ -71,7 +77,6 @@ def _card_show(show: CardShow) -> Event:
 
 
 def _stream(show: WhatnotShow) -> Event:
-    """A stream has no start button, so until its results are in it counts as planned."""
     sold = [row for row in show.cards if row.result == ShowResult.SOLD]
     return Event(
         type=EventType.WHATNOT,
@@ -79,7 +84,7 @@ def _stream(show: WhatnotShow) -> Event:
         name=show.name,
         date=show.show_date,
         place="Whatnot",
-        state=EventState.DONE if show.status == ShowStatus.DONE else EventState.PLANNED,
+        state=state_of_stream(show),
         closed_at=None,
         sales=len(sold),
         sold_cents=sum(row.sold_cents or 0 for row in sold),

@@ -7,7 +7,7 @@ import { NotConnected } from "../../lib/NotConnected";
      1. eBay Browse API item_summary/search: trading card single category, buyingOptions AUCTION, sort endingSoonest, filtered to our watch list
         (players and sets we buy, saved by partners) and to items ending in the next 30 minutes. Uses an app token, no partner login needed.
      2. Card match: title + item specifics (player, year, set, card #, parallel, graded or raw) -> the same card key the price watch uses. Low-confidence matches are skipped, never guessed.
-     3. market = same sold-price source as the price check (/api/sabo/price-checks). maxBid = market x (1 − 0.15 fees − 0.30 margin) − $0.75 supplies − shipping we pay.
+     3. market = eBay's sold prices, only once eBay agrees in writing (#153); the price check no longer reads them (#265). maxBid = market x (1 − 0.15 fees − 0.30 margin) − $0.75 supplies − shipping we pay.
      4. Deal = current bid + shipping <= maxBid x 0.85 (room to go up) and at least 3 recent sales. Notify everyone once per item, with link and maxBid.
      5. Partner taps "Watching" or "Skip" (saved, so it never alerts again). If we win, the purchase comes in through Bulk add as normal.
    Respect eBay API call limits and terms. No auto-bidding, no sniping tools. */
