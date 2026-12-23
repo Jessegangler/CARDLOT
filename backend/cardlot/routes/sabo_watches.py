@@ -68,7 +68,7 @@ def _watch_out(state: sabo_watches.WatchState) -> WatchOut:
         number_max=watch.number_range[1],
         bell=state.bell,
         source=watch.source,
-        link=watch.link,
+        link=sabo_watches.link_of(watch),
     )
 
 
@@ -83,7 +83,7 @@ def _suggestions_out(session: DbSession) -> SuggestionsOut:
                 text=item.text,
                 count=item.finding.count,
                 first_seen_at=item.finding.first_seen_at,
-                link=item.watch.link,
+                link=sabo_watches.link_of(item.watch),
             )
             for item in found
         ],

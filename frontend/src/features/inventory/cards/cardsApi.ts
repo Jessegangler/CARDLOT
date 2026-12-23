@@ -74,7 +74,11 @@ export interface Sort {
 
 /** Filters that take several values: any one may match, and "" means the cards where it isn't filled in. */
 export type ListFilter =
-  "sport" | "lot" | "assigned_to" | "location" | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
+  | "sport"
+  | "lot"
+  | "assigned_to"
+  | "location"
+  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
 /** Yes, no, or null for any. "numbered" is a card with a print run, such as /299. */
 export type FlagFilter = FlagFact | "numbered";
 
@@ -91,12 +95,23 @@ export type CardFilters = Record<ListFilter, string[]> &
     listed_to: string | null;
   };
 
+/** Only the cards one of Sabo's watches means, or those of one purchase among them (#264). Never saved. */
+export interface SaboCards {
+  watch: string;
+  /** With `lot`: one purchase, by the day it was bought. */
+  bought?: string;
+  lot?: string;
+  /** What to call them, when it isn't the watch's own name. */
+  words?: string;
+}
+
 export interface CardQuery {
   statuses: CardStatus[];
   search: string;
   filters: CardFilters;
   sort: Sort;
   limit: number;
+  only?: SaboCards | null;
 }
 
 /** What the filter panel offers: the values cards have now. */
@@ -127,6 +142,13 @@ export function cardsPath(query: CardQuery, offset = 0): string {
   for (const [name, value] of Object.entries(query.filters)) {
     if (Array.isArray(value)) value.forEach((each) => params.append(name, each));
     else if (value !== null) params.set(name, String(value));
+  }
+  if (query.only) {
+    params.set("watch", query.only.watch);
+    if (query.only.bought) {
+      params.set("watch_bought", query.only.bought);
+      params.set("watch_lot", query.only.lot ?? "");
+    }
   }
   params.set("sort", query.sort.key);
   if (!query.sort.ascending) params.set("descending", "true");

@@ -1028,7 +1028,7 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text, default="")
     # The bookkeeping screen it opens, on this account: "reconcile" or "bank-accounts". Or "backups", in Settings,
-    # which has no account.
+    # which has no account. "inventory:<watch>" is the cards one of Sabo's watches means, "sabo:sell" a page of Sabo's.
     screen: Mapped[str] = mapped_column(String(40))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.

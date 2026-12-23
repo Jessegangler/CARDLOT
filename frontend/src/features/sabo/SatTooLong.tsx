@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
+import { goTo } from "../../lib/goTo";
 import { loadSatTooLong, type SatPurchase } from "./satTooLongApi";
 
 export function SatTooLong() {
@@ -38,7 +39,7 @@ export function SatTooLong() {
         </ul>
       ) : null}
       <div className="sbWhat">
-        To act on them, use Inventory: change prices in bulk, add them to a show, or list them on eBay.
+        To act on them, open them in Inventory: change prices in bulk, add them to a show, or list them on eBay.
       </div>
     </div>
   );
@@ -50,6 +51,9 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
     <li>
       <button className="btn2" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Hide" : "Show"} the cards
+      </button>{" "}
+      <button className="btn2" onClick={() => openInInventory(purchase)}>
+        Open in Inventory
       </button>{" "}
       {purchase.words}
       {open ? (
@@ -78,4 +82,16 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
       ) : null}
     </li>
   );
+}
+
+/** Exactly these cards in the card table, as a filter that can be cleared. */
+function openInInventory(purchase: SatPurchase) {
+  goTo({
+    screen: "inventory",
+    tab: "db",
+    watch: purchase.cheap ? "sat_too_long_cheap" : "sat_too_long",
+    bought: purchase.purchase_date,
+    lot: purchase.lot,
+    words: purchase.words,
+  });
 }

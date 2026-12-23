@@ -1,6 +1,7 @@
 // View model for home: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { cardsFor } from "../../lib/goTo";
 import { addDays, todayLocal } from "../performance/dateRange";
 import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, PARTNERS, taskOf } from "./todosApi";
 
@@ -35,6 +36,7 @@ export const homeMethods = {
     const s = this.state;
     const o = { screen: link.screen, menu: false, bell: false, cardSerial: link.card || "" };
     if (link.tab) o.tab = link.tab;
+    if (link.screen === "inventory") o.cardsSearch = cardsFor(link);
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, s.ops, { tab: link.ops });
     if (link.screen === "sabo" && link.tab) o.sabo = Object.assign({}, s.sabo, { tab: link.tab });
