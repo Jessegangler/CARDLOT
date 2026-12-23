@@ -16,6 +16,7 @@ import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { loadCard, type CardRow } from "../cards/cardsApi";
 import {
   buildDirectSaleRequest,
@@ -257,6 +258,8 @@ export function NewSaleModal({ v }: ViewProps) {
             </button>
           </div>
         ))}
+
+        <LiveOnEbayWarning cardIds={cards.map((card) => card.cardId)} />
 
         <div className="purchase-grid narrow">
           <label>
