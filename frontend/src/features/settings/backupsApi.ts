@@ -42,6 +42,10 @@ export const loadBackups = () => getJson<BackupList>(BACKUPS);
 /** `problems` says in plain words what went wrong. The list may still have a new backup in it. */
 export const backUpNow = () => postJson<BackupList & { problems: string[] }>(BACKUPS, {});
 
+/** One ZIP with everything in it: the database, receipts and photos (#256). */
+export const downloadZip = (name: string) => downloadFile(`${BACKUPS}/zips/${encodeURIComponent(name)}/download`, name);
+
+/** The database of one daily backup, without the files. */
 export const downloadBackup = (name: string) => downloadFile(`${BACKUPS}/${encodeURIComponent(name)}/download`, name);
 
 /** Pick where the second copy goes (#256). The newest backup is copied there at once; `problems` says what failed. */

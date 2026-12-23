@@ -1,17 +1,21 @@
 """One backup file with everything (#256). Every database and file here is made up."""
 
 import json
+import re
 import sqlite3
 import zipfile
 from contextlib import closing
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String
 
+import cardlot
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import AuthToken, Card, Role, User
+from cardlot.models import AuditLog, AuthToken, Base, Card, Role, User
 from cardlot.services import backup_zip
 from cardlot.services.backups import BackupPlan
 from cardlot.services.restore import restore
@@ -108,3 +112,79 @@ def test_a_damaged_zip_is_not_a_backup(plan, tmp_path):
     broken.write_bytes(made.path.read_bytes()[:200])
     with pytest.raises(BookkeepingError, match="damaged"):
         backup_zip.check_zip(broken)
+
+
+# Everything CARDLOT tracks, now and later: a new table or a new kind of file is looked at by itself.
+
+
+def sample(column):
+    """A made-up value for one column. Every number is 1, so each link points at the one row of the other table."""
+    kind = column.type
+    if isinstance(kind, Enum):  # before String: an Enum is one too
+        return next(iter(kind.enum_class))
+    for types, value in (
+        (Boolean, True),
+        (Integer, 1),
+        (DateTime, datetime(2026, 12, 1, 12, tzinfo=UTC)),
+        (Date, date(2026, 12, 1)),
+        (JSON, ["TEST"]),
+        (String, f"TEST {column.name}"),
+    ):
+        if isinstance(kind, types):
+            return value
+    raise AssertionError(f"{column} has a type without a made-up value: add one here.")
+
+
+def rows_of_every_table(db_url):
+    with closing(sqlite3.connect(db_url.removeprefix("sqlite:///"))) as books:
+        return {name: books.execute(f'SELECT * FROM "{name}"').fetchall() for name in Base.metadata.tables}
+
+
+def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
+    old_pc = BackupPlan(f"sqlite:///{tmp_path / 'old.db'}", tmp_path / "old files", tmp_path / "old backups")
+    engine = make_engine(old_pc.db_url)
+    init_db(engine)
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")  # some tables point at each other
+        for table in Base.metadata.tables.values():
+            connection.execute(table.insert().values({column.name: sample(column) for column in table.columns}))
+        connection.commit()
+    engine.dispose()
+    before = rows_of_every_table(old_pc.db_url)
+    assert all(before.values())
+
+    new_pc = BackupPlan(f"sqlite:///{tmp_path / 'new.db'}", tmp_path / "new files", tmp_path / "new backups")
+    restore(new_pc, backup_zip.make_zip(old_pc).path)
+    after = rows_of_every_table(new_pc.db_url)
+    assert after.pop(AuthToken.__tablename__) == []
+    del before[AuthToken.__tablename__]
+    del after[AuditLog.__tablename__][1:]  # the restore itself is noted there
+    assert after == before
+
+
+# Which code writes files, and where to. What people add must be under files_dir, or no backup has it.
+WRITES_FILES = {
+    "services/card_photos.py": "files_dir",
+    "services/profile_pictures.py": "files_dir",
+    "services/receipts.py": "files_dir",
+    "services/uploads.py": "files_dir",
+    "services/backups.py": "the backups themselves",
+    "services/backup_zip.py": "the backups themselves",
+    "services/backup_places.py": "where the second copy goes, kept with the backups",
+    "services/restore.py": "putting a backup back",
+    "services/restore_pending.py": "a restore that waits for the next start",
+    "routes/backups.py": "a backup dropped on the page to restore",
+    "services/update_steps.py": "how far an update got",
+    "practice_copy.py": "the mark that says a folder is the practice copy",
+}
+
+
+def test_no_new_kind_of_file_is_kept_where_the_backup_does_not_look():
+    code = Path(cardlot.__file__).parent
+    writing = re.compile(r"""\.write_(bytes|text)\(|open\(\s*["'][wax]|shutil\.(copy|move)""")
+    found = {
+        path.relative_to(code).as_posix()
+        for path in code.rglob("*.py")
+        if writing.search(path.read_text(encoding="utf-8"))
+    }
+    assert found - set(WRITES_FILES) == set()
