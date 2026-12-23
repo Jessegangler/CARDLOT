@@ -26,6 +26,25 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
   lists them in the PR that adds them. The frontend calls only endpoints that exist on the default branch. Field
   names follow what the views already use (see the `BACKEND` notes in `docs/backend-notes.md`).
 
+## Picking your next job
+
+Jesse, December 23. This holds for every Claude and for Codex, also when someone says "work off everything on the list".
+Work a person asks you for directly comes first, but steps 2, 4 and 5 hold for that too.
+
+1. **Take the issue with your owner label and `next up`.** Everyone's list, in order, is on
+   [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465). Never take someone else's.
+2. **Never start an issue that is `blocked` or `needs Jesse`, and never build the part it waits for.** Someone else is on
+   that part, and two versions of it cost more than waiting. `people only` is never yours.
+3. Nothing is `next up` for you? Stop, and tell the person what your issues wait for.
+4. **Write "Closes #123" in the pull request that finishes an issue,** so merging closes it. If several finish it, only
+   the last one says so.
+5. **Don't touch the labels or the lists on #465, and spend no tokens on them.** GitHub does it by itself when an issue
+   closes, and every hour (`.github/workflows/issue-order.yml`): `blocked` comes off, `next up` moves on, the lists are
+   written again. One exception: whoever gets Jesse's answer or file takes `needs Jesse` off, on the cheapest model.
+
+A new issue needs only an assignee, and starts as `4 later`. Give it `1 now` for a deadline or a fault in what people use.
+If it waits for another issue, set "Blocked by" on it in GitHub.
+
 ## Branches and pull requests
 
 - `main` is the default branch and must always build and pass its tests. Nobody pushes to it directly.
@@ -60,8 +79,8 @@ Jaren tests the app, so what needs a person to try it goes to Jaren's Claude, no
 - Only what that can't show, and where a mistake would cost money or lose data, goes on "Jaren's testing checklist", the
   one open issue labelled `needs-testing`: a line or two on what to do and what should happen. Made-up data only, because
   the repo is public. Everything else needs no testing note.
-- Setup that only Jesse can do (accounts, keys, approvals) waits until go-live. Give it its own issue, link it from the
-  go-live list (issue #92), and say in the testing note which checks wait for it.
+- Setup that only a person can do (accounts, keys, approvals) belongs in the guides on the Connections page (issue #440),
+  not in a list of its own. Say in the testing note which checks wait for it.
 
 ## eBay: don't get the account banned
 
