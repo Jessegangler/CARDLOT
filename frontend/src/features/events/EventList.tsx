@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
-import { useLoad } from "../bookkeeping/useLoad";
+import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { showOfEvent } from "../calendar/calendarApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { newClientId } from "../inventory/showMode/showModeLogic";
 import { dayLabel } from "../performance/dateRange";
@@ -30,6 +31,15 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
   const [adding, setAdding] = useState(false);
   // The id of the event being made, so trying again makes it once.
   const [clientId] = useState(newClientId);
+  const opening = useAction();
+  const open = (event: EventRow) => {
+    if (event.type === "whatnot") v.openEvents("whatnot");
+    else if (event.id) v.openEvents("shows", event.id);
+    else if (event.calendar_event_id) {
+      const eventId = event.calendar_event_id;
+      void opening.run(async () => v.openEvents("shows", await showOfEvent(eventId, event.date)));
+    }
+  };
   const shown = events.data?.filter((event) => !onlyShows || event.type === "card_show") ?? [];
 
   return (
@@ -57,9 +67,9 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
           </div>
         </section>
       ) : null}
-      {events.error ? (
+      {events.error || opening.error ? (
         <div role="alert" className="purchase-error">
-          {events.error}
+          {events.error || opening.error}
         </div>
       ) : null}
       <ShowsToWrapUp v={v} />
@@ -80,7 +90,9 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
                   <span className="events-name">
                     <b>{event.name}</b>
                     <small>
-                      {[TYPES[event.type], event.type === "card_show" && event.place].filter(Boolean).join(" · ")}
+                      {[TYPES[event.type], event.type === "card_show" && event.place, !event.id && "On the calendar"]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </small>
                   </span>
                   <span>{figures(event)}</span>
@@ -93,9 +105,10 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
                 </div>
               ) : (
                 <button
-                  key={`${event.type}${event.id}`}
+                  key={`${event.type}${event.id}-${event.calendar_event_id ?? ""}`}
                   className="events-row"
-                  onClick={() => (event.type === "whatnot" ? v.openEvents("whatnot") : v.openEvents("shows", event.id))}
+                  disabled={opening.busy}
+                  onClick={() => open(event)}
                 >
                   {text}
                 </button>

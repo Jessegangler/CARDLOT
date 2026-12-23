@@ -443,6 +443,11 @@ class CardShow(Base):
     name: Mapped[str] = mapped_column(String(120))
     show_date: Mapped[date] = mapped_column(Date)
     place: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # The calendar event it was made from, and which of its days (#150). See services/calendar_shows.py.
+    calendar_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True
+    )
+    event_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Made ahead of time. Nothing can be sold or bought until it is started, on the day.
     planned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     start_cash_cents: Mapped[int] = mapped_column(Integer)
