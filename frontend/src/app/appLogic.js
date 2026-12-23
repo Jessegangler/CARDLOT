@@ -211,7 +211,7 @@ export class AppLogic {
         ops: { ...(page.ops ?? this.state.ops), expenseOpen: false, partnerMoneyOpen: false },
         ...{ menu: false, settingsMenu: false, bell: false, foundCardId: null, foundEntryId: null },
         ...{ bulkOpen: false, purchaseOpen: false, tradeOpen: false, gradingOpen: false, saleOpen: false },
-        ...{ whatnotOpen: false, showCashOpen: false },
+        ...{ whatnotOpen: false, showCashOpen: false, resellCards: [] },
       });
     };
     window.addEventListener("popstate", follow);
