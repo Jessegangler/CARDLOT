@@ -11,6 +11,7 @@ function row(id: number, mark: Mark | null = null, more: Partial<ShowCard> = {})
     mark_cents: mark === "sold" ? 1500 : null,
     mark_bundle: null,
     marked_at: mark ? `2026-12-22T20:0${id}:00Z` : null,
+    pile_cards: null,
     ...more,
   };
 }
