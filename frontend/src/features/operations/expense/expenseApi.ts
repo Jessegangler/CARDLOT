@@ -19,7 +19,7 @@ export interface ExpenseRequest {
   amount_cents: number;
   sales_tax_cents: number;
   payment: { method: string; partner: string | null; personal_choice: string | null };
-  /** BACKEND: the vendor is typed as text; the contacts lookup can fill this in a later PR. */
+  /** A contact's id. Always null: the screen takes the vendor as text. */
   vendor_id: number | null;
   description: string;
 }

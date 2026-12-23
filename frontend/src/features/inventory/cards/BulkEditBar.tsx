@@ -123,7 +123,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
               className="in"
               autoFocus
               inputMode="decimal"
-              placeholder={form.priceMode === "set" ? "24.99" : "-10"}
+              placeholder={form.priceMode === "set" ? "0.00" : "Minus to lower"}
               value={form.price}
               onChange={(e) => set("price")(e.target.value)}
             />

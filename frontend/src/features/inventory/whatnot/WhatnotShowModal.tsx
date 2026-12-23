@@ -85,7 +85,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
               value={draft.name}
               maxLength={120}
               onChange={(e) => update({ name: e.target.value })}
-              placeholder="Wednesday night break"
+              placeholder="Name of the show"
             />
           </label>
           <label>

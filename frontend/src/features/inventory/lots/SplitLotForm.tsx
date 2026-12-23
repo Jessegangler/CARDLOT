@@ -64,7 +64,7 @@ export function SplitLotForm({ lot, lots, onSaved, onClose }: Props) {
       onClose={onClose}
     >
       <div className="purchase-grid">
-        <Field label="Name of the new lot *" value={name} onChange={setName} placeholder="Vintage part" />
+        <Field label="Name of the new lot *" value={name} onChange={setName} />
         {lot.low_value_cost_cents ? (
           <>
             <Field
