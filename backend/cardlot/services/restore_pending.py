@@ -2,8 +2,9 @@
 
 The database can't be swapped while CARDLOT has it open, so pressing Restore only asks for it: the books of today are
 saved first as a full checked ZIP (if that fails, nothing is asked), and a note is left in the backups folder. The swap
-itself happens at the next start, in ``at_start``, before anything opens the database. What happened is kept in a
-second note for the screen, with the ZIP saved first, so Undo can put today back the same way.
+itself happens at the next start, in ``at_start``, before anything opens the database. CARDLOT stays in use until it is
+closed, so ``at_start`` saves the books again just before the swap. What happened is kept in a second note for the
+screen, with that ZIP, so Undo can put the books back the same way.
 
 After a restore, everything towards eBay waits (``RestoreNote.ebay_hold``), and new cards carry on numbering above
 the highest serial ever used (``serial_floor``), because eBay knows serials as Custom Labels.
@@ -15,7 +16,7 @@ import json
 import logging
 import sqlite3
 from contextlib import closing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -135,12 +136,24 @@ def at_start(plan: BackupPlan | None) -> None:
     (plan.backups_dir / PENDING).unlink(missing_ok=True)
     done = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "backup": Path(asked.backup).name}
     try:
+        asked = _saved_again(plan, asked)
         restore.restore(plan, Path(asked.backup))
         _note(plan, asked)
         done |= {"ok": True, "saved_first": asked.saved_first, "reason": ""}
     except Exception as error:  # noqa: BLE001 (whatever went wrong, the screen has to say it)
         done |= {"ok": False, "saved_first": "", "reason": str(error)}
     (plan.backups_dir / DONE).write_text(json.dumps(done), encoding="utf-8")
+
+
+def _saved_again(plan: BackupPlan, asked: Asked) -> Asked:
+    """What was entered or sold after Restore was pressed is only in the books now: save them once more, so the list
+    of cards and Undo have it. If they can't be saved, the restore doesn't happen."""
+    database = sqlite_path(plan.db_url)
+    if not database.exists():
+        return asked
+    saved = backup_zip.make_zip(plan, keep=Path(asked.backup))
+    floor = max(asked.serial_floor, _highest_serial(database))
+    return replace(asked, saved_first=str(saved.path), serial_floor=floor)
 
 
 def restore_from_command_line(plan: BackupPlan, backup: Path) -> restore.Restored:
