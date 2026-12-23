@@ -68,6 +68,7 @@ from .routes import (
     show_events,
     tasks,
     todos,
+    updates,
     users,
     waiting_sales,
     what_we_track,
@@ -164,6 +165,7 @@ def create_app(
     app.state.backups_dir = backups_dir
     app.state.backup_plan = backup_plan
     app.state.sign_in_required = sign_in_required
+    app.state.practice_copy = practice_copy
     app.state.plaid = plaid
     app.state.ebay = ebay
     app.state.card_reader = card_reader
@@ -214,6 +216,7 @@ def create_app(
     app.include_router(mileage.router)
     app.include_router(xero_comparison.router)
     app.include_router(search.router)
+    app.include_router(updates.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
 
     app.state.update_checker = update_checker or UpdateChecker()
