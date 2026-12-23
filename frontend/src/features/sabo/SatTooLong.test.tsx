@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GO_EVENT } from "../../lib/goTo";
 import { SatTooLong } from "./SatTooLong";
 
 const PURCHASES = [
@@ -42,5 +43,14 @@ describe("SatTooLong", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Show the cards" })[0]);
     expect(screen.getByText("Try a lower price")).toBeTruthy();
     expect(screen.getByText("Owned 1,082 days")).toBeTruthy();
+
+    const went = vi.fn();
+    window.addEventListener(GO_EVENT, went, { once: true });
+    fireEvent.click(screen.getAllByRole("button", { name: "Open in Inventory" })[0]);
+    expect(went.mock.calls[0][0].detail).toMatchObject({
+      watch: "sat_too_long",
+      bought: "2024-01-05",
+      lot: "TEST show",
+    });
   });
 });

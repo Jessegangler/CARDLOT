@@ -82,6 +82,7 @@ export function InventoryDatabase({ v }: ViewProps) {
         cardsAdded={v.cardsAdded}
         onImported={v.inventoryChanged}
         initialSearch={v.cardsSearch?.text ?? ""}
+        initialOnly={v.cardsSearch?.only ?? null}
         canPost={v.role === "approver"}
         openLowValue={() => v.openInventory("low")}
         onSell={v.openSale}
