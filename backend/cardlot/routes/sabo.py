@@ -19,6 +19,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide, Role, User
 from ..services import (
     card_photos,
+    double_sales,
     ebay_account,
     ebay_ending,
     ebay_listing,
@@ -89,12 +90,16 @@ class SignInIn(BaseModel):
     """``basic``: ask only for what listing needs, after eBay refused the full sign-in."""
 
     basic: bool = False
+    # Everything but cancelling orders, the newest permission.
+    without_cancelling: bool = False
 
 
 @router.post("/ebay/sign-in")
 def start_sign_in(request: Request, user: CurrentUser, body: SignInIn | None = None) -> SignInOut:
     """eBay's page to open. Jesse only. It asks for every permission at once, so Jesse signs in only once."""
-    return SignInOut(url=ebay_account.sign_in_url(_ebay(request), user, basic=bool(body and body.basic)))
+    asked = body or SignInIn()
+    url = ebay_account.sign_in_url(_ebay(request), user, basic=asked.basic, without_cancelling=asked.without_cancelling)
+    return SignInOut(url=url)
 
 
 @router.post("/ebay/finish")
@@ -125,6 +130,15 @@ def save_listing_settings(
     )
     session.commit()
     return ebay_status(request, session, user)
+
+
+@router.get("/ebay/required-details")
+def required_details(request: Request, session: DbSession, _user: CurrentUser) -> dict[str, list[str] | None]:
+    """The item specifics eBay requires on a sports card, for a form that has no saved card yet. ``required`` is null
+    until eBay has answered once."""
+    required = ebay_listing.required_details(session, request.app.state.ebay)
+    session.commit()  # keeps eBay's list for a day
+    return {"required": required}
 
 
 @router.post("/price-checks")
@@ -296,6 +310,73 @@ def end_still_live(row_id: int, request: Request, session: DbSession, user: Curr
     ebay_ending.end_listing(session, request.app.state.ebay, user, row_id)
     session.commit()
     return {"ended": True}
+
+
+class DoubleSaleOut(BaseModel):
+    id: int
+    serial: str
+    description: str
+    where_sold: str
+    sold_at: datetime | None
+    sold_by: str
+    order_id: str
+    order_cents: int
+    ordered_at: datetime | None
+    other_cards: int
+    cancelled_at: datetime | None
+    refund_failed: bool
+    cancel_problem: str
+    can_tick_refund: bool
+
+
+class DoubleSalesOut(BaseModel):
+    open: list[DoubleSaleOut]
+    cancels_last_year: int
+    can_cancel: bool  # the button cancels on eBay; otherwise a person does it on eBay's page
+
+
+@router.get("/double-sales")
+def list_double_sales(request: Request, session: DbSession, _user: CurrentUser) -> DoubleSalesOut:
+    """Cards sold on eBay and another way that nobody has settled (#231, step 4). Every screen asks for this every few
+    seconds; it never asks eBay."""
+    return DoubleSalesOut(
+        open=[DoubleSaleOut(**vars(row)) for row in double_sales.open_ones(session)],
+        cancels_last_year=double_sales.cancels_last_year(session),
+        can_cancel=double_sales.can_cancel(session, request.app.state.ebay),
+    )
+
+
+@router.post("/double-sales/{row_id}/cancel")
+def cancel_double_sale(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> DoubleSalesOut:
+    """A person confirmed "Cancel and refund the eBay order". It can't be taken back. When eBay refuses, the answer has
+    the reason in ``cancel_problem``."""
+    double_sales.cancel_on_ebay(session, request.app.state.ebay, user, row_id)
+    session.commit()
+    return list_double_sales(request, session, user)
+
+
+@router.post("/double-sales/{row_id}/cancelled")
+def double_sale_cancelled(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> DoubleSalesOut:
+    """A person cancelled the order on eBay's page. CARDLOT checks that with eBay when it can."""
+    double_sales.say_cancelled(session, request.app.state.ebay, user, row_id)
+    session.commit()
+    return list_double_sales(request, session, user)
+
+
+@router.post("/double-sales/{row_id}/refunded")
+def double_sale_refunded(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> DoubleSalesOut:
+    """A person saw on eBay that the buyer is refunded."""
+    double_sales.say_refunded(session, user, row_id)
+    session.commit()
+    return list_double_sales(request, session, user)
+
+
+@router.post("/double-sales/{row_id}/keep")
+def double_sale_keep(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> DoubleSalesOut:
+    """We still have the card and undid the other sale: the eBay order takes it."""
+    double_sales.keep_ebay_order(session, user, row_id)
+    session.commit()
+    return list_double_sales(request, session, user)
 
 
 class AutoEndOut(BaseModel):

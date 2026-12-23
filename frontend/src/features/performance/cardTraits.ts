@@ -2,7 +2,8 @@
  * What sells best, by what is on the card: player, team, year, rookie, brand, parallel, numbering, autograph,
  * memorabilia and grade. Player, team, year and rookie come from the card's saved details when someone filled them in
  * (#100); everything else, and any detail left blank, is read from the card title, the same way Bulk add finds the
- * player (inventory/playerInTitle.ts). Pure functions, whole cents.
+ * player (inventory/playerInTitle.ts). Several traits can be combined, such as rookie + numbered + autograph. Pure
+ * functions, whole cents.
  */
 
 import { playerInTitle, teamInTitle } from "../inventory/playerInTitle";
@@ -92,6 +93,18 @@ const PARALLELS = [
   "Bronze",
 ];
 
+/** The group of cards that don't have the thing. A combination leaves these words out, to stay short. */
+const WITHOUT = {
+  rookie: "Not a rookie",
+  parallel: "Base or not in title",
+  numbered: "Not numbered",
+  auto: "No autograph",
+  memorabilia: "No patch or relic",
+  graded: "Raw",
+} satisfies Partial<Record<Trait, string>>;
+
+const LABEL_SEPARATOR = " · ";
+
 const NOT_SET = { player: "No player found", team: "No team in title", year: "No year in title" };
 
 function has(title: string, words: string): boolean {
@@ -114,7 +127,7 @@ export function printRun(title: string): number | null {
 
 function numberedGroup(title: string): string {
   const run = printRun(title);
-  if (run === null) return "Not numbered";
+  if (run === null) return WITHOUT.numbered;
   if (run === 1) return "1 of 1";
   if (run <= 25) return "/25 or less";
   if (run <= 99) return "/26 to /99";
@@ -125,7 +138,7 @@ function numberedGroup(title: string): string {
 function gradeGroup(title: string): string {
   const found = /\b(PSA|BGS|SGC|CGC|Beckett|TAG)\s*(?:GEM\s*(?:MINT|MT)\s*)?(10|\d(?:\.5)?)\b/i.exec(title);
   if (found) return `${found[1].toUpperCase() === "BECKETT" ? "BGS" : found[1].toUpperCase()} ${found[2]}`;
-  return has(title, "psa|bgs|sgc|cgc|graded|slab") ? "Graded, grade not in title" : "Raw";
+  return has(title, "psa|bgs|sgc|cgc|graded|slab") ? "Graded, grade not in title" : WITHOUT.graded;
 }
 
 function brandOf(title: string): string {
@@ -136,7 +149,7 @@ function brandOf(title: string): string {
 
 function parallelOf(title: string): string {
   const found = PARALLELS.find((name) => has(title, name.replace(/[ -]/g, "[\\s-]?")));
-  return found ?? "Base or not in title";
+  return found ?? WITHOUT.parallel;
 }
 
 const PRICE_BANDS = [
@@ -159,7 +172,7 @@ export function traitOf(sale: Sale, trait: Trait): string {
     case "rookie":
       return sale.rookie || has(title, "rc|rookie|rookies|rated rookie|1st bowman|first bowman")
         ? "Rookie"
-        : "Not a rookie";
+        : WITHOUT.rookie;
     case "brand":
       return brandOf(title);
     case "parallel":
@@ -167,11 +180,11 @@ export function traitOf(sale: Sale, trait: Trait): string {
     case "numbered":
       return numberedGroup(title);
     case "auto":
-      return has(title, "auto|autos|autograph|autographed|signed|signature|rpa") ? "Autograph" : "No autograph";
+      return has(title, "auto|autos|autograph|autographed|signed|signature|rpa") ? "Autograph" : WITHOUT.auto;
     case "memorabilia":
       return has(title, "patch|relic|jersey|memorabilia|rpa|game[\\s-]used|swatch")
         ? "Patch or relic"
-        : "No patch or relic";
+        : WITHOUT.memorabilia;
     case "graded":
       return gradeGroup(title);
     case "price":
@@ -181,9 +194,24 @@ export function traitOf(sale: Sale, trait: Trait): string {
   }
 }
 
-/** The "nothing found" group of a trait sorts to the bottom, whatever its numbers. */
+function isWithout(trait: Trait, label: string): boolean {
+  return trait in WITHOUT && WITHOUT[trait as keyof typeof WITHOUT] === label;
+}
+
+/**
+ * The group a sold card falls in for the picked traits together: "Rookie · /26 to /99 · Autograph". What the card
+ * doesn't have is left out, unless it has none of it: then every "not" is spelled out, so the row still has a name.
+ */
+export function combinationOf(sale: Sale, traits: Trait[]): string {
+  const groups = traits.map((trait) => ({ trait, label: traitOf(sale, trait) }));
+  const present = groups.filter(({ trait, label }) => !isWithout(trait, label));
+  return (present.length ? present : groups).map(({ label }) => label).join(LABEL_SEPARATOR);
+}
+
+/** A group where a trait was not found sorts to the bottom, whatever its numbers. */
 export function isUnknown(label: string): boolean {
-  return Object.values(NOT_SET).includes(label) || label === "Other or not in title";
+  const notFound = [...Object.values(NOT_SET), "Other or not in title"];
+  return label.split(LABEL_SEPARATOR).some((part) => notFound.includes(part));
 }
 
 function sortValue(row: BreakdownRow, by: SortBy): number {
@@ -194,11 +222,11 @@ function sortValue(row: BreakdownRow, by: SortBy): number {
   return row.days === null ? -Infinity : -row.days;
 }
 
-/** Groups by trait, with capitals ignored (LeBron and Lebron are one player); the first spelling is the label. */
-function groupByTrait(sales: Sale[], trait: Trait): Map<string, { label: string; sales: Sale[] }> {
+/** Groups by the traits together. Capitals are ignored (LeBron and Lebron are one player); the first spelling shows. */
+function groupByTraits(sales: Sale[], traits: Trait[]): Map<string, { label: string; sales: Sale[] }> {
   const groups = new Map<string, { label: string; sales: Sale[] }>();
   for (const sale of sales) {
-    const label = traitOf(sale, trait);
+    const label = combinationOf(sale, traits);
     const key = label.toLowerCase();
     const group = groups.get(key) ?? { label, sales: [] };
     group.sales.push(sale);
@@ -207,9 +235,9 @@ function groupByTrait(sales: Sale[], trait: Trait): Map<string, { label: string;
   return groups;
 }
 
-/** One row per group of the trait, best first by `by`; the group where nothing was found goes last. */
-export function byTrait(sales: Sale[], trait: Trait, by: SortBy): BreakdownRow[] {
-  return [...groupByTrait(sales, trait).values()]
+/** One row per combination of the traits, best first by `by`; groups where one was not found go last. */
+export function byTraits(sales: Sale[], traits: Trait[], by: SortBy): BreakdownRow[] {
+  return [...groupByTraits(sales, traits).values()]
     .map((group) => breakdownRow(group.label, group.sales))
     .sort(
       (a, b) =>
@@ -221,7 +249,7 @@ export function byTrait(sales: Sale[], trait: Trait, by: SortBy): BreakdownRow[]
 }
 
 /** The cards sold in one group, newest sale first, for the list under a clicked row. */
-export function salesIn(sales: Sale[], trait: Trait, group: string): Sale[] {
-  const found = groupByTrait(sales, trait).get(group.toLowerCase())?.sales ?? [];
+export function salesIn(sales: Sale[], traits: Trait[], group: string): Sale[] {
+  const found = groupByTraits(sales, traits).get(group.toLowerCase())?.sales ?? [];
   return [...found].sort((a, b) => b.sold_date.localeCompare(a.sold_date));
 }

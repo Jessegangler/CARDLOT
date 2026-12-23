@@ -12,7 +12,7 @@ import { BulkEditBar } from "./BulkEditBar";
 import { idsBetween, isTyping, KEYS, toggled } from "./bulkEditLogic";
 import { CardDetails } from "./CardDetails";
 import { CardFilterPanel } from "./CardFilterPanel";
-import { CardPeek, peekRow } from "./CardPeek";
+import { peekRow } from "./CardPeek";
 import { cardsCsv } from "./cardsCsv";
 import { ColumnMenu } from "./ColumnMenu";
 import { FIXED_COLUMN, columnsFor, moveColumn, type ColumnKey } from "./columns";
@@ -560,7 +560,6 @@ function LoadedCardTable({
           </button>
         ) : null}
       </div>
-      {openId === null ? <CardPeek /> : null}
       {openId !== null ? (
         <CardDetails
           cardId={openId}

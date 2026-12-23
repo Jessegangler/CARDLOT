@@ -671,10 +671,15 @@
   align-items: center;
   margin-top: 8px;
 }
+/* A combination's name can be long: it wraps, so the numbers stay on screen. */
+.perf-combinations .perf-table td:first-child {
+  min-width: 200px;
+  white-space: normal;
+}
 .perf-pickable {
   cursor: pointer;
 }
-.perf-pickable:hover td {
+.perf-pickable:not(.perf-lot-picked):hover td {
   background: var(--soft);
 }
 .perf-expand {
@@ -709,4 +714,13 @@
 }
 .perf-more {
   margin-top: 8px;
+}
+/* A sale that opens its card (inventory/cards/cardLink.ts). */
+div.perf-sale[data-open-card]:hover,
+.perf-listed[data-open-card]:hover,
+.perf-group-cards li[data-open-card]:hover {
+  background: var(--hover);
+}
+.perf-sale b[data-open-card]:hover {
+  text-decoration: underline;
 }
