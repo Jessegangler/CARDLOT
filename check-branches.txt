@@ -1,1 +1,2 @@
-frontend/ebay-orders tests/test_ebay_orders.py tests/test_ebay_ending.py tests/test_sabo.py tests/test_card_shows.py tests/test_whatnot.py tests/test_users_and_notification_settings.py cardTable serverNotifications
+frontend/ebay-orders tests/test_history.py light
+frontend/ebay-double-sale tests src
