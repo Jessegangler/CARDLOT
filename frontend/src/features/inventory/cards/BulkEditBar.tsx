@@ -14,6 +14,7 @@ import {
   type BulkForm,
 } from "./bulkEditLogic";
 import { SPORTS } from "./cardEditLogic";
+import { cardLink } from "./cardLink";
 import { FLAG_FIELDS } from "./cardFacts";
 import { bulkEdit, type BulkResult, type CardRow, type FilterChoices } from "./cardsApi";
 
@@ -194,7 +195,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
           </b>
           <ul>
             {cards.slice(0, PREVIEWED).map((card) => (
-              <li key={card.id}>
+              <li key={card.id} {...cardLink({ id: card.id, title: card.description, sport: card.sport })}>
                 <span className="card-table-serial">{card.serial}</span> {preview(card, checking).join("; ")}
               </li>
             ))}

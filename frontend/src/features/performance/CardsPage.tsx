@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { BreakdownTable } from "./BreakdownTable";
+import { cardLink } from "../inventory/cards/cardLink";
 import { MissingNote } from "./MissingNote";
 import { byTraits, isUnknown, salesIn, SORTS, TRAITS, type SortBy, type Trait } from "./cardTraits";
 import { dayLabel } from "./dateRange";
@@ -119,7 +120,10 @@ function GroupCards({ sales }: { sales: ReturnType<typeof salesIn> }) {
   return (
     <ul className="perf-group-cards">
       {sales.slice(0, MOST_CARDS).map((sale) => (
-        <li key={`${sale.card_id} ${sale.sold_date}`}>
+        <li
+          key={`${sale.card_id} ${sale.sold_date}`}
+          {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}
+        >
           <span>{sale.description}</span>
           <span className="lbl">{dayLabel(sale.sold_date)}</span>
           <span>{money(sale.price_cents, true)}</span>
