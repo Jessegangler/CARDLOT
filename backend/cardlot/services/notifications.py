@@ -28,6 +28,7 @@ TODO_OVERDUE = "todo_overdue"
 SHOW_MONEY = "show_money"
 SHOW_DRIVE = "show_drive"
 EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
+EBAY_SOLD = "ebay_sold"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -42,6 +43,7 @@ KINDS = {
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
     EBAY_LISTING_NOT_ENDED: "An eBay listing didn't end",
+    EBAY_SOLD: "A card sold on eBay",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -155,6 +157,18 @@ def listings_not_ended(session: Session, failed: list[tuple[str, str]]) -> None:
         "End it on eBay (More actions, End listing), or try again from Sabo's Operations tab."
     )
     session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_LISTING_NOT_ENDED))
+
+
+def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
+    """eBay sold these cards (#231, step 3). ``gone`` had already left another way: they sold twice."""
+    if serials:
+        title = f"{serials[0]} sold on eBay" if len(serials) == 1 else f"{len(serials)} cards sold on eBay"
+        body = f"{', '.join(serials)}: pull and ship. It books when the payout comes."
+        session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD))
+    if gone:
+        title = f"Sold twice: {', '.join(gone)}"
+        body = "eBay sold a card that had already left another way. Check the eBay order today."
+        session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
