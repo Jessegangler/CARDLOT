@@ -1,19 +1,31 @@
-// Performance › Channels: which channel earns the most per card, and a place to say where the sales from the inventory
-// sheet happened, which the sheet does not record.
+// Performance › Channels: which channel earns the most, in a table whose rows can be picked and compared, and in graphs
+// that follow the picked rows. Also a place to say where the sales from the inventory sheet happened, which the sheet
+// does not record.
 
 import { useState } from "react";
 import { useAction } from "../bookkeeping/useLoad";
 import { BreakdownTable } from "./BreakdownTable";
+import { CardDetails } from "../inventory/cards/CardDetails";
 import { MissingNote } from "./MissingNote";
 import { breakdownRow, byChannel, SELLING_CHANNELS } from "./breakdownLogic";
-import { dayLabel } from "./dateRange";
+import { ChannelName } from "./channels/ChannelLegend";
+import { ChannelShares } from "./channels/ChannelShares";
+import { ChannelTrend } from "./channels/ChannelTrend";
+import { HundredDollars } from "./channels/HundredDollars";
+import { PickedChannels } from "./channels/PickedChannels";
+import { SpeedAndProfit } from "./channels/SpeedAndProfit";
+import { channelInsight, salesOn, togglePicked } from "./channels/channelLogic";
+import "./channels/channels.css";
+import { BEGINNING, buckets, dayLabel } from "./dateRange";
 import { incomplete, missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
 import { saveSheetChannel, type Sale } from "./performanceApi";
 import { CHANNEL_LABELS } from "./purchases/purchasesLogic";
 import { money, salesBetween } from "./salesLogic";
 
-export function ChannelsPage({ sales, check, range, openBooks, reload }: PageProps) {
+export function ChannelsPage({ sales, check, range, before, openBooks, reload }: PageProps) {
+  const [clicked, setClicked] = useState<string[]>([]);
+  const [openId, setOpenId] = useState<number | null>(null);
   const current = salesBetween(sales, range);
   const missing = missingSales(current, check);
   if (missing) return <MissingNote missing={missing} openBooks={openBooks} />;
@@ -23,14 +35,37 @@ export function ChannelsPage({ sales, check, range, openBooks, reload }: PagePro
     current.filter((sale) => sale.channel === "trade"),
   );
   const unknown = current.filter((sale) => sale.channel === "unknown");
+  const rows = byChannel(current);
+  // Other dates can have other rows, so a row that is no longer in the table is not picked either.
+  const picked = rows.map((row) => row.label).filter((label) => clicked.includes(label));
+  const toggle = (channel: string) => setClicked(togglePicked(picked, channel));
+  const shown = picked.length ? rows.filter((row) => picked.includes(row.label)) : rows;
+  const shownSales = shown.flatMap((row) => salesOn(current, row.label));
+  const headline = channelInsight(rows);
+  // "All time" starts at the first sale, not at the beginning of the calendar.
+  const firstDay = range.from === BEGINNING ? current[0].sold_date : range.from;
+  const { unit, bars } = buckets({ from: firstDay, to: range.to });
   return (
     <>
       {incomplete(current, check).map((note) => (
         <MissingNote key={note.short} missing={note} openBooks={openBooks} />
       ))}
+      {headline ? (
+        <div className="perf-insight">
+          <b>Insight</b>
+          <span>{headline}</span>
+        </div>
+      ) : null}
       <section className="card">
-        <div className="lbl">Which channel earns</div>
-        <BreakdownTable first="Channel" rows={byChannel(current)} />
+        <div className="perf-card-head">
+          <div className="lbl">Which channel earns</div>
+          <div className="perf-note">Click a row to look closer. Click two or three to compare them.</div>
+        </div>
+        <BreakdownTable
+          first="Channel"
+          rows={rows}
+          picking={{ picked, toggle, name: (channel) => <ChannelName channel={channel} /> }}
+        />
         {trades.cards ? (
           <p className="perf-note">
             Not in this table: {trades.cards} traded {trades.cards === 1 ? "card" : "cards"}, worth{" "}
@@ -38,7 +73,28 @@ export function ChannelsPage({ sales, check, range, openBooks, reload }: PagePro
           </p>
         ) : null}
       </section>
+      {picked.length ? (
+        <PickedChannels
+          channels={picked}
+          sales={current}
+          earlier={before ? salesBetween(sales, before) : []}
+          beforeLabel={before?.label ?? null}
+          clear={() => setClicked([])}
+          openCard={setOpenId}
+        />
+      ) : null}
+      <div className="perf-columns even">
+        <ChannelShares rows={rows} picked={picked} toggle={toggle} />
+        <HundredDollars rows={shown} />
+      </div>
+      <div className="perf-columns even">
+        <ChannelTrend sales={current} channels={shown.map((row) => row.label)} unit={unit} bars={bars} />
+        <SpeedAndProfit sales={shownSales} channels={shown.map((row) => row.label)} openCard={setOpenId} />
+      </div>
       {unknown.length ? <WhereSold sales={unknown} saved={reload} /> : null}
+      {openId !== null ? (
+        <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={reload} spotOf={() => null} />
+      ) : null}
     </>
   );
 }
