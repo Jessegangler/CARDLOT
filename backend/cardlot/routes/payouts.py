@@ -13,7 +13,7 @@ from sqlalchemy import select
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import FeedLine, Payout, PayoutLine, PayoutStatus, SaleItem
-from ..services import ebay_payouts, payout_batch, payout_reconcile, uploads
+from ..services import ebay_payouts, payout_batch, payout_fetch, payout_reconcile, uploads
 from .bookkeeping import EntryOut, entry_detail
 from .events import CardOut
 
@@ -112,6 +112,12 @@ class MatchIn(BaseModel):
     card_id: int
 
 
+class FetchedOut(BaseModel):
+    payouts: list[PayoutSummaryOut]
+    already_booked: int
+    problems: list[str]
+
+
 class PayoutReconcileOut(BaseModel):
     reconciled: bool
     payout: PayoutSummaryOut
@@ -161,6 +167,16 @@ async def upload_files(
         )
     session.commit()
     return results
+
+
+@router.post("/payouts/from-ebay")
+def payouts_from_ebay(request: Request, session: DbSession, user: CurrentUser) -> FetchedOut:
+    """Get the payouts eBay has sent that aren't booked yet (#229). Same rules as a dropped file."""
+    found = payout_fetch.fetch_payouts(session, request.app.state.ebay, user, request.app.state.files_dir)
+    session.commit()
+    return FetchedOut(
+        payouts=[_summary(p) for p in found.added], already_booked=found.already_booked, problems=found.problems
+    )
 
 
 @router.post("/payout-batch/review")
