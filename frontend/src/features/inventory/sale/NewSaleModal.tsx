@@ -124,6 +124,7 @@ export function NewSaleModal({ v }: ViewProps) {
           costCents: Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
         })),
       );
+      setFromPile(null); // a waiting sale can't hold these yet, so none may look like part of it
       setOpened(sale);
     });
 
@@ -195,7 +196,7 @@ export function NewSaleModal({ v }: ViewProps) {
         ) : null}
         <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
         <div className="purchase-card-row">
-          {fromPile ? null : (
+          {fromPile || opened ? null : (
             <button className="btn2" onClick={() => setFromPile({ count: "", price: "", description: "" })}>
               From the low-value pile
             </button>
@@ -305,6 +306,12 @@ export function NewSaleModal({ v }: ViewProps) {
           </div>
         </div>
 
+        {fromPile ? (
+          <div className="sale-invoice-note">
+            A sale with low-value cards can&apos;t wait for payment yet: they would be left out. Save it once it&apos;s
+            paid.
+          </div>
+        ) : null}
         {preview.problems.map((problem) => (
           <div key={problem} role="alert" className="purchase-error">
             {problem}
@@ -328,7 +335,7 @@ export function NewSaleModal({ v }: ViewProps) {
           <button className="btn2" disabled={!preview.canSave} onClick={() => window.print()}>
             Print or save invoice
           </button>
-          <button className="btn2" disabled={!preview.canSave || busy} onClick={saveAsWaiting}>
+          <button className="btn2" disabled={!preview.canSave || busy || fromPile !== null} onClick={saveAsWaiting}>
             {opened ? "Save the changes, still waiting" : "Save, waiting for payment"}
           </button>
           <button className="btn" disabled={!preview.canSave || busy || Boolean(opened?.gone.length)} onClick={save}>
