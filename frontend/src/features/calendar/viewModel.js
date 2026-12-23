@@ -1,10 +1,40 @@
 // View model for calendar: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
-import { dropEvent, saveEvent as storeEvent } from "./calendarApi";
+import {
+  dateOfKey,
+  dropEvent,
+  loadCalendarShows,
+  loadEvents,
+  loadPaperDates,
+  saveEvent as storeEvent,
+  showOfEvent,
+} from "./calendarApi";
 import { BLANK_FORM, dayKey as key, formProblem, happensOn, timeText } from "./events";
 
 export const calendarMethods = {
+  /** The events, and the card shows and streams that belong with them (#150). */
+  loadCalendar() {
+    loadEvents().then(
+      (events) => this.setState({ events }),
+      () => undefined, // the calendar stays as it is; Calendar shows nothing rather than an old copy
+    );
+    this.loadCalendarShows();
+    this.loadPaperDates();
+  },
+  /** Read again after each change in Documents. */
+  loadPaperDates() {
+    loadPaperDates().then(
+      (paperDates) => this.setState({ paperDates }),
+      () => undefined, // as for the events; Operations says when it can't read them
+    );
+  },
+  loadCalendarShows() {
+    loadCalendarShows().then(
+      (calShows) => this.setState({ calShows }),
+      () => undefined, // the events still show, without their show's button
+    );
+  },
   /** Calendar: month / week / quarter / year views, event form, upcoming list. */
   calendarVals() {
     const s = this.state;
@@ -40,11 +70,39 @@ export const calendarMethods = {
           : r.rep === "biweekly"
             ? "Every 2 weeks"
             : r.rep.charAt(0).toUpperCase() + r.rep.slice(1);
+    const shows = s.calShows ?? [];
+    const openInEvents = (tab, showId) => {
+      this.setState({ screen: "events", eventsPage: { tab, showId } });
+      window.scrollTo?.(0, 0);
+    };
+    /** What CalendarShow.tsx needs to start, open or sum up the card show or stream on that day. */
+    const showPart = (type, day, show, eventId) =>
+      (type !== "show" && type !== "stream") || (!show && !eventId)
+        ? {}
+        : {
+            show: {
+              type,
+              day: dateOfKey(day),
+              id: show?.id ?? null,
+              state: show?.state ?? "planned",
+              open: async () => {
+                if (type === "stream") openInEvents("whatnot", null);
+                else openInEvents("shows", show?.id ?? (await showOfEvent(eventId, dateOfKey(day))));
+              },
+            },
+          };
     const evOn = (y, m, d) =>
       s.events
         .concat(s.paperDates)
         .filter((r) => !s.hidden[r.type] && happensOn(r, key(y, m, d)))
         .map((r) => ({
+          ...showPart(
+            r.type,
+            key(y, m, d),
+            shows.find((x) => x.calendar_event_id === r.id && x.day === dateOfKey(key(y, m, d))),
+            r.id,
+          ),
+          canEdit: !r.from,
           title: r.title,
           short: r.title.length > 22 ? r.title.slice(0, 21) + "…" : r.title,
           time: timeText(r),
@@ -60,7 +118,6 @@ export const calendarMethods = {
           bg: typ[r.type][1],
           fg: typ[r.type][2],
           repeatText: r.from ? "From " + r.from : repText(r),
-          canChange: !r.from,
           delLabel: r.rep === "none" ? "Delete" : "Delete series",
           del: () => {
             this.setState({
@@ -68,10 +125,13 @@ export const calendarMethods = {
               ...(s.editing === r ? { editing: null, adding: false, form: BLANK_FORM } : {}),
             });
             if (r.id)
-              dropEvent(r.id).catch((error) => {
-                this.setState({ events: this.state.events.concat([r]) });
-                this.say(error instanceof Error ? error.message : "The event could not be deleted.");
-              });
+              dropEvent(r.id).then(
+                () => this.loadCalendarShows(), // a show that was only planned went with it
+                (error) => {
+                  this.setState({ events: this.state.events.concat([r]) });
+                  this.say(error instanceof Error ? error.message : "The event could not be deleted.");
+                },
+              );
           },
           // A series opens on its first day, so a change is for the whole series.
           edit: () => {
@@ -87,7 +147,25 @@ export const calendarMethods = {
               formTried: false,
             });
           },
-        }));
+        }))
+        .concat(
+          // Made in Events, so there is no calendar event to change: they open there.
+          shows
+            .filter((x) => !x.calendar_event_id && !s.hidden[x.type] && x.day === dateOfKey(key(y, m, d)))
+            .map((x) => ({
+              ...showPart(x.type, key(y, m, d), x),
+              title: x.name,
+              short: x.name.length > 22 ? x.name.slice(0, 21) + "…" : x.name,
+              time: "All day",
+              location: x.place,
+              notes: "",
+              type: typ[x.type][0],
+              bg: typ[x.type][1],
+              fg: typ[x.type][2],
+              repeatText: "One time",
+              canEdit: false,
+            })),
+        );
     const setCal = (o) => this.setState({ cal: Object.assign({}, c, o) });
     const isSel = (y, m, d) => y === c.y && m === c.m && d === c.d;
     const now = new Date();
@@ -450,7 +528,10 @@ export const calendarMethods = {
         };
         const before = s.editing;
         storeEvent(event).then(
-          (saved) => this.setState({ events: this.state.events.map((x) => (x === event ? saved : x)) }),
+          (saved) => {
+            this.setState({ events: this.state.events.map((x) => (x === event ? saved : x)) });
+            this.loadCalendar(); // a show that was only planned moved along
+          },
           (error) => {
             this.setState({
               events: before
@@ -470,7 +551,9 @@ export const calendarMethods = {
         });
       },
     };
+    this._refreshCalendar ??= () => this.loadCalendar();
     return {
+      refreshCalendar: this._refreshCalendar,
       isCal: s.screen === "calendar",
       goCal: (ev) => {
         if (ev && ev.preventDefault) ev.preventDefault();

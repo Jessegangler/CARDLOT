@@ -20,5 +20,7 @@ export function calendarInitialState(_logic) {
     events: [],
     /** Days papers in Documents expire (#234): shown with the events, changed only there. */
     paperDates: [],
+    /** Card shows and streams, from the server: calendarApi.ts, CalendarShow. */
+    calShows: [],
   };
 }

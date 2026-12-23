@@ -2,7 +2,8 @@
 
 A person clicks "End the listing" on the "Still live on eBay" list. Only when Jesse turned on the switch "End a listing
 by itself when its card is sold somewhere else" does CARDLOT end one without a click (CONTRIBUTING.md, eBay section):
-right after the save in which the card left, so a sale that fails to save never ends a listing.
+right after the save in which the card left, so a sale that fails to save never ends a listing. What fails is tried
+again at every regular check (step 5).
 
 Ending is eBay's withdrawOffer, then a look at the offer to check that the listing really ended. Only listings CARDLOT
 made have an offer; one made on eBay by hand stays on the list for a person to end there and tick off. Every call goes
@@ -24,8 +25,18 @@ from .. import audit
 from ..ebay import EbayClient, EbayError
 from ..ebay_limits import SLOW_DOWN
 from ..errors import BookkeepingError, NotFound
-from ..models import CardStatus, EbayAutoEnd, StillLiveOnEbay, User, utcnow
-from . import ebay_account, notifications, restore_pending
+from ..models import (
+    Card,
+    CardStatus,
+    EbayAutoEnd,
+    ShowStatus,
+    StillLiveOnEbay,
+    User,
+    WhatnotShow,
+    WhatnotShowCard,
+    utcnow,
+)
+from . import ebay_account, ebay_health, restore_pending
 from .ledger import require_approver, require_writer
 
 logger = logging.getLogger(__name__)
@@ -34,7 +45,8 @@ SWITCH_WORDS = "End a listing by itself when its card is sold somewhere else"
 # Where card_leaving leaves the rows to end once the save is done, in the session's own ``info``.
 WAITING_TO_END = "ebay_listings_to_end"
 NOT_ENDED = "NOT_ENDED"
-END_PROBLEM_LENGTH = 255  # StillLiveOnEbay.end_problem
+END_PROBLEM_LENGTH = StillLiveOnEbay.end_problem.type.length
+END_CODE_LENGTH = StillLiveOnEbay.end_code.type.length
 # eBay's answers that mean it refused this request itself (4xx), as opposed to not being reached or failing.
 HTTP_REFUSED_FIRST, HTTP_REFUSED_LAST = 400, 499
 SOLD_ON_EBAY = "SOLD_ON_EBAY"
@@ -43,12 +55,6 @@ MADE_BY_HAND = (
     "Then tick it here."
 )
 NOT_CONNECTED = "eBay is not connected. On eBay: More actions, End listing. Then tick it here."
-# #231: automatic ending ships only together with step 5 (retrying, the eBay watch), so the switch can't go on yet.
-SWITCH_READY = False
-NOT_READY = (
-    "This switch comes with step 5 of #231, when CARDLOT also retries endings by itself. "
-    'Until then, use "End the listing".'
-)
 
 
 @dataclass(frozen=True)
@@ -77,8 +83,6 @@ def auto_end_setting(session: Session) -> AutoEndSetting:
 def set_auto_end(session: Session, user: User, on: bool) -> AutoEndSetting:
     """Only the approver (Jesse) may change it. Shows in History."""
     require_approver(user, f'change "{SWITCH_WORDS}"')
-    if on and not SWITCH_READY:
-        raise BookkeepingError(NOT_READY)
     row = session.scalars(select(EbayAutoEnd)).first()
     if row is None:
         row = EbayAutoEnd(is_on=False)
@@ -146,10 +150,11 @@ def _check_ended(offer: dict[str, Any], row: StillLiveOnEbay, refused: EbayError
 
 def _mark_ended(session: Session, user: User | None, row: StillLiveOnEbay) -> None:
     """``user`` is None when CARDLOT ended it by itself; History then says CARDLOT did it."""
-    row.ended_at, row.ended_by_id, row.end_problem = utcnow(), user.id if user else None, ""
+    row.ended_at, row.ended_by_id = utcnow(), user.id if user else None
+    row.end_problem, row.end_code, row.end_failing_since = "", "", None
     detail = f"{row.card.serial}, item {row.ebay_item_id}" if row.ebay_item_id else row.card.serial
     audit.log(session, user, "ebay.listing_ended", "card", row.card_id, detail)
-    session.flush()
+    ebay_health.keep_notice(session)
 
 
 # Ending by itself, behind the switch
@@ -157,7 +162,7 @@ def _mark_ended(session: Session, user: User | None, row: StillLiveOnEbay) -> No
 
 def wait_to_end(session: Session, rows: Sequence[StillLiveOnEbay]) -> None:
     """Called by card_leaving: these rows are ended once the save they belong to is done (see end_after_saving)."""
-    session.info.setdefault(WAITING_TO_END, []).extend(row for row in rows if row.ebay_offer_id)
+    session.info.setdefault(WAITING_TO_END, []).extend(rows)
 
 
 def end_after_saving(factory: sessionmaker[Session], ebay: EbayClient) -> None:
@@ -167,7 +172,10 @@ def end_after_saving(factory: sessionmaker[Session], ebay: EbayClient) -> None:
     @event.listens_for(factory, "after_commit")
     def _after_commit(session: Session) -> None:
         rows = session.info.pop(WAITING_TO_END, [])
-        row_ids = [row.id for row in rows if row.id is not None]
+        if not rows:
+            return
+        ebay_health.look_now.set()  # eBay may have sold one of them a moment ago
+        row_ids = [row.id for row in rows if row.id is not None and row.ebay_offer_id]
         if not row_ids:
             return
         # The sale is saved already. A failure here must not make it look as if it wasn't: the cards stay on the
@@ -186,7 +194,8 @@ def end_after_saving(factory: sessionmaker[Session], ebay: EbayClient) -> None:
 
 def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]) -> None:
     """End each listing on eBay, when the switch is on and eBay is connected. Failures stay on the list with what went
-    wrong, and one notice says which cards are still for sale on eBay."""
+    wrong, and one notice says which cards are still for sale on eBay. eBay is asked first and everything is saved
+    after, so a slow answer never keeps a sale at the booth waiting for the database."""
     if not auto_end_setting(session).on or ebay_account.connection(session, ebay) is None:
         return
     rows = [
@@ -198,32 +207,73 @@ def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]
             )
             .order_by(StillLiveOnEbay.id)
         )
-        # A group with copies left is still Listed: its listing ends only when none are left (#231's rules). The row
-        # stays for a person.
-        if row.card.status != CardStatus.LISTED
+        if _has_left(session, row.card)
     ]
     if not rows:
         return
-    failed: list[tuple[str, str]] = []
+    problems: list[tuple[StillLiveOnEbay, Exception | None]] = []
     try:
         restore_pending.check_ebay_allowed(session)
         token = ebay_account.seller_token(session, ebay)
     except BookkeepingError as problem:  # held after a restore, or eBay refused the sign-in (an EbayError)
-        failed = [(row.card.serial, _remember_problem(row, problem)) for row in rows]
+        problems = [(row, problem) for row in rows]
     else:
         for row in rows:
             try:
                 _end_on_ebay(ebay, token, row)
             except EbayError as problem:
-                failed.append((row.card.serial, _remember_problem(row, problem)))
-                continue
+                problems.append((row, problem))
+            else:
+                problems.append((row, None))
+    for row, problem in problems:
+        if problem is None:
             _mark_ended(session, None, row)
-    if failed:
-        notifications.listings_not_ended(session, failed)
-    session.flush()
+        else:
+            _remember_problem(row, problem)
+    ebay_health.keep_notice(session)
 
 
-def _remember_problem(row: StillLiveOnEbay, problem: Exception) -> str:
-    words = str(problem)
-    row.end_problem = words[:END_PROBLEM_LENGTH]
-    return words
+def retry_endings(session: Session, ebay: EbayClient) -> None:
+    """Try again what should have ended since the switch was turned on: eBay was down, the sign-in had ended, or
+    CARDLOT was closed. A listing that sold on eBay has nothing left to end."""
+    setting = auto_end_setting(session)
+    if not setting.on:
+        return
+    row_ids = session.scalars(
+        select(StillLiveOnEbay.id).where(
+            StillLiveOnEbay.ended_at.is_(None),
+            StillLiveOnEbay.ebay_offer_id != "",
+            StillLiveOnEbay.end_code != SOLD_ON_EBAY,
+            StillLiveOnEbay.left_at >= setting.changed_at,
+        )
+    ).all()
+    end_left_listings(session, ebay, row_ids)
+
+
+def _has_left(session: Session, card: Card) -> bool:
+    """Nothing of it is left to sell on eBay. A group with copies left stays Listed, and so does its listing (#231's
+    rules). A card on a Whatnot show's list stays Listed too, but there it could sell twice in the middle
+    of the stream."""
+    return card.status != CardStatus.LISTED or on_open_whatnot_show(session, card)
+
+
+def on_open_whatnot_show(session: Session, card: Card) -> bool:
+    query = (
+        select(WhatnotShowCard.id)
+        .join(WhatnotShow, WhatnotShow.id == WhatnotShowCard.show_id)
+        .where(WhatnotShowCard.card_id == card.id, WhatnotShow.status == ShowStatus.OPEN)
+    )
+    return session.scalars(query).first() is not None
+
+
+def listing_is_over(session: Session, card: Card) -> bool:
+    """For a card that comes back to us: its listing was ended when it left, so it isn't Listed any more."""
+    query = select(StillLiveOnEbay).where(StillLiveOnEbay.card_id == card.id).order_by(StillLiveOnEbay.id.desc())
+    row = session.scalars(query).first()
+    return row is not None and row.ended_at is not None
+
+
+def _remember_problem(row: StillLiveOnEbay, problem: Exception) -> None:
+    row.end_problem = str(problem)[:END_PROBLEM_LENGTH]
+    row.end_code = getattr(problem, "code", "")[:END_CODE_LENGTH]
+    row.end_failing_since = row.end_failing_since or utcnow()

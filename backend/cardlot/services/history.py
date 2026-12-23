@@ -124,6 +124,7 @@ WORDINGS = {
     "ebay.listing_ended_by_hand": Wording(LISTINGS, "Ticked off an eBay listing as ended:"),
     "ebay.listing_ended": Wording(LISTINGS, "Ended the eBay listing of a card that left:"),
     "card.sold_on_ebay": Wording(SALES, "Heard that eBay sold:"),
+    "card.sold_on_ebay_by_hand": Wording(SALES, "Said that eBay sold:"),
     "card.ebay_order_cancelled": Wording(SALES, "Freed a card whose eBay order was cancelled:"),
     "card.sold_twice": Wording(SALES, "Found a card sold twice:"),
     "double_sale.cancelled": Wording(SALES, "Noted the eBay order of a card sold twice as cancelled:"),

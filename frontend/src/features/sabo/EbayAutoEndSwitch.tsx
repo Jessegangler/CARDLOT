@@ -1,6 +1,6 @@
 /**
- * Jesse's switch "End a listing by itself when its card is sold somewhere else" (#231, step 2). Off, and it can't be
- * turned on until step 5 (retrying by itself) is in; then only he can change it, and each change shows in History.
+ * Jesse's switch "End a listing by itself when its card is sold somewhere else" (#231, step 2). Off until he turns it
+ * on; only he can change it, and each change shows in History.
  */
 
 import { useState } from "react";
@@ -42,10 +42,10 @@ export function EbayAutoEndSwitch() {
       </label>
       <div className="sbWhat">
         {on
-          ? "On: when a card CARDLOT listed is sold, traded or taken off, CARDLOT ends its eBay listing at once."
+          ? "On: when a card CARDLOT listed is sold, traded or taken off, CARDLOT ends its eBay listing at once, and keeps trying if that fails."
           : 'Off: nothing ends on eBay without a click on "End the listing".'}
         {changed_at && changed_by ? ` Changed by ${changed_by}, ${whenChanged(changed_at)}.` : ""}
-        {can_change ? "" : " It can be turned on once CARDLOT also retries endings by itself (#231, step 5)."}
+        {can_change ? "" : " Only Jesse can change it."}
       </div>
       {error ? <div role="alert">{error}</div> : null}
     </div>
