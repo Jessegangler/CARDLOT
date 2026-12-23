@@ -9,7 +9,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #d7263d;
+  background: var(--account-color, #d7263d);
   color: #fff;
   font-weight: 800;
   display: inline-flex;
