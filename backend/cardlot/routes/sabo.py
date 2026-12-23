@@ -19,6 +19,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide, Role, User
 from ..services import (
     card_photos,
+    double_sales,
     ebay_account,
     ebay_ending,
     ebay_listing,
@@ -296,6 +297,61 @@ def end_still_live(row_id: int, request: Request, session: DbSession, user: Curr
     ebay_ending.end_listing(session, request.app.state.ebay, user, row_id)
     session.commit()
     return {"ended": True}
+
+
+class DoubleSaleOut(BaseModel):
+    id: int
+    serial: str
+    description: str
+    where_sold: str
+    sold_at: datetime | None
+    sold_by: str
+    order_id: str
+    order_cents: int
+    ordered_at: datetime | None
+    other_cards: int
+    cancelled_at: datetime | None
+    refund_failed: bool
+    can_tick_refund: bool
+
+
+class DoubleSalesOut(BaseModel):
+    open: list[DoubleSaleOut]
+    cancels_last_year: int
+
+
+@router.get("/double-sales")
+def list_double_sales(session: DbSession, _user: CurrentUser) -> DoubleSalesOut:
+    """Cards sold on eBay and another way that nobody has settled (#231, step 4). Every screen asks for this every few
+    seconds; it never asks eBay."""
+    return DoubleSalesOut(
+        open=[DoubleSaleOut(**vars(row)) for row in double_sales.open_ones(session)],
+        cancels_last_year=double_sales.cancels_last_year(session),
+    )
+
+
+@router.post("/double-sales/{row_id}/cancelled")
+def double_sale_cancelled(row_id: int, request: Request, session: DbSession, user: CurrentUser) -> DoubleSalesOut:
+    """A person cancelled the order on eBay's page. CARDLOT checks that with eBay when it can."""
+    double_sales.say_cancelled(session, request.app.state.ebay, user, row_id)
+    session.commit()
+    return list_double_sales(session, user)
+
+
+@router.post("/double-sales/{row_id}/refunded")
+def double_sale_refunded(row_id: int, session: DbSession, user: CurrentUser) -> DoubleSalesOut:
+    """A person saw on eBay that the buyer is refunded."""
+    double_sales.say_refunded(session, user, row_id)
+    session.commit()
+    return list_double_sales(session, user)
+
+
+@router.post("/double-sales/{row_id}/keep")
+def double_sale_keep(row_id: int, session: DbSession, user: CurrentUser) -> DoubleSalesOut:
+    """We still have the card and undid the other sale: the eBay order takes it."""
+    double_sales.keep_ebay_order(session, user, row_id)
+    session.commit()
+    return list_double_sales(session, user)
 
 
 class AutoEndOut(BaseModel):

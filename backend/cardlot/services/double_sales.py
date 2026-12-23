@@ -1,0 +1,390 @@
+"""A card sold on eBay and another way, minutes apart (#231, step 4). We can't send it, so a person cancels the eBay
+order and the buyer gets the money back.
+
+CARDLOT finds it, tells everyone, and follows it until eBay says the buyer is refunded. The cancelling itself is done
+by a person on eBay's own page: nothing here cancels, refunds or writes to a buyer. eBay's new Cancellation API has a
+call for it (createOrderCancellation), but what it takes and answers has to be read in eBay's reference first (#231).
+
+The other sale stays as it is. The eBay order never becomes a sale and never takes a cost, and cancelling it touches no
+card. Nothing about the buyer is kept, only the order's number, time and total.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
+from ..errors import BookkeepingError, NotFound
+from ..models import (
+    Card,
+    CardShow,
+    CardShowSale,
+    CardShowSaleLine,
+    CardStatus,
+    Channel,
+    DoubleSale,
+    JournalEntry,
+    Sale,
+    SaleItem,
+    ShowResult,
+    ShowStatus,
+    StillLiveOnEbay,
+    User,
+    WhatnotShow,
+    WhatnotShowCard,
+    utcnow,
+)
+from ..money import to_cents
+from . import ebay_account, ebay_payouts
+from .cards import SELLABLE_STATUSES
+from .ledger import require_writer
+from .still_live import HOW_WORDS
+
+logger = logging.getLogger(__name__)
+
+# eBay's words in an order: cancelStatus.cancelState and paymentSummary.refunds[].refundStatus. Any other refund word
+# counts as waiting, so "refunded" is never shown on a guess.
+CANCELED, CANCEL_IN_PROGRESS = "CANCELED", "IN_PROGRESS"
+REFUND_DONE, REFUND_FAILED, REFUND_WAITING = "REFUNDED", "FAILED", "PENDING"
+
+REFUNDED, REFUND_TICKED, KEPT = "refunded", "refund_ticked", "kept"  # DoubleSale.outcome
+COUNT_CANCELS_FOR = timedelta(days=365)
+WHERE_LENGTH = DoubleSale.where_sold.type.length
+
+STATUS_WORDS = {
+    CardStatus.AT_GRADER: "sent to grading",
+    CardStatus.WITH_SELLER: "handed to someone who sells it for us",
+    CardStatus.LOST: "lost, damaged or given back",
+    CardStatus.GIVEN_AWAY: "given away",
+}
+
+
+@dataclass(frozen=True)
+class Left:
+    """How a card left us, as far as CARDLOT knows."""
+
+    where: str
+    at: datetime | None = None
+    by: str = ""
+
+
+@dataclass(frozen=True)
+class Shown:
+    id: int
+    serial: str
+    description: str
+    where_sold: str
+    sold_at: datetime | None
+    sold_by: str
+    order_id: str
+    order_cents: int
+    ordered_at: datetime | None
+    other_cards: int  # in the same order: cancelling it cancels them too
+    cancelled_at: datetime | None
+    refund_failed: bool
+    can_tick_refund: bool  # eBay isn't working on a refund that CARDLOT can see, so a person may say it's done
+
+
+# Finding it
+
+
+def left_another_way(session: Session, card: Card) -> Left | None:
+    """How the card left, or None when it can still be shipped. A sale at a show that is still open counts."""
+    if card.status == CardStatus.SOLD:
+        # Without a channel it was marked Sold in the inventory sheet, most likely for this very eBay sale.
+        return None if card.sold_channel in (None, Channel.EBAY) else _sold(session, card)
+    if card.status not in SELLABLE_STATUSES:
+        return Left(STATUS_WORDS.get(card.status, card.status.value), *_last_left(session, card))
+    waiting = _show_sale(session, card, CardShowSale.entry_id.is_(None), CardShow.closed_at.is_(None))
+    marked = _whatnot_sale(session, card, WhatnotShow.status == ShowStatus.OPEN)
+    if waiting or marked:
+        return waiting or marked
+    if card.ebay_order_id:
+        return Left(f"sold on eBay already, in order {card.ebay_order_id}")
+    return None
+
+
+def _sold(session: Session, card: Card) -> Left:
+    found = None
+    if card.sold_channel == Channel.IN_PERSON:
+        found = _show_sale(session, card)
+    elif card.sold_channel == Channel.WHATNOT:
+        found = _whatnot_sale(session, card)
+    if found:
+        return found
+    words = HOW_WORDS.get(card.sold_channel.value, card.sold_channel.value)
+    entry = session.scalars(
+        select(JournalEntry)
+        .join(Sale, Sale.entry_id == JournalEntry.id)
+        .join(SaleItem, SaleItem.sale_id == Sale.id)
+        .where(SaleItem.card_id == card.id)
+        .order_by(Sale.id.desc())
+    ).first()
+    if entry is not None:
+        return Left(words, entry.created_at, _name(session, entry.created_by_id))
+    return Left(words, *_last_left(session, card))
+
+
+def _show_sale(session: Session, card: Card, *only: Any) -> Left | None:
+    sale = session.scalars(
+        select(CardShowSale)
+        .join(CardShowSaleLine, CardShowSaleLine.sale_id == CardShowSale.id)
+        .join(CardShow, CardShow.id == CardShowSale.show_id)
+        .outerjoin(JournalEntry, JournalEntry.id == CardShowSale.entry_id)
+        .where(CardShowSaleLine.card_id == card.id, JournalEntry.reversed_by_entry_id.is_(None), *only)
+        .order_by(CardShowSale.id.desc())
+    ).first()
+    if sale is None:
+        return None
+    by = _name(session, sale.entry.created_by_id) if sale.entry else ""
+    return Left(f"sold at {sale.show.name}", sale.created_at, by)
+
+
+def _whatnot_sale(session: Session, card: Card, *only: Any) -> Left | None:
+    row = session.scalars(
+        select(WhatnotShowCard)
+        .join(WhatnotShow, WhatnotShow.id == WhatnotShowCard.show_id)
+        .where(
+            WhatnotShowCard.card_id == card.id,
+            or_(WhatnotShowCard.mark == ShowResult.SOLD, WhatnotShowCard.result == ShowResult.SOLD),
+            *only,
+        )
+        .order_by(WhatnotShowCard.id.desc())
+    ).first()
+    return Left(f"sold on Whatnot, at {row.show.name}", row.marked_at) if row else None
+
+
+def _last_left(session: Session, card: Card) -> tuple[datetime | None]:
+    row = session.scalars(
+        select(StillLiveOnEbay).where(StillLiveOnEbay.card_id == card.id).order_by(StillLiveOnEbay.id.desc())
+    ).first()
+    return (row.left_at if row else None,)
+
+
+def _name(session: Session, user_id: int | None) -> str:
+    user = session.get(User, user_id) if user_id else None
+    return (user.display_name or user.username) if user else ""
+
+
+def known(session: Session, card: Card, order_id: str) -> DoubleSale | None:
+    return session.scalars(
+        select(DoubleSale).where(DoubleSale.card_id == card.id, DoubleSale.ebay_order_id == order_id)
+    ).first()
+
+
+def already_booked(session: Session, order_id: str) -> bool:
+    """A payout booked this order: it was shipped, and whatever happened to the card since is another story."""
+    query = select(Sale.id).where(Sale.channel == Channel.EBAY, Sale.order_number == order_id)
+    return session.scalars(query).first() is not None
+
+
+def found(session: Session, card: Card, order: dict[str, Any], left: Left) -> DoubleSale:
+    total = ((order.get("pricingSummary") or {}).get("total") or {}).get("value")
+    ordered = order.get("creationDate")
+    row = DoubleSale(
+        card=card,
+        ebay_order_id=order["orderId"],
+        order_cents=to_cents(total or "0"),
+        ordered_at=datetime.fromisoformat(ordered.replace("Z", "+00:00")) if ordered else None,
+        other_cards=max(sum(line.get("quantity", 1) for line in order.get("lineItems", [])) - 1, 0),
+        where_sold=left.where[:WHERE_LENGTH],
+        sold_at=left.at,
+        sold_by=left.by,
+    )
+    session.add(row)
+    audit.log(session, None, "card.sold_twice", "card", card.id, f"{card.serial}, order {row.ebay_order_id}")
+    session.flush()
+    return row
+
+
+# What the screens show
+
+
+def open_ones(session: Session) -> list[Shown]:
+    """Every double sale nobody has settled, oldest first."""
+    return [
+        Shown(
+            id=row.id,
+            serial=row.card.serial,
+            description=row.card.description,
+            where_sold=row.where_sold,
+            sold_at=row.sold_at,
+            sold_by=row.sold_by,
+            order_id=row.ebay_order_id,
+            order_cents=row.order_cents,
+            ordered_at=row.ordered_at,
+            other_cards=row.other_cards,
+            cancelled_at=row.cancelled_at,
+            refund_failed=row.refund_state == REFUND_FAILED,
+            can_tick_refund=row.cancelled_at is not None and row.refund_state != REFUND_WAITING,
+        )
+        for row in session.scalars(_unsettled())
+    ]
+
+
+def cancels_last_year(session: Session) -> int:
+    """eBay orders cancelled because the card sold twice, in the last 12 months. Our own count, not eBay's."""
+    query = select(func.count(func.distinct(DoubleSale.ebay_order_id)))
+    return session.scalar(query.where(DoubleSale.cancelled_at >= utcnow() - COUNT_CANCELS_FOR))
+
+
+def _unsettled(*only: Any):
+    return select(DoubleSale).where(DoubleSale.settled_at.is_(None), *only).order_by(DoubleSale.id)
+
+
+# Settling it: each of these is a person's click
+
+
+def say_cancelled(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> None:
+    """A person cancelled the order on eBay. When eBay can be asked, it has to agree; when it can't, the person's word
+    counts and the next check looks again."""
+    require_writer(user, "settle double sales")
+    row = _load(session, row_id)
+    if row.cancelled_at is not None:
+        return  # Said already, maybe on another device.
+    order = _ask_ebay(session, ebay, row.ebay_order_id)
+    if order is not None and _cancel_state(order) not in (CANCELED, CANCEL_IN_PROGRESS):
+        raise BookkeepingError(
+            f"eBay doesn't show order {row.ebay_order_id} as cancelled yet. Cancel it there, wait a moment, "
+            "then try again."
+        )
+    _mark_cancelled(session, user, row.ebay_order_id)
+    if order is not None:
+        _note_refund(session, order)
+    session.flush()
+
+
+def say_refunded(session: Session, user: User, row_id: int) -> None:
+    """A person saw the refund on eBay, for when CARDLOT can't ask eBay or eBay names no refund."""
+    require_writer(user, "settle double sales")
+    row = _load(session, row_id)
+    if row.cancelled_at is None:
+        raise BookkeepingError("Cancel the eBay order first.")
+    if row.refund_state == REFUND_WAITING:
+        raise BookkeepingError("eBay is still working on the refund. This goes away by itself once it is done.")
+    for each in session.scalars(_unsettled(DoubleSale.ebay_order_id == row.ebay_order_id)):
+        _settle(session, user, each, REFUND_TICKED)
+    session.flush()
+
+
+def keep_ebay_order(session: Session, user: User, row_id: int) -> None:
+    """The card is still in our hands and the other sale is undone: the eBay order takes it after all."""
+    require_writer(user, "settle double sales")
+    row = _load(session, row_id)
+    if row.cancelled_at is not None:
+        raise BookkeepingError("The eBay order is already cancelled, and that can't be taken back.")
+    left = left_another_way(session, row.card)
+    if left is not None:
+        raise BookkeepingError(
+            f"CARDLOT still says {row.card.serial} was {left.where}. Undo that first, then keep the eBay order."
+        )
+    keep_for_order(session, user, row)
+    session.flush()
+
+
+def keep_for_order(session: Session, user: User | None, row: DoubleSale) -> None:
+    """Lock the card for its eBay order until the payout books it, as for any eBay sale (step 3)."""
+    row.card.ebay_order_id = row.ebay_order_id
+    _settle(session, user, row, KEPT)
+
+
+def _load(session: Session, row_id: int) -> DoubleSale:
+    row = session.get(DoubleSale, row_id)
+    if row is None:
+        raise NotFound(f"There is no double sale {row_id}.")
+    if row.settled_at is not None:
+        raise BookkeepingError(f"{row.card.serial} is already settled.")
+    return row
+
+
+def _settle(session: Session, user: User | None, row: DoubleSale, outcome: str) -> None:
+    row.settled_at, row.settled_by_id, row.outcome = utcnow(), user.id if user else None, outcome
+    detail = f"{row.card.serial}, order {row.ebay_order_id}"
+    audit.log(session, user, f"double_sale.{outcome}", "card", row.card_id, detail)
+
+
+def _mark_cancelled(session: Session, user: User | None, order_id: str) -> None:
+    """eBay cancels a whole order, so every card of it that sold twice. No card and no sale changes."""
+    rows = list(session.scalars(_unsettled(DoubleSale.ebay_order_id == order_id, DoubleSale.cancelled_at.is_(None))))
+    for row in rows:
+        row.cancelled_at, row.cancelled_by_id = utcnow(), user.id if user else None
+        audit.log(session, user, "double_sale.cancelled", "card", row.card_id, f"{row.card.serial}, order {order_id}")
+    if rows:
+        session.flush()
+        ebay_payouts.accept_cancelled_order(session, order_id)
+
+
+# What eBay says
+
+
+def note_cancelled_on_ebay(session: Session, order_id: str) -> None:
+    """The order check saw that this order is cancelled, maybe without anyone saying so in CARDLOT."""
+    _mark_cancelled(session, None, order_id)
+
+
+def check_refunds(session: Session, ebay: EbayClient, token: str) -> None:
+    """Look up each cancelled order that isn't settled yet. Only getOrder says whether a refund went through."""
+    order_ids = dict.fromkeys(row.ebay_order_id for row in session.scalars(_unsettled(_IS_CANCELLED)))
+    for order_id in order_ids:
+        try:
+            order = ebay.order(token, order_id)
+        except EbayError as problem:
+            logger.warning("Could not check the refund of an eBay order: %s", problem)
+            return
+        if _cancel_state(order) in (CANCELED, CANCEL_IN_PROGRESS):
+            _note_refund(session, order)
+        else:
+            _not_cancelled_after_all(session, order_id)
+
+
+_IS_CANCELLED = DoubleSale.cancelled_at.is_not(None)
+
+
+def _not_cancelled_after_all(session: Session, order_id: str) -> None:
+    """Someone said it was cancelled while eBay couldn't be asked, but it isn't: the alert asks for it again."""
+    for row in session.scalars(_unsettled(DoubleSale.ebay_order_id == order_id)):
+        row.cancelled_at = row.cancelled_by_id = None
+        row.refund_state = ""
+        audit.log(
+            session, None, "double_sale.not_cancelled", "card", row.card_id, f"{row.card.serial}, order {order_id}"
+        )
+
+
+def _note_refund(session: Session, order: dict[str, Any]) -> None:
+    state = _refund_state(order)
+    for row in session.scalars(_unsettled(DoubleSale.ebay_order_id == order["orderId"])):
+        row.refund_state = state
+        if state == REFUND_DONE:
+            _settle(session, None, row, REFUNDED)
+
+
+def _refund_state(order: dict[str, Any]) -> str:
+    """ "" when eBay names no refund. One that failed counts until eBay no longer says so: someone has to retry it."""
+    states = [refund.get("refundStatus") for refund in (order.get("paymentSummary") or {}).get("refunds") or []]
+    if not states:
+        return ""
+    if REFUND_FAILED in states:
+        return REFUND_FAILED
+    return REFUND_DONE if set(states) == {REFUND_DONE} else REFUND_WAITING
+
+
+def _cancel_state(order: dict[str, Any]) -> str:
+    return (order.get("cancelStatus") or {}).get("cancelState") or ""
+
+
+def _ask_ebay(session: Session, ebay: EbayClient | None, order_id: str) -> dict[str, Any] | None:
+    if ebay is None or ebay_account.connection(session, ebay) is None:
+        return None
+    try:
+        token = ebay.seller_token(ebay_account.refresh_token(session, ebay), (SCOPE_ORDERS,))
+        return ebay.order(token, order_id)
+    except EbayError as problem:
+        logger.warning("Could not ask eBay about an order: %s", problem)
+        return None

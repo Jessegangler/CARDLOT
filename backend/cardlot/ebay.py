@@ -37,8 +37,8 @@ SELLER_SCOPES = (
 SCOPE_ANALYTICS = "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly"
 # For what comes next (#227 step 1), asked for now so Jesse signs in only once:
 SCOPE_ORDERS = "https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly"  # see orders (#231)
-# Cancelling an order (#231) goes through eBay's Post-Order API, which takes OAuth tokens but names no scope of its
-# own; the Fulfillment scope is the one eBay uses for changing orders, so it is asked for here.
+# For changing orders. Cancelling one (#231, step 4) will need more: eBay's new Cancellation API has its own scope,
+# sell.cancellation, which isn't asked for yet because nothing uses it.
 SCOPE_ORDERS_CHANGE = "https://api.ebay.com/oauth/api_scope/sell.fulfillment"
 SCOPE_PAYOUTS = "https://api.ebay.com/oauth/api_scope/sell.finances"  # payouts and fees (#229)
 SCOPE_MESSAGES = "https://api.ebay.com/oauth/api_scope/commerce.message"  # a note to the buyer (#231)
