@@ -22,6 +22,7 @@ COUNTED = {  # table: (one, more)
     "card_shows": ("card show", "card shows"),
     "card_photos": ("photo", "photos"),
     "receipts": ("receipt", "receipts"),
+    "documents": ("document", "documents"),
 }
 
 
@@ -51,7 +52,7 @@ def check(backup: Path, database: Path) -> Checked:
     now = snapshot_of(database) if database.exists() else Snapshot({table: 0 for table in COUNTED}, None)
     notes = []
     if snapshot.files is None:
-        notes.append("This is a database file alone: it has no photos or receipts. Those already here stay.")
+        notes.append("This is a database file alone: it has no photos, receipts or documents. Those already here stay.")
     notes.append("Everyone signs in again afterwards, with the password they had when the backup was made.")
     return Checked(snapshot, now, what_is_lost(snapshot, now), notes)
 

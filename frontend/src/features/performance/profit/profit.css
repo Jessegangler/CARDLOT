@@ -1,0 +1,337 @@
+/* Performance › Sales and profit. The three colours stay apart for colour-blind readers on the light and on the dark
+   boxes; check that again when changing one. */
+.th-light {
+  --profit-cost: #2a78d6;
+  --profit-fees: #d97706;
+  --profit-profit: #008f6b;
+}
+.th-lights,
+.th-dim,
+.th-night {
+  --profit-cost: #338ced;
+  --profit-fees: #e76624;
+  --profit-profit: #00a888;
+}
+.profit-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+.profit-key.cost,
+.profit-fill.cost,
+.profit-price-bar .cost {
+  background: var(--profit-cost);
+}
+.profit-key.fees,
+.profit-fill.fees,
+.profit-price-bar .fees {
+  background: var(--profit-fees);
+}
+.profit-key.profit,
+.profit-fill.profit,
+.profit-price-bar .profit,
+.profit-result-bar .profit {
+  background: var(--profit-profit);
+}
+.profit-fill.sales,
+.profit-fill.cards {
+  background: var(--accent);
+}
+.profit-fill.loss,
+.profit-result-bar .loss {
+  background: var(--danger);
+}
+.dimmed {
+  opacity: 0.4;
+}
+
+/* What the page is narrowed to */
+.profit-narrowed {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 66px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-color: var(--accent);
+  font-size: 14px;
+}
+/* The same height, so the page does not jump at the first click. */
+.profit-narrowed.empty {
+  position: static;
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+/* Sales − card cost − fees = profit */
+.profit-path {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px 30px;
+}
+.profit-step {
+  position: relative;
+  display: grid;
+}
+.profit-sign {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 30px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font: 700 22px Inter;
+  text-align: center;
+}
+.profit-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.profit-facts b {
+  color: var(--ink);
+}
+.profit-choices {
+  flex-wrap: wrap;
+}
+.perf-card-head + .profit-choices {
+  margin-top: 8px;
+}
+.profit-add-up {
+  margin-left: 10px;
+}
+
+/* Bars over time */
+.profit-plot {
+  position: relative;
+  height: 260px;
+  margin: 30px 4px 30px 58px;
+}
+.profit-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--line);
+}
+.profit-line.zero {
+  border-color: var(--muted);
+}
+.profit-line span {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.profit-bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.profit-bar {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.profit-bar:hover {
+  z-index: 2;
+  background: var(--hover);
+}
+.profit-fill {
+  position: absolute;
+  left: 50%;
+  width: min(56px, calc(100% - 2px));
+  border-radius: 4px 4px 0 0;
+  transform: translateX(-50%);
+  transition:
+    height 0.35s cubic-bezier(0.2, 0.9, 0.25, 1),
+    bottom 0.35s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.profit-fill.loss {
+  border-radius: 0 0 4px 4px;
+}
+.profit-amount {
+  position: absolute;
+  left: 50%;
+  padding-bottom: 4px;
+  transform: translateX(-50%);
+  color: var(--ink);
+  font: 700 12px Inter;
+  white-space: nowrap;
+}
+.profit-date {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* The little box with a bar's figures, on hover or from the keyboard */
+.profit-tip {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: calc(100% + 6px);
+  display: none;
+  gap: 4px;
+  min-width: 170px;
+  padding: 8px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: 12px/1.4 Inter;
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.profit-tip.left {
+  right: calc(100% + 6px);
+  left: auto;
+}
+.profit-tip > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+.profit-bar:hover .profit-tip,
+.profit-bar:focus-visible .profit-tip,
+.profit-price:hover .profit-tip,
+.profit-price:focus-visible .profit-tip {
+  display: grid;
+}
+
+/* By price, and by how the cards turned out */
+.profit-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 10px 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.profit-price,
+.profit-result {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: 13px Inter;
+  text-align: left;
+  cursor: pointer;
+}
+.profit-price {
+  grid-template-columns: 82px minmax(0, 1fr) 64px;
+}
+.profit-result {
+  grid-template-columns: 118px minmax(0, 1fr) 30px 60px;
+}
+.profit-price > :last-child,
+.profit-result > :nth-last-child(-n + 2) {
+  text-align: right;
+}
+.profit-price > :first-child {
+  display: grid;
+}
+.profit-price:hover:enabled,
+.profit-result:hover:enabled {
+  background: var(--hover);
+}
+.profit-price:disabled,
+.profit-result:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.profit-price-bar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 30px;
+  border-radius: 5px;
+  background: var(--track);
+}
+.profit-price-bar i {
+  overflow: hidden;
+  border-radius: 4px;
+  color: #fff;
+  font: 700 12px/30px Inter;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  transition: width 0.35s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.profit-price-bar .profit-tip {
+  top: calc(100% + 4px);
+  left: 0;
+}
+.profit-result-bar i {
+  display: block;
+  height: 18px;
+  border-radius: 0 4px 4px 0;
+  transition: width 0.35s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+/* Both lists keep this height, so the two boxes are always the same size. */
+.profit-list {
+  height: 400px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.profit-list.short {
+  height: auto;
+  max-height: 320px;
+}
+.profit-sale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-top: 1px solid var(--track);
+  background: none;
+  color: var(--text);
+  font: 13px Inter;
+  text-align: left;
+  cursor: pointer;
+}
+.profit-sale:hover {
+  background: var(--hover);
+}
+.profit-sale .perf-loss {
+  color: var(--danger);
+}
+
+@media (max-width: 700px) {
+  /* No room for every amount and date; a tap on a bar gives them. */
+  .profit-amount,
+  .profit-bar:not(:nth-child(3n + 1)) .profit-date {
+    display: none;
+  }
+  /* The boxes are under each other, so the signs go inside them. */
+  .profit-sign {
+    right: 8px;
+    z-index: 1;
+  }
+}

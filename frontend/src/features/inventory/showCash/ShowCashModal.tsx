@@ -2,7 +2,7 @@
 // Three steps: take cash out before the show, close the show (count what is left), put it back in the bank.
 // Take out and deposit post to POST /api/bookkeeping/events/transfer as Drafts for Jesse to post.
 // Close the show posts the count to POST /api/bookkeeping/events/show-cash-count; over or short goes to 9000.
-// BACKEND (B1 C): "Cash spent" is typed: the app cannot yet total the show-cash purchases for a show.
+// "Cash spent" is typed here. A show run in Events works out its own cash (expected_cash_cents in card_shows.py).
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";

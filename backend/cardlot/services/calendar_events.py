@@ -132,7 +132,7 @@ def _checked(fields: EventFields) -> EventFields:
     return fields
 
 
-def _event(session: Session, event_id: int) -> CalendarEvent:
+def load_event(session: Session, event_id: int) -> CalendarEvent:
     event = session.get(CalendarEvent, event_id)
     if event is None or event.deleted_at is not None:
         raise NotFound(f"There is no calendar event number {event_id}.")
@@ -169,7 +169,7 @@ def add_event(session: Session, user: User, fields: EventFields) -> CalendarEven
 def change_event(session: Session, user: User, event_id: int, fields: EventFields) -> CalendarEvent:
     """Saves the whole form again, as the screen sends it."""
     require_writer(user, "change calendar events")
-    event = _event(session, event_id)
+    event = load_event(session, event_id)
     _fill(event, _checked(fields))
     session.flush()
     audit.log(session, user, "calendar.change", "calendar_event", event.id, f"{event.title}, {event.start_date}")
@@ -179,7 +179,7 @@ def change_event(session: Session, user: User, event_id: int, fields: EventField
 def delete_event(session: Session, user: User, event_id: int) -> None:
     """The whole series."""
     require_writer(user, "delete calendar events")
-    event = _event(session, event_id)
+    event = load_event(session, event_id)
     event.deleted_at = utcnow()
     audit.log(session, user, "calendar.delete", "calendar_event", event.id, f"{event.title}, {event.start_date}")
     session.flush()

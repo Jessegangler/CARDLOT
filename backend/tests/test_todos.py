@@ -79,6 +79,15 @@ def test_the_scoreboard_counts_early_on_time_late_and_missed(client, headers):
     assert client.get("/api/tasks/scoreboard?month=December", headers=headers).status_code == 400
 
 
+def test_a_todo_done_in_the_evening_of_its_due_day_is_on_time(client, headers):
+    with client.app.state.session_factory() as session:
+        done_at = datetime(2026, 12, 11, 2, 0, tzinfo=UTC)  # 9 PM on December 10 in Michigan
+        session.add(Todo(owner="Test A", text="TEST", due=date(2026, 12, 10), done_at=done_at))
+        session.commit()
+    [score] = client.get("/api/tasks/scoreboard?month=2026-12", headers=headers).json()
+    assert (score["on_time"], score["late"]) == (1, 0)
+
+
 def test_the_accountant_only_reads_and_strangers_see_nothing(client, headers):
     accountant = sign_in(client, "test-accountant")
     assert client.get("/api/tasks", headers=accountant).status_code == 200
