@@ -18,7 +18,12 @@ async function addMissing(drafts: Draft[]): Promise<void> {
   }
 }
 
-export function ShowDayTodos({ canChange }: { canChange: boolean }) {
+interface Props {
+  canChange: boolean;
+  onTodosAdded: () => void;
+}
+
+export function ShowDayTodos({ canChange, onTodosAdded }: Props) {
   const calendar = useLoad(loadEvents);
   const board = useLoad(loadBoard);
   const saving = useAction();
@@ -40,7 +45,11 @@ export function ShowDayTodos({ canChange }: { canChange: boolean }) {
   const lists = board.data.tasks;
   const drafts = shows.flatMap(draftsFor);
   const busy = saving.busy || board.loading;
-  const add = (wanted: Draft[]) => saving.run(() => addMissing(wanted).finally(board.reload));
+  const reloadTodos = () => {
+    board.reload();
+    onTodosAdded();
+  };
+  const add = (wanted: Draft[]) => saving.run(() => addMissing(wanted).finally(reloadTodos));
 
   return (
     <div className="card" style={{ padding: "0", overflow: "auto" }}>

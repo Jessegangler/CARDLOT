@@ -43,7 +43,7 @@ describe("ShowDayTodos", () => {
         return reply(todo, 201);
       }),
     );
-    render(<ShowDayTodos canChange />);
+    render(<ShowDayTodos onTodosAdded={() => undefined} canChange />);
     const addAll = await screen.findByRole("button", { name: "Add all" });
     expect(posts).toBe(0);
 
