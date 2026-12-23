@@ -245,6 +245,18 @@ class EbayClient:
         query = {"filter": f"payoutId:{{{payout_id}}}"}
         return self._finances_pages("/sell/finances/v1/transaction", token, query, "transactions")
 
+    def changed_orders(self, token: str, since: datetime) -> list[dict[str, Any]]:
+        """Orders that are new or changed since then (#231, step 3). ``token`` needs SCOPE_ORDERS."""
+        window = f"lastmodifieddate:[{since.astimezone(UTC):%Y-%m-%dT%H:%M:%S.000Z}..]"
+        found: list[dict[str, Any]] = []
+        for page in range(FINANCES_PAGES):
+            query = {"filter": window, "limit": FINANCES_PAGE_SIZE, "offset": page * FINANCES_PAGE_SIZE}
+            answer = self._seller_call("GET", f"/sell/fulfillment/v1/order?{urllib.parse.urlencode(query)}", token)
+            found += answer.get("orders", [])
+            if len(found) >= answer.get("total", 0):
+                break
+        return found
+
     def order(self, token: str, order_id: str) -> dict[str, Any]:
         return self._seller_call("GET", f"/sell/fulfillment/v1/order/{urllib.parse.quote(order_id)}", token)
 
