@@ -273,7 +273,8 @@ same place. The bank feed catches up by itself.
    .venv\Scripts\python -m cardlot.manage restore "%CARDLOT_DATA_DIR%\backups\<the backup file>"
    ```
 
-4. Start CARDLOT and compare the trial balance and the number of cards with what you expect.
+4. Start CARDLOT and compare the trial balance and the number of cards with what you expect. As after a restore from
+   the screen, nothing goes to eBay until Jesse lifts the hold in Settings › Backups.
 
 It refuses while CARDLOT is running, and changes nothing when the backup is damaged. The books as they were are saved
 first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore that one to go back. Uploaded files that
