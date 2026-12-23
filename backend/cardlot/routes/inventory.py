@@ -20,7 +20,7 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, Channel, PhotoSide, User
-from ..services import ebay_ending, ebay_listing, show_posting
+from ..services import ebay_ending, ebay_listing, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -135,12 +135,19 @@ def list_cards(
     descending: bool = False,
     limit: Annotated[int, Query(ge=1, le=MAX_CARDS_PER_PAGE)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    watch: str = "",
+    watch_bought: date | None = None,
+    watch_lot: str | None = None,
 ) -> list[CardOut]:
     """The cards that match every filter. ``status`` and the filters typed ``Values`` can repeat
     (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
     must be in the serial, description or lot, ignoring case. The ``X-Total-Count`` header holds how many cards
-    match in all, for "showing 100 of 562"."""
+    match in all, for "showing 100 of 562". ``watch`` leaves only the cards one of Sabo's watches means (#264), and
+    ``watch_bought`` with ``watch_lot`` only those from one purchase."""
     matching = matching_cards(filters)
+    if watch:
+        meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)
+        matching = matching.where(Card.id.in_(meant))
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
     page = in_order(matching, sort, descending).limit(limit).offset(offset)
     return _with_shows(session, [CardOut.of(card) for card in session.scalars(page)])

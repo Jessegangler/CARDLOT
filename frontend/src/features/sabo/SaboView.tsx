@@ -10,6 +10,7 @@ import { SaboOperationsTab } from "./SaboOperationsTab";
 import { SaboOverviewTab } from "./SaboOverviewTab";
 import { SaboWatchesTab } from "./SaboWatchesTab";
 import { SatTooLong } from "./SatTooLong";
+import { Seasons } from "./Seasons";
 import { WhatnotTab } from "./WhatnotTab";
 
 const TABS = {
@@ -72,6 +73,7 @@ export function SaboView({ v }: ViewProps) {
             </h2>
             <div className="sbWhat">Cards we've had through a season, or a year, without selling.</div>
             <SatTooLong />
+            <Seasons canChange={canChange} />
           </section>
           <SaboSeller />
         </>
