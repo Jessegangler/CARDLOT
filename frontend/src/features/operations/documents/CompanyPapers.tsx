@@ -11,8 +11,16 @@ import "./documents.css";
 const ALL = "";
 const DELETED = "Deleted";
 
-export function CompanyPapers({ canChange }: { canChange: boolean }) {
-  const [search, setSearch] = useState("");
+interface CompanyPapersProps {
+  canChange: boolean;
+  /** What to look for when it opens: a paper picked under "Runs out soon", or "". */
+  startSearch: string;
+  /** Called after each change, for what else shows the papers. */
+  changed: () => void;
+}
+
+export function CompanyPapers({ canChange, startSearch, changed }: CompanyPapersProps) {
+  const [search, setSearch] = useState(startSearch);
   /** A folder's name, ALL or DELETED. */
   const [shown, setShown] = useState(ALL);
   const [uploading, setUploading] = useState(false);
@@ -35,6 +43,7 @@ export function CompanyPapers({ canChange }: { canChange: boolean }) {
     return run(step, () => {
       setDone(message);
       list.reload();
+      changed();
     });
   };
   const show = (next: string) => {
@@ -84,6 +93,7 @@ export function CompanyPapers({ canChange }: { canChange: boolean }) {
             show(document.folder);
             setDone(`${document.name} is in ${document.folder}.`);
             list.reload();
+            changed();
           }}
         />
       ) : null}
