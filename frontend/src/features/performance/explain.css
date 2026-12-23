@@ -49,3 +49,13 @@
 .perf-pair > .perf-tile ~ .perf-tile {
   grid-row: 2;
 }
+/* Inside a table's row the panel is as wide as what shows of the table, so on a phone its words stay in view. */
+.perf-table:has(.explain) {
+  container-type: inline-size;
+}
+.perf-detail .explain {
+  position: sticky;
+  left: 10px;
+  width: calc(100cqw - 20px);
+  white-space: normal;
+}
