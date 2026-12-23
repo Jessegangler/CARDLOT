@@ -33,6 +33,7 @@ export const quietShow: ShowResults = {
   },
   profit_cents: 0,
   table_fee: null,
+  refunds: null,
   cards_without_cost: 0,
   best_sale: null,
   best_pickup: null,

@@ -525,6 +525,11 @@ class CardShow(Base):
     name: Mapped[str] = mapped_column(String(120))
     show_date: Mapped[date] = mapped_column(Date)
     place: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # The calendar event it was made from, and which of its days (#150). See services/calendar_shows.py.
+    calendar_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True
+    )
+    event_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Made ahead of time. Nothing can be sold or bought until it is started, on the day.
     planned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     start_cash_cents: Mapped[int] = mapped_column(Integer)
@@ -886,6 +891,13 @@ class Document(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     replaces_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True, unique=True)
+    # Papers that run out (#234); the rules are in services/document_expiry.py.
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    renews_every_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renewal_cost_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renew_at: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # The latest reminder given for this date, in days before it (60, 30, 7 or 0). None: none yet.
+    reminded_days_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
     deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])

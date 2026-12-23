@@ -1,6 +1,9 @@
 """What a card show made (#233, #273): read from the books, so it follows every sale, undo and correction.
 
 The stats page and the animated recap (#235) both use ``results``, so their figures are always the same.
+
+A sale that was refunded later stays in the sales of the day, because it did happen there. What went back is in
+``refunds``; the profit, the best sale and the money to arrive are what is left after it (#374).
 """
 
 from __future__ import annotations
@@ -13,8 +16,19 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import CardShow, CardShowBuy, CardShowSale, FeedMatch, JournalLine, LowValueMove, Sale, SaleItem
-from . import show_posting, show_table_fee
+from ..models import (
+    CardShow,
+    CardShowBuy,
+    CardShowSale,
+    FeedMatch,
+    JournalLine,
+    LowValueMove,
+    Sale,
+    SaleItem,
+    SaleItemOutcome,
+    SalePileItem,
+)
+from . import problems, show_posting, show_table_fee
 from .accounts import COST_OF_GOODS_SOLD, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .card_shows import (
     bought_cards,
@@ -33,8 +47,9 @@ ARRIVES_LATER = (PaymentMethod.ZELLE.value, PaymentMethod.VENMO.value, PaymentMe
 
 @dataclass(frozen=True)
 class Profit:
-    """What our cards brought in after tax, sold or traded, minus what they cost. ``left_out`` cards aren't in it,
-    because their cost isn't known: more low-value cards than the pile held, or a sale that isn't in the books yet."""
+    """What our cards brought in after tax and refunds, sold or traded, minus what they cost. ``left_out`` cards aren't
+    in it, because their cost isn't known: more low-value cards than the pile held, or a sale that isn't in the books
+    yet."""
 
     cents: int
     left_out: int
@@ -52,6 +67,7 @@ def profit(session: Session, show: CardShow) -> Profit:
     moves = moves.where(LowValueMove.entry_id.in_(entry_ids)).group_by(LowValueMove.entry_id)
     from_pile = {entry_id: (-cards, -cost) for entry_id, cards, cost in session.execute(moves)}
 
+    records = _sale_records(session, sales)
     made = left_out = 0
     for sale in sales:
         if sale.entry_id is None:
@@ -64,12 +80,33 @@ def profit(session: Session, show: CardShow) -> Profit:
             left_out += sold
         else:
             made += sum(line.price_cents for line in pile) - cost
+        if (record := records.get(sale.entry_id)) is not None:
+            made -= _lost_to_refunds(record.items if sold > had else [*record.items, *record.pile_items])
     # A trade sells our card for what it counted for. A plain buy has neither account.
     for traded in standing_buys(show):
         for line in traded.entry.lines:
             if line.account.code in (SALE_OF_GOODS, COST_OF_GOODS_SOLD):
                 made += line.credit_cents - line.debit_cents
     return Profit(made, left_out)
+
+
+def _lost_to_refunds(items: Iterable[SaleItem | SalePileItem]) -> int:
+    """What went back to the buyers, less the cost of the cards that are in stock again."""
+    return sum(item.refunded_cents - problems.returned_cost_cents(item) for item in items)
+
+
+def _sale_records(session: Session, sales: list[CardShowSale]) -> dict[int, Sale]:
+    """The sale behind each entry, which knows what was refunded."""
+    entry_ids = [sale.entry_id for sale in sales if sale.entry_id is not None]
+    return {sale.entry_id: sale for sale in session.scalars(select(Sale).where(Sale.entry_id.in_(entry_ids)))}
+
+
+def _refunded_cents(record: Sale | None) -> int:
+    """What the buyer got back, sales tax included."""
+    if record is None:
+        return 0
+    price_cents = sum(item.refunded_cents for item in [*record.items, *record.pile_items])
+    return price_cents + problems.refunded_tax_cents(record)
 
 
 @dataclass(frozen=True)
@@ -89,6 +126,15 @@ class SalesTotals:
     tax_cents: int
     net_cents: int
     paid: list[Paid]
+
+
+@dataclass(frozen=True)
+class RefundTotals:
+    """Refunds on the sales of this show, whenever they were given."""
+
+    count: int  # sales
+    total_cents: int  # what the buyers got back, tax included
+    left_cents: int  # of everything the buyers handed over
 
 
 @dataclass(frozen=True)
@@ -149,9 +195,10 @@ class CashCount:
 class Results:
     people: int
     sales: SalesTotals
+    refunds: RefundTotals | None
     buys: BuyTotals
     trades: TradeTotals
-    profit_cents: int  # before the table fee
+    profit_cents: int  # after refunds, before the table fee
     table_fee: show_table_fee.TableFee | None
     cards_without_cost: int
     best_sale: BestSale | None
@@ -168,10 +215,12 @@ def results(session: Session, show: CardShow) -> Results:
     trades = [each for each in booked if traded_cards(each)]
     buys = [each for each in booked if each not in trades]
     made = profit(session, show)
+    records = _sale_records(session, sold)
     counted, expected = show.counted_cash_cents, expected_cash_cents(show)
     return Results(
         people=len(sold) + len(booked),
         sales=_sales_totals(sold),
+        refunds=_refund_totals(sold, records),
         buys=BuyTotals(
             count=len(buys),
             cards=sum(each.pile_count or len(bought_cards(each)) or 1 for each in buys),
@@ -188,7 +237,8 @@ def results(session: Session, show: CardShow) -> Results:
         cash=CashCount(show.start_cash_cents, expected, counted, None if counted is None else counted - expected),
         waiting_entries=len(show_posting.waiting(session, show)),
         money_to_arrive=_by_way_of_paying(
-            (sale.payment_method, sale_total_cents(sale)) for sale in unconfirmed_sales(session, sold)
+            (sale.payment_method, sale_total_cents(sale) - _refunded_cents(records.get(sale.entry_id)))
+            for sale in unconfirmed_sales(session, sold)
         ),
         previous_show_id=_previous_show_id(session, show),
     )
@@ -201,6 +251,13 @@ def _sales_totals(sales: list[CardShowSale]) -> SalesTotals:
     total, tax = sum(map(sale_total_cents, sales)), sum(map(sale_tax_cents, sales))
     paid = _by_way_of_paying((sale.payment_method, sale_total_cents(sale)) for sale in sales)
     return SalesTotals(len(sales), cards, from_inventory, cards - from_inventory, total, tax, total - tax, paid)
+
+
+def _refund_totals(sales: list[CardShowSale], records: dict[int, Sale]) -> RefundTotals | None:
+    refunded = [cents for sale in sales if (cents := _refunded_cents(records.get(sale.entry_id)))]
+    if not refunded:
+        return None
+    return RefundTotals(len(refunded), sum(refunded), sum(map(sale_total_cents, sales)) - sum(refunded))
 
 
 def _trade_totals(trades: list[CardShowBuy]) -> TradeTotals:
@@ -236,12 +293,15 @@ def _by_way_of_paying(amounts: Iterable[tuple[str, int]]) -> list[Paid]:
 
 
 def _best_sale(session: Session, sales: list[CardShowSale]) -> BestSale | None:
-    """The card that sold for the most, without the tax. Cards from the pile have no title of their own."""
+    """The card that sold for the most, without the tax and what was refunded. A sale that didn't last is no best sale.
+    Cards from the pile have no title of their own."""
+    kept_cents = SaleItem.price_cents - SaleItem.refunded_cents
     items = select(SaleItem).join(Sale).where(Sale.entry_id.in_([sale.entry_id for sale in sales]))
-    best = session.scalars(items.order_by(SaleItem.price_cents.desc(), SaleItem.id)).first()
+    items = items.where(SaleItem.outcome == SaleItemOutcome.SOLD, kept_cents > 0)
+    best = session.scalars(items.order_by(kept_cents.desc(), SaleItem.id)).first()
     if best is None:
         return None
-    card, price = best.card, best.price_cents
+    card, price = best.card, best.price_cents - best.refunded_cents
     return BestSale(card.description, card.serial, price, price - best.cost_cents - best.owner_cents)
 
 
@@ -263,9 +323,17 @@ def _best_hour(sales: list[CardShowSale]) -> BestHour | None:
 
 
 def unconfirmed_sales(session: Session, sales: list[CardShowSale]) -> list[CardShowSale]:
-    """Paid by Venmo, Zelle or PayPal, and not matched to a line from the bank or a statement yet."""
+    """Paid by Venmo, Zelle or PayPal, and not matched to a line from the bank or a statement yet. Nobody waits for
+    money that was given back in full."""
     seen = set(session.scalars(select(FeedMatch.entry_id).where(FeedMatch.entry_id.in_([s.entry_id for s in sales]))))
-    return [sale for sale in sales if sale.payment_method in ARRIVES_LATER and sale.entry_id not in seen]
+    records = _sale_records(session, sales)
+    return [
+        sale
+        for sale in sales
+        if sale.payment_method in ARRIVES_LATER
+        and sale.entry_id not in seen
+        and _refunded_cents(records.get(sale.entry_id)) < sale_total_cents(sale)
+    ]
 
 
 def _previous_show_id(session: Session, show: CardShow) -> int | None:

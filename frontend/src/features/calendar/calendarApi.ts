@@ -2,7 +2,8 @@
 // The screen keeps its own shape (events.ts); these turn it into the server's fields and back.
 
 import { deleteJson, getJson, patchJson, postJson } from "../../lib/apiClient";
-import type { CalendarEvent, Repeat } from "./events";
+import { BLANK_FORM, clockOf, clockWords, type CalendarEvent, type Reminder, type Repeat } from "./events";
+import { loadExpiring } from "../operations/documents/documentsApi";
 
 export interface ServerEvent {
   id?: number;
@@ -19,11 +20,14 @@ export interface ServerEvent {
   stop_count: number | null;
   location: string;
   notes: string;
-  reminders: { username: string; minutes_before: number }[];
+  reminders: Reminder[];
 }
 
 /** An event as the screen keeps it, with the server's number once it is saved. */
 export type SavedEvent = CalendarEvent & { id?: number };
+
+/** A date kept somewhere else in CARDLOT. The calendar only shows it. */
+export type ShownDate = CalendarEvent & { from: string };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -41,8 +45,8 @@ export function toServer(event: CalendarEvent): ServerEvent {
     title: event.title.trim(),
     type: event.type,
     start_date: dateOfKey(event.start),
-    start_time: event.allDay ? "" : event.time,
-    end_time: event.allDay ? "" : event.end,
+    start_time: event.allDay ? "" : (clockOf(event.time) ?? event.time),
+    end_time: event.allDay ? "" : (clockOf(event.end) ?? event.end),
     all_day: event.allDay,
     repeat: event.rep,
     weekdays: event.rep === "weekly" || event.rep === "biweekly" ? event.days : [],
@@ -51,7 +55,7 @@ export function toServer(event: CalendarEvent): ServerEvent {
     stop_count: repeats && event.stop === "count" ? Number(event.stopCount) : null,
     location: event.location,
     notes: event.notes,
-    reminders: [],
+    reminders: event.reminders,
   };
 }
 
@@ -61,8 +65,8 @@ export function fromServer(row: ServerEvent): SavedEvent {
     title: row.title,
     type: row.type,
     start: keyOfDate(row.start_date),
-    time: row.start_time,
-    end: row.end_time,
+    time: clockWords(row.start_time),
+    end: clockWords(row.end_time),
     allDay: row.all_day,
     rep: row.repeat,
     days: row.weekdays,
@@ -71,6 +75,7 @@ export function fromServer(row: ServerEvent): SavedEvent {
     stopCount: row.stop_count === null ? "" : String(row.stop_count),
     location: row.location,
     notes: row.notes,
+    reminders: row.reminders,
   };
 }
 
@@ -78,6 +83,24 @@ const URL = "/api/calendar/events";
 
 export async function loadEvents(): Promise<SavedEvent[]> {
   return (await getJson<ServerEvent[]>(URL)).map(fromServer);
+}
+
+/** The days papers in Documents expire (#234). They are changed there, and saved only there. */
+export async function loadPaperDates(): Promise<ShownDate[]> {
+  return (await loadExpiring()).flatMap((paper) =>
+    paper.expires_on
+      ? [
+          {
+            ...BLANK_FORM,
+            title: `${paper.name} expires`,
+            type: "renew",
+            start: keyOfDate(paper.expires_on),
+            allDay: true,
+            from: "Documents",
+          },
+        ]
+      : [],
+  );
 }
 
 /** Adds the event, or changes it when it already has a number. */
@@ -92,4 +115,23 @@ export async function saveEvent(event: SavedEvent): Promise<SavedEvent> {
 /** The whole series. */
 export function dropEvent(id: number): Promise<{ deleted: boolean }> {
   return deleteJson<{ deleted: boolean }>(`${URL}/${id}`);
+}
+
+/** A card show or Whatnot stream with its day (backend/cardlot/services/calendar_shows.py). */
+export interface CalendarShow {
+  type: "show" | "stream";
+  id: number;
+  name: string;
+  place: string;
+  day: string;
+  state: "planned" | "open" | "done";
+  /** The calendar event it belongs to on that day. Null when it was made in Events. */
+  calendar_event_id: number | null;
+}
+
+export const loadCalendarShows = () => getJson<CalendarShow[]>("/api/calendar/shows");
+
+/** The card show of an event on that day, made filled in if there is none yet. Its own page starts it. */
+export async function showOfEvent(eventId: number, day: string): Promise<number> {
+  return (await postJson<{ show_id: number }>(`${URL}/${eventId}/show`, { day })).show_id;
 }

@@ -37,6 +37,7 @@ export const operationsMethods = {
           `${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."} ${note}`.trim(),
         );
       },
+      loadPaperDates: () => this.loadPaperDates(),
       sayMileage: (message) => this.say(message),
     };
   },

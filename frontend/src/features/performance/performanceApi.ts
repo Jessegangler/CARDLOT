@@ -18,6 +18,8 @@ export interface Sale {
   fees_known: boolean;
   cost_cents: number;
   profit_cents: number;
+  /** False for a card of ours with no cost filled in. Older servers leave it out. */
+  cost_known?: boolean;
   days_to_sell: number | null;
   /** The card's saved details (#100); blank when nobody filled them in. Older servers leave them out. */
   player?: string;
