@@ -108,22 +108,53 @@ export function placeOn(ticks: number[], value: number): number {
   return (100 * (value - low)) / (ticks[ticks.length - 1] - low);
 }
 
+export type CardOrder = "profit" | "loss" | "price" | "cost" | "fees" | "fastest" | "newest";
+
+export const CARD_ORDERS: { key: CardOrder; label: string }[] = [
+  { key: "profit", label: "Most profit" },
+  { key: "loss", label: "Least profit" },
+  { key: "price", label: "Highest price" },
+  { key: "cost", label: "Highest cost" },
+  { key: "fees", label: "Most fees" },
+  { key: "fastest", label: "Sold fastest" },
+  { key: "newest", label: "Newest" },
+];
+
+const fees = (sale: Sale) => sale.price_cents - sale.net_cents;
+
+const COMPARE: Record<CardOrder, (a: Sale, b: Sale) => number> = {
+  profit: (a, b) => b.profit_cents - a.profit_cents,
+  loss: (a, b) => a.profit_cents - b.profit_cents,
+  price: (a, b) => b.price_cents - a.price_cents,
+  cost: (a, b) => b.cost_cents - a.cost_cents,
+  fees: (a, b) => fees(b) - fees(a),
+  // A card without a purchase date goes last.
+  fastest: (a, b) => (a.days_to_sell ?? Number.MAX_SAFE_INTEGER) - (b.days_to_sell ?? Number.MAX_SAFE_INTEGER),
+  newest: (a, b) => b.sold_date.localeCompare(a.sold_date),
+};
+
+export function inOrder(sales: Sale[], order: CardOrder): Sale[] {
+  return [...sales].sort(COMPARE[order]);
+}
+
 interface Measure {
   key: Metric;
   label: string;
+  /** How the cards under it are sorted when the measure is clicked. */
+  order: CardOrder;
   best: "highest" | "lowest";
   /** The figure is wrong while fees are missing. */
   needsFees?: boolean;
 }
 
 const MEASURES: Measure[] = [
-  { key: "cards", label: "Cards sold", best: "highest" },
-  { key: "sales", label: "Sales", best: "highest" },
-  { key: "profit", label: "Net profit", best: "highest", needsFees: true },
-  { key: "average", label: "Profit per card", best: "highest", needsFees: true },
-  { key: "margin", label: "Profit margin", best: "highest", needsFees: true },
-  { key: "feeRate", label: "Fees and shipping", best: "lowest", needsFees: true },
-  { key: "days", label: "Days to sell", best: "lowest" },
+  { key: "cards", label: "Cards sold", order: "newest", best: "highest" },
+  { key: "sales", label: "Sales", order: "price", best: "highest" },
+  { key: "profit", label: "Net profit", order: "profit", best: "highest", needsFees: true },
+  { key: "average", label: "Profit per card", order: "profit", best: "highest", needsFees: true },
+  { key: "margin", label: "Profit margin", order: "profit", best: "highest", needsFees: true },
+  { key: "feeRate", label: "Fees and shipping", order: "fees", best: "lowest", needsFees: true },
+  { key: "days", label: "Days to sell", order: "fastest", best: "lowest" },
 ];
 
 export interface MeasuredChannel {
@@ -135,10 +166,16 @@ export interface MeasuredChannel {
   best: boolean;
 }
 
+export interface ComparedMeasure {
+  label: string;
+  order: CardOrder;
+  channels: MeasuredChannel[];
+}
+
 /** Every measure for the picked channels side by side, with the best one marked unless they tie. While one of them has
  * missing fees, none is called the best at fees or profit. */
-export function sideBySide(sales: Sale[], channels: string[]): { label: string; channels: MeasuredChannel[] }[] {
-  return MEASURES.map(({ key, label, best, needsFees }) => {
+export function sideBySide(sales: Sale[], channels: string[]): ComparedMeasure[] {
+  return MEASURES.map(({ key, label, order, best, needsFees }) => {
     const values = channels.map((channel) => {
       const sold = salesOn(sales, channel);
       return { channel, value: sold.length || key === "cards" ? metricOf(sold, key, 1) : null };
@@ -150,6 +187,7 @@ export function sideBySide(sales: Sale[], channels: string[]): { label: string; 
     const fair = !needsFees || !channels.some((channel) => feesMissing(salesOn(sales, channel)));
     return {
       label,
+      order,
       channels: values.map(({ channel, value }) => ({
         channel,
         value,

@@ -2,19 +2,20 @@
 // that follow the picked rows. Also a place to say where the sales from the inventory sheet happened, which the sheet
 // does not record.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useAction } from "../bookkeeping/useLoad";
 import { BreakdownTable } from "./BreakdownTable";
-import { CardDetails } from "../inventory/cards/CardDetails";
+import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { MissingNote } from "./MissingNote";
 import { breakdownRow, byChannel, SELLING_CHANNELS } from "./breakdownLogic";
-import { ChannelName } from "./channels/ChannelLegend";
+import { ChannelName, type ChannelPicks } from "./channels/ChannelLegend";
 import { ChannelShares } from "./channels/ChannelShares";
 import { ChannelTrend } from "./channels/ChannelTrend";
 import { HundredDollars } from "./channels/HundredDollars";
 import { PickedChannels } from "./channels/PickedChannels";
 import { SpeedAndProfit } from "./channels/SpeedAndProfit";
-import { channelInsight, salesOn, togglePicked } from "./channels/channelLogic";
+import { channelInsight, togglePicked, type CardOrder } from "./channels/channelLogic";
 import "./channels/channels.css";
 import { BEGINNING, buckets, dayLabel } from "./dateRange";
 import { incomplete, missingSales } from "./missingData";
@@ -25,7 +26,9 @@ import { money, salesBetween } from "./salesLogic";
 
 export function ChannelsPage({ sales, check, range, before, openBooks, reload }: PageProps) {
   const [clicked, setClicked] = useState<string[]>([]);
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [order, setOrder] = useState<CardOrder>("profit");
+  const cardLists = useRef<HTMLElement>(null);
+  useCardSaved(reload);
   const current = salesBetween(sales, range);
   const missing = missingSales(current, check);
   if (missing) return <MissingNote missing={missing} openBooks={openBooks} />;
@@ -40,7 +43,15 @@ export function ChannelsPage({ sales, check, range, before, openBooks, reload }:
   const picked = rows.map((row) => row.label).filter((label) => clicked.includes(label));
   const toggle = (channel: string) => setClicked(togglePicked(picked, channel));
   const shown = picked.length ? rows.filter((row) => picked.includes(row.label)) : rows;
-  const shownSales = shown.flatMap((row) => salesOn(current, row.label));
+  const picks: ChannelPicks = { all: rows.map((row) => row.label), picked, toggle };
+  // From a graph further down: the lists open above it, so go there.
+  const listCards = (channel: string, by: CardOrder) => {
+    flushSync(() => {
+      setClicked([channel]);
+      setOrder(by);
+    });
+    cardLists.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const headline = channelInsight(rows, current);
   // "All time" starts at the first sale, not at the beginning of the calendar.
   const firstDay = range.from === BEGINNING ? current[0].sold_date : range.from;
@@ -80,21 +91,20 @@ export function ChannelsPage({ sales, check, range, before, openBooks, reload }:
           earlier={before ? salesBetween(sales, before) : []}
           beforeLabel={before?.label ?? null}
           clear={() => setClicked([])}
-          openCard={setOpenId}
+          order={order}
+          sortBy={setOrder}
+          ref={cardLists}
         />
       ) : null}
       <div className="perf-columns even">
-        <ChannelShares rows={rows} sales={current} picked={picked} toggle={toggle} />
-        <HundredDollars rows={shown} sales={current} />
+        <ChannelShares rows={rows} sales={current} picks={picks} />
+        <HundredDollars rows={shown} sales={current} listCards={listCards} />
       </div>
       <div className="perf-columns even">
-        <ChannelTrend sales={current} channels={shown.map((row) => row.label)} unit={unit} bars={bars} />
-        <SpeedAndProfit sales={shownSales} channels={shown.map((row) => row.label)} openCard={setOpenId} />
+        <ChannelTrend sales={current} picks={picks} unit={unit} bars={bars} />
+        <SpeedAndProfit sales={current.filter((sale) => sale.channel !== "trade")} picks={picks} />
       </div>
       {unknown.length ? <WhereSold sales={unknown} saved={reload} /> : null}
-      {openId !== null ? (
-        <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={reload} spotOf={() => null} />
-      ) : null}
     </>
   );
 }
@@ -164,7 +174,7 @@ function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
               }
             />
             <span className="perf-sale-card">
-              <b>{sale.description}</b>
+              <b {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}>{sale.description}</b>
               <span>{dayLabel(sale.sold_date)}</span>
             </span>
             <b>{money(sale.price_cents, true)}</b>
