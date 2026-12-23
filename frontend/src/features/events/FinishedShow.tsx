@@ -13,7 +13,7 @@ import type { OpenShow } from "../inventory/showMode/showModeLogic";
 import { LogTheDrive } from "../operations/mileage/LogTheDrive";
 import { BookkeepingPage } from "./BookkeepingPage";
 import type { Update } from "./CardShowPage";
-import { keptEntries, stillWaiting } from "./entries";
+import { describeEntry, keptEntries, stillWaiting } from "./entries";
 import { loadResults, type Paid, type ShowResults } from "./eventsApi";
 import { PlayRecap } from "./PlayRecap";
 import { TableFeeBox } from "./TableFeeBox";
@@ -29,7 +29,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
   const { busy, error, run } = useAction();
   const made = results.data;
   // Another device finished the show while entries on this one hadn't been saved.
-  const unsaved = stillWaiting(keptEntries(show.id).waiting, show).length;
+  const unsaved = stillWaiting(keptEntries(show.id).waiting, show);
   if (onBooks) {
     const back = () => {
       results.reload();
@@ -39,10 +39,18 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
   }
   return (
     <>
-      {unsaved > 0 ? (
+      {unsaved.length > 0 ? (
         <div role="alert" className="purchase-error">
-          {unsaved === 1 ? "1 entry on this device isn't" : `${unsaved} entries on this device aren't`} saved. Open the
-          show again to save {unsaved === 1 ? "it" : "them"}, before you start another show.
+          {unsaved.length === 1 ? "1 entry on this device isn't" : `${unsaved.length} entries on this device aren't`}{" "}
+          saved. Open the show again to save {unsaved.length === 1 ? "it" : "them"}, before you start another show.
+          {unsaved.map((entry) => {
+            const { what, cents, paid } = describeEntry(entry);
+            return (
+              <div key={entry.draft.id}>
+                {what.join(", ")}: {formatCents(cents)}, {paid}
+              </div>
+            );
+          })}
         </div>
       ) : null}
       {results.error || error ? (
