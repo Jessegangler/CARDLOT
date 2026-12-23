@@ -445,6 +445,29 @@ def test_listed_cards_priced_too_low_or_too_high_against_our_own_sales(client):
         assert BY_KEY["listed_too_high"].count(session, today, 40) == 0
         prices = {card.id: card.listed_price_cents for card in session.query(Card)}
     assert (prices[low], prices[fair], prices[high]) == (3000, 4200, 5500)  # nothing changed
+    shown = client.get("/api/sabo/listed-prices").json()
+    [cheap], [dear], [unknown] = shown["too_low"], shown["too_high"], shown["nothing_to_compare"]
+    assert (cheap["id"], cheap["price_cents"], cheap["worth_cents"], cheap["sold_where"]) == (
+        low,
+        3000,
+        4000,
+        "on Whatnot",
+    )
+    assert dear["id"] == high and unknown["worth_cents"] is None and "LH_Sold" in unknown["sold_search_url"]
+
+
+@pytest.mark.parametrize(
+    ("title", "wanted"),
+    [
+        ("2023 TEST Chrome - Rookie Name #7 PSA 10", "psa"),
+        (TITLE, "testman"),
+        ("2024 TEST - Player Name #5 /99", "player"),
+    ],
+)
+def test_a_cards_page_links_to_ebays_own_search_without_ebay_connected(client, title, wanted):
+    card = client.get(f"/api/inventory/cards/{add_card(client, title)}").json()
+    assert card["ebay_search_url"].startswith("https://www.ebay.com/sch/") and wanted in card["ebay_search_url"].lower()
+    assert "LH_Sold" not in card["ebay_search_url"] and "LH_Sold=1" in card["ebay_sold_search_url"]
 
 
 def test_the_preview_says_which_missing_details_can_be_typed_and_saving_one_fills_it(client, ebay):

@@ -113,6 +113,38 @@ def test_an_ebay_card_that_comes_back_in_january(session, approver):
     assert package(session, 2027)[REFUNDS][1][7:] == ["40.00", "", "15.00"]
 
 
+def test_a_trade_undone_in_january_leaves_december_alone(session, approver):
+    ours = purchases.record_purchase(
+        session,
+        approver,
+        entry_date=BOUGHT,
+        reference="TEST stock",
+        cards=[purchases.NewCard("TEST ours", 4000)],
+        cards_total_cents=4000,
+        payment=purchases.Payment(PaymentMethod.BANK),
+        post_now=True,
+    ).cards[0]
+    entry = purchases.record_trade(
+        session,
+        approver,
+        entry_date=SOLD,
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(ours.id, 10000)],
+        cards_in=[purchases.NewCard("TEST theirs", 8000)],
+        cash_received_cents=2000,
+        cash_method=PaymentMethod.SHOW_CASH,
+        post_now=True,
+    ).entry
+    december = periods.sales_tax_quarter(session, "2026-Q4")
+
+    entry_undo.reverse_entry(session, approver, entry, JANUARY)
+
+    after = periods.sales_tax_quarter(session, "2026-Q4")
+    assert after.michigan_taxable_cents == december.michigan_taxable_cents == 9434
+    january = periods.sales_tax_quarter(session, "2027-Q1")
+    assert (january.michigan_taxable_cents, january.tax_collected_cents) == (-9434, -566)
+
+
 def test_low_value_cards_that_come_back_in_january(session, approver):
     low_value_cards.add_cards(session, approver, move_date=BOUGHT, cards=100, cost_cents=1000)
     sale = pile_sales.record_direct_sale(
@@ -135,3 +167,38 @@ def test_low_value_cards_that_come_back_in_january(session, approver):
     january = package(session, 2027)[REFUNDS]
     assert january[1][6:] == ["10 x TEST commons, kept by count", "8.00", "", "0.40"]
     assert periods.sales_tax_quarter(session, "2026-Q4").michigan_taxable_cents == 2000
+
+
+def sell_two_pile_lines(session, approver):
+    """Two lines from the pile with the same words, as a quick sale at a show has them."""
+    low_value_cards.add_cards(session, approver, move_date=BOUGHT, cards=100, cost_cents=1000)
+    return pile_sales.record_direct_sale(
+        session,
+        approver,
+        entry_date=SOLD,
+        reference="TEST sale",
+        cards=[],
+        from_pile=[pile_sales.PileCards(5, 1000), pile_sales.PileCards(5, 600)],
+        payment_method=PaymentMethod.ZELLE,
+        buyer_state="MI",
+        post_now=True,
+    )
+
+
+def test_two_pile_lines_alike_each_bring_back_their_own_cost(session, approver):
+    sale = sell_two_pile_lines(session, approver)
+    problems.cancel_sale(session, approver, sale_id=sale.id, entry_date=JANUARY, post_now=True)
+    rows = [row[7:] for row in package(session, 2027)[REFUNDS][1:]]
+    assert rows == [["10.00", "", "0.50"], ["6.00", "", "0.50"]]
+
+
+def test_refunding_one_of_two_alike_pile_lines_leaves_the_other_for_later(session, approver):
+    sale = sell_two_pile_lines(session, approver)
+    for day, item, cents, cards in ((date(2026, 12, 20), 0, 1000, 0), (JANUARY, 1, 600, 5)):
+        back = [problems.PileRefund(sale.pile_items[item].id, cents, cards)]
+        problems.refund_sale(
+            session, approver, sale_id=sale.id, entry_date=day, refunds=[], pile_refunds=back, post_now=True
+        )
+    assert periods.sales_tax_quarter(session, "2026-Q4").michigan_taxable_cents == 600
+    assert periods.sales_tax_quarter(session, "2027-Q1").michigan_taxable_cents == -600
+    assert [row[7:] for row in package(session, 2027)[REFUNDS][1:]] == [["6.00", "", "0.50"]]

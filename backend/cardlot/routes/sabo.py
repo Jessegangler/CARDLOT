@@ -26,6 +26,7 @@ from ..services import (
     ebay_health,
     ebay_listing,
     ebay_orders,
+    listed_prices,
     price_check,
     sabo_watches,
     sat_too_long,
@@ -282,6 +283,12 @@ def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLon
         )
         for each in found
     ]
+
+
+@router.get("/listed-prices")
+def listed_cards_to_look_at(session: DbSession, _user: CurrentUser) -> listed_prices.ListedPrices:
+    """Listed cards that look priced too low or too high, and those with no sale of ours to compare with (#265)."""
+    return listed_prices.listed_prices(session, date.today())
 
 
 class StillLiveOut(BaseModel):
