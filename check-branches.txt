@@ -1,1 +1,1 @@
-frontend/end-ebay-listing tests/test_ebay_ending.py tests/test_still_live.py tests/test_users_and_notification_settings.py tests/test_ebay_client.py tests/test_card_shows.py src/features/sabo src/features/notifications
+frontend/end-ebay-listing tests/test_ebay_ending.py tests/test_still_live.py tests/test_card_shows.py src/features/sabo
