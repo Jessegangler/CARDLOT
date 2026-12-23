@@ -43,6 +43,7 @@ export function HomeView({ v }: ViewProps) {
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
         <aside
+          className="home-side"
           style={{
             flex: "1 1 240px",
             maxWidth: "280px",
@@ -340,6 +341,7 @@ export function HomeView({ v }: ViewProps) {
           </div>
         </main>
         <aside
+          className="home-side"
           style={{
             flex: "1 1 260px",
             maxWidth: "320px",

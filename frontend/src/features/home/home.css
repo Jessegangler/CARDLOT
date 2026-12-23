@@ -419,19 +419,50 @@
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* Action shots at the bottom of the side columns (SideDecor.tsx, art/Action.tsx). Still pictures. */
-.side-decor {
+/* Sports scenes stacked in the space left under the side columns (SideDecor.tsx). Still pictures. */
+.home-side {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  margin-top: 26px;
-  padding-bottom: 24px;
+}
+/* The wall takes all the space that is left and no more, out to the column's edges (its padding is 18px 16px). The scenes
+   that fit stretch to fill it without a gap. One that doesn't fit wraps to a second row of scenes, which the edge hides. */
+.side-decor {
+  flex: 1 1 0;
+  min-height: 282px;
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  margin: 18px -16px -18px;
+  overflow: hidden;
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
-.side-decor svg {
-  filter: drop-shadow(0 8px 14px rgba(10, 31, 68, 0.25));
+/* A little wider than tall at the least; from there they grow. */
+.sports-scene {
+  display: block;
+  flex: 1 0 auto;
+  width: 100%;
+  aspect-ratio: 1 / 0.88;
+  /* Lets a little of the column through, so the wall sits softly behind the page. */
+  opacity: 0.59;
+}
+/* The 2.5D effect: a slow loop in which the layers of each scene slide by their own depth. */
+@media (prefers-reduced-motion: no-preference) {
+  .sports-layer {
+    animation: scene-slide 4.5s ease-in-out infinite alternate;
+  }
+  /* Every other scene goes the opposite way, so the stack doesn't sway as one. */
+  .sports-scene:nth-child(even) .sports-layer {
+    animation-direction: alternate-reverse;
+  }
+}
+@keyframes scene-slide {
+  from {
+    transform: translate(calc(var(--depth) * -1), calc(var(--depth) * 0.25));
+  }
+  to {
+    transform: translate(var(--depth), calc(var(--depth) * -0.25));
+  }
 }
 /* The metal trash can, under the sticky notes at the bottom of the page: drop a done note on it. */
 .trash-can {
@@ -764,6 +795,82 @@
   height: auto;
   border-radius: 12px;
   border: 4px solid #3b2412;
+}
+/* The scenery behind Sabo (art/RanchScenery.tsx), in the units of her 520 wide picture. */
+.ranch-cloud {
+  transform: translateX(var(--rest));
+}
+.ranch-bird,
+.ranch-tumbleweed {
+  transform: translateX(-60px);
+}
+.ranch-wing {
+  transform-origin: 0 -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ranch-cloud {
+    animation: ranch-drift 130s linear infinite;
+  }
+  .ranch-bird {
+    animation: ranch-fly-by 28s linear 4s infinite;
+  }
+  .ranch-wing {
+    animation: ranch-flap 0.28s ease-in-out infinite alternate;
+  }
+  .ranch-tumbleweed {
+    animation: ranch-tumble-by 36s linear 16s infinite;
+  }
+  .ranch-roll {
+    animation: ranch-roll 1.8s linear infinite;
+  }
+  .ranch-hop {
+    animation: ranch-hop 0.6s ease-out infinite alternate;
+  }
+}
+@keyframes ranch-drift {
+  from {
+    transform: translateX(-110px);
+  }
+  to {
+    transform: translateX(540px);
+  }
+}
+/* Across in the first part of the loop, then out of sight for the rest of it. */
+@keyframes ranch-fly-by {
+  from {
+    transform: translate(-60px, 10px);
+  }
+  16% {
+    transform: translate(260px, -14px);
+  }
+  32%,
+  to {
+    transform: translate(580px, 4px);
+  }
+}
+@keyframes ranch-tumble-by {
+  from {
+    transform: translateX(-60px);
+  }
+  28%,
+  to {
+    transform: translateX(580px);
+  }
+}
+@keyframes ranch-flap {
+  to {
+    transform: scaleY(-0.6);
+  }
+}
+@keyframes ranch-roll {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ranch-hop {
+  to {
+    transform: translateY(-9px);
+  }
 }
 .sabo-banner-talk {
   flex: 1 1 260px;
