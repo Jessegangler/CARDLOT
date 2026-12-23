@@ -15,6 +15,8 @@ import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
 import { CardBySerial } from "../features/inventory/cards/CardBySerial";
+import { CardPeek } from "../features/inventory/cards/CardPeek";
+import { CardWindow } from "../features/inventory/cards/CardWindow";
 import { EventsView } from "../features/events/EventsView";
 import { FoundWindows } from "../features/search/FoundWindows";
 import { HomeView } from "../features/home/HomeView";
@@ -90,6 +92,9 @@ export function AppView({ v }: ViewProps) {
         {v.showExpense ? <ExpenseModal v={v} /> : null}
         {v.showPartnerMoney ? <PartnerMoneyModal v={v} /> : null}
         {v.showShowCash ? <ShowCashModal v={v} /> : null}
+        {/* Last, so a card opens over the window it was clicked in. */}
+        <CardWindow />
+        <CardPeek />
       </div>
     </>
   );
