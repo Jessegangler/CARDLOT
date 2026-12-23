@@ -74,7 +74,7 @@ from .routes import (
     xero_comparison,
 )
 from .sabo_checking import keep_reminding, keep_watching
-from .services import restore_pending
+from .services import ebay_ending, restore_pending
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -129,6 +129,8 @@ def create_app(
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
+    if ebay is not None:
+        ebay_ending.end_after_saving(session_factory, ebay)  # #231 step 2, only once Jesse turns it on
     with session_scope(session_factory) as session:
         fill_missing_tax_rates(session)
         fill_missing_kinds(session)  # notices saved before they had a kind (#146)

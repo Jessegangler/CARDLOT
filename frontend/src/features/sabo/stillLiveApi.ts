@@ -1,6 +1,7 @@
-// The "Still live on eBay" list: backend/cardlot/routes/sabo.py and services/still_live.py (#231, step 1).
+// The "Still live on eBay" list: backend/cardlot/routes/sabo.py and services/still_live.py (#231, step 1), and
+// ending a listing from CARDLOT: services/ebay_ending.py (step 2).
 
-import { getJson, postJson } from "../../lib/apiClient";
+import { getJson, postJson, putJson } from "../../lib/apiClient";
 
 export interface StillLive {
   id: number;
@@ -14,6 +15,19 @@ export interface StillLive {
   /** The listing on eBay, or the seller's active listings when CARDLOT has no item number. */
   link: string;
   say: string;
+  /** "End the listing" is offered: eBay is connected and CARDLOT made the listing. */
+  can_end: boolean;
+  /** Why CARDLOT's last try to end it by itself failed, or "". */
+  end_problem: string;
+}
+
+/** Jesse's switch "End a listing by itself when its card is sold somewhere else". */
+export interface AutoEnd {
+  on: boolean;
+  changed_at: string | null;
+  changed_by: string;
+  /** Only the approver may change it. */
+  can_change: boolean;
 }
 
 export function loadStillLive(): Promise<StillLive[]> {
@@ -23,4 +37,17 @@ export function loadStillLive(): Promise<StillLive[]> {
 /** A person ended the listing on eBay: it comes off the list. */
 export function tickEnded(rowId: number): Promise<{ ended: boolean }> {
   return postJson<{ ended: boolean }>(`/api/sabo/still-live/${rowId}/ended`, {});
+}
+
+/** CARDLOT ends the listing on eBay and checks that it ended; it comes off the list. Throws eBay's answer when not. */
+export function endListing(rowId: number): Promise<{ ended: boolean }> {
+  return postJson<{ ended: boolean }>(`/api/sabo/still-live/${rowId}/end`, {});
+}
+
+export function loadAutoEnd(): Promise<AutoEnd> {
+  return getJson<AutoEnd>("/api/sabo/ebay-auto-end");
+}
+
+export function saveAutoEnd(on: boolean): Promise<AutoEnd> {
+  return putJson<AutoEnd>("/api/sabo/ebay-auto-end", { on });
 }
