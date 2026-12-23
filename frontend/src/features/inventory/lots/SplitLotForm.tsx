@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { boughtFor } from "../../performance/lotLogic";
 import type { Lot } from "../../performance/performanceApi";
+import { cardLink, useCardSaved } from "../cards/cardLink";
 import { STATUS_LABELS } from "../cards/cardTableLogic";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -21,6 +22,7 @@ interface Props {
 
 export function SplitLotForm({ lot, lots, onSaved, onClose }: Props) {
   const loaded = useLoad(() => loadLotCards(lot.lot), lot.lot);
+  useCardSaved(loaded.reload);
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [share, setShare] = useState("");
@@ -90,7 +92,7 @@ export function SplitLotForm({ lot, lots, onSaved, onClose }: Props) {
         {cards.map((card) => (
           <label key={card.id}>
             <input type="checkbox" checked={picked.has(card.id)} onChange={() => toggle(card.id)} />
-            <span>
+            <span {...cardLink({ id: card.id, title: card.description, sport: card.sport })}>
               <span className="card-table-serial">{card.serial}</span> {card.description}
             </span>
             <span className="chip">{STATUS_LABELS[card.status]}</span>

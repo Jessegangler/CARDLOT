@@ -7,6 +7,7 @@
 // The store is typed as text, so `store_id` stays null.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cardLinkAtShow } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -164,7 +165,9 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
         {cardsOut.map(({ card, credit }) => (
           <div key={card.id} className="purchase-card-row">
             <span className="purchase-card-name">
-              {card.description}
+              <span {...cardLinkAtShow({ id: card.id, title: card.description }, atShow?.hideCosts ?? false)}>
+                {card.description}
+              </span>
               <span className="picked-card-note">
                 {card.serial} · {atShow?.hideCosts ? null : `cost ${formatCents(costLeavingCents(card))} · `}
                 {card.listed_price_cents === null

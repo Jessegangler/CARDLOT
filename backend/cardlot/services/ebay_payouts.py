@@ -21,6 +21,7 @@ from ..imports import ebay_payout
 from ..models import (
     Card,
     Channel,
+    DoubleSale,
     EntrySource,
     EntryStatus,
     JournalEntry,
@@ -161,7 +162,7 @@ def rebuild_entries(session: Session, user: User | None, payout: Payout) -> Payo
         _draft(session, user, payout, COGS_REFERENCE, EntrySource.COGS, cogs_lines).id if cogs_lines else None
     )
     _store_net_after_fees(session, payout)
-    payout.failed_checks = "\n".join(_failed_checks(payout))
+    payout.failed_checks = "\n".join(_failed_checks(session, payout))
     needs_review = any(line.review_reason for line in payout.lines)
     if not payout.failed_checks and not needs_review and user is not None and user.role == Role.APPROVER:
         _post_both(session, user, payout)
@@ -250,7 +251,40 @@ def _review_for_kind(kind: str, raw_type: str) -> str:
     return ""
 
 
+def accept_cancelled_order(session: Session, order_number: str) -> None:
+    """An order was cancelled after its payout came in as a draft: its lines no longer wait for a card. The drafts stay
+    as they are, because the money is the same either way."""
+    waiting = (
+        select(PayoutLine)
+        .join(Payout)
+        .where(
+            Payout.channel == Channel.EBAY,
+            Payout.status == PayoutStatus.DRAFT,
+            PayoutLine.kind == ORDER,
+            PayoutLine.order_number == order_number,
+            PayoutLine.card_id.is_(None),
+        )
+    )
+    for line in session.scalars(waiting):
+        _, residual = _money_lines(session, line)
+        line.review_reason = REVIEW_RESIDUAL.format(cents=residual) if residual else ""
+        line.payout.failed_checks = "\n".join(_failed_checks(session, line.payout))
+    session.flush()
+
+
+def _is_cancelled_double_sale(session: Session, line: PayoutLine) -> bool:
+    """The card sold another way and this eBay order was cancelled (#231, step 4): no sale, no cost. Its money goes
+    where an order's always goes, so its refund takes it out again and only what eBay kept is left, as a fee."""
+    cancelled = select(DoubleSale.id).where(
+        DoubleSale.ebay_order_id == line.order_number, DoubleSale.cancelled_at.is_not(None)
+    )
+    return bool(line.order_number) and session.scalars(cancelled).first() is not None
+
+
 def _auto_match(session: Session, payout: Payout, line: PayoutLine) -> None:
+    if line.kind == ORDER and _is_cancelled_double_sale(session, line):
+        line.review_reason = ""
+        return
     if line.kind != ORDER or line.review_reason:
         return
     card, method = None, None
@@ -375,11 +409,15 @@ def _store_net_after_fees(session: Session, payout: Payout) -> None:
             )
 
 
-def _failed_checks(payout: Payout) -> list[str]:
+def _failed_checks(session: Session, payout: Payout) -> list[str]:
     failures = []
     if payout.file_amount_cents is not None and payout.file_amount_cents != payout.net_cents:
         failures.append(CHECK_FILE_TOTAL.format(lines=payout.net_cents, file=payout.file_amount_cents))
-    unmatched = [line for line in payout.lines if line.kind == ORDER and line.card_id is None]
+    unmatched = [
+        line
+        for line in payout.lines
+        if line.kind == ORDER and line.card_id is None and not _is_cancelled_double_sale(session, line)
+    ]
     if unmatched:
         failures.append(CHECK_UNMATCHED.format(count=len(unmatched)))
     return failures

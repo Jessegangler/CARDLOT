@@ -5,6 +5,7 @@
 import type { ViewProps } from "./types";
 import { GradingModal } from "../features/inventory/grading/GradingModal";
 import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
+import { SaboSeller } from "../features/inventory/saboSeller/SaboSeller";
 import { NewSaleModal } from "../features/inventory/sale/NewSaleModal";
 import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
@@ -15,6 +16,8 @@ import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
 import { CardBySerial } from "../features/inventory/cards/CardBySerial";
+import { CardPeek } from "../features/inventory/cards/CardPeek";
+import { CardWindow } from "../features/inventory/cards/CardWindow";
 import { EventsView } from "../features/events/EventsView";
 import { FoundWindows } from "../features/search/FoundWindows";
 import { HomeView } from "../features/home/HomeView";
@@ -25,6 +28,7 @@ import { OperationsView } from "../features/operations/OperationsView";
 import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMoneyModal";
 import { PerformanceView } from "../features/performance/PerformanceView";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
+import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { StartingView } from "./StartingView";
@@ -36,6 +40,7 @@ export function AppView({ v }: ViewProps) {
       <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
+        {v.showChrome ? <DoubleSaleAlert /> : null}
         {v.isHome ? <HomeView v={v} /> : null}
         {v.isCal ? <CalendarView v={v} /> : null}
         {/* BACKEND (Login): the second step code (B11 B) isn't built yet. */}
@@ -77,6 +82,7 @@ export function AppView({ v }: ViewProps) {
           close={v.closeFound}
         />
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
+        {v.resellCards?.length ? <SaboSeller only={v.resellCards} useListedPrice onClose={v.closeResell} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}
         {v.showSale ? <NewSaleModal v={v} /> : null}
@@ -84,6 +90,9 @@ export function AppView({ v }: ViewProps) {
         {v.showExpense ? <ExpenseModal v={v} /> : null}
         {v.showPartnerMoney ? <PartnerMoneyModal v={v} /> : null}
         {v.showShowCash ? <ShowCashModal v={v} /> : null}
+        {/* Last, so a card opens over the window it was clicked in. */}
+        <CardWindow say={v.saySettings} />
+        <CardPeek />
       </div>
     </>
   );
