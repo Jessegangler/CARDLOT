@@ -125,6 +125,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
       }
       setShown(next);
       setDraft(null);
+      setError(next.ebay_price_problems?.join(" ") || null);
       setPickingSport(false);
       setFlash({ fields, run: flash.run + 1 });
     } catch (problem) {

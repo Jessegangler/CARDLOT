@@ -111,6 +111,9 @@ export const loadListingChoices = () => getJson<ListingChoices>("/api/sabo/ebay/
 export const saveListingSettings = (settings: ListingSettings) =>
   putJson<EbayStatus>("/api/sabo/ebay/listing-settings", settings);
 
+/** The item specifics eBay requires on every card. `required` is null until eBay has answered once. */
+export const loadRequiredDetails = () => getJson<{ required: string[] | null }>("/api/sabo/ebay/required-details");
+
 export const checkPrices = (cardIds: number[]) =>
   postJson<CheckResults>("/api/sabo/price-checks", { card_ids: cardIds });
 export const saveSeenSold = (cardId: number, priceCents: number | null) =>

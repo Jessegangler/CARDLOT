@@ -2,6 +2,7 @@
 // The plan is kept on the server as it's made, shared by the partners (#262, useSharedPlan.ts). "Save the show"
 // makes it a show; then the stream is run from the Whatnot stream page.
 
+import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
@@ -85,7 +86,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
               value={draft.name}
               maxLength={120}
               onChange={(e) => update({ name: e.target.value })}
-              placeholder="Wednesday night break"
+              placeholder="Name of the show"
             />
           </label>
           <label>
@@ -109,7 +110,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
         {draft.cards.map((card) => (
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">
-              {card.description}
+              <span {...cardLink({ id: card.cardId, title: card.description })}>{card.description}</span>
               <span className="picked-card-note">{card.serial}</span>
               {plan.gone[card.cardId] ? (
                 <span className="purchase-error">

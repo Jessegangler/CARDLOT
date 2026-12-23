@@ -25,7 +25,7 @@ from .. import audit
 from ..db import session_scope
 from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, StillLiveOnEbay, User, WhatnotShowPlan, utcnow
+from ..models import Card, CardStatus, Channel, Sale, SaleItem, StillLiveOnEbay, User, WhatnotShowPlan, utcnow
 from . import double_sales, ebay_account, ebay_ending, ebay_health, notifications, payout_fetch, sabo_watches
 from .cards import SELLABLE_STATUSES
 from .ledger import require_writer
@@ -86,6 +86,9 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
             # Known already. A number a person typed gives way to eBay's own: it may have had a typo.
             card.ebay_order_id, card.ebay_order_by_hand = order_id, False
             continue
+        # A payout already booked this card for this order. If it has come back since, the old order mustn't lock it.
+        if _booked(session, card, order_id):
+            continue
         left = double_sales.left_another_way(session, card)
         known = double_sales.known(session, card, order_id)
         if known is not None:
@@ -104,6 +107,11 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
             _lock(session, card, order_id)
             sold.append(card.serial)
             audit.log(session, None, "card.sold_on_ebay", "card", card.id, f"{card.serial}, order {order_id}")
+
+
+def _booked(session: Session, card: Card, order_id: str) -> bool:
+    booked = select(SaleItem.id).join(Sale).where(SaleItem.card_id == card.id, Sale.order_number == order_id)
+    return session.scalars(booked.where(Sale.channel == Channel.EBAY)).first() is not None
 
 
 def _lock(session: Session, card: Card, order_id: str, by_hand: bool = False) -> None:

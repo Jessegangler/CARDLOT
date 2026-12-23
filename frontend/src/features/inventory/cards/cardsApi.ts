@@ -193,6 +193,12 @@ export function loadCardBySerial(serial: string): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial)}`);
 }
 
+/** By its id or its serial, for a list that only has one of them. */
+export function findCard(idOrSerial: number | string): Promise<CardRecord> {
+  const id = Number(idOrSerial);
+  return Number.isInteger(id) ? loadCard(id) : loadCardBySerial(String(idOrSerial));
+}
+
 /** How many cards have this player's name in the title, whatever their status. */
 export async function countPlayerCards(player: string): Promise<number | null> {
   return (
@@ -243,6 +249,8 @@ export interface BulkResult {
   changed: number;
   cards: CardRow[];
   undo: BulkUndoItem[];
+  /** As on a CardRecord. */
+  ebay_price_problems?: string[];
 }
 
 /** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147). */

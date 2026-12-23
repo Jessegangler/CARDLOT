@@ -60,8 +60,10 @@ export const JOB_NAMES: Record<Job, string> = {
   operations: "Operations",
 };
 
-/** A server link as the app's goTo takes it: Bookkeeping screens go under books, with no focus. */
+/** A server link as the app's goTo takes it: Bookkeeping screens go under books, with no focus, and the Whatnot
+ * stream is in Events now (#273), no longer in Inventory. */
 export function appLink(link: WatchLink) {
+  if (link.screen === "inventory" && link.tab === "whatnot") return { screen: "events", events: { tab: "whatnot" } };
   const { books, ...rest } = link;
   return books ? { ...rest, books: { tab: books, focus: null } } : rest;
 }

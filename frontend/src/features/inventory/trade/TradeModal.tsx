@@ -4,9 +4,10 @@
 // Save sends POST /api/bookkeeping/events/trade: posted at once when Jesse saves it, a Draft for Jesse otherwise.
 // Several cards coming in are a lot named after the vendor and numbered, set on the cards once the trade is saved.
 // At a card show (Show mode) the show books it: the date is the show's, and the cash goes through the box.
-// BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
+// The store is typed as text, so `store_id` stays null.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cardLinkAtShow } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -165,7 +166,9 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
         {cardsOut.map(({ card, credit }) => (
           <div key={card.id} className="purchase-card-row">
             <span className="purchase-card-name">
-              {card.description}
+              <span {...cardLinkAtShow({ id: card.id, title: card.description }, atShow?.hideCosts ?? false)}>
+                {card.description}
+              </span>
               <span className="picked-card-note">
                 {card.serial} · {atShow?.hideCosts ? null : `cost ${formatCents(costLeavingCents(card))} · `}
                 {card.listed_price_cents === null

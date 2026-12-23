@@ -227,28 +227,28 @@ counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
 When a backup fails, or the second folder below can't be reached, everyone gets a notification under the bell.
 
 The last 14 daily ones and the last 12 month-end ones are kept. **Settings › Backups** lists them. To make one yourself,
-for example before a big import, click **Back up now** there, or run:
+for example before a big import, click **Save a backup now** there. That also makes one ZIP with everything in it,
+`CARDLOT-backup-<date-time>.zip`: the database, receipts and photos. It can be downloaded, and the newest three are kept.
+To make only the daily kind, run:
 
 ```
 cd backend && . .venv/bin/activate && python -m cardlot.manage backup
 ```
 
-**Keep a second copy off the computer.** Without it, a broken disk takes the books and every backup. Make a folder in a
-**private** OneDrive or Google Drive that syncs by itself (the backups hold bank and buyer details, so never a shared
-one), and set `CARDLOT_BACKUP_DIR` to it. On Windows, once, then close both CARDLOT windows and start it again:
+**Keep a second copy off the computer.** Without it, a broken disk takes the books and every backup. In **Settings ›
+Backups**, click **Choose a second place** and pick OneDrive, Google Drive or a plugged-in drive, or type a folder. The
+newest backup is copied there at once, and no restart is needed. It must be a **private** place, never a shared folder:
+anyone who has the file can read the books, bank lines and buyers' details. The page says when the last outside copy was
+made. A drive that is unplugged catches up when it is back.
 
-```
-mkdir "%USERPROFILE%\OneDrive\CARDLOT-backups"
-setx CARDLOT_BACKUP_DIR "%USERPROFILE%\OneDrive\CARDLOT-backups"
-```
-
-CARDLOT refuses to start when that folder is inside the repo or the data folder.
+A folder set in Windows with `CARDLOT_BACKUP_DIR` still works, but the one picked in Settings wins. CARDLOT refuses a
+folder inside the repo or the data folder.
 
 ### Restoring a backup
 
 1. Close CARDLOT: both windows, backend and frontend.
 2. Pick the backup in `$CARDLOT_DATA_DIR/backups/`. The date and time in its name are UTC. On a new computer, use the
-   second folder instead: it holds the same files.
+   second folder instead: it holds the same files. A `CARDLOT-backup` ZIP works too, and has everything in one file.
 3. Restore it, with `CARDLOT_DATA_DIR` set as always:
 
    ```
@@ -270,6 +270,9 @@ It refuses while CARDLOT is running, and changes nothing when the backup is dama
 first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore that one to go back. Uploaded files that
 are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
 backup was made has to be entered again.
+
+On a new computer, set the same bank and eBay keys as before (they are never in a backup). Then both work without
+connecting them again.
 
 To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.
 

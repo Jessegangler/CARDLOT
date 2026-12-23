@@ -3,6 +3,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
+import { cardLink } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
@@ -211,7 +212,7 @@ export function NewDealForm({ direction, today, saved, close }: NewDealFormProps
       )}
       {lines.map((line) => (
         <div key={line.key} className="consign-line">
-          <span>
+          <span {...(line.cardId === null ? {} : cardLink({ id: line.cardId, title: line.description }))}>
             {line.description} <small>{line.serial}</small>
           </span>
           <input

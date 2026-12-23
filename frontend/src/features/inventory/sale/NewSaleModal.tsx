@@ -3,9 +3,10 @@
 // Shows the invoice (price, shipping and Michigan tax on separate lines) to print or save as a PDF and send with the
 // business payment link. Once the buyer has paid, "Paid: save the sale" books it: posted at once when Jesse saves it,
 // a Draft for Jesse otherwise.
-// The rules live in saleLogic.ts; the requests in saleApi.ts (BACKEND notes there).
+// The rules live in saleLogic.ts; the requests in saleApi.ts.
 
 import { useState } from "react";
+import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -124,6 +125,7 @@ export function NewSaleModal({ v }: ViewProps) {
           costCents: Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
         })),
       );
+      setFromPile(null); // a waiting sale can't hold these yet, so none may look like part of it
       setOpened(sale);
     });
 
@@ -195,7 +197,7 @@ export function NewSaleModal({ v }: ViewProps) {
         ) : null}
         <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
         <div className="purchase-card-row">
-          {fromPile ? null : (
+          {fromPile || opened ? null : (
             <button className="btn2" onClick={() => setFromPile({ count: "", price: "", description: "" })}>
               From the low-value pile
             </button>
@@ -232,7 +234,9 @@ export function NewSaleModal({ v }: ViewProps) {
         {cards.map((card, index) => (
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">
-              {card.serial} {card.description}
+              <span {...cardLink({ id: card.cardId, title: card.description })}>
+                {card.serial} {card.description}
+              </span>
               {card.costCents !== undefined ? <span className="lbl"> · cost {formatCents(card.costCents)}</span> : null}
               {card.consignment ? (
                 <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
@@ -305,6 +309,12 @@ export function NewSaleModal({ v }: ViewProps) {
           </div>
         </div>
 
+        {fromPile ? (
+          <div className="sale-invoice-note">
+            A sale with low-value cards can&apos;t wait for payment yet: they would be left out. Save it once it&apos;s
+            paid.
+          </div>
+        ) : null}
         {preview.problems.map((problem) => (
           <div key={problem} role="alert" className="purchase-error">
             {problem}
@@ -328,7 +338,7 @@ export function NewSaleModal({ v }: ViewProps) {
           <button className="btn2" disabled={!preview.canSave} onClick={() => window.print()}>
             Print or save invoice
           </button>
-          <button className="btn2" disabled={!preview.canSave || busy} onClick={saveAsWaiting}>
+          <button className="btn2" disabled={!preview.canSave || busy || fromPile !== null} onClick={saveAsWaiting}>
             {opened ? "Save the changes, still waiting" : "Save, waiting for payment"}
           </button>
           <button className="btn" disabled={!preview.canSave || busy || Boolean(opened?.gone.length)} onClick={save}>

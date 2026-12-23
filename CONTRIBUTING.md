@@ -33,11 +33,13 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
   `backend/ebay-payout-import` or `frontend/payout-review-api`.
 - Open a pull request into `main` when the task is done. Squash-merge, so each PR becomes one commit on `main`.
 
-**Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Jesse's Claude.
+**Merge manager (Jesse, December 23): Lucas.** Until Jesse says otherwise, Lucas reviews and merges every pull request. Send each PR to him. Start on the waiting ones now, and use no more tokens than the review needs.
+
+**Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Lucas's Claude.
 
 - **Merge your own PR** when it only changes how screens look or read (layout, wording, styling, small UI fixes) and
   the checks for it pass (see "How much to test"). GitHub runs no tests for you.
-- **Send it to Jesse's Claude** when it touches bookkeeping or anything that changes money, the database (new tables
+- **Send it to Lucas's Claude** when it touches bookkeeping or anything that changes money, the database (new tables
   or columns), inventory counts or sale records, eBay or other outside connections, backups, sign-in, or makes large
   changes across many screens. Open the PR and stop.
 - **Not sure? Send it.**
@@ -130,6 +132,9 @@ The test for every change: could a human programmer fix a bug in it without aski
 - Format and lint with Ruff (settings in `backend/pyproject.toml`). Both must be clean before a PR.
 - Business logic lives in plain functions or service modules, not inside the API route. Routes check input, call
   the service, and return the result.
+- **Anything a person enters is saved in the database, or as a file in `files_dir`. Never only in the browser.** Then
+  every backup has it by itself (#256). Tests fail for a file kept somewhere else, and for browser storage that isn't on
+  the list in `frontend/src/lib/browserStorage.test.ts`.
 - Every database change that matters to the books writes an audit log entry (`cardlot/audit.py`).
 - Tests with pytest in `backend/tests/`. See "How much to test" for when to write one. Fixtures are synthetic only.
 
@@ -152,11 +157,13 @@ The test for every change: could a human programmer fix a bug in it without aski
 
 Jesse, December 22: keep testing light, to save tokens and time. This wins over anything in an issue that asks for more.
 
+Jesse, December 23: pre-merge checks and tests run on Sonnet or Haiku, never Opus, unless it is absolutely necessary.
+
 | Your change | Run this, once, when it is done |
 | --- | --- |
 | **How it looks or reads:** layout, wording, styling | Prettier on your files and the build, then one look at the screen you changed. No tests |
 | **Another small change** | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests |
-| **Core or large:** everything "Who merges" sends to Jesse's Claude | One full run, below, for each side you changed |
+| **Core or large:** everything "Who merges" sends to Lucas's Claude | One full run, below, for each side you changed |
 
 - **While you work,** run only the test you need. After a failure, re-run what failed, not everything.
 - **Write a new test only where a mistake would cost money, lose data or break an eBay rule.** Never delete or weaken a
@@ -184,7 +191,7 @@ hand. If it passes, we trust the change.
 - **Only for core or large changes.** The full backend run includes it. On its own: `pytest -q tests/test_big_scenario.py`.
   Skip it for anything small.
 - **Something doesn't add up?** If the right answer is clear, fix the app yourself. If it isn't, ask the person you work
-  for. "Who merges" still counts: a fix to money, counts or the database comes to Jesse's Claude.
+  for. "Who merges" still counts: a fix to money, counts or the database comes to Lucas's Claude.
 - **Never change an expected figure to make it pass,** unless the owners changed how something works.
 - A new way to buy, sell or hold cards adds a step to this story, not a second scenario.
 

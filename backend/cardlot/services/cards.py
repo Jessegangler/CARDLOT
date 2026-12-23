@@ -153,6 +153,7 @@ def put_back(card: Card, cost_cents: int) -> None:
     if card.status in GONE_STATUSES:
         card.status, card.sold_channel = CardStatus.HOLD, None
         card.cost_cents = cost_cents
+        card.ebay_order_id, card.ebay_order_by_hand = "", False  # back again: no longer waits for an eBay payout (#231)
         return
     card.group_count += 1
     card.cost_cents += cost_cents
