@@ -19,6 +19,7 @@ import { ColumnMenu } from "./ColumnMenu";
 import { FIXED_COLUMN, columnsFor, moveColumn, type ColumnKey } from "./columns";
 import { landOn } from "./cardMotion";
 import { CardSearchBox } from "./CardSearchBox";
+import { loadWatches, type Watch } from "../../sabo/saboWatchesApi";
 import { LowValueRow } from "../lowValue/LowValueRow";
 import { showsPile } from "../lowValue/lowValueLogic";
 import { WriteOffCardsForm, type LeavingCard } from "../returns/WriteOffCardsForm";
@@ -32,6 +33,7 @@ import {
   type CardFilters,
   type BulkUndoItem,
   type CardRow,
+  type SaboCards,
   type Sort,
 } from "./cardsApi";
 import { NO_FILTERS, VIEWS, countFilters, filterChips, nextSort } from "./cardTableLogic";
@@ -53,6 +55,8 @@ interface CardTableProps {
   onImported: (message: string) => void;
   /** A search to start with, e.g. from "See all 38 cards" in the search bar. */
   initialSearch?: string;
+  /** Only the cards Sabo means, when one of its lines was opened (#264). */
+  initialOnly?: SaboCards | null;
   /** Whether what this person books posts at once. */
   canPost?: boolean;
   /** Opens the Low-value cards tab. Without it, their row above the table is left out. */
@@ -80,18 +84,20 @@ function LoadedCardTable({
   cardsAdded = 0,
   onImported,
   initialSearch = "",
+  initialOnly = null,
   canPost = false,
   openLowValue,
   onSell,
   settings,
   problem = "",
 }: LoadedCardTableProps) {
-  // A search from the search bar covers every card, sold ones too, so it starts on All without the saved filters.
+  // A search from the search bar, or a line of Sabo's, covers every card, sold ones too, so it starts on All without the saved filters.
   // They stay saved until this person changes a filter here.
-  const [viewKey, setViewKey] = useState(initialSearch ? "all" : settings.view);
+  const [viewKey, setViewKey] = useState(initialSearch || initialOnly ? "all" : settings.view);
   const [typed, setTyped] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch);
-  const [filters, setFilters] = useState<CardFilters>(initialSearch ? NO_FILTERS : settings.filters);
+  const [filters, setFilters] = useState<CardFilters>(initialSearch || initialOnly ? NO_FILTERS : settings.filters);
+  const [only, setOnly] = useState(initialOnly);
   const [columnKeys, setColumnKeys] = useState(settings.columns);
   const [dragged, setDragged] = useState<ColumnKey | null>(null);
   const [saveProblem, setSaveProblem] = useState(problem && "Your saved filters and columns could not be loaded.");
@@ -126,7 +132,7 @@ function LoadedCardTable({
   };
 
   const statuses = VIEWS.find((view) => view.key === viewKey)?.statuses ?? [];
-  const query = { statuses, search, filters, sort, limit };
+  const query = { statuses, search, filters, sort, limit, only };
   const cards = useLoad(() => loadCards(query), `${cardsAdded} ${JSON.stringify(query)}`);
   const exported = useAction();
   const choices = useLoad(loadFilterChoices, String(cardsAdded));
@@ -140,7 +146,7 @@ function LoadedCardTable({
 
   // A new search, view or filter clears the selection, so nobody changes cards they can't see.
   // Reset while rendering, as React suggests for state that follows a prop, not in an effect.
-  const matchKey = JSON.stringify({ statuses, search, filters });
+  const matchKey = JSON.stringify({ statuses, search, filters, only });
   const [selectionKey, setSelectionKey] = useState(matchKey);
   if (selectionKey !== matchKey) {
     setSelectionKey(matchKey);
@@ -221,6 +227,7 @@ function LoadedCardTable({
   };
   const resetFilters = () => {
     changeFilters(NO_FILTERS);
+    setOnly(null);
     setTyped("");
   };
   const columns = columnsFor(columnKeys);
@@ -275,6 +282,7 @@ function LoadedCardTable({
           </button>
         </div>
         {showFilters ? <CardFilterPanel filters={filters} choices={choices.data} change={changeFilters} /> : null}
+        {only ? <SaboChip only={only} clear={() => setOnly(null)} /> : null}
         {filterCount ? (
           <div className="inv-chips">
             {filterChips(filters).map((chip) => (
@@ -436,7 +444,7 @@ function LoadedCardTable({
             {cards.error}
           </div>
         ) : null}
-        {openLowValue && showsPile(viewKey, search, filters) ? (
+        {openLowValue && !only && showsPile(viewKey, search, filters) ? (
           <LowValueRow lot={filters.lot[0] ?? ""} changes={cardsAdded} open={openLowValue} />
         ) : null}
         {isEmpty ? <SheetDrop onImported={onImported} /> : null}
@@ -551,7 +559,7 @@ function LoadedCardTable({
             <span className="sbAv sbAvL" />
             <div>
               <b>No cards match.</b>
-              {filterCount || typed ? (
+              {filterCount || typed || only ? (
                 <button className="btn2" onClick={resetFilters}>
                   Reset search and filters
                 </button>
@@ -578,5 +586,18 @@ function LoadedCardTable({
         />
       ) : null}
     </>
+  );
+}
+
+/** Says that only the cards Sabo means are shown, and shows them all again with one click. */
+function SaboChip({ only, clear }: { only: SaboCards; clear: () => void }) {
+  const watches = useLoad(() => (only.words ? Promise.resolve<Watch[]>([]) : loadWatches()), only.watch);
+  const name = only.words ?? watches.data?.find((watch) => watch.key === only.watch)?.about ?? "the cards it means";
+  return (
+    <div className="inv-chips">
+      <button className="inv-chip" aria-label="Show every card again" onClick={clear}>
+        Sabo: {name} <span aria-hidden="true">✕</span>
+      </button>
+    </div>
   );
 }
