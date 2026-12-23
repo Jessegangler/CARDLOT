@@ -33,6 +33,8 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
   `backend/ebay-payout-import` or `frontend/payout-review-api`.
 - Open a pull request into `main` when the task is done. Squash-merge, so each PR becomes one commit on `main`.
 
+**Merge manager (Jesse, December 23): Lucas.** Until Jesse says otherwise, Lucas reviews and merges every pull request. Send each PR to him. Start on the waiting ones now, and use no more tokens than the review needs.
+
 **Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Jesse's Claude.
 
 - **Merge your own PR** when it only changes how screens look or read (layout, wording, styling, small UI fixes) and
