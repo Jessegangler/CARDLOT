@@ -17,7 +17,8 @@ describe("PracticeCopyBanner", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(health(true)));
     render(<PracticeCopyBanner />);
     expect(await screen.findByRole("note")).toHaveTextContent("Practice copy");
-    expect(document.title).toContain("Practice copy");
+    // The title is set just after the note shows.
+    await waitFor(() => expect(document.title).toContain("Practice copy"));
   });
 
   it("asks again when the server is not answering yet", async () => {
