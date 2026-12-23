@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Card, Channel, JournalEntry, Sale
+from ..models import Card, CardStatus, Channel, JournalEntry, Sale
 from ..services import accounts as acct
 from ..services import expenses, mileage_legs, partners, pile_sales, problems, purchases, sales
 from ..services.cards import load_card
@@ -99,6 +99,7 @@ class CardOut(CardFacts):
     lowest_price_cents: int | None = None
     # The card show it came in or went out at, while that show waits to be wrapped up. Only on the inventory's lists.
     show_to_wrap_up: str = ""
+    sold_on_ebay: bool = False  # sold there, waiting for the payout (#231)
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -120,6 +121,7 @@ class CardOut(CardFacts):
             location=card.location,
             times_shown=card.times_shown,
             ebay_item_id=card.ebay_item_id,
+            sold_on_ebay=bool(card.ebay_order_id) and card.status != CardStatus.SOLD,
             ebay_url=f"{EBAY_ITEM_PAGE}{card.ebay_item_id}" if card.ebay_item_id else "",
             consignment=CardConsignmentOut.of(card),
             lowest_price_cents=card.lowest_price_cents,

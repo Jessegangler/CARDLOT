@@ -111,6 +111,12 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
     listed = [card for card in cards if card.status == CardStatus.LISTED]
     if how == Channel.EBAY:  # eBay sold it: its listing is over
         return listed
+    sold = [card.serial for card in cards if card.ebay_order_id]
+    if sold:
+        raise BookkeepingError(
+            f"Sold on eBay, waiting for payout: {', '.join(sold)}. It can't leave another way. "
+            "If the eBay order is cancelled, CARDLOT frees it at the next check."
+        )
     already = set(
         session.scalars(
             select(StillLiveOnEbay.card_id).where(

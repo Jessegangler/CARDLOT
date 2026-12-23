@@ -25,6 +25,7 @@ export interface CardRecord extends CardFacts {
   status: string;
   /** As on a CardRow. */
   show_to_wrap_up?: string;
+  sold_on_ebay?: boolean;
   cost_cents: number;
   /** Paid on top of the cost for shipping, tax and fees. Null when not known. */
   purchase_fees_cents: number | null;
