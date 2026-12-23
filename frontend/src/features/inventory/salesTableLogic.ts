@@ -30,12 +30,14 @@ export function nextSaleSort(current: SaleSort, key: SaleSortKey): SaleSort {
   return { key, ascending: A_TO_Z.includes(key) };
 }
 
-/** Like the card search: each word must be somewhere in the serial, title, lot or player, ignoring case. */
+/** Like the card search: each word must be somewhere in the serial, title, lot, player or location, ignoring case. */
 export function searchSales(sales: Sale[], search: string): Sale[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return sales;
   return sales.filter((sale) => {
-    const text = [sale.serial, sale.description, sale.lot, sale.player ?? ""].join(" ").toLowerCase();
+    const text = [sale.serial, sale.description, sale.lot, sale.player ?? "", sale.location ?? ""]
+      .join(" ")
+      .toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }
@@ -91,6 +93,7 @@ const CSV_COLUMNS: { title: string; cell: (sale: Sale) => string }[] = [
   { title: "Profit", cell: (sale) => dollars(sale.profit_cents) },
   { title: "Fees known", cell: (sale) => (sale.fees_known ? "Yes" : "No") },
   { title: "Days to sell", cell: (sale) => (sale.days_to_sell === null ? "" : String(sale.days_to_sell)) },
+  { title: "Location", cell: (sale) => sale.location ?? "" },
 ];
 
 export function salesCsv(sales: Sale[]): string {

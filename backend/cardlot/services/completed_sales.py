@@ -48,6 +48,8 @@ class CompletedSale:
     rookie: bool = False
     # Someone else's card: the price, net and profit are only what we kept of it.
     consigned: bool = False
+    # Where the card is kept, as its record says now, to find it when packing the order (#366).
+    location: str = ""
     # False for a card of ours with no cost in CARDLOT: what it brought in isn't all profit (#326). Someone else's card
     # really cost us nothing.
     cost_known: bool = True
@@ -196,5 +198,6 @@ def _completed(
         year=card.year,
         rookie=card.is_rookie,
         consigned=card.is_someone_elses,
+        location=card.location,
         cost_known=card.is_someone_elses or cost_with_fees > 0,
     )
