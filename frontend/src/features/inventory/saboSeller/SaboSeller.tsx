@@ -1,5 +1,5 @@
 // Sabo's selling assistant: her button at the bottom of the inventory menu, and the box it opens. Pick cards (she
-// starts with the ones on Hold assigned to eBay), have her check them against eBay, and list the good ones.
+// starts with the ones on Hold assigned to eBay), have her check them against our own sales (#265), and list the good ones.
 // RULE: Sabo recommends, a partner decides. Nothing goes on eBay without a click on that card.
 
 import { useCallback, useState } from "react";
@@ -11,7 +11,7 @@ import { CardFilterPanel } from "../cards/CardFilterPanel";
 import { loadCards, loadFilterChoices, type CardRow } from "../cards/cardsApi";
 import { EbaySetup } from "./EbaySetup";
 import { SellerCard } from "./SellerCard";
-import { checkPrices, loadEbayStatus, type CheckResults, type PriceCheck } from "./saboSellerApi";
+import { checkPrices, loadEbayStatus, loadListingChoices, type CheckResults, type PriceCheck } from "./saboSellerApi";
 import { BATCH_SIZE, EBAY_CARDS, bestFirst, sourceNotes, withEbay } from "./saboSellerLogic";
 import "./saboSeller.css";
 
@@ -35,8 +35,15 @@ export function SaboSellerButton() {
 /**
  * Opens over the page with `onClose`, as from the inventory menu, or as part of the page without it. With `only`, it
  * opens on just those cards ("Sell on eBay" on a card's page or on ticked rows, #228) and checks them at once.
+ * `useListedPrice` starts each price box with the listed price just typed for the card ("Save and resell").
  */
-export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: CardRow[] }) {
+interface SaboSellerProps {
+  onClose?: () => void;
+  only?: CardRow[];
+  useListedPrice?: boolean;
+}
+
+export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSellerProps) {
   useEscape(onClose !== undefined, () => onClose?.());
   const [filters, setFilters] = useState(EBAY_CARDS);
   const [showFilters, setShowFilters] = useState(true);
@@ -47,6 +54,8 @@ export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: Car
 
   const status = useLoad(loadEbayStatus);
   const choices = useLoad(loadFilterChoices);
+  const isReady = Boolean(status.data?.ready_to_list);
+  const policies = useLoad(async () => (isReady ? await loadListingChoices() : null), String(isReady));
   const query = {
     statuses: ["hold" as const],
     search,
@@ -97,7 +106,7 @@ export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: Car
     ? `I looked at ${shownResults.checks.length} card${shownResults.checks.length === 1 ? "" : "s"}. ${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
     : only
       ? "Looking at your card now…"
-      : "Howdy! Pick your cards and I'll check what they go for on eBay.";
+      : "Howdy! Pick your cards and I'll check what we sold the same ones for.";
 
   const body = (
     <>
@@ -131,7 +140,7 @@ export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: Car
             Filters {showFilters ? "▴" : "▾"}
           </button>
           <button className="btn" disabled={busy || cards.loading || batch.length === 0} onClick={checkBatch}>
-            {busy ? "Checking eBay…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
+            {busy ? "Checking…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
           </button>
         </div>
       )}
@@ -169,6 +178,8 @@ export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: Car
             card={card}
             check={checks.get(card.id)}
             status={status.data}
+            choices={policies.data}
+            startPriceCents={useListedPrice ? card.listed_price_cents : null}
             recheck={() => recheck(card.id)}
           />
         ))}

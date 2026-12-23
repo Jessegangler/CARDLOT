@@ -1,12 +1,15 @@
 // One card in Sabo's list: what we paid, both eBay prices, Sabo's advice, and the button that puts it on eBay.
 
 import { useState } from "react";
+import { cardLink } from "../cards/cardLink";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
 import { ownerNote } from "../consignment/consignmentLogic";
 import type { CardRow } from "../cards/cardsApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
+import { FillDetails } from "./FillDetails";
+import { ListByHand } from "./ListByHand";
 import { ListingPreview } from "./ListingPreview";
 import {
   listOnEbay,
@@ -15,27 +18,34 @@ import {
   type Condition,
   type EbayPrice,
   type EbayStatus,
+  type ListingChoices,
   type NewListing,
   type PriceCheck,
 } from "./saboSellerApi";
-import { CONDITIONS, advice, isGraded, listingBlock } from "./saboSellerLogic";
+import { CONDITIONS, advice, isGraded, listingBlock, textToCopy } from "./saboSellerLogic";
 
 interface SellerCardProps {
   card: CardRow;
   check: PriceCheck | undefined;
   status: EbayStatus | null;
+  /** Our policies on eBay, once it is connected. */
+  choices: ListingChoices | null;
+  /** The price a person already chose, for the price box. Null starts it with Sabo's suggestion. */
+  startPriceCents: number | null;
   /** Asks the server for this card's check again, after a photo or a sold price was added. */
   recheck: () => void;
 }
 
 const asPrice = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
 
-export function SellerCard({ card, check, status, recheck }: SellerCardProps) {
+export function SellerCard({ card, check, status, choices, startPriceCents, recheck }: SellerCardProps) {
   return (
     <li className={check?.sell ? "card saboSeller-card sell" : "card saboSeller-card"}>
       <div className="saboSeller-title">
         <span className="card-table-serial">{card.serial}</span>
-        <b>{card.description}</b>
+        <b>
+          <span {...cardLink({ id: card.id, title: card.description, sport: card.sport })}>{card.description}</span>
+        </b>
         <span>{ownerNote(card) || `Paid ${costLabel(card, formatCents)}`}</span>
       </div>
       {check ? (
@@ -52,6 +62,8 @@ export function SellerCard({ card, check, status, recheck }: SellerCardProps) {
             card={card}
             check={check}
             status={status}
+            choices={choices}
+            startPriceCents={startPriceCents}
             onPhotoAdded={recheck}
           />
         </>
@@ -114,6 +126,8 @@ interface ListingFormProps {
   card: CardRow;
   check: PriceCheck;
   status: EbayStatus | null;
+  choices: ListingChoices | null;
+  startPriceCents: number | null;
   onPhotoAdded: () => void;
 }
 
@@ -122,10 +136,12 @@ function savedCondition(saved: string | undefined): Condition {
   return CONDITIONS.find((each) => each.value === saved)?.value ?? CONDITIONS[0].value;
 }
 
-function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
-  const [price, setPrice] = useState(asPrice(check.suggested_price_cents));
+function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdded }: ListingFormProps) {
+  const [price, setPrice] = useState(asPrice(startPriceCents ?? check.suggested_price_cents));
   // null until a person picks one: until then the card's saved condition is used.
   const [pickedCondition, setPickedCondition] = useState<Condition | null>(null);
+  const [shippingId, setShippingId] = useState(""); // "" is the usual policy
+  const [wantsByHand, setByHand] = useState(false);
   const [listing, setListing] = useState<NewListing | null>(null);
   const { busy, error, run } = useAction();
   // Asked again when a photo is added, so what is missing stays right.
@@ -134,6 +150,12 @@ function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
   const graded = preview.data ? preview.data.graded : isGraded(card.description);
   const priceCents = parseDollarsToCents(price);
   const block = listingBlock(card, check, status, price);
+  const policies = choices?.shipping ?? [];
+  const shipping = policies.find((policy) => policy.id === (shippingId || choices?.usual_shipping_id))?.name;
+  const conditionLabel = CONDITIONS.find((each) => each.value === condition)?.label ?? "";
+  // Not connected, or eBay just refused or didn't answer: then the way by hand is there at once.
+  const byHand =
+    card.group_count === 1 && (wantsByHand || Boolean(error) || (status !== null && !status.ready_to_list));
 
   if (listing) {
     return (
@@ -146,7 +168,7 @@ function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
       </p>
     );
   }
-  const list = () => run(async () => setListing(await listOnEbay(card.id, priceCents ?? 0, condition)));
+  const list = () => run(async () => setListing(await listOnEbay(card.id, priceCents ?? 0, condition, shippingId)));
   const photoSlots = (["front", "back"] as const).map((side) => (
     <CardPhotoSlot
       key={side}
@@ -164,7 +186,9 @@ function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
         preview={preview.data}
         error={preview.error}
         priceCents={priceCents}
-        conditionLabel={CONDITIONS.find((each) => each.value === condition)?.label ?? ""}
+        conditionLabel={conditionLabel}
+        shipping={shipping ?? "Our usual eBay shipping policy, from eBay set-up."}
+        toFill={<FillDetails cardId={card.id} toFill={preview.data?.to_fill ?? []} onSaved={preview.reload} />}
         photos={photoSlots}
       />
       {graded ? null : (
@@ -179,6 +203,22 @@ function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
           </select>
         </label>
       )}
+      {policies.length > 1 ? (
+        <label>
+          <span className="lbl">Shipping</span>
+          <select
+            className="in"
+            value={shippingId || choices?.usual_shipping_id}
+            onChange={(e) => setShippingId(e.target.value)}
+          >
+            {policies.map((policy) => (
+              <option key={policy.id} value={policy.id}>
+                {policy.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <label>
         <span className="lbl">Price</span>
         <input
@@ -196,6 +236,20 @@ function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
         {block ? <div className="saboSeller-block">{block}</div> : null}
       </div>
       <Problem text={error} />
+      {byHand && preview.data ? (
+        <ListByHand
+          cardId={card.id}
+          serial={card.serial}
+          text={textToCopy(card.serial, preview.data, conditionLabel, priceCents)}
+          priceCents={priceCents}
+          justFailed={Boolean(error)}
+          onListed={(url) => setListing({ listing_id: "", url, price_cents: priceCents ?? 0, is_test: false })}
+        />
+      ) : card.group_count === 1 ? (
+        <button className="linkish" onClick={() => setByHand(true)}>
+          List it on eBay&apos;s own site instead
+        </button>
+      ) : null}
     </div>
   );
 }

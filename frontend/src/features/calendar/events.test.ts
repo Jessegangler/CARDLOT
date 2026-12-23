@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLANK_FORM, type CalendarEvent, formProblem, happensOn, timeText } from "./events";
+import { BLANK_FORM, type CalendarEvent, clockOf, formProblem, happensOn, timeText } from "./events";
 
 const event = (over: Partial<CalendarEvent>): CalendarEvent => ({
   ...BLANK_FORM,
@@ -62,4 +62,9 @@ it("writes the times out", () => {
   expect(timeText({ allDay: false, time: "7:00 PM", end: "9:00 PM" })).toBe("7:00 PM to 9:00 PM");
   expect(timeText({ allDay: false, time: "7:00 PM", end: "" })).toBe("7:00 PM");
   expect(timeText({ allDay: true, time: "7:00 PM", end: "" })).toBe("All day");
+});
+
+it("reads typed times, and says no to what isn't one", () => {
+  expect(["12:15 am", "12 PM", "7:05p.m.", "09:30", ""].map(clockOf)).toEqual(["00:15", "12:00", "19:05", "09:30", ""]);
+  expect(["7", "13 PM", "7:60 PM", "soon"].map(clockOf)).toEqual([null, null, null, null]);
 });

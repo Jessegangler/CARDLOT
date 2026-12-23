@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import CalendarEvent
-from ..services import calendar_events
+from ..services import calendar_events, calendar_shows
 from ..services.calendar_events import EventFields
 
 router = APIRouter(prefix="/api/calendar", tags=["calendar"])
@@ -72,12 +72,37 @@ def add_event(body: EventIn, session: DbSession, user: CurrentUser) -> EventOut:
 @router.patch("/events/{event_id}")
 def change_event(event_id: int, body: EventIn, session: DbSession, user: CurrentUser) -> EventOut:
     event = calendar_events.change_event(session, user, event_id, body.fields())
+    calendar_shows.event_changed(session, user, event)
     session.commit()
     return EventOut.of(event)
 
 
 @router.delete("/events/{event_id}")
 def delete_event(event_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    calendar_shows.event_deleted(session, user, event_id)
     calendar_events.delete_event(session, user, event_id)
     session.commit()
     return {"deleted": True}
+
+
+@router.get("/shows")
+def list_shows(session: DbSession, _user: CurrentUser) -> list[calendar_shows.OnCalendar]:
+    """Every card show and Whatnot stream with its day, and the calendar event it belongs to, if any."""
+    return calendar_shows.on_calendar(session)
+
+
+class DayIn(BaseModel):
+    day: date
+
+
+class ShowIdOut(BaseModel):
+    show_id: int
+
+
+@router.post("/events/{event_id}/show")
+def show_of_event(event_id: int, body: DayIn, session: DbSession, user: CurrentUser) -> ShowIdOut:
+    """ "Start this show": the card show of the event on that day, made with its name, date and place if there is none.
+    Its own page asks for the cash and starts it."""
+    show = calendar_shows.show_for(session, user, event_id, body.day)
+    session.commit()
+    return ShowIdOut(show_id=show.id)
