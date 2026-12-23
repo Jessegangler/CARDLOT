@@ -72,6 +72,8 @@ class ShowCardOut(BaseModel):
     mark_cents: int | None
     mark_bundle: int | None
     marked_at: datetime | None
+    # Whether a sold card's sale came in with the Whatnot payout. Only filled in when one show is opened.
+    in_books: bool | None = None
 
 
 class ShowOut(BaseModel):
@@ -124,7 +126,12 @@ def list_shows(session: DbSession, _user: CurrentUser, status: ShowStatus | None
 
 @router.get("/shows/{show_id}")
 def get_show(show_id: int, session: DbSession, _user: CurrentUser) -> ShowOut:
-    return ShowOut.of(whatnot.load_show(session, show_id))
+    show = whatnot.load_show(session, show_id)
+    out, booked = ShowOut.of(show), whatnot.booked_card_ids(session, show)
+    for row in out.cards:
+        if row.result == ShowResult.SOLD:
+            row.in_books = row.card.id in booked
+    return out
 
 
 @router.put("/shows/{show_id}/cards/{card_id}/mark")

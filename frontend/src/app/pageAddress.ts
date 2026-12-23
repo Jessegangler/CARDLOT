@@ -3,7 +3,7 @@
 
 import { SCREEN_TITLES } from "../features/bookkeeping/navigation";
 
-/** A tab of Events, or with `showId` the page of that card show. */
+/** A tab of Events, or with `showId` the page of that card show, or of that finished Whatnot stream. */
 export interface EventsPage {
   tab: string;
   showId?: number | null;
