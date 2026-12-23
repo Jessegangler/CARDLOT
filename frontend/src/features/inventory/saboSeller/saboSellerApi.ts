@@ -61,6 +61,8 @@ export interface ListingChoices {
   payment: PolicyChoice[];
   returns: PolicyChoice[];
   shipping: PolicyChoice[];
+  /** The shipping policy every listing uses unless another is picked. */
+  usual_shipping_id?: string;
   has_location: boolean;
 }
 
@@ -100,6 +102,8 @@ export interface ListingPreview {
   required_known: boolean;
   /** Each thing to fix before it can be listed, in plain words. Listing is refused with the same words. */
   missing: string[];
+  /** The ones of these that can be typed right here: `field` is the card's own name for it, `says` its line above. */
+  to_fill?: { field: string; label: string; says: string }[];
 }
 
 export const loadEbayStatus = () => getJson<EbayStatus>("/api/sabo/ebay");
@@ -117,8 +121,14 @@ export const saveSeenSold = (cardId: number, priceCents: number | null) =>
 export const loadListingPreview = (cardId: number) =>
   getJson<ListingPreview>(`/api/sabo/cards/${cardId}/listing-preview`);
 
-export const listOnEbay = (cardId: number, priceCents: number, condition: Condition) =>
-  postJson<NewListing>("/api/sabo/listings", { card_id: cardId, price_cents: priceCents, condition });
+/** `shippingId`: another of our shipping policies for this listing only; "" is the usual one. */
+export const listOnEbay = (cardId: number, priceCents: number, condition: Condition, shippingId = "") =>
+  postJson<NewListing>("/api/sabo/listings", {
+    card_id: cardId,
+    price_cents: priceCents,
+    condition,
+    ...(shippingId ? { shipping_policy_id: shippingId } : {}),
+  });
 
 const photoPath = (cardId: number, side: PhotoSide) => `/api/sabo/cards/${cardId}/photos/${side}`;
 export const loadPhoto = (cardId: number, side: PhotoSide) => fetchBlob(photoPath(cardId, side));

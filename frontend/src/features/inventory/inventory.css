@@ -777,3 +777,18 @@
   align-items: center;
   margin-bottom: 10px;
 }
+
+/* "Sell on eBay" on a card's own row (#228). */
+.card-table-ebay {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: none;
+  color: var(--link);
+  font:
+    600 11px Inter,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}

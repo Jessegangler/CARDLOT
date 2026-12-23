@@ -3,7 +3,7 @@
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NO_CHOICES, NO_FILTERS } from "../cards/cardTableLogic";
 import type { CardFilters, CardRow, FilterChoices } from "../cards/cardsApi";
-import type { CheckResults, Condition, EbayStatus, PriceCheck, SourceState } from "./saboSellerApi";
+import type { CheckResults, Condition, EbayStatus, ListingPreview, PriceCheck, SourceState } from "./saboSellerApi";
 
 /** How many cards Sabo checks at the press of the button. */
 export const BATCH_SIZE = 30;
@@ -79,6 +79,25 @@ export function listingBlock(card: CardRow, check: PriceCheck, status: EbayStatu
   const cents = parseDollarsToCents(price);
   if (cents === null || cents < LOWEST_EBAY_PRICE_CENTS) return "Enter a price of $0.99 or more.";
   return "";
+}
+
+/** The listing in words, to copy into eBay's own form. The serial goes in Custom label, so the payout finds the card. */
+export function textToCopy(
+  serial: string,
+  preview: ListingPreview,
+  conditionLabel: string,
+  priceCents: number | null,
+): string {
+  const grade = [`${preview.grader} ${preview.grade}`.trim(), preview.cert_number && `cert ${preview.cert_number}`];
+  return [
+    `Title: ${preview.title}`,
+    `Custom label (SKU): ${serial}`,
+    priceCents === null ? "" : `Price: ${formatCents(priceCents)}`,
+    preview.graded ? `Grade: ${grade.filter(Boolean).join(", ")}` : `Condition: ${conditionLabel}`,
+    ...Object.entries(preview.details).map(([name, value]) => `${name}: ${value}`),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** "PSA 9" in the title: eBay then wants the grade, not a condition. Same graders as the server's card_match.py. */

@@ -62,12 +62,17 @@ function previewOf(cardId: number) {
     photos,
     required: ["Sport"],
     required_known: true,
-    missing: photos.includes("front") ? [] : ["Add a photo of the front first: eBay needs at least one."],
+    missing: [
+      ...(photos.includes("front") ? [] : ["Add a photo of the front first: eBay needs at least one."]),
+      ...toFill.map((detail) => detail.says),
+    ],
+    to_fill: toFill,
   };
 }
 
 let status = { environment: "production", connected: true, ready_to_list: true };
 let photos: string[] = [];
+let toFill: { field: string; label: string; says: string }[] = [];
 let listAnswer: () => Response;
 let cardQueries: URLSearchParams[] = [];
 let sent: { method: string; path: string; body: unknown }[] = [];
@@ -93,6 +98,8 @@ async function fakeServer(path: string, init: RequestInit = {}): Promise<Respons
     return json({ sold_state: "not_used", listed_state: "not_used", error: "", checks });
   }
   if (path === "/api/sabo/listings") return listAnswer();
+  if (path.endsWith("/listed-by-hand")) return json({ status: "listed" });
+  if (path === "/api/inventory/cards/1" && method === "PUT") toFill = [];
   const preview = path.match(/^\/api\/sabo\/cards\/(\d+)\/listing-preview$/);
   if (preview) return json(previewOf(Number(preview[1])));
   if (path.includes("/photos/") && method === "PUT") photos = ["front"];
@@ -117,6 +124,7 @@ describe("Sabo's eBay seller assistant", () => {
   beforeEach(() => {
     status = { environment: "production", connected: true, ready_to_list: true };
     photos = [];
+    toFill = [];
     cardQueries = [];
     sent = [];
     listAnswer = () =>
@@ -208,6 +216,27 @@ describe("Sabo's eBay seller assistant", () => {
         body: { price_cents: 1250 },
       }),
     );
+  });
+
+  it("takes a missing detail right there, and saves it on the card (#228)", async () => {
+    toFill = [{ field: "team", label: "Team", says: 'eBay needs "Team"' }];
+    await checkCards();
+    const row = within(rowOf("CL-000001"));
+    fireEvent.change(await row.findByLabelText("Team"), { target: { value: "TEST Team" } });
+    fireEvent.click(row.getByRole("button", { name: "Save on the card" }));
+    await waitFor(() => expect(row.queryByLabelText("Team")).toBeNull());
+    expect(sent).toContainEqual({ method: "PUT", path: "/api/inventory/cards/1", body: { team: "TEST Team" } });
+  });
+
+  it("lists by hand in the same box when eBay isn't connected (#228)", async () => {
+    status = { environment: "", connected: false, ready_to_list: false };
+    await checkCards();
+    const byHand = within(await screen.findByRole("region", { name: "List CL-000001 on eBay's own site" }));
+    expect(byHand.getByText(/Custom label \(SKU\): CL-000001/)).toHaveTextContent("Price: $19.99");
+    fireEvent.change(byHand.getByRole("textbox"), { target: { value: "https://www.ebay.com/itm/123456789012" } });
+    fireEvent.click(byHand.getByRole("button", { name: "It's listed" }));
+    expect(await screen.findByText(/Listed on eBay for \$19\.99/)).toBeInTheDocument();
+    expect(sent.at(-1)).toMatchObject({ path: "/api/sabo/cards/1/listed-by-hand", body: { price_cents: 1999 } });
   });
 
   it("still opens without eBay, and says what is missing", async () => {
