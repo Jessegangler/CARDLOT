@@ -1,1 +1,1 @@
-frontend/ebay-payout-fetch tests/test_payout_fetch.py tests/test_ebay_payouts.py tests/test_ebay_client.py src/features/bookkeeping
+frontend/ebay-price-follows tests/test_bulk_edit.py tests/test_sabo.py
