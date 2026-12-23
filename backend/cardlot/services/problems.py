@@ -34,6 +34,7 @@ from . import consigned_sales, low_value_cards
 from .booking import book
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, card_leaving, load_card, put_back, take_one_sold
 from .ledger import LineInput, require_writer
+from .lost_cards import track_claim
 
 OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
 
@@ -179,6 +180,8 @@ def return_received(
         item.outcome = SaleItemOutcome.RETURNED
     else:
         _mark_gone(item)
+        if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
+            track_claim(session, item.card, item.sale.sale_date)
         lines += consigned_sales.owner_still_gets_lines(session, item)
         audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
     if not any(line.debit_cents or line.credit_cents for line in lines) and (
