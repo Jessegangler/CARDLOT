@@ -7,6 +7,7 @@ import type { ViewProps } from "../../../app/types";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import "../inventory.css";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { takeOutNote } from "../lowValue/lowValueLogic";
@@ -140,6 +141,8 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
             </button>
           </div>
         ))}
+
+        <LiveOnEbayWarning cardIds={draft.cards.map((card) => card.cardId)} />
 
         {pool && giveaways && (pool.cards > 0 || draft.giveawayCards > 0) ? (
           <div className="trade-section">

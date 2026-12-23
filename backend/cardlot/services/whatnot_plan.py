@@ -107,6 +107,8 @@ def _plan(session: Session, row: WhatnotShowPlan) -> Plan:
             planned.append(PlannedCard(entry["card_id"], entry["listed"], "", "", "Deleted"))
             continue
         gone = "" if card.status in PICKABLE else card.status.value
+        if card.ebay_order_id and not gone:
+            gone = "Sold on eBay"
         planned.append(PlannedCard(card.id, entry["listed"], card.serial, card.description, gone))
     who = session.get(User, row.updated_by_id) if row.updated_by_id else None
     return Plan(
