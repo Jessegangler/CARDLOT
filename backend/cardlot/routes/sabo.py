@@ -411,6 +411,7 @@ class EbayHealthOut(BaseModel):
 
     connected: bool
     last_checked_at: datetime | None
+    payouts_checked_at: datetime | None  # when eBay last answered about payouts (#229)
     problem: EbayProblemOut | None
     sign_in_helps: bool  # connecting eBay again is the fix
     at_risk: list[LiveCardOut]
@@ -424,12 +425,13 @@ def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) ->
     return EbayHealthOut(
         connected=ebay is not None and ebay_account.connection(session, ebay) is not None,
         last_checked_at=ebay_health.last_looked(session),
+        payouts_checked_at=ebay_health.payouts_last_came(session),
         problem=EbayProblemOut(kind=problem.kind, since=problem.since, title=problem.title, body=problem.body)
         if problem
         else None,
         sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
         at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
-        if problem and problem.kind != ebay_health.LISTING  # those are on the "Still live on eBay" list
+        if problem and problem.kind not in (ebay_health.LISTING, ebay_health.PAYOUTS)
         else [],
     )
 
