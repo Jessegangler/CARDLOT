@@ -26,6 +26,8 @@ export interface EventRow {
   sold_cents: number;
   /** Buys and trades. */
   bought: number;
+  /** Only on the calendar so far (#150): then `id` is 0. */
+  calendar_event_id?: number | null;
 }
 
 export interface Plan {

@@ -1,7 +1,7 @@
-// Documents: where the company's papers will be kept. Expenses, with their receipts, and partner money already work.
+// Documents: the company's papers (#151), and the buttons for an expense and for partner money.
 
 import type { ViewProps } from "../../app/types";
-import { NotConnected } from "../../lib/NotConnected";
+import { CompanyPapers } from "./documents/CompanyPapers";
 
 export function DocumentsTab({ v }: ViewProps) {
   return (
@@ -15,11 +15,7 @@ export function DocumentsTab({ v }: ViewProps) {
           Partner money
         </button>
       </div>
-      <NotConnected
-        kind="build"
-        what="Company papers, such as formation, tax, bank and insurance files, will be uploaded, searched and opened here."
-        plan={151}
-      />
+      <CompanyPapers canChange={v.role !== "accountant"} />
     </div>
   );
 }

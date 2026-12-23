@@ -5,6 +5,12 @@ export type Repeat = "none" | "weekly" | "biweekly" | "monthly" | "quarterly" | 
 /** A day as one number, 20261231 for December 31, 2026, so days compare with < and >. */
 export type DayKey = number;
 
+/** `username` is empty for everyone. */
+export interface Reminder {
+  username: string;
+  minutes_before: number;
+}
+
 export interface EventForm {
   title: string;
   type: string;
@@ -21,6 +27,7 @@ export interface EventForm {
   stopCount: string;
   location: string;
   notes: string;
+  reminders: Reminder[];
 }
 
 export interface CalendarEvent extends EventForm {
@@ -40,6 +47,7 @@ export const BLANK_FORM: EventForm = {
   stopCount: "",
   location: "",
   notes: "",
+  reminders: [],
 };
 
 /** `month` counts from 0, as in Date. */
@@ -91,6 +99,9 @@ export function happensOn(event: CalendarEvent, day: DayKey): boolean {
 /** What stops the form from being saved, in words, or "" when it is ready. */
 export function formProblem(form: EventForm, start: DayKey): string {
   if (!form.title.trim()) return "Give the event a name.";
+  if (!form.allDay && [form.time, form.end].some((typed) => clockOf(typed) === null)) {
+    return "Type times like 7:00 PM.";
+  }
   if (form.rep === "none") return "";
   if (form.stop === "date") {
     if (!form.stopDate) return "Pick the date it stops repeating.";
@@ -100,6 +111,26 @@ export function formProblem(form: EventForm, start: DayKey): string {
     return "Type how many times it happens, from 1 to 999.";
   }
   return "";
+}
+
+/** A typed time as the server keeps it: "7:00 PM", "7pm" and "19:00" are "19:00". Null when it isn't a time. */
+export function clockOf(typed: string): string | null {
+  const text = typed.trim();
+  if (!text) return "";
+  const parts = /^(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?m\.?)?$/i.exec(text);
+  if (!parts || (!parts[2] && !parts[3])) return null; // "7" alone could be morning or evening
+  const [hour, minutes] = [Number(parts[1]), Number(parts[2] ?? 0)];
+  const half = parts[3]?.toLowerCase();
+  if (minutes > 59 || hour > (half ? 12 : 23) || (half && hour < 1)) return null;
+  const hours = half ? (hour % 12) + (half === "p" ? 12 : 0) : hour;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+/** The server's "19:00" as people read it: "7:00 PM". */
+export function clockWords(clock: string): string {
+  if (!clock) return "";
+  const [hours, minutes] = clock.split(":");
+  return `${Number(hours) % 12 || 12}:${minutes} ${Number(hours) < 12 ? "AM" : "PM"}`;
 }
 
 export function timeText(event: Pick<EventForm, "allDay" | "time" | "end">): string {

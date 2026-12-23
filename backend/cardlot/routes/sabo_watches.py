@@ -28,6 +28,7 @@ class WatchOut(BaseModel):
     bell: bool
     source: str
     link: dict[str, str]
+    always_on: bool
 
 
 class WatchIn(BaseModel):
@@ -46,6 +47,7 @@ class SuggestionOut(BaseModel):
     count: int
     first_seen_at: datetime
     link: dict[str, str]
+    can_put_off: bool  # "Not now" is offered
 
 
 class SuggestionsOut(BaseModel):
@@ -69,6 +71,7 @@ def _watch_out(state: sabo_watches.WatchState) -> WatchOut:
         bell=state.bell,
         source=watch.source,
         link=watch.link,
+        always_on=watch.always_on,
     )
 
 
@@ -84,6 +87,7 @@ def _suggestions_out(session: DbSession) -> SuggestionsOut:
                 count=item.finding.count,
                 first_seen_at=item.finding.first_seen_at,
                 link=item.watch.link,
+                can_put_off=sabo_watches.can_put_off(session, item.watch),
             )
             for item in found
         ],

@@ -49,7 +49,7 @@ export function CardBasics({ entry, name, change, askCount, priceLabel }: Basics
         <TitleBox
           maxLength={LONGEST_TITLE}
           value={entry.title}
-          placeholder={entryTitle(entry) || "2025 Topps Chrome - Player #1"}
+          placeholder={entryTitle(entry) || "Year, set, player, number"}
           ariaLabel={`${name} title`}
           onChange={(title) => change((card) => changeTitle(card, title))}
         />

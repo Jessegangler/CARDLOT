@@ -2,6 +2,7 @@
 // next page is the bookkeeping, with the final OK. The figures are added up each time, so they follow every correction.
 
 import { useState, type ReactNode } from "react";
+import { cardLink } from "../inventory/cards/cardLink";
 import type { ViewProps } from "../../app/types";
 import { serverTime } from "../../lib/serverTime";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -13,7 +14,7 @@ import type { OpenShow } from "../inventory/showMode/showModeLogic";
 import { LogTheDrive } from "../operations/mileage/LogTheDrive";
 import { BookkeepingPage } from "./BookkeepingPage";
 import type { Update } from "./CardShowPage";
-import { keptEntries, stillWaiting } from "./entries";
+import { describeEntry, keptEntries, stillWaiting } from "./entries";
 import { loadResults, type Paid, type ShowResults } from "./eventsApi";
 import { PlayRecap } from "./PlayRecap";
 import { TableFeeBox } from "./TableFeeBox";
@@ -29,7 +30,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
   const { busy, error, run } = useAction();
   const made = results.data;
   // Another device finished the show while entries on this one hadn't been saved.
-  const unsaved = stillWaiting(keptEntries(show.id).waiting, show).length;
+  const unsaved = stillWaiting(keptEntries(show.id).waiting, show);
   if (onBooks) {
     const back = () => {
       results.reload();
@@ -39,10 +40,18 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
   }
   return (
     <>
-      {unsaved > 0 ? (
+      {unsaved.length > 0 ? (
         <div role="alert" className="purchase-error">
-          {unsaved === 1 ? "1 entry on this device isn't" : `${unsaved} entries on this device aren't`} saved. Open the
-          show again to save {unsaved === 1 ? "it" : "them"}, before you start another show.
+          {unsaved.length === 1 ? "1 entry on this device isn't" : `${unsaved.length} entries on this device aren't`}{" "}
+          saved. Open the show again to save {unsaved.length === 1 ? "it" : "them"}, before you start another show.
+          {unsaved.map((entry) => {
+            const { what, cents, paid } = describeEntry(entry);
+            return (
+              <div key={entry.draft.id}>
+                {what.join(", ")}: {formatCents(cents)}, {paid}
+              </div>
+            );
+          })}
         </div>
       ) : null}
       {results.error || error ? (
@@ -134,10 +143,18 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
         {best_sale || best_pickup || best_hour ? (
           <Box title="Best of the day" amount="">
             {best_sale ? (
-              <Line label={`Sale: ${best_sale.description}`} value={formatCents(best_sale.price_cents)} />
+              <Line
+                card={best_sale}
+                label={`Sale: ${best_sale.description}`}
+                value={formatCents(best_sale.price_cents)}
+              />
             ) : null}
             {best_pickup ? (
-              <Line label={`Pickup: ${best_pickup.description}`} value={formatCents(best_pickup.cost_cents)} />
+              <Line
+                card={best_pickup}
+                label={`Pickup: ${best_pickup.description}`}
+                value={formatCents(best_pickup.cost_cents)}
+              />
             ) : null}
             {best_hour ? (
               <Line label={`Hour: from ${hourOf(best_hour.starts_at)}`} value={formatCents(best_hour.total_cents)} />
@@ -176,9 +193,16 @@ function PaidLines({ paid }: { paid: Paid<keyof typeof BUY_PAYMENT_LABELS>[] }) 
   ));
 }
 
-function Line({ label, value }: { label: string; value: string }) {
+interface LineProps {
+  label: string;
+  value: string;
+  /** The card the line is about, which it opens. */
+  card?: { serial: string; description: string };
+}
+
+function Line({ label, value, card }: LineProps) {
   return (
-    <div className="events-stat">
+    <div className="events-stat" {...(card?.serial ? cardLink({ id: card.serial, title: card.description }) : {})}>
       <span>{label}</span>
       <span>{value}</span>
     </div>

@@ -1,0 +1,241 @@
+"""Whether CARDLOT can still work with eBay, and what to do when it can't (#231, step 5).
+
+The regular check (ebay_orders.keep_checking) saves here what eBay answered. A sign-in that ended, changed keys or a
+missing permission counts at once; eBay refusing or not answering only after WAIT_FOR_EBAY, because that often passes by
+itself. A listing CARDLOT couldn't end counts too. While something is wrong there is one notice for everyone, with the
+reason, since when, the cards at risk and the fix. It goes away by itself once it works again.
+
+Never connected isn't a failure: then nothing is saved here and nothing is said.
+"""
+
+from __future__ import annotations
+
+import threading
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from .. import us_time
+from ..ebay import CONNECTION_FAILED, HTTP_FORBIDDEN, NOT_APPROVED, SIGN_IN_AGAIN, EbayError
+from ..models import (
+    Card,
+    CardStatus,
+    EbayConnection,
+    EbayHealth,
+    Notification,
+    NotificationRead,
+    ShowStatus,
+    StillLiveOnEbay,
+    WhatnotShow,
+    WhatnotShowCard,
+    utcnow,
+)
+from . import token_cipher
+from .notifications import EBAY_LISTING_NOT_ENDED
+
+WAIT_FOR_EBAY = timedelta(minutes=15)
+SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING = (
+    "sign_in",
+    "keys",
+    "permission",
+    "no_answer",
+    "refused",
+    "listing",
+)
+NEEDS_JESSE = (SIGN_IN, KEYS, PERMISSION)  # these never pass by themselves, so they count at once
+KEY_CODES = ("invalid_client", "unauthorized_client")
+KEYS_GONE = "KEYS_GONE"
+REASON_LENGTH = EbayHealth.reason.type.length
+
+FIXES = {
+    SIGN_IN: "Jesse: connect eBay again.",
+    KEYS: "Jesse: check CARDLOT's eBay keys on the server, then connect eBay again.",
+    PERMISSION: "Jesse: add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
+    NO_ANSWER: "Check the internet connection. CARDLOT keeps trying.",
+    REFUSED: "CARDLOT keeps trying. If it stays like this, Jesse: connect eBay again.",
+}
+
+# Set to make the regular check look right away: a listed card just left, or Jesse just connected eBay.
+look_now = threading.Event()
+
+
+@dataclass(frozen=True)
+class Problem:
+    kind: str
+    since: datetime
+    title: str
+    body: str
+    newest_row: int = 0  # for a listing that won't end: the newest one, so another one is news again
+
+
+def _the_row(session: Session) -> EbayHealth | None:
+    return session.scalars(select(EbayHealth)).first()
+
+
+def _row(session: Session) -> EbayHealth:
+    row = _the_row(session)
+    if row is None:
+        row = EbayHealth()
+        session.add(row)
+        session.flush()
+    return row
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)  # SQLite drops the offset
+
+
+# Saving what eBay answered
+
+
+def looked(session: Session) -> None:
+    """eBay answered the quick look for new orders. Doesn't prove that listings can be ended, so it clears nothing."""
+    _row(session).last_ok_at = utcnow()
+
+
+def worked(session: Session) -> None:
+    """The whole check went through: sign-in, permissions and orders."""
+    row = _row(session)
+    row.last_ok_at = utcnow()
+    row.failing_since, row.kind, row.reason = None, "", ""
+
+
+def failed(session: Session, problem: EbayError) -> None:
+    row = _row(session)
+    row.failing_since = row.failing_since or utcnow()
+    row.kind, reason = _what(problem)
+    row.reason = reason[:REASON_LENGTH]
+
+
+def forget(session: Session) -> None:
+    """For the practice copy, where eBay is always off: a problem copied along with the books isn't one there."""
+    session.execute(delete(EbayHealth))
+    _drop_notices(session)
+
+
+def keys_gone(session: Session) -> None:
+    """The server started without eBay keys, though eBay was connected before."""
+    if session.scalars(select(EbayConnection.id)).first() is not None:
+        failed(session, EbayError(KEYS_GONE, "CARDLOT's eBay keys are no longer on the server."))
+        keep_notice(session)
+
+
+def _what(problem: EbayError) -> tuple[str, str]:
+    """The kind of problem, and what stopped in one plain sentence."""
+    if problem.code == KEYS_GONE:
+        return KEYS, str(problem)
+    if problem.code in KEY_CODES or isinstance(problem.__cause__, token_cipher.InvalidToken):
+        return KEYS, "CARDLOT's eBay keys changed."
+    if problem.code == SIGN_IN_AGAIN:
+        return SIGN_IN, "The eBay sign-in ended."
+    if problem.code == NOT_APPROVED or problem.status == HTTP_FORBIDDEN:
+        return PERMISSION, "CARDLOT's eBay sign-in is missing a permission."
+    if problem.code == CONNECTION_FAILED:
+        return NO_ANSWER, "CARDLOT can't reach eBay."
+    return REFUSED, str(problem)
+
+
+# What is wrong now
+
+
+def last_looked(session: Session) -> datetime | None:
+    row = _the_row(session)
+    return _aware(row.last_ok_at) if row and row.last_ok_at else None
+
+
+def problem_now(session: Session, now: datetime | None = None) -> Problem | None:
+    now = now or utcnow()
+    row = _the_row(session)
+    if row is not None and row.failing_since is not None:
+        since = _aware(row.failing_since)
+        if row.kind in NEEDS_JESSE or now - since >= WAIT_FOR_EBAY:
+            return Problem(row.kind, since, f"Sabo can't end eBay listings since {_clock(since)}", _body(session, row))
+    stuck = _stuck(session)
+    if not stuck:
+        return None
+    since = min(_aware(each.end_failing_since or each.left_at) for each in stuck)
+    title = (
+        f"{stuck[0].card.serial} may still be for sale on eBay"
+        if len(stuck) == 1
+        else f"{len(stuck)} cards may still be for sale on eBay"
+    )
+    reasons = " ".join(dict.fromkeys(each.end_problem for each in stuck))
+    body = (
+        f"Since {_clock(since)}, CARDLOT couldn't end the eBay listing of "
+        f"{', '.join(each.card.serial for each in stuck)}. {reasons} "
+        "End it on eBay (More actions, End listing), or try again from Sabo's Operations tab."
+    )
+    return Problem(LISTING, since, title, body, max(each.id for each in stuck))
+
+
+def _body(session: Session, row: EbayHealth) -> str:
+    count = len(cards_at_risk(session))
+    risk = (
+        "No card is listed right now."
+        if not count
+        else f"{count:,} listed {'card' if count == 1 else 'cards'} could sell twice."
+    )
+    return f"{row.reason} {risk} {FIXES[row.kind]} Until then, end listings by hand."
+
+
+def _clock(when: datetime) -> str:
+    here = us_time.local(us_time.EASTERN, when)
+    clock = here.strftime("%I:%M %p").lstrip("0")
+    is_today = here.date() == us_time.local(us_time.EASTERN, utcnow()).date()
+    return clock if is_today else f"{here:%B} {here.day}, {clock}"
+
+
+def _stuck(session: Session) -> list[StillLiveOnEbay]:
+    """Listings CARDLOT tried to end by itself, and couldn't."""
+    query = select(StillLiveOnEbay).where(StillLiveOnEbay.ended_at.is_(None), StillLiveOnEbay.end_problem != "")
+    return list(session.scalars(query.order_by(StillLiveOnEbay.id)))
+
+
+def cards_at_risk(session: Session) -> list[Card]:
+    """Cards eBay may be selling now: the Listed ones, and those that left while their listing may still be up. A card
+    on a running Whatnot show stays Listed, but its listing may be ended already."""
+    waiting = select(StillLiveOnEbay.card_id).where(StillLiveOnEbay.ended_at.is_(None))
+    in_a_show = (
+        select(WhatnotShowCard.card_id)
+        .join(WhatnotShow, WhatnotShow.id == WhatnotShowCard.show_id)
+        .where(WhatnotShow.status == ShowStatus.OPEN)
+    )
+    ended = select(StillLiveOnEbay.card_id).where(StillLiveOnEbay.ended_at.is_not(None))
+    taken_down = Card.id.in_(in_a_show) & Card.id.in_(ended)
+    listed = (Card.status == CardStatus.LISTED) & (Card.ebay_order_id == "") & ~taken_down
+    return list(session.scalars(select(Card).where(listed | Card.id.in_(waiting)).order_by(Card.serial)))
+
+
+# The one notice
+
+
+def keep_notice(session: Session, now: datetime | None = None) -> None:
+    """One notice while something is wrong, none when it works. Its words follow what is true now, and it is a new
+    notice only when the kind of problem changes or another listing won't end."""
+    session.flush()
+    problem = problem_now(session, now)
+    if problem is None:
+        _drop_notices(session)
+        row = _the_row(session)
+        if row is not None:
+            row.said_kind, row.said_row = "", 0
+        return
+    row = _row(session)
+    last = session.scalars(
+        select(Notification).where(Notification.kind == EBAY_LISTING_NOT_ENDED).order_by(Notification.id.desc())
+    ).first()
+    if last is not None and row.said_kind == problem.kind and problem.newest_row <= row.said_row:
+        last.title, last.body = problem.title, problem.body
+        return
+    _drop_notices(session)
+    session.add(Notification(title=problem.title, body=problem.body, screen="sabo", kind=EBAY_LISTING_NOT_ENDED))
+    row.said_kind, row.said_row = problem.kind, problem.newest_row
+
+
+def _drop_notices(session: Session) -> None:
+    ours = list(session.scalars(select(Notification.id).where(Notification.kind == EBAY_LISTING_NOT_ENDED)))
+    if ours:
+        session.execute(delete(NotificationRead).where(NotificationRead.notification_id.in_(ours)))
+        session.execute(delete(Notification).where(Notification.id.in_(ours)))
