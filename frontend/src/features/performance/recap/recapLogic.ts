@@ -34,6 +34,7 @@ export interface RecapSlide {
     | "finale"
     // Only in the recap of a card show (features/events/showSlides.ts).
     | "bestHour"
+    | "refunds"
     | "brought"
     | "cost"
     | "profit"
