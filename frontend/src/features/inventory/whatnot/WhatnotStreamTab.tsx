@@ -10,6 +10,7 @@ import { sportIcon } from "../cards/cardEditLogic";
 import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { PileSale } from "./PileSale";
 import "./stream.css";
 import {
   countGiveaway,
@@ -17,6 +18,8 @@ import {
   markCard,
   saveOrder,
   saveResults,
+  sellFromPile,
+  takeBackPileSale,
   type ShowCard,
   type StreamShow,
 } from "./whatnotApi";
@@ -149,10 +152,21 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
             <UpNow key={current.card.id} row={current} after={next[0] ?? null} busy={busy} mark={mark} />
           ) : (
             <section className="card stream-done">
-              <h2 className="h2">That was the last card</h2>
-              <p>Check the list below, then save the results.</p>
+              <h2 className="h2">{marked.length ? "That was the last card" : "No single cards in this show"}</h2>
+              <p>
+                {marked.length
+                  ? "Check the list below, then save the results."
+                  : "Sell from the low-value pile below, then save the results."}
+              </p>
             </section>
           )}
+          <PileSale
+            busy={busy}
+            sold={marked.length}
+            sell={(cards, cents, lot, after) =>
+              void run(() => change(() => sellFromPile(show.id, cards, cents, lot)), after)
+            }
+          />
           <div className="stream-under">
             <button className="btn2" disabled={!last || busy} onClick={() => last && mark(last, null)}>
               ↩ Go back{last ? ` to ${last.card.serial}` : ""}
@@ -186,7 +200,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
         marked={marked}
         busy={busy}
         move={(cardId, onto) => send(() => saveOrder(show.id, movedOrder(show, cardId, onto)))}
-        takeBack={(row) => mark(row, null)}
+        takeBack={(row) => (row.pile_cards ? send(() => takeBackPileSale(show.id, row.card.id)) : mark(row, null))}
       />
     </>
   );
@@ -432,11 +446,11 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
             <span>{row.mark_cents === null ? "" : formatCents(row.mark_cents)}</span>
             <button
               className="btn2"
-              aria-label={`Change ${row.card.serial}`}
+              aria-label={`${row.pile_cards ? "Take back" : "Change"} ${row.card.serial}`}
               disabled={busy}
               onClick={() => takeBack(row)}
             >
-              Change
+              {row.pile_cards ? "Take back" : "Change"}
             </button>
           </li>
         ))}
