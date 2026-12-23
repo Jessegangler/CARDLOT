@@ -47,6 +47,9 @@ export interface CardRecord extends CardFacts {
   /** The card's eBay listing, kept once it is listed (#228). Empty when it has none. */
   ebay_item_id?: string;
   ebay_url?: string;
+  /** eBay's own search pages for this card, for a person to look at (#265). */
+  ebay_search_url?: string;
+  ebay_sold_search_url?: string;
   /** Null when the card is not sold, or its sale is not recorded. */
   sale: CardSale | null;
   /** The sides that have a picture. */

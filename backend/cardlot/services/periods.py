@@ -213,18 +213,21 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
 
 
 def _taxed_trades_cents(session: Session, tax_account: int, first: date, last: date) -> int:
-    """What our cards sold for in trades with sales tax. Like the sales above, a draft counts too."""
+    """What our cards sold for in trades with sales tax. Like the sales above, a draft counts too, and a trade that was
+    undone comes off the quarter it was undone in."""
     taxed = select(JournalLine.entry_id).where(JournalLine.account_id == tax_account)
+    trades = select(JournalEntry.id).where(
+        JournalEntry.source == EntrySource.PURCHASE,
+        JournalEntry.channel == Channel.TRADE,
+        JournalEntry.id.in_(taxed),
+    )
     total = session.scalar(
-        select(func.coalesce(func.sum(JournalLine.credit_cents), 0))
+        select(func.coalesce(func.sum(JournalLine.credit_cents - JournalLine.debit_cents), 0))
         .join(JournalEntry)
         .where(
             JournalLine.account_id == acct.account_id(session, acct.SALE_OF_GOODS),
-            JournalEntry.source == EntrySource.PURCHASE,
-            JournalEntry.channel == Channel.TRADE,
-            JournalEntry.reversed_by_entry_id.is_(None),
             JournalEntry.entry_date.between(first, last),
-            JournalEntry.id.in_(taxed),
+            or_(JournalEntry.id.in_(trades), JournalEntry.reverses_entry_id.in_(trades)),
         )
     )
     return int(total)
