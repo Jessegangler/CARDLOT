@@ -22,6 +22,7 @@ import {
   attentionItems,
   change,
   insight,
+  isRate,
   metricOf,
   salesBetween,
   show,
@@ -71,7 +72,7 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
   const firstDay = range.from === BEGINNING ? (current[0]?.sold_date ?? range.to) : range.from;
   const covered = { from: firstDay, to: range.to };
   const { unit, bars } = buckets(covered);
-  // A margin has no parts that add up, so the donut splits the net profit behind it.
+  // A rate has no parts that add up, so the donut splits the amount behind it.
   const donutMetric = amountBehind(metric);
   const headline = insight(current);
   const filterText = Object.values(filters).join(" · ");
@@ -90,8 +91,8 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
           <div key={pair[0].key} className="perf-pair">
             {pair.map((tile, row) => {
               const value = metricOf(current, tile.key, daysIn(covered));
-              // "Why?" explains amounts; a margin is a rate.
-              const whyMetric = tile.chart === "margin" ? undefined : tile.chart;
+              // "Why?" explains amounts, not rates.
+              const whyMetric = tile.chart && !isRate(tile.chart) ? tile.chart : undefined;
               return (
                 <TileButton
                   key={tile.key}
