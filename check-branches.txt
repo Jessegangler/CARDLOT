@@ -1,2 +1,2 @@
-frontend/ebay-orders tests/test_history.py light
+frontend/ebay-orders tests/test_history.py
 frontend/ebay-double-sale tests src
