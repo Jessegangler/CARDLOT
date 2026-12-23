@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pytest
 from conftest import TEST_PASSWORD, sign_in
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from cardlot.api import create_app
 from cardlot.config import load_settings
@@ -22,10 +23,11 @@ from cardlot.ebay import (
     SIGN_IN_WITHOUT_CANCELLING,
     EbayError,
 )
-from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role
+from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role, User
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
 from cardlot.services.price_check import suggested_price
+from cardlot.services.whatnot import PickedCard, create_show
 
 TITLE = "2025 Topps Chrome - Sam Testman #139 Refractor (RC)"
 JPEG = b"\xff\xd8\xffTEST"
@@ -522,3 +524,16 @@ def test_after_a_restore_a_new_price_is_saved_but_not_sent_to_ebay(client, ebay)
     [problem] = saved["ebay_price_problems"]
     assert saved["listed_price_cents"] == 2500 and "after a restore" in problem
     assert live_price(ebay) == "19.99"
+
+
+def test_a_card_in_an_open_whatnot_show_cannot_go_on_ebay(client, ebay):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    with session_scope(client.app.state.session_factory) as session:
+        user = session.scalars(select(User)).first()
+        create_show(session, user, "TEST show", date.today(), [PickedCard(card_id, 2000)])
+    refused = list_it(client, card_id)
+    assert refused.status_code == 400 and "Whatnot show" in refused.json()["detail"]
+    with client.app.state.session_factory() as session:
+        assert session.get(Card, card_id).status == CardStatus.HOLD
