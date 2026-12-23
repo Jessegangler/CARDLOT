@@ -5,6 +5,7 @@ Contents:
 * profit-and-loss.csv, balance-sheet.csv (Dec 31, with partner capital), trial-balance.csv;
 * general-ledger.csv: every booked line of the year, so any number can be traced;
 * cost-of-goods-by-card.csv: each card sold in the year with its price, cost and profit;
+* refunds-and-returns.csv: what was given back or came back in the year, with its date, also for older sales;
 * unsold-inventory.csv: cards in stock on Dec 31, at cost;
 * sales-tax-by-quarter.csv: the Michigan return figures for Q1 to Q4;
 * partner-shares.csv: the year's net profit and each partner's third, for the 1065 and the K-1s;
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -42,6 +44,7 @@ from ..money import fmt, split_even
 from . import dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
+from .sale_changes import SaleChange, SalesOnDay, sale_changes
 from .uploads import UPLOADS_FOLDER
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
@@ -53,6 +56,7 @@ FILE_GUIDE = {
     "trial-balance.csv": "Every account's balance on Dec 31.",
     "general-ledger.csv": "Every booked line of the year, to trace any number.",
     "cost-of-goods-by-card.csv": "Each card sold: price, cost and profit.",
+    "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
     "unsold-inventory.csv": "Cards in stock on Dec 31, at cost.",
     "sales-tax-by-quarter.csv": "Michigan sales tax figures, Q1 to Q4.",
     "partner-shares.csv": "Net profit and each partner's third (1065 and K-1s).",
@@ -99,12 +103,14 @@ def package_name(year: int) -> str:
 def year_end_package(session: Session, year: int, files_dir: Path | None) -> bytes:
     first, last = date(year, 1, 1), date(year, 12, 31)
     summary = tax_summary(session, year)
+    changes = sale_changes(session)
     tables = {
         "profit-and-loss.csv": grid_table(statement_grid(statements.profit_and_loss(session, first, last))),
         "balance-sheet.csv": grid_table(statement_grid(statements.balance_sheet(session, last))),
         "trial-balance.csv": grid_table(statement_grid(statements.trial_balance(session, last))),
         "general-ledger.csv": _general_ledger(session, first, last),
-        "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last),
+        "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last, SalesOnDay(changes, last)),
+        "refunds-and-returns.csv": _refunds_and_returns([c for c in changes if first <= c.day <= last]),
         "unsold-inventory.csv": _unsold_inventory(session, last),
         "sales-tax-by-quarter.csv": _sales_tax_by_quarter(session, year),
         **_tax_summary_tables(summary),
@@ -148,8 +154,9 @@ def _general_ledger(session: Session, first: date, last: date) -> Table:
     return table
 
 
-def _cost_of_goods_by_card(session: Session, first: date, last: date) -> Table:
-    """Sales booked in the app. Cards sold before go-live are in the Xero history, not here."""
+def _cost_of_goods_by_card(session: Session, first: date, last: date, on_last_day: SalesOnDay) -> Table:
+    """Sales booked in the app, as they stood on ``last``: a later refund is in the next year's refunds-and-returns.
+    Cards sold before go-live are in the Xero history, not here."""
     rows = session.execute(
         select(Sale, SaleItem, Card)
         .join(SaleItem, SaleItem.sale_id == Sale.id)
@@ -173,9 +180,9 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date) -> Table:
             sale.order_number,
             card.serial,
             card.description,
-            item.outcome.value,
+            on_last_day.outcome(item).value,
             fmt(item.price_cents),
-            fmt(item.refunded_cents, blank_zero=True),
+            fmt(on_last_day.refunded_cents(item), blank_zero=True),
             fmt(item.cost_cents),
             fmt(item.net_after_fees_cents),
         ]
@@ -188,15 +195,57 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date) -> Table:
             sale.order_number,
             "",
             f"{item.count:,} x {item.description}, kept by count",
-            f"{item.returned:,} came back" if item.returned else SaleItemOutcome.SOLD.value,
+            f"{returned:,} came back" if (returned := on_last_day.cards_returned(item)) else SaleItemOutcome.SOLD.value,
             fmt(item.price_cents),
-            fmt(item.refunded_cents, blank_zero=True),
+            fmt(on_last_day.refunded_cents(item), blank_zero=True),
             fmt(item.cost_cents),
             "",
         ]
         for sale, item in from_pile
     ]
     return table
+
+
+def _refunds_and_returns(changes: Sequence[SaleChange]) -> Table:
+    table = [
+        [
+            "Date",
+            "What",
+            "Sale date",
+            "Channel",
+            "Order",
+            "Serial",
+            "Card",
+            "Refunded",
+            "Shipping refunded",
+            "Cost back",
+        ]
+    ]
+    for change in changes:
+        serial, name = _sold_thing(change.item)
+        table.append(
+            [
+                change.day.isoformat(),
+                change.what,
+                change.sale.sale_date.isoformat(),
+                change.sale.channel.value,
+                change.sale.order_number,
+                serial,
+                name,
+                fmt(change.refunded_cents, blank_zero=True),
+                fmt(change.shipping_cents, blank_zero=True),
+                fmt(change.cost_back_cents, blank_zero=True),
+            ]
+        )
+    return table
+
+
+def _sold_thing(item: SaleItem | SalePileItem | None) -> tuple[str, str]:
+    if item is None:
+        return "", "Shipping"
+    if isinstance(item, SaleItem):
+        return item.card.serial, item.card.description
+    return "", f"{item.count:,} x {item.description}, kept by count"
 
 
 def _unsold_inventory(session: Session, last: date) -> Table:

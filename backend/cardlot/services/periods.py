@@ -33,6 +33,7 @@ from . import accounts as acct
 from . import feeds, ledger, reports, stock_on_date
 from .booking import book
 from .ledger import LineInput
+from .sale_changes import sale_changes
 from .sales import MICHIGAN
 
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
@@ -182,19 +183,28 @@ class SalesTaxQuarter:
 
 
 def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
-    """B8 B: figures for the Michigan return. eBay and Whatnot are left out (the marketplace collects)."""
+    """B8 B: figures for the Michigan return. eBay and Whatnot are left out (the marketplace collects). A refund comes
+    off the quarter it was given in, like the tax given back with it, so a quarter that is over never changes."""
     first, last = _quarter_bounds(quarter)
     sales = session.scalars(
         select(Sale).where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:
-        kept_price = sum(item.price_cents - item.refunded_cents for item in [*sale.items, *sale.pile_items])
-        shipping += sale.shipping_cents - sale.shipping_refunded_cents
+        price = sum(item.price_cents for item in [*sale.items, *sale.pile_items])
+        shipping += sale.shipping_cents
         if sale.buyer_state == MICHIGAN:
-            michigan += kept_price
+            michigan += price
         else:
-            out_of_state += kept_price
+            out_of_state += price
+    for change in sale_changes(session):
+        if change.sale.channel not in OWN_SALE_CHANNELS or not first <= change.day <= last:
+            continue
+        shipping -= change.shipping_cents
+        if change.sale.buyer_state == MICHIGAN:
+            michigan -= change.refunded_cents
+        else:
+            out_of_state -= change.refunded_cents
     tax_account = acct.account_id(session, acct.SALES_TAX)
     michigan += _taxed_trades_cents(session, tax_account, first, last)
     collected = -_net_from(session, tax_account, first, last, sources=TAX_COLLECTING_SOURCES)

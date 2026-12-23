@@ -293,6 +293,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
         "trial-balance.csv",
         "general-ledger.csv",
         "cost-of-goods-by-card.csv",
+        "refunds-and-returns.csv",
         "unsold-inventory.csv",
         "sales-tax-by-quarter.csv",
         "READ-ME-FIRST.txt",
