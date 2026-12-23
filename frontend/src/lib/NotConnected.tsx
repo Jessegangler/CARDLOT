@@ -22,46 +22,40 @@ type NotConnectedProps =
   | {
       kind: "build";
       what: string;
-      /** The GitHub issue with the plan; leave out when there is none yet. */
-      plan?: number;
+      /** The GitHub issue with the plan. Always given, so no note is a dead end (#211): without one, open it first. */
+      plan: number;
       /** Optional: what it will need once built, e.g. "an email service and phone push". */
       needs?: string;
     };
 
 /** The whole note is the link, with the keyboard too (#211): where to connect it, or the plan to build it. */
-function follow(props: NotConnectedProps): (() => void) | null {
-  if (props.kind === "connect") return () => goTo(CONNECTIONS_TAB);
-  if (props.plan) {
-    const plan = props.plan;
-    return () => window.open(`${ISSUES}${plan}`, "_blank", "noreferrer");
-  }
-  return null;
+function follow(props: NotConnectedProps): void {
+  if (props.kind === "connect") goTo(CONNECTIONS_TAB);
+  else window.open(`${ISSUES}${props.plan}`, "_blank", "noreferrer");
 }
 
 export function NotConnected(props: NotConnectedProps) {
-  const go = follow(props);
-  // A note, and inside it, when there is somewhere to go, one link that is the whole message.
-  const clickable = go
-    ? {
-        role: "link",
-        tabIndex: 0,
-        className: "not-connected-go",
-        onClick: go,
-        onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            go();
-          }
-        },
+  const go = () => follow(props);
+  // A note, and inside it one link that is the whole message.
+  const clickable = {
+    role: "link",
+    tabIndex: 0,
+    className: "not-connected-go",
+    onClick: go,
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        go();
       }
-    : {};
+    },
+  };
   if (props.kind === "build") {
     return (
       <div className="not-connected" role="note">
         <div {...clickable}>
           <b>Still to be built.</b> {props.what}{" "}
           <span>Nothing to connect yet{props.needs ? `; it will need ${props.needs}` : ""}.</span>{" "}
-          {props.plan ? <span className="not-connected-cta">See the plan ›</span> : null}
+          <span className="not-connected-cta">See the plan ›</span>
         </div>
       </div>
     );

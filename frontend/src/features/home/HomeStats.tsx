@@ -8,6 +8,7 @@
 
 import type { MouseEvent, ReactNode } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
+import { useCardSaved } from "../inventory/cards/cardLink";
 import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
 import { dayLabel, type DateRange } from "../performance/dateRange";
 import { missingSales, type Missing } from "../performance/missingData";
@@ -214,6 +215,7 @@ export function SalesBox({ range, today, box, startBar, openPerformance, openBoo
     const sales = await loadSales(range.from, range.to);
     return { range, sales, missing: await whyNoSales(sales) };
   }, JSON.stringify(range));
+  useCardSaved(loaded.reload);
   if (box.mode === "strip") {
     const sold = loaded.data ? money(total(loaded.data.sales, "sales")) : "…";
     return <Strip title="Total sales" number={`${sold} sold`} box={box} />;

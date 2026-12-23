@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
+import { cardLink } from "../cards/cardLink";
 import type { CardRow } from "../cards/cardsApi";
 import { STATUS_LABELS, isGone } from "../cards/cardTableLogic";
 import { Field, FormCard } from "../lowValue/FormCard";
@@ -58,7 +59,9 @@ export function WriteOffForm({ canPost, onSaved, onClose }: WriteOffFormProps) {
       {card ? (
         <>
           <div>
-            <span className="card-table-serial">{card.serial}</span> {card.description}{" "}
+            <span {...cardLink({ id: card.id, title: card.description, sport: card.sport })}>
+              <span className="card-table-serial">{card.serial}</span> {card.description}
+            </span>{" "}
             <span className="chip">{STATUS_LABELS[card.status]}</span>
           </div>
           {gone ? (

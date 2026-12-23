@@ -161,6 +161,8 @@ class Card(Base):
     # eBay's offer behind a listing CARDLOT made, which is what ends it (#231, step 2). Empty for a listing made on
     # eBay by hand: CARDLOT can't end those.
     ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    # The eBay order that bought this card, until the payout books the sale (#231, step 3). Empty otherwise.
+    ebay_order_id: Mapped[str] = mapped_column(String(40), default="", server_default="")
     listed_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     listed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sport: Mapped[str] = mapped_column(String(40), default="", server_default="")
@@ -406,6 +408,40 @@ class StillLiveOnEbay(Base):
     left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    card: Mapped[Card] = relationship()
+
+
+class DoubleSale(Base):
+    """A card that eBay sold although it had left us another way (#231, step 4). Every screen shows it until it is
+    settled. Nothing about the buyer is kept."""
+
+    __tablename__ = "ebay_double_sales"
+    __table_args__ = (UniqueConstraint("card_id", "ebay_order_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    ebay_order_id: Mapped[str] = mapped_column(String(40), index=True)
+    order_cents: Mapped[int] = mapped_column(Integer, default=0)
+    ordered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    other_cards: Mapped[int] = mapped_column(Integer, default=0)  # in the same order
+    # How it left us, in words, as known when eBay's order came in: "sold at TEST show".
+    where_sold: Mapped[str] = mapped_column(String(200), default="")
+    sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sold_by: Mapped[str] = mapped_column(String(120), default="")
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # When a person said they cancelled it on eBay, or eBay's order showed it (then without a person).
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # eBay's number for the cancellation, when CARDLOT sent it for that person. Empty when it was done on eBay's page.
+    cancellation_id: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Why CARDLOT's last try to cancel failed, so everyone sees it.
+    cancel_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    refund_state: Mapped[str] = mapped_column(String(20), default="")  # see services/double_sales.py
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(20), default="")
 
     card: Mapped[Card] = relationship()
 

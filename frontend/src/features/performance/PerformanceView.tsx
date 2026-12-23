@@ -4,6 +4,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 import type { ViewProps } from "../../app/types";
 import { useLoad } from "../bookkeeping/useLoad";
+import { useCardSaved } from "../inventory/cards/cardLink";
 import { CardsPage } from "./CardsPage";
 import { ChannelsPage } from "./ChannelsPage";
 import { DateRangePicker } from "./DateRangePicker";
@@ -44,6 +45,7 @@ export function PerformanceView({ v }: ViewProps) {
   const before = rangeBefore(range);
   const from = before?.from ?? range.from;
   const sales = useLoad(() => loadSales(from, range.to), `${from} ${range.to}`);
+  useCardSaved(sales.reload);
   const check = useLoad(loadDataCheck);
   useEffect(() => {
     if (v.recapToOpen) v.recapOpened();

@@ -43,7 +43,8 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
           onOpen={() => openTab("sell")}
           today={salesToday(ebay.data, ebay.error)}
         >
-          Checks cards on Hold against eBay and says which are worth selling. You list each one with a click.
+          Checks cards on Hold against our own sales away from eBay and says which are worth selling. You list each one
+          with a click.
         </Job>
         <Job
           name="Acquisitions"
