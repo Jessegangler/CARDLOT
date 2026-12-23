@@ -312,7 +312,7 @@ class AutoEndIn(BaseModel):
 
 
 def _auto_end_out(setting: ebay_ending.AutoEndSetting, user: User) -> AutoEndOut:
-    return AutoEndOut(**vars(setting), can_change=user.role == Role.APPROVER)
+    return AutoEndOut(**vars(setting), can_change=user.role == Role.APPROVER and ebay_ending.SWITCH_READY)
 
 
 @router.get("/ebay-auto-end")

@@ -24,8 +24,8 @@ from .. import audit
 from ..ebay import EbayClient, EbayError
 from ..ebay_limits import SLOW_DOWN
 from ..errors import BookkeepingError, NotFound
-from ..models import EbayAutoEnd, StillLiveOnEbay, User, utcnow
-from . import ebay_account, notifications
+from ..models import CardStatus, EbayAutoEnd, StillLiveOnEbay, User, utcnow
+from . import ebay_account, notifications, restore_pending
 from .ledger import require_approver, require_writer
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,12 @@ MADE_BY_HAND = (
     "Then tick it here."
 )
 NOT_CONNECTED = "eBay is not connected. On eBay: More actions, End listing. Then tick it here."
+# #231: automatic ending ships only together with step 5 (retrying, the eBay watch), so the switch can't go on yet.
+SWITCH_READY = False
+NOT_READY = (
+    "This switch comes with step 5 of #231, when CARDLOT also retries endings by itself. "
+    'Until then, use "End the listing".'
+)
 
 
 @dataclass(frozen=True)
@@ -71,6 +77,8 @@ def auto_end_setting(session: Session) -> AutoEndSetting:
 def set_auto_end(session: Session, user: User, on: bool) -> AutoEndSetting:
     """Only the approver (Jesse) may change it. Shows in History."""
     require_approver(user, f'change "{SWITCH_WORDS}"')
+    if on and not SWITCH_READY:
+        raise BookkeepingError(NOT_READY)
     row = session.scalars(select(EbayAutoEnd)).first()
     if row is None:
         row = EbayAutoEnd(is_on=False)
@@ -103,6 +111,7 @@ def end_listing(session: Session, ebay: EbayClient | None, user: User, row_id: i
         raise BookkeepingError(MADE_BY_HAND)
     if ebay is None or ebay_account.connection(session, ebay) is None:
         raise BookkeepingError(NOT_CONNECTED)
+    restore_pending.check_ebay_allowed(session)  # after a restore, nothing goes to eBay until the hold is lifted
     _end_on_ebay(ebay, ebay_account.seller_token(session, ebay), row)
     _mark_ended(session, user, row)
 
@@ -180,17 +189,26 @@ def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]
     wrong, and one notice says which cards are still for sale on eBay."""
     if not auto_end_setting(session).on or ebay_account.connection(session, ebay) is None:
         return
-    rows = session.scalars(
-        select(StillLiveOnEbay)
-        .where(StillLiveOnEbay.id.in_(row_ids), StillLiveOnEbay.ended_at.is_(None), StillLiveOnEbay.ebay_offer_id != "")
-        .order_by(StillLiveOnEbay.id)
-    ).all()
+    rows = [
+        row
+        for row in session.scalars(
+            select(StillLiveOnEbay)
+            .where(
+                StillLiveOnEbay.id.in_(row_ids), StillLiveOnEbay.ended_at.is_(None), StillLiveOnEbay.ebay_offer_id != ""
+            )
+            .order_by(StillLiveOnEbay.id)
+        )
+        # A group with copies left is still Listed: its listing ends only when none are left (#231's rules). The row
+        # stays for a person.
+        if row.card.status != CardStatus.LISTED
+    ]
     if not rows:
         return
     failed: list[tuple[str, str]] = []
     try:
+        restore_pending.check_ebay_allowed(session)
         token = ebay_account.seller_token(session, ebay)
-    except EbayError as problem:
+    except BookkeepingError as problem:  # held after a restore, or eBay refused the sign-in (an EbayError)
         failed = [(row.card.serial, _remember_problem(row, problem)) for row in rows]
     else:
         for row in rows:
@@ -205,7 +223,7 @@ def end_left_listings(session: Session, ebay: EbayClient, row_ids: Sequence[int]
     session.flush()
 
 
-def _remember_problem(row: StillLiveOnEbay, problem: EbayError) -> str:
+def _remember_problem(row: StillLiveOnEbay, problem: Exception) -> str:
     words = str(problem)
     row.end_problem = words[:END_PROBLEM_LENGTH]
     return words

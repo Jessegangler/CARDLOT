@@ -9,7 +9,7 @@ from test_card_shows import URL, bought, opened, sale
 from cardlot.api import create_app
 from cardlot.db import session_scope
 from cardlot.ebay import CONNECTION_FAILED, EbayError
-from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, Notification, Role
+from cardlot.models import AuditLog, Card, CardStatus, EbayAutoEnd, EbayConnection, Notification, RestoreNote, Role
 from cardlot.services import token_cipher
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
@@ -87,10 +87,18 @@ def listed(client, card_id, item=ITEM, offer=OFFER):
         session.commit()
 
 
-def switch_on(client, headers):
-    answer = client.put(SWITCH, json={"on": True}, headers=headers)
-    assert answer.status_code == 200, answer.text
-    return answer.json()
+def switch_on(client, _headers):
+    """The switch can't be turned on from the screen until step 5 of #231 is in; these tests turn it on directly, as
+    step 5 will, to check what it then does."""
+    with client.app.state.session_factory() as session:
+        session.add(EbayAutoEnd(is_on=True))
+        session.commit()
+
+
+def on_hold_after_a_restore(client):
+    with client.app.state.session_factory() as session:
+        session.add(RestoreNote(backup_name="CARDLOT-backup-TEST.zip", ebay_hold=True))
+        session.commit()
 
 
 def sold_at_a_show(client, headers, *card_ids):
@@ -114,22 +122,19 @@ def audit_details(client, action):
         return list(session.scalars(select(AuditLog.detail).where(AuditLog.action == action)))
 
 
-def test_the_switch_starts_off_and_only_the_approver_changes_it(client, headers):
+def test_the_switch_starts_off_and_nobody_can_turn_it_on_before_step_5(client, headers):
     assert client.get(SWITCH, headers=headers).json() == {
         "on": False,
         "changed_at": None,
         "changed_by": "",
-        "can_change": True,
+        "can_change": False,
     }
+    refused = client.put(SWITCH, json={"on": True}, headers=headers)
+    assert refused.status_code == 400 and "step 5" in refused.json()["detail"]
     for name in ("test-partner", "test-accountant"):
-        other = sign_in(client, name)
-        assert client.get(SWITCH, headers=other).json()["can_change"] is False
-        assert client.put(SWITCH, json={"on": True}, headers=other).status_code == 403
-    shown = switch_on(client, headers)
-    assert (shown["on"], shown["changed_by"]) == (True, "test-approver")
-    switch_on(client, headers)  # no change, so no second line in History
-    client.put(SWITCH, json={"on": False}, headers=headers)
-    assert audit_details(client, "ebay.auto_end") == ["on", "off"]
+        assert client.put(SWITCH, json={"on": True}, headers=sign_in(client, name)).status_code == 403
+    assert client.get(SWITCH, headers=headers).json()["on"] is False
+    assert audit_details(client, "ebay.auto_end") == []
 
 
 def test_with_the_switch_off_nothing_ends_without_a_click(client, headers, ebay):
@@ -245,3 +250,32 @@ def test_without_ebay_connected_nothing_is_tried_and_nothing_is_said(tmp_path, e
     assert not_ended_notices(client) == []
     refused = client.post(f"{LIST}/{row['id']}/end", headers=headers)
     assert refused.status_code == 400 and "not connected" in refused.json()["detail"]
+
+
+def test_after_a_restore_nothing_ends_on_ebay_by_a_click_or_by_itself(client, headers, ebay):
+    first, second = bought(client, headers, "TEST A", "TEST B")
+    listed(client, first)
+    listed(client, second, item="110000000002", offer="TEST-offer-2")
+    on_hold_after_a_restore(client)
+    switch_on(client, headers)
+    sold_at_a_show(client, headers, first)  # the sale still saves
+    assert ebay.withdrawn == []
+    [row] = client.get(LIST, headers=headers).json()
+    assert row["card_id"] == first and "after a restore" in row["end_problem"]
+    assert len(not_ended_notices(client)) == 1
+    taken_off(client, headers, second)
+    rows = client.get(LIST, headers=headers).json()
+    clicked = client.post(f"{LIST}/{rows[-1]['id']}/end", headers=headers)
+    assert clicked.status_code == 400 and "after a restore" in clicked.json()["detail"]
+    assert ebay.withdrawn == []
+
+
+def test_a_group_with_copies_left_keeps_its_listing(client, headers, ebay):
+    [group] = bought(client, headers, "TEST lot of 3", group_count=3)
+    listed(client, group)
+    switch_on(client, headers)
+    sold_at_a_show(client, headers, group)  # one of three leaves; two are still for sale on eBay
+    assert ebay.withdrawn == []
+    [row] = client.get(LIST, headers=headers).json()
+    assert (row["card_id"], row["end_problem"]) == (group, "")
+    assert not_ended_notices(client) == []
