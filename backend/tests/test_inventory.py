@@ -6,6 +6,11 @@ from sqlalchemy import select
 from cardlot.models import AuditLog, Card
 
 
+def without_search_links(card):
+    """A card's page also carries eBay search links (#265), which test_sabo.py covers."""
+    return {key: value for key, value in card.items() if not key.endswith("_search_url")}
+
+
 def bought_card(client, headers, title="TEST Rookie", bought="2026-12-01", lot=""):
     purchase = {
         "entry_date": bought,
@@ -25,7 +30,7 @@ def test_only_the_sent_fields_change_and_each_change_is_audited(client):
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=changes, headers=headers)
     assert saved.status_code == 200
     unchanged = {"sale": None, "photos": [], "ebay_price_problems": []}
-    assert saved.json() == card | changes | unchanged | {"location": "Binder 2"}
+    assert without_search_links(saved.json()) == card | changes | unchanged | {"location": "Binder 2"}
 
     cleared = client.put(f"/api/inventory/cards/{card['id']}", json={"listed_date": None}, headers=headers).json()
     assert cleared["listed_date"] is None and cleared["listed_price_cents"] == 2500
@@ -41,7 +46,12 @@ def test_cost_and_status_stay_read_only(client):
     card = bought_card(client, headers)
     body = {"cost_cents": 1, "status": "sold", "times_shown": 9, "description": "TEST Rookie Auto"}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=body, headers=headers).json()
-    assert saved == card | {"description": "TEST Rookie Auto", "sale": None, "photos": [], "ebay_price_problems": []}
+    assert without_search_links(saved) == card | {
+        "description": "TEST Rookie Auto",
+        "sale": None,
+        "photos": [],
+        "ebay_price_problems": [],
+    }
 
 
 def test_bad_edits_are_refused(client):
@@ -112,7 +122,7 @@ def test_a_sport_can_go_on_every_card_of_the_player(client):
 
     url = f"/api/inventory/cards/{card['id']}"
     body = {"sport": "Basketball", "sport_for_player": "Sam Testman"}
-    assert client.put(url, json=body, headers=headers).json() == card | {
+    assert without_search_links(client.put(url, json=body, headers=headers).json()) == card | {
         "sport": "Basketball",
         "sale": None,
         "photos": [],
@@ -148,7 +158,8 @@ def test_a_lot_never_mixes_purchase_dates(client):
     assert change(same_day, lot="test purchase 1").json()["lot"] == "TEST Purchase 1"
     refused = change(later, lot="TEST purchase 1")
     assert refused.status_code == 400 and "bought on 2026-12-01" in refused.json()["detail"]
-    assert client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json() == later | {
+    untouched = client.get(f"/api/inventory/cards/{later['id']}", headers=headers).json()
+    assert without_search_links(untouched) == later | {
         "sale": None,
         "photos": [],
         "ebay_price_problems": [],
@@ -186,7 +197,11 @@ def test_a_sheet_lot_with_mixed_dates_works_as_before(client):
     details |= {"sport": "Hockey", "listed_price_cents": 2500}
     saved = client.put(f"/api/inventory/cards/{card['id']}", json=details, headers=headers)
     assert saved.status_code == 200
-    assert saved.json() == card | details | {"sale": None, "photos": [], "ebay_price_problems": []}
+    assert without_search_links(saved.json()) == card | details | {
+        "sale": None,
+        "photos": [],
+        "ebay_price_problems": [],
+    }
     sale = {
         "entry_date": "2026-12-05",
         "reference": "TEST sale",

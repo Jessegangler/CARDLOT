@@ -14,6 +14,11 @@ DAY = date(2026, 5, 6)
 BANK_PAYMENT = purchases.Payment(PaymentMethod.BANK)
 
 
+def without_search_links(card):
+    """A card's page also carries eBay search links (#265), which test_sabo.py covers."""
+    return {key: value for key, value in card.items() if not key.endswith("_search_url")}
+
+
 def buy(session, cards, total, **kwargs):
     kwargs.setdefault("payment", BANK_PAYMENT)
     return purchases.record_purchase(
@@ -244,7 +249,7 @@ def test_a_new_card_keeps_everything_the_form_asked(client):
 
     fixed = {"grade": "9", "is_relic": False}
     saved = client.put(f"/api/inventory/cards/{full['id']}", json=fixed, headers=headers)
-    assert saved.json() == full | fixed | {"sale": None, "photos": [], "ebay_price_problems": []}
+    assert without_search_links(saved.json()) == full | fixed | {"sale": None, "photos": [], "ebay_price_problems": []}
 
     purchase["cards"][0]["year"] = "much too long for a year"
     assert client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).status_code == 422
