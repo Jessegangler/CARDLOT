@@ -19,14 +19,18 @@ SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
 def next_serial(session: Session) -> str:
+    return next_serials(session, 1)[0]
+
+
+def next_serials(session: Session, count: int) -> list[str]:
     """Inventory serials run CL-000001, CL-000002, ... (backend notes, Inventory)."""
     highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{SERIAL_PREFIX}%")))
     # After a restore, never a serial again that was used before it (#263): eBay knows serials as Custom Labels.
     floor = session.scalar(select(func.max(RestoreNote.serial_floor)))
     if floor and (highest is None or floor > highest):
         highest = floor
-    number = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
-    return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
+    first = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
+    return [f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}" for number in range(first, first + count)]
 
 
 def create_card(

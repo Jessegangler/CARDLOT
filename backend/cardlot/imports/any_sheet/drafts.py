@@ -76,6 +76,7 @@ class SheetCards:
     problems: list[ProblemRow] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     rows_skipped: list[int] = field(default_factory=list)  # totals, and notes under the table
+    asks_day_first: bool = False  # nothing in the sheet settles whether 3/4/2026 is March 4 or April 3
 
 
 def read_cards(
@@ -209,6 +210,8 @@ class _SheetReader:
         status = read_status(words)
         if words and status is None:
             self._keep(draft, row, "status", "a status we don't know, kept as an extra field")
+        if status == CardStatus.WITH_SELLER:
+            self._keep(draft, row, "status")  # it may say who has it
         if words and is_a_place(words) and not details.get("location"):
             details["location"] = words
         where = text_of(self._cell(row, "sold_channel"))
@@ -359,6 +362,7 @@ class _SheetReader:
             return clear == {"day"}
         if clear or {"unclear"} in shown.values():
             headings = ", ".join(f'"{self.table.headings[columns[key]]}"' for key, order in shown.items() if order)
+            self.result.asks_day_first = True
             reason = "mix two styles" if clear else "don't show which number is the day"
             self.result.warnings.append(
                 f"The dates in {headings} {reason}. 3/4/2026 is read as March 4. If it is April 3, say so."
