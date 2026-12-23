@@ -12,7 +12,7 @@ import { BulkEditBar } from "./BulkEditBar";
 import { idsBetween, isTyping, KEYS, toggled } from "./bulkEditLogic";
 import { CardDetails } from "./CardDetails";
 import { CardFilterPanel } from "./CardFilterPanel";
-import { CardPeek, peekRow } from "./CardPeek";
+import { peekRow } from "./CardPeek";
 import { cardsCsv } from "./cardsCsv";
 import { ColumnMenu } from "./ColumnMenu";
 import { FIXED_COLUMN, columnsFor, moveColumn, type ColumnKey } from "./columns";
@@ -117,6 +117,8 @@ function LoadedCardTable({
   const [showKeys, setShowKeys] = useState(false);
   const [undo, setUndo] = useState<{ items: BulkUndoItem[]; summary: string } | null>(null);
   const bulk = useAction();
+  /** Prices from the last bulk edit or undo that eBay didn't take (#228). */
+  const [ebayProblems, setEbayProblems] = useState<string[]>([]);
   const closeDetails = () => {
     landOn(openId === null ? null : (rowRefs.current.get(openId) ?? null));
     setOpenId(null);
@@ -170,7 +172,8 @@ function LoadedCardTable({
   const undoLast = () =>
     void bulk.run(async () => {
       if (!undo) return;
-      await bulkUndo(undo.items);
+      const result = await bulkUndo(undo.items);
+      setEbayProblems(result.ebay_price_problems ?? []);
       setUndo(null);
       saved();
     });
@@ -348,6 +351,13 @@ function LoadedCardTable({
           ) : null}
         </div>
       ) : null}
+      {ebayProblems.length ? (
+        <div role="alert" className="purchase-error">
+          {ebayProblems.map((problem) => (
+            <div key={problem}>{problem}</div>
+          ))}
+        </div>
+      ) : null}
       {editing && chosen.length ? (
         <BulkEditBar
           cards={chosen}
@@ -357,6 +367,7 @@ function LoadedCardTable({
             setEditing(false);
             setSelected(new Set());
             setUndo(result.undo.length ? { items: result.undo, summary } : null);
+            setEbayProblems(result.ebay_price_problems ?? []);
             saved();
           }}
         />
@@ -541,7 +552,6 @@ function LoadedCardTable({
           </button>
         ) : null}
       </div>
-      {openId === null ? <CardPeek /> : null}
       {openId !== null ? (
         <CardDetails
           cardId={openId}

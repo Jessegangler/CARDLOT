@@ -8,6 +8,7 @@
    Each adds its checklist as to-dos for its owner. Michigan sales tax due date: confirm with Treasury when building. */
 
 import { useState, type ReactNode } from "react";
+import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { NotConnected } from "../../lib/NotConnected";
 import { useLoad } from "../bookkeeping/useLoad";
 import { costLabel } from "../inventory/cards/cardTableLogic";
@@ -76,6 +77,7 @@ function Section({ title, about, children }: { title: string; about: string; chi
 function RunSheet() {
   const [limit, setLimit] = useState(ROWS_PER_STEP);
   const cards = useLoad(() => loadCards({ ...HOLD_BY_COST, limit }), String(limit));
+  useCardSaved(cards.reload);
   const rows = cards.data?.items ?? [];
   const total = cards.data?.total ?? rows.length;
   return (
@@ -100,7 +102,11 @@ function RunSheet() {
           </thead>
           <tbody>
             {rows.map((card) => (
-              <tr key={card.id}>
+              <tr
+                key={card.id}
+                className="tr"
+                {...cardLink({ id: card.id, title: card.description, sport: card.sport })}
+              >
                 <td style={{ fontSize: "13px" }}>
                   <span style={{ fontFamily: "monospace", color: "var(--muted)" }}>{card.serial}</span>{" "}
                   {card.description}

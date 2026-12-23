@@ -136,6 +136,15 @@ def save_listing_settings(
     return ebay_status(request, session, user)
 
 
+@router.get("/ebay/required-details")
+def required_details(request: Request, session: DbSession, _user: CurrentUser) -> dict[str, list[str] | None]:
+    """The item specifics eBay requires on a sports card, for a form that has no saved card yet. ``required`` is null
+    until eBay has answered once."""
+    required = ebay_listing.required_details(session, request.app.state.ebay)
+    session.commit()  # keeps eBay's list for a day
+    return {"required": required}
+
+
 @router.post("/price-checks")
 def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user: CurrentUser) -> dict:
     """What each card goes for on eBay and whether to sell it. See services/price_check.py for the fields; each
