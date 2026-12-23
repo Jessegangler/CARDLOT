@@ -165,10 +165,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
 # Which code writes files, and where to. What people add must be under files_dir, or no backup has it.
 WRITES_FILES = {
     "services/card_photos.py": "files_dir",
-<<<<<<< HEAD
-=======
     "services/documents.py": "files_dir",
->>>>>>> origin/claude/restructure-app
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",
     "services/uploads.py": "files_dir",
