@@ -16,6 +16,8 @@ from cardlot.models import (
     LowValueMove,
     LowValueMoveKind,
     Notification,
+    Sale,
+    SaleItem,
     ShowResult,
     ShowStatus,
 )
@@ -115,6 +117,18 @@ def test_shows_over_http(client):
     assert saved["status"] == "done" and saved["cards"][0]["card"]["times_shown"] == 1
     assert client.get("/api/whatnot/shows?status=open", headers=headers).json() == []
     assert client.get("/api/whatnot/shows/999", headers=headers).status_code == 404
+
+
+def test_a_finished_show_says_which_sold_cards_still_wait_for_the_payout(client):
+    headers = sign_in(client, "test-approver")
+    url, ids = planned(client, headers, 2)
+    results = [{"card_id": card_id, "result": "sold", "sold_cents": 1100} for card_id in ids]
+    assert client.post(f"{url}/results", json={"results": results}, headers=headers).status_code == 200
+    with session_scope(client.app.state.session_factory) as session:
+        paid = SaleItem(card_id=ids[0], price_cents=1100, cost_cents=500)
+        session.add(Sale(channel=Channel.WHATNOT, sale_date=date(2027, 1, 5), items=[paid]))
+    opened = client.get(url, headers=headers).json()
+    assert [(row["sold_cents"], row["in_books"]) for row in opened["cards"]] == [(1100, True), (1100, False)]
 
 
 def planned(client, headers, count, giveaways=0):

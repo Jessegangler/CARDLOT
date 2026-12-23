@@ -23,7 +23,18 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import CardStatus, Channel, ShowResult, ShowStatus, User, WhatnotShow, WhatnotShowCard, utcnow
+from ..models import (
+    CardStatus,
+    Channel,
+    Sale,
+    SaleItem,
+    ShowResult,
+    ShowStatus,
+    User,
+    WhatnotShow,
+    WhatnotShowCard,
+    utcnow,
+)
 from ..money import split_proportional
 from . import ebay_ending, low_value_cards
 from .cards import back_with_us, card_leaving, load_card, load_sellable_card
@@ -89,6 +100,17 @@ def load_show(session: Session, show_id: int) -> WhatnotShow:
     if show is None:
         raise NotFound(f"Whatnot show {show_id} does not exist.")
     return show
+
+
+def booked_card_ids(session: Session, show: WhatnotShow) -> set[int]:
+    """The cards sold in this show whose sale is in the books, which the Whatnot payout does. The others still wait."""
+    sold = [row.card_id for row in show.cards if row.result == ShowResult.SOLD]
+    booked = (
+        select(SaleItem.card_id)
+        .join(Sale)
+        .where(SaleItem.card_id.in_(sold), Sale.channel == Channel.WHATNOT, Sale.sale_date >= show.show_date)
+    )
+    return set(session.scalars(booked))
 
 
 def mark_card(

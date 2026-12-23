@@ -26,6 +26,44 @@ function figures({ type, state, sales, sold_cents, bought }: EventRow): string {
     .join(" · ");
 }
 
+interface EventLineProps {
+  event: EventRow;
+  busy?: boolean;
+  onOpen: () => void;
+}
+
+function EventLine({ event, busy, onOpen }: EventLineProps) {
+  const { type, id, name, place, date } = event;
+  return (
+    <button className="events-row" disabled={busy} onClick={onOpen}>
+      <span className="events-day">{dayLabel(date, true)}</span>
+      <span className="events-name">
+        <b>{name}</b>
+        <small>
+          {[TYPES[type], type === "card_show" && place, !id && "On the calendar"].filter(Boolean).join(" · ")}
+        </small>
+      </span>
+      <span>{figures(event)}</span>
+    </button>
+  );
+}
+
+/** Under the stream page: the streams that are done, to look back at. */
+export function FinishedStreams({ v }: ViewProps) {
+  const events = useLoad(loadEvents, String(v.cardsAdded));
+  const done = events.data?.filter(({ type, state }) => type === "whatnot" && state === "done") ?? [];
+  if (events.error) return <div className="purchase-error">{events.error}</div>;
+  if (done.length === 0) return null;
+  return (
+    <section className="card" aria-label="Finished streams">
+      <h2 className="lbl">Finished streams</h2>
+      {done.map((event) => (
+        <EventLine key={event.id} event={event} onOpen={() => v.openEvents("whatnot", event.id)} />
+      ))}
+    </section>
+  );
+}
+
 export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) {
   const events = useLoad(loadEvents);
   const [adding, setAdding] = useState(false);
@@ -33,7 +71,9 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
   const [clientId] = useState(newClientId);
   const opening = useAction();
   const open = (event: EventRow) => {
-    if (event.type === "whatnot") v.openEvents("whatnot");
+    // A stream that isn't done opens the page it is run from, a finished one its own page.
+    if (event.type === "whatnot" && event.state === "done") v.openEvents("whatnot", event.id);
+    else if (event.type === "whatnot") v.openEvents("whatnot");
     else if (event.id) v.openEvents("shows", event.id);
     else if (event.calendar_event_id) {
       const eventId = event.calendar_event_id;
@@ -83,37 +123,14 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
         return (
           <section key={state} className="card" aria-label={title}>
             <h2 className="lbl">{title}</h2>
-            {group.map((event) => {
-              const text = (
-                <>
-                  <span className="events-day">{dayLabel(event.date, true)}</span>
-                  <span className="events-name">
-                    <b>{event.name}</b>
-                    <small>
-                      {[TYPES[event.type], event.type === "card_show" && event.place, !event.id && "On the calendar"]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
-                  </span>
-                  <span>{figures(event)}</span>
-                </>
-              );
-              // The stream page only has the streams that aren't done.
-              return event.type === "whatnot" && event.state === "done" ? (
-                <div key={`w${event.id}`} className="events-row">
-                  {text}
-                </div>
-              ) : (
-                <button
-                  key={`${event.type}${event.id}-${event.calendar_event_id ?? ""}`}
-                  className="events-row"
-                  disabled={opening.busy}
-                  onClick={() => open(event)}
-                >
-                  {text}
-                </button>
-              );
-            })}
+            {group.map((event) => (
+              <EventLine
+                key={`${event.type}${event.id}-${event.calendar_event_id ?? ""}`}
+                event={event}
+                busy={opening.busy}
+                onOpen={() => open(event)}
+              />
+            ))}
           </section>
         );
       })}
