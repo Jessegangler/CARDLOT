@@ -6,7 +6,8 @@ import { useEffect, useRef } from "react";
 import { forgetSports, peekRow } from "./CardPeek";
 
 interface LinkedCard {
-  id: number;
+  /** Its id, or its serial where the list only has that. */
+  id: number | string;
   title: string;
   /** Leave it out when the list doesn't know the sport: the picture looks it up. "" is a card without one. */
   sport?: string;
@@ -15,6 +16,11 @@ interface LinkedCard {
 /** Shows the card's picture under the mouse and opens Card details on a click. */
 export function cardLink(card: LinkedCard) {
   return { ...peekRow({ title: card.title, sport: card.sport, cardId: card.id }), "data-open-card": card.id };
+}
+
+/** The same where a buyer may see the screen: only the picture, as Card details shows what we paid. */
+export function cardLinkAtShow(card: LinkedCard, hideCosts: boolean) {
+  return hideCosts ? peekRow({ title: card.title, sport: card.sport, cardId: card.id }) : cardLink(card);
 }
 
 const savedListeners = new Set<() => void>();

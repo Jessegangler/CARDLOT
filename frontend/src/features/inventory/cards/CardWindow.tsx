@@ -1,10 +1,11 @@
 // Opens Card details for a click on any cardLink() in the app: out of the row that was clicked, and back into it.
 // Rendered once, by AppView.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { announceCardSaved } from "./cardLink";
 import { CardDetails } from "./CardDetails";
 import { landOn } from "./cardMotion";
+import { loadCardBySerial } from "./cardsApi";
 
 /** What takes a click for itself, even inside a card's row. */
 const OWN_CLICK = "a, button, input, select, textarea";
@@ -15,7 +16,16 @@ function linkAt(target: EventTarget | null): HTMLElement | null {
   return clicked?.dataset.openCard ? clicked : null;
 }
 
-export function CardWindow() {
+interface CardWindowProps {
+  /** Shows a short message: a card known by its serial may have been deleted since. */
+  say: (text: string) => void;
+}
+
+export function CardWindow({ say }: CardWindowProps) {
+  const latestSay = useRef(say);
+  useEffect(() => {
+    latestSay.current = say;
+  }, [say]);
   const [opened, setOpened] = useState<{ cardId: number; row: HTMLElement } | null>(null);
 
   useEffect(() => {
@@ -24,7 +34,14 @@ export function CardWindow() {
       if (!row) return;
       // A name inside a checkbox's label opens the card instead of ticking the box.
       event.preventDefault();
-      setOpened({ cardId: Number(row.dataset.openCard), row });
+      const link = row.dataset.openCard ?? "";
+      const cardId = Number(link);
+      if (Number.isInteger(cardId)) setOpened({ cardId, row });
+      else
+        loadCardBySerial(link).then(
+          (card) => setOpened({ cardId: card.id, row }),
+          (reason: unknown) => latestSay.current(reason instanceof Error ? reason.message : "Could not open the card."),
+        );
     };
     document.addEventListener("click", openClicked);
     return () => document.removeEventListener("click", openClicked);

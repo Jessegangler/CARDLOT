@@ -8,13 +8,14 @@ import { flushSync } from "react-dom";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { sportIcon } from "./cardEditLogic";
-import { loadCard } from "./cardsApi";
+import { findCard } from "./cardsApi";
 
 export interface PeekCard {
   title: string;
   /** Left out when the list doesn't know it: with a cardId, the picture looks it up. */
   sport?: string;
-  cardId?: number;
+  /** Its id or serial. */
+  cardId?: number | string;
 }
 
 const COLORS: Record<string, [string, string]> = {
@@ -46,7 +47,7 @@ function cardAt(element: Element | null): PeekCard | null {
   const row = element?.closest<HTMLElement>("[data-peek-title]");
   if (!row) return null;
   const { peekTitle, peekSport, peekCard } = row.dataset;
-  return { title: peekTitle ?? "", sport: peekSport, cardId: peekCard ? Number(peekCard) : undefined };
+  return { title: peekTitle ?? "", sport: peekSport, cardId: peekCard };
 }
 
 /**
@@ -98,7 +99,7 @@ export function CardPeek() {
 }
 
 /** Sports looked up so far, by card, so going back over a list asks the server nothing. */
-const foundSports = new Map<number, string>();
+const foundSports = new Map<string, string>();
 
 /** A card was changed, and its sport may be a different one now. */
 export function forgetSports(): void {
@@ -107,10 +108,10 @@ export function forgetSports(): void {
 
 async function sportOf({ sport, cardId }: PeekCard): Promise<string> {
   if (sport !== undefined || cardId === undefined) return sport ?? "";
-  const known = foundSports.get(cardId);
+  const known = foundSports.get(String(cardId));
   if (known !== undefined) return known;
-  const found = (await loadCard(cardId)).sport;
-  foundSports.set(cardId, found);
+  const found = (await findCard(cardId)).sport;
+  foundSports.set(String(cardId), found);
   return found;
 }
 

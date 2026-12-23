@@ -41,18 +41,18 @@ export function searchSales(sales: Sale[], search: string): Sale[] {
 }
 
 export interface ChannelTab {
-  channel: string;
   label: string;
   count: number;
 }
 
-/** The channels these sales were made on, the busiest first. */
+/** The channels these sales were made on, the busiest first. By name, as two channels can share one ("In person"). */
 export function channelTabs(sales: Sale[]): ChannelTab[] {
   const tabs = new Map<string, ChannelTab>();
   for (const sale of sales) {
-    const tab = tabs.get(sale.channel);
+    const label = groupOf(sale, "channel");
+    const tab = tabs.get(label);
     if (tab) tab.count += 1;
-    else tabs.set(sale.channel, { channel: sale.channel, label: groupOf(sale, "channel"), count: 1 });
+    else tabs.set(label, { label, count: 1 });
   }
   return [...tabs.values()].sort((a, b) => b.count - a.count);
 }

@@ -192,6 +192,12 @@ export function loadCardBySerial(serial: string): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial)}`);
 }
 
+/** By its id or its serial, for a list that only has one of them. */
+export function findCard(idOrSerial: number | string): Promise<CardRecord> {
+  const id = Number(idOrSerial);
+  return Number.isInteger(id) ? loadCard(id) : loadCardBySerial(String(idOrSerial));
+}
+
 /** How many cards have this player's name in the title, whatever their status. */
 export async function countPlayerCards(player: string): Promise<number | null> {
   return (
