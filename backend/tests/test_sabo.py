@@ -549,6 +549,19 @@ def test_after_a_restore_a_new_price_is_saved_but_not_sent_to_ebay(client, ebay)
     assert live_price(ebay) == "19.99"
 
 
+def test_a_card_in_an_open_whatnot_show_cannot_go_on_ebay(client, ebay):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    with session_scope(client.app.state.session_factory) as session:
+        user = session.scalars(select(User)).first()
+        create_show(session, user, "TEST show", date.today(), [PickedCard(card_id, 2000)])
+    refused = list_it(client, card_id)
+    assert refused.status_code == 400 and "Whatnot show" in refused.json()["detail"]
+    with client.app.state.session_factory() as session:
+        assert session.get(Card, card_id).status == CardStatus.HOLD
+
+
 @pytest.mark.parametrize("how", ["sold at the booth", "put in a Whatnot show"])
 def test_a_card_that_leaves_while_ebay_publishes_it_does_not_come_back_as_listed(client, ebay, how):
     connect(client)
