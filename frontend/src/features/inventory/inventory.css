@@ -104,6 +104,7 @@
   cursor: not-allowed;
 }
 .purchase-hint {
+  margin-top: 8px;
   text-align: right;
 }
 .trade-section {

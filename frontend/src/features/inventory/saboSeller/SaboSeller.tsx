@@ -35,8 +35,15 @@ export function SaboSellerButton() {
 /**
  * Opens over the page with `onClose`, as from the inventory menu, or as part of the page without it. With `only`, it
  * opens on just those cards ("Sell on eBay" on a card's page or on ticked rows, #228) and checks them at once.
+ * `useListedPrice` starts each price box with the listed price just typed for the card ("Save and resell").
  */
-export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: CardRow[] }) {
+interface SaboSellerProps {
+  onClose?: () => void;
+  only?: CardRow[];
+  useListedPrice?: boolean;
+}
+
+export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSellerProps) {
   useEscape(onClose !== undefined, () => onClose?.());
   const [filters, setFilters] = useState(EBAY_CARDS);
   const [showFilters, setShowFilters] = useState(true);
@@ -169,6 +176,7 @@ export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: Car
             card={card}
             check={checks.get(card.id)}
             status={status.data}
+            startPriceCents={useListedPrice ? card.listed_price_cents : null}
             recheck={() => recheck(card.id)}
           />
         ))}
