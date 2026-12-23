@@ -865,6 +865,29 @@ class Receipt(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Document(Base):
+    """One version of a company paper (#151). The file lives under files/documents/ as ``file_key``; ``name`` is only
+    for people. ``replaces_id`` is the version before this one, and each can be replaced only once."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    folder: Mapped[str] = mapped_column(String(40), index=True)
+    file_key: Mapped[str] = mapped_column(String(80), unique=True)
+    size: Mapped[int] = mapped_column(Integer)
+    content_type: Mapped[str] = mapped_column(String(100))
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    replaces_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True, unique=True)
+
+    uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
+    deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])
+    replaces: Mapped[Document | None] = relationship(remote_side=[id])
+
+
 class Sale(Base):
     """One sale to one buyer, on any channel (B9 A). Its entry holds the money; this keeps the sale facts."""
 

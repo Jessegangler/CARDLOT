@@ -3,7 +3,7 @@
 // Shows the invoice (price, shipping and Michigan tax on separate lines) to print or save as a PDF and send with the
 // business payment link. Once the buyer has paid, "Paid: save the sale" books it: posted at once when Jesse saves it,
 // a Draft for Jesse otherwise.
-// The rules live in saleLogic.ts; the requests in saleApi.ts (BACKEND notes there).
+// The rules live in saleLogic.ts; the requests in saleApi.ts.
 
 import { useState } from "react";
 import { cardLink } from "../cards/cardLink";

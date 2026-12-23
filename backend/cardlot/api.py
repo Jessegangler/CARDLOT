@@ -43,6 +43,7 @@ from .routes import (
     consignments,
     contacts,
     dashboard,
+    documents,
     events,
     feeds,
     grading,
@@ -183,6 +184,7 @@ def create_app(
     app.include_router(consignments.router)
     app.include_router(contacts.router)
     app.include_router(receipts.router)
+    app.include_router(documents.router)
     app.include_router(whatnot.router)
     app.include_router(card_shows.router)
     app.include_router(show_events.router)

@@ -1,7 +1,7 @@
 // The little card picture that follows the mouse while hovering a card in any list, and keeps up with the list as it
 // scrolls under a mouse that isn't moving. Rendered once, by AppView; a list marks its rows with cardLink or peekRow.
-// No photos yet, so it draws the card from its title: year, rookie tag, sport ball and name.
-// BACKEND (issue #49): once cards have a front photo, show it here instead of the drawn card.
+// It draws the card from its title (year, rookie tag, sport ball and name), also when the card has a photo: the lists
+// don't say which cards have one.
 
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";

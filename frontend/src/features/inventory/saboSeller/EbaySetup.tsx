@@ -21,8 +21,7 @@ export function EbaySetup({ status, onChanged }: EbaySetupProps) {
   if (status.environment === "") {
     return (
       <div className="saboSeller-setup">
-        I can't reach eBay yet: its keys aren't on the server. Until then, open the sold ones on eBay and type in the
-        price, and I'll do the math.
+        I can't list on eBay yet: its keys aren't on the server. The price check works without them, from our own sales.
       </div>
     );
   }

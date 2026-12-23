@@ -1,5 +1,5 @@
 // Sabo's selling assistant: her button at the bottom of the inventory menu, and the box it opens. Pick cards (she
-// starts with the ones on Hold assigned to eBay), have her check them against eBay, and list the good ones.
+// starts with the ones on Hold assigned to eBay), have her check them against our own sales (#265), and list the good ones.
 // RULE: Sabo recommends, a partner decides. Nothing goes on eBay without a click on that card.
 
 import { useCallback, useState } from "react";
@@ -104,7 +104,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
     ? `I looked at ${shownResults.checks.length} card${shownResults.checks.length === 1 ? "" : "s"}. ${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
     : only
       ? "Looking at your card now…"
-      : "Howdy! Pick your cards and I'll check what they go for on eBay.";
+      : "Howdy! Pick your cards and I'll check what we sold the same ones for.";
 
   const body = (
     <>
@@ -138,7 +138,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
             Filters {showFilters ? "▴" : "▾"}
           </button>
           <button className="btn" disabled={busy || cards.loading || batch.length === 0} onClick={checkBatch}>
-            {busy ? "Checking eBay…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
+            {busy ? "Checking…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
           </button>
         </div>
       )}

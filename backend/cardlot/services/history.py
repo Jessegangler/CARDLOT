@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..models import AuditLog, CardShow, EntrySource, JournalEntry, User
 from . import show_posting
 
-BOOKKEEPING, INVENTORY, SYSTEM = "Bookkeeping", "Inventory", "System"
+BOOKKEEPING, DOCUMENTS, INVENTORY, SYSTEM = "Bookkeeping", "Documents", "Inventory", "System"
 LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS = "Listings", "Performance", "Purchases", "Sales", "Tasks"
 
 THE_APP = "CARDLOT"
@@ -79,6 +79,12 @@ WORDINGS = {
     "rule.create": Wording(BOOKKEEPING, "Added a bank rule", with_detail=False),
     "rule.delete": Wording(BOOKKEEPING, "Deleted a bank rule", with_detail=False),
     "rule.update": Wording(BOOKKEEPING, "Changed a bank rule", with_detail=False),
+    "document.add": Wording(DOCUMENTS, "Added the document"),
+    "document.version": Wording(DOCUMENTS, "Uploaded a new version:"),
+    "document.rename": Wording(DOCUMENTS, "Renamed a document:"),
+    "document.move": Wording(DOCUMENTS, "Moved the document"),
+    "document.delete": Wording(DOCUMENTS, "Deleted the document"),
+    "document.restore": Wording(DOCUMENTS, "Restored the document"),
     "xero.import": Wording(BOOKKEEPING, "Imported the Xero history:"),
     "card.edit": Wording(INVENTORY, "Changed"),
     "card.one_spelling": Wording(INVENTORY, "Made one spelling of"),
@@ -191,6 +197,7 @@ class HistoryFilter:
     area: str = ""
     since: datetime | None = None
     until: datetime | None = None
+    hidden_area: str = ""  # an area this login may not see at all
 
 
 @dataclass(frozen=True)
@@ -265,7 +272,11 @@ def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | N
         ],
         total=counts.get(wanted.area, 0) if wanted.area else sum(counts.values()),
         area_counts=counts,
-        people=sorted(session.scalars(_joined(select(WHO).distinct()).where(*_conditions(HistoryFilter())))),
+        people=sorted(
+            session.scalars(
+                _joined(select(WHO).distinct()).where(*_conditions(HistoryFilter(hidden_area=wanted.hidden_area)))
+            )
+        ),
     )
 
 
@@ -297,6 +308,8 @@ def _joined(query: Select) -> Select:
 
 def _conditions(wanted: HistoryFilter) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = [AuditLog.action.not_in(LEFT_OUT_ACTIONS)]
+    if wanted.hidden_area:
+        conditions.append(AREA != wanted.hidden_area)
     if wanted.who:
         conditions.append(WHO == wanted.who)
     if wanted.since:
