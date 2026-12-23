@@ -518,6 +518,13 @@ function filesForm(files: File[]): FormData {
   return form;
 }
 
+/** What "Get payouts from eBay" brought in (#229). */
+export interface FetchedPayouts {
+  payouts: PayoutSummary[];
+  already_booked: number;
+  problems: string[];
+}
+
 export const booksApi = {
   summary: () => getJson<BooksSummary>(`${BOOKS}/summary`),
   dashboard: () => getJson<DashboardFigures>(`${BOOKS}/dashboard`),
@@ -614,6 +621,7 @@ export const booksApi = {
     getJson<Card[]>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/suggestions`),
   matchPayoutLine: (payoutId: number, lineId: number, cardId: number) =>
     postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { card_id: cardId }),
+  payoutsFromEbay: () => postJson<FetchedPayouts>(`${BOOKS}/payouts/from-ebay`, {}),
   approvePayout: (id: number) => postJson<Payout>(`${BOOKS}/payouts/${id}/approve`, {}),
 
   reconcile: (accountId: number) => getJson<Reconcile>(`${BOOKS}/accounts/${accountId}/reconcile`),
