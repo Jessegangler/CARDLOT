@@ -1,1 +1,1 @@
-frontend/ebay-payout-fetch tests/development/test_clear_inventory.py
+frontend/end-ebay-listing tests/ src
