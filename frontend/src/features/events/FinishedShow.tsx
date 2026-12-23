@@ -2,6 +2,7 @@
 // next page is the bookkeeping, with the final OK. The figures are added up each time, so they follow every correction.
 
 import { useState, type ReactNode } from "react";
+import { cardLink } from "../inventory/cards/cardLink";
 import type { ViewProps } from "../../app/types";
 import { serverTime } from "../../lib/serverTime";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -127,10 +128,18 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
         {best_sale || best_pickup || best_hour ? (
           <Box title="Best of the day" amount="">
             {best_sale ? (
-              <Line label={`Sale: ${best_sale.description}`} value={formatCents(best_sale.price_cents)} />
+              <Line
+                card={best_sale}
+                label={`Sale: ${best_sale.description}`}
+                value={formatCents(best_sale.price_cents)}
+              />
             ) : null}
             {best_pickup ? (
-              <Line label={`Pickup: ${best_pickup.description}`} value={formatCents(best_pickup.cost_cents)} />
+              <Line
+                card={best_pickup}
+                label={`Pickup: ${best_pickup.description}`}
+                value={formatCents(best_pickup.cost_cents)}
+              />
             ) : null}
             {best_hour ? (
               <Line label={`Hour: from ${hourOf(best_hour.starts_at)}`} value={formatCents(best_hour.total_cents)} />
@@ -169,9 +178,16 @@ function PaidLines({ paid }: { paid: Paid<keyof typeof BUY_PAYMENT_LABELS>[] }) 
   ));
 }
 
-function Line({ label, value }: { label: string; value: string }) {
+interface LineProps {
+  label: string;
+  value: string;
+  /** The card the line is about, which it opens. */
+  card?: { serial: string; description: string };
+}
+
+function Line({ label, value, card }: LineProps) {
   return (
-    <div className="events-stat">
+    <div className="events-stat" {...(card?.serial ? cardLink({ id: card.serial, title: card.description }) : {})}>
       <span>{label}</span>
       <span>{value}</span>
     </div>

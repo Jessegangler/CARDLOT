@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { NotConnected } from "../../lib/NotConnected";
 import { useLoad } from "../bookkeeping/useLoad";
-import { CardDetails } from "../inventory/cards/CardDetails";
+import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { loadCards, type CardRow } from "../inventory/cards/cardsApi";
 import { NO_FILTERS } from "../inventory/cards/cardTableLogic";
 import { dayLabel, type DateRange } from "../performance/dateRange";
@@ -91,7 +91,11 @@ function AllSales({ sales }: { sales: Sale[] }) {
     <div className="home-all-sales" aria-label="Every sale in these dates">
       <div className="lbl">Every sale in these dates · choose a bar to narrow it</div>
       {newestFirst.map((sale) => (
-        <div key={sale.card_id} className="perf-sale">
+        <div
+          key={sale.card_id}
+          className="perf-sale"
+          {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}
+        >
           <span />
           <span className="perf-sale-card">
             <b>{sale.description}</b>
@@ -151,7 +155,7 @@ export function ListingsOpen({ today }: { today: string }) {
     }),
   );
   const [sort, setSort] = useState<ListingSort>("days");
-  const [openId, setOpenId] = useState<number | null>(null);
+  useCardSaved(loaded.reload);
 
   if (!loaded.data) return <p className="home-stat-note">{loaded.error || "Loading the listed cards…"}</p>;
   const cards = sortListings(loaded.data.items, sort, today);
@@ -189,7 +193,7 @@ export function ListingsOpen({ today }: { today: string }) {
           </div>
           <div className="home-listings">
             {cards.map((card) => (
-              <ListingRow key={card.id} card={card} today={today} open={() => setOpenId(card.id)} />
+              <ListingRow key={card.id} card={card} today={today} />
             ))}
           </div>
         </>
@@ -202,18 +206,19 @@ export function ListingsOpen({ today }: { today: string }) {
           "A listed card doesn't yet record which site it is on."
         }
       />
-      {openId !== null ? (
-        <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={loaded.reload} spotOf={() => null} />
-      ) : null}
     </div>
   );
 }
 
-function ListingRow({ card, today, open }: { card: CardRow; today: string; open: () => void }) {
+function ListingRow({ card, today }: { card: CardRow; today: string }) {
   const days = daysListed(card, today);
   const price = card.listed_price_cents;
   return (
-    <button className="home-listing" onClick={open} onDoubleClick={(event) => event.stopPropagation()}>
+    <button
+      className="home-listing"
+      onDoubleClick={(event) => event.stopPropagation()}
+      {...cardLink({ id: card.id, title: card.description, sport: card.sport })}
+    >
       <span className="home-listing-card">
         <b>{card.description || card.serial}</b>
         <span>

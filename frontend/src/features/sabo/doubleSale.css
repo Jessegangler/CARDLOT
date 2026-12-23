@@ -1,0 +1,51 @@
+/* The "Sold twice" bar. It stays in view while scrolling, under the windows that open over a page (.purchase-overlay). */
+.double-sale {
+  position: sticky;
+  top: 0;
+  z-index: 9;
+  max-height: 85vh;
+  overflow: auto;
+  border: solid var(--danger);
+  border-width: 6px 0;
+  background: var(--card);
+  color: var(--text);
+}
+.double-sale-one {
+  display: grid;
+  gap: 8px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  overflow-wrap: anywhere;
+}
+.double-sale-title,
+.double-sale-problem {
+  color: var(--danger);
+}
+.double-sale-title {
+  font-size: 18px;
+}
+.double-sale-problem {
+  font-weight: 700;
+}
+.double-sale-steps {
+  display: grid;
+  gap: 8px;
+}
+.double-sale-steps ol {
+  margin: 0;
+  padding-left: 22px;
+}
+.double-sale-steps textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.double-sale a {
+  color: var(--link);
+}
+.double-sale-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

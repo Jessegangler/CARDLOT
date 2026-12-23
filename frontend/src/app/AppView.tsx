@@ -5,6 +5,7 @@
 import type { ViewProps } from "./types";
 import { GradingModal } from "../features/inventory/grading/GradingModal";
 import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
+import { SaboSeller } from "../features/inventory/saboSeller/SaboSeller";
 import { NewSaleModal } from "../features/inventory/sale/NewSaleModal";
 import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
@@ -15,6 +16,8 @@ import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
 import { CardBySerial } from "../features/inventory/cards/CardBySerial";
+import { CardPeek } from "../features/inventory/cards/CardPeek";
+import { CardWindow } from "../features/inventory/cards/CardWindow";
 import { EventsView } from "../features/events/EventsView";
 import { FoundWindows } from "../features/search/FoundWindows";
 import { HomeView } from "../features/home/HomeView";
@@ -26,6 +29,7 @@ import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMo
 import { PerformanceView } from "../features/performance/PerformanceView";
 import { PlaceholderView } from "./PlaceholderView";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
+import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { StartingView } from "./StartingView";
@@ -37,6 +41,7 @@ export function AppView({ v }: ViewProps) {
       <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
+        {v.showChrome ? <DoubleSaleAlert /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.isHome ? <HomeView v={v} /> : null}
         {/* BACKEND (Calendar): table events {id, title, type, start, end, repeat rule, weekdays, ends, notes, reminders[]}. GET /events?month=; POST/PATCH /events. Repeats expanded server-side. Reminders create notifications. */}
@@ -83,6 +88,7 @@ export function AppView({ v }: ViewProps) {
         />
         {/* BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport. */}
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
+        {v.resellCards?.length ? <SaboSeller only={v.resellCards} useListedPrice onClose={v.closeResell} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}
         {v.showSale ? <NewSaleModal v={v} /> : null}
@@ -90,6 +96,9 @@ export function AppView({ v }: ViewProps) {
         {v.showExpense ? <ExpenseModal v={v} /> : null}
         {v.showPartnerMoney ? <PartnerMoneyModal v={v} /> : null}
         {v.showShowCash ? <ShowCashModal v={v} /> : null}
+        {/* Last, so a card opens over the window it was clicked in. */}
+        <CardWindow say={v.saySettings} />
+        <CardPeek />
       </div>
     </>
   );
