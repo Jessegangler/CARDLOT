@@ -6,16 +6,11 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 
 ## app
 
-- `src/app/AppHeader.tsx`: BACKEND (gear): theme = PATCH /users/me {theme}; loaded at sign-in so each partner gets their own theme.
 - `src/app/AppView.tsx`: BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14.
 - `src/app/AppView.tsx`: BACKEND (Calendar): table events {id, title, type, start, end, repeat rule, weekdays, ends, notes, reminders[]}. GET /events?month=; POST/PATCH /events. Repeats expanded server-side. Reminders create notifications.
 - `src/app/AppView.tsx`: BACKEND (Login): username per partner + second step code (B11 B). Session sets 'me' and role (Jesse = bookkeeping approver).
 - `src/app/AppView.tsx`: BACKEND (Inventory, flowchart page 7): table cards (serial CL-000000, details, sport, status Hold/Listed/Sold, location, cost = price paid + grading, lot, listed price/date, photos). Status changes write audit_log.
 - `src/app/AppView.tsx`: BACKEND (card details): GET /cards/:serial. Edit (unlock) = PATCH /cards/:serial, writes audit_log; sport picker updates cards.sport.
-
-## home
-
-- `src/features/home/HomeView.tsx`: BACKEND (to-do + sticky notes): tables tasks {id, owner, text, due, done, from_note} and notes {id, to, from, text, x, y, z}. Drag note into own to-do = POST /tasks (from_note) + DELETE note. Only the owner may move a note into their to-do (server checks). Overdue job: nightly, notifies the other two partners. Every change writes audit_log.
 
 ## inventory
 
