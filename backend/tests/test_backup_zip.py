@@ -175,6 +175,7 @@ WRITES_FILES = {
     "services/restore_pending.py": "a restore that waits for the next start",
     "routes/backups.py": "a backup dropped on the page to restore",
     "services/update_steps.py": "how far an update got",
+    "services/update_note.py": "what the page says about an update (#257)",
     "practice_copy.py": "the mark that says a folder is the practice copy",
 }
 
