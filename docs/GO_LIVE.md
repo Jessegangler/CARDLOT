@@ -161,9 +161,8 @@ The sign-in asks for every permission CARDLOT will use, all at once, so it only 
 policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and changing
 orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`), messaging buyers
 (`commerce.message`) and cancelling orders (`sell.cancellation`). Check under Application Keys, "OAuth Scopes", that the
-keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or sign in with listing only (the server takes `{"basic": true}`
-on `POST /api/sabo/ebay/sign-in`; its button comes with the inventory screen work): listing works, and orders, payouts
-and messages stay by hand until the keyset has them. If only cancelling orders (`sell.cancellation`, for a card that sold
+keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or use "Sign in for
+listing only" under the refusal: listing works, and orders, payouts and messages stay by hand until the keyset has them. If only cancelling orders (`sell.cancellation`, for a card that sold
 twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
 cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
 
