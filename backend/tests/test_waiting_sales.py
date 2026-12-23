@@ -1,10 +1,12 @@
 """Sales waiting for payment (#272, part 4). Made-up buyers and cards only."""
 
+from datetime import date
+
 import pytest
 from conftest import TEST_PASSWORD, sign_in
 from sqlalchemy import func, select
 
-from cardlot.models import Card, CardStatus, JournalEntry, Role, Sale
+from cardlot.models import Card, CardStatus, JournalEntry, Role, Sale, SalePileItem
 from cardlot.services.auth import create_user
 
 URL = "/api/sales/waiting"
@@ -105,3 +107,37 @@ def test_what_is_refused(client, headers):
     assert client.post(URL, json={**body(card_id), "payment_method": "bank"}, headers=headers).status_code == 400
     accountant = sign_in(client, "test-accountant")
     assert client.post(URL, json=body(card_id), headers=accountant).status_code == 403
+
+
+def test_low_value_cards_wait_too_and_are_booked_with_the_fee(client, headers):
+    [card_id] = bought(client, headers, "TEST A")
+    added = {"move_date": "2026-12-01", "cards": 100, "cost_cents": 1000, "payment": None}
+    pile = client.post("/api/inventory/low-value/add", json=added, headers=headers)
+    assert pile.status_code == 201, pile.text
+    row = {"count": 10, "price_cents": 1000, "description": "TEST commons"}
+    too_many = client.post(URL, json=body(card_id, from_pile=[{**row, "count": 101}]), headers=headers)
+    assert too_many.status_code == 400 and "Only 100" in too_many.json()["detail"]
+    made = client.post(URL, json=body(card_id, from_pile=[row]), headers=headers).json()
+    assert (made["total_cents"], made["from_pile"]) == (6000, [row])
+    shown = client.get(f"/api/inventory/cards/{card_id}", headers=headers).json()
+    assert shown["waiting_for"] == "TEST Buyer"
+
+    paid = {"paid_on": "2026-12-20", "fee_cents": 200}
+    sale_id = client.post(f"{URL}/{made['id']}/paid", json=paid, headers=headers).json()["sale_id"]
+    with client.app.state.session_factory() as session:
+        sale = session.get(Sale, sale_id)
+        sold = session.scalars(select(SalePileItem)).one()
+        assert (sale.fee_cents, sold.count, sold.price_cents, sold.cost_cents) == (200, 10, 1000, 100)
+
+
+def test_a_sale_saved_without_its_fee_is_listed_until_the_fee_is_added(client, headers):
+    [card_id] = bought(client, headers, "TEST A")
+    sale_id = client.post(URL, json=body(card_id), headers=headers).json()["id"]
+    today = date.today().isoformat()
+    booked = client.post(f"{URL}/{sale_id}/paid", json={"paid_on": today}, headers=headers).json()
+    [missing] = client.get(f"{URL}/without-fee", headers=headers).json()
+    assert (missing["sale_id"], missing["received_cents"]) == (booked["sale_id"], 5000)
+    fee = {"fee_cents": 200, "entry_date": today, "post_now": True}
+    added = client.post(f"/api/bookkeeping/events/sales/{booked['sale_id']}/fee", json=fee, headers=headers)
+    assert added.status_code == 200, added.text
+    assert client.get(f"{URL}/without-fee", headers=headers).json() == []

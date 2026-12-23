@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDirectSaleRequest } from "./saleApi";
 import type { CardRow } from "../cards/cardsApi";
-import { buildSalePreview, saleTaxCents, sellableCards, type SaleInput } from "./saleLogic";
+import { buildSalePreview, invoiceText, saleProfit, saleTaxCents, sellableCards, type SaleInput } from "./saleLogic";
 
 const sale: SaleInput = {
   buyerName: "Mike from IG",
@@ -89,5 +89,34 @@ describe("cards ticked in the inventory (#272)", () => {
       ["CL-000002", "", 1000],
     ]);
     expect(picked.leftOut).toEqual(["CL-000003", "CL-000004"]);
+  });
+});
+
+describe("our profit and the fee (#272)", () => {
+  const one = (more: Partial<SaleInput["cards"][number]> = {}): SaleInput => ({
+    buyerName: "TEST Buyer",
+    buyerState: "OH",
+    cards: [{ cardId: 1, serial: "CL-000001", description: "TEST card", price: "50", costCents: 2000, ...more }],
+    shipping: "",
+  });
+
+  it("takes off the cost and the fee, says when the fee isn't known, and never guesses one", () => {
+    expect(saleProfit(one(), "paypal", "2", 5000, 0)).toEqual({ profitCents: 2800, feeCents: 200, feeProblem: "" });
+    expect(saleProfit(one(), "paypal", "", 5000, 0)).toMatchObject({ profitCents: 3000, feeCents: null });
+    expect(saleProfit(one(), "zelle", "2", 5000, 0).profitCents).toBe(3000);
+    expect(saleProfit(one(), "venmo", "60", 5000, 0).feeProblem).toMatch(/more than the buyer pays/);
+  });
+
+  it("counts only our fee on someone else's card, and what low-value cards cost", () => {
+    const consignment = { direction: "in" as const, name: "TEST", fee_basis_points: 2000, fee_per_card_cents: null };
+    expect(saleProfit(one({ consignment }), "zelle", "", 5000, 0).profitCents).toBe(1000);
+    const pile = { ...one(), fromPile: { count: "10", price: "10", description: "" } };
+    expect(saleProfit(pile, "zelle", "", 6000, 100).profitCents).toBe(3000 + 900);
+  });
+
+  it("never puts the cost or the profit on the invoice", () => {
+    const text = invoiceText(one(), buildSalePreview(one()), "paypal");
+    expect(text).toContain("TEST card: $50.00\nTotal: $50.00");
+    expect(text).not.toMatch(/cost|profit|fee/i);
   });
 });
