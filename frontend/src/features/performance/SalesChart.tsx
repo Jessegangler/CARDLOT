@@ -8,6 +8,15 @@ import type { Bucket } from "./dateRange";
 import { dayLabel } from "./dateRange";
 import type { Missing } from "./missingData";
 import type { Sale } from "./performanceApi";
+import {
+  costNotKnown,
+  lossWords,
+  partHeights,
+  partsWords,
+  salesParts,
+  type PartName,
+  type SalesParts,
+} from "./salesParts";
 import { groupOf, money, saleValue, salesBetween, show, total, type ChartMetric } from "./salesLogic";
 
 interface SalesChartProps {
@@ -24,18 +33,30 @@ interface SalesChartProps {
   onOpen?: (from: string | null) => void;
   /** In place of each sale's price and profit, e.g. Home's fuller figures. */
   saleFigures?: (sale: Sale) => ReactNode;
+  /** Shows in each bar of sales what the cards cost, the fees and the profit (#326). Only on Performance › Overview. */
+  split?: boolean;
 }
+
+const PART_NAMES: Record<PartName, string> = {
+  cost: "Cards cost",
+  fees: "Fees and shipping",
+  unknown: "Cost not known",
+  profit: "Profit",
+};
 
 /** An empty bar still shows a sliver, so it can be seen and clicked. */
 const LOWEST_BAR_PERCENT = 1.5;
 
 export function SalesChart(props: SalesChartProps) {
   const { title, metric, sales, unit, bars, missing, openBooks, initialOpen = null, onOpen, saleFigures } = props;
+  const isSplit = Boolean(props.split) && metric === "sales";
   const [openFrom, setOpenFrom] = useState<string | null>(initialOpen);
   const [picked, setPicked] = useState<number[]>([]);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [pointed, setPointed] = useState<number | null>(null);
 
   const totals = bars.map((bar) => total(salesBetween(sales, bar), metric));
+  const parts = isSplit ? bars.map((bar) => salesParts(salesBetween(sales, bar))) : [];
   const highest = Math.max(1, ...totals.map(Math.abs));
   const open = bars.find((bar) => bar.from === openFrom);
   const openSales = open ? salesBetween(sales, open).sort((a, b) => saleValue(b, metric) - saleValue(a, metric)) : [];
@@ -66,24 +87,43 @@ export function SalesChart(props: SalesChartProps) {
         <div className="lbl">
           {title} by {unit}
         </div>
-        <div className="perf-note">Click a bar to see the sales inside it</div>
+        <div className="perf-note">
+          {isSplit && pointed !== null && parts[pointed]
+            ? `${bars[pointed].label}: ${partsWords(parts[pointed])}`
+            : "Click a bar to see the sales inside it"}
+        </div>
       </div>
+      {isSplit && sales.length ? <PartsLegend parts={parts} /> : null}
       {sales.length === 0 ? <div className="perf-empty">No sales in these dates.</div> : null}
       <div className={bars.length > 8 ? "perf-bars tight" : "perf-bars"}>
         {bars.map((bar, index) => (
           <button
             key={bar.from}
-            className={bar.from === openFrom ? "perf-bar on" : "perf-bar"}
-            aria-label={`${bar.label} ${show(metric, totals[index])}`}
+            className={["perf-bar", bar.from === openFrom ? "on" : "", isSplit ? "split" : ""]
+              .filter(Boolean)
+              .join(" ")}
+            aria-label={`${bar.label} ${isSplit ? partsWords(parts[index]) : show(metric, totals[index])}`}
             aria-pressed={bar.from === openFrom}
             onClick={() => toggleBar(bar)}
+            onMouseEnter={() => setPointed(index)}
+            onMouseLeave={() => setPointed(null)}
+            onFocus={() => setPointed(index)}
+            onBlur={() => setPointed(null)}
           >
             <span className="perf-bar-space">
               <span className="perf-bar-value">{totals[index] ? show(metric, totals[index]) : ""}</span>
+              {isSplit && lossWords(parts[index]) ? (
+                <span className="perf-bar-lost">{lossWords(parts[index])}</span>
+              ) : null}
               <span
                 className={totals[index] < 0 ? "perf-bar-fill loss" : "perf-bar-fill"}
                 style={{ height: `${Math.max(LOWEST_BAR_PERCENT, (88 * Math.abs(totals[index])) / highest)}%` }}
               >
+                {isSplit
+                  ? partHeights(parts[index]).map(({ name, percent }) => (
+                      <i key={name} className={`perf-part perf-part-${name}`} style={{ height: `${percent}%` }} />
+                    ))
+                  : null}
                 {bar.from === openFrom ? <span style={{ height: `${litPercent}%` }} /> : null}
               </span>
             </span>
@@ -132,7 +172,12 @@ export function SalesChart(props: SalesChartProps) {
                 ) : (
                   <span className="perf-sale-money">
                     <b>{money(sale.price_cents, true)}</b>
-                    <span>profit {money(sale.profit_cents, true)}</span>
+                    {isSplit ? (
+                      <span>
+                        {sale.cost_known === false ? "cost not known" : `cost ${money(sale.cost_cents, true)}`}
+                      </span>
+                    ) : null}
+                    {isSplit && sale.cost_known === false ? null : <span>profit {money(sale.profit_cents, true)}</span>}
                   </span>
                 )}
               </label>
@@ -141,6 +186,22 @@ export function SalesChart(props: SalesChartProps) {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** The colours in words, and once how many cards have no cost. */
+function PartsLegend({ parts }: { parts: SalesParts[] }) {
+  const unknown = parts.reduce((sum, each) => sum + each.unknownCards, 0);
+  const names: PartName[] = unknown ? ["cost", "fees", "unknown", "profit"] : ["cost", "fees", "profit"];
+  return (
+    <div className="perf-parts-legend">
+      {names.map((name) => (
+        <span key={name}>
+          <i className={`perf-part-${name}`} /> {PART_NAMES[name]}
+        </span>
+      ))}
+      {unknown ? <span>{costNotKnown(unknown)}.</span> : null}
+    </div>
   );
 }
 

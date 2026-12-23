@@ -99,12 +99,23 @@ export type CardFilters = Record<ListFilter, string[]> &
     listed_to: string | null;
   };
 
+/** Only the cards one of Sabo's watches means, or those of one purchase among them (#264). Never saved. */
+export interface SaboCards {
+  watch: string;
+  /** With `lot`: one purchase, by the day it was bought. */
+  bought?: string;
+  lot?: string;
+  /** What to call them, when it isn't the watch's own name. */
+  words?: string;
+}
+
 export interface CardQuery {
   statuses: CardStatus[];
   search: string;
   filters: CardFilters;
   sort: Sort;
   limit: number;
+  only?: SaboCards | null;
 }
 
 /** What the filter panel offers: the values cards have now. */
@@ -135,6 +146,13 @@ export function cardsPath(query: CardQuery, offset = 0): string {
   for (const [name, value] of Object.entries(query.filters)) {
     if (Array.isArray(value)) value.forEach((each) => params.append(name, each));
     else if (value !== null) params.set(name, String(value));
+  }
+  if (query.only) {
+    params.set("watch", query.only.watch);
+    if (query.only.bought) {
+      params.set("watch_bought", query.only.bought);
+      params.set("watch_lot", query.only.lot ?? "");
+    }
   }
   params.set("sort", query.sort.key);
   if (!query.sort.ascending) params.set("descending", "true");
@@ -223,6 +241,16 @@ export async function countPlayerCards(player: string): Promise<number | null> {
 export function markListedByHand(cardId: number, link: string, cents: number): Promise<Partial<CardRecord>> {
   const body = { link, price_cents: cents };
   return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/listed-by-hand`, body);
+}
+
+/** A person saw on eBay that this card sold there: it is locked until the payout books it (#231). */
+export function markSoldOnEbay(cardId: number, orderNumber: string): Promise<Partial<CardRecord>> {
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/sold-on-ebay`, { order_number: orderNumber });
+}
+
+/** That eBay order was cancelled, or its number was wrong: the card is free again. */
+export function freeFromEbayOrder(cardId: number): Promise<Partial<CardRecord>> {
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/ebay-order-cancelled`, {});
 }
 
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */

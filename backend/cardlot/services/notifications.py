@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
-from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, User
+from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, Role, User
 from ..money import dollars
 
 LATEST_SHOWN = 50
@@ -27,9 +27,11 @@ STICKY_NOTE = "sticky_note"
 TODO_OVERDUE = "todo_overdue"
 SHOW_MONEY = "show_money"
 SHOW_DRIVE = "show_drive"
+PAPER_EXPIRES = "paper_expires"
 EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
+EBAY_PAYOUT = "ebay_payout"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -43,9 +45,11 @@ KINDS = {
     TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
-    EBAY_LISTING_NOT_ENDED: "An eBay listing didn't end",
+    PAPER_EXPIRES: "A company paper runs out",
+    EBAY_LISTING_NOT_ENDED: "CARDLOT can't end eBay listings",
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
+    EBAY_PAYOUT: "An eBay payout came in",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -144,21 +148,15 @@ def keep_show_drives(session: Session, shows: list[tuple[str, date]]) -> None:
         session.add(Notification(title=title, body=body, screen="mileage", kind=SHOW_DRIVE))
 
 
-def listings_not_ended(session: Session, failed: list[tuple[str, str]]) -> None:
-    """CARDLOT tried to end these eBay listings by itself (#231, step 2) and couldn't: ``failed`` is each card's serial
-    with what went wrong. One notice for all of them, as for a whole card show."""
-    serials = ", ".join(serial for serial, _ in failed)
-    reasons = " ".join(dict.fromkeys(reason for _, reason in failed))
-    title = (
-        f"{failed[0][0]} may still be for sale on eBay"
-        if len(failed) == 1
-        else f"{len(failed)} cards may still be for sale on eBay"
+def paper_expires(session: Session, title: str, folder: str) -> None:
+    session.add(
+        Notification(
+            title=title,
+            body=f"It is in {folder}, under Operations, Documents.",
+            screen="documents",
+            kind=PAPER_EXPIRES,
+        )
     )
-    body = (
-        f"CARDLOT couldn't end the eBay listing of {serials}. {reasons} "
-        "End it on eBay (More actions, End listing), or try again from Sabo's Operations tab."
-    )
-    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_LISTING_NOT_ENDED))
 
 
 def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
@@ -175,6 +173,27 @@ def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
         session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
 
 
+def ebay_payout_came_in(session: Session, payout_ref: str, net_cents: int, needs_a_look: bool) -> None:
+    """CARDLOT fetched it by itself (#229): a draft until Jesse approves it."""
+    body = "Some of its lines need a look first. " if needs_a_look else ""
+    session.add(
+        Notification(
+            title=f"eBay payout {payout_ref} came in: {dollars(net_cents)}",
+            body=f"{body}Jesse: check it and approve it, under Bookkeeping › Payouts.",
+            screen="payouts",
+            kind=EBAY_PAYOUT,
+        )
+    )
+
+
+def ebay_payout_refused(session: Session, problem: str) -> None:
+    """Said once, though CARDLOT tries it again every hour."""
+    title = "An eBay payout couldn't be brought in"
+    said = select(Notification.id).where(Notification.title == title, Notification.body == problem)
+    if session.scalars(said).first() is None:
+        session.add(Notification(title=title, body=problem, screen="payouts", kind=EBAY_PAYOUT))
+
+
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
     """Newest first, each with whether this person has read it. Kinds this person switched off are left out in the
     query itself, so a run of hidden notices can't push a warning out of the newest 50."""
@@ -185,6 +204,8 @@ def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
         .order_by(Notification.id.desc())
     )
     hidden = hidden_kinds(session, user)
+    if user.role == Role.ACCOUNTANT:
+        hidden.append(PAPER_EXPIRES)  # it names papers from folders that login may not see
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))
     shown = session.scalars(newest.limit(LATEST_SHOWN))

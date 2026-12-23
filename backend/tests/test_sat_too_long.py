@@ -176,3 +176,31 @@ def test_the_opened_list_names_each_card_with_a_suggestion(client):
         ("Try a card show", 5000),
     ]
     assert found["rows"][0]["owned"].startswith("Owned ")
+
+
+def test_a_watch_opens_exactly_its_cards(client):
+    """People change prices in bulk from here, so no other card may be among them."""
+    from cardlot.services.sabo_watches import WATCHES
+
+    headers = sign_in(client, "test-approver")
+    old, other = date(2024, 1, 5), date(2024, 2, 5)
+    ours = [add(client, old), add(client, old)]
+    second = add(client, other)
+    add(client, date.today())
+
+    def opened(**asked):
+        found = client.get("/api/inventory/cards", params=asked, headers=headers)
+        return sorted(card["id"] for card in found.json())
+
+    first = client.get("/api/sabo/sat-too-long", headers=headers).json()[0]
+    watch = "sat_too_long_cheap" if first["cheap"] else "sat_too_long"
+    assert opened(watch=watch) == sorted([*ours, second])
+    assert opened(watch=watch, watch_bought=first["purchase_date"], watch_lot=first["lot"]) == sorted(ours)
+    assert client.get("/api/inventory/cards", params={"watch": "TEST"}, headers=headers).status_code == 404
+    for each in WATCHES:
+        if each.cards:
+            assert client.get("/api/inventory/cards", params={"watch": each.key}, headers=headers).status_code == 200
+
+
+def test_a_season_may_start_on_february_29():
+    assert Season(2, 29, 4, 1).starting_in(2027)[0] == date(2027, 2, 28)

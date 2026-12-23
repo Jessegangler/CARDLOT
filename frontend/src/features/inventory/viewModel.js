@@ -23,7 +23,11 @@ export const inventoryMethods = {
       ["low", "Low-value cards"],
       ["returns", "Returns and lost cards"],
     ];
-    const side = sideDefs.map(([k, l]) => ({ label: l, cls: s.tab === k ? "sp spOn" : "sp", go: set({ tab: k }) }));
+    const side = sideDefs.map(([k, l]) => ({
+      label: l,
+      cls: s.tab === k ? "sp spOn" : "sp",
+      go: set({ tab: k, cardsSearch: null }),
+    }));
     return {
       side,
       ...(() => {
@@ -174,9 +178,9 @@ export const inventoryMethods = {
       tLow: s.tab === "low",
       tSales: s.tab === "sales",
       tReturns: s.tab === "returns",
-      goDb: set({ tab: "db" }),
+      goDb: set({ tab: "db", cardsSearch: null }),
       goLots: set({ tab: "lots" }),
-      openInventory: (tab) => this.setState({ screen: "inventory", tab }),
+      openInventory: (tab) => this.setState({ screen: "inventory", tab, cardsSearch: null }),
     };
   },
 };

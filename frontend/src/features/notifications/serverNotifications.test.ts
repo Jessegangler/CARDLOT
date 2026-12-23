@@ -67,7 +67,9 @@ describe("Server notifications", () => {
   });
 
   it.each([
-    ["inventory", "Open Inventory", { screen: "inventory", tab: "db" }],
+    ["inventory", "Open Inventory", { screen: "inventory", tab: "db", cardsSearch: null }],
+    ["inventory:listed_too_long", "Open Inventory", { cardsSearch: { only: { watch: "listed_too_long" } } }],
+    ["sabo:sell", "Open Sabo", { screen: "sabo", sabo: { tab: "sell" } }],
     ["sabo", "Open Sabo", { screen: "sabo" }],
     ["payouts", "Open Payouts", { screen: "bookkeeping", bk: { tab: "payouts", focus: null } }],
   ])("opens the right page from Sabo's news about %s", async (screen, label, state) => {

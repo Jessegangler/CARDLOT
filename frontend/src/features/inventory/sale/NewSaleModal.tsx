@@ -17,6 +17,7 @@ import { NameBox } from "../suggest/FormBoxes";
 import { money } from "../../bookkeeping/format";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { loadCard, type CardRow } from "../cards/cardsApi";
 import { FrontPicture } from "../cards/FrontPicture";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
@@ -259,6 +260,7 @@ export function NewSaleModal({ v }: ViewProps) {
               </button>
             </div>
           )}
+          <LiveOnEbayWarning cardIds={cards.map((card) => card.cardId)} />
           {missing("cards")}
         </Step>
 

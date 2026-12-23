@@ -1,0 +1,207 @@
+"""When a sale was refunded, returned, cancelled or undone, and how it stood on an earlier day (#372).
+
+A sale only remembers what was given back in total. The entries behind it know when: "Refund sale 5", "Cancel sale 5"
+and "Return CL-000012, sale 5" (services/problems.py), or the reversal of the sale's own entry. A return that brought
+nothing back books no entry, so its day comes from the audit log. Anything no entry explains counts from the day of the
+sale.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, aliased
+
+from ..models import (
+    AuditLog,
+    EntrySource,
+    JournalEntry,
+    JournalLine,
+    LowValueMove,
+    LowValueMoveKind,
+    Sale,
+    SaleItem,
+    SaleItemOutcome,
+    SalePileItem,
+)
+from . import accounts as acct
+from .problems import OWN_SALE_CHANNELS
+
+NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
+# Where the price of a refunded card comes out of: our sales, or for someone else's card its owner and our fee.
+PRICE_ACCOUNTS = {acct.SALE_OF_GOODS, acct.OWED_TO_CONSIGNORS, acct.CONSIGNMENT_FEES_EARNED}
+CLOSED_WITHOUT_ENTRY = "Did not come back"
+NOT_EXPLAINED = "No entry"
+
+
+@dataclass(frozen=True)
+class SaleChange:
+    """One thing given back. ``item`` is empty when it is only the shipping."""
+
+    day: date
+    what: str
+    sale: Sale
+    item: SaleItem | SalePileItem | None
+    refunded_cents: int = 0
+    shipping_cents: int = 0
+    cards_back: int = 0
+    cost_back_cents: int = 0
+
+
+class SalesOnDay:
+    """The sales as they stood at the end of ``day``."""
+
+    def __init__(self, changes: Sequence[SaleChange], day: date) -> None:
+        self._later: dict[SaleItem | SalePileItem, list[SaleChange]] = defaultdict(list)
+        for change in changes:
+            if change.day > day and change.item is not None:
+                self._later[change.item].append(change)
+
+    def refunded_cents(self, item: SaleItem | SalePileItem) -> int:
+        return item.refunded_cents - sum(change.refunded_cents for change in self._later.get(item, []))
+
+    def cards_returned(self, item: SalePileItem) -> int:
+        return item.returned - sum(change.cards_back for change in self._later.get(item, []))
+
+    def outcome(self, item: SaleItem) -> SaleItemOutcome:
+        """Nothing can happen to a card's sale once it is closed. So if anything happened later, it was still open."""
+        return SaleItemOutcome.SOLD if item in self._later else item.outcome
+
+
+def sale_changes(session: Session) -> list[SaleChange]:
+    """Everything that was ever given back, oldest first."""
+    entries = _entries_by_sale(session)
+    undone = _undone_sales(session)
+    closed = _closed_without_entry(session)
+    changes = []
+    for sale in session.scalars(select(Sale).order_by(Sale.id)):
+        if _is_untouched(sale):
+            continue
+        changes += _changes_of(session, sale, entries[sale.id], undone.get(sale.id), closed)
+    return sorted(changes, key=lambda change: change.day)
+
+
+def _is_untouched(sale: Sale) -> bool:
+    return (
+        not sale.shipping_refunded_cents
+        and all(item.outcome == SaleItemOutcome.SOLD and not item.refunded_cents for item in sale.items)
+        and not any(item.refunded_cents or item.returned for item in sale.pile_items)
+    )
+
+
+def _entries_by_sale(session: Session) -> defaultdict[int, list[JournalEntry]]:
+    entries = defaultdict(list)
+    refunds = select(JournalEntry).where(JournalEntry.source == EntrySource.REFUND)
+    for entry in session.scalars(refunds.order_by(JournalEntry.entry_date, JournalEntry.id)):
+        named = NAMES_A_SALE.match(entry.reference)
+        if named:
+            entries[int(named[1])].append(entry)
+    return entries
+
+
+def _undone_sales(session: Session) -> dict[int, JournalEntry]:
+    """Sales whose own entry was reversed, with the reversal."""
+    booked, reversal = aliased(JournalEntry), aliased(JournalEntry)
+    rows = session.execute(
+        select(Sale.id, reversal)
+        .join(booked, booked.id == Sale.entry_id)
+        .join(reversal, reversal.id == booked.reversed_by_entry_id)
+    )
+    return {sale_id: entry for sale_id, entry in rows}
+
+
+def _closed_without_entry(session: Session) -> dict[tuple[int, int], date]:
+    """(sale, card) of the returns that were marked as never come back, with the day it was marked."""
+    days = {}
+    for logged in session.scalars(select(AuditLog).where(AuditLog.action == "card.lost")):
+        named = NAMES_A_SALE.match(logged.detail)
+        if named:
+            days[int(named[1]), int(logged.object_id)] = logged.at.date()
+    return days
+
+
+def _changes_of(
+    session: Session,
+    sale: Sale,
+    entries: Sequence[JournalEntry],
+    reversal: JournalEntry | None,
+    closed: dict[tuple[int, int], date],
+) -> Iterator[SaleChange]:
+    """The sale's changes. What is left unexplained at the end gets the day of the sale."""
+    price_left = {item: item.refunded_cents for item in [*sale.items, *sale.pile_items]}
+    cards_left = {item: item.returned for item in sale.pile_items}
+    shipping_left = sale.shipping_refunded_cents
+    explained = set()
+    for entry in entries:
+        shipping = min(shipping_left, _debits(entry.lines, {acct.EBAY_SHIPPING_INCOME}))
+        if shipping:
+            shipping_left -= shipping
+            yield SaleChange(entry.entry_date, entry.reference, sale, None, shipping_cents=shipping)
+        for card_id in dict.fromkeys(item.card_id for item in sale.items):
+            lines = [line for line in entry.lines if line.card_id == card_id]
+            given_back, cost_back = _debits(lines, PRICE_ACCOUNTS), _debits(lines, {acct.CARD_INVENTORY})
+            for item in (item for item in sale.items if item.card_id == card_id):
+                all_given_back = sale.channel not in OWN_SALE_CHANNELS and bool(lines)
+                refunded = price_left[item] if all_given_back else min(price_left[item], given_back)
+                cost = min(cost_back, item.cost_cents) if item.outcome != SaleItemOutcome.SOLD else 0
+                if not refunded and not cost:
+                    continue
+                price_left[item] -= refunded
+                given_back -= min(given_back, refunded)
+                cost_back -= cost
+                explained.add(item)
+                back = 1 if cost else 0
+                yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded, 0, back, cost)
+        for change in _pile_changes(session, sale, entry, price_left, cards_left):
+            explained.add(change.item)
+            yield change
+    for item in sale.items:
+        day = closed.get((sale.id, item.card_id))
+        if day is not None and item.outcome == SaleItemOutcome.LOST_OR_REFUNDED:
+            explained.add(item)
+            yield SaleChange(day, CLOSED_WITHOUT_ENTRY, sale, item, price_left[item])
+            price_left[item] = 0
+    day, what = (reversal.entry_date, reversal.reference) if reversal else (sale.sale_date, NOT_EXPLAINED)
+    for item in sale.items:
+        if price_left[item] or (item.outcome != SaleItemOutcome.SOLD and item not in explained):
+            cost = item.cost_cents if reversal else 0
+            yield SaleChange(day, what, sale, item, price_left[item], 0, 1 if reversal else 0, cost)
+    for item in sale.pile_items:
+        if price_left[item] or cards_left[item]:
+            cost = item.cost_cents if reversal else 0
+            yield SaleChange(day, what, sale, item, price_left[item], 0, cards_left[item], cost)
+    if shipping_left:
+        yield SaleChange(day, what, sale, None, shipping_cents=shipping_left)
+
+
+def _pile_changes(
+    session: Session,
+    sale: Sale,
+    entry: JournalEntry,
+    price_left: dict[SaleItem | SalePileItem, int],
+    cards_left: dict[SalePileItem, int],
+) -> Iterator[SaleChange]:
+    """Low-value cards sold by count: their lines name no card, only the words on them."""
+    came_back = session.scalars(
+        select(LowValueMove).where(LowValueMove.entry_id == entry.id, LowValueMove.kind == LowValueMoveKind.RETURNED)
+    ).all()
+    for item in sale.pile_items:
+        words = f"{item.count:,} x {item.description}"
+        lines = [line for line in entry.lines if line.card_id is None and line.description == words]
+        refunded = min(price_left[item], _debits(lines, PRICE_ACCOUNTS))
+        moves = [move for move in came_back if move.note == item.description.strip()]
+        cards = min(cards_left[item], sum(move.cards for move in moves))
+        if refunded or cards:
+            price_left[item] -= refunded
+            cards_left[item] -= cards
+            cost = sum(move.cost_cents for move in moves) if cards else 0
+            yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded, 0, cards, cost)
+
+
+def _debits(lines: Sequence[JournalLine], codes: set[str]) -> int:
+    return sum(line.debit_cents for line in lines if line.account.code in codes)

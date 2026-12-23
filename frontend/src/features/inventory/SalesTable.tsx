@@ -33,7 +33,9 @@ const COLUMNS: Column[] = [
     cell: (sale) => (
       <>
         {sale.description}
-        <small>{sale.serial}</small>
+        <small>
+          {sale.serial} · {sale.location || "No location saved"}
+        </small>
       </>
     ),
   },

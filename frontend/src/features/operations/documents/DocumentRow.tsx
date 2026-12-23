@@ -1,17 +1,25 @@
 // One document in the list, with its buttons and its earlier versions. A deleted one can only be downloaded or restored.
 
 import { useRef, useState } from "react";
+import { shortDate } from "../../bookkeeping/format";
 import { serverTime } from "../../../lib/serverTime";
 import {
   ACCEPTED_FILES,
   changeDocument,
   deleteDocument,
   downloadDocument,
+  renewDocument,
   restoreDocument,
+  saveExpiry,
   uploadNewVersion,
   type CompanyDocument,
   type DocumentVersion,
+  type Expiry,
 } from "./documentsApi";
+import { badgeClass, expiresLabel, expirySummary, isWebAddress } from "./expiry";
+import { ChangeExpiry, RenewForm } from "./ExpiryForms";
+import { PaperOnScreen } from "./PaperOnScreen";
+import { canShow, openPaper, printPaper } from "./showPaper";
 
 interface DocumentRowProps {
   document: CompanyDocument;
@@ -38,7 +46,10 @@ function addedLabel(version: DocumentVersion): string {
 }
 
 export function DocumentRow({ document, folders, canChange, busy, act }: DocumentRowProps) {
-  const [changing, setChanging] = useState<"name" | "folder" | null>(null);
+  const [changing, setChanging] = useState<"name" | "folder" | "expiry" | "renew" | null>(null);
+  const [onScreen, setOnScreen] = useState<Blob | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [openProblem, setOpenProblem] = useState("");
   const [showsEarlier, setShowsEarlier] = useState(false);
   const newVersion = useRef<HTMLInputElement>(null);
   const { id, name, folder, deleted_at: deletedAt, earlier_versions: earlier } = document;
@@ -54,8 +65,39 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
       change.folder ? `${name} is now in ${change.folder}.` : "The new name is saved.",
     );
   };
+  const setExpiry = (expiry: Expiry | null) =>
+    void act(
+      async () => {
+        await saveExpiry(id, expiry);
+        setChanging(null);
+      },
+      expiry ? `${name} expires ${shortDate(expiry.expires_on)}.` : `${name} has no expiration date any more.`,
+    );
+  const renew = (file: File, expiresOn: string, costCents: number) =>
+    void act(
+      () => renewDocument(id, file, expiresOn, costCents),
+      `${file.name} is renewed until ${shortDate(expiresOn)}. The old one is under its “Earlier versions”.`,
+    );
+  /** Fetches the paper, then shows or prints it. */
+  const open = async (then: (paper: Blob) => unknown) => {
+    setOpening(true);
+    setOpenProblem("");
+    try {
+      await then(await openPaper(document));
+    } catch (error) {
+      setOpenProblem(error instanceof Error ? error.message : "It could not be opened.");
+    } finally {
+      setOpening(false);
+    }
+  };
+  const toggle = (form: typeof changing) => setChanging(changing === form ? null : form);
+  const stillExpires = document.expires_on ? ` It still expires ${shortDate(document.expires_on)}.` : "";
   const replaceWith = (file: File | undefined) => {
-    if (file) void act(() => uploadNewVersion(id, file), `${file.name} took the place of ${name}, which is kept.`);
+    if (file)
+      void act(
+        () => uploadNewVersion(id, file),
+        `${file.name} took the place of ${name}, which is kept.${stillExpires}`,
+      );
     if (newVersion.current) newVersion.current.value = ""; // so the same file can be picked again
   };
 
@@ -67,8 +109,39 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
           {folder} · {addedLabel(document)}
           {deletedAt ? ` · deleted ${dayOf(deletedAt)} by ${document.deleted_by}` : ""}
         </small>
+        {document.days_left !== null && !deletedAt ? (
+          <>
+            <small>
+              {expirySummary(document)}
+              {isWebAddress(document.renew_at) ? (
+                <>
+                  {" · "}
+                  <a href={document.renew_at} target="_blank" rel="noopener noreferrer">
+                    Where to renew it
+                  </a>
+                </>
+              ) : null}
+            </small>
+            <span className={badgeClass(document.days_left)}>{expiresLabel(document.days_left)}</span>
+          </>
+        ) : null}
       </div>
       <div className="papers-actions">
+        {canChange && !deletedAt && document.renews_every_months ? (
+          <button className="btn" disabled={busy} onClick={() => toggle("renew")}>
+            Renew
+          </button>
+        ) : null}
+        {canShow(document) && !deletedAt ? (
+          <>
+            <button className="btn2" disabled={opening} onClick={() => void open(setOnScreen)}>
+              Show
+            </button>
+            <button className="btn2" disabled={opening} onClick={() => void open(printPaper)}>
+              Print
+            </button>
+          </>
+        ) : null}
         <button className="btn2" disabled={busy} onClick={() => download(document)}>
           Download
         </button>
@@ -94,14 +167,13 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
               aria-label={`New version of ${name}`}
               onChange={(event) => replaceWith(event.target.files?.[0])}
             />
-            <button className="btn2" disabled={busy} onClick={() => setChanging(changing === "name" ? null : "name")}>
+            <button className="btn2" disabled={busy} onClick={() => toggle("expiry")}>
+              {document.expires_on ? "Change expiration" : "This expires"}
+            </button>
+            <button className="btn2" disabled={busy} onClick={() => toggle("name")}>
               Rename
             </button>
-            <button
-              className="btn2"
-              disabled={busy}
-              onClick={() => setChanging(changing === "folder" ? null : "folder")}
-            >
+            <button className="btn2" disabled={busy} onClick={() => toggle("folder")}>
               Move
             </button>
             <button
@@ -116,6 +188,18 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
           </>
         ) : null}
       </div>
+      {openProblem ? (
+        <div className="papers-error" role="alert">
+          {openProblem}
+        </div>
+      ) : null}
+      {onScreen ? <PaperOnScreen name={name} paper={onScreen} close={() => setOnScreen(null)} /> : null}
+      {changing === "renew" ? (
+        <RenewForm document={document} busy={busy} close={() => setChanging(null)} renew={renew} />
+      ) : null}
+      {changing === "expiry" ? (
+        <ChangeExpiry document={document} busy={busy} close={() => setChanging(null)} save={setExpiry} />
+      ) : null}
       {changing === "name" ? <RenameForm name={name} busy={busy} save={(typed) => void save({ name: typed })} /> : null}
       {changing === "folder" ? (
         <label className="papers-change">
@@ -143,7 +227,10 @@ export function DocumentRow({ document, folders, canChange, busy, act }: Documen
                 <li key={version.id}>
                   <div className="papers-about">
                     <span>{version.name}</span>
-                    <small>{addedLabel(version)}</small>
+                    <small>
+                      {addedLabel(version)}
+                      {version.expires_on ? ` · expiration date ${shortDate(version.expires_on)}` : ""}
+                    </small>
                   </div>
                   <button className="btn2" disabled={busy} onClick={() => download(version)}>
                     Download

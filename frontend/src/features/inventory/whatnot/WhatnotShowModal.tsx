@@ -7,6 +7,7 @@ import type { ViewProps } from "../../../app/types";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import "../inventory.css";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { takeOutNote } from "../lowValue/lowValueLogic";
@@ -95,7 +96,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
         </div>
 
         <CardPicker
-          label={`Cards for the show (${draft.cards.length}) *`}
+          label={`Cards for the show (${draft.cards.length})`}
           picked={draft.cards.map((card) => card.cardId)}
           onPick={({ id, serial, description, listed_price_cents: listed }) =>
             update({
@@ -141,6 +142,14 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
           </div>
         ))}
 
+        {pool && pool.cards > 0 && !draft.cards.length ? (
+          <div className="lbl">
+            Only selling low-value cards by count? Then save the show without cards, and sell from the pile on the
+            stream.
+          </div>
+        ) : null}
+        <LiveOnEbayWarning cardIds={draft.cards.map((card) => card.cardId)} />
+
         {pool && giveaways && (pool.cards > 0 || draft.giveawayCards > 0) ? (
           <div className="trade-section">
             <label>
@@ -177,7 +186,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
             disabled={
               !draft.name.trim() ||
               !draft.date ||
-              !draft.cards.length ||
+              !(draft.cards.length || pool?.cards) ||
               unpriced.length > 0 ||
               goneCards.length > 0 ||
               Boolean(plan.changedMeanwhile) ||
