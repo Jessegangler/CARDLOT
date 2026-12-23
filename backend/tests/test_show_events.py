@@ -5,9 +5,9 @@ from datetime import date
 import pytest
 from conftest import TEST_PASSWORD, sign_in
 from sqlalchemy import select
-from test_card_shows import URL, balances, bought, buy, cards_now, drafts, finished, opened, pile_of, sale
+from test_card_shows import EVENTS, URL, balances, bought, buy, cards_now, drafts, finished, opened, pile_of, sale
 
-from cardlot.models import AuditLog, Card, CardStatus, FeedLine, JournalEntry, Notification, Role
+from cardlot.models import AuditLog, Card, CardStatus, FeedLine, JournalEntry, Notification, Role, Sale
 from cardlot.services import accounts as acct
 from cardlot.services import show_money
 from cardlot.services.auth import create_user
@@ -253,6 +253,45 @@ def test_the_results_of_a_whole_show(client, headers):
 
     after = f"{URL}/{opened(client, headers, key='test-show-2')['id']}/results"
     assert client.get(after, headers=headers).json()["previous_show_id"] == show["id"]
+
+
+def test_a_refund_after_the_show_leaves_the_sale_but_not_its_money(client, headers):
+    [first, second] = bought(client, headers, "TEST A", "TEST B")
+    path = f"{URL}/{opened(client, headers)['id']}"
+    client.post(f"{path}/sales", json=sale(first), headers=headers)
+    client.post(f"{path}/sales", json=sale(second, total=5300, key="test-sale-2", paid="venmo"), headers=headers)
+    finished(client, headers, path, 12120)
+
+    def results():
+        return client.get(f"{path}/results", headers=headers).json()
+
+    assert results()["refunds"] is None
+    with client.app.state.session_factory() as session:
+        venmo = session.scalars(select(Sale).where(Sale.payment_method == "venmo")).one()
+        sale_id, item_id = venmo.id, venmo.items[0].id
+
+    def refund(cents):
+        body = {"entry_date": "2026-12-22", "refunds": [{"sale_item_id": item_id, "amount_cents": cents}]}
+        saved = client.post(f"{EVENTS}/sales/{sale_id}/refund", json=body, headers=headers)
+        assert saved.status_code < 300, saved.text
+
+    refund(1000)  # of the $50.00 before tax
+    made = results()
+    assert made["refunds"] == {"count": 1, "total_cents": 1060, "left_cents": 7420 - 1060}
+    assert made["money_to_arrive"] == [{"payment_method": "venmo", "count": 1, "cents": 4240}]
+    assert (made["best_sale"]["price_cents"], made["best_sale"]["profit_cents"]) == (4000, 3000)
+    assert made["profit_cents"] == 2000 + 4000 - 2000
+
+    refund(4000)
+    assert results()["profit_cents"] == 2000 - 2000  # the card isn't back yet
+    body = {"entry_date": "2026-12-23", "condition_ok": True}
+    back = client.post(f"{EVENTS}/sale-items/{item_id}/return-received", json=body, headers=headers)
+    assert back.status_code < 300, back.text
+    made = results()
+    assert (made["sales"]["count"], made["sales"]["total_cents"]) == (2, 7420)
+    assert made["refunds"] == {"count": 1, "total_cents": 5300, "left_cents": 2120}
+    assert made["best_sale"]["description"] == "TEST A" and made["money_to_arrive"] == []
+    assert made["profit_cents"] == 2000 - 1000
 
 
 def test_an_empty_show_has_results_and_one_that_does_not_exist_has_none(client, headers):
