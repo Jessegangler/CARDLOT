@@ -1,1 +1,1 @@
-frontend/ebay-price-follows tests/test_sabo.py
+frontend/ebay-price-follows tests/test_bulk_edit.py
