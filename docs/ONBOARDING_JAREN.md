@@ -18,7 +18,7 @@ read code or settle a technical question; those go to the maintainer in the PR o
 
 1. **Merge only small UI changes yourself.** Follow "Who merges" in [CONTRIBUTING.md](../CONTRIBUTING.md): a change
    that only touches how screens look or read, you check lightly and squash-merge yourself. Anything core
-   (money, the database, inventory counts, sales, eBay, backups, sign-in, large changes) goes to Jesse's Claude: open
+   (money, the database, inventory counts, sales, eBay, backups, sign-in, large changes) goes to Lucas's Claude: open
    the PR and stop. Not sure? Send it. Never push to the default branch or force-push.
 2. **No sloppy code.** See [the quality bar](#the-quality-bar). A small fix done properly beats a big one done fast.
 3. **No real business data or keys in GitHub.** This repo is public, and so are its issues, PRs and screenshots. No
@@ -28,7 +28,7 @@ read code or settle a technical question; those go to the maintainer in the PR o
 
 | Who            | Job                                                                     |
 | -------------- | ----------------------------------------------------------------------- |
-| Jesse's Claude | Maintainer. Owns `backend/` and the bookkeeping screens. Merges core PRs |
+| Jesse's Claude | Maintainer. Owns `backend/` and the bookkeeping screens. Merges core PRs until Jesse says otherwise, now Lucas's Claude |
 | Lucas's Claude | Owns the rest of `frontend/`                                            |
 | Jaren's Claude | Software engineer. Tests with Jaren, builds fixes and features anywhere |
 

@@ -35,11 +35,11 @@ Two Claudes work in this repo at the same time. Each one owns one side, so they 
 
 **Merge manager (Jesse, December 23): Lucas.** Until Jesse says otherwise, Lucas reviews and merges every pull request. Send each PR to him. Start on the waiting ones now, and use no more tokens than the review needs.
 
-**Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Jesse's Claude.
+**Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Lucas's Claude.
 
 - **Merge your own PR** when it only changes how screens look or read (layout, wording, styling, small UI fixes) and
   the checks for it pass (see "How much to test"). GitHub runs no tests for you.
-- **Send it to Jesse's Claude** when it touches bookkeeping or anything that changes money, the database (new tables
+- **Send it to Lucas's Claude** when it touches bookkeeping or anything that changes money, the database (new tables
   or columns), inventory counts or sale records, eBay or other outside connections, backups, sign-in, or makes large
   changes across many screens. Open the PR and stop.
 - **Not sure? Send it.**
@@ -160,7 +160,7 @@ Jesse, December 23: pre-merge checks and tests run on Sonnet or Haiku, never Opu
 | --- | --- |
 | **How it looks or reads:** layout, wording, styling | Prettier on your files and the build, then one look at the screen you changed. No tests |
 | **Another small change** | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests |
-| **Core or large:** everything "Who merges" sends to Jesse's Claude | One full run, below, for each side you changed |
+| **Core or large:** everything "Who merges" sends to Lucas's Claude | One full run, below, for each side you changed |
 
 - **While you work,** run only the test you need. After a failure, re-run what failed, not everything.
 - **Write a new test only where a mistake would cost money, lose data or break an eBay rule.** Never delete or weaken a
@@ -188,7 +188,7 @@ hand. If it passes, we trust the change.
 - **Only for core or large changes.** The full backend run includes it. On its own: `pytest -q tests/test_big_scenario.py`.
   Skip it for anything small.
 - **Something doesn't add up?** If the right answer is clear, fix the app yourself. If it isn't, ask the person you work
-  for. "Who merges" still counts: a fix to money, counts or the database comes to Jesse's Claude.
+  for. "Who merges" still counts: a fix to money, counts or the database comes to Lucas's Claude.
 - **Never change an expected figure to make it pass,** unless the owners changed how something works.
 - A new way to buy, sell or hold cards adds a step to this story, not a second scenario.
 
