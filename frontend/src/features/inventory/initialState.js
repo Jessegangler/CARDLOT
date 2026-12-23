@@ -8,6 +8,7 @@ export function inventoryInitialState(_logic) {
     tab: "dash",
     bulkOpen: false,
     purchaseOpen: false,
+    spreadsheetOpen: false,
     /** The cards just bought with "Save and resell", open in Sabo's eBay seller assistant. Empty when closed. */
     resellCards: [],
     tradeOpen: false,

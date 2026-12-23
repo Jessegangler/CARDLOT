@@ -1,0 +1,137 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { InventoryDatabase } from "../InventoryDatabase";
+import { SpreadsheetModal } from "./SpreadsheetModal";
+import type { Preview, SheetImport } from "./spreadsheetApi";
+import { changeColumn, NO_CHOICES, problemsCsv } from "./spreadsheetLogic";
+
+const IMPORTED: SheetImport = {
+  id: 7,
+  created_at: "2026-12-23T12:00:00Z",
+  created_by: "TEST",
+  file_name: "TEST.csv",
+  cards: 2,
+  cost_cents: 1500,
+  sold_cards: 0,
+  rows_left_out: 1,
+  undone_at: null,
+  can_undo: true,
+  why_not: "",
+};
+
+function preview(costCents: number, field: string | null): Preview {
+  const column = { sureness: "guess" as const, why: "TEST reason.", samples: ["7.50"], chosen_by_person: false };
+  return {
+    file_name: "TEST.csv",
+    already_in: "",
+    fields: [{ key: "cost_cents", label: "Price paid" }],
+    sheets: [
+      {
+        name: "TEST",
+        is_read: true,
+        reason: "",
+        recognised_as: null,
+        cards: 2,
+        columns: [{ ...column, index: 1, heading: "Money", field }],
+        asks_day_first: false,
+        warnings: [],
+      },
+    ],
+    totals: { cards: 2, cost_cents: costCents, purchase_fees_cents: 0, sold: 0, listed: 0, problem_rows: 1 },
+    cards: [],
+    problems: [{ sheet: "TEST", row: 4, reason: "TEST problem.", values: { Card: "TEST c" } }],
+    more_problems: 0,
+    warnings: [],
+  };
+}
+
+const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+/** Opens the window with a file dropped in it. `previews` answer the reads, in order. */
+async function openWithFile(...previews: (Preview | Promise<Response>)[]) {
+  const calls: { path: string; form: FormData | null }[] = [];
+  vi.stubGlobal("fetch", (path: string, init: RequestInit) => {
+    calls.push({ path, form: init.body instanceof FormData ? init.body : null });
+    if (path.endsWith("/import-previews")) {
+      const next = previews.shift();
+      return next instanceof Promise ? next : Promise.resolve(answer(next));
+    }
+    return Promise.resolve(answer(init.method === "GET" ? [] : IMPORTED));
+  });
+  const v = { inventoryChanged: vi.fn(), closeSpreadsheet: vi.fn() };
+  render(<SpreadsheetModal v={v} />);
+  const file = new File(["TEST"], "TEST.csv");
+  fireEvent.change(screen.getByLabelText("Your spreadsheet"), { target: { files: [file] } });
+  await screen.findByText("Here's how I read your cards. Is this right?");
+  return { v, calls, saves: () => calls.filter((call) => call.path === "/api/inventory/imports" && call.form) };
+}
+
+const money = () => screen.getByLabelText('What "Money" is');
+const yep = () => screen.getByRole("button", { name: "Yep, that looks right" });
+
+describe("Bring in a spreadsheet", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows how the file is read, and saves only after the button, with the totals that are on the screen", async () => {
+    const { v, saves } = await openWithFile(preview(0, null), preview(1500, "cost_cents"));
+    expect(screen.getByText(/2 cards are ready, 1 row needs a look/)).toBeVisible();
+    expect(screen.getByText(/TEST problem/)).toBeVisible();
+
+    fireEvent.change(money(), { target: { value: "cost_cents" } });
+    expect(yep()).toBeDisabled(); // the totals on the screen are the old ones
+    await screen.findByText("$15.00");
+    expect(saves()).toEqual([]);
+
+    fireEvent.click(yep());
+    await screen.findByText("2 cards are in");
+    const form = saves()[0].form!;
+    expect([form.get("cards"), form.get("cost_cents")]).toEqual(["2", "1500"]);
+    expect(JSON.parse(String(form.get("corrections")))).toEqual([{ sheet: "TEST", column: 1, field: "cost_cents" }]);
+    expect(v.inventoryChanged).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a late answer to an earlier choice", async () => {
+    let answerLate = (_: Response) => {};
+    const late = new Promise<Response>((done) => (answerLate = done));
+    await openWithFile(preview(0, null), late, preview(1500, "cost_cents"));
+    fireEvent.change(money(), { target: { value: "leave_out" } });
+    fireEvent.change(money(), { target: { value: "cost_cents" } });
+    await screen.findByText("$15.00");
+    answerLate(answer(preview(99, "leave_out")));
+    await new Promise((done) => setTimeout(done));
+    expect(screen.getByText("$15.00")).toBeVisible();
+    expect(money()).toHaveValue("cost_cents");
+  });
+
+  it("undoes the import after one more click", async () => {
+    const { v, calls } = await openWithFile(preview(1500, "cost_cents"));
+    fireEvent.click(yep());
+    fireEvent.click(await screen.findByRole("button", { name: "Undo this import" }));
+    expect(calls.some((call) => call.path.endsWith("/undo"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, take out 2 cards" }));
+    await waitFor(() => expect(v.inventoryChanged).toHaveBeenCalledTimes(2));
+    expect(calls.some((call) => call.path === "/api/inventory/imports/7/undo")).toBe(true);
+    expect(screen.getByText("Drop your spreadsheet here")).toBeVisible();
+  });
+
+  it("has a button in Inventory for who may save it, and not for the accountant", () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    const button = () => screen.queryByRole("button", { name: "Bring in a spreadsheet" });
+    const { rerender } = render(<InventoryDatabase v={{ role: "accountant" }} />);
+    expect(button()).toBeNull();
+    rerender(<InventoryDatabase v={{ role: "approver" }} />);
+    expect(button()).toBeVisible();
+  });
+
+  it("gives a field to one column, and never writes a formula in the file of problem rows", () => {
+    const first = changeColumn(NO_CHOICES, "TEST", 1, "cost_cents");
+    expect(changeColumn(first, "TEST", 2, "cost_cents").corrections).toEqual([
+      { sheet: "TEST", column: 2, field: "cost_cents" },
+    ]);
+    const csv = problemsCsv([{ sheet: "TEST", row: 4, reason: "TEST", values: { Card: "=1+1", Paid: "-5.00" } }]);
+    expect(csv.split("\r\n")[1]).toBe(`'=1+1,-5.00,"TEST, row 4",TEST`);
+  });
+});

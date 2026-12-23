@@ -1,0 +1,43 @@
+// The last step of "Bring in a spreadsheet": what came in.
+
+import { formatCents } from "../purchase/purchaseLogic";
+import { DownloadProblems } from "./ProblemRows";
+import type { ProblemRow, SheetImport } from "./spreadsheetApi";
+import { count } from "./spreadsheetLogic";
+import { UndoImport } from "./UndoImport";
+
+interface ResultStepProps {
+  made: SheetImport;
+  problems: ProblemRow[];
+  onUndone: (row: SheetImport) => void;
+  onAnother: () => void;
+  onSeeCards: () => void;
+}
+
+export function ResultStep({ made, problems, onUndone, onAnother, onSeeCards }: ResultStepProps) {
+  return (
+    <div className="sheet-result">
+      <p className="big" role="status">
+        {count(made.cards, "card is", "cards are")} in
+      </p>
+      <p>
+        From {made.file_name}, for {formatCents(made.cost_cents)} in total
+        {made.sold_cards ? `. ${count(made.sold_cards, "of them was", "of them were")} already sold` : ""}.
+      </p>
+      {made.rows_left_out ? (
+        <p>
+          {count(made.rows_left_out, "row was", "rows were")} left out. <DownloadProblems problems={problems} />
+        </p>
+      ) : null}
+      <div className="purchase-actions">
+        <UndoImport row={made} onUndone={() => onUndone(made)} />
+        <button className="btn2" onClick={onAnother}>
+          Bring in another
+        </button>
+        <button className="btn" onClick={onSeeCards}>
+          See your cards
+        </button>
+      </div>
+    </div>
+  );
+}
