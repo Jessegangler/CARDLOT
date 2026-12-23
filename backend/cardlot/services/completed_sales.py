@@ -48,6 +48,9 @@ class CompletedSale:
     rookie: bool = False
     # Someone else's card: the price, net and profit are only what we kept of it.
     consigned: bool = False
+    # False for a card of ours with no cost in CARDLOT: what it brought in isn't all profit (#326). Someone else's card
+    # really cost us nothing.
+    cost_known: bool = True
 
 
 def completed_sales(session: Session, date_from: date, date_to: date) -> list[CompletedSale]:
@@ -193,4 +196,5 @@ def _completed(
         year=card.year,
         rookie=card.is_rookie,
         consigned=card.is_someone_elses,
+        cost_known=card.is_someone_elses or cost_with_fees > 0,
     )
