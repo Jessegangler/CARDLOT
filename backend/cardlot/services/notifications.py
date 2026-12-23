@@ -28,6 +28,8 @@ TODO_OVERDUE = "todo_overdue"
 SHOW_MONEY = "show_money"
 SHOW_DRIVE = "show_drive"
 EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
+EBAY_SOLD = "ebay_sold"
+EBAY_SOLD_TWICE = "ebay_sold_twice"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -41,7 +43,9 @@ KINDS = {
     TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
-    EBAY_LISTING_NOT_ENDED: "An eBay listing didn't end",
+    EBAY_LISTING_NOT_ENDED: "CARDLOT can't end eBay listings",
+    EBAY_SOLD: "A card sold on eBay",
+    EBAY_SOLD_TWICE: "A card sold twice",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -49,8 +53,8 @@ KINDS = {
     "sabo_operations": "Sabo: operations",
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
-# A listing that didn't end is a card that can sell twice.
-LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED})
+# A listing that didn't end is a card that can sell twice, and one that did has a buyer waiting for a refund.
+LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED, EBAY_SOLD_TWICE})
 # Notices saved before kinds existed get theirs from the screen they open.
 KIND_BY_SCREEN = {"reconcile": BANK_LINES, "bank-accounts": BANK_FEED_STOPPED, "backups": BACKUP_FAILED}
 
@@ -140,21 +144,18 @@ def keep_show_drives(session: Session, shows: list[tuple[str, date]]) -> None:
         session.add(Notification(title=title, body=body, screen="mileage", kind=SHOW_DRIVE))
 
 
-def listings_not_ended(session: Session, failed: list[tuple[str, str]]) -> None:
-    """CARDLOT tried to end these eBay listings by itself (#231, step 2) and couldn't: ``failed`` is each card's serial
-    with what went wrong. One notice for all of them, as for a whole card show."""
-    serials = ", ".join(serial for serial, _ in failed)
-    reasons = " ".join(dict.fromkeys(reason for _, reason in failed))
-    title = (
-        f"{failed[0][0]} may still be for sale on eBay"
-        if len(failed) == 1
-        else f"{len(failed)} cards may still be for sale on eBay"
-    )
-    body = (
-        f"CARDLOT couldn't end the eBay listing of {serials}. {reasons} "
-        "End it on eBay (More actions, End listing), or try again from Sabo's Operations tab."
-    )
-    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_LISTING_NOT_ENDED))
+def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
+    """eBay sold these cards (#231, step 3). ``gone`` had already left another way: they sold twice."""
+    if serials:
+        title = f"{serials[0]} sold on eBay" if len(serials) == 1 else f"{len(serials)} cards sold on eBay"
+        body = f"{', '.join(serials)}: pull and ship. It books when the payout comes."
+        session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD))
+    if gone:
+        title = f"Sold twice: {', '.join(gone)}"
+        body = (
+            "eBay sold a card that had already left another way. Cancel the eBay order today: see the red bar on top."
+        )
+        session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:

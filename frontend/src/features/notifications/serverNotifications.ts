@@ -78,7 +78,9 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   const when = Math.round((startOfDay(now) - startOfDay(created)) / MS_PER_DAY);
   const isBackup = notification.screen === "backups";
   // A listing CARDLOT couldn't end on eBay is Sabo's news too: it opens Sabo's page.
-  const fromSabo = (notification.kind ?? "").startsWith("sabo_") || notification.kind === "ebay_listing_not_ended";
+  const fromSabo =
+    (notification.kind ?? "").startsWith("sabo_") ||
+    ["ebay_listing_not_ended", "ebay_sold", "ebay_sold_twice"].includes(notification.kind ?? "");
   const fromHome = notification.screen === "home";
   return {
     id: `server-${notification.id}`,
@@ -106,6 +108,7 @@ function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
   if (notification.kind === "show_entries") return { screen: "events" };
   if (notification.screen === "inventory") return { screen: "inventory", tab: "db" };
+  if (notification.kind === "ebay_listing_not_ended") return { screen: "sabo", sabo: "ops" };
   if (notification.screen === "sabo") return { screen: "sabo", sabo: "home" };
   if (notification.screen === "calendar") return { screen: "calendar" };
   if (notification.screen === "home") return { screen: "home" };

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import { CHANNEL_LABELS } from "../../performance/purchases/purchasesLogic";
+import { cardLink } from "../cards/cardLink";
 import { formatCents } from "../purchase/purchaseLogic";
 import { RefundForm } from "./RefundForm";
 import { leftToRefund, openItems, openPileItems } from "./refundLogic";
@@ -60,7 +61,7 @@ export function SaleCard({ sale, items, pileItems = [], canPost, onSaved }: Sale
       </div>
       {items.map((item) => (
         <div key={item.id} className="returns-item">
-          <span className="returns-item-name">
+          <span className="returns-item-name" {...cardLink({ id: item.card_id, title: item.description })}>
             <span className="card-table-serial">{item.serial}</span> {item.description}
           </span>
           <span>{formatCents(item.price_cents)}</span>

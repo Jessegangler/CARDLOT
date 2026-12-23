@@ -9,7 +9,7 @@ import pytest
 from conftest import account_id, get_user, lines_by_account
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import BankConnection, FeedLine, JournalEntry
+from cardlot.models import BankConnection, FeedLine, JournalEntry, PeriodLock
 from cardlot.services import (
     expenses,
     feeds,
@@ -194,6 +194,35 @@ def test_a_years_profit_is_split_once_unless_reversed(session, approver, books):
     ledger.reverse_entry(session, approver, entry, date(2026, 12, 31))
     again = periods.split_year_profit(session, approver, 2026)
     assert lines_by_account(again) == lines_by_account(entry)
+
+
+def test_the_split_comes_before_locking_december(session, approver):
+    """#370: a locked December stays as it is, and unlocking it lets the split post once."""
+    expenses.record_other_income(
+        session,
+        approver,
+        entry_date=date(2026, 12, 1),
+        reference="TEST income",
+        kind=expenses.OtherIncomeKind.YOUTUBE_SPONSOR,
+        amount_cents=9000,
+        post_now=True,
+    )
+
+    def split_check():
+        return next(check for check in periods.close_checks(session, "2026-12") if check.key == "profit_split")
+
+    assert not split_check().ok and not split_check().blocking
+    lock = PeriodLock(month="2026-12", locked_by_id=approver.id)
+    session.add(lock)
+    session.flush()
+    with pytest.raises(BookkeepingError, match="Unlock it"):
+        periods.split_year_profit(session, approver, 2026)
+    periods.unlock_month(session, approver, "2026-12", "TEST profit split")
+    entry = periods.split_year_profit(session, approver, 2026)
+    assert lines_by_account(entry) == {"3000": 9000, "3100": -3000, "3110": -3000, "3120": -3000}
+    assert split_check().ok
+    with pytest.raises(BookkeepingError, match="already split"):
+        periods.split_year_profit(session, approver, 2026)
 
 
 def test_case_8_year_end_split(session, approver):

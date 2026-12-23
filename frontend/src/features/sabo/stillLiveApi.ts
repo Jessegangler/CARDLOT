@@ -21,6 +21,20 @@ export interface StillLive {
   end_problem: string;
 }
 
+/** A card eBay may be selling now, with the way to its listing. */
+export interface LiveCard {
+  card_id: number;
+  serial: string;
+  description: string;
+  link: string;
+  say: string;
+}
+
+/** Which of these cards are live on eBay, to warn before they leave. */
+export function loadListedNow(cardIds: number[]): Promise<LiveCard[]> {
+  return getJson<LiveCard[]>(`/api/sabo/listed-now?${cardIds.map((id) => `card_id=${id}`).join("&")}`);
+}
+
 /** Jesse's switch "End a listing by itself when its card is sold somewhere else". */
 export interface AutoEnd {
   on: boolean;

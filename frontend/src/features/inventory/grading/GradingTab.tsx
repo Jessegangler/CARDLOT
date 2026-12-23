@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
+import { cardLink, useCardSaved } from "../cards/cardLink";
 import "../inventory.css";
 import { formatCents } from "../purchase/purchaseLogic";
 import "./grading.css";
@@ -24,6 +25,7 @@ const countCards = (count: number) => `${count} card${count === 1 ? "" : "s"}`;
 
 export function GradingTab({ v }: ViewProps) {
   const page = useLoad(loadAtGrader, String(v.cardsAdded));
+  useCardSaved(page.reload);
   const today = todayLocal();
   const { submissions, without_details: withoutDetails } = page.data ?? { submissions: [], without_details: [] };
   const out = [...submissions, ...withoutDetails].reduce((sum, { cards }) => sum + cards.length, 0);
@@ -178,7 +180,7 @@ function CardList({ cards }: { cards: SentCard[] }) {
     <ul className="grading-cards">
       {cards.map((card) => (
         <li key={card.id}>
-          <span>
+          <span {...cardLink({ id: card.id, title: card.description })}>
             {card.description} <span className="grading-serial">{card.serial}</span>
           </span>
           {card.added_cents === null ? null : <span>+{formatCents(card.added_cents)}</span>}
@@ -266,7 +268,7 @@ function ReceiveForm({ cards, today, saved, close }: ReceiveFormProps) {
               checked={rows[index].back}
               onChange={(e) => change(index, { back: e.target.checked })}
             />
-            <span>
+            <span {...cardLink({ id: card.id, title: card.description })}>
               {card.description} <span className="grading-serial">{card.serial}</span>
             </span>
           </label>

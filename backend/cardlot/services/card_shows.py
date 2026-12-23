@@ -32,7 +32,7 @@ from ..models import (
     utcnow,
 )
 from ..money import split_proportional
-from . import entry_undo, low_value_cards, notifications, sales, show_drives, show_posting, show_prices
+from . import ebay_ending, entry_undo, low_value_cards, notifications, sales, show_drives, show_posting, show_prices
 from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import back_with_us, card_leaving, load_sellable_card
 from .ledger import post_entry, require_writer
@@ -621,9 +621,10 @@ def _sale_reference(show: CardShow, lines: list[CardShowSaleLine], buyer: str) -
 
 def _list_again(session: Session, cards: list[Card]) -> None:
     """The cards of something undone that were Listed before it."""
+    over = {card.id for card in cards if ebay_ending.listing_is_over(session, card)}  # ended when it was sold
     back_with_us(session, cards)
     for card in cards:
-        if card.status == CardStatus.HOLD:
+        if card.status == CardStatus.HOLD and card.id not in over:
             card.status = CardStatus.LISTED
 
 
