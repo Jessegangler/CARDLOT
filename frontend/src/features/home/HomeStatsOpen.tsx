@@ -202,6 +202,7 @@ export function ListingsOpen({ today }: { today: string }) {
         kind="build"
         what="Views, watchers and offers for each listing will show here."
         needs="those figures from eBay"
+        plan={395}
       />
     </div>
   );
