@@ -74,11 +74,7 @@ export interface Sort {
 
 /** Filters that take several values: any one may match, and "" means the cards where it isn't filled in. */
 export type ListFilter =
-  | "sport"
-  | "lot"
-  | "assigned_to"
-  | "location"
-  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
+  "sport" | "lot" | "assigned_to" | "location" | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
 /** Yes, no, or null for any. "numbered" is a card with a print run, such as /299. */
 export type FlagFilter = FlagFact | "numbered";
 
