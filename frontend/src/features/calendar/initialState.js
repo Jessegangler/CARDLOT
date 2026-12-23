@@ -18,5 +18,7 @@ export function calendarInitialState(_logic) {
     editing: null,
     formTried: false,
     events: [],
+    /** Card shows and streams, from the server: calendarApi.ts, CalendarShow. */
+    calShows: [],
   };
 }
