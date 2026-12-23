@@ -1,0 +1,49 @@
+/* What the Sales tab (SalesTab.tsx) adds to the inventory database's look (inventoryDatabase.css). */
+.sales-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.sales-figures > div {
+  flex: 1 1 120px;
+  padding: 8px 14px;
+  background: rgba(4, 14, 38, 0.55);
+  border: 1px solid var(--deck-line);
+  border-radius: 12px;
+}
+.sales-figures dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--deck-text);
+}
+.sales-figures dd {
+  margin: 2px 0 0;
+  font:
+    400 28px/1 "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.03em;
+}
+.sales-tab-count {
+  opacity: 0.7;
+}
+.sale-profit {
+  font-weight: 700;
+  color: #16a34a;
+}
+.sale-profit.loss {
+  color: var(--danger);
+}
+.sale-profit small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+/* Two figures side by side on a phone, so the sales are not pushed down. */
+@media (max-width: 620px) {
+  .sales-figures > div {
+    flex-basis: calc(50% - 40px);
+  }
+}
