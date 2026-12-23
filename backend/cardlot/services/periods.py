@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import (
-    CardStatus,
     Channel,
     EntrySource,
     EntryStatus,
@@ -31,14 +30,15 @@ from ..models import (
 )
 from ..money import dollars, split_even
 from . import accounts as acct
-from . import feeds, ledger, low_value_cards, reports
+from . import feeds, ledger, reports, stock_on_date
 from .booking import book
 from .ledger import LineInput
+from .sale_changes import sale_changes
 from .sales import MICHIGAN
 
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
+LAST_MONTH = 12
 # Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
 # A purchase only has sales tax of ours in it when it is a trade: that is a sale of our cards too.
 TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND, EntrySource.PURCHASE)
@@ -85,7 +85,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
     books = reports.net_by_account(session, None, last)
     clearing = books.get(acct.account_id(session, acct.CLEARING), 0)
     inventory_books = books.get(acct.account_id(session, acct.CARD_INVENTORY), 0)
-    inventory_cards = low_value_cards.unsold_cost_cents(session)
+    inventory_cards = stock_on_date.stock_on(session, last).cost_cents
     bank_id = acct.account_id(session, acct.BUSINESS_BANK)
     bank_difference = _bank_difference_cents(session, bank_id, last, books.get(bank_id, 0))
     ebay_held = books.get(acct.account_id(session, acct.EBAY_HOLDS), 0)
@@ -113,7 +113,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
         CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{dollars(clearing)} in 9000"),
         CloseCheck(
             "inventory_matches",
-            "1290 = cost of unsold cards",
+            "1290 = cost of unsold cards at month end",
             inventory_books == inventory_cards,
             f"books {dollars(inventory_books)}, cards {dollars(inventory_cards)}",
         ),
@@ -125,7 +125,24 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             blocking=False,
         ),
         CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{dollars(owed)} owed", blocking=False),
+        *([_profit_split_check(session, last.year)] if last.month == LAST_MONTH else []),
     ]
+
+
+def _profit_split_check(session: Session, year: int) -> CloseCheck:
+    """The split is dated Dec 31, so it has to be in the books before December is locked. Only a reminder: a year
+    can also be closed without it."""
+    profit = reports.net_profit_cents(session, date(year, 1, 1), date(year, 12, 31))
+    split = _standing_split(session, year)
+    if split is None:
+        ok = profit == 0
+        detail = "nothing to split" if ok else "not split yet: do it in Tax time, before you lock December"
+    else:
+        retained_id = acct.account_id(session, reports.RETAINED_EARNINGS)
+        shared = sum(line.debit_cents - line.credit_cents for line in split.lines if line.account_id == retained_id)
+        ok = shared == profit
+        detail = f"{dollars(shared)} split" + ("" if ok else f", but the profit is now {dollars(profit)}")
+    return CloseCheck("profit_split", f"{year} profit split between the partners", ok, detail, blocking=False)
 
 
 def lock_month(session: Session, user: User | None, month: str) -> PeriodLock:
@@ -166,19 +183,28 @@ class SalesTaxQuarter:
 
 
 def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
-    """B8 B: figures for the Michigan return. eBay and Whatnot are left out (the marketplace collects)."""
+    """B8 B: figures for the Michigan return. eBay and Whatnot are left out (the marketplace collects). A refund comes
+    off the quarter it was given in, like the tax given back with it, so a quarter that is over never changes."""
     first, last = _quarter_bounds(quarter)
     sales = session.scalars(
         select(Sale).where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:
-        kept_price = sum(item.price_cents - item.refunded_cents for item in [*sale.items, *sale.pile_items])
-        shipping += sale.shipping_cents - sale.shipping_refunded_cents
+        price = sum(item.price_cents for item in [*sale.items, *sale.pile_items])
+        shipping += sale.shipping_cents
         if sale.buyer_state == MICHIGAN:
-            michigan += kept_price
+            michigan += price
         else:
-            out_of_state += kept_price
+            out_of_state += price
+    for change in sale_changes(session):
+        if change.sale.channel not in OWN_SALE_CHANNELS or not first <= change.day <= last:
+            continue
+        shipping -= change.shipping_cents
+        if change.sale.buyer_state == MICHIGAN:
+            michigan -= change.refunded_cents
+        else:
+            out_of_state -= change.refunded_cents
     tax_account = acct.account_id(session, acct.SALES_TAX)
     michigan += _taxed_trades_cents(session, tax_account, first, last)
     collected = -_net_from(session, tax_account, first, last, sources=TAX_COLLECTING_SOURCES)
@@ -227,19 +253,34 @@ def pay_sales_tax(
     )
 
 
+def _standing_split(session: Session, year: int) -> JournalEntry | None:
+    """The year's profit split, unless it was reversed."""
+    return session.scalars(
+        select(JournalEntry).where(
+            JournalEntry.source == EntrySource.PARTNER,
+            JournalEntry.reference == _split_reference(year),
+            JournalEntry.reversed_by_entry_id.is_(None),
+        )
+    ).first()
+
+
+def _split_reference(year: int) -> str:
+    return f"Profit split {year}"
+
+
 def split_year_profit(session: Session, user: User | None, year: int) -> JournalEntry:
     """B6 C / B8 C: the year's profit or loss in equal thirds to 3100, 3110 and 3120 (via 3000 Retained Earnings),
-    and each partner's draws closed into their capital. Dated Dec 31."""
+    and each partner's draws closed into their capital. Dated Dec 31, so it comes before locking December."""
     ledger.require_approver(user, "split the year's profit")
     year_end = date(year, 12, 31)
-    reference = f"Profit split {year}"
-    already = select(JournalEntry.id).where(
-        JournalEntry.source == EntrySource.PARTNER,
-        JournalEntry.reference == reference,
-        JournalEntry.reversed_by_entry_id.is_(None),
-    )
-    if session.scalars(already).first():
+    if _standing_split(session, year) is not None:
         raise BookkeepingError(f"The {year} profit is already split. Reverse that entry first to split it again.")
+    december = ledger.month_key(year_end)
+    if session.scalars(select(PeriodLock).where(PeriodLock.month == december)).first():
+        raise BookkeepingError(
+            f"December {year} is locked, and the split is dated Dec 31. Unlock it in Month-end close, split the "
+            "profit, then lock it again."
+        )
     profit = reports.net_profit_cents(session, date(year, 1, 1), year_end)
     retained_id = acct.account_id(session, reports.RETAINED_EARNINGS)
     lines = [
@@ -267,7 +308,7 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
         session,
         user,
         entry_date=year_end,
-        reference=reference,
+        reference=_split_reference(year),
         source=EntrySource.PARTNER,
         lines=lines,
         post_now=True,

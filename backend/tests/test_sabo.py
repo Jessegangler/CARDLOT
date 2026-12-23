@@ -445,6 +445,25 @@ def test_listed_cards_priced_too_low_or_too_high_against_our_own_sales(client):
     assert (prices[low], prices[fair], prices[high]) == (3000, 4200, 5500)  # nothing changed
 
 
+def test_the_preview_says_which_missing_details_can_be_typed_and_saving_one_fills_it(client, ebay):
+    ebay.required = ["Team", "Sport", "TEST Other"]
+    connect(client)
+    card_id = add_card(client)
+    preview = client.get(f"/api/sabo/cards/{card_id}/listing-preview").json()
+    fields = {detail["field"]: detail["says"] for detail in preview["to_fill"]}
+    assert "team" in fields and set(fields.values()) <= set(preview["missing"])
+    assert any('"TEST Other"' in thing for thing in preview["missing"])  # Card details has no box for it
+    client.put(f"/api/inventory/cards/{card_id}", json={"team": "TEST Team"})
+    preview = client.get(f"/api/sabo/cards/{card_id}/listing-preview").json()
+    assert "team" not in {detail["field"] for detail in preview["to_fill"]}
+    assert preview["details"]["Team"] == "TEST Team"
+
+
+def test_the_usual_shipping_policy_is_named(client):
+    connect(client)
+    assert client.get("/api/sabo/ebay/listing-choices").json()["usual_shipping_id"] == "TEST-ship"
+
+
 # A price changed in CARDLOT follows to eBay (#228)
 
 

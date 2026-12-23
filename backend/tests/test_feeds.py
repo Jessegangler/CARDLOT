@@ -31,6 +31,35 @@ def test_duplicates_are_skipped(session, approver):
     assert (len(again.added), again.skipped_duplicates) == (0, 1)
 
 
+def test_two_checks_that_only_differ_in_their_number_are_two_lines(session, approver):
+    data = bank_file(
+        '"12/16/2026","TEST CHECK","","101","-$2.00",""',
+        '"12/16/2026","TEST CHECK","","102","-$2.00",""',
+        '"12/16/2026","TEST CHECK","","","-$2.00",""',
+    )
+    first = feeds.import_bank_file(session, approver, data)
+    assert [(line.description, line.amount_cents) for line in first.added] == [
+        ("TEST CHECK (check 101)", -200),
+        ("TEST CHECK (check 102)", -200),
+        ("TEST CHECK", -200),
+    ]
+    again = feeds.import_bank_file(session, approver, data)
+    assert (len(again.added), again.skipped_duplicates) == (0, 3)
+
+
+def test_a_check_dropped_by_an_earlier_import_comes_in_without_doubling_the_other(session, approver):
+    without_numbers = bank_file('"12/16/2026","TEST CHECK","","","-$2.00",""')
+    (line,) = feeds.import_bank_file(session, approver, without_numbers).added  # as lines were kept before #373
+    numbered = bank_file(
+        '"12/16/2026","TEST CHECK","","101","-$2.00",""', '"12/16/2026","TEST CHECK","","102","-$2.00",""'
+    )
+    assert [new.description for new in feeds.import_bank_file(session, approver, numbered).added] == [
+        "TEST CHECK (check 102)"
+    ]
+    assert line.description == "TEST CHECK (check 101)"
+    assert feeds.import_bank_file(session, approver, numbered).added == []
+
+
 def test_payout_deposit_reconciles_itself(session, approver):
     stock_card(session, approver)
     (payout,) = ebay_payouts.import_ebay_file(session, approver, CASE_1)

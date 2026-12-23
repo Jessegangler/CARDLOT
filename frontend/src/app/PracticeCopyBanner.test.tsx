@@ -17,7 +17,7 @@ describe("PracticeCopyBanner", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(health(true)));
     render(<PracticeCopyBanner />);
     expect(await screen.findByRole("note")).toHaveTextContent("Practice copy");
-    // The tab is named just after the note is on the page, so a busy computer can look too early.
+    // The title is set just after the note shows.
     await waitFor(() => expect(document.title).toContain("Practice copy"));
   });
 
