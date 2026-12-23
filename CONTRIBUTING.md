@@ -152,6 +152,8 @@ The test for every change: could a human programmer fix a bug in it without aski
 
 Jesse, December 22: keep testing light, to save tokens and time. This wins over anything in an issue that asks for more.
 
+Jesse, December 23: pre-merge checks and tests run on Sonnet or Haiku, never Opus, unless it is absolutely necessary.
+
 | Your change | Run this, once, when it is done |
 | --- | --- |
 | **How it looks or reads:** layout, wording, styling | Prettier on your files and the build, then one look at the screen you changed. No tests |

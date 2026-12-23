@@ -129,6 +129,7 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
 - **No leftovers:** no dead code, debug prints, swallowed errors or guesses you didn't check.
 - **Test lightly.** Follow "How much to test" in [CONTRIBUTING.md](../CONTRIBUTING.md): no tests for a change in looks or
   wording, only the tests for the part you touched for another small change, and one full run for core or large ones.
+- **Don't run pre-merge checks or tests on Opus,** use Sonnet or Haiku, unless it is absolutely necessary (Jesse, December 23).
 - **Read your whole diff, and look at the changed screen once** before you open the PR.
 - **The full run on Windows,** only when the table asks for it:
 
