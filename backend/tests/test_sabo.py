@@ -446,7 +446,7 @@ def listed_card(client, **fields):
     connect(client)
     card_id = add_card(client, **fields)
     add_photo(client, card_id)
-    assert list_it(client, card_id).status_code == 200
+    assert list_it(client, card_id).status_code == 201
     return card_id
 
 
