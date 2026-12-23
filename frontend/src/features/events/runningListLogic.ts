@@ -29,8 +29,8 @@ export interface ListRow {
   cards: string[];
   /** In a trade, our cards that went out. */
   gave: string[];
-  /** Their numbers, for the ones in the inventory. */
-  serials: string[];
+  /** Ours, for the ones in the inventory. */
+  known: { serial: string; description: string }[];
   person: string;
   cents: number;
   paid: string;
@@ -59,7 +59,7 @@ function saleRow(sale: ShowSale): ListRow {
     at: sale.at,
     cards: sale.lines.map(lineName),
     gave: [],
-    serials: sale.lines.flatMap((line) => line.serial || []),
+    known: sale.lines.flatMap(({ serial, description }) => (serial ? { serial, description } : [])),
     person: sale.buyer,
     cents: sale.total_cents,
     paid: SHOW_PAYMENT_LABELS[sale.payment_method],
@@ -84,7 +84,7 @@ function buyRow(buy: ShowBuy): ListRow {
     at: buy.at,
     cards: buy.cards.length ? buy.cards.map((card) => card.description) : [small],
     gave: buy.cards_out.map((card) => card.description),
-    serials: buy.cards_out.map((card) => card.serial),
+    known: buy.cards_out.map(({ serial, description }) => ({ serial, description })),
     person: vendorName(buy),
     cents: buy.received_cents || buy.price_cents,
     paid: kind === "even" ? "no cash" : BUY_PAYMENT_LABELS[buy.payment_method],
@@ -98,7 +98,9 @@ function buyRow(buy: ShowBuy): ListRow {
 export function filterRows(rows: ListRow[], kind: Kind | "", text: string): ListRow[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter((row) => {
-    const all = [row.person, ...row.cards, ...row.gave, ...row.serials].join(" ").toLowerCase();
+    const all = [row.person, ...row.cards, ...row.gave, ...row.known.map(({ serial }) => serial)]
+      .join(" ")
+      .toLowerCase();
     return (!kind || row.kind === kind) && words.every((word) => all.includes(word));
   });
 }

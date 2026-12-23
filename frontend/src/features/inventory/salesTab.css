@@ -5,20 +5,28 @@
   gap: 8px;
   margin: 12px 0 0;
 }
-.sales-figures > div {
+.sales-figures > button {
   flex: 1 1 120px;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
   padding: 8px 14px;
   background: rgba(4, 14, 38, 0.55);
   border: 1px solid var(--deck-line);
   border-radius: 12px;
 }
-.sales-figures dt {
+.sales-figures > button:hover {
+  border-color: var(--deck-ice);
+}
+.sales-figures span {
+  display: block;
   font-size: 12px;
   font-weight: 600;
   color: var(--deck-text);
 }
-.sales-figures dd {
-  margin: 2px 0 0;
+.sales-figures b {
+  display: block;
+  margin-top: 2px;
   font:
     400 28px/1 "Bebas Neue",
     Impact,
@@ -43,7 +51,7 @@
 }
 /* Two figures side by side on a phone, so the sales are not pushed down. */
 @media (max-width: 620px) {
-  .sales-figures > div {
+  .sales-figures > button {
     flex-basis: calc(50% - 40px);
   }
 }

@@ -93,7 +93,7 @@ export function AppView({ v }: ViewProps) {
         {v.showPartnerMoney ? <PartnerMoneyModal v={v} /> : null}
         {v.showShowCash ? <ShowCashModal v={v} /> : null}
         {/* Last, so a card opens over the window it was clicked in. */}
-        <CardWindow />
+        <CardWindow say={v.saySettings} />
         <CardPeek />
       </div>
     </>
