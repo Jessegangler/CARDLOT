@@ -245,6 +245,15 @@ folder inside the repo or the data folder.
 
 ### Restoring a backup
 
+In **Settings › Backups**, under **Restore a backup**, drop a `CARDLOT-backup` ZIP or pick a backup from the list. It
+shows what is in it and what would be lost. Type RESTORE, then close both CARDLOT windows and start CARDLOT again: the
+restore happens at that start. Today is saved first, and **Undo** puts it back.
+
+Afterwards nothing goes to eBay until the cards sold, listed or added since the backup are settled, on the list in the
+same place. The bank feed catches up by itself.
+
+**When CARDLOT won't open**, restore with the command instead:
+
 1. Close CARDLOT: both windows, backend and frontend.
 2. Pick the backup in `$CARDLOT_DATA_DIR/backups/`. The date and time in its name are UTC. On a new computer, use the
    second folder instead: it holds the same files. A `CARDLOT-backup` ZIP works too, and has everything in one file.

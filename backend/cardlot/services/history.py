@@ -154,6 +154,7 @@ WORDINGS = {
     "backup.restore": Wording(SYSTEM, "Put back the backup"),
     "backup.restore_asked": Wording(SYSTEM, "Asked to put back, at the next start, the backup"),
     "backup.ebay_hold_lifted": Wording(SYSTEM, "Lifted the hold on eBay after restoring"),
+    "backup.card_settled": Wording(SYSTEM, "Settled after the restore:"),
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "ebay.auto_end": Wording(SYSTEM, 'Switched "End a listing by itself when its card is sold somewhere else":'),

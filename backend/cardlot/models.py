@@ -1286,6 +1286,26 @@ class RestoreNote(Base):
     ebay_hold: Mapped[bool] = mapped_column(Boolean, default=True)
     hold_lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hold_lifted_by: Mapped[str] = mapped_column(String(80), default="")
+    # Whether the cards were compared with the books from just before. Not on a new PC, which had none.
+    compared: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
+
+class RestoredCard(Base):
+    """A card that was sold, listed, added or otherwise changed after the backup that a restore put back (#263). The
+    card in hand is as it was before the restore, not as the books say now, so someone settles each one."""
+
+    __tablename__ = "restored_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("restore_notes.id"))
+    # None for a card added since: it isn't in these books, and its serial is never used again.
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    serial: Mapped[str] = mapped_column(String(20))
+    description: Mapped[str] = mapped_column(String(255), default="")
+    was_status: Mapped[CardStatus] = mapped_column(Enum(CardStatus))
+    what: Mapped[str] = mapped_column(String(255), default="")  # what happened to it, in words
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_by: Mapped[str] = mapped_column(String(80), default="")
 
 
 class SaboWatchSetting(Base):
