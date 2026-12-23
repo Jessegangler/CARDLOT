@@ -1,11 +1,14 @@
 // Partner money screen (flowchart page B6, section C): put money or things in, take money out (a draw), or pay a
 // partner back. The rules live in partnerMoneyLogic.ts; the requests in partnerMoneyApi.ts.
 // A partner's own cards are entered as on the purchase form, each at what the partner paid for it.
-// Contributions and pay-backs are saved as Drafts for Jesse. A draw is Jesse's only and the server posts it at once.
+// Cash can come from several partners in one save (TogetherForm), and what was put in can be changed or undone
+// (PutInList). What Jesse puts in is posted at once; pay-backs, and all the others save, are Drafts for Jesse.
+// A draw is Jesse's only, and the server posts it at once.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
 import { CardEntryList } from "../../inventory/addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../../inventory/addCards/cardEntryLogic";
 import { savePictures } from "../../inventory/addCards/cardScanApi";
@@ -16,14 +19,17 @@ import {
   CONTRIBUTION_TYPES,
   KIND_LABELS,
   LONGEST_NOTE,
+  PARTNER_ORDER,
   buildPartnerMoneyPreview,
   cardsValue,
+  isCash,
   type ContributionType,
   type PartnerMoneyKind,
 } from "./partnerMoneyLogic";
+import { PutInList } from "./PutInList";
+import { TogetherForm } from "./TogetherForm";
 
 const KINDS: PartnerMoneyKind[] = ["contribution", "draw", "pay_back"];
-const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
 
 /** Today's date on this device, as YYYY-MM-DD. */
 function todayLocal(): string {
@@ -34,6 +40,7 @@ function todayLocal(): string {
 }
 
 export function PartnerMoneyModal({ v }: ViewProps) {
+  useEscapeToClose(v.closePartnerMoney);
   const [kind, setKind] = useState<PartnerMoneyKind>("contribution");
   const [partner, setPartner] = useState<PartnerName>("lucas");
   const [contributionType, setContributionType] = useState<ContributionType>("cash");
@@ -52,13 +59,15 @@ export function PartnerMoneyModal({ v }: ViewProps) {
     partner,
     contributionType,
     amount: withCards ? cardsValue(cards) : amount,
+    cards: withCards ? cards : [],
     note,
     isApprover,
   };
   const preview = buildPartnerMoneyPreview(input);
   const cardsUnfinished = entries.some((entry) => entryProblems(entry).length > 0 || entry.scan === "reading");
   const canSave = preview.canSave && !(withCards && cardsUnfinished);
-  const postsNow = kind === "draw" || (withCards && isApprover);
+  const postsNow = kind === "draw" || (kind === "contribution" && isApprover);
+  const together = kind === "contribution" && isCash(contributionType);
 
   const save = async () => {
     setSaving(true);
@@ -110,16 +119,18 @@ export function PartnerMoneyModal({ v }: ViewProps) {
         </div>
 
         <div className="purchase-grid">
-          <label>
-            <span className="lbl">Partner *</span>
-            <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-              {PARTNER_ORDER.map((name) => (
-                <option key={name} value={name}>
-                  {PARTNER_LABELS[name]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {together ? null : (
+            <label>
+              <span className="lbl">Partner *</span>
+              <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
+                {PARTNER_ORDER.map((name) => (
+                  <option key={name} value={name}>
+                    {PARTNER_LABELS[name]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {kind === "contribution" ? (
             <label>
               <span className="lbl">What they put in *</span>
@@ -140,7 +151,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
             <span className="lbl">Date *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
-          {withCards ? null : (
+          {withCards || together ? null : (
             <label>
               <span className="lbl">{kind === "contribution" ? "Value *" : "Amount *"}</span>
               <input
@@ -152,7 +163,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
               />
             </label>
           )}
-          {kind !== "pay_back" ? (
+          {kind !== "pay_back" && !together ? (
             <label>
               <span className="lbl">
                 {withCards
@@ -188,40 +199,53 @@ export function PartnerMoneyModal({ v }: ViewProps) {
           </>
         ) : null}
 
-        <div className="lbl">What the app will post</div>
-        <table className="purchase-lines">
-          <tbody>
-            {preview.lines.map((line) => (
-              <tr key={line.account}>
-                <td>
-                  {line.creditCents > 0 ? "Credit" : "Debit"} {line.account}
-                </td>
-                <td className="amount">{formatCents(line.creditCents > 0 ? line.creditCents : line.debitCents)}</td>
-              </tr>
+        {together ? (
+          <TogetherForm
+            contributionType={contributionType}
+            date={date}
+            postNow={isApprover}
+            onSaved={(who, total) => v.savePartnerMoney("Cash put in", who, total, isApprover)}
+            onClose={v.closePartnerMoney}
+          />
+        ) : (
+          <>
+            <div className="lbl">What the app will post</div>
+            <table className="purchase-lines">
+              <tbody>
+                {preview.lines.map((line, at) => (
+                  <tr key={at}>
+                    <td>
+                      {line.creditCents > 0 ? "Credit" : "Debit"} {line.account}
+                    </td>
+                    <td className="amount">{formatCents(line.creditCents > 0 ? line.creditCents : line.debitCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {kind === "draw" ? <div className="lbl">A draw is posted straight away, not saved as a draft.</div> : null}
+
+            {preview.problems.map((problem) => (
+              <div key={problem} role="alert" className="purchase-error">
+                {problem}
+              </div>
             ))}
-          </tbody>
-        </table>
-        {kind === "draw" ? <div className="lbl">A draw is posted straight away, not saved as a draft.</div> : null}
+            {serverError ? (
+              <div role="alert" className="purchase-error">
+                {serverError}
+              </div>
+            ) : null}
 
-        {preview.problems.map((problem) => (
-          <div key={problem} role="alert" className="purchase-error">
-            {problem}
-          </div>
-        ))}
-        {serverError ? (
-          <div role="alert" className="purchase-error">
-            {serverError}
-          </div>
-        ) : null}
-
-        <div className="purchase-actions">
-          <button className="btn2" onClick={v.closePartnerMoney}>
-            Cancel
-          </button>
-          <button className="btn" disabled={!canSave || saving} onClick={save}>
-            {saving ? "Saving…" : kind === "draw" ? "Post draw" : "Save"}
-          </button>
-        </div>
+            <div className="purchase-actions">
+              <button className="btn2" onClick={v.closePartnerMoney}>
+                Cancel
+              </button>
+              <button className="btn" disabled={!canSave || saving} onClick={save}>
+                {saving ? "Saving…" : kind === "draw" ? "Post draw" : "Save"}
+              </button>
+            </div>
+          </>
+        )}
+        {kind === "contribution" ? <PutInList isApprover={isApprover} /> : null}
       </div>
     </div>
   );

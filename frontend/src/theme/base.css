@@ -241,29 +241,6 @@ td:nth-child(3) {
     animation: none;
   }
 }
-.pad {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  width: 64px;
-  height: 56px;
-  background: #ffe066;
-  border-radius: 3px;
-  box-shadow:
-    3px 3px 0 #f2cf3d,
-    6px 6px 0 #e3bc22,
-    0 8px 16px rgba(60, 40, 0, 0.25);
-  cursor: grab;
-  touch-action: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font:
-    800 12px Inter,
-    sans-serif;
-  color: #6b5200;
-  user-select: none;
-}
 .lift {
   box-shadow: 0 18px 34px rgba(60, 40, 0, 0.35) !important;
   transform: rotate(-3deg) scale(1.06) !important;
@@ -306,4 +283,8 @@ td:nth-child(3) {
     sans-serif;
   letter-spacing: 0.02em;
   line-height: 1;
+}
+/* Around a table that can be wider than a phone: the table slides sideways, the page stays put. */
+.wide-table {
+  overflow-x: auto;
 }

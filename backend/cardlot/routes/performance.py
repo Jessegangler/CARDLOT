@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
-from ..models import Channel, GoalMetric
+from ..models import Channel, GoalMetric, GoalPeriod
 from ..services import goals, performance
+from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
 from ..services.outside_analytics import Source
@@ -53,6 +54,13 @@ def expenses_by_month(session: DbSession, _user: CurrentUser, date_from: date, d
     return [asdict(row) for row in performance.expenses_by_month(session, date_from, date_to)]
 
 
+@router.get("/beside-profit")
+def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[int, Query(ge=2000, le=9998)]) -> list:
+    """What isn't in the profit, for each month of the year: ``[{month, new_cards_cents, sales_tax_cents, draws_cents,
+    booked, drafts}]``."""
+    return [asdict(month) for month in beside_profit(session, year)]
+
+
 @router.get("/data-check")
 def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
     """What there is to work with: ``{cards, recorded_sales, sold_without_sale, booked_expenses,
@@ -80,7 +88,7 @@ def put_sheet_channel(body: SheetChannel, session: DbSession, user: CurrentUser)
 
 
 class Goals(BaseModel):
-    """What to reach every month: sales and profit in cents, and cards sold. null means no goal."""
+    """What to reach every month, quarter or year: sales and profit in cents, and cards sold. null means no goal."""
 
     sales: int | None = Field(default=None, gt=0)
     profit: int | None = Field(default=None, gt=0)
@@ -88,16 +96,18 @@ class Goals(BaseModel):
 
 
 @router.get("/goals")
-def get_goals(session: DbSession, _user: CurrentUser) -> Goals:
-    return Goals(**goals.monthly_goals(session))
+def get_goals(session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
+    """The goals for every month, quarter or year (``period``, monthly when left out). Shared by all partners."""
+    return Goals(**goals.goals_for(session, period))
 
 
 @router.put("/goals")
-def put_goals(body: Goals, session: DbSession, user: CurrentUser) -> Goals:
+def put_goals(body: Goals, session: DbSession, user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
     """Only the goals sent are changed."""
-    goals.set_monthly_goals(session, user, {GoalMetric(k): v for k, v in body.model_dump(exclude_unset=True).items()})
+    targets = {GoalMetric(k): v for k, v in body.model_dump(exclude_unset=True).items()}
+    goals.set_goals(session, user, period, targets)
     session.commit()
-    return Goals(**goals.monthly_goals(session))
+    return Goals(**goals.goals_for(session, period))
 
 
 @router.get("/outside-analytics/{source}")

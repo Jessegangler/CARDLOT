@@ -20,11 +20,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from .ebay_limits import SLOW_DOWN, CallLimits
 from .errors import BookkeepingError
 
 MARKETPLACE = "EBAY_US"
 LANGUAGE = "en-US"
 SPORTS_CARD_SINGLES_CATEGORY = "261328"
+US_CATEGORY_TREE = "0"  # eBay's category tree for ebay.com
 
 SCOPE_PUBLIC = "https://api.ebay.com/oauth/api_scope"
 SCOPE_SOLD_PRICES = "https://api.ebay.com/oauth/api_scope/buy.marketplace.insights"
@@ -33,9 +35,18 @@ SELLER_SCOPES = (
     "https://api.ebay.com/oauth/api_scope/sell.account.readonly",
 )
 SCOPE_ANALYTICS = "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly"
+# For what comes next (#227 step 1), asked for now so Jesse signs in only once:
+SCOPE_ORDERS = "https://api.ebay.com/oauth/api_scope/sell.fulfillment.readonly"  # see orders (#231)
+# Cancelling an order (#231) goes through eBay's Post-Order API, which takes OAuth tokens but names no scope of its
+# own; the Fulfillment scope is the one eBay uses for changing orders, so it is asked for here.
+SCOPE_ORDERS_CHANGE = "https://api.ebay.com/oauth/api_scope/sell.fulfillment"
+SCOPE_PAYOUTS = "https://api.ebay.com/oauth/api_scope/sell.finances"  # payouts and fees (#229)
+SCOPE_MESSAGES = "https://api.ebay.com/oauth/api_scope/commerce.message"  # a note to the buyer (#231)
+# What listing needs. If eBay refuses a sign-in over a permission our keys don't have, this is offered instead.
+BASIC_SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
 # Everything the seller agrees to when signing in. Each token then asks only for what it needs, so a sign-in from
-# before the analytics scope was added can still list cards.
-SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
+# before a scope was added can still list cards, and a missing one never breaks listing.
+SIGN_IN_SCOPES = (*BASIC_SIGN_IN_SCOPES, SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES)
 
 REQUEST_TIMEOUT_SECONDS = 30
 RESULTS_PER_SEARCH = 200
@@ -43,6 +54,7 @@ RESULTS_PER_SEARCH = 200
 TOKEN_SAFETY_SECONDS = 60
 
 CONNECTION_FAILED = "CONNECTION_FAILED"
+HTTP_TOO_MANY_REQUESTS = 429
 NOT_APPROVED = "invalid_scope"
 SIGN_IN_AGAIN = "invalid_grant"
 HTTP_FORBIDDEN = 403
@@ -100,16 +112,17 @@ class EbayClient:
         self._addresses = addresses or ADDRESSES_BY_ENVIRONMENT[environment]
         self._app_tokens: dict[str, tuple[str, float]] = {}
         self._app_token_lock = threading.Lock()
+        self.limits = CallLimits()  # eBay's daily call limits and "slow down" answers (#275)
 
     # Signing in
 
-    def sign_in_url(self, state: str) -> str:
+    def sign_in_url(self, state: str, scopes: Sequence[str] = SIGN_IN_SCOPES) -> str:
         """eBay's page where the seller allows CARDLOT to list for them. eBay hands ``state`` back unchanged."""
         query = {
             "client_id": self._client_id,
             "redirect_uri": self._redirect_name,
             "response_type": "code",
-            "scope": " ".join(SIGN_IN_SCOPES),
+            "scope": " ".join(scopes),
             "state": state,
         }
         return f"{self._addresses.sign_in}?{urllib.parse.urlencode(query)}"
@@ -138,6 +151,19 @@ class EbayClient:
         return self._search("/buy/browse/v1/item_summary/search", SCOPE_PUBLIC, words, only).get("itemSummaries", [])
 
     # Listing a card
+
+    def required_details(self) -> list[str]:
+        """The names of the item specifics eBay requires for sports card singles (Taxonomy API,
+        getItemAspectsForCategory, on the US category tree)."""
+        query = urllib.parse.urlencode({"category_id": SPORTS_CARD_SINGLES_CATEGORY})
+        path = f"/commerce/taxonomy/v1/category_tree/{US_CATEGORY_TREE}/get_item_aspects_for_category?{query}"
+        headers = {"Authorization": f"Bearer {self._app_token(SCOPE_PUBLIC)}"}
+        aspects = self._send("GET", self._addresses.api + path, headers).get("aspects", [])
+        return [
+            aspect["localizedAspectName"]
+            for aspect in aspects
+            if (aspect.get("aspectConstraint") or {}).get("aspectRequired") and aspect.get("localizedAspectName")
+        ]
 
     def policies(self, token: str, kind: str) -> list[dict[str, Any]]:
         """The seller's saved policies. ``kind`` is payment, return or fulfillment (shipping)."""
@@ -255,12 +281,19 @@ class EbayClient:
         return self._send(method, self._addresses.api + path, headers, data)
 
     def _send(self, method: str, url: str, headers: dict[str, str], data: bytes | None = None) -> dict[str, Any]:
+        path = urllib.parse.urlparse(url).path
+        refused = self.limits.before_call(path)
+        if refused:
+            raise EbayError(SLOW_DOWN, refused, HTTP_TOO_MANY_REQUESTS)
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
                 # Saving an item or a location answers with an empty body.
                 return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as error:
+            if error.code == HTTP_TOO_MANY_REQUESTS:
+                words = self.limits.slow_down(path, error.headers.get("Retry-After") if error.headers else None)
+                raise EbayError(SLOW_DOWN, words, error.code) from error
             raise _refusal(error) from error
         except (OSError, ValueError) as error:
             raise EbayError(CONNECTION_FAILED, "Could not reach eBay. Check the internet and try again.") from error

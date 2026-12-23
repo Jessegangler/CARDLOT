@@ -7,7 +7,6 @@ import { GradingModal } from "../features/inventory/grading/GradingModal";
 import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModal";
 import { NewSaleModal } from "../features/inventory/sale/NewSaleModal";
 import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
-import { ShowModeView } from "../features/inventory/showMode/ShowModeView";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
 import { WhatnotShowModal } from "../features/inventory/whatnot/WhatnotShowModal";
 import { ExpenseModal } from "../features/operations/expense/ExpenseModal";
@@ -16,6 +15,7 @@ import { BookkeepingView } from "../features/bookkeeping/BookkeepingView";
 import { BulkAddModal } from "../features/inventory/BulkAddModal";
 import { CalendarView } from "../features/calendar/CalendarView";
 import { CardBySerial } from "../features/inventory/cards/CardBySerial";
+import { EventsView } from "../features/events/EventsView";
 import { FoundWindows } from "../features/search/FoundWindows";
 import { HomeView } from "../features/home/HomeView";
 import { InventoryView } from "../features/inventory/InventoryView";
@@ -71,6 +71,7 @@ export function AppView({ v }: ViewProps) {
         {v.isPerf ? <PerformanceView v={v} /> : null}
         {/* BACKEND (Inventory, flowchart page 7): table cards (serial CL-000000, details, sport, status Hold/Listed/Sold, location, cost = price paid + grading, lot, listed price/date, photos). Status changes write audit_log. */}
         {v.isInv ? <InventoryView v={v} /> : null}
+        {v.isEvents ? <EventsView v={v} /> : null}
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}
@@ -85,7 +86,6 @@ export function AppView({ v }: ViewProps) {
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}
         {v.showSale ? <NewSaleModal v={v} /> : null}
-        {v.showShowMode ? <ShowModeView v={v} /> : null}
         {v.showWhatnot ? <WhatnotShowModal v={v} /> : null}
         {v.showExpense ? <ExpenseModal v={v} /> : null}
         {v.showPartnerMoney ? <PartnerMoneyModal v={v} /> : null}

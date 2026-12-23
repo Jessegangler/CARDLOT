@@ -10,3 +10,32 @@
 .not-connected span {
   color: var(--muted);
 }
+.not-connected a,
+.not-connected .linkish {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #1f4fd1;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* The whole note opens where to connect it, or its plan (#211). */
+.not-connected-go {
+  cursor: pointer;
+}
+.not-connected:has(.not-connected-go:hover),
+.not-connected:has(.not-connected-go:focus-visible) {
+  border-style: solid;
+  border-color: #1f4fd1;
+}
+.not-connected-go:focus-visible {
+  outline: none;
+}
+.not-connected .not-connected-cta {
+  color: #1f4fd1;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -55,8 +55,9 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
         Switching a kind off hides it from your bell only. Switch it back on to see those notices again.
       </div>
       <NotConnected
+        kind="build"
         what="Email and phone alerts, quiet hours and a daily summary will be set here."
-        connection="an email service and phone push"
+        needs="an email service and phone push"
       />
     </section>
   );

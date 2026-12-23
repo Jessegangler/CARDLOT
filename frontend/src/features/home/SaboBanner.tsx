@@ -58,10 +58,7 @@ export function SaboBanner({ me, tips, goTo }: SaboBannerProps) {
           {tip ? (
             tip.text
           ) : (
-            <NotConnected
-              what="Cards selling for more than we paid will show here."
-              connection="eBay sold prices, using CARDLOT's eBay keys"
-            />
+            <NotConnected kind="build" what="Cards selling for more than we paid will show here." plan={153} />
           )}
         </div>
         <div className="sabo-banner-actions">
@@ -77,6 +74,9 @@ export function SaboBanner({ me, tips, goTo }: SaboBannerProps) {
           ) : null}
           <button className="btn2 sabo-btn2" onClick={() => goTo({ screen: "sabo" })}>
             Ask Sabo
+          </button>
+          <button className="btn2 sabo-btn2" onClick={() => goTo({ screen: "ops", ops: "track" })}>
+            What feeds this?
           </button>
         </div>
       </div>

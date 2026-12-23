@@ -1,338 +1,204 @@
-// Whatnot show screen (flowchart B3 A). Before the show: pick the cards (by serial) with a listed price, then
-// "Save the card list" (POST /api/whatnot/shows). After the show: mark each card Sold (winning price), No bids or
-// Cancelled, pair two cards as a 2-for-1, and "Save results". An open show is picked up again from the server.
-// The rules live in whatnotLogic.ts; the requests in whatnotApi.ts.
+// Plan a Whatnot show (flowchart B3 A): pick the cards with a listed price, and how many low-value cards to give away.
+// The plan is kept on the server as it's made, shared by the partners (#262, useSharedPlan.ts). "Save the show"
+// makes it a show; then the stream is run from the Whatnot stream page.
 
-import { useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
-import { ApiError } from "../../../lib/apiClient";
+import { useEscapeToClose } from "../../../lib/useEscape";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { CardPicker } from "../cards/CardPicker";
 import "../inventory.css";
-import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { useLoad } from "../../bookkeeping/useLoad";
-import { loadLowValueCards, type LowValueCards } from "../lowValue/lowValueApi";
+import { loadLowValueCards } from "../lowValue/lowValueApi";
 import { takeOutNote } from "../lowValue/lowValueLogic";
-import { createShow, findCard, fromServer, loadOpenShows, saveResults } from "./whatnotApi";
-import {
-  NEXT_STEP_LABELS,
-  loadWhatnotShow,
-  storeWhatnotShow,
-  summariseShow,
-  type PlannedCard,
-  type ShowResult,
-  type WhatnotShow,
-} from "./whatnotLogic";
-
-const RESULTS: { value: ShowResult; label: string }[] = [
-  { value: "sold", label: "Sold" },
-  { value: "no_bids", label: "No bids" },
-  { value: "cancelled", label: "Cancelled" },
-];
-
-function todayLocal(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
+import { parseDollarsToCents } from "../purchase/purchaseLogic";
+import { createShow } from "./whatnotApi";
+import { useSharedPlan, type PlanState } from "./useSharedPlan";
+import type { ShowDraft } from "./whatnotLogic";
 
 export function WhatnotShowModal({ v }: ViewProps) {
-  const [show, setShow] = useState<WhatnotShow>(
-    () => loadWhatnotShow() ?? { id: null, name: "", date: todayLocal(), cards: [], giveawayCards: 0 },
-  );
-  const [serial, setSerial] = useState("");
-  const [listed, setListed] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const update = (next: WhatnotShow) => {
-    setShow(next);
-    storeWhatnotShow(next);
-  };
-  const saved = show.id !== null;
-  const lowValue = useLoad(loadLowValueCards).data;
-  const summary = summariseShow(show);
-
-  // Nothing on this device: pick up a show whose card list is already saved and whose results are not in yet.
-  useEffect(() => {
-    if (show.id !== null || show.cards.length > 0) return;
-    loadOpenShows().then(
-      (open) => {
-        if (open.length > 0) update(fromServer(open[0]));
-      },
-      () => undefined,
+  useEscapeToClose(v.closeWhatnot);
+  const plan = useSharedPlan();
+  if (!plan.draft) {
+    return (
+      <div className="purchase-overlay">
+        <div className="card purchase-card">{plan.error || "Loading the plan…"}</div>
+      </div>
     );
-    // Only when the screen opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }
+  return <PlanForm v={v} plan={plan} draft={plan.draft} />;
+}
 
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await work();
-    } catch (problem) {
-      setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
-    }
-    setBusy(false);
-  };
-  const saveCardList = () =>
+function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draft: ShowDraft }) {
+  const { busy, error, run } = useAction();
+  const pool = useLoad(loadLowValueCards).data;
+  const giveaways = pool ? takeOutNote(pool, draft.giveawayCards || null) : null;
+  const unpriced = draft.cards.filter((card) => !parseDollarsToCents(card.listed));
+  const goneCards = draft.cards.filter((card) => plan.gone[card.cardId]);
+  const { update } = plan;
+  const save = () =>
     run(async () => {
-      update(fromServer(await createShow(show)));
-    });
-  const saveShowResults = () =>
-    run(async () => {
-      if (show.id === null) return;
-      await saveResults(show.id, summary, show.giveawayCards, v.role === "approver");
-      storeWhatnotShow(null);
+      await createShow(draft);
+      await plan.finish();
       v.closeWhatnot();
-      v.sayWhatnot(`Results saved: ${summary.soldCount} sold for ${formatCents(summary.soldTotalCents)}.`);
+      v.openInventory("whatnot");
+      v.inventoryChanged(`${draft.name.trim()} is saved. Run it from here when you go live.`);
     });
-  const changeCard = (cardId: number, change: Partial<PlannedCard>) =>
-    update({ ...show, cards: show.cards.map((card) => (card.cardId === cardId ? { ...card, ...change } : card)) });
-
-  const listedCents = parseDollarsToCents(listed);
-  const addCard = () =>
-    run(async () => {
-      const found = await findCard(serial);
-      if (show.cards.some((card) => card.cardId === found.id)) {
-        throw new ApiError(`${found.serial} is already on this show.`, 0);
-      }
-      const planned: PlannedCard = {
-        cardId: found.id,
-        serial: found.serial,
-        description: found.description,
-        listedCents: listedCents ?? 0,
-        timesShownBefore: found.times_shown,
-        result: "pending",
-        soldCents: 0,
-        bundle: null,
-      };
-      update({ ...show, cards: [...show.cards, planned] });
-      setSerial("");
-      setListed("");
-    });
-
-  const removeCard = (cardId: number) =>
-    update({ ...show, cards: show.cards.filter((card) => card.cardId !== cardId) });
-
-  /** Pairs this card with the next unpaired sold card below it (or, failing that, above it), or unpairs it. */
-  const toggleBundle = (card: PlannedCard) => {
-    if (card.bundle !== null) {
-      const bundle = card.bundle;
-      update({ ...show, cards: show.cards.map((each) => (each.bundle === bundle ? { ...each, bundle: null } : each)) });
-      return;
-    }
-    const index = show.cards.indexOf(card);
-    const free = (each: PlannedCard) => each.cardId !== card.cardId && each.bundle === null && each.result === "sold";
-    const partner = show.cards.slice(index + 1).find(free) ?? show.cards.slice(0, index).find(free);
-    if (!partner) {
-      setError("Mark the other card Sold first, then pair them.");
-      return;
-    }
-    const bundle = Math.max(0, ...show.cards.map((each) => each.bundle ?? 0)) + 1;
-    update({
-      ...show,
-      cards: show.cards.map((each) =>
-        each.cardId === card.cardId || each.cardId === partner.cardId ? { ...each, bundle } : each,
-      ),
-    });
-  };
-
-  const outcomeOf = (cardId: number) => summary.outcomes.find((outcome) => outcome.cardId === cardId);
 
   return (
     <div className="purchase-overlay">
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">Whatnot show</h2>
+          <h2 className="h2">Plan a Whatnot show</h2>
           <button className="btn2" onClick={v.closeWhatnot} aria-label="Close">
             ✕
           </button>
         </div>
-
+        {plan.changedMeanwhile ? (
+          <div role="alert" className="purchase-error">
+            {plan.changedMeanwhile}{" "}
+            <button className="btn2" onClick={plan.loadLatest}>
+              Load the latest
+            </button>
+          </div>
+        ) : null}
+        {plan.olderHere ? (
+          <div className="trade-section">
+            <div>
+              This computer also has a plan from before plans were shared: {plan.olderHere.name || "no name"}, with{" "}
+              {plan.olderHere.cards.length} card{plan.olderHere.cards.length === 1 ? "" : "s"}. Which one should stay?
+            </div>
+            <div className="purchase-actions">
+              <button className="btn2" onClick={plan.keepShared}>
+                Keep the shared plan
+              </button>
+              <button className="btn2" onClick={plan.takeOlderHere}>
+                Use this computer&apos;s plan
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="purchase-grid">
           <label>
             <span className="lbl">Show *</span>
             <input
               className="in"
-              value={show.name}
-              onChange={(e) => update({ ...show, name: e.target.value })}
-              disabled={saved}
+              value={draft.name}
+              maxLength={120}
+              onChange={(e) => update({ name: e.target.value })}
               placeholder="Wednesday night break"
             />
           </label>
           <label>
             <span className="lbl">Date *</span>
-            <input
-              className="in"
-              type="date"
-              value={show.date}
-              onChange={(e) => update({ ...show, date: e.target.value })}
-              disabled={saved}
-            />
+            <input className="in" type="date" value={draft.date} onChange={(e) => update({ date: e.target.value })} />
           </label>
         </div>
 
-        {saved ? null : (
-          <>
-            <div className="lbl">Add a card picked for the show</div>
-            <div className="purchase-card-row">
-              <input
-                className="in purchase-card-name"
-                value={serial}
-                onChange={(e) => setSerial(e.target.value)}
-                placeholder="Serial, e.g. CL-000412"
-                aria-label="Serial"
-              />
-              <input
-                className="in purchase-card-price"
-                value={listed}
-                onChange={(e) => setListed(e.target.value)}
-                placeholder="Listed price"
-                aria-label="Listed price"
-              />
-              <button className="btn2" disabled={serial.trim() === "" || !listedCents || busy} onClick={addCard}>
-                Add
-              </button>
-            </div>
-          </>
-        )}
-
-        <div className="lbl trade-section">{saved ? "After the show" : `Cards picked (${show.cards.length})`}</div>
-        {show.cards.map((card) => {
-          const outcome = outcomeOf(card.cardId);
-          // In a 2-for-1 the price is typed once, on the first card of the pair.
-          const firstInBundle = show.cards.find((each) => each.bundle === card.bundle);
-          const bundleFollower = card.bundle !== null && firstInBundle !== card;
-          return (
-            <div key={card.cardId} className="whatnot-card">
-              <div className="whatnot-card-head">
-                <b>
-                  {card.serial} {card.description}
-                </b>
-                <span className="lbl">Listed {formatCents(card.listedCents)}</span>
-              </div>
-              {saved ? (
-                <div className="purchase-card-row">
-                  {RESULTS.map((each) => (
-                    <button
-                      key={each.value}
-                      className={card.result === each.value ? "btn" : "btn2"}
-                      onClick={() => changeCard(card.cardId, { result: each.value, bundle: null })}
-                    >
-                      {each.label}
-                    </button>
-                  ))}
-                  {card.result === "sold" && !bundleFollower ? (
-                    <input
-                      className="in purchase-card-price"
-                      defaultValue={card.soldCents ? formatCents(card.soldCents) : ""}
-                      onChange={(e) => changeCard(card.cardId, { soldCents: parseDollarsToCents(e.target.value) ?? 0 })}
-                      placeholder={card.bundle !== null ? "2-for-1 price" : "Winning price"}
-                      aria-label={`${card.serial} winning price`}
-                    />
-                  ) : null}
-                  {card.result === "sold" ? (
-                    <button className="btn2" onClick={() => toggleBundle(card)}>
-                      {card.bundle !== null ? "Unpair 2-for-1" : "2-for-1"}
-                    </button>
-                  ) : null}
-                </div>
-              ) : (
-                <button className="btn2" aria-label={`Remove ${card.serial}`} onClick={() => removeCard(card.cardId)}>
-                  Remove
-                </button>
-              )}
-              {outcome && saved && card.result === "sold" ? (
-                <div className="lbl">
-                  {card.bundle !== null ? `Share of the 2-for-1: ${formatCents(outcome.soldCents)}. ` : ""}
-                  {NEXT_STEP_LABELS[outcome.nextStep]}
-                </div>
-              ) : outcome && saved && outcome.nextStep !== "unchanged" ? (
-                <div className="lbl">{NEXT_STEP_LABELS[outcome.nextStep]}</div>
+        <CardPicker
+          label={`Cards for the show (${draft.cards.length}) *`}
+          picked={draft.cards.map((card) => card.cardId)}
+          onPick={({ id, serial, description, listed_price_cents: listed }) =>
+            update({
+              cards: [
+                ...draft.cards,
+                { cardId: id, serial, description, listed: listed ? (listed / 100).toFixed(2) : "" },
+              ],
+            })
+          }
+        />
+        {draft.cards.map((card) => (
+          <div key={card.cardId} className="purchase-card-row">
+            <span className="purchase-card-name">
+              {card.description}
+              <span className="picked-card-note">{card.serial}</span>
+              {plan.gone[card.cardId] ? (
+                <span className="purchase-error">
+                  {" "}
+                  {goneWords(plan.gone[card.cardId])} since it was picked: remove it
+                </span>
               ) : null}
-            </div>
-          );
-        })}
+            </span>
+            <input
+              className="in purchase-card-price"
+              value={card.listed}
+              onChange={(e) =>
+                update({
+                  cards: draft.cards.map((each) =>
+                    each.cardId === card.cardId ? { ...each, listed: e.target.value } : each,
+                  ),
+                })
+              }
+              placeholder="Listed price"
+              aria-label={`${card.serial} listed price`}
+            />
+            <button
+              className="btn2"
+              aria-label={`Remove ${card.serial}`}
+              onClick={() => update({ cards: draft.cards.filter((each) => each.cardId !== card.cardId) })}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
 
-        {lowValue && (lowValue.cards > 0 || show.giveawayCards > 0) ? (
-          <GiveawayCount
-            pool={lowValue}
-            saved={saved}
-            cards={show.giveawayCards}
-            onChange={(giveawayCards) => update({ ...show, giveawayCards })}
-          />
-        ) : null}
-
-        {saved ? (
-          <>
-            <div className="lbl trade-section">
-              Sold {summary.soldCount} for {formatCents(summary.soldTotalCents)}
+        {pool && giveaways && (pool.cards > 0 || draft.giveawayCards > 0) ? (
+          <div className="trade-section">
+            <label>
+              <span className="lbl">Low-value cards to give away</span>
+              <input
+                className="in"
+                inputMode="numeric"
+                value={draft.giveawayCards || ""}
+                onChange={(e) => update({ giveawayCards: Number(e.target.value.replace(/\D/g, "")) })}
+                placeholder="0"
+              />
+            </label>
+            <div className={giveaways.ok || draft.giveawayCards === 0 ? "lbl" : "purchase-error"}>
+              {giveaways.text || `${pool.cards.toLocaleString("en-US")} low-value cards left`}
+              {giveaways.ok ? ", booked as advertising. Whatnot charges you the shipping on each giveaway." : ""}
             </div>
-            {summary.problems.map((problem) => (
-              <div key={problem} role="alert" className="purchase-error">
-                {problem}
-              </div>
-            ))}
-          </>
-        ) : null}
-        {error ? (
-          <div role="alert" className="purchase-error">
-            {error}
           </div>
         ) : null}
 
+        {unpriced.length ? (
+          <div className="lbl">Type a listed price for {unpriced.map((card) => card.serial).join(", ")}.</div>
+        ) : null}
+        {error || plan.error ? (
+          <div role="alert" className="purchase-error">
+            {error || plan.error}
+          </div>
+        ) : null}
         <div className="purchase-actions">
           <button className="btn2" onClick={v.closeWhatnot}>
             Close
           </button>
-          {saved ? (
-            <button className="btn" disabled={!summary.canSave || busy} onClick={saveShowResults}>
-              {busy ? "Saving…" : "Save results"}
-            </button>
-          ) : (
-            <button
-              className="btn"
-              disabled={show.name.trim() === "" || show.cards.length === 0 || busy}
-              onClick={saveCardList}
-            >
-              {busy ? "Saving…" : "Save the card list"}
-            </button>
-          )}
+          <button
+            className="btn"
+            disabled={
+              !draft.name.trim() ||
+              !draft.date ||
+              !draft.cards.length ||
+              unpriced.length > 0 ||
+              goneCards.length > 0 ||
+              Boolean(plan.changedMeanwhile) ||
+              busy
+            }
+            onClick={save}
+          >
+            {busy ? "Saving…" : "Save the show"}
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-interface GiveawayCountProps {
-  pool: LowValueCards;
-  saved: boolean;
-  cards: number;
-  onChange: (cards: number) => void;
-}
+const GONE_WORDS: Record<string, string> = {
+  sold: "Sold",
+  at_grader: "At the grader",
+  lost: "Lost",
+  Deleted: "Deleted",
+};
 
-/** Low-value cards given to viewers: a plan before the show, and what really went out after it. */
-function GiveawayCount({ pool, saved, cards, onChange }: GiveawayCountProps) {
-  const note = takeOutNote(pool, cards || null);
-  return (
-    <div className="trade-section">
-      <label>
-        <span className="lbl">
-          {saved ? "Low-value cards that really went out as giveaways" : "Low-value cards to give away"}
-        </span>
-        <input
-          className="in"
-          inputMode="numeric"
-          value={cards || ""}
-          onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, "")))}
-          placeholder="0"
-        />
-      </label>
-      <div className={note.ok || cards === 0 ? "lbl" : "purchase-error"}>
-        {note.text || `${pool.cards.toLocaleString("en-US")} low-value cards left`}
-        {note.ok ? ", booked as advertising. Whatnot charges you the shipping on each giveaway." : ""}
-      </div>
-    </div>
-  );
+function goneWords(status: string): string {
+  return GONE_WORDS[status] ?? status;
 }

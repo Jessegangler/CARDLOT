@@ -4,8 +4,15 @@ import { CardDetails } from "./CardDetails";
 import { BLANK_FACTS } from "./cardFacts";
 import type { CardRecord } from "./cardEditLogic";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
+import { loadPhoto } from "../saboSeller/saboSellerApi";
 
-vi.mock("./cardsApi", () => ({ countPlayerCards: vi.fn(), loadCard: vi.fn(), saveCard: vi.fn() }));
+vi.mock("./cardsApi", () => ({
+  countPlayerCards: vi.fn(),
+  loadCard: vi.fn(),
+  saveCard: vi.fn(),
+  markListedByHand: vi.fn(),
+}));
+vi.mock("../saboSeller/saboSellerApi", () => ({ loadPhoto: vi.fn() }));
 vi.mock("./cardMotion", () => ({ growFrom: vi.fn(), flyBack: vi.fn() }));
 
 const card: CardRecord = {
@@ -26,6 +33,7 @@ const card: CardRecord = {
   location: "",
   times_shown: 0,
   sale: null,
+  photos: [],
 };
 
 async function openAndPickBasketball(onSaved = vi.fn()) {
@@ -79,5 +87,30 @@ describe("picking a sport in Card details", () => {
     fireEvent.mouseDown(screen.getByText("CL-000007"));
     expect(choice).not.toBeInTheDocument();
     screen.getByText(/Lock and save/);
+  });
+});
+
+describe("the card's pictures in Card details", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the sides that have one", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:test", revokeObjectURL: () => undefined }));
+    vi.mocked(loadCard).mockResolvedValue({ ...card, photos: ["front"] });
+    vi.mocked(loadPhoto).mockResolvedValue(new Blob(["TEST"]));
+    render(<CardDetails cardId={7} onClose={vi.fn()} onSaved={vi.fn()} spotOf={() => null} />);
+    await screen.findByAltText("front of CL-000007");
+    expect(screen.queryByAltText("back of CL-000007")).toBeNull();
+    expect(loadPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for none when the card has none", async () => {
+    vi.mocked(loadCard).mockResolvedValue(card);
+    render(<CardDetails cardId={7} onClose={vi.fn()} onSaved={vi.fn()} spotOf={() => null} />);
+    await screen.findByText(/Edit/);
+    expect(loadPhoto).not.toHaveBeenCalled();
   });
 });

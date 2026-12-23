@@ -1,0 +1,179 @@
+.events {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.events-side {
+  flex: 1 1 200px;
+  max-width: 240px;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+  padding: 18px 12px;
+  box-sizing: border-box;
+}
+.events-side .lbl {
+  padding: 0 14px 10px;
+}
+.events-main {
+  flex: 999 1 480px;
+  min-width: 0;
+  padding: 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.events-row {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.events-row {
+  cursor: pointer;
+}
+button.events-row:hover {
+  background: var(--soft);
+}
+.events-name small {
+  display: block;
+  color: var(--muted);
+}
+.events-day {
+  color: var(--muted);
+}
+.events-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+}
+.events-or {
+  margin-top: 16px;
+  text-transform: none;
+}
+.show-mode .events-filter .in {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  padding: 8px 10px;
+}
+/* A line of the running list: the whole text is the button. */
+.events-line {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.events-line > span {
+  display: block;
+}
+.events-changes summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.events-line > small,
+.events-books .show-mode-what > small {
+  margin-top: 2px;
+}
+.events-books {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* What is left to do before a show is in the books. Also on Home. */
+.events-wrap-up {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 5px solid #b45309;
+  border-radius: 10px;
+  background: var(--card);
+}
+.events-wrap-up > span {
+  flex: 1 1 220px;
+}
+.events-profit {
+  font-size: 40px;
+  font-weight: 700;
+}
+.events-profit small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.events-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.events-amount {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 24px;
+}
+.events-stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.events-stat > :last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.events-fee {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+}
+.show-mode:has(.events-stats) {
+  max-width: 1000px;
+}
+@media (max-width: 600px) {
+  .events-main {
+    padding: 14px;
+  }
+  .events-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+/* Stays in sight while the list scrolls: nobody should think it is saved. */
+.events-offline {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #b45309;
+  color: #fff;
+  font-weight: 700;
+}

@@ -46,3 +46,53 @@ describe("putting a partner's own cards in", () => {
     });
   });
 });
+
+describe("cash from several partners", () => {
+  const ROW = {
+    entry_id: 7,
+    entry_date: "2026-12-20",
+    status: "posted",
+    partner: "lucas",
+    contribution_type: "cash_on_hand",
+    value_cents: 15000,
+    how_valued: "TEST show",
+  };
+  let sent: { path: string; method: string; body: Record<string, unknown> }[] = [];
+  const savePartnerMoney = vi.fn();
+  beforeEach(() => {
+    sent = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (!init.method || init.method === "GET") return new Response(JSON.stringify([ROW]));
+      sent.push({ path, method: init.method, body: JSON.parse(String(init.body)) });
+      return new Response("[]");
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("is saved together, each their own amount", async () => {
+    render(<PartnerMoneyModal v={{ role: "approver", savePartnerMoney }} />);
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    type("Jesse put in", "200");
+    type("Jaren put in", "$1,50x");
+    expect(save).toBeDisabled(); // can't be read
+    type("Jaren put in", "150.50");
+    fireEvent.click(save);
+    await waitFor(() => expect(savePartnerMoney).toHaveBeenCalledWith("Cash put in", "Jesse, Jaren", "$350.50", true));
+    expect(sent[0].body).toMatchObject({ amounts: { jesse: 20000, jaren: 15050 }, how_valued: "Cash", post_now: true });
+  });
+
+  it("can be changed later", async () => {
+    render(<PartnerMoneyModal v={{ role: "approver", savePartnerMoney }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change Lucas's $150.00" }));
+    type("How much", "175");
+    fireEvent.click(screen.getByRole("button", { name: "Save the changes" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "PUT", path: "/api/bookkeeping/events/contributions/7" });
+    expect(sent[0].body).toMatchObject({ partner: "lucas", value_cents: 17500, entry_date: "2026-12-20" });
+  });
+});

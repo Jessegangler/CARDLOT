@@ -1,8 +1,8 @@
-// Several cards bought from one vendor become a new numbered lot, on every screen that adds bought cards.
+// Several cards bought from one vendor become a new numbered lot. At a card show they go in the event's lot.
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ShowModeView } from "../showMode/ShowModeView";
+import { CardShowPage } from "../../events/CardShowPage";
 import { TradeModal } from "../trade/TradeModal";
 import { NewPurchaseModal } from "./NewPurchaseModal";
 import { countCards, isLot, nextLotName } from "./purchaseLogic";
@@ -11,12 +11,43 @@ let calls: { path: string; body: Record<string, unknown> }[] = [];
 let failLots = false;
 let lots: string[] = [];
 let nextCardId = 1;
+let show: { buys: { cards: { card_id: number }[]; cards_out: object[]; lot: string }[] } | null = null;
+
+const SAVED = { at: "2026-12-22T15:00:00Z", changes: [], pile_count: 0, payment_method: "show_cash" };
+
+/** Keeps the open card show and its buys, as the server does. */
+function fakeShow(path: string, body: Record<string, unknown> | null): Response {
+  const start = {
+    id: 1,
+    name: "TEST show",
+    state: "open",
+    show_date: "2026-12-22",
+    has_cash_box: true,
+    lot: "TEST show",
+    expected_cash_cents: 0,
+    sales: [],
+    drafts: [],
+  };
+  show ??= { ...start, buys: [] };
+  if (body && show && path.endsWith("/buys")) {
+    const cards = (body.cards as object[]).map((card) => ({ ...card, card_id: nextCardId++ }));
+    show = { ...show, buys: [...show.buys, { ...body, ...SAVED, cards, cards_out: [], lot: String(body.lot) }] };
+  }
+  return new Response(JSON.stringify(show));
+}
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
+  if (path.includes("/drafts/")) return new Response("null");
+  if (path.startsWith("/api/names/")) return new Response("[]");
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots }));
-  if (init?.method === "GET") return new Response(JSON.stringify({ id: 50, serial: "CL-000050" }));
+  if (path.startsWith("/api/card-shows") && init?.method === "GET") return fakeShow(path, null);
+  if (init?.method === "GET") {
+    const card = { id: 50, serial: "CL-000050", description: "TEST ours", cost_cents: 700, group_count: 1, lot: "" };
+    return new Response(JSON.stringify([{ ...card, listed_price_cents: null }]));
+  }
   const body = JSON.parse(String(init?.body));
   calls.push({ path, body });
+  if (path.startsWith("/api/card-shows")) return fakeShow(path, body);
   if (init?.method === "PUT") {
     return new Response(JSON.stringify({ detail: "Not now." }), { status: failLots ? 500 : 200 });
   }
@@ -34,6 +65,7 @@ beforeEach(() => {
   failLots = false;
   lots = [""];
   nextCardId = 1;
+  show = null;
   localStorage.clear();
   vi.stubGlobal("fetch", vi.fn(fakeServer));
 });
@@ -102,13 +134,15 @@ describe("Trade", () => {
   const trade = async () => {
     render(<TradeModal v={{ saveTrade }} />);
     type("Vendor *", "TEST Vendor");
-    type("Our card 1 serial", "CL-000050");
-    type("Our card 1 credit", "10");
+    type("Our cards going out *", "test ours");
+    fireEvent.click(await screen.findByRole("option", { name: /TEST ours/ }));
+    type("CL-000050 credit", "10");
     press("+ Add a new card");
     for (const card of [1, 2]) {
       type(`New card ${card} name`, `TEST card ${card}`);
       type(`New card ${card} value`, "5");
     }
+    press("A collector");
     press("Save trade");
     await waitFor(() => expect(saveTrade).toHaveBeenCalled());
   };
@@ -120,7 +154,7 @@ describe("Trade", () => {
       { path: "/api/inventory/cards/1", body: { lot: "TEST Vendor Purchase 1" } },
       { path: "/api/inventory/cards/2", body: { lot: "TEST Vendor Purchase 1" } },
     ]);
-    expect(saveTrade).toHaveBeenCalledWith(1, 2, "The new cards are in the lot TEST Vendor Purchase 1.");
+    expect(saveTrade).toHaveBeenCalledWith(1, 2, false, "The new cards are in the lot TEST Vendor Purchase 1.");
   });
 
   it("still counts as saved when only the lot fails", async () => {
@@ -129,50 +163,39 @@ describe("Trade", () => {
     expect(saveTrade).toHaveBeenCalledWith(
       1,
       2,
+      false,
       expect.stringContaining("did not go in the TEST Vendor Purchase 1 lot"),
     );
   });
 });
 
-describe("Show mode", () => {
-  const openShow = () => {
-    render(<ShowModeView v={{}} />);
-    type("Show *", "TEST show");
-    type("Cash in the box now *", "100");
-    press("Open the show");
-    press("Buy");
+describe("A card show", () => {
+  const openShow = async () => {
+    render(<CardShowPage v={{}} showId={1} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Buy" }));
   };
   const buy = async (name: string, vendor?: string) => {
-    const booked = calls.filter((call) => call.path.endsWith("/purchase")).length;
+    const booked = calls.filter((call) => call.path.endsWith("/buys")).length;
     if (vendor) type("Vendor", vendor);
-    type("Card bought", name);
-    type("Cash paid", "5");
-    press("Book buy (show cash)");
-    await screen.findByText(new RegExp(`Bought \\(${booked + 1},`));
-    await screen.findByRole("button", { name: "Book buy (show cash)" });
+    type("Card bought 1", name);
+    type("What we pay, for everything", "5");
+    press("Buy for $5.00");
+    await screen.findByText(new RegExp(`^Everything so far \\(${booked + 1}\\)`));
+    await waitFor(() => expect(screen.queryByText("Booking…")).toBeNull());
   };
-  const lotsSent = () => calls.filter((call) => call.path.endsWith("/purchase")).map((call) => call.body.lot);
+  const lotsSent = () => calls.filter((call) => call.path.endsWith("/buys")).map((call) => call.body.lot);
 
-  it("puts everything from one vendor in one lot, from the second card on", async () => {
-    openShow();
+  it("puts what we buy in the event's lot, and one vendor's cards in a lot of their own when we type it", async () => {
+    await openShow();
+    expect(screen.getByLabelText<HTMLInputElement>("Lot").value).toBe("TEST show");
     await buy("TEST card 1", "TEST Vendor");
-    expect(lotChanges()).toEqual([]);
+    type("Lot", "TEST Vendor collection");
     await buy("TEST card 2");
-    lots = ["TEST Vendor Purchase 1"]; // the server has it now
     await buy("TEST card 3", "test vendor");
     await buy("TEST card 4", "Somebody else");
-    expect(lotsSent()).toEqual(["", "TEST Vendor Purchase 1", "TEST Vendor Purchase 1", ""]);
-    expect(lotChanges()).toEqual([{ path: "/api/inventory/cards/1", body: { lot: "TEST Vendor Purchase 1" } }]);
-  });
-
-  it("tries the first card again with the next one when its lot did not save", async () => {
-    openShow();
-    await buy("TEST card 1", "TEST Vendor");
-    failLots = true;
-    await buy("TEST card 2");
-    expect(screen.getByRole("alert")).toHaveTextContent("The card is booked");
-    failLots = false;
-    await buy("TEST card 3");
-    expect(lotChanges().map((call) => call.path)).toEqual(["/api/inventory/cards/1", "/api/inventory/cards/1"]);
+    type("Lot", "");
+    await buy("TEST card 5");
+    expect(lotsSent()).toEqual(["TEST show", "TEST Vendor collection", "TEST Vendor collection", "TEST show", ""]);
+    expect(lotChanges()).toEqual([]);
   });
 });

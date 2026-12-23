@@ -23,6 +23,8 @@ export interface CardRecord extends CardFacts {
   serial: string;
   description: string;
   status: string;
+  /** As on a CardRow. */
+  show_to_wrap_up?: string;
   cost_cents: number;
   /** Paid on top of the cost for shipping, tax and fees. Null when not known. */
   purchase_fees_cents: number | null;
@@ -35,8 +37,13 @@ export interface CardRecord extends CardFacts {
   assigned_to: string;
   location: string;
   times_shown: number;
+  /** The card's eBay listing, kept once it is listed (#228). Empty when it has none. */
+  ebay_item_id?: string;
+  ebay_url?: string;
   /** Null when the card is not sold, or its sale is not recorded. */
   sale: CardSale | null;
+  /** The sides that have a picture. */
+  photos: ("front" | "back")[];
 }
 
 export type EditableField =

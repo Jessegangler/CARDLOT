@@ -21,7 +21,7 @@ describe("outside analytics", () => {
 
   it("shows the figures of what is connected", async () => {
     open({
-      ebay: answer({ figures: { impressions: 1500, click_through_percent: 1.5 } }),
+      ebay: answer({ figures: { impressions: 1500, impressions_before: 900 }, read_at: "2026-12-22T19:15:00Z" }),
       whatnot: answer({
         figures: { viewers: 412 },
         show_title: "TEST show",
@@ -30,7 +30,13 @@ describe("outside analytics", () => {
       youtube: answer({ figures: { views: 2590, subscribers: null } }),
     });
     await screen.findByText("1,500");
-    expect(await box("eBay · Click-through")).toHaveTextContent("1.5%");
+    expect(await box("eBay · The 30 days before")).toHaveTextContent("900");
+    expect(screen.queryByText(/Click-through/)).toBeNull();
+    // eBay has a box of its own, away from Whatnot and YouTube (#275).
+    const fromEbay = screen.getByRole("region", { name: "From eBay" });
+    expect(fromEbay).toHaveTextContent("1,500");
+    expect(fromEbay).not.toHaveTextContent("Whatnot");
+    expect(fromEbay).toHaveTextContent(/Read at/);
     expect(await box("Whatnot · Viewers, last show")).toHaveTextContent("412");
     expect(await box("Whatnot · Viewers, last show")).toHaveTextContent("TEST show · Dec 14");
     expect(await box("YouTube · Subscribers")).toHaveTextContent("—hidden in the channel's settings");
@@ -38,8 +44,10 @@ describe("outside analytics", () => {
 
   it("has one Whatnot box, and says what is not connected or did not load", async () => {
     open({ youtube: answer({ state: "error", error: "YouTube refused: API key not valid." }) });
-    expect(await screen.findAllByText("Requires Whatnot hookup")).toHaveLength(1);
-    expect(await screen.findAllByText("Requires eBay hookup")).toHaveLength(2);
+    expect(await screen.findByText(/Figures from Whatnot will show here/)).toBeInTheDocument();
+    expect(screen.getByText(/Figures from eBay will show here/)).toBeInTheDocument();
+    // Each note opens Settings › Connections, eBay's and Whatnot's alike (#211).
+    expect(screen.getAllByRole("link", { name: /Open Connections/ })).toHaveLength(2);
     expect(await screen.findAllByText("Could not load from YouTube")).toHaveLength(2);
     expect(screen.getAllByText("YouTube refused: API key not valid.")).toHaveLength(2);
     expect(screen.queryByText(/Avg viewers|Followers/)).toBeNull();

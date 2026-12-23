@@ -11,6 +11,7 @@ import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -22,27 +23,35 @@ from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
 from .config import load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
+from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
-from .errors import BookkeepingError, NotFound, NotSignedIn, PermissionDenied
+from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
 from .routes import (
     accounts,
+    achievements,
     auth,
     backups,
     bank_connections,
     bookkeeping,
+    calendar,
     card_scans,
-    clear_inventory,
+    card_shows,
+    connections,
+    consignments,
     contacts,
     dashboard,
     events,
     feeds,
+    grading,
     history,
     inventory,
     journals,
+    lots,
     low_value_cards,
+    mileage,
     names,
     notifications,
     payouts,
@@ -51,24 +60,33 @@ from .routes import (
     receipts,
     reports,
     sabo,
+    sabo_watches,
     sale_records,
     search,
     setup,
+    show_events,
     tasks,
+    todos,
     users,
+    waiting_sales,
+    what_we_track,
     whatnot,
     xero_comparison,
 )
+from .sabo_checking import keep_reminding, keep_watching
+from .services import restore_pending
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
+from .services.updates import UpdateChecker
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
     (PermissionDenied, 403),
     (NotFound, 404),
+    (ChangedMeanwhile, 409),
     (BookkeepingError, 400),
 ]
 
@@ -88,6 +106,7 @@ def create_app(
     youtube_api: YouTubeClient | None = None,
     practice_copy: bool = False,
     second_backup_dir: Path | None = None,
+    update_checker: UpdateChecker | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -101,6 +120,12 @@ def create_app(
     ``second_backup_dir`` gets a copy of each backup.
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
     ``practice_copy`` tells the browser to say "Practice copy" on every page."""
+    backup_plan = None
+    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
+    # A restore asked for on the screen is done now, before anything opens the database (#263).
+    restore_pending.at_start(backup_plan)
+
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
@@ -109,14 +134,12 @@ def create_app(
         fill_missing_kinds(session)  # notices saved before they had a kind (#146)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
-    backup_plan = None
-    if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
-        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir)
-
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
+        threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
+        threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
@@ -139,12 +162,21 @@ def create_app(
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
+    app.include_router(achievements.router)
+    app.include_router(connections.router)
+    app.include_router(waiting_sales.router)
+    app.include_router(what_we_track.router)
+    app.include_router(calendar.router)
+    app.include_router(todos.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
+    app.include_router(consignments.router)
     app.include_router(contacts.router)
     app.include_router(receipts.router)
     app.include_router(whatnot.router)
+    app.include_router(card_shows.router)
+    app.include_router(show_events.router)
     app.include_router(events.router)
     app.include_router(sale_records.router)
     app.include_router(payouts.router)
@@ -157,14 +189,26 @@ def create_app(
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(low_value_cards.router)
+    app.include_router(lots.router)
+    app.include_router(grading.router)
     app.include_router(card_scans.router)
-    app.include_router(clear_inventory.router)
+    app.include_router(development_router)  # DEVELOPMENT TOOLS: delete this line and the import (#258)
     app.include_router(performance.router)
     app.include_router(sabo.router)
+    app.include_router(sabo_watches.router)
     app.include_router(names.router)
+    app.include_router(mileage.router)
     app.include_router(xero_comparison.router)
     app.include_router(search.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+
+    app.state.update_checker = update_checker or UpdateChecker()
+
+    @app.get("/api/version")
+    def version() -> dict:
+        """The version running, by date, and whether a newer one is ready, with what changed (#257). Offline, the
+        newest is null and nothing is said."""
+        return asdict(app.state.update_checker.news())
 
     @app.get("/api/health")
     def health() -> dict[str, str | bool]:

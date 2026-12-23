@@ -29,6 +29,8 @@ export interface Suggestion {
   title: string;
   /** Smaller text on the right, e.g. "2 cards". */
   note: string;
+  /** What typed words are matched against, when that is more than the title. */
+  matchText?: string;
 }
 
 export interface SuggestBoxProps<T extends Suggestion> {
@@ -39,6 +41,8 @@ export interface SuggestBoxProps<T extends Suggestion> {
   load: (text: string) => Promise<T[]>;
   /** Changes when `load` would answer differently for the same text. */
   loadKey?: string;
+  /** The best match starts highlighted, so Enter picks it. */
+  firstHighlighted?: boolean;
   /** Enter without a highlighted suggestion. */
   onEnter?: () => void;
   /** What the list holds, for screen readers. */
@@ -64,7 +68,8 @@ function useAfterPause(text: string): string {
 export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
   const { value, onType, onPick, load, loadKey = "", onEnter, listLabel, label, ariaLabel, placeholder } = props;
   const [open, setOpen] = useState(false);
-  const [highlighted, setHighlighted] = useState(NONE_HIGHLIGHTED);
+  const noneMoved = props.firstHighlighted ? 0 : NONE_HIGHLIGHTED;
+  const [highlighted, setHighlighted] = useState(noneMoved);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const optionId = (index: number) => `${listId}-${index}`;
@@ -75,13 +80,13 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
   // The last answer stays up while the next one loads, but not once it no longer fits what is typed.
   const typedLower = value.trim().toLowerCase();
   const suggestions = typedLower
-    ? (loaded.data ?? []).filter(({ title }) => title.toLowerCase().includes(typedLower))
+    ? (loaded.data ?? []).filter(({ title, matchText = title }) => hasEveryWord(matchText, typedLower))
     : [];
   const showing = open && suggestions.length > 0;
 
   const close = () => {
     setOpen(false);
-    setHighlighted(NONE_HIGHLIGHTED);
+    setHighlighted(noneMoved);
   };
   const pick = (suggestion: T) => {
     close();
@@ -95,6 +100,8 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
       close();
       onEnter?.();
     } else if (e.key === "Escape") {
+      // Only the list closes, not the window the box is in.
+      if (showing) e.preventDefault();
       close();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -122,7 +129,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
       onChange={(e) => {
         onType(e.target.value);
         setOpen(true);
-        setHighlighted(NONE_HIGHLIGHTED);
+        setHighlighted(noneMoved);
       }}
       onKeyDown={onKeyDown}
       onBlur={close}
@@ -220,6 +227,12 @@ function placeBy(box: DOMRect): Partial<CSSStyleDeclaration> {
     bottom: above ? `${window.innerHeight - box.top + LIST_GAP_PX}px` : "auto",
     maxHeight: `${above ? roomAbove : roomBelow}px`,
   };
+}
+
+/** As the server searches: each word may be anywhere. */
+function hasEveryWord(text: string, typedLower: string): boolean {
+  const lower = text.toLowerCase();
+  return typedLower.split(/\s+/).every((word) => lower.includes(word));
 }
 
 /** The title with the typed letters in bold: at the start of a word if they are there, as the server ranks it. */

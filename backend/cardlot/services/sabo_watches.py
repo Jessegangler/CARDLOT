@@ -1,0 +1,730 @@
+"""What Sabo watches for (issue 202, part 1), and what it found.
+
+Sabo only reads: a check counts things and saves what it found, and never changes a card, an entry or a bank line.
+Each watch is one entry in WATCHES, so Jesse can add or remove one easily. A watch gives one count ("12 listings have
+sat 30 days or more"), never a line per card. A finding stays while its count is above zero and is marked sorted out
+by itself when it drops to zero; if it comes back, it is a new finding.
+
+The figures come from the services the app already uses, so Sabo and the other pages agree.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import audit
+from ..errors import BookkeepingError, NotFound
+from ..models import (
+    Card,
+    CardStatus,
+    EntrySource,
+    FeedLine,
+    FeedLineStatus,
+    JournalEntry,
+    Notification,
+    Payout,
+    PayoutStatus,
+    PeriodLock,
+    SaboCheck,
+    SaboFinding,
+    SaboWatchSetting,
+    SatTooLongRung,
+    ShowStatus,
+    User,
+    WhatnotShow,
+    utcnow,
+)
+from . import consignments, grading
+from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
+from .ledger import require_writer
+from .lots import lot_figures
+from .price_check import check_prices
+from .receipts import count_by_entry
+from .still_live import count_still_live
+
+HIDE_DAYS = 7
+JOBS = ("sales", "acquisitions", "bookkeeping", "operations")
+
+
+@dataclass(frozen=True)
+class Watch:
+    """One thing Sabo looks for. ``say`` turns the count (and the number, if any) into the line Sabo shows.
+    ``number_words`` says what the number means, e.g. "days"; None means the watch has no number."""
+
+    key: str
+    job: str
+    about: str  # what it looks for, for "What Sabo watches"
+    say: Callable[[int, int | None], str]
+    count: Callable[[Session, date, int | None], int]
+    link: dict[str, str]  # where its button goes, in the app's link shape
+    source: str  # where the figures come from, for the tab
+    number: int | None = None
+    number_words: str = ""
+    number_range: tuple[int, int] = (1, 365)
+    bell: bool = False
+    # Rings in its own way rather than once per finding: "sat too long" once per purchase, its cheap cards on Mondays.
+    rings_itself: bool = False
+
+
+def _plural(count: int, one: str, many: str) -> str:
+    return f"{count:,} {one if count == 1 else many}"
+
+
+def _cards(cards: list[Card]) -> int:
+    return sum(card.group_count for card in cards)
+
+
+def _in_status(session: Session, status: CardStatus) -> list[Card]:
+    return list(session.scalars(select(Card).where(Card.status == status)))
+
+
+def _listed_too_long(session: Session, today: date, days: int | None) -> int:
+    before = today - timedelta(days=days or 30)
+    listed = _in_status(session, CardStatus.LISTED)
+    return _cards([card for card in listed if card.listed_date and card.listed_date <= before])
+
+
+def _listed_without_price(session: Session, _today: date, _number: int | None) -> int:
+    return _cards([card for card in _in_status(session, CardStatus.LISTED) if card.listed_price_cents is None])
+
+
+def number_of(session: Session, key: str) -> int:
+    """A watch's number as the business set it, or its default."""
+    row = session.get(SaboWatchSetting, key)
+    return row.number if row is not None and row.number is not None else BY_KEY[key].number
+
+
+def _sat_too_long(
+    session: Session, today: date, cheap: bool, days: int | None = None, dollars: int | None = None
+) -> list:
+    """The purchases that sat too long (#264). The days for sports without a season are the main watch's number, the
+    cheap line is the cheap watch's, in dollars; each watch passes its own and reads the other's."""
+    from .sat_too_long import sat_too_long  # here, so the two modules never import each other
+
+    days = days or number_of(session, "sat_too_long")
+    dollars = dollars or number_of(session, "sat_too_long_cheap")
+    found = sat_too_long(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    return [purchase for purchase in found if purchase.cheap is cheap]
+
+
+def _purchases_sat_too_long(session: Session, today: date, days: int | None) -> int:
+    """Purchases with cards that sat unsold through a season, or the days for sports without one (#264): one each."""
+    return len(_sat_too_long(session, today, cheap=False, days=days))
+
+
+def _cheap_cards_sat_too_long(session: Session, today: date, dollars: int | None) -> int:
+    """Cards under the cheap line that sat too long, for the Monday summary (#264)."""
+    return sum(purchase.cards for purchase in _sat_too_long(session, today, cheap=True, dollars=dollars))
+
+
+def _hold_unassigned(session: Session, _today: date, _number: int | None) -> int:
+    return _cards([card for card in _in_status(session, CardStatus.HOLD) if not card.assigned_to])
+
+
+def _hold_worth_selling(session: Session, today: date, percent: int | None) -> int:
+    """Cards on Hold that we sold the same card for, away from eBay, at least this percent over what we paid (#265).
+    Never asks eBay, and never goes by a price read on eBay."""
+    over = 1 + (percent or 0) / 100
+    hold = [card for card in _in_status(session, CardStatus.HOLD) if not card.is_someone_elses]
+    worth = check_prices(session, None, hold, today).checks if hold else []
+    by_id = {card.id: card for card in hold}
+    return _cards(
+        [
+            by_id[check.card_id]
+            for check in worth
+            if check.market_cents and check.market_cents >= by_id[check.card_id].cost_cents * over
+        ]
+    )
+
+
+def _listed_and_worth(session: Session, today: date) -> list[tuple[Card, int | None]]:
+    """Each listed card of ours with what it's worth: our newest own sale of the same card away from eBay (#265)."""
+    listed = [card for card in _in_status(session, CardStatus.LISTED) if not card.is_someone_elses]
+    worth = {check.card_id: check.market_cents for check in check_prices(session, None, listed, today).checks}
+    return [(card, worth.get(card.id)) for card in listed] if listed else []
+
+
+def _listed_too_low(session: Session, today: date, percent: int | None) -> int:
+    """Asking this percent or more under what the card is worth. With nothing to go by, no opinion."""
+    under = 1 - (percent or 15) / 100
+    return _cards(
+        [
+            card
+            for card, worth in _listed_and_worth(session, today)
+            if worth and card.listed_price_cents is not None and card.listed_price_cents <= worth * under
+        ]
+    )
+
+
+def _listed_too_high(session: Session, today: date, percent: int | None) -> int:
+    over = 1 + (percent or 25) / 100
+    return _cards(
+        [
+            card
+            for card, worth in _listed_and_worth(session, today)
+            if worth and card.listed_price_cents is not None and card.listed_price_cents >= worth * over
+        ]
+    )
+
+
+def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
+    """Lots at least this percent paid back that still have cards here, or paid back in the last week."""
+    share = (percent or 80) / 100
+    lots = [lot for lot in lot_figures(session) if lot.cost_cents and not lot.sales_missing]
+    nearly = [
+        lot
+        for lot in lots
+        if lot.cards_in_stock and lot.paid_back_on is None and lot.received_cents >= lot.cost_cents * share
+    ]
+    just = [lot for lot in lots if lot.paid_back_on and lot.paid_back_on >= today - timedelta(days=HIDE_DAYS)]
+    return len(nearly) + len(just)
+
+
+def _missing_purchase_facts(session: Session, _today: date, _number: int | None) -> int:
+    stock = session.scalars(select(Card).where(Card.status.in_(IN_STOCK_STATUSES)))
+    return _cards(
+        [card for card in stock if not card.is_someone_elses and (card.purchase_date is None or not card.lot)]
+    )
+
+
+def _bank_lines_waiting(session: Session, today: date, days: int | None) -> int:
+    before = today - timedelta(days=days or 7)
+    waiting = select(func.count()).where(FeedLine.status == FeedLineStatus.UNMATCHED, FeedLine.line_date < before)
+    return session.scalar(waiting) or 0
+
+
+def _payouts_in_draft(session: Session, today: date, days: int | None) -> int:
+    payouts = session.scalars(select(Payout).where(Payout.status == PayoutStatus.DRAFT))
+    before = today - timedelta(days=days or 3)
+    return len([payout for payout in payouts if payout.imported_at.date() < before])
+
+
+def _last_month_open(session: Session, today: date, day: int | None) -> int:
+    if today.day <= (day or 10):
+        return 0
+    last_month = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    locked = session.scalars(select(PeriodLock).where(PeriodLock.month == last_month)).first()
+    return 0 if locked else 1
+
+
+def _expenses_without_receipt(session: Session, _today: date, _number: int | None) -> int:
+    with_receipt = set(count_by_entry(session))
+    expenses = session.scalars(
+        select(JournalEntry.id).where(
+            JournalEntry.source == EntrySource.EXPENSE,
+            JournalEntry.reversed_by_entry_id.is_(None),
+            JournalEntry.reverses_entry_id.is_(None),
+        )
+    )
+    return len([entry_id for entry_id in expenses if entry_id not in with_receipt])
+
+
+def _shows_without_results(session: Session, today: date, _number: int | None) -> int:
+    open_shows = select(func.count()).where(WhatnotShow.status == ShowStatus.OPEN, WhatnotShow.show_date < today)
+    return session.scalar(open_shows) or 0
+
+
+def _shows_coming_up(session: Session, today: date, days: int | None) -> int:
+    until = today + timedelta(days=1 if days is None else days)
+    planned = select(func.count()).where(
+        WhatnotShow.status == ShowStatus.OPEN, WhatnotShow.show_date >= today, WhatnotShow.show_date <= until
+    )
+    return session.scalar(planned) or 0
+
+
+def _whatnot_awaiting_payout(session: Session, today: date, _number: int | None) -> int:
+    return inventory_summary(session, today).attention.whatnot_awaiting_payout
+
+
+def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
+    return grading.due_soon(session, today, 7 if days is None else days)
+
+
+def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> int:
+    return count_still_live(session)
+
+
+def _grading_late(session: Session, today: date, _number: int | None) -> int:
+    return grading.late(session, today)
+
+
+def _consignments_late(session: Session, today: date, _number: int | None) -> int:
+    return consignments.late(session, today)
+
+
+INVENTORY = {"screen": "inventory", "tab": "db"}
+WHATNOT = {"screen": "inventory", "tab": "whatnot"}
+AT_GRADER = {"screen": "inventory", "tab": "grading"}
+STILL_LIVE = {"screen": "sabo", "tab": "ops"}
+SAT_TOO_LONG = {"screen": "sabo", "tab": "sell"}  # the list of the cards meant, on Sabo's Sell tab
+
+WATCHES: list[Watch] = [
+    Watch(
+        "listed_too_long",
+        "sales",
+        "Listings that have sat a long time",
+        lambda n, days: f"{_plural(n, 'listing has', 'listings have')} sat {days} days or more",
+        _listed_too_long,
+        INVENTORY,
+        "Inventory: each card's listed date",
+        number=30,
+        number_words="days",
+    ),
+    Watch(
+        "listed_without_price",
+        "sales",
+        "Listed cards with no asking price",
+        lambda n, _: f"{_plural(n, 'listed card has', 'listed cards have')} no price",
+        _listed_without_price,
+        INVENTORY,
+        "Inventory: listed cards' asking price",
+    ),
+    Watch(
+        "sat_too_long",
+        "sales",
+        "Purchases with cards that sat unsold through a season",
+        lambda n, _: f"{_plural(n, 'purchase has', 'purchases have')} cards that sat unsold too long",
+        _purchases_sat_too_long,
+        SAT_TOO_LONG,
+        "Inventory: each card's purchase date, sport and lot; the seasons on Sabo's page",
+        number=365,
+        number_words="days",
+        rings_itself=True,
+    ),
+    Watch(
+        "sat_too_long_cheap",
+        "sales",
+        "Cheap cards that sat unsold too long",
+        lambda n, dollars: (
+            f"{_plural(n, 'card', 'cards')} under ${dollars or 20} {'has' if n == 1 else 'have'} sat too long"
+        ),
+        _cheap_cards_sat_too_long,
+        SAT_TOO_LONG,
+        "Inventory: cards under the line by asking price, or cost when there is none. Said in the bell on Mondays",
+        number=20,
+        number_words="dollars",
+        number_range=(1, 1000),
+        rings_itself=True,
+    ),
+    Watch(
+        "hold_unassigned",
+        "sales",
+        "Cards on Hold that nobody is assigned to",
+        lambda n, _: f"{_plural(n, 'card on Hold has', 'cards on Hold have')} nobody assigned",
+        _hold_unassigned,
+        INVENTORY,
+        "Inventory: Hold cards' Assigned to",
+    ),
+    Watch(
+        "hold_worth_selling",
+        "sales",
+        "Cards on Hold we've sold the same card for, away from eBay, for more than we paid",
+        lambda n, percent: (
+            f"{_plural(n, 'card on Hold looks', 'cards on Hold look')} worth selling: "
+            f"we sold the same card for {percent}% or more over cost"
+        ),
+        _hold_worth_selling,
+        {"screen": "sabo", "tab": "sell"},
+        "Our own sales on Whatnot, by DM and in person in the last 180 days. eBay's prices are never used",
+        number=20,
+        number_words="% over cost",
+        number_range=(0, 1000),
+    ),
+    Watch(
+        "listed_too_low",
+        "sales",
+        "Listed cards that look priced too low",
+        lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too low",
+        _listed_too_low,
+        INVENTORY,
+        "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
+        number=15,
+        number_words="% under",
+        number_range=(1, 90),
+    ),
+    Watch(
+        "listed_too_high",
+        "sales",
+        "Listed cards that look priced too high",
+        lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too high",
+        _listed_too_high,
+        INVENTORY,
+        "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
+        number=25,
+        number_words="% over",
+        number_range=(1, 500),
+    ),
+    Watch(
+        "lots_paid_back",
+        "acquisitions",
+        "Lots nearly or just paid back",
+        lambda n, percent: f"{_plural(n, 'lot is', 'lots are')} {percent}% or more paid back, or just paid back",
+        _lots_paid_back,
+        {"screen": "inventory", "tab": "lots"},
+        "Inventory › Lots: money back against each lot's cost",
+        number=80,
+        number_words="% paid back",
+        number_range=(1, 100),
+    ),
+    Watch(
+        "missing_purchase_facts",
+        "acquisitions",
+        "Cards in stock with no purchase date or no lot",
+        lambda n, _: f"{_plural(n, 'card is', 'cards are')} missing a purchase date or a lot",
+        _missing_purchase_facts,
+        INVENTORY,
+        "Inventory: each card's purchase date and lot",
+    ),
+    Watch(
+        "bank_lines_waiting",
+        "bookkeeping",
+        "Bank lines waiting to be reconciled",
+        lambda n, days: (
+            f"{_plural(n, 'bank line has', 'bank lines have')} waited more than {days} days to be reconciled"
+        ),
+        _bank_lines_waiting,
+        {"screen": "bookkeeping", "books": "reconcile"},
+        "Bookkeeping › Reconcile: unmatched bank lines",
+        number=7,
+        number_words="days",
+        bell=True,
+    ),
+    Watch(
+        "payouts_in_draft",
+        "bookkeeping",
+        "Payouts left as drafts",
+        lambda n, days: f"{_plural(n, 'payout has', 'payouts have')} been a draft for more than {days} days",
+        _payouts_in_draft,
+        {"screen": "bookkeeping", "books": "payouts"},
+        "Bookkeeping › Payouts: draft payouts and when they came in",
+        number=3,
+        number_words="days",
+        bell=True,
+    ),
+    Watch(
+        "last_month_open",
+        "bookkeeping",
+        "Last month not locked yet",
+        lambda _n, day: f"Last month is still not locked, and it is past the {_ordinal(day or 10)}",
+        _last_month_open,
+        {"screen": "bookkeeping", "books": "month"},
+        "Bookkeeping › Month-end close: locked months",
+        number=10,
+        number_words="th of the month",
+        number_range=(1, 28),
+        bell=True,
+    ),
+    Watch(
+        "expenses_without_receipt",
+        "bookkeeping",
+        "Expenses with no receipt attached",
+        lambda n, _: f"{_plural(n, 'expense has', 'expenses have')} no receipt attached",
+        _expenses_without_receipt,
+        {"screen": "bookkeeping", "books": "journals"},
+        "Bookkeeping: expense entries and their receipts",
+    ),
+    Watch(
+        "shows_without_results",
+        "operations",
+        "Whatnot shows whose date has passed without results saved",
+        lambda n, _: f"{_plural(n, 'Whatnot show has', 'Whatnot shows have')} passed without results saved",
+        _shows_without_results,
+        WHATNOT,
+        "Inventory: Whatnot shows and their results",
+        bell=True,
+    ),
+    Watch(
+        "shows_coming_up",
+        "operations",
+        "Whatnot shows coming up",
+        lambda n, days: (
+            f"{_plural(n, 'Whatnot show is', 'Whatnot shows are')} on in the next {_plural(days, 'day', 'days')}"
+        ),
+        _shows_coming_up,
+        WHATNOT,
+        "Inventory: planned Whatnot shows",
+        number=1,
+        number_words="days",
+        bell=True,
+    ),
+    Watch(
+        "whatnot_awaiting_payout",
+        "operations",
+        "Cards sold on Whatnot still waiting for their payout",
+        lambda n, _: f"{_plural(n, 'card sold on Whatnot waits', 'cards sold on Whatnot wait')} for their payout",
+        _whatnot_awaiting_payout,
+        {"screen": "bookkeeping", "books": "payouts"},
+        "Whatnot results, and the payouts brought in",
+    ),
+    Watch(
+        "grading_due_soon",
+        "operations",
+        "Cards due back from a grader soon",
+        lambda n, days: f"{_plural(n, 'grading submission is', 'grading submissions are')} due back within {days} days",
+        _grading_due_soon,
+        AT_GRADER,
+        "Inventory › At grader: expected return dates",
+        number=7,
+        number_words="days",
+        bell=True,
+    ),
+    Watch(
+        "grading_late",
+        "operations",
+        "Cards a grader should have sent back by now",
+        lambda n, _: f"{_plural(n, 'grading submission is', 'grading submissions are')} past the expected return date",
+        _grading_late,
+        AT_GRADER,
+        "Inventory › At grader: return dates that have passed",
+        bell=True,
+    ),
+    Watch(
+        "consignments_late",
+        "operations",
+        "Consigned cards past the date they were due back",
+        lambda n, _: f"{_plural(n, 'consignment is', 'consignments are')} past the date the cards were due back",
+        _consignments_late,
+        {"screen": "inventory", "tab": "consignment"},
+        "Inventory › Consignment: the date each one ends",
+        bell=True,
+    ),
+    Watch(
+        "still_live_on_ebay",
+        "operations",
+        "Cards that left us while still listed on eBay",
+        lambda n, _: f"{_plural(n, 'card has', 'cards have')} left us but may still be on sale on eBay",
+        _still_live_on_ebay,
+        STILL_LIVE,
+        "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
+        bell=True,
+    ),
+]
+BY_KEY = {watch.key: watch for watch in WATCHES}
+
+
+def _ordinal(day: int) -> str:
+    suffix = "th" if 11 <= day % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
+    return f"{day}{suffix}"
+
+
+@dataclass(frozen=True)
+class WatchState:
+    watch: Watch
+    active: bool
+    number: int | None
+    bell: bool
+
+
+def watch_states(session: Session) -> list[WatchState]:
+    """Every watch with the business's settings, or its defaults where nobody changed it."""
+    saved = {row.watch: row for row in session.scalars(select(SaboWatchSetting))}
+    states = []
+    for watch in WATCHES:
+        row = saved.get(watch.key)
+        if row is None:
+            states.append(WatchState(watch, True, watch.number, watch.bell))
+        else:
+            number = row.number if watch.number is not None and row.number is not None else watch.number
+            states.append(WatchState(watch, row.active, number, row.bell))
+    return states
+
+
+def change_watch(
+    session: Session,
+    user: User,
+    key: str,
+    *,
+    active: bool | None = None,
+    number: int | None = None,
+    bell: bool | None = None,
+) -> WatchState:
+    """Any partner may change a watch; the accountant's login can't. Each change shows in History."""
+    require_writer(user, "change what Sabo watches")
+    watch = BY_KEY.get(key)
+    if watch is None:
+        raise NotFound(f"Sabo has no watch called {key!r}.")
+    if number is not None:
+        if watch.number is None:
+            raise BookkeepingError(f'"{watch.about}" has no number to change.')
+        low, high = watch.number_range
+        if not low <= number <= high:
+            raise BookkeepingError(f"Pick a number from {low} to {high}.")
+    state = next(state for state in watch_states(session) if state.watch.key == key)
+    row = session.get(SaboWatchSetting, key)
+    if row is None:
+        row = SaboWatchSetting(watch=key, active=state.active, number=state.number, bell=state.bell)
+        session.add(row)
+    changes = []
+    if active is not None and active != state.active:
+        row.active = active
+        changes.append("on" if active else "off")
+    if number is not None and number != state.number:
+        row.number = number
+        changes.append(f"{state.number} -> {number} {watch.number_words}")
+    if bell is not None and bell != state.bell:
+        row.bell = bell
+        changes.append("rings the bell" if bell else "no bell")
+    if changes:
+        audit.log(session, user, "sabo.watch", "sabo_watch", key, f"{watch.about}: {', '.join(changes)}")
+    session.flush()
+    return next(state for state in watch_states(session) if state.watch.key == key)
+
+
+@dataclass(frozen=True)
+class Found:
+    """One line in Sabo's box."""
+
+    finding: SaboFinding
+    watch: Watch
+    text: str
+
+
+def run_checks(session: Session, today: date, now: datetime | None = None) -> list[SaboFinding]:
+    """Look once at everything Sabo watches and save what changed. Returns the findings that are new this time.
+    Only reads the books: it adds or closes rows in sabo_findings, and adds a notice for a new finding whose watch
+    rings the bell. A finding that stays gets no second notice; one that is sorted out and comes back gets a new one.
+    One that was found before someone ticked Bell gets its notice at the next check, unless it is put off.
+    So even the first look at a full inventory sends at most one notice per watch."""
+    now = now or utcnow()
+    still_open = select(SaboFinding).where(SaboFinding.resolved_at.is_(None))
+    open_rows = {row.watch: row for row in session.scalars(still_open)}
+    new = []
+    for state in watch_states(session):
+        row = open_rows.get(state.watch.key)
+        count = state.watch.count(session, today, state.number) if state.active else 0
+        if count and row is None:
+            row = SaboFinding(watch=state.watch.key, count=count, first_seen_at=now, last_seen_at=now)
+            session.add(row)
+            new.append(row)
+        elif count and row is not None:
+            row.count, row.last_seen_at = count, now
+        elif row is not None:
+            row.resolved_at = now
+            continue
+        if row is None or not state.bell or row.rang_at is not None or state.watch.rings_itself:
+            continue
+        if row.hidden_until is None or row.hidden_until <= today:
+            session.add(_notice(state, count))
+            row.rang_at = now
+    _ring_sat_too_long(session, today, watch_states(session))
+    session.add(SaboCheck(checked_at=now))
+    session.flush()
+    return new
+
+
+def _ring_sat_too_long(session: Session, today: date, states: list[WatchState]) -> None:
+    """Each purchase that sat too long rings once, all those found at one check in one notice; cards under the
+    cheap line only in one line on Mondays (#264). Nothing rings for a watch that is off, has no bell, or is put off."""
+    by_key = {state.watch.key: state for state in states}
+    open_rows = {
+        row.watch: row for row in session.scalars(select(SaboFinding).where(SaboFinding.resolved_at.is_(None)))
+    }
+
+    def may_ring(key: str) -> bool:
+        state, row = by_key[key], open_rows.get(key)
+        hidden = row is not None and row.hidden_until is not None and row.hidden_until > today
+        return state.active and state.bell and not hidden
+
+    if may_ring("sat_too_long"):
+        rung = {
+            (row.purchase_date, row.lot)
+            for row in session.scalars(select(SatTooLongRung).where(SatTooLongRung.kind == "purchase"))
+        }
+        new = [p for p in _sat_too_long(session, today, cheap=False) if (p.purchase_date, p.lot) not in rung]
+        if new:
+            session.add(_purchases_notice(session, new))
+            session.add_all(SatTooLongRung(kind="purchase", purchase_date=p.purchase_date, lot=p.lot) for p in new)
+    cheap = by_key["sat_too_long_cheap"]
+    said_this_monday = select(SatTooLongRung.id).where(
+        SatTooLongRung.kind == "weekly", SatTooLongRung.purchase_date == today
+    )
+    if today.weekday() == 0 and may_ring(cheap.watch.key) and session.scalar(said_this_monday) is None:
+        session.add(SatTooLongRung(kind="weekly", purchase_date=today, lot=""))
+        count = _cheap_cards_sat_too_long(session, today, cheap.number)
+        if count:
+            session.add(_notice(cheap, count))
+
+
+def purchase_words(session: Session, purchase) -> str:
+    """ "31 of the 50 cards from TEST show (August 2025) haven't sold"."""
+    total = session.scalar(
+        select(func.coalesce(func.sum(Card.group_count), 0)).where(
+            Card.purchase_date == purchase.purchase_date, Card.lot == purchase.lot
+        )
+    )
+    bought = f"{purchase.purchase_date:%B %Y}"
+    where = (
+        f"{purchase.lot} ({bought})"
+        if purchase.lot
+        else f"the purchase of {purchase.purchase_date:%b} {purchase.purchase_date.day}, {purchase.purchase_date.year}"
+    )
+    if purchase.cards == total:
+        verb = "hasn't" if purchase.cards == 1 else "haven't"
+        return f"{_plural(purchase.cards, 'card', 'cards')} from {where} {verb} sold"
+    return f"{purchase.cards} of the {total} cards from {where} haven't sold"
+
+
+def _purchases_notice(session: Session, purchases: list) -> Notification:
+    lines = [purchase_words(session, purchase) for purchase in purchases]
+    title = lines[0] if len(lines) == 1 else f"{len(lines)} purchases have cards that sat unsold too long"
+    advice = "Try a lower price on the listed ones, and list or take the rest to a show. Sabo only suggests."
+    return Notification(
+        title=f"Sabo: {title}"[:255],
+        body="\n".join([*lines, advice] if len(lines) > 1 else [advice]),
+        screen=notice_screen(SAT_TOO_LONG),
+        kind="sabo_sales",
+    )
+
+
+def _notice(state: WatchState, count: int) -> Notification:
+    """One notice under the bell, of the watch's job's kind, so each person can switch Sabo's news off by job."""
+    watch = state.watch
+    return Notification(
+        title=f"Sabo: {watch.say(count, state.number)}",
+        body=f"Sabo found this on its check ({watch.source}). Change what Sabo watches on Sabo's page.",
+        screen=notice_screen(watch.link),
+        kind=f"sabo_{watch.job}",
+    )
+
+
+def notice_screen(link: dict[str, str]) -> str:
+    """Where the notice opens, in the one word notifications keep: a Bookkeeping screen, "inventory" or "sabo"."""
+    return link.get("books") or link["screen"]
+
+
+def suggestions(session: Session, today: date) -> list[Found]:
+    """What Sabo found and is still true, newest first, leaving out what someone put off with "Not now"."""
+    states = {state.watch.key: state for state in watch_states(session)}
+    rows = session.scalars(
+        select(SaboFinding)
+        .where(SaboFinding.resolved_at.is_(None))
+        .order_by(SaboFinding.first_seen_at.desc(), SaboFinding.id.desc())
+    )
+    found = []
+    for row in rows:
+        state = states.get(row.watch)
+        if state is None or not state.active or (row.hidden_until and row.hidden_until > today):
+            continue
+        found.append(Found(row, state.watch, state.watch.say(row.count, state.number)))
+    return found
+
+
+def last_checked(session: Session) -> datetime | None:
+    return session.scalar(select(func.max(SaboCheck.checked_at)))
+
+
+def not_now(session: Session, user: User, finding_id: int, today: date) -> SaboFinding:
+    """Hide a line for a week. It comes back after that if it still applies."""
+    require_writer(user, "put off Sabo's suggestions")
+    row = session.get(SaboFinding, finding_id)
+    if row is None or row.resolved_at is not None:
+        raise NotFound("That suggestion is already sorted out.")
+    row.hidden_until = today + timedelta(days=HIDE_DAYS)
+    about = BY_KEY[row.watch].about if row.watch in BY_KEY else row.watch
+    audit.log(session, user, "sabo.not_now", "sabo_finding", row.id, f"{about}: not now, for {HIDE_DAYS} days")
+    return row

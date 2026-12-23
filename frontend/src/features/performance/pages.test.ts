@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { byChannel, byGroup, byPeriod, byPrice, compareAccounts, profitSteps } from "./breakdownLogic";
+import { byChannel, byGroup, byPeriod, byPrice, compareAccounts } from "./breakdownLogic";
 import { buckets } from "./dateRange";
 import { goalHistory, progress, readTarget } from "./goalLogic";
-import { listingsCoverIt, lotStatus, paybackPercent, sortLots, stillToRecover } from "./lotLogic";
+import {
+  costOnTop,
+  listingsCoverIt,
+  lotStatus,
+  paybackPercent,
+  profitWithTheRest,
+  sortLots,
+  stillToRecover,
+} from "./lotLogic";
 import type { ExpenseRow, Lot, Sale } from "./performanceApi";
 
 const sale = (sold_date: string, price_cents: number, channel = "ebay"): Sale => ({
@@ -64,11 +72,6 @@ describe("breakdowns", () => {
     ]);
   });
 
-  it("goes from sales to profit without counting the selling fees twice", () => {
-    const steps = profitSteps(sales, [expense(1, "6041", 5000), expense(2, "5300", 900), expense(3, "6110", 1000)]);
-    expect(steps.map((step) => step.cents)).toEqual([9999, -900, -300, 8799, -1000, 7799]);
-  });
-
   it("compares accounts that are in either period", () => {
     const rows = compareAccounts([expense(1, "", 500)], [expense(1, "", 200), expense(2, "", 900)]);
     expect(rows.map((row) => [row.name, row.cents, row.beforeCents])).toEqual([
@@ -91,6 +94,13 @@ describe("lots", () => {
     listed_value_cents: 400,
     paid_back_on: null,
     sales_missing: 0,
+    logged_paid_cents: 0,
+    grading_cents: 0,
+    low_value_worth_cents: 0,
+    part_of: null,
+    part_of_bought_cents: null,
+    low_value_cost_cents: 0,
+    low_value_cards: null,
     ...changes,
   });
 
@@ -99,9 +109,26 @@ describe("lots", () => {
     expect(listingsCoverIt(lot({ listed_value_cents: 100 }))).toBe(false);
     const done = lot({ received_cents: 1200, paid_back_on: "2026-04-16" });
     expect([lotStatus(done), stillToRecover(done), listingsCoverIt(done)]).toEqual(["Paid back in 30 days", 0, null]);
+    expect(lotStatus(lot({ cards_in_stock: 0, low_value_cost_cents: 100 }))).toBe("Not paid back yet");
     expect(lotStatus(lot({ sales_missing: 3 }))).toBe("3 sold without a price");
     expect(lotStatus(lot({ cards_in_stock: 0 }))).toBe("All gone, not paid back");
     expect(paybackPercent(lot({ cost_cents: 0 }))).toBeNull();
+  });
+
+  it("keeps grading apart from what the lot was bought for, and counts what is left at its worth", () => {
+    const graded = lot({
+      cost_cents: 106_000,
+      logged_paid_cents: 41_000,
+      grading_cents: 6_000,
+      low_value_cost_cents: 59_000,
+      low_value_worth_cents: 80_000,
+      received_cents: 20_000,
+      in_stock_cost_cents: 40_000,
+    });
+    const dollars = (cents: number) => `$${cents / 100}`;
+    expect(costOnTop(graded, dollars)).toBe("Bought for $1000 + grading $60 = $1060 in it");
+    expect(costOnTop({ ...graded, cost_cents: 100_000, grading_cents: 0 }, dollars)).toBe("");
+    expect(profitWithTheRest(graded)).toBe(34_000);
   });
 
   it("sorts by what is left to recover, payback or age", () => {

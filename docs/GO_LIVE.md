@@ -53,16 +53,24 @@ is signed in as the approver, and the audit log records each use. Other computer
 **Before going live, turn it on:** set `CARDLOT_SIGN_IN=on` (Windows: `set CARDLOT_SIGN_IN=on`) before starting the
 API, every time, and restart it. Everyone then needs a login from step 2.
 
-**Also before going live, remove the test button** "Test: empty inventory" in the inventory database. Delete
-`frontend/src/features/inventory/testing/` (first move its tests of the drop area to `cards/`), its button in `InventoryDatabase.tsx` and
-its styles in `inventory.css`, `routes/clear_inventory.py`, `services/clear_inventory.py`, their line in `api.py` and
-`tests/test_clear_inventory.py`. Until then the server refuses it whenever sign-in is on.
+**Also before going live, remove the development tools**, once the final inventory sheet is in: the button "Test:
+empty inventory" is now in **Settings › Development**. Follow `backend/cardlot/development/README.md`. Until then
+the server refuses it whenever sign-in is on.
+
+**Updating CARDLOT on a Windows PC (#257):** double-click `scripts\update-cardlot.bat`, with the practice copy closed.
+It checks (right branch, no local changes, GitHub reachable, disk space), asks once, saves a checked backup, closes
+CARDLOT, moves to the newest `claude/restructure-app` with `git merge --ff-only`, installs only when
+`backend/pyproject.toml` or `frontend/package-lock.json` changed, and opens CARDLOT again. If a step fails, it puts back
+the old code (`git reset --keep`), what it had installed, and the backup when the new version had started. If the PC
+switches off halfway, the next `start-cardlot.bat` goes back first. The first update that brings the script to a PC is
+by hand: close both windows, `git pull` on `claude/restructure-app`, run the installs from step 1, and start again.
 
 ## 4. Bring the history in (once)
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
-file of another kind. Beside it, the go-live steps below show what is already in. Do them in this order.
+file of another kind. Beside it, the go-live steps below show what is already in. The inventory sheet does not need the
+books: it can come in first, last, or on its own. Do the others in this order.
 
 0. **Chart of accounts.** A new install starts with an empty chart. Import the chart exported from Xero
    (Accounting > Chart of accounts > Export), or use the recommended chart on the Chart of accounts screen. After an import, the Chart of
@@ -76,8 +84,8 @@ file of another kind. Beside it, the go-live steps below show what is already in
    grade and more from each card's title. What it is not sure of stays blank. Importing the sheet again adds no cards
    and changes nothing that is filled in: it only fills in blanks. A "Price after fees" lower than the purchase price
    is taken as a typing slip and left out.
-   The result line shows the cost of unsold cards next to the 1290 Card Inventory balance from Xero. If they
-   differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
+   Once the cards and the Journal Report are both in, the result line of the second one shows the cost of unsold
+   cards next to the 1290 Card Inventory balance from Xero. If they differ, find the cards behind the difference, then book a manual journal for what is left (**Journals**).
    **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
    total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
    has no room for it. Do this before you book a journal for the difference.
@@ -148,6 +156,15 @@ Sabo's selling assistant (Inventory, bottom of the left menu) compares cards wit
    `EBAY_CLIENT_SECRET`: if it changes, connect eBay again.
 4. On eBay, save a payment, a return and a shipping policy (Business policies).
 5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
+
+The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
+policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and cancelling
+orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`) and messaging buyers
+(`commerce.message`). Check under Application Keys, "OAuth Scopes", that the keyset has all of them. If eBay refuses the
+sign-in because one is missing, add it to the keyset, or sign in with listing only (the server takes `{"basic": true}`
+on `POST /api/sabo/ebay/sign-in`; its button comes with the inventory screen work): listing works, and orders, payouts
+and messages stay by hand until the keyset has them. eBay names no scope for cancelling through its Post-Order API, so
+whether `sell.fulfillment` is enough is only known once the first cancellation is tried (#231).
 
 Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
 Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.

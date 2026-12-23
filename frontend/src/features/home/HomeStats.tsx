@@ -1,13 +1,32 @@
 // The two boxes at the top of Home: the cards listed now, and the sales in the chosen dates split by channel, with
 // this month's goal. The figures are the same ones Performance and the Inventory dashboard show.
+// Either box opens (#137): it grows across the row and the other becomes a strip. HomeStatsRow.tsx decides which;
+// HomeStatsOpen.tsx is what an open box shows.
+//
+// STOP: Jesse hasn't decided yet what the chosen dates do in these boxes. Before changing what Current listings or
+// Total sales show, settle issue #268 with the person asking, or with Jesse. Issue #267 may go ahead.
 
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
-import { BEGINNING, buckets, dayLabel, type DateRange } from "../performance/dateRange";
-import { loadGoals, loadSales } from "../performance/performanceApi";
+import { dayLabel, type DateRange } from "../performance/dateRange";
+import { missingSales, type Missing } from "../performance/missingData";
+import { MissingNote, type OpenBooks } from "../performance/MissingNote";
+import { loadDataCheck, loadGoals, loadSales, type Sale } from "../performance/performanceApi";
 import { money, salesBetween, slices, total } from "../performance/salesLogic";
 import "./home.css";
+import { ListingsOpen, SalesOpen } from "./HomeStatsOpen";
+import { noSalesWords, salesBars } from "./homeStatsLogic";
+
+/** How a box is shown: as usual, opened across the row, or as a narrow strip beside the open one. */
+export type BoxMode = "normal" | "open" | "strip";
+
+export interface Expandable {
+  mode: BoxMode;
+  /** Open this box, with a bar of the sales chart chosen (its first day) or none. */
+  expand: (bar?: string | null) => void;
+  close: () => void;
+}
 
 interface Part {
   label: string;
@@ -76,24 +95,78 @@ function Bars({ parts, show }: { parts: Part[]; show: (value: number) => string 
   );
 }
 
-function BoxHead({ title, tag }: { title: string; tag: string }) {
+function BoxHead({ title, tag, box }: { title: string; tag: string; box: Expandable }) {
+  const open = box.mode === "open";
   return (
-    <div className="home-box-head">
+    <div className="home-box-head" data-box-head>
       <span>{title}</span>
-      <span className="home-box-tag">{tag}</span>
+      {box.mode !== "strip" ? <span className="home-box-tag">{tag}</span> : null}
+      <button
+        className="home-box-grow"
+        aria-label={open ? `Close ${title}` : `Open ${title}`}
+        aria-expanded={open}
+        title={open ? "Close (Esc)" : "Open to see what's inside"}
+        onClick={() => (open ? box.close() : box.expand(null))}
+      >
+        {open ? "✕" : "⤢"}
+      </button>
     </div>
+  );
+}
+
+/** Double-click: a closed box or a strip opens; an open box closes only from its heading, so a double-click in its
+ * list doesn't. */
+function onBoxDoubleClick(box: Expandable) {
+  return (event: MouseEvent) => {
+    if (box.mode !== "open") box.expand(null);
+    else if ((event.target as Element).closest("[data-box-head]")) box.close();
+  };
+}
+
+function Strip({ title, number, box }: { title: string; number: string; box: Expandable }) {
+  return (
+    <section
+      className="card home-stat home-box home-box-strip"
+      aria-label={title}
+      onDoubleClick={onBoxDoubleClick(box)}
+    >
+      <BoxHead title={title} tag="" box={box} />
+      <div className="home-strip-number">{number}</div>
+    </section>
   );
 }
 
 /** `impressions` is the eBay, Whatnot and YouTube block (OutsideImpressions).
  *
  * One total, not split by channel: a listed card doesn't say which channel it is listed on. */
-export function ListingsBox({ impressions }: { impressions: ReactNode }) {
+interface ListingsBoxProps {
+  impressions: ReactNode;
+  box: Expandable;
+  today: string;
+}
+
+export function ListingsBox({ impressions, box, today }: ListingsBoxProps) {
   const inventory = useLoad(loadInventorySummary);
   const listed = inventory.data?.cards_listed ?? 0;
+  if (box.mode === "strip") {
+    const number = inventory.data ? `${listed.toLocaleString("en-US")} listed` : "…";
+    return <Strip title="Current listings" number={number} box={box} />;
+  }
+  if (box.mode === "open") {
+    return (
+      <section
+        className="card home-stat home-box home-box-open"
+        aria-label="Current listings"
+        onDoubleClick={onBoxDoubleClick(box)}
+      >
+        <BoxHead title="Current listings" tag="Right now" box={box} />
+        <ListingsOpen today={today} />
+      </section>
+    );
+  }
   return (
-    <section className="card home-stat home-box" aria-label="Current listings">
-      <BoxHead title="Current listings" tag="Right now" />
+    <section className="card home-stat home-box" aria-label="Current listings" onDoubleClick={onBoxDoubleClick(box)}>
+      <BoxHead title="Current listings" tag="Right now" box={box} />
       {inventory.data ? (
         <div className="home-stat-top">
           <Ring
@@ -114,29 +187,75 @@ export function ListingsBox({ impressions }: { impressions: ReactNode }) {
   );
 }
 
-export function SalesBox({ range, today }: { range: DateRange; today: string }) {
-  const loaded = useLoad(async () => ({ range, sales: await loadSales(range.from, range.to) }), JSON.stringify(range));
+interface SalesBoxProps {
+  range: DateRange;
+  today: string;
+  box: Expandable;
+  /** The bar to start the open box on. */
+  startBar: string | null;
+  openPerformance: () => void;
+  /** Opens a Bookkeeping screen, for the button that says how to fill in missing sales (#267). */
+  openBooks?: OpenBooks;
+}
+
+/** Why there are no sales: an empty inventory, or sold cards with no sold date or price. Null when there simply are
+ * none in the chosen dates. A failed check says nothing rather than hiding the sales. */
+async function whyNoSales(sales: Sale[]): Promise<Missing | null> {
+  if (sales.length) return null;
+  try {
+    return missingSales(sales, await loadDataCheck());
+  } catch {
+    return null;
+  }
+}
+
+export function SalesBox({ range, today, box, startBar, openPerformance, openBooks = () => undefined }: SalesBoxProps) {
+  const loaded = useLoad(async () => {
+    const sales = await loadSales(range.from, range.to);
+    return { range, sales, missing: await whyNoSales(sales) };
+  }, JSON.stringify(range));
+  if (box.mode === "strip") {
+    const sold = loaded.data ? money(total(loaded.data.sales, "sales")) : "…";
+    return <Strip title="Total sales" number={`${sold} sold`} box={box} />;
+  }
+  const open = box.mode === "open";
   return (
-    <section className="card home-stat home-box" aria-label="Total sales">
-      <BoxHead title="Total sales" tag={range.label} />
+    <section
+      className={open ? "card home-stat home-box home-box-open" : "card home-stat home-box"}
+      aria-label="Total sales"
+      onDoubleClick={onBoxDoubleClick(box)}
+    >
+      <BoxHead title="Total sales" tag={range.label} box={box} />
       {loaded.error ? <p className="home-stat-note">{loaded.error}</p> : null}
       {!loaded.data && loaded.loading ? <p className="home-stat-note">Loading…</p> : null}
-      {loaded.data && !loaded.error ? <SalesFigures {...loaded.data} /> : null}
-      <MonthGoal today={today} />
+      {loaded.data && !loaded.error && open ? (
+        <SalesOpen {...loaded.data} startBar={startBar} openPerformance={openPerformance} openBooks={openBooks} />
+      ) : null}
+      {loaded.data && !loaded.error && !open ? (
+        <SalesFigures {...loaded.data} expand={box.expand} openBooks={openBooks} />
+      ) : null}
+      {!open ? <MonthGoal today={today} /> : null}
     </section>
   );
 }
 
-function SalesFigures({ range, sales }: { range: DateRange; sales: Awaited<ReturnType<typeof loadSales>> }) {
-  if (sales.length === 0) return <p className="home-stat-note">No sales in these dates.</p>;
+interface SalesFiguresProps {
+  range: DateRange;
+  sales: Sale[];
+  missing: Missing | null;
+  expand: Expandable["expand"];
+  openBooks: OpenBooks;
+}
+
+function SalesFigures({ range, sales, missing, expand, openBooks }: SalesFiguresProps) {
+  if (missing) return <MissingNote missing={missing} openBooks={openBooks} />;
+  if (sales.length === 0) return <p className="home-stat-note">{noSalesWords(range)}</p>;
   const parts = slices(sales, "channel", "sales").map(({ label, value }, index) => ({
     label,
     value,
     color: CHANNEL_COLORS[label] ?? OTHER_COLORS[index % OTHER_COLORS.length],
   }));
-  // "All time" starts at the first sale, not at the beginning of the calendar.
-  const firstSale = sales.reduce((first, sale) => (sale.sold_date < first ? sale.sold_date : first), range.to);
-  const { unit, bars } = buckets({ from: range.from === BEGINNING ? firstSale : range.from, to: range.to });
+  const { unit, bars } = salesBars(range, sales);
   const totals = bars.map((bar) => total(salesBetween(sales, bar), "sales"));
   const most = Math.max(1, ...totals);
   return (
@@ -157,6 +276,10 @@ function SalesFigures({ range, sales }: { range: DateRange; sales: Awaited<Retur
               title={words}
               className={index === bars.length - 1 ? "home-week now" : "home-week"}
               style={{ height: `${Math.max(4, (100 * totals[index]) / most)}%` }}
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                expand(bar.from);
+              }}
             />
           );
         })}

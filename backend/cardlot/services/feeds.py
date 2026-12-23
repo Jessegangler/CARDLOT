@@ -1,7 +1,8 @@
 """Bank feeds: import statement lines, suggest matches, confirm them, and reconcile (flowchart B7).
 
 A feed line is never booked twice: it is either matched to entries already recorded, or Jesse turns it into a
-new entry. Every match marks the entries Reconciled (B0 entry status).
+new entry. A payment logged at a card show that waits for its final OK is neither yet: that show comes first (#273).
+Every match marks the entries Reconciled (B0 entry status).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from ..imports import bank_csv
 from ..models import (
     Account,
     BankConnection,
+    CardShow,
     Contact,
     EntrySource,
     EntryStatus,
@@ -33,7 +35,7 @@ from ..models import (
     as_utc,
 )
 from . import accounts as acct
-from . import ledger
+from . import ledger, show_posting
 from .booking import book
 from .ledger import LineInput
 
@@ -54,13 +56,14 @@ class FeedImportResult:
 
 @dataclass(frozen=True)
 class Suggestion:
-    """B7 B: what the app thinks a line is. ``kind`` is payout, entry or rule."""
+    """B7 B: what the app thinks a line is. ``kind`` is payout, entry, show or rule."""
 
     kind: str
     label: str
     entry_ids: tuple[int, ...] = ()
     rule_id: int | None = None
     account_id: int | None = None
+    show_id: int | None = None
 
 
 def import_bank_file(
@@ -122,13 +125,18 @@ def unclaimed_twin(
 
 def suggest(session: Session, line: FeedLine) -> Suggestion | None:
     """B7 B, in this order: 1. a payout ID in the text; 2. a booked entry with the same amount within 3 days;
-    3. a saved rule."""
+    3. a payment at a card show that isn't in the books yet; 4. a saved rule."""
     payout = _payout_named_in(session, line)
     if payout is not None and payout.entry_id is not None:
         return Suggestion("payout", f"eBay Payout {payout.payout_ref}", entry_ids=(payout.entry_id,))
-    entry = _same_amount_entry(session, line)
-    if entry is not None:
-        return Suggestion("entry", entry.reference, entry_ids=(entry.id,))
+    entries = _same_amount_entries(session, line)
+    if entries:
+        others = len(entries) - 1
+        also = f" ({others} {'other fits' if others == 1 else 'others fit'} too: check Find & Match)" if others else ""
+        return Suggestion("entry", entries[0].reference + also, entry_ids=(entries[0].id,))
+    show = _show_to_wrap_up(session, line)
+    if show is not None:
+        return Suggestion("show", show.name, show_id=show.id)
     rule = _matching_rule(session, line)
     if rule is not None:
         code = rule.account.code or rule.account.name
@@ -196,6 +204,12 @@ def create_split_from_line(
     4000 and 4110 for the refund, a negative part for the fee eBay returned to 6041."""
     ledger.require_approver(user, "code bank lines")
     _require_unmatched(line)
+    show = _show_to_wrap_up(session, line)
+    if show is not None:
+        raise BookkeepingError(
+            f"This looks like a payment at {show.name}, which isn't in the books yet. Wrap that event up first, and "
+            "then match this line to it. Booking it here too would count it twice."
+        )
     if contact_id is not None and session.get(Contact, contact_id) is None:
         raise BookkeepingError(f"Contact {contact_id} does not exist.")
     if not splits:
@@ -497,7 +511,8 @@ def _payout_named_in(session: Session, line: FeedLine) -> Payout | None:
     return next((payout for payout in payouts if payout.payout_ref.upper() in text), None)
 
 
-def _same_amount_entry(session: Session, line: FeedLine) -> JournalEntry | None:
+def _same_amount_entries(session: Session, line: FeedLine) -> list[JournalEntry]:
+    """The nearest date first."""
     candidates = session.scalars(
         select(JournalEntry)
         .join(JournalLine)
@@ -514,7 +529,18 @@ def _same_amount_entry(session: Session, line: FeedLine) -> JournalEntry | None:
         if _is_matchable(session, entry) and _amount_on_account(entry, line.account_id) == line.amount_cents
     ]
     matching.sort(key=lambda entry: abs((entry.entry_date - line.line_date).days))
-    return matching[0] if matching else None
+    return matching
+
+
+def _show_to_wrap_up(session: Session, line: FeedLine) -> CardShow | None:
+    """The card show without its final OK where the same amount was paid, on this account and around this date."""
+    for show in show_posting.shows_to_wrap_up(session):
+        if abs(show.show_date - line.line_date) <= SAME_AMOUNT_WINDOW and any(
+            _amount_on_account(entry, line.account_id) == line.amount_cents
+            for entry in show_posting.waiting(session, show)
+        ):
+            return show
+    return None
 
 
 def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:

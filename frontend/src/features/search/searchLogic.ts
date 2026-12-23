@@ -33,6 +33,7 @@ export interface PageLink {
   books?: { tab: string; focus: string | null };
   ops?: string;
   settings?: string;
+  events?: { tab: string };
 }
 
 export interface Page {
@@ -55,12 +56,16 @@ export const PAGES: Page[] = [
   { title: "Home", where: "Top bar", link: { screen: "home" } },
   { title: "Performance", where: "Top bar", link: { screen: "performance" } },
   { title: "Inventory", where: "Top bar", link: { screen: "inventory" } },
+  { title: "Events", where: "Top bar", link: { screen: "events" } },
+  { title: "Card shows", where: "Events", link: { screen: "events", events: { tab: "shows" } } },
+  { title: "Whatnot streams", where: "Events", link: { screen: "events", events: { tab: "whatnot" } } },
   { title: "Inventory database", where: "Inventory", link: { screen: "inventory", tab: "db" } },
   { title: "Bookkeeping", where: "Top bar", link: { screen: "bookkeeping", books: { tab: "home", focus: null } } },
   { title: "Operations", where: "Top bar", link: { screen: "ops" } },
   { title: "Sabo", where: "Top bar", link: { screen: "sabo" } },
   { title: "Business calendar", where: "Extra tools", link: { screen: "calendar" } },
   { title: "Documents", where: "Extra tools", link: { screen: "ops", ops: "docs" } },
+  { title: "Partner money", where: "Documents", link: { screen: "ops", ops: "docs" } },
   { title: "Mileage log", where: "Extra tools", link: { screen: "ops", ops: "miles" } },
   ...SETTINGS_TABS.map(([key, label]) => ({
     title: label,

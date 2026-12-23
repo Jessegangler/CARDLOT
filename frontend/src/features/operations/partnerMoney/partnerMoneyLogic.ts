@@ -18,7 +18,7 @@ import {
 } from "../../inventory/purchase/purchaseLogic";
 
 export type PartnerMoneyKind = "contribution" | "draw" | "pay_back";
-export type ContributionType = "cash" | "equipment" | "computer" | "services" | "cards";
+export type ContributionType = "cash" | "cash_on_hand" | "equipment" | "computer" | "services" | "cards";
 
 export const KIND_LABELS: Record<PartnerMoneyKind, string> = {
   contribution: "Put money or things in",
@@ -29,11 +29,37 @@ export const KIND_LABELS: Record<PartnerMoneyKind, string> = {
 /** Backend `DEBIT_ACCOUNT_BY_CONTRIBUTION` in services/partners.py; cards go through `contribute_cards` there. */
 export const CONTRIBUTION_TYPES: { value: ContributionType; label: string; account: string }[] = [
   { value: "cash", label: "Cash into the business bank", account: "Business bank account" },
+  { value: "cash_on_hand", label: "Cash in hand, for a show", account: "1280 Cash-on-Hand" },
   { value: "equipment", label: "Equipment or supplies", account: "6140 Equipment and Tools" },
   { value: "computer", label: "A computer", account: "1510 Computer Equipment" },
   { value: "services", label: "Work done (sweat equity)", account: "6101 Sweat Equity" },
   { value: "cards", label: "Their own cards", account: ACCOUNT_CARD_INVENTORY },
 ];
+
+export const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
+
+export function isCash(type: ContributionType): boolean {
+  return type === "cash" || type === "cash_on_hand";
+}
+
+/** What was typed for each partner. An empty box or $0 means they put nothing in; `ok` is false when a box can't be
+ * read, or when nobody put anything in. */
+export function readAmounts(typed: Record<PartnerName, string>): {
+  amounts: Partial<Record<PartnerName, number>>;
+  totalCents: number;
+  ok: boolean;
+} {
+  const amounts: Partial<Record<PartnerName, number>> = {};
+  let readable = true;
+  for (const partner of PARTNER_ORDER) {
+    if (typed[partner].trim() === "") continue;
+    const cents = parseDollarsToCents(typed[partner]);
+    if (cents === null) readable = false;
+    else if (cents > 0) amounts[partner] = cents;
+  }
+  const totalCents = Object.values(amounts).reduce((sum, cents) => sum + cents, 0);
+  return { amounts, totalCents, ok: readable && totalCents > 0 };
+}
 
 /** Backend `CAPITAL_ACCOUNT_BY_PARTNER` and `DRAWS_ACCOUNT_BY_PARTNER`. */
 const CAPITAL: Record<PartnerName, string> = { jesse: "3100", lucas: "3110", jaren: "3120" };
@@ -58,6 +84,8 @@ export interface PartnerMoneyInput {
   partner: PartnerName;
   contributionType: ContributionType;
   amount: string;
+  /** Their own cards: the books get one inventory line for each. */
+  cards?: PurchaseCardInput[];
   /** Contribution: how the value was set. Draw: the note that all three agreed. */
   note: string;
   /** From the signed-in user. Only an approver (Jesse) can record a draw. */
@@ -107,10 +135,14 @@ export function buildPartnerMoneyPreview(input: PartnerMoneyInput): PartnerMoney
     debit = `2220 Due to Member - ${name}`;
     credit = BANK;
   }
+  const cardPrices = (input.cards ?? [])
+    .map((card) => parseDollarsToCents(card.price) ?? 0)
+    .filter((cents) => cents > 0);
+  const debits = cardPrices.length > 0 ? cardPrices : [amountCents];
   const lines =
     amountCents > 0
       ? [
-          { account: debit, debitCents: amountCents, creditCents: 0 },
+          ...debits.map((cents) => ({ account: debit, debitCents: cents, creditCents: 0 })),
           { account: credit, debitCents: 0, creditCents: amountCents },
         ]
       : [];

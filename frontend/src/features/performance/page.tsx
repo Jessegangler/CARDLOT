@@ -1,5 +1,6 @@
 // What every Performance page is given, and the small pieces they share.
 
+import { ErrorText } from "../../lib/ErrorText";
 import type { OpenBooks } from "./MissingNote";
 import type { DateRange } from "./dateRange";
 import type { DataCheck, Sale } from "./performanceApi";
@@ -13,6 +14,8 @@ export interface PageProps {
   before: DateRange | null;
   openBooks: OpenBooks;
   openInventory: (tab: string) => void;
+  /** Opens another Performance page by its key. */
+  openPage: (key: string) => void;
   /** Loads the sales again after a change. */
   reload: () => void;
   /** The recap to play when the page opens, from a sticky note on Home. Only Goals uses it. */
@@ -24,7 +27,7 @@ export interface PageProps {
 export function Problem({ error }: { error: string }) {
   return error ? (
     <div role="alert" className="purchase-error">
-      {error}
+      <ErrorText text={error} />
     </div>
   ) : null;
 }

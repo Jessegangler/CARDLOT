@@ -14,7 +14,8 @@ from datetime import UTC, datetime
 from sqlalchemy import ColumnElement, Integer, Select, and_, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import AuditLog, EntrySource, JournalEntry, User
+from ..models import AuditLog, CardShow, EntrySource, JournalEntry, User
+from . import show_posting
 
 BOOKKEEPING, INVENTORY, SYSTEM = "Bookkeeping", "Inventory", "System"
 LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS = "Listings", "Performance", "Purchases", "Sales", "Tasks"
@@ -29,6 +30,7 @@ ENTRY_AREAS = {
     EntrySource.SALE: SALES,
     EntrySource.REFUND: SALES,
     EntrySource.WRITE_OFF: INVENTORY,
+    EntrySource.CONSIGNMENT: SALES,
     EntrySource.MILEAGE: "Mileage",
 }
 
@@ -81,25 +83,84 @@ WORDINGS = {
     "card.edit": Wording(INVENTORY, "Changed"),
     "card.one_spelling": Wording(INVENTORY, "Made one spelling of"),
     "card.photo": Wording(INVENTORY, "Added a photo:"),
+    "card.graded": Wording(INVENTORY, "Took in a graded card:"),
+    "grading.change": Wording(INVENTORY, "Changed a grading submission:"),
+    "grading.describe": Wording(INVENTORY, "Filled in a grading submission:"),
     "cards.clear": Wording(INVENTORY, "Emptied the inventory:"),
     "cards.fill_in": Wording(INVENTORY, "Filled in card details:"),
     "cards.import": Wording(INVENTORY, "Added"),
     "low_value.added": Wording(INVENTORY, "Added low-value cards:"),
     "low_value.binder": Wording(INVENTORY, "Made a binder:"),
+    "low_value.card": Wording(INVENTORY, "Pulled a card out of the low-value cards:"),
+    "low_value.lot": Wording(INVENTORY, "Set the low-value cards of a lot:"),
     "low_value.giveaway": Wording(INVENTORY, "Gave away low-value cards:"),
+    "low_value.sold": Wording(INVENTORY, "Sold low-value cards:"),
+    "low_value.returned": Wording(INVENTORY, "Put low-value cards back that a buyer returned:"),
+    "low_value.lost": Wording(INVENTORY, "Wrote off low-value cards:"),
+    "low_value.counted": Wording(INVENTORY, "Corrected the count of the low-value cards:"),
+    "lot.split": Wording(INVENTORY, "Split a lot:"),
+    "lot.join": Wording(INVENTORY, "Joined two lots:"),
+    "lot.rename": Wording(INVENTORY, "Renamed a lot:"),
+    "lot.undo": Wording(INVENTORY, "Undid a change to a lot:"),
+    "low_value.change": Wording(INVENTORY, "Changed low-value cards:"),
     "low_value.undo": Wording(INVENTORY, "Undid a low-value card step:"),
+    "card.written_off": Wording(INVENTORY, "Wrote off a lost or damaged card:"),
+    "card.given_away": Wording(INVENTORY, "Gave away a card:"),
     "card.lost": Wording(INVENTORY, "Marked a sold card as lost or damaged:"),
+    "consignment.in": Wording(INVENTORY, "Took in cards to sell for someone:"),
+    "consignment.out": Wording(INVENTORY, "Handed over cards to be sold for us:"),
+    "consignment.change": Wording(INVENTORY, "Changed a consignment:"),
+    "consignment.end": Wording(INVENTORY, "Ended a consignment:"),
     "card.list_ebay": Wording(LISTINGS, "Listed on eBay:"),
+    "ebay.listing_ended_by_hand": Wording(LISTINGS, "Ticked off an eBay listing as ended:"),
     "card.sold_channel": Wording(SALES, "Set where cards were sold:"),
+    "card_show.close": Wording(SALES, "Closed the card show"),
+    "card_show.book": Wording(SALES, "Said OK to the bookkeeping of the card show"),
+    "card_show.open_again": Wording(SALES, "Opened the card show again"),
+    "card_show.plan": Wording(SALES, "Planned the card show"),
+    "card_show.drop_plan": Wording(SALES, "Deleted the planned card show"),
+    "card_show.change": Wording(SALES, "Changed at the card show"),
+    "card_show.table_fee": Wording(SALES, "Linked the table fee of the card show"),
+    "card_show.no_table_fee": Wording(SALES, "Took away the table fee of the card show"),
+    "card_show.no_drive": Wording("Mileage", "Said there was no drive to log for the card show"),
+    "card_show.drive": Wording("Mileage", "Said there is a drive to log after all for the card show"),
+    "card_show.open": Wording(SALES, "Opened the card show"),
     "whatnot.results_saved": Wording(SALES, "Saved the results of the Whatnot show"),
     "whatnot.show_created": Wording(SALES, "Created the Whatnot show"),
+    "sale.waiting": Wording(SALES, "Saved a sale waiting for payment:"),
+    "sale.waiting_change": Wording(SALES, "Changed a sale waiting for payment:"),
+    "sale.waiting_cancel": Wording(SALES, "Cancelled the sale waiting for payment from"),
+    "sale.waiting_paid": Wording(SALES, "Marked paid:"),
+    "whatnot.plan": Wording(SALES, "Started planning a Whatnot show:"),
+    "whatnot.plan_drop": Wording(SALES, "Took away the Whatnot plan:"),
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
     "task.add": Wording(TASKS, "Added the task"),
     "task.done": Wording(TASKS, "Crossed off"),
+    "achievement.add": Wording(PERFORMANCE, "Added the achievement"),
+    "achievement.remove": Wording(PERFORMANCE, "Removed the achievement"),
+    "achievement.reached": Wording(PERFORMANCE, "Achievement:"),
+    "week_reel.change": Wording(TASKS, 'Changed what "This week" shows:'),
+    "sabo.season": Wording(SYSTEM, "Changed a sport's season:"),
+    "calendar.add": Wording(TASKS, "Added the calendar event"),
+    "calendar.change": Wording(TASKS, "Changed the calendar event"),
+    "calendar.delete": Wording(TASKS, "Deleted the calendar event"),
+    "todo.add": Wording(TASKS, "Added a to-do for"),
+    "todo.change": Wording(TASKS, "Changed a to-do of"),
+    "todo.delete": Wording(TASKS, "Deleted a to-do of"),
+    "note.add": Wording(TASKS, "Left a sticky note"),
+    "note.change": Wording(TASKS, "Changed a sticky note"),
+    "note.delete": Wording(TASKS, "Threw away a sticky note"),
     "backup.restore": Wording(SYSTEM, "Put back the backup"),
+    "backup.restore_asked": Wording(SYSTEM, "Asked to put back, at the next start, the backup"),
+    "backup.ebay_hold_lifted": Wording(SYSTEM, "Lifted the hold on eBay after restoring"),
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "user.create": Wording(SYSTEM, "Added the user"),
+    "backups.second_folder": Wording(SYSTEM, "Changed where the second copy of the backups goes:"),
+    "mileage.leg_add": Wording("Mileage", "Logged a drive:"),
+    "mileage.leg_delete": Wording("Mileage", "Deleted a drive:"),
+    "sabo.not_now": Wording(SYSTEM, "Put off one of Sabo's suggestions:"),
+    "sabo.watch": Wording(SYSTEM, "Changed what Sabo watches:"),
     "user.notification_settings": Wording(SYSTEM, "Changed their notification settings:"),
     "user.password_change": Wording(SYSTEM, "Changed their password:"),
     "user.picture": Wording(SYSTEM, "Changed their picture:"),
@@ -125,6 +186,8 @@ class HistoryEvent:
     who: str
     area: str
     text: str
+    card_show_id: int | None  # the card show it is about, if any
+    recap: bool  # the line that plays the recap of that card show
 
 
 @dataclass(frozen=True)
@@ -168,19 +231,47 @@ def find(session: Session, wanted: HistoryFilter, limit: int, before_id: int | N
         .where(*page)
         .order_by(AuditLog.id.desc())
         .limit(limit)
-    )
+    ).all()
+    wraps = _wraps(session, [row for row, *_ in rows])
     counts = {
         area: count for area, count in session.execute(_joined(select(AREA, func.count())).where(*found).group_by(AREA))
     }
     return HistoryPage(
         events=[
-            HistoryEvent(row.id, row.at, who, area, _sentence(row, reference or ""))
+            HistoryEvent(
+                id=row.id,
+                at=row.at,
+                who=who,
+                area=area,
+                text=_sentence(row, reference or "") + (". It's a wrap!" if row.id in wraps else ""),
+                card_show_id=_card_show_id(row),
+                recap=row.id in wraps,
+            )
             for row, who, area, reference in rows
         ],
         total=counts.get(wanted.area, 0) if wanted.area else sum(counts.values()),
         area_counts=counts,
         people=sorted(session.scalars(_joined(select(WHO).distinct()).where(*_conditions(HistoryFilter())))),
     )
+
+
+def _card_show_id(row: AuditLog) -> int | None:
+    return int(row.object_id) if row.object_type == "card_show" and row.object_id else None
+
+
+def _wraps(session: Session, rows: Sequence[AuditLog]) -> set[int]:
+    """The lines that closed a card show for good: since then it got the final OK, so its recap is ready (#235). A show
+    that was opened again has several, and only the last one counts."""
+    closed = {row.object_id for row in rows if row.action == "card_show.close"}
+    if not closed:
+        return set()
+    booked = {
+        str(show.id)
+        for show in session.scalars(select(CardShow).where(CardShow.id.in_(map(int, closed))))
+        if show_posting.is_booked(session, show)
+    }
+    last = select(func.max(AuditLog.id)).where(AuditLog.action == "card_show.close", AuditLog.object_id.in_(booked))
+    return set(session.scalars(last.group_by(AuditLog.object_id)))
 
 
 def _joined(query: Select) -> Select:

@@ -62,12 +62,13 @@ export function tiles(summary: InventorySummary): Tile[] {
   ];
 }
 
-export function attentionRows({ attention }: InventorySummary): { label: string; count: number }[] {
+/** `tab` is the Inventory page that shows them. */
+export function attentionRows({ attention }: InventorySummary): { label: string; count: number; tab: string }[] {
   return [
-    { label: "Listed over 30 days, not sold", count: attention.listed_too_long },
-    { label: "On Hold with no Assigned to", count: attention.hold_unassigned },
-    { label: "At grader now", count: attention.at_grader },
-    { label: "Sold on Whatnot, waiting for payout", count: attention.whatnot_awaiting_payout },
+    { label: "Listed over 30 days, not sold", count: attention.listed_too_long, tab: "db" },
+    { label: "On Hold with no Assigned to", count: attention.hold_unassigned, tab: "db" },
+    { label: "At grader now", count: attention.at_grader, tab: "grading" },
+    { label: "Sold on Whatnot, waiting for payout", count: attention.whatnot_awaiting_payout, tab: "db" },
   ];
 }
 

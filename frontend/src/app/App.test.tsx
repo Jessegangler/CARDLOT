@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
 import { setAuthToken } from "../lib/apiClient";
 
@@ -67,6 +67,23 @@ describe("App", () => {
     expect(mileageTab.nextElementSibling).toBe(documentsTab);
     fireEvent.click(documentsTab);
     expect(documentsTab).toHaveClass("acctTabOn");
+  });
+
+  it("stays on the open page after a refresh, and goes back to the page before", async () => {
+    vi.stubGlobal("fetch", vi.fn(serverWithSignInOff));
+    render(<App />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Operations" }))[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Documents" }));
+    expect(window.location.hash).toBe("#/ops/docs");
+
+    cleanup(); // A refresh: the app starts over at the same address.
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Documents" })).toHaveClass("acctTabOn");
+
+    window.history.back();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mileage log" })).toHaveClass("acctTabOn"));
+    window.history.back();
+    expect(await screen.findByText(/game day/i)).toBeInTheDocument();
   });
 
   it("shows the neon logo as a home button", async () => {
@@ -142,6 +159,20 @@ describe("App", () => {
     expect(buttons.length).toBeGreaterThan(0);
   });
 
+  it("remembers the theme after a refresh, also for someone who isn't one of the three partners", async () => {
+    vi.stubGlobal("fetch", vi.fn(serverWithSignInOff));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Account menu/ }));
+    fireEvent.click(screen.getByText("Theme"));
+    fireEvent.click(screen.getByRole("button", { name: "Dim" }));
+    cleanup();
+
+    render(<App />);
+    await screen.findByRole("button", { name: /^Account menu/ });
+    expect(document.querySelector(".th-dim")).not.toBeNull();
+    window.localStorage.clear();
+  });
+
   it("keeps your theme and to-dos yours after you change the name shown", async () => {
     const jesse = { id: 2, username: "jesse", display_name: "", role: "approver" };
     vi.stubGlobal(
@@ -184,6 +215,22 @@ describe("App", () => {
     await signIn();
     for (const area of ["Performance", "Inventory", "Bookkeeping", "Operations", "Sabo"]) {
       fireEvent.click((await screen.findAllByRole("button", { name: area }))[0]);
+    }
+  });
+
+  it("switches between the four themes from the waffle menu", async () => {
+    await signIn();
+    fireEvent.click(await screen.findByRole("button", { name: "Extra tools" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Theme/ }));
+    for (const [name, themeClass] of [
+      ["Lights out", ".th-lights"],
+      ["Dim", ".th-dim"],
+      ["Night game", ".th-night"],
+      ["Light", ".th-light"],
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(document.querySelector(themeClass)).not.toBeNull();
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
     }
   });
 

@@ -81,6 +81,7 @@ export const notificationsMethods = {
             o.screen = n.link.screen;
             o.cardSerial = n.link.card || "";
             if (n.link.tab) o.tab = n.link.tab;
+            if (n.link.screen === "events") o.eventsPage = { tab: "all" };
             if (n.link.books) o.bk = n.link.books;
             if (n.link.settingsTab) o.settingsTab = n.link.settingsTab;
             if (n.link.cal) o.cal = Object.assign({}, s.cal, n.link.cal, { view: "month" });
@@ -115,7 +116,7 @@ export const notificationsMethods = {
           flipLabel: n.read ? "Mark unread" : "Mark read",
           flip: () => markRead(n.id, !n.read),
         });
-        const cats = ["All", "Tasks", "Sales", "Inventory", "Calendar", "Performance", "Bookkeeping", "System"];
+        const cats = ["All", "Tasks", "Sales", "Inventory", "Calendar", "Performance", "Bookkeeping", "Sabo", "System"];
         const chipS = (on) =>
           "border: 2px solid var(--ink); border-radius: 999px; padding: 5px 12px; font: 700 12px Inter; cursor: pointer; min-height: 32px; background: " +
           (on ? "var(--ink)" : "var(--card)") +

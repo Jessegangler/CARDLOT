@@ -1,16 +1,13 @@
 /**
  * Sends a trade to the backend: POST /api/bookkeeping/events/trade.
  * Field names follow `TradeIn` in backend/cardlot/routes/events.py.
- * The server wants each outgoing card's `card_id`; the screen knows the serial number, so each serial is looked up
- * first with GET /api/inventory/cards/by-serial/{serial}.
  */
 
-import { getJson, postJson } from "../../../lib/apiClient";
-import { parseCount, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { normaliseSerial, type TradeInput } from "./tradeLogic";
+import { postJson } from "../../../lib/apiClient";
+import { parseCount, parseDollarsToCents, type PaymentMethod } from "../purchase/purchaseLogic";
+import { cashOnTopCents, type TradeInput } from "./tradeLogic";
 
 const TRADE_PATH = "/api/bookkeeping/events/trade";
-const CARD_BY_SERIAL_PATH = "/api/inventory/cards/by-serial/";
 
 export interface TradeRequest {
   entry_date: string;
@@ -18,7 +15,11 @@ export interface TradeRequest {
   post_now: boolean;
   cards_out: { card_id: number; credit_cents: number }[];
   cards_in: { description: string; price_cents: number; group_count: number }[];
+  /** The cash on top: only one of the two is above zero. */
   cash_paid_cents: number;
+  cash_received_cents: number;
+  cash_method: PaymentMethod;
+  to_reseller: boolean;
   /** BACKEND: the store is typed as text; a contacts lookup is needed before this can be set. */
   store_id: number | null;
 }
@@ -28,36 +29,35 @@ export interface TradeForm extends TradeInput {
   reference: string;
 }
 
-/** Builds the body. Throws if an outgoing card's id is unknown, so a half-filled body is never sent. */
-export function buildTradeRequest(form: TradeForm, cardIdsBySerial: Map<string, number>): TradeRequest {
+/** The cards and the cash as the server takes them, also for a trade at a card show. */
+export function tradedCards(trade: TradeInput) {
+  const cash = cashOnTopCents(trade) ?? 0;
   return {
-    entry_date: form.entryDate,
-    reference: form.reference.trim(),
-    post_now: false,
-    cards_out: form.cardsOut.map((card) => {
-      const serial = normaliseSerial(card.serial);
-      const cardId = cardIdsBySerial.get(serial);
-      if (cardId === undefined) throw new Error(`No card ${serial} in the books.`);
-      return { card_id: cardId, credit_cents: parseDollarsToCents(card.credit) ?? 0 };
-    }),
-    cards_in: form.cardsIn.map((card) => ({
+    cards_out: trade.cardsOut.map(({ card, credit }) => ({
+      card_id: card.id,
+      credit_cents: parseDollarsToCents(credit) ?? 0,
+    })),
+    cards_in: trade.cardsIn.map((card) => ({
       description: card.description.trim(),
       price_cents: parseDollarsToCents(card.price) ?? 0,
       group_count: parseCount(card.count) ?? 1,
     })),
-    cash_paid_cents: parseDollarsToCents(form.cashPaid) ?? 0,
-    store_id: null,
+    cash_paid_cents: Math.max(cash, 0),
+    cash_received_cents: Math.max(-cash, 0),
   };
 }
 
-/** Looks up every outgoing serial. A serial the server does not know throws its "No card with serial ..." message. */
-export async function lookUpCardIds(serials: string[]): Promise<Map<string, number>> {
-  const ids = new Map<string, number>();
-  for (const serial of serials.map(normaliseSerial)) {
-    const card = await getJson<{ id: number }>(CARD_BY_SERIAL_PATH + encodeURIComponent(serial));
-    ids.set(serial, card.id);
-  }
-  return ids;
+/** Builds the body. `postNow` is for the approver: anyone else's trade waits as a draft. */
+export function buildTradeRequest(form: TradeForm, postNow: boolean): TradeRequest {
+  return {
+    entry_date: form.entryDate,
+    reference: form.reference.trim(),
+    post_now: postNow,
+    ...tradedCards(form),
+    cash_method: form.cashMethod,
+    to_reseller: form.toReseller ?? false,
+    store_id: null,
+  };
 }
 
 export interface TradeResponse {

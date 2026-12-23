@@ -156,6 +156,32 @@ def test_contributions_credit_the_partner_capital(session, partner):
         )
 
 
+def test_cash_the_partners_bring_to_a_show_buys_the_cards(session, partner):
+    """Different amounts each. It never touches the bank."""
+    for who, cents in ((Partner.JESSE, 3_000), (Partner.LUCAS, 2_000), (Partner.JAREN, 1_000)):
+        entry = partners.record_contribution(
+            session,
+            partner,
+            entry_date=DAY,
+            partner=who,
+            contribution_type=partners.ContributionType.CASH_ON_HAND,
+            value_cents=cents,
+            how_valued="TEST cash",
+        )
+        assert lines_by_account(entry)["1280"] == cents and len(entry.lines) == 2
+    bought = purchases.record_purchase(
+        session,
+        partner,
+        entry_date=DAY,
+        reference="TEST show",
+        cards=[purchases.NewCard("TEST card", 6_000)],
+        cards_total_cents=6_000,
+        payment=purchases.Payment(PaymentMethod.SHOW_CASH),
+        lot="TEST show",
+    )
+    assert lines_by_account(bought.entry) == {"1290": 6_000, "1280": -6_000}
+
+
 def test_draw_is_approver_only_and_posted(session, partner, approver):
     with pytest.raises(PermissionDenied):
         partners.record_draw(
@@ -192,3 +218,30 @@ def test_contributed_cards_come_back_in_order_over_http(client):
     assert result["entry"]["status"] == "posted" and result["entry"]["total_cents"] == 2600
     assert [(c["description"], c["cost_cents"]) for c in result["cards"]] == [("TEST one", 2500), ("TEST two", 100)]
     assert client.post(path, json={**body, "cards": []}, headers=headers).status_code == 400
+
+
+def test_partners_put_cash_in_together_and_each_amount_can_be_changed(client):
+    headers = sign_in(client, "test-approver")
+    url = "/api/bookkeeping/events/contributions"
+
+    def put_in():
+        rows = client.get(url, headers=headers).json()
+        return {row["partner"]: (row["value_cents"], row["contribution_type"]) for row in rows}
+
+    body = {"entry_date": str(DAY), "contribution_type": "cash_on_hand", "how_valued": "TEST cash", "post_now": True}
+    assert client.post(url, json=body | {"amounts": {"jesse": 0}}, headers=headers).status_code == 400
+    client.post(url, json=body | {"amounts": {"jesse": 20000, "lucas": 15000, "jaren": 0}}, headers=headers)
+    assert put_in() == {"jesse": (20000, "cash_on_hand"), "lucas": (15000, "cash_on_hand")}
+
+    rows = {row["partner"]: row for row in client.get(url, headers=headers).json()}
+    change = {"entry_date": str(DAY), "partner": "jaren", "contribution_type": "cash", "value_cents": 12500}
+    path = f"{url}/{rows['lucas']['entry_id']}"
+    changed = client.put(path, json=change | {"how_valued": "TEST bank"}, headers=headers).json()["entry"]
+    assert put_in() == {"jesse": (20000, "cash_on_hand"), "jaren": (12500, "cash")}
+    assert client.put(path, json=change | {"how_valued": "TEST"}, headers=headers).status_code == 404  # replaced
+
+    accountant = sign_in(client, "test-accountant")
+    path = f"{url}/{changed['id']}"
+    assert client.put(path, json=change | {"how_valued": "TEST"}, headers=accountant).status_code == 403
+    assert client.delete(path, headers=headers).status_code == 200
+    assert put_in() == {"jesse": (20000, "cash_on_hand")}

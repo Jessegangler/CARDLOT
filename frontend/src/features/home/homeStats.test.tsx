@@ -3,9 +3,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState } from "react";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange } from "../performance/dateRange";
-import { ListingsBox, SalesBox } from "./HomeStats";
+import { ListingsBox, SalesBox, type Expandable } from "./HomeStats";
 
 const TODAY = "2026-12-21";
+/** A box shown as usual, not opened. */
+const NORMAL: Expandable = { mode: "normal", expand: () => undefined, close: () => undefined };
 const SALES = [
   { sold_date: "2026-12-18", price_cents: 5000, channel: "ebay" },
   { sold_date: "2026-12-02", price_cents: 1000, channel: "whatnot" },
@@ -16,22 +18,28 @@ function Home() {
   const [range, setRange] = useState(() => firstRange(TODAY));
   return (
     <>
-      <DateRangePicker range={range} today={TODAY} change={setRange} />
-      <SalesBox range={range} today={TODAY} />
+      <div role="group" aria-label="Dates">
+        <DateRangePicker range={range} today={TODAY} change={setRange} />
+      </div>
+      <SalesBox range={range} today={TODAY} box={NORMAL} startBar={null} openPerformance={() => undefined} />
     </>
   );
 }
 
+/** Picks dates in the date picker, not in the boxes, which have open buttons of their own. */
 function choose(label: string) {
-  fireEvent.click(screen.getByRole("button", { expanded: false }));
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  const picker = within(screen.getByRole("group", { name: "Dates" }));
+  fireEvent.click(picker.getByRole("button", { expanded: false }));
+  fireEvent.click(picker.getByRole("button", { name: label }));
 }
 
 describe("Home's boxes", () => {
   let goal: number | null;
+  let check: { cards: number; recorded_sales: number; sold_without_sale: number };
 
   beforeEach(() => {
     goal = 10000;
+    check = { cards: 40, recorded_sales: 3, sold_without_sale: 0 };
     vi.stubGlobal(
       "fetch",
       vi.fn(async (path: string) => {
@@ -41,6 +49,7 @@ describe("Home's boxes", () => {
           "/api/performance/goals": { sales: goal, profit: null, cards: null },
           "/api/performance/sales": SALES.filter((sale) => sale.sold_date >= from && sale.sold_date <= to),
           "/api/inventory/summary": { cards_listed: 12 },
+          "/api/performance/data-check": { ...check, booked_expenses: 0, booked_purchases: 0 },
         };
         return new Response(JSON.stringify(answers[pathname]));
       }),
@@ -76,12 +85,26 @@ describe("Home's boxes", () => {
     goal = null;
     render(<Home />);
     choose("Q1 2026");
-    expect(await screen.findByText("No sales in these dates.")).toBeInTheDocument();
+    expect(await screen.findByText("No sales from Jan 1 to Mar 31, 2026.")).toBeInTheDocument();
     expect(await screen.findByText(/No goal yet/)).toBeInTheDocument();
   });
 
+  it("says why there are no sales when sold cards have no sold date or price", async () => {
+    check = { cards: 40, recorded_sales: 0, sold_without_sale: 7 };
+    render(<Home />);
+    choose("Q1 2026");
+    expect(await screen.findByText("7 sold cards have no sold date or price")).toBeInTheDocument();
+  });
+
+  it("says the inventory is empty", async () => {
+    check = { cards: 0, recorded_sales: 0, sold_without_sale: 0 };
+    render(<Home />);
+    choose("Q1 2026");
+    expect(await screen.findByText("The inventory database is empty")).toBeInTheDocument();
+  });
+
   it("counts the listed cards, right now", async () => {
-    render(<ListingsBox impressions={null} />);
+    render(<ListingsBox impressions={null} box={NORMAL} today={TODAY} />);
     expect(await screen.findByRole("img", { name: "12 listed" })).toBeInTheDocument();
     expect(screen.getByText("Right now")).toBeInTheDocument();
   });

@@ -17,33 +17,24 @@ export interface OutsideSource {
   key: OutsideSourceKey;
   name: string;
   /** How to connect it, for the note that opens. */
-  how: string;
   figures: OutsideFigure[];
 }
 
 const NO_FIGURE = "—";
-const KEYS_NOTE = "Setting it up takes a few steps outside the app (docs/GO_LIVE.md, Outside analytics).";
 
 export const OUTSIDE_SOURCES: OutsideSource[] = [
   {
     key: "ebay",
     name: "eBay",
-    how: "Requires connecting your eBay seller account to the app, which is done in Sabo.",
     figures: [
+      // No click-through: eBay's agreement wants written permission for figures we work out about sellers (#275).
       { key: "impressions", label: "Impressions", hint: "last 30 days", none: "no impressions yet" },
-      {
-        key: "click_through_percent",
-        label: "Click-through",
-        percent: true,
-        hint: "of the times seen in eBay search, last 30 days",
-        none: "not seen in eBay search yet",
-      },
+      { key: "impressions_before", label: "The 30 days before", hint: "to compare with", none: "no impressions yet" },
     ],
   },
   {
     key: "whatnot",
     name: "Whatnot",
-    how: `Requires a read-only key from your Whatnot account. ${KEYS_NOTE}`,
     figures: [
       {
         key: "viewers",
@@ -56,7 +47,6 @@ export const OUTSIDE_SOURCES: OutsideSource[] = [
   {
     key: "youtube",
     name: "YouTube",
-    how: `Requires a Google key and the channel's name. ${KEYS_NOTE}`,
     figures: [
       { key: "views", label: "Views", hint: "all videos, all time", none: "no views yet" },
       {
@@ -82,4 +72,10 @@ export function outsideHint(figure: OutsideFigure, loaded: OutsideFigures): stri
     ? serverTime(loaded.show_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })
     : "";
   return [figure.hint, loaded.show_title, day].filter(Boolean).join(" · ");
+}
+
+/** When the figures were read from the service, for the line under eBay's box: "Read at 2:15 PM". */
+export function readAtText(loaded: OutsideFigures | null): string {
+  if (!loaded?.read_at) return "";
+  return `Read at ${serverTime(loaded.read_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 }

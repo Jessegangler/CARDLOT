@@ -143,12 +143,16 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
           <b>Email summaries</b>
         </div>
       </div>
-      <NotConnected what="A daily or weekly email of what you missed will be set here." connection="an email service" />
+      <NotConnected
+        kind="build"
+        what="A daily or weekly email of what you missed will be set here."
+        needs="an email service"
+      />
 
       <div className="set-row">
         <div>
           <b>Theme</b>
-          <div className="set-about">Pick it from the gear menu.</div>
+          <div className="set-about">Pick it from the waffle menu or your account menu.</div>
         </div>
       </div>
     </section>

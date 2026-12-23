@@ -2,23 +2,28 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from sqlalchemy import CompoundSelect, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, PayoutLine, SaleItem
+from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay
 
 SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
+GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
 SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
 def next_serial(session: Session) -> str:
     """Inventory serials run CL-000001, CL-000002, ... (backend notes, Inventory)."""
     highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{SERIAL_PREFIX}%")))
+    # After a restore, never a serial again that was used before it (#263): eBay knows serials as Custom Labels.
+    floor = session.scalar(select(func.max(RestoreNote.serial_floor)))
+    if floor and (highest is None or floor > highest):
+        highest = floor
     number = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
     return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
 
@@ -65,8 +70,20 @@ def load_card(session: Session, card_id: int) -> Card:
 def load_sellable_card(session: Session, card_id: int) -> Card:
     """B2 B: a card that is already Sold (or away at the grader, or lost) is refused."""
     card = load_card(session, card_id)
+    if card.status == CardStatus.WITH_SELLER and card.consignment:
+        raise BookkeepingError(f"{card.serial} is with {card.consignment.contact.name}, who sells it for us.")
     if card.status not in SELLABLE_STATUSES:
         raise BookkeepingError(f"Card {card.serial} is {card.status.value} and cannot be sold.")
+    return card
+
+
+def load_own_card(session: Session, card_id: int) -> Card:
+    """A card we can sell and that is ours, for what we may not do with someone else's: trade it, or have it graded."""
+    card = load_sellable_card(session, card_id)
+    if card.is_someone_elses:
+        raise BookkeepingError(
+            f"{card.serial} belongs to {card.consignment.contact.name}. We can only sell it for them."
+        )
     return card
 
 
@@ -85,9 +102,38 @@ def take_one_sold(card: Card, channel: Channel) -> int:
     return cost
 
 
+def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[Card]:
+    """Call the moment cards leave us, in the same save and before they are marked sold. Gives back the ones that are
+    Listed, so whoever is selling can check eBay, and puts each on the "Still live on eBay" list (#231, step 1) until
+    a person ticks that its listing is ended. It never blocks the sale: the buyer is standing there."""
+    listed = [card for card in cards if card.status == CardStatus.LISTED]
+    if how == Channel.EBAY:  # eBay sold it: its listing is over
+        return listed
+    already = set(
+        session.scalars(
+            select(StillLiveOnEbay.card_id).where(
+                StillLiveOnEbay.card_id.in_([card.id for card in listed]), StillLiveOnEbay.ended_at.is_(None)
+            )
+        )
+    )
+    for card in listed:
+        if card.id not in already:
+            session.add(StillLiveOnEbay(card_id=card.id, how=how.value, ebay_item_id=card.ebay_item_id))
+    return listed
+
+
+def back_with_us(session: Session, cards: Sequence[Card]) -> None:
+    """Undo card_leaving: what left is back, so its listing stands and it comes off "Still live on eBay"."""
+    ids = [card.id for card in cards]
+    for row in session.scalars(
+        select(StillLiveOnEbay).where(StillLiveOnEbay.card_id.in_(ids), StillLiveOnEbay.ended_at.is_(None))
+    ):
+        session.delete(row)
+
+
 def put_back(card: Card, cost_cents: int) -> None:
     """Undo take_one_sold: the card is in inventory again with its cost (B5 cancel or return, or an undone entry)."""
-    if card.status in (CardStatus.SOLD, CardStatus.LOST):
+    if card.status in GONE_STATUSES:
         card.status, card.sold_channel = CardStatus.HOLD, None
         card.cost_cents = cost_cents
         return

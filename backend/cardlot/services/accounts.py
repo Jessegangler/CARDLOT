@@ -16,11 +16,15 @@ from ..models import Account
 BUSINESS_BANK = "JLJCARDLOT LLC"
 PAYPAL = "PayPal"
 VENMO = "Venmo"
+ACCOUNTS_RECEIVABLE = "1200"
 CASH_ON_HAND = "1280"
 CARD_INVENTORY = "1290"
+ACCOUNTS_PAYABLE = "2000"
 DUE_TO_MEMBER = "2220"
 SALES_TAX = "2230"
+OWED_TO_CONSIGNORS = "2240"
 SALE_OF_GOODS = "4000"
+CONSIGNMENT_FEES_EARNED = "4010"
 EBAY_SHIPPING_INCOME = "4110"
 OTHER_REVENUES = "4200"
 COST_OF_GOODS_SOLD = "5000"
@@ -30,6 +34,7 @@ MERCHANT_FEES = "6040"
 EBAY_FEES = "6041"
 EBAY_HOLDS = "6045"
 WHATNOT_HOLDS = "6046"
+COMMISSIONS_PAID = "6070"
 SWEAT_EQUITY = "6101"
 EQUIPMENT_AND_TOOLS = "6140"
 VEHICLE_EXPENSE = "6440"
@@ -77,11 +82,17 @@ class PersonalPaymentChoice(enum.StrEnum):
     ADD_TO_CAPITAL = "add_to_capital"
 
 
-def account_id(session: Session, code_or_name: str) -> int:
-    """The id of the account with this Xero code, or this name for the uncoded bank accounts."""
-    found = session.scalars(
+def find_account_id(session: Session, code_or_name: str) -> int | None:
+    """The id of the account with this Xero code, or this name for the uncoded bank accounts. None when the chart
+    does not have it, for screens that work before the books are set up."""
+    return session.scalars(
         select(Account.id).where((Account.code == code_or_name) | (Account.name == code_or_name))
     ).first()
+
+
+def account_id(session: Session, code_or_name: str) -> int:
+    """As ``find_account_id``, for what cannot go on without the account."""
+    found = find_account_id(session, code_or_name)
     if found is None:
         raise BookkeepingError(f"Account {code_or_name} is missing from the chart of accounts.")
     return found

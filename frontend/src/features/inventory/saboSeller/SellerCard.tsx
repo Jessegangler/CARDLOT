@@ -1,13 +1,16 @@
 // One card in Sabo's list: what we paid, both eBay prices, Sabo's advice, and the button that puts it on eBay.
 
 import { useState } from "react";
-import { useAction } from "../../bookkeeping/useLoad";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
+import { ownerNote } from "../consignment/consignmentLogic";
 import type { CardRow } from "../cards/cardsApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
+import { ListingPreview } from "./ListingPreview";
 import {
   listOnEbay,
+  loadListingPreview,
   saveSeenSold,
   type Condition,
   type EbayPrice,
@@ -33,7 +36,7 @@ export function SellerCard({ card, check, status, recheck }: SellerCardProps) {
       <div className="saboSeller-title">
         <span className="card-table-serial">{card.serial}</span>
         <b>{card.description}</b>
-        <span>Paid {costLabel(card, formatCents)}</span>
+        <span>{ownerNote(card) || `Paid ${costLabel(card, formatCents)}`}</span>
       </div>
       {check ? (
         <>
@@ -73,7 +76,8 @@ function Found({ label, found }: { label: string; found: EbayPrice | null }) {
   );
 }
 
-/** For when eBay doesn't share the sold price: open eBay's sold page, then type in what it says. */
+/** eBay's own pages for this card, for a person to look at, and a sold price to note down. Sabo never uses that
+ * price for advice: eBay's rules don't allow it (#265). */
 function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; onSaved: () => void }) {
   const [typed, setTyped] = useState(asPrice(check.seen_sold_price_cents));
   const { busy, error, run } = useAction();
@@ -81,8 +85,11 @@ function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; 
   const save = () => run(() => saveSeenSold(card.id, cents || null), onSaved);
   return (
     <div>
+      <a href={check.listed_search_url} target="_blank" rel="noreferrer">
+        See this card on eBay ↗
+      </a>{" "}
       <a href={check.sold_search_url} target="_blank" rel="noreferrer">
-        See sold ones on eBay ↗
+        Sold ones ↗
       </a>
       <span className="saboSeller-typed">
         <input
@@ -110,11 +117,22 @@ interface ListingFormProps {
   onPhotoAdded: () => void;
 }
 
+/** The card's saved condition when it matches one of eBay's words, else the first choice. */
+function savedCondition(saved: string | undefined): Condition {
+  return CONDITIONS.find((each) => each.value === saved)?.value ?? CONDITIONS[0].value;
+}
+
 function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
   const [price, setPrice] = useState(asPrice(check.suggested_price_cents));
-  const [condition, setCondition] = useState<Condition>(CONDITIONS[0].value);
+  // null until a person picks one: until then the card's saved condition is used.
+  const [pickedCondition, setPickedCondition] = useState<Condition | null>(null);
   const [listing, setListing] = useState<NewListing | null>(null);
   const { busy, error, run } = useAction();
+  // Asked again when a photo is added, so what is missing stays right.
+  const preview = useLoad(() => loadListingPreview(card.id), `${card.id}-${check.photos.join(",")}`);
+  const condition = pickedCondition ?? savedCondition(preview.data?.condition);
+  const graded = preview.data ? preview.data.graded : isGraded(card.description);
+  const priceCents = parseDollarsToCents(price);
   const block = listingBlock(card, check, status, price);
 
   if (listing) {
@@ -128,23 +146,31 @@ function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
       </p>
     );
   }
-  const list = () => run(async () => setListing(await listOnEbay(card.id, parseDollarsToCents(price) ?? 0, condition)));
+  const list = () => run(async () => setListing(await listOnEbay(card.id, priceCents ?? 0, condition)));
+  const photoSlots = (["front", "back"] as const).map((side) => (
+    <CardPhotoSlot
+      key={side}
+      cardId={card.id}
+      serial={card.serial}
+      side={side}
+      hasPhoto={check.photos.includes(side)}
+      onAdded={onPhotoAdded}
+    />
+  ));
   return (
     <div className="saboSeller-listing">
-      {(["front", "back"] as const).map((side) => (
-        <CardPhotoSlot
-          key={side}
-          cardId={card.id}
-          serial={card.serial}
-          side={side}
-          hasPhoto={check.photos.includes(side)}
-          onAdded={onPhotoAdded}
-        />
-      ))}
-      {isGraded(card.description) ? null : (
+      <ListingPreview
+        serial={card.serial}
+        preview={preview.data}
+        error={preview.error}
+        priceCents={priceCents}
+        conditionLabel={CONDITIONS.find((each) => each.value === condition)?.label ?? ""}
+        photos={photoSlots}
+      />
+      {graded ? null : (
         <label>
           <span className="lbl">Condition</span>
-          <select className="in" value={condition} onChange={(e) => setCondition(e.target.value as Condition)}>
+          <select className="in" value={condition} onChange={(e) => setPickedCondition(e.target.value as Condition)}>
             {CONDITIONS.map((each) => (
               <option key={each.value} value={each.value}>
                 {each.label}
@@ -165,7 +191,7 @@ function ListingForm({ card, check, status, onPhotoAdded }: ListingFormProps) {
       </label>
       <div>
         <button className={check.sell ? "btn" : "btn2"} disabled={busy || block !== ""} onClick={list}>
-          {busy ? "Listing…" : "List on eBay"}
+          {busy ? "Listing…" : priceCents === null ? "List it" : `List it for ${formatCents(priceCents)}`}
         </button>
         {block ? <div className="saboSeller-block">{block}</div> : null}
       </div>

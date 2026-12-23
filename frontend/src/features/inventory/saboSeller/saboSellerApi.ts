@@ -3,7 +3,7 @@
 import { fetchBlob, getJson, postJson, putForm, putJson } from "../../../lib/apiClient";
 
 /** Whether a price source could be read: `not_connected` is no eBay keys on the server yet. */
-export type SourceState = "ready" | "not_connected" | "not_approved" | "failed";
+export type SourceState = "ready" | "not_connected" | "not_approved" | "failed" | "not_used";
 export type PhotoSide = "front" | "back";
 export type Condition = "near_mint_or_better" | "excellent" | "very_good" | "poor";
 
@@ -21,8 +21,14 @@ export interface PriceCheck {
   listed: EbayPrice | null;
   /** The sold price a person looked up on eBay and typed in. */
   seen_sold_price_cents: number | null;
-  /** Which price the advice rests on; `seen` is the typed one. */
-  basis: "sold" | "seen" | "listed" | "none";
+  /** Which price the advice rests on: our own sale of the same card away from eBay (#265), or none. */
+  basis: "own_sale" | "none";
+  /** Our newest sale of the same card on Whatnot, by DM or in person. */
+  own_sale: { price_cents: number; where: string; sold_on: string; title: string } | null;
+  /** "Suggested $39.99. We sold this card for $40.00 on Whatnot on 2026-11-03.", or why there's no price. */
+  reason: string;
+  /** eBay's own page of cards like it for sale now, for a person to look at. */
+  listed_search_url: string;
   market_cents: number | null;
   paid_percent_less: number | null;
   sell: boolean;
@@ -72,6 +78,30 @@ export interface NewListing {
   is_test: boolean;
 }
 
+/** What would go to eBay for one card, as a buyer reads it (backend services/ebay_listing.py `Preview`). The price
+ * and shipping are not in it: the price is the one in the box, and shipping is the usual policy from eBay set-up. */
+export interface ListingPreview {
+  title: string;
+  /** Longer than eBay's 80 characters, so cut at a word. */
+  title_was_cut: boolean;
+  category_id: string;
+  graded: boolean;
+  /** As eBay is told it, such as "BGS" for Beckett; "" when ungraded. */
+  grader: string;
+  grade: string;
+  cert_number: string;
+  /** An ungraded card's saved condition in eBay's words, or "" for a person to pick. */
+  condition: string;
+  /** eBay's item specifics, such as {"Sport": "Hockey"}. */
+  details: Record<string, string>;
+  /** The sides that have a photo, front first. */
+  photos: PhotoSide[];
+  required: string[];
+  required_known: boolean;
+  /** Each thing to fix before it can be listed, in plain words. Listing is refused with the same words. */
+  missing: string[];
+}
+
 export const loadEbayStatus = () => getJson<EbayStatus>("/api/sabo/ebay");
 export const startEbaySignIn = () => postJson<{ url: string }>("/api/sabo/ebay/sign-in", {});
 export const finishEbaySignIn = (address: string) => postJson<EbayStatus>("/api/sabo/ebay/finish", { address });
@@ -83,6 +113,9 @@ export const checkPrices = (cardIds: number[]) =>
   postJson<CheckResults>("/api/sabo/price-checks", { card_ids: cardIds });
 export const saveSeenSold = (cardId: number, priceCents: number | null) =>
   putJson<unknown>(`/api/sabo/cards/${cardId}/seen-sold`, { price_cents: priceCents });
+
+export const loadListingPreview = (cardId: number) =>
+  getJson<ListingPreview>(`/api/sabo/cards/${cardId}/listing-preview`);
 
 export const listOnEbay = (cardId: number, priceCents: number, condition: Condition) =>
   postJson<NewListing>("/api/sabo/listings", { card_id: cardId, price_cents: priceCents, condition });

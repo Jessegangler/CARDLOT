@@ -108,6 +108,16 @@ def bank_check(session, month):
     return next(check for check in periods.close_checks(session, month) if check.key == "bank_reconciled")
 
 
+def test_close_checks_say_amounts_in_dollars(session, book):
+    book(date(2026, 12, 5), "9000", "4000", 123_456)
+    book(date(2026, 12, 6), "6045", "4000", 2_500)
+    details = {check.key: check.detail for check in periods.close_checks(session, "2026-12")}
+    assert details["clearing_empty"] == "$1,234.56 in 9000"
+    assert details["inventory_matches"] == "books $0.00, cards $0.00"
+    assert details["holds"] == "eBay $25.00, Whatnot $0.00 still held"
+    assert details["due_to_member"] == "$0.00 owed"
+
+
 def test_month_end_uses_the_closing_balance_of_a_day_with_several_lines(session, approver, book):
     book(date(2026, 12, 30), BANK, "4000", 3000)
     feeds.import_bank_file(

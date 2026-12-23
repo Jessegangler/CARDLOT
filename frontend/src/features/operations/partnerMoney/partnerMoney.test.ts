@@ -21,6 +21,11 @@ describe("buildPartnerMoneyPreview", () => {
     ]);
   });
 
+  it("puts cash brought to a show in cash on hand, not the bank", () => {
+    const preview = buildPartnerMoneyPreview({ ...base, contributionType: "cash_on_hand" });
+    expect(preview.lines[0].account).toBe("1280 Cash-on-Hand");
+  });
+
   it("needs to know how a contribution was valued", () => {
     expect(buildPartnerMoneyPreview({ ...base, note: " " }).canSave).toBe(false);
   });
@@ -42,13 +47,19 @@ describe("buildPartnerMoneyPreview", () => {
 
 describe("a partner's own cards", () => {
   it("come into 1290 at what was paid and credit that partner's capital", () => {
-    const amount = cardsValue([
+    const cards = [
       { description: "TEST card", price: "$1,200" },
       { description: "TEST group", price: "30.50", count: "20" },
-    ]);
-    const preview = buildPartnerMoneyPreview({ ...base, contributionType: "cards", amount });
+      { description: "TEST no price yet", price: "" },
+    ];
+    const amount = cardsValue(cards);
+    const preview = buildPartnerMoneyPreview({ ...base, contributionType: "cards", amount, cards });
     expect(preview.amountCents).toBe(123050);
-    expect(preview.lines.map((line) => line.account)).toEqual(["1290 Card Inventory", "3110 Capital Account - Lucas"]);
+    expect(preview.lines).toEqual([
+      { account: "1290 Card Inventory", debitCents: 120000, creditCents: 0 },
+      { account: "1290 Card Inventory", debitCents: 3050, creditCents: 0 },
+      { account: "3110 Capital Account - Lucas", debitCents: 0, creditCents: 123050 },
+    ]);
   });
 
   it("say in the entry's text that the value is what the partner paid", () => {

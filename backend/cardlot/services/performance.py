@@ -71,6 +71,8 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
         )
         .options(selectinload(JournalEntry.lines))
     ).all()
+    if not entries:
+        return []  # nothing bought in the app yet, so the books may not be set up either
     inventory = acct.account_id(session, acct.CARD_INVENTORY)
     shipping = acct.account_id(session, acct.SHIPPING_AND_POSTAGE)
     sales_tax = acct.account_id(session, acct.SALES_TAX_PAID)
@@ -135,7 +137,7 @@ def expenses_by_month(session: Session, date_from: date, date_to: date) -> list[
         .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
         .where(
             Account.kind.in_((AccountKind.COST, AccountKind.EXPENSE)),
-            Account.id != acct.account_id(session, acct.COST_OF_GOODS_SOLD),
+            Account.code.is_distinct_from(acct.COST_OF_GOODS_SOLD),
             JournalEntry.status.in_(BOOKED_STATUSES),
             JournalEntry.entry_date.between(date_from, date_to),
         )
@@ -167,7 +169,7 @@ class DataCheck:
 
 def data_check(session: Session) -> DataCheck:
     has_sale = select(SaleItem.id).where(SaleItem.card_id == Card.id).exists()
-    # Whatnot cards wait for their payout and traded ones never had a price, so the sheet cannot help those.
+    # Whatnot cards wait for their payout and traded ones never had a price in the sheet, so it can't help those.
     came_in_sold = or_(Card.sold_channel.is_(None), Card.sold_channel.not_in((Channel.WHATNOT, Channel.TRADE)))
     booked = JournalEntry.status.in_(BOOKED_STATUSES)
 

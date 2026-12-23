@@ -4,8 +4,9 @@
  * tax, out of the account the buyer paid into. Pure functions in whole cents.
  */
 
+import { parseCards } from "../lowValue/lowValueLogic";
 import { ACCOUNT_CARD_INVENTORY, PAYMENT_ACCOUNTS, parseDollarsToCents } from "../purchase/purchaseLogic";
-import type { SaleRecord, SaleRecordItem } from "./returnsApi";
+import type { SaleRecord, SaleRecordItem, SaleRecordPileItem } from "./returnsApi";
 
 export type RefundCase = "cancelled" | "coming_back" | "not_coming_back";
 
@@ -15,9 +16,16 @@ export const REFUND_CASES: { value: RefundCase; label: string }[] = [
   { value: "not_coming_back", label: "Refund, the buyer keeps it or it was lost in the mail" },
 ];
 
+/** For a sale of only low-value cards, which say themselves how many came back. */
+export const PILE_REFUND_CASES: { value: RefundCase; label: string }[] = [
+  { value: "cancelled", label: "Cancelled before it shipped" },
+  { value: "coming_back", label: "Refund, or cards that came back" },
+];
+
 const ACCOUNT_SALES = "4000 Sale of Goods";
 const ACCOUNT_SHIPPING_INCOME = "4110 eBay Shipping Income";
 const ACCOUNT_SALES_TAX = "2230 Sales Tax";
+const ACCOUNT_ADVERTISING = "6000 Advertising";
 const ACCOUNT_COST_OF_GOODS = "5000 Cost of Goods Sold";
 const FEE_ACCOUNTS: Partial<Record<SaleRecord["payment_method"], string>> = {
   paypal: "8201 PayPal fees",
@@ -28,6 +36,8 @@ export interface RefundInput {
   refundCase: RefundCase;
   /** The refund typed for each card, by sale item id. Empty means that card is not refunded. */
   amounts: Record<number, string>;
+  /** The refund typed for low-value cards and how many came back, by pile item id. */
+  pile: Record<number, { amount: string; back: string }>;
   shipping: string;
   feeReturned: string;
   disputeFee: string;
@@ -41,6 +51,7 @@ export interface PreviewLine {
 
 export interface RefundPreview {
   refunds: { sale_item_id: number; amount_cents: number }[];
+  pileRefunds: { pile_item_id: number; amount_cents: number; cards_back: number }[];
   shippingCents: number;
   taxCents: number;
   feeReturnedCents: number;
@@ -58,13 +69,24 @@ export function openItems(sale: SaleRecord): SaleRecordItem[] {
   return sale.items.filter((item) => item.outcome === "sold");
 }
 
-export function leftToRefund(item: SaleRecordItem): number {
+/** Low-value cards that can still be refunded or come back. */
+export function openPileItems(sale: SaleRecord): SaleRecordPileItem[] {
+  return sale.pile_items.filter((item) => leftToRefund(item) > 0 || item.returned < item.count);
+}
+
+export function leftToRefund(item: { price_cents: number; refunded_cents: number }): number {
   return item.price_cents - item.refunded_cents;
+}
+
+/** What the next `cards` that come back cost when they were sold, rounded as the server does (`_pile_cost`). */
+export function pileCostBack(item: SaleRecordPileItem, cards: number): number {
+  const upTo = (count: number) => Math.floor((item.cost_cents * count) / item.count);
+  return upTo(item.returned + cards) - upTo(item.returned);
 }
 
 /** The part of the sale's tax that belongs to the refunded price. A leftover cent goes to the bigger part. */
 export function taxShareCents(sale: SaleRecord, refundedCents: number): number {
-  const total = sale.items.reduce((sum, item) => sum + item.price_cents, 0);
+  const total = [...sale.items, ...sale.pile_items].reduce((sum, item) => sum + item.price_cents, 0);
   if (sale.tax_cents === 0 || total === 0) return 0;
   const kept = total - refundedCents;
   const refundedShare = Math.floor((sale.tax_cents * refundedCents) / total);
@@ -76,6 +98,7 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
   const problems: string[] = [];
   const cancelled = input.refundCase === "cancelled";
   const items = openItems(sale);
+  const pileItems = openPileItems(sale);
   const shippingLeft = sale.shipping_cents - sale.shipping_refunded_cents;
   const read = (text: string, name: string) => {
     const cents = parseDollarsToCents(text);
@@ -83,7 +106,7 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
     return cents ?? 0;
   };
 
-  if (cancelled && items.length === 0) problems.push("No card in this sale is left to cancel.");
+  if (cancelled && items.length + pileItems.length === 0) problems.push("No card in this sale is left to cancel.");
 
   const amountOf = (item: SaleRecordItem) => {
     if (cancelled) return leftToRefund(item);
@@ -95,19 +118,38 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
   const refunds = items
     .map((item) => ({ sale_item_id: item.id, amount_cents: amountOf(item) }))
     .filter((refund) => refund.amount_cents > 0);
+  const pileRefunds = pileItems
+    .map((item) => {
+      const left = item.count - item.returned;
+      if (cancelled) return { pile_item_id: item.id, amount_cents: leftToRefund(item), cards_back: left };
+      const { amount, back } = input.pile[item.id] ?? { amount: "", back: "" };
+      const cents = read(amount, `The refund on ${item.description}`);
+      if (cents > leftToRefund(item))
+        problems.push(`The refund on ${item.description} is more than what is left of its price.`);
+      const cardsBack = back.trim() === "" || back.trim() === "0" ? 0 : parseCards(back);
+      if (cardsBack === null) problems.push("Type how many low-value cards came back as a whole number.");
+      else if (cardsBack > left) problems.push(`Only ${left} of ${item.description} can still come back.`);
+      return { pile_item_id: item.id, amount_cents: cents, cards_back: cardsBack ?? 0 };
+    })
+    .filter((refund) => refund.amount_cents + refund.cards_back > 0);
   const shippingCents = cancelled ? shippingLeft : read(input.shipping, "The shipping refund");
   if (shippingCents > shippingLeft) problems.push("The shipping refund is more than what is left of the shipping.");
   const withFees = sale.has_fees && !cancelled;
   const feeReturnedCents = withFees ? read(input.feeReturned, "The fee returned") : 0;
   const disputeFeeCents = withFees ? read(input.disputeFee, "The dispute fee") : 0;
 
-  const priceCents = refunds.reduce((sum, refund) => sum + refund.amount_cents, 0);
-  if (!cancelled && problems.length === 0 && priceCents + shippingCents === 0)
+  const priceCents = [...refunds, ...pileRefunds].reduce((sum, refund) => sum + refund.amount_cents, 0);
+  const cardsBack = pileRefunds.reduce((sum, refund) => sum + refund.cards_back, 0);
+  if (!cancelled && problems.length === 0 && priceCents + shippingCents + cardsBack === 0)
     problems.push("Enter what was refunded.");
-  const refundedBefore = sale.items.reduce((sum, item) => sum + item.refunded_cents, 0);
+  const refundedBefore = [...sale.items, ...sale.pile_items].reduce((sum, item) => sum + item.refunded_cents, 0);
   const taxCents = taxShareCents(sale, refundedBefore + priceCents) - taxShareCents(sale, refundedBefore);
   const buyerGetsCents = priceCents + shippingCents + taxCents;
-  const costCents = cancelled ? items.reduce((sum, item) => sum + item.cost_cents, 0) : 0;
+  const pileCents = pileRefunds.reduce((sum, refund) => {
+    const item = pileItems.find((each) => each.id === refund.pile_item_id)!;
+    return sum + pileCostBack(item, refund.cards_back);
+  }, 0);
+  const costCents = pileCents + (cancelled ? items.reduce((sum, item) => sum + item.cost_cents, 0) : 0);
 
   const paidInto = sale.payment_method === "ebay" ? "eBay" : PAYMENT_ACCOUNTS[sale.payment_method];
   const feeAccount = FEE_ACCOUNTS[sale.payment_method] ?? "";
@@ -135,8 +177,11 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
         : `${item.serial} becomes Lost / gone, and its cost stays in ${ACCOUNT_COST_OF_GOODS}.`,
     ];
   });
+  if (cardsBack > 0)
+    notes.push(`${cardsBack.toLocaleString("en-US")} low-value cards go back in the pile, with their cost.`);
   return {
     refunds,
+    pileRefunds,
     shippingCents,
     taxCents,
     feeReturnedCents,
@@ -154,8 +199,16 @@ export function writeOffCostCents(card: { cost_cents: number; group_count: numbe
   return Math.floor(card.cost_cents / card.group_count);
 }
 
-export function writeOffLines(costCents: number): PreviewLine[] {
-  return [debit(ACCOUNT_COST_OF_GOODS, costCents), credit(ACCOUNT_CARD_INVENTORY, costCents)];
+/** Whether a card can be written off or given away together with others, as the server checks it. */
+export function canWriteOff(card: { status: string; cost_cents: number }): boolean {
+  return (card.status === "hold" || card.status === "listed") && card.cost_cents > 0;
+}
+
+export function writeOffLines(costCents: number, givenAway = false): PreviewLine[] {
+  return [
+    debit(givenAway ? ACCOUNT_ADVERTISING : ACCOUNT_COST_OF_GOODS, costCents),
+    credit(ACCOUNT_CARD_INVENTORY, costCents),
+  ];
 }
 
 function debit(account: string, cents: number): PreviewLine {

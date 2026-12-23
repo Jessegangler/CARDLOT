@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SaboSellerButton } from "./SaboSeller";
+import type { CardRow } from "../cards/cardsApi";
+import { SaboSeller, SaboSellerButton } from "./SaboSeller";
 
 const CARD = {
   id: 1,
@@ -24,6 +25,9 @@ const NO_PRICE = {
   listed: null,
   seen_sold_price_cents: null,
   basis: "none",
+  own_sale: null,
+  reason: "I have no sale to go by. What do you want to ask for it?",
+  listed_search_url: "https://ebay.test/now",
   market_cents: null,
   paid_percent_less: null,
   sell: false,
@@ -34,13 +38,33 @@ const NO_PRICE = {
 };
 const ASKING = {
   ...NO_PRICE,
-  listed: { price_cents: 2000, title: "TEST", url: "https://ebay.test/now", sold_on: "" },
-  basis: "listed",
+  own_sale: { price_cents: 2000, where: "on Whatnot", sold_on: "2026-12-01", title: "TEST" },
+  basis: "own_sale",
   market_cents: 2000,
   paid_percent_less: 75,
   sell: true,
   suggested_price_cents: 1999,
 };
+
+/** What the server would send to eBay for a card: made-up, and missing a front photo until one is added. */
+function previewOf(cardId: number) {
+  const card = cardId === CARD.id ? CARD : HOLD_CARD;
+  return {
+    title: card.description,
+    title_was_cut: false,
+    category_id: "261328",
+    graded: false,
+    grader: "",
+    grade: "",
+    cert_number: "",
+    condition: "excellent",
+    details: { Sport: "Hockey", "Player/Athlete": "Sam Testman" },
+    photos,
+    required: ["Sport"],
+    required_known: true,
+    missing: photos.includes("front") ? [] : ["Add a photo of the front first: eBay needs at least one."],
+  };
+}
 
 let status = { environment: "production", connected: true, ready_to_list: true };
 let photos: string[] = [];
@@ -66,9 +90,11 @@ async function fakeServer(path: string, init: RequestInit = {}): Promise<Respons
       { ...ASKING, card_id: 1, photos },
     ];
     const checks = answers.filter((each) => body.card_ids.includes(each.card_id));
-    return json({ sold_state: "not_approved", listed_state: "ready", error: "", checks });
+    return json({ sold_state: "not_used", listed_state: "not_used", error: "", checks });
   }
   if (path === "/api/sabo/listings") return listAnswer();
+  const preview = path.match(/^\/api\/sabo\/cards\/(\d+)\/listing-preview$/);
+  if (preview) return json(previewOf(Number(preview[1])));
   if (path.includes("/photos/") && method === "PUT") photos = ["front"];
   return json({});
 }
@@ -103,36 +129,61 @@ describe("Sabo's eBay seller assistant", () => {
     vi.unstubAllGlobals();
   });
 
+  it("opened on one card from its page, checks it at once with no picking (#228)", async () => {
+    render(<SaboSeller only={[CARD as unknown as CardRow]} onClose={() => undefined} />);
+    expect(await screen.findByText(/Sell it!/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Search cards" })).not.toBeInTheDocument();
+    expect(cardQueries).toHaveLength(0);
+    expect(screen.queryByText(HOLD_CARD.description)).not.toBeInTheDocument();
+  });
+
   it("opens on the cards on Hold that are assigned to eBay", async () => {
     await openSabo();
     expect(cardQueries[0].get("assigned_to")).toBe("eBay");
     expect(cardQueries[0].getAll("status")).toEqual(["hold"]);
-    expect(screen.getByLabelText("Assigned to")).toHaveDisplayValue("eBay");
+    expect(screen.getByRole("button", { name: "Assigned to: eBay" })).toBeInTheDocument();
     expect(sent).toEqual([]);
   });
 
-  it("puts the card to sell on top, and says when a price is only an asking price", async () => {
+  it("puts the card to sell on top, going only by our own sales, never eBay's prices (#265)", async () => {
     await checkCards();
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("CL-000001");
-    expect(screen.getByText("Sell it! It is listed now from $20.00 and we paid 75% less.")).toBeInTheDocument();
-    expect(screen.getByText(/asking price, not a sale/)).toBeInTheDocument();
+    expect(screen.getByText("Sell it! We sold it for $20.00 on Whatnot and we paid 75% less.")).toBeInTheDocument();
+    expect(screen.getByText(/I don't use eBay's prices/)).toBeInTheDocument();
     expect(screen.getByLabelText("Price for CL-000001")).toHaveValue("19.99");
   });
 
   it("lists with one click once there is a front photo, at the price in the box", async () => {
     await checkCards();
     const row = within(rowOf("CL-000001"));
-    expect(row.getByRole("button", { name: "List on eBay" })).toBeDisabled();
+    // The card's saved condition, from the preview, is the one sent.
+    await within(row.getByRole("region")).findByText("Excellent");
+    expect(row.getByRole("button", { name: "List it for $19.99" })).toBeDisabled();
     fireEvent.change(row.getByLabelText("Price for CL-000001"), { target: { value: "18.99" } });
     const photo = new File(["TEST"], "front.jpg", { type: "image/jpeg" });
     fireEvent.change(row.getByLabelText("front photo of CL-000001"), { target: { files: [photo] } });
-    await waitFor(() => expect(row.getByRole("button", { name: "List on eBay" })).toBeEnabled());
-    fireEvent.click(row.getByRole("button", { name: "List on eBay" }));
+    await waitFor(() => expect(row.getByRole("button", { name: "List it for $18.99" })).toBeEnabled());
+    fireEvent.click(row.getByRole("button", { name: "List it for $18.99" }));
     expect(await row.findByText(/Listed on eBay for \$18\.99/)).toBeInTheDocument();
     const listed = sent.filter((each) => each.path === "/api/sabo/listings");
-    expect(listed.map((each) => each.body)).toEqual([
-      { card_id: 1, price_cents: 1899, condition: "near_mint_or_better" },
-    ]);
+    expect(listed.map((each) => each.body)).toEqual([{ card_id: 1, price_cents: 1899, condition: "excellent" }]);
+  });
+
+  it("previews the listing as a buyer reads it, with what is missing on top", async () => {
+    await checkCards();
+    const listing = within(screen.getByRole("region", { name: "eBay listing of CL-000001" }));
+    expect(await listing.findByText("Add a photo of the front first: eBay needs at least one.")).toBeInTheDocument();
+    expect(listing.getByRole("heading", { name: CARD.description })).toBeInTheDocument();
+    expect(listing.getByText("$19.99")).toBeInTheDocument();
+    expect(listing.getByText("Excellent")).toBeInTheDocument();
+    expect(listing.getByText("Sam Testman")).toBeInTheDocument();
+    expect(listing.getByText(/usual eBay shipping policy/)).toBeInTheDocument();
+
+    const photo = new File(["TEST"], "front.jpg", { type: "image/jpeg" });
+    fireEvent.change(listing.getByLabelText("front photo of CL-000001"), { target: { files: [photo] } });
+    expect(await listing.findByText(/Only a front photo/)).toBeInTheDocument();
+    expect(listing.queryByText(/Add a photo of the front first/)).not.toBeInTheDocument();
+    expect(sent.filter((each) => each.path === "/api/sabo/listings")).toEqual([]);
   });
 
   it("shows eBay's reason when it refuses, and keeps the button", async () => {
@@ -140,9 +191,9 @@ describe("Sabo's eBay seller assistant", () => {
     listAnswer = () => json({ detail: "eBay refused: Sport is missing." }, 400);
     await checkCards();
     const row = within(rowOf("CL-000001"));
-    fireEvent.click(row.getByRole("button", { name: "List on eBay" }));
+    fireEvent.click(row.getByRole("button", { name: "List it for $19.99" }));
     expect(await row.findByRole("alert")).toHaveTextContent("Sport is missing");
-    expect(row.getByRole("button", { name: "List on eBay" })).toBeEnabled();
+    expect(row.getByRole("button", { name: "List it for $19.99" })).toBeEnabled();
   });
 
   it("takes a sold price typed in by hand", async () => {

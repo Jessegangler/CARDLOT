@@ -10,7 +10,17 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
-from .models import Base, EntrySource, JournalEntry, JournalLine, Notification
+from .models import (
+    Base,
+    CardShowSale,
+    EntrySource,
+    JournalEntry,
+    JournalLine,
+    Notification,
+    SaboFinding,
+    Sale,
+    SalePileItem,
+)
 
 
 def make_engine(url: str) -> Engine:
@@ -35,14 +45,21 @@ def init_db(engine: Engine) -> None:
 
     Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
     """
+    had_pile_items = inspect(engine).has_table(SalePileItem.__tablename__)
     Base.metadata.create_all(engine)
-    _add_missing_columns(engine)
+    added = _add_missing_columns(engine)
+    if "sabo_findings.rang_at" in added:
+        _mark_older_findings_rung(engine)
     _mark_older_grading_lines(engine)
+    if not had_pile_items:
+        _fill_pile_items(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
 
 
-def _add_missing_columns(engine: Engine) -> None:
-    """Add columns that were added to the models after a database was created (``create_all`` skips them)."""
+def _add_missing_columns(engine: Engine) -> set[str]:
+    """Add columns that were added to the models after a database was created (``create_all`` skips them).
+    Answers which ones, as "table.column"."""
+    added = set()
     inspector = inspect(engine)
     with engine.begin() as connection:
         for table in Base.metadata.sorted_tables:
@@ -51,6 +68,14 @@ def _add_missing_columns(engine: Engine) -> None:
                 if column.name not in existing:
                     definition = _new_column_definition(column, engine)
                     connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
+                    added.add(str(column))
+    return added
+
+
+def _mark_older_findings_rung(engine: Engine) -> None:
+    """Before ``rang_at``, a finding could only ring when it was found. Without this, every open one rings again."""
+    with engine.begin() as connection:
+        connection.execute(update(SaboFinding).values(rang_at=SaboFinding.first_seen_at))
 
 
 def _mark_older_grading_lines(engine: Engine) -> None:
@@ -65,6 +90,30 @@ def _mark_older_grading_lines(engine: Engine) -> None:
     )
     with engine.begin() as connection:
         connection.execute(update(JournalLine).where(JournalLine.is_grading.is_(None)).values(is_grading=is_grading))
+
+
+def _fill_pile_items(engine: Engine) -> None:
+    """Event sales from before ``SalePileItem`` have their low-value cards only in the event's own lines and in their
+    entry. Without this, the tax return and a refund would go on leaving them out."""
+    with Session(engine) as session:
+        sold = select(Sale, CardShowSale).join(CardShowSale, CardShowSale.entry_id == Sale.entry_id)
+        for sale, logged in session.execute(sold).all():
+            undone = logged.entry.reversed_by_entry_id is not None
+            unnamed = [line for line in logged.entry.lines if line.card_id is None and line.debit_cents]
+            costs = {line.description: line.debit_cents for line in unnamed}
+            for line in logged.lines:
+                if line.card_id is None:
+                    sale.pile_items.append(
+                        SalePileItem(
+                            description=line.description,
+                            count=line.count,
+                            price_cents=line.price_cents,
+                            cost_cents=costs.pop(f"{line.count:,} x {line.description}", 0),
+                            refunded_cents=line.price_cents if undone else 0,
+                            returned=line.count if undone else 0,
+                        )
+                    )
+        session.commit()
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:

@@ -8,16 +8,20 @@ import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { saveFile } from "../../../lib/apiClient";
 import { todayLocal } from "../../performance/dateRange";
 import "../inventory.css";
-import { formatCents } from "../purchase/purchaseLogic";
 import { BulkEditBar } from "./BulkEditBar";
 import { idsBetween, isTyping, KEYS, toggled } from "./bulkEditLogic";
 import { CardDetails } from "./CardDetails";
 import { CardFilterPanel } from "./CardFilterPanel";
 import { CardPeek, peekRow } from "./CardPeek";
-import { sportIcon } from "./cardEditLogic";
 import { cardsCsv } from "./cardsCsv";
+import { ColumnMenu } from "./ColumnMenu";
+import { FIXED_COLUMN, columnsFor, moveColumn, type ColumnKey } from "./columns";
 import { landOn } from "./cardMotion";
 import { CardSearchBox } from "./CardSearchBox";
+import { LowValueRow } from "../lowValue/LowValueRow";
+import { showsPile } from "../lowValue/lowValueLogic";
+import { WriteOffCardsForm, type LeavingCard } from "../returns/WriteOffCardsForm";
+import { SaboSeller } from "../saboSeller/SaboSeller";
 import { SheetDrop } from "./SheetDrop";
 import {
   bulkUndo,
@@ -28,42 +32,17 @@ import {
   type BulkUndoItem,
   type CardRow,
   type Sort,
-  type SortKey,
 } from "./cardsApi";
-import { NO_FILTERS, STATUS_LABELS, VIEWS, costLabel, countFilters, daysInStock, nextSort } from "./cardTableLogic";
+import { NO_FILTERS, VIEWS, countFilters, filterChips, nextSort } from "./cardTableLogic";
+import { cleanSettings, loadViewSettings, makeSaver, type ViewSettings } from "./viewSettings";
 
 const PAGE = 100;
 /** How long to wait after the last key before searching. */
 const TYPING_PAUSE_MS = 250;
-const dash = (text: string | null | undefined) => text || "—";
-
-/** The columns of the card table, in order: what each shows and what it sorts by. */
-const COLUMNS: { key: SortKey; label: string; cell: (card: CardRow) => string; className?: string }[] = [
-  { key: "status", label: "Status", cell: (card) => STATUS_LABELS[card.status] },
-  { key: "serial", label: "Serial #", cell: (card) => card.serial, className: "card-table-serial" },
-  { key: "sport", label: "Sport", cell: (card) => (card.sport ? sportIcon(card.sport) : "—") },
-  { key: "description", label: "Card title", cell: (card) => card.description },
-  { key: "lot", label: "Lot", cell: (card) => dash(card.lot) },
-  { key: "assigned_to", label: "Assigned to", cell: (card) => dash(card.assigned_to) },
-  { key: "purchase_date", label: "Purchase date", cell: (card) => dash(card.purchase_date) },
-  { key: "cost_cents", label: "Total cost", cell: (card) => costLabel(card, formatCents) },
-  {
-    key: "listed_price_cents",
-    label: "Listed price",
-    cell: (card) => (card.listed_price_cents === null ? "—" : formatCents(card.listed_price_cents)),
-  },
-  { key: "days_in_stock", label: "Days in stock", cell: (card) => dash(daysLabel(daysInStock(card))) },
-  { key: "location", label: "Location", cell: (card) => dash(card.location) },
-];
-
 /** "Showing 100 of 431 cards", or "431 cards" when they're all here. */
 function countLabel(shown: number, total: number | null): string {
   if (total === null || total === shown) return `${shown} card${shown === 1 ? "" : "s"}`;
   return `Showing ${shown} of ${total} cards`;
-}
-
-function daysLabel(days: number | null): string {
-  return days === null ? "" : `${days} d`;
 }
 
 interface CardTableProps {
@@ -73,14 +52,50 @@ interface CardTableProps {
   onImported: (message: string) => void;
   /** A search to start with, e.g. from "See all 38 cards" in the search bar. */
   initialSearch?: string;
+  /** Whether what this person books posts at once. */
+  canPost?: boolean;
+  /** Opens the Low-value cards tab. Without it, their row above the table is left out. */
+  openLowValue?: () => void;
+  /** "Sell to a buyer" for the ticked cards (#272). Without it, the button is left out. */
+  onSell?: (cards: CardRow[]) => void;
 }
 
-export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: CardTableProps) {
-  // A search from the search bar covers every card, sold ones too, so it starts on All.
-  const [viewKey, setViewKey] = useState(initialSearch ? "all" : "in_stock");
+/** Opens the table the way this person left it: their filters, status tab and columns. */
+export function CardTable(props: CardTableProps) {
+  const settings = useLoad(loadViewSettings);
+  if (settings.data) return <LoadedCardTable {...props} settings={settings.data} />;
+  // Without them the table still works, but nothing is saved, so the ones on the server aren't lost.
+  if (settings.error) return <LoadedCardTable {...props} settings={cleanSettings(null)} problem={settings.error} />;
+  return <div className="inv-search inv-search-loading">Loading…</div>;
+}
+
+interface LoadedCardTableProps extends CardTableProps {
+  settings: ViewSettings;
+  /** Why this person's settings could not be loaded. */
+  problem?: string;
+}
+
+function LoadedCardTable({
+  cardsAdded = 0,
+  onImported,
+  initialSearch = "",
+  canPost = false,
+  openLowValue,
+  onSell,
+  settings,
+  problem = "",
+}: LoadedCardTableProps) {
+  // A search from the search bar covers every card, sold ones too, so it starts on All without the saved filters.
+  // They stay saved until this person changes a filter here.
+  const [viewKey, setViewKey] = useState(initialSearch ? "all" : settings.view);
   const [typed, setTyped] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch);
-  const [filters, setFilters] = useState<CardFilters>(NO_FILTERS);
+  const [filters, setFilters] = useState<CardFilters>(initialSearch ? NO_FILTERS : settings.filters);
+  const [columnKeys, setColumnKeys] = useState(settings.columns);
+  const [dragged, setDragged] = useState<ColumnKey | null>(null);
+  const [saveProblem, setSaveProblem] = useState(problem && "Your saved filters and columns could not be loaded.");
+  const [saver] = useState(() => (problem ? null : makeSaver(settings, setSaveProblem)));
+  useEffect(() => () => saver?.flush(), [saver]);
   const [showFilters, setShowFilters] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [sort, setSort] = useState<Sort>({ key: "serial", ascending: true });
@@ -96,6 +111,9 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
   const [anchor, setAnchor] = useState<number | null>(null);
   const [cursor, setCursor] = useState(-1);
   const [editing, setEditing] = useState(false);
+  /** The cards that are lost, damaged or given away, while their form is open. */
+  const [leaving, setLeaving] = useState<LeavingCard[] | null>(null);
+  const [toEbay, setToEbay] = useState<CardRow[] | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const [undo, setUndo] = useState<{ items: BulkUndoItem[]; summary: string } | null>(null);
   const bulk = useAction();
@@ -186,11 +204,22 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
   const changeView = (key: string) => {
     setViewKey(key);
     setLimit(PAGE);
+    saver?.change({ view: key, filters });
   };
   const changeFilters = (changed: CardFilters) => {
     setFilters(changed);
     setLimit(PAGE);
+    saver?.change({ filters: changed, view: viewKey });
   };
+  const changeColumns = (keys: ColumnKey[]) => {
+    setColumnKeys(keys);
+    saver?.change({ columns: keys });
+  };
+  const resetFilters = () => {
+    changeFilters(NO_FILTERS);
+    setTyped("");
+  };
+  const columns = columnsFor(columnKeys);
   const runSearch = useCallback(() => {
     setSearch(typed);
     setLimit(PAGE);
@@ -218,42 +247,59 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
 
   return (
     <>
-      <div className="card card-table-filters">
-        <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={searchFor} />
-        <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
-          Filters{filterCount ? ` (${filterCount})` : ""} {showFilters ? "▴" : "▾"}
-        </button>
-        {filterCount || typed ? (
+      <div className="inv-search">
+        <div className="inv-search-row">
+          <CardSearchBox typed={typed} statuses={statuses} onType={setTyped} onSearch={searchFor} />
           <button
-            className="btn2"
-            onClick={() => {
-              changeFilters(NO_FILTERS);
-              setTyped("");
-            }}
+            className="inv-filter-button"
+            aria-expanded={showFilters}
+            onClick={() => setShowFilters(!showFilters)}
           >
-            Clear all
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M1 2h18l-7 8.5V18l-4-2.5v-5z" />
+            </svg>
+            Filters
+            {filterCount ? <span className="inv-filter-count">{filterCount}</span> : null}
           </button>
+          <button
+            className="inv-quiet"
+            disabled={exported.busy}
+            title="Every card that matches the search and filters, for Excel or Google Sheets"
+            onClick={exportCsv}
+          >
+            {exported.busy ? "Exporting…" : "Export CSV"}
+          </button>
+        </div>
+        {showFilters ? <CardFilterPanel filters={filters} choices={choices.data} change={changeFilters} /> : null}
+        {filterCount ? (
+          <div className="inv-chips">
+            {filterChips(filters).map((chip) => (
+              <button
+                key={chip.label}
+                className="inv-chip"
+                aria-label={`Take off ${chip.label}`}
+                onClick={() => changeFilters(chip.without)}
+              >
+                {chip.label} <span aria-hidden="true">✕</span>
+              </button>
+            ))}
+            <button className="inv-chip-reset" onClick={resetFilters}>
+              Reset filters
+            </button>
+          </div>
         ) : null}
-        <button
-          className="btn2"
-          disabled={exported.busy}
-          title="Every card that matches the search and filters, for Excel or Google Sheets"
-          onClick={exportCsv}
-        >
-          {exported.busy ? "Exporting…" : "Export CSV"}
-        </button>
-        <div className="card-table-views">
+        <div className="inv-tabs">
           {VIEWS.map((view) => (
             <button
               key={view.key}
-              className={view.key === viewKey ? "chip card-table-view on" : "chip card-table-view"}
+              className={`inv-tab inv-tab-${view.key}${view.key === viewKey ? " on" : ""}`}
+              aria-pressed={view.key === viewKey}
               onClick={() => changeView(view.key)}
             >
               {view.label}
             </button>
           ))}
         </div>
-        {showFilters ? <CardFilterPanel filters={filters} choices={choices.data} change={changeFilters} /> : null}
       </div>
 
       {selected.size || undo ? (
@@ -268,6 +314,19 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
               ) : null}
               <button className="btn" onClick={() => setEditing(true)}>
                 Change selected (E)
+              </button>
+              {onSell ? (
+                <button className="btn2" onClick={() => onSell(chosen)}>
+                  Sell to a buyer
+                </button>
+              ) : null}
+              {chosen.some((card) => card.status === "hold") ? (
+                <button className="btn2" onClick={() => setToEbay(chosen.filter((card) => card.status === "hold"))}>
+                  Sell on eBay
+                </button>
+              ) : null}
+              <button className="btn2" onClick={() => setLeaving(chosen)}>
+                Lost, damaged or given away
               </button>
               <button className="btn2" onClick={() => setSelected(new Set())}>
                 Clear
@@ -292,6 +351,7 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
       {editing && chosen.length ? (
         <BulkEditBar
           cards={chosen}
+          choices={choices.data}
           close={() => setEditing(false)}
           saved={(result, summary) => {
             setEditing(false);
@@ -302,9 +362,39 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
         />
       ) : null}
 
+      {toEbay ? (
+        <SaboSeller
+          only={toEbay}
+          onClose={() => {
+            setToEbay(null);
+            saved(); // listed ones say Listed now
+          }}
+        />
+      ) : null}
+      {leaving ? (
+        <div className="purchase-overlay">
+          <WriteOffCardsForm
+            cards={leaving}
+            canPost={canPost}
+            onClose={() => setLeaving(null)}
+            onSaved={(message) => {
+              setLeaving(null);
+              setSelected(new Set());
+              onImported(message);
+            }}
+          />
+        </div>
+      ) : null}
+
       <div className="card card-table" tabIndex={0} aria-label="Cards. Press ? for keys" onKeyDown={onKey}>
         <div className="card-table-count">
           {cards.loading ? "Loading…" : countLabel(rows.length, total)}
+          {total && selected.size === 0 ? (
+            <button className="card-table-keys inv-select-all" disabled={bulk.busy} onClick={selectAllMatching}>
+              Select all {total} to change them
+            </button>
+          ) : null}
+          <ColumnMenu shown={columnKeys} change={changeColumns} />
           <button className="card-table-keys" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>
             ? Keys
           </button>
@@ -319,6 +409,11 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
             ))}
           </dl>
         ) : null}
+        {saveProblem ? (
+          <div role="alert" className="purchase-error card-table-count">
+            {saveProblem}
+          </div>
+        ) : null}
         {exported.error ? (
           <div role="alert" className="purchase-error card-table-count">
             {exported.error}
@@ -329,82 +424,116 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
             {cards.error}
           </div>
         ) : null}
+        {openLowValue && showsPile(viewKey, search, filters) ? (
+          <LowValueRow lot={filters.lot[0] ?? ""} changes={cardsAdded} open={openLowValue} />
+        ) : null}
         {isEmpty ? <SheetDrop onImported={onImported} /> : null}
-        <table hidden={isEmpty && rows.length === 0}>
-          <thead>
-            <tr>
-              <th className="card-table-tick">
-                <input
-                  type="checkbox"
-                  aria-label="Select the cards shown"
-                  checked={rows.length > 0 && rows.every((card) => selected.has(card.id))}
-                  onChange={(e) =>
-                    select(
-                      rows.map((card) => card.id),
-                      e.target.checked,
-                    )
-                  }
-                />
-              </th>
-              {COLUMNS.map((column) => (
-                <th key={column.key}>
-                  <button className="card-table-sort" onClick={() => setSort(nextSort(sort, column.key))}>
-                    {column.label}
-                    {sort.key === column.key ? (sort.ascending ? " ▲" : " ▼") : ""}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((card, index) => (
-              <tr
-                key={card.id}
-                ref={(row) => {
-                  if (row) rowRefs.current.set(card.id, row);
-                  else rowRefs.current.delete(card.id);
-                }}
-                className={[
-                  "tr",
-                  selected.has(card.id) ? "card-row-picked" : "",
-                  index === cursor ? "card-row-cursor" : "",
-                ].join(" ")}
-                aria-selected={selected.has(card.id)}
-                onClick={() => setOpenId(card.id)}
-                {...peekRow({ title: card.description, sport: card.sport })}
-              >
-                <td className="card-table-tick" onClick={(event) => event.stopPropagation()}>
+        <div className="card-table-scroll">
+          <table hidden={isEmpty && rows.length === 0}>
+            <thead>
+              <tr>
+                <th className="card-table-tick">
                   <input
                     type="checkbox"
-                    aria-label={`Select ${card.serial}`}
-                    checked={selected.has(card.id)}
-                    onChange={() => undefined}
-                    onClick={(event) => tick(card, event)}
+                    aria-label="Select the cards shown"
+                    checked={rows.length > 0 && rows.every((card) => selected.has(card.id))}
+                    onChange={(e) =>
+                      select(
+                        rows.map((card) => card.id),
+                        e.target.checked,
+                      )
+                    }
                   />
-                </td>
-                {COLUMNS.map((column) =>
-                  column.key === "status" ? (
-                    <td key={column.key}>
-                      <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
-                    </td>
-                  ) : column.key === "sport" && card.sport ? (
-                    <td key={column.key}>
-                      <span className="card-table-ball" role="img" aria-label={card.sport} title={card.sport}>
-                        {column.cell(card)}
-                      </span>
-                    </td>
-                  ) : (
-                    <td key={column.key} className={column.className}>
-                      {column.cell(card)}
-                    </td>
-                  ),
-                )}
+                </th>
+                {columns.map((column) => (
+                  <th
+                    key={column.key}
+                    className={[column.className, dragged === column.key ? "dragged" : ""].join(" ")}
+                    draggable
+                    onDragStart={() => setDragged(column.key)}
+                    onDragEnd={() => setDragged(null)}
+                    onDragOver={(event) => dragged && event.preventDefault()}
+                    onDrop={() => dragged && changeColumns(moveColumn(columnKeys, dragged, column.key))}
+                  >
+                    {column.sort ? (
+                      <button className="card-table-sort" onClick={() => setSort(nextSort(sort, column.sort!))}>
+                        {column.label}
+                        {sort.key === column.sort ? (sort.ascending ? " ▲" : " ▼") : ""}
+                      </button>
+                    ) : (
+                      column.label
+                    )}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((card, index) => (
+                <tr
+                  key={card.id}
+                  ref={(row) => {
+                    if (row) rowRefs.current.set(card.id, row);
+                    else rowRefs.current.delete(card.id);
+                  }}
+                  className={[
+                    "tr",
+                    selected.has(card.id) ? "card-row-picked" : "",
+                    index === cursor ? "card-row-cursor" : "",
+                  ].join(" ")}
+                  aria-selected={selected.has(card.id)}
+                  onClick={() => setOpenId(card.id)}
+                  {...peekRow({ title: card.description, sport: card.sport })}
+                >
+                  <td className="card-table-tick" onClick={(event) => event.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${card.serial}`}
+                      checked={selected.has(card.id)}
+                      onChange={() => undefined}
+                      onClick={(event) => tick(card, event)}
+                    />
+                  </td>
+                  {columns.map((column) =>
+                    column.key === "status" ? (
+                      <td key={column.key}>
+                        <span className={`chip card-status card-status-${card.status}`}>{column.cell(card)}</span>
+                      </td>
+                    ) : column.key === "sport" && card.sport ? (
+                      <td key={column.key}>
+                        <span className="card-table-ball" role="img" aria-label={card.sport} title={card.sport}>
+                          {column.cell(card)}
+                        </span>
+                      </td>
+                    ) : (
+                      <td
+                        key={column.key}
+                        className={column.className}
+                        data-label={column.key === FIXED_COLUMN ? undefined : column.label}
+                      >
+                        {column.cell(card)}
+                        {column.key === FIXED_COLUMN && !columnKeys.includes("serial") ? (
+                          <small>{card.serial}</small>
+                        ) : null}
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {!cards.loading && rows.length === 0 && !cards.error && !isEmpty ? (
-          <div className="card-table-count">No cards match.</div>
+          <div className="inv-none">
+            <span className="sbAv sbAvL" />
+            <div>
+              <b>No cards match.</b>
+              {filterCount || typed ? (
+                <button className="btn2" onClick={resetFilters}>
+                  Reset search and filters
+                </button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
         {mightHaveMore ? (
           <button className="btn2 card-table-more" onClick={() => setLimit(limit + PAGE)}>
@@ -413,7 +542,18 @@ export function CardTable({ cardsAdded = 0, onImported, initialSearch = "" }: Ca
         ) : null}
       </div>
       {openId === null ? <CardPeek /> : null}
-      {openId !== null ? <CardDetails cardId={openId} onClose={closeDetails} onSaved={saved} spotOf={spotOf} /> : null}
+      {openId !== null ? (
+        <CardDetails
+          cardId={openId}
+          onClose={closeDetails}
+          onSaved={saved}
+          spotOf={spotOf}
+          onLeaving={(card) => {
+            setOpenId(null);
+            setLeaving([card]);
+          }}
+        />
+      ) : null}
     </>
   );
 }

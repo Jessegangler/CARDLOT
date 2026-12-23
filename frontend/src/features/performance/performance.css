@@ -152,6 +152,20 @@
   font-size: 14px;
   color: var(--muted);
 }
+/* Said once on Overview when the inventory database is empty (#199). */
+.perf-empty-database {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.perf-empty-database b {
+  color: var(--warning);
+}
+.perf-empty-database p {
+  margin: 0;
+}
 .perf-insight {
   display: flex;
   align-items: center;
@@ -177,6 +191,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   align-items: start;
   gap: 18px;
+}
+/* Boxes side by side that end at the same height. */
+.perf-columns.even {
+  align-items: stretch;
 }
 .perf-card-head {
   display: flex;
@@ -519,6 +537,9 @@
   gap: 12px;
   margin-top: 10px;
 }
+.perf-outside-tiles > .perf-outside-wide {
+  grid-column: span 2;
+}
 .perf-outside-tiles > div {
   padding: 12px;
   border: 1px solid var(--line);
@@ -556,36 +577,6 @@
 .perf-table th:first-child,
 .perf-table td:first-child {
   text-align: left;
-}
-.perf-steps {
-  display: grid;
-  gap: 8px;
-  margin: 14px 0;
-}
-.perf-step {
-  display: grid;
-  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) 90px;
-  align-items: center;
-  gap: 14px;
-  font-size: 14px;
-}
-.perf-step b {
-  text-align: right;
-}
-.perf-step .perf-track,
-.perf-step .perf-track span {
-  height: 16px;
-}
-.perf-step.result {
-  padding: 8px 0;
-  border-top: 2px solid var(--line2);
-  font-weight: 700;
-}
-.perf-step.result b {
-  font:
-    400 26px "Bebas Neue",
-    Impact,
-    sans-serif;
 }
 .perf-listed {
   display: flex;

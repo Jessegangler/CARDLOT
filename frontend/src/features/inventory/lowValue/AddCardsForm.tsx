@@ -1,4 +1,4 @@
-// Putting cards in the low-value pool. The one question that matters for the books: is their cost in there already?
+// Putting cards in the low-value pool, and correcting that later. The one question that matters for the books: is their cost in there already?
 
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
@@ -13,26 +13,32 @@ import {
   type PersonalPaymentChoice,
 } from "../purchase/purchaseLogic";
 import { Field, FormCard } from "./FormCard";
-import { addLowValueCards, type LowValueCards } from "./lowValueApi";
-import { alreadyInBooksWarning, parseCards } from "./lowValueLogic";
+import { addLowValueCards, changeAdded, type LowValueCards, type LowValueMove } from "./lowValueApi";
+import { alreadyInBooksWarning, amountText, parseCards } from "./lowValueLogic";
 
 const IN_BOOKS = "in_books";
-type CostSource = "" | typeof IN_BOOKS | PaymentMethod;
+const AS_IT_WAS = "as_it_was";
+type CostSource = "" | typeof IN_BOOKS | typeof AS_IT_WAS | PaymentMethod;
 
 interface AddCardsFormProps {
   pool: LowValueCards;
+  /** The cards to correct. Left out when they are new. */
+  added?: LowValueMove;
+  /** Lots to suggest. */
+  lots: string[];
   /** Only the approver's entries post at once. */
   canPost: boolean;
   onSaved: (message: string) => void;
   onClose: () => void;
 }
 
-export function AddCardsForm({ pool, canPost, onSaved, onClose }: AddCardsFormProps) {
-  const [count, setCount] = useState("");
-  const [cost, setCost] = useState("");
-  const [date, setDate] = useState(todayLocal);
-  const [note, setNote] = useState("");
-  const [source, setSource] = useState<CostSource>("");
+export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: AddCardsFormProps) {
+  const [count, setCount] = useState(added ? added.cards.toLocaleString("en-US") : "");
+  const [cost, setCost] = useState(added ? amountText(added.cost_cents) : "");
+  const [date, setDate] = useState(() => added?.move_date ?? todayLocal());
+  const [note, setNote] = useState(added?.note ?? "");
+  const [lot, setLot] = useState(added?.lot ?? "");
+  const [source, setSource] = useState<CostSource>(added ? AS_IT_WAS : "");
   const [partner, setPartner] = useState<PartnerName>("jesse");
   const [choice, setChoice] = useState<PersonalPaymentChoice>(null);
   const { busy, error, run } = useAction();
@@ -47,24 +53,28 @@ export function AddCardsForm({ pool, canPost, onSaved, onClose }: AddCardsFormPr
   const save = () =>
     run(async () => {
       if (cards === null || costCents === null || source === "") return;
-      await addLowValueCards({
+      const request = {
         move_date: date,
         cards,
         cost_cents: costCents,
         note: note.trim(),
+        lot: lot.trim(),
         payment:
-          source === IN_BOOKS
+          source === IN_BOOKS || source === AS_IT_WAS
             ? null
             : { method: source, partner: partnerPaid ? partner : null, personal_choice: partnerPaid ? choice : null },
         post_now: canPost,
-      });
-      onSaved(`${cards.toLocaleString("en-US")} low-value cards added, ${formatCents(costCents)} in total.`);
+      };
+      if (added) await changeAdded(added.id, { ...request, keep_payment: source === AS_IT_WAS });
+      else await addLowValueCards(request);
+      const what = added ? "Changed to" : "Added";
+      onSaved(`${what} ${cards.toLocaleString("en-US")} low-value cards, ${formatCents(costCents)} in total.`);
     });
 
   return (
     <FormCard
-      title="Add low-value cards"
-      saveLabel="Add the cards"
+      title={added ? "Change these cards" : "Add low-value cards"}
+      saveLabel={added ? "Save the changes" : "Add the cards"}
       {...{ canSave, busy, error, onClose }}
       onSave={save}
     >
@@ -72,11 +82,18 @@ export function AddCardsForm({ pool, canPost, onSaved, onClose }: AddCardsFormPr
         <Field label="How many cards *" value={count} onChange={setCount} placeholder="How many you counted" />
         <Field label="Total cost of all of them *" value={cost} onChange={setCost} placeholder="$0.00" />
         <Field label="Date bought *" type="date" value={date} onChange={setDate} />
+        <Field
+          label="Lot, if they are all from one"
+          value={lot}
+          onChange={setLot}
+          choices={lots}
+          placeholder="Leave empty if mixed"
+        />
         <Field label="Note" value={note} onChange={setNote} placeholder="Where they came from" />
         <label>
           <span className="lbl">Is that cost in the books already? *</span>
           <select className="in" value={source} onChange={(e) => setSource(e.target.value as CostSource)}>
-            <option value="">Pick one</option>
+            {added ? <option value={AS_IT_WAS}>Keep it as it was saved</option> : <option value="">Pick one</option>}
             <option value={IN_BOOKS}>Yes, it is in Card Inventory (1290)</option>
             {Object.entries(PAYMENT_LABELS).map(([method, label]) => (
               <option key={method} value={method}>

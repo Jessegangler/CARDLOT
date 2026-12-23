@@ -16,9 +16,11 @@ from ..errors import BookkeepingError
 from ..models import (
     Card,
     CardPhoto,
+    CardShowSale,
     CardStatus,
     EntrySource,
     EntryStatus,
+    GradingSubmission,
     JournalEntry,
     JournalLine,
     Payout,
@@ -28,8 +30,8 @@ from ..models import (
     WhatnotShowCard,
 )
 from . import accounts as acct
-from . import ledger
-from .cards import SELLABLE_STATUSES, load_card, put_back, sold_in_app
+from . import consigned_sales, ledger
+from .cards import GONE_STATUSES, SELLABLE_STATUSES, load_card, put_back, sold_in_app
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
 CARD_MOVING_SOURCES = {EntrySource.PURCHASE, EntrySource.PARTNER, EntrySource.WRITE_OFF}
@@ -43,8 +45,10 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
     ledger.delete_draft(session, user, entry)
 
 
-def reverse_entry(session: Session, user: User | None, entry: JournalEntry, reversal_date: date) -> JournalEntry:
-    reversal = ledger.reverse_entry(session, user, entry, reversal_date)
+def reverse_entry(
+    session: Session, user: User | None, entry: JournalEntry, reversal_date: date, *, at_show: bool = False
+) -> JournalEntry:
+    reversal = ledger.reverse_entry(session, user, entry, reversal_date, at_show=at_show)
     _undo_cards(session, entry)
     session.flush()
     return reversal
@@ -64,25 +68,43 @@ def _undo_cards(session: Session, entry: JournalEntry) -> None:
             "Correct it with a manual journal."
         )
     if entry.source == EntrySource.SALE:
+        _undo_fees(session, entry)
         _undo_sales(session, entry)
     elif entry.source in CARD_MOVING_SOURCES:
         _undo_card_lines(session, entry)
+    elif entry.source == EntrySource.CONSIGNMENT:
+        consigned_sales.undo_lost(session, entry)
 
 
 def _undo_sales(session: Session, entry: JournalEntry) -> None:
     for sale in _sales_of(session, entry):
-        if sale.shipping_refunded_cents or any(
-            item.outcome != SaleItemOutcome.SOLD or item.refunded_cents for item in sale.items
+        if (
+            sale.shipping_refunded_cents
+            or any(item.outcome != SaleItemOutcome.SOLD or item.refunded_cents for item in sale.items)
+            or any(item.refunded_cents or item.returned for item in sale.pile_items)
         ):
             raise BookkeepingError(f"'{entry.reference}' has a refund or a cancellation, so it can't be undone here.")
         for item in sale.items:
             put_back(item.card, item.cost_cents)
+            consigned_sales.sale_undone(item)
             item.outcome, item.refunded_cents = SaleItemOutcome.CANCELLED, item.price_cents
+        for item in sale.pile_items:  # the cards go back by themselves: their move goes with the entry
+            item.returned, item.refunded_cents = item.count, item.price_cents
         sale.shipping_refunded_cents = sale.shipping_cents
+
+
+def _undo_fees(session: Session, entry: JournalEntry) -> None:
+    """A fee added after the sale (#272, part 5) leaves the sale with its entry, so it can be added again."""
+    for sale in session.scalars(select(Sale).where(Sale.fee_entry_id == entry.id)):
+        sale.fee_cents = sale.fee_entry_id = None
+        for item in sale.items:
+            item.net_after_fees_cents = None
 
 
 def _delete_sales(session: Session, entry: JournalEntry) -> None:
     """A sale that was only ever a draft leaves no trace, like its entry."""
+    for logged in session.scalars(select(CardShowSale).where(CardShowSale.entry_id == entry.id)):
+        session.delete(logged)
     for sale in _sales_of(session, entry):
         for item in sale.items:
             session.delete(item)
@@ -95,6 +117,7 @@ def _sales_of(session: Session, entry: JournalEntry) -> list[Sale]:
 
 
 def _undo_card_lines(session: Session, entry: JournalEntry) -> None:
+    session.execute(delete(GradingSubmission).where(GradingSubmission.entry_id == entry.id))
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = [line for line in entry.lines if line.account_id == inventory_id and line.card_id is not None]
     for line in lines:
@@ -124,7 +147,7 @@ def _changed_later(session: Session, card: Card, entry: JournalEntry) -> bool:
             JournalEntry.reverses_entry_id.is_(None),
         )
     )
-    return card.status in (CardStatus.SOLD, CardStatus.LOST) or session.scalars(later).first() is not None
+    return card.status in GONE_STATUSES or session.scalars(later).first() is not None
 
 
 def _remove(session: Session, card: Card, cost_cents: int) -> None:

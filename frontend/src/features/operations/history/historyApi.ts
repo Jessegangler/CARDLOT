@@ -21,7 +21,15 @@ export interface HistoryQuery {
 }
 
 interface ServerPage {
-  events: { id: number; at: string; who: string; area: string; text: string }[];
+  events: {
+    id: number;
+    at: string;
+    who: string;
+    area: string;
+    text: string;
+    card_show_id: number | null;
+    recap: boolean;
+  }[];
   total: number;
   area_counts: Record<string, number>;
   people: string[];
@@ -46,6 +54,8 @@ export async function loadHistory(query: HistoryQuery, limit = PAGE_SIZE, before
       cat: event.area,
       who: event.who,
       text: event.text,
+      cardShowId: event.card_show_id,
+      recap: event.recap,
     })),
     total: page.total,
     areaCounts: page.area_counts,

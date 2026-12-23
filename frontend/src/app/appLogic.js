@@ -11,12 +11,15 @@
    ========================================================================== */
 
 import { appInitialState } from "./initialState.js";
+import { addressOf, pageAt } from "./pageAddress";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
+import { loadEvents } from "../features/calendar/calendarApi";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
 import { saboInitialState } from "../features/sabo/initialState.js";
 import { notificationsInitialState } from "../features/notifications/initialState.js";
 import { bookkeepingInitialState } from "../features/bookkeeping/initialState.js";
+import { ALL_EVENTS, eventsMethods } from "../features/events/viewModel.js";
 import { homeInitialState } from "../features/home/initialState.js";
 import { bookkeepingMethods } from "../features/bookkeeping/viewModel.js";
 import { homeMethods } from "../features/home/viewModel.js";
@@ -35,6 +38,9 @@ import {
   signOut,
   uploadPicture,
 } from "./session";
+
+/** The browser keeps each person's theme under this, followed by their personKey. */
+const THEME_KEY = "cardlot.theme.";
 
 /**
  * The app's state and behaviour, ported from the mockup's single component.
@@ -55,6 +61,7 @@ export class AppLogic {
       ...notificationsInitialState(this),
       ...bookkeepingInitialState(this),
       ...homeInitialState(this),
+      eventsPage: ALL_EVENTS,
     };
     this.resumeSession();
   }
@@ -66,7 +73,12 @@ export class AppLogic {
       this.setState({ screen: "login" });
       return;
     }
-    this.setState({ screen: "home", me: personKey(user), meName: displayName(user), role: user.role });
+    this.setState({
+      ...pageAt(window.location.hash, this.state),
+      me: personKey(user),
+      meName: displayName(user),
+      role: user.role,
+    });
     this.signedIn(user);
   }
 
@@ -74,6 +86,11 @@ export class AppLogic {
   signedIn(user) {
     this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
+    this.loadHomeBoard();
+    loadEvents().then(
+      (events) => this.setState({ events }),
+      () => undefined, // the calendar stays empty; Calendar shows nothing rather than an old copy
+    );
     loadMe().then(
       (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
@@ -133,7 +150,7 @@ export class AppLogic {
       me: "",
       meName: "",
       mePicture: null,
-      signInOn: false,
+      signInOn: null,
       role: "",
       loginPassword: "",
     });
@@ -159,6 +176,8 @@ export class AppLogic {
     if (link.tab) o.tab = link.tab;
     if (link.books) o.bk = link.books;
     if (link.ops) o.ops = Object.assign({}, this.state.ops, { tab: link.ops });
+    if (link.screen === "events") o.eventsPage = link.events ?? ALL_EVENTS;
+    if (link.screen === "performance") o.perfPage = "overview";
     this.setState(o);
     window.scrollTo?.(0, 0);
   }
@@ -166,23 +185,51 @@ export class AppLogic {
   /** Merge a partial state, like React's class setState. */
   setState(patch) {
     this.state = { ...this.state, ...patch };
+    this.keepAddress();
     this._onChange();
   }
 
-  loadThemes() {
-    const t = { Jesse: "light", Lucas: "light", Jaren: "light" };
-    try {
-      Object.keys(t).forEach((u) => {
-        const v = window.localStorage.getItem("cardlot.theme." + u);
-        if (v) t[u] = v;
+  /** Puts the open page in the address bar (pageAddress.ts). A new page adds a step for the browser's back button. */
+  keepAddress() {
+    const address = addressOf(this.state);
+    if (address === null || address === this._address) return;
+    if (this._address === undefined) window.history.replaceState(null, "", address);
+    else window.history.pushState(null, "", address);
+    this._address = address;
+  }
+
+  /** Follows the browser's back and forward buttons, closing any menu or window over the page. Returns the undo. */
+  followBrowser() {
+    const follow = () => {
+      if (addressOf(this.state) === null) return;
+      const page = pageAt(window.location.hash, this.state);
+      this._address = addressOf({ ...this.state, ...page });
+      this.setState({
+        ...page,
+        ops: { ...(page.ops ?? this.state.ops), expenseOpen: false, partnerMoneyOpen: false },
+        ...{ menu: false, settingsMenu: false, bell: false, foundCardId: null, foundEntryId: null },
+        ...{ bulkOpen: false, purchaseOpen: false, tradeOpen: false, gradingOpen: false, saleOpen: false },
+        ...{ whatnotOpen: false, showCashOpen: false },
       });
+    };
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }
+
+  loadThemes() {
+    // Everyone who picked a theme in this browser, not only the three partners. Without a pick it is Light.
+    const t = {};
+    try {
+      Object.keys(window.localStorage)
+        .filter((key) => key.startsWith(THEME_KEY))
+        .forEach((key) => (t[key.slice(THEME_KEY.length)] = window.localStorage.getItem(key)));
     } catch (e) {}
     return t;
   }
 
   saveTheme(user, th) {
     try {
-      window.localStorage.setItem("cardlot.theme." + user, th);
+      window.localStorage.setItem(THEME_KEY + user, th);
     } catch (e) {}
     this.setState({ themes: Object.assign({}, this.state.themes, { [user]: th }) });
   }
@@ -205,6 +252,7 @@ export class AppLogic {
       ...this.notificationsVals(),
       ...this.calendarVals(),
       ...this.inventoryVals(),
+      ...this.eventsVals(),
       ...this.booksVals(s),
       ...this.saboVals(s),
       ...this.opsVals(s),
@@ -218,6 +266,7 @@ export class AppLogic {
     const navDefs = [
       ["performance", "Performance"],
       ["inventory", "Inventory"],
+      ["events", "Events"],
       ["bookkeeping", "Bookkeeping"],
       ["ops", "Operations"],
       ["sabo", "Sabo"],
@@ -225,7 +274,7 @@ export class AppLogic {
     const nav = navDefs.map(([k, l]) => ({
       label: l,
       cls: s.screen === k ? "nb nbOn" : "nb",
-      go: set({ screen: k, tab: "dash" }),
+      go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
     }));
     const others = {};
     const o = others[s.screen] || ["", ""];
@@ -245,6 +294,8 @@ export class AppLogic {
       isLogin: s.screen === "login",
       isStarting: s.screen === "starting",
       isPerf: s.screen === "performance",
+      perfPage: s.perfPage,
+      openPerfPage: (page) => this.setState({ perfPage: page }),
       showChrome: s.screen !== "login" && s.screen !== "starting",
       toggleMenu: () => this.setState({ menu: !s.menu, settingsMenu: false, bell: false, themePick: false }),
       closeMenu: set({ menu: false, themePick: false }),
@@ -330,6 +381,7 @@ Object.assign(
   calendarMethods,
   notificationsMethods,
   inventoryMethods,
+  eventsMethods,
   bookkeepingMethods,
   saboMethods,
   operationsMethods,

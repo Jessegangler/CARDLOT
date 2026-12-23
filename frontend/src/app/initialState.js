@@ -6,13 +6,15 @@ export function appInitialState(logic) {
   return {
     /** "starting" until the server says whether to show the sign-in screen. */
     screen: "starting",
+    /** The open page of Performance (PerformanceView.tsx). */
+    perfPage: "overview",
     /** The signed-in person's key (their username, capitalized); meName is the name shown. */
     me: "",
     meName: "",
     /** The signed-in person's picture_url, or null for their letter. */
     mePicture: null,
-    /** From /api/auth/me: whether sign-in is on (CARDLOT_SIGN_IN). Off shows no Log out. */
-    signInOn: false,
+    /** From /api/auth/me: whether sign-in is on (CARDLOT_SIGN_IN), or null before it answers. Only on shows Log out. */
+    signInOn: null,
     /** Server role (B0): "approver" posts, reverses and locks; "partner" drafts; "accountant" reads. */
     role: "",
     toast: "",

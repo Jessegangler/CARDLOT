@@ -23,11 +23,12 @@
 .purchases-choice .chip {
   cursor: pointer;
   border: 1px solid var(--line, #d8dde6);
-  background: #fff;
+  background: var(--card);
+  color: var(--text);
 }
 .purchases-choice .purchases-on {
   background: var(--ink);
-  color: #fff;
+  color: var(--page);
   border-color: var(--ink);
 }
 .purchases-tiles {

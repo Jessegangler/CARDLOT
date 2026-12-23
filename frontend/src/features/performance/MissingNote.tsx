@@ -1,8 +1,9 @@
 // Says what a figure needs before it can be shown; opens to how to fix it, with a button to the right screen.
 
-import type { Missing } from "./missingData";
+import { NO_INVENTORY, type Missing } from "./missingData";
 
-export type OpenBooks = (tab: string) => void;
+/** Opens a bookkeeping screen, optionally on one thing (bookkeeping/navigation.ts, `Focus`). */
+export type OpenBooks = (tab: string, focus?: string) => void;
 
 export function MissingNote({ missing, openBooks }: { missing: Missing; openBooks: OpenBooks }) {
   const { screen } = missing;
@@ -18,5 +19,21 @@ export function MissingNote({ missing, openBooks }: { missing: Missing; openBook
         ) : null}
       </div>
     </details>
+  );
+}
+
+/** The empty inventory database, said once with its button in view rather than folded away (#199). */
+export function EmptyDatabase({ openBooks }: { openBooks: OpenBooks }) {
+  const { short, how, screen } = NO_INVENTORY;
+  return (
+    <section className="card perf-empty-database">
+      <b>{short}</b>
+      <p>{how}</p>
+      {screen ? (
+        <button className="btn2" onClick={() => openBooks(screen.tab)}>
+          {screen.label}
+        </button>
+      ) : null}
+    </section>
   );
 }

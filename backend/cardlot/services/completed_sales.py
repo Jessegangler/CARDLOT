@@ -1,7 +1,7 @@
 """Every card sold and kept sold, for the dashboards and the Performance tab.
 
-Two sources: sales recorded in the app, and sales from before the app that came in with the inventory sheet. A
-cancelled, returned or fully refunded sale is left out.
+Three sources: sales recorded in the app, cards we traded away, and sales from before the app that came in with the
+inventory sheet. A cancelled, returned or fully refunded sale is left out, and so is an undone trade.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome, User
 from .ledger import require_writer
+from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
+from .trades import TradedOut, traded_out
 
 # The sheet does not say where a card sold (blueprint: 'Imported, unknown').
 UNKNOWN_CHANNEL = "unknown"
@@ -38,11 +40,20 @@ class CompletedSale:
     profit_cents: int
     profit_before_fees_cents: int  # the two prices alone, without any fees
     days_to_sell: int | None  # from purchase to sale; None without a purchase date
+    # The card's saved details, for What sells best (#100). Blank when nobody filled them in: the screen then reads
+    # them from the title, as before.
+    player: str = ""
+    team: str = ""
+    year: str = ""
+    rookie: bool = False
+    # Someone else's card: the price, net and profit are only what we kept of it.
+    consigned: bool = False
 
 
 def completed_sales(session: Session, date_from: date, date_to: date) -> list[CompletedSale]:
     """Cards sold between the dates (both included), oldest first."""
     sales = [_app_sale(item) for item in _app_sale_items(session, date_from, date_to)]
+    sales += [_trade_sale(out) for out in traded_out(session) if date_from <= out.trade_date <= date_to]
     sales += [_sheet_sale(card) for card in _cards_sold_before_the_app(session, date_from, date_to)]
     return sorted(sales, key=lambda sale: (sale.sold_date, sale.serial))
 
@@ -59,6 +70,9 @@ def latest_sale(session: Session, card: Card) -> CompletedSale | None:
     ).first()
     if item:
         return _app_sale(item)
+    trades = traded_out(session, card_id=card.id)
+    if trades:
+        return _trade_sale(trades[-1])
     return _sheet_sale(card) if card.sheet_sold_date else None
 
 
@@ -80,7 +94,7 @@ def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel
 def net_cents(item: SaleItem) -> int:
     """What the sale brought in: after fees and labels for eBay; the price for sales we take ourselves."""
     received = item.price_cents if item.net_after_fees_cents is None else item.net_after_fees_cents
-    return received - item.refunded_cents
+    return received - item.refunded_cents - item.owner_cents
 
 
 def sheet_net_cents(card: Card) -> int:
@@ -118,11 +132,25 @@ def _app_sale(item: SaleItem) -> CompletedSale:
         item.card,
         channel.value,
         item.sale.sale_date,
-        price=item.price_cents - item.refunded_cents,
+        price=item.price_cents - item.refunded_cents - item.owner_cents,
         net=net_cents(item),
         cost=item.cost_cents,
-        # A direct or show sale has no selling fees; a platform sale has them once its payout is in.
-        fees_known=item.net_after_fees_cents is not None or channel not in PLATFORMS,
+        # A platform sale has its fees once its payout is in. Cash and Zelle keep nothing; a PayPal or Venmo sale we
+        # took ourselves has its fee once someone enters it (#272), and until then its profit is before fees.
+        fees_known=item.net_after_fees_cents is not None
+        or (channel not in PLATFORMS and item.sale.payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD),
+    )
+
+
+def _trade_sale(out: TradedOut) -> CompletedSale:
+    return _completed(
+        out.card,
+        Channel.TRADE.value,
+        out.trade_date,
+        price=out.price_cents,
+        net=out.price_cents,
+        cost=out.cost_cents,
+        fees_known=True,
     )
 
 
@@ -157,5 +185,12 @@ def _completed(
         cost_cents=cost_with_fees,
         profit_cents=net - cost_with_fees,
         profit_before_fees_cents=price - cost,
-        days_to_sell=(sold_date - card.purchase_date).days if card.purchase_date else None,
+        days_to_sell=(sold_date - card.purchase_date).days
+        if card.purchase_date and not card.is_someone_elses
+        else None,
+        player=card.player,
+        team=card.team,
+        year=card.year,
+        rookie=card.is_rookie,
+        consigned=card.is_someone_elses,
     )

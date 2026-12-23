@@ -9,6 +9,7 @@ import { ChannelsPage } from "./ChannelsPage";
 import { DateRangePicker } from "./DateRangePicker";
 import { FeesPage } from "./FeesPage";
 import { GoalsPage } from "./GoalsPage";
+import { KeptPage } from "./KeptPage";
 import { LotsPage } from "./LotsPage";
 import { MarketingPage } from "./MarketingPage";
 import { OverviewPage } from "./OverviewPage";
@@ -16,27 +17,29 @@ import { ProfitPage } from "./ProfitPage";
 import { firstRange, rangeBefore, todayLocal } from "./dateRange";
 import { Problem, type PageProps } from "./page";
 import "./performance.css";
+import "./kept.css";
 import { loadDataCheck, loadSales } from "./performanceApi";
 import type { Period } from "./periods";
 
-const PAGES: { label: string; Page: ComponentType<PageProps>; usesDates: boolean }[] = [
-  { label: "Overview", Page: OverviewPage, usesDates: true },
-  { label: "Sales and profit", Page: ProfitPage, usesDates: true },
-  { label: "What sells best", Page: CardsPage, usesDates: true },
-  { label: "Fees and expenses", Page: FeesPage, usesDates: true },
-  { label: "Channels", Page: ChannelsPage, usesDates: true },
-  { label: "Lots and collections", Page: LotsPage, usesDates: false },
-  { label: "Marketing", Page: MarketingPage, usesDates: false },
-  { label: "Goals", Page: GoalsPage, usesDates: false },
+// The keys are in the address bar (app/pageAddress.ts).
+const PAGES: { key: string; label: string; Page: ComponentType<PageProps>; usesDates: boolean }[] = [
+  { key: "overview", label: "Overview", Page: OverviewPage, usesDates: true },
+  { key: "kept", label: "What we kept", Page: KeptPage, usesDates: false },
+  { key: "profit", label: "Sales and profit", Page: ProfitPage, usesDates: true },
+  { key: "best", label: "What sells best", Page: CardsPage, usesDates: true },
+  { key: "fees", label: "Fees and expenses", Page: FeesPage, usesDates: true },
+  { key: "channels", label: "Channels", Page: ChannelsPage, usesDates: true },
+  { key: "lots", label: "Lots and collections", Page: LotsPage, usesDates: false },
+  { key: "marketing", label: "Marketing", Page: MarketingPage, usesDates: false },
+  { key: "goals", label: "Goals", Page: GoalsPage, usesDates: false },
 ];
-const GOALS_PAGE = PAGES[PAGES.length - 1];
 
 export function PerformanceView({ v }: ViewProps) {
   const today = todayLocal();
   // Set when a recap's sticky note on Home was clicked: the view then starts on Goals with that recap playing.
   const [recap, setRecap] = useState<Period | null>(v.recapToOpen?.period ?? null);
   const [viewer] = useState<string>(v.recapToOpen?.viewer ?? v.me);
-  const [open, setOpen] = useState(recap ? GOALS_PAGE : PAGES[0]);
+  const open = PAGES.find((page) => page.key === v.perfPage) ?? PAGES[0];
   const [range, setRange] = useState(() => firstRange(today));
   const before = rangeBefore(range);
   const from = before?.from ?? range.from;
@@ -45,8 +48,8 @@ export function PerformanceView({ v }: ViewProps) {
   useEffect(() => {
     if (v.recapToOpen) v.recapOpened();
   }, [v]);
-  const goTo = (page: (typeof PAGES)[number]) => {
-    setOpen(page);
+  const goTo = (key: string) => {
+    v.openPerfPage(key);
     setRecap(null);
   };
   return (
@@ -54,7 +57,7 @@ export function PerformanceView({ v }: ViewProps) {
       <aside className="perf-side">
         <div className="lbl">Performance</div>
         {PAGES.map((page) => (
-          <button key={page.label} className={page === open ? "sp spOn" : "sp"} onClick={() => goTo(page)}>
+          <button key={page.label} className={page === open ? "sp spOn" : "sp"} onClick={() => goTo(page.key)}>
             {page.label}
           </button>
         ))}
@@ -78,6 +81,7 @@ export function PerformanceView({ v }: ViewProps) {
               before={before}
               openBooks={v.openBooks}
               openInventory={v.openInventory}
+              openPage={goTo}
               reload={sales.reload}
               recap={recap}
               viewer={viewer}

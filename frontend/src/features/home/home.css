@@ -83,6 +83,7 @@
 }
 .sticky {
   position: absolute;
+  max-width: 100%;
   background: #ffe066;
   color: #3b2f00;
   border-radius: 3px 3px 10px 3px;
@@ -95,8 +96,66 @@
   font-family: "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive;
   transition: transform 0.12s;
 }
-.sticky:hover {
+.sticky:not(.stickyLocked):hover {
   transform: rotate(0deg) scale(1.03) !important;
+}
+/* Your own board: click an empty spot to write a note. */
+.boardMine {
+  cursor: cell;
+}
+/* Another partner's board while you hold a note over it. */
+.boardTarget {
+  outline: 3px dashed #c9a227;
+  outline-offset: -6px;
+}
+.noteText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.noteFrom {
+  margin-top: 6px;
+  font: 600 10px Inter;
+  opacity: 0.7;
+}
+.noteFor,
+.noteActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font: 700 11px Inter;
+}
+.noteFor {
+  margin-bottom: 6px;
+}
+.noteButton {
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 1.5px solid #8a6d1a;
+  border-radius: 999px;
+  background: transparent;
+  color: #3b2f00;
+  font: 700 11px Inter;
+  cursor: pointer;
+}
+.noteButton[aria-pressed="true"],
+.noteGive {
+  background: #3b2f00;
+  border-color: #3b2f00;
+  color: #ffe066;
+}
+.noteText + .noteGive {
+  margin-top: 8px;
+}
+@media (pointer: coarse) {
+  .noteButton {
+    min-height: 36px;
+  }
+}
+/* On another partner's board: you can read it, but only its owner can use it. */
+.stickyLocked {
+  cursor: not-allowed;
 }
 .sticky textarea {
   width: 100%;
@@ -360,19 +419,50 @@
 .recent-sale-channel {
   white-space: nowrap;
 }
-/* Action shots at the bottom of the side columns (SideDecor.tsx, art/Action.tsx). Still pictures. */
-.side-decor {
+/* Sports scenes stacked in the space left under the side columns (SideDecor.tsx). Still pictures. */
+.home-side {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  margin-top: 26px;
-  padding-bottom: 24px;
+}
+/* The wall takes all the space that is left and no more, out to the column's edges (its padding is 18px 16px). The scenes
+   that fit stretch to fill it without a gap. One that doesn't fit wraps to a second row of scenes, which the edge hides. */
+.side-decor {
+  flex: 1 1 0;
+  min-height: 282px;
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  margin: 18px -16px -18px;
+  overflow: hidden;
   /* The pictures never make the column wider. */
   contain: inline-size;
 }
-.side-decor svg {
-  filter: drop-shadow(0 8px 14px rgba(10, 31, 68, 0.25));
+/* A little wider than tall at the least; from there they grow. */
+.sports-scene {
+  display: block;
+  flex: 1 0 auto;
+  width: 100%;
+  aspect-ratio: 1 / 0.88;
+  /* Lets a little of the column through, so the wall sits softly behind the page. */
+  opacity: 0.59;
+}
+/* The 2.5D effect: a slow loop in which the layers of each scene slide by their own depth. */
+@media (prefers-reduced-motion: no-preference) {
+  .sports-layer {
+    animation: scene-slide 4.5s ease-in-out infinite alternate;
+  }
+  /* Every other scene goes the opposite way, so the stack doesn't sway as one. */
+  .sports-scene:nth-child(even) .sports-layer {
+    animation-direction: alternate-reverse;
+  }
+}
+@keyframes scene-slide {
+  from {
+    transform: translate(calc(var(--depth) * -1), calc(var(--depth) * 0.25));
+  }
+  to {
+    transform: translate(var(--depth), calc(var(--depth) * -0.25));
+  }
 }
 /* The metal trash can, under the sticky notes at the bottom of the page: drop a done note on it. */
 .trash-can {
@@ -610,6 +700,12 @@
   font-weight: 600;
   color: var(--ink);
   margin-top: 2px;
+  /* A line can name a hundred cards. In full, it would stretch every box on the page while it shows. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .week-reel-extra {
   font-size: 12px;
@@ -699,6 +795,82 @@
   height: auto;
   border-radius: 12px;
   border: 4px solid #3b2412;
+}
+/* The scenery behind Sabo (art/RanchScenery.tsx), in the units of her 520 wide picture. */
+.ranch-cloud {
+  transform: translateX(var(--rest));
+}
+.ranch-bird,
+.ranch-tumbleweed {
+  transform: translateX(-60px);
+}
+.ranch-wing {
+  transform-origin: 0 -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ranch-cloud {
+    animation: ranch-drift 130s linear infinite;
+  }
+  .ranch-bird {
+    animation: ranch-fly-by 28s linear 4s infinite;
+  }
+  .ranch-wing {
+    animation: ranch-flap 0.28s ease-in-out infinite alternate;
+  }
+  .ranch-tumbleweed {
+    animation: ranch-tumble-by 36s linear 16s infinite;
+  }
+  .ranch-roll {
+    animation: ranch-roll 1.8s linear infinite;
+  }
+  .ranch-hop {
+    animation: ranch-hop 0.6s ease-out infinite alternate;
+  }
+}
+@keyframes ranch-drift {
+  from {
+    transform: translateX(-110px);
+  }
+  to {
+    transform: translateX(540px);
+  }
+}
+/* Across in the first part of the loop, then out of sight for the rest of it. */
+@keyframes ranch-fly-by {
+  from {
+    transform: translate(-60px, 10px);
+  }
+  16% {
+    transform: translate(260px, -14px);
+  }
+  32%,
+  to {
+    transform: translate(580px, 4px);
+  }
+}
+@keyframes ranch-tumble-by {
+  from {
+    transform: translateX(-60px);
+  }
+  28%,
+  to {
+    transform: translateX(580px);
+  }
+}
+@keyframes ranch-flap {
+  to {
+    transform: scaleY(-0.6);
+  }
+}
+@keyframes ranch-roll {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ranch-hop {
+  to {
+    transform: translateY(-9px);
+  }
 }
 .sabo-banner-talk {
   flex: 1 1 260px;
@@ -844,4 +1016,187 @@
   background:
     radial-gradient(140px 51px at 0 0, rgba(190, 215, 255, 0.49), transparent 75%),
     linear-gradient(115deg, transparent 72%, rgba(255, 255, 255, 0.18) 76%, transparent 84%);
+}
+
+/* #137: the two boxes open. The open box grows across the row and the other shrinks to a strip. */
+.home-stat-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  transition: grid-template-columns 0.3s ease;
+}
+.home-stat-row.open-listings {
+  grid-template-columns: 1fr 170px;
+}
+.home-stat-row.open-sales {
+  grid-template-columns: 170px 1fr;
+}
+.home-box-grow {
+  margin-left: auto;
+  border: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.home-box-grow:hover,
+.home-box-grow:focus-visible {
+  background: rgba(255, 255, 255, 0.3);
+}
+.home-box-strip {
+  cursor: pointer;
+}
+.home-box-strip .home-box-head {
+  flex-wrap: wrap;
+}
+.home-strip-number {
+  font: 800 22px Inter;
+  color: var(--ink);
+}
+.home-open {
+  display: grid;
+  gap: 12px;
+  animation: fadeIn 0.25s ease;
+}
+.home-open .card {
+  box-shadow: none;
+  padding: 0;
+  background: none;
+}
+.home-open-sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  align-items: baseline;
+  color: var(--muted);
+}
+.home-open-sums b {
+  font-size: 20px;
+  color: var(--ink);
+}
+.home-open-for {
+  margin-left: auto;
+  font-size: 13px;
+}
+.home-all-sales {
+  display: grid;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.home-open-more {
+  justify-self: start;
+}
+.home-open-sort {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.home-open-sort .chip {
+  border: 0;
+  cursor: pointer;
+}
+.home-open-sort .chip.on {
+  background: var(--ink);
+  color: var(--page);
+}
+.home-listings {
+  display: grid;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.home-listing {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--track);
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.home-listing:hover,
+.home-listing:focus-visible {
+  background: var(--track);
+}
+.home-listing-card {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.home-listing-card span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.home-sale-figures {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(64px, auto));
+  gap: 4px 14px;
+  text-align: right;
+  font-size: 13px;
+  flex: none;
+}
+.home-listing .home-sale-figures {
+  grid-template-columns: repeat(4, minmax(64px, auto));
+}
+.home-sale-figures > span {
+  display: grid;
+  align-content: start;
+}
+/* In the open sales box the figures sit on their own line under the card, so its name has room. */
+.home-open .perf-sale {
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+.home-open .perf-sale .home-sale-figures {
+  grid-column: 2;
+  justify-content: start;
+  text-align: left;
+}
+.home-listing {
+  align-items: start;
+}
+.home-sale-figures i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.home-sale-figures .loss {
+  color: #b51d31;
+}
+.home-sale-figures .long {
+  color: #b45309;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .home-stat-row,
+  .home-stat-row.open-listings,
+  .home-stat-row.open-sales {
+    grid-template-columns: 1fr;
+  }
+  .home-stat-row-open .home-box-strip {
+    order: 1;
+  }
+  .home-listing {
+    flex-direction: column;
+  }
+  .home-sale-figures,
+  .home-listing .home-sale-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    text-align: left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-stat-row {
+    transition: none;
+  }
+  .home-open {
+    animation: none;
+  }
 }

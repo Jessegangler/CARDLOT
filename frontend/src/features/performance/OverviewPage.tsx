@@ -4,13 +4,13 @@ import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
 import { ExpensesCard } from "./ExpensesCard";
-import { MissingNote, type OpenBooks } from "./MissingNote";
+import { EmptyDatabase, MissingNote, type OpenBooks } from "./MissingNote";
 import { SalesChart } from "./SalesChart";
 import { SplitDonut } from "./SplitDonut";
 import { BEGINNING, buckets, daysIn } from "./dateRange";
-import { NO_INVENTORY, incomplete, missingFigure, type Missing } from "./missingData";
+import { incomplete, missingFigure, type Missing } from "./missingData";
 import { Problem, type PageProps } from "./page";
-import { loadExpenses, type DataCheck } from "./performanceApi";
+import { loadExpenses } from "./performanceApi";
 import {
   CHART_TITLES,
   TILE_PAIRS,
@@ -38,14 +38,7 @@ export function OverviewPage(props: PageProps) {
       <Problem error={expenses.error} />
       <Problem error={inventory.error} />
       <div className="perf-columns">
-        {inventory.data ? (
-          <NeedsAttention
-            items={attentionItems(inventory.data)}
-            check={check}
-            open={openInventory}
-            openBooks={openBooks}
-          />
-        ) : null}
+        {inventory.data ? <NeedsAttention items={attentionItems(inventory.data)} open={openInventory} /> : null}
         {expenses.data ? (
           <ExpensesCard rows={expenses.data} dates={range.label} check={check} openBooks={openBooks} />
         ) : null}
@@ -54,7 +47,13 @@ export function OverviewPage(props: PageProps) {
   );
 }
 
-function SalesFigures({ sales, check, range, before, openBooks }: PageProps) {
+function SalesFigures(props: PageProps) {
+  // With nothing in the inventory database, every box would say so: say it once instead (#199).
+  if (props.check.cards === 0 && props.sales.length === 0) return <EmptyDatabase openBooks={props.openBooks} />;
+  return <Figures {...props} />;
+}
+
+function Figures({ sales, check, range, before, openBooks }: PageProps) {
   const [metric, setMetric] = useState<ChartMetric>("sales");
   const [filters, setFilters] = useState<Filters>({});
   const filtered = applyFilters(sales, filters);
@@ -174,20 +173,17 @@ function TileButton({ tile, value, moved, missing, openBooks, on, chart }: TileB
 
 interface NeedsAttentionProps {
   items: AttentionItem[];
-  check: DataCheck;
   open: (tab: string) => void;
-  openBooks: OpenBooks;
 }
 
-function NeedsAttention({ items, check, open, openBooks }: NeedsAttentionProps) {
+function NeedsAttention({ items, open }: NeedsAttentionProps) {
   return (
     <section className="card perf-attention">
       <div className="perf-card-head">
         <div className="lbl">Needs attention</div>
         <span className="chip">{items.length} open</span>
       </div>
-      {check.cards === 0 ? <MissingNote missing={NO_INVENTORY} openBooks={openBooks} /> : null}
-      {check.cards > 0 && items.length === 0 ? <div className="perf-empty">Nothing right now.</div> : null}
+      {items.length === 0 ? <div className="perf-empty">Nothing right now.</div> : null}
       {items.map((item) => (
         <div key={item.title} className="perf-attention-row">
           <div>

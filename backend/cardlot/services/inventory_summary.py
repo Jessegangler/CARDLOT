@@ -13,8 +13,9 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Card, CardStatus, Channel, SaleItem
+from ..models import Card, CardStatus, Channel, SaleItem, ShowStatus, WhatnotShow
 from .completed_sales import CompletedSale, completed_sales
+from .grading import cards_out, open_submissions
 from .lots import GONE_OUTCOMES, IN_STOCK_STATUSES, LotFigures, lot_figures
 from .low_value_cards import Pool, pool
 
@@ -40,6 +41,25 @@ class Attention:
     hold_unassigned: int
     at_grader: int
     whatnot_awaiting_payout: int
+
+
+@dataclass(frozen=True)
+class GradingReturn:
+    """The next cards due back from a grader, late or not."""
+
+    grader: str
+    expected_return: date
+    cards: int
+
+
+@dataclass(frozen=True)
+class NextShow:
+    """The first Whatnot show whose results aren't saved yet: coming up, or waiting for its results."""
+
+    id: int
+    name: str
+    show_date: date
+    cards: int
 
 
 @dataclass(frozen=True)
@@ -83,14 +103,17 @@ class InventorySummary:
     stock_by_sport: list[SportStock]
     recently_added: list[AddedCard]
     lot_returns: list[LotReturn]
+    next_grading_return: GradingReturn | None
+    next_show: NextShow | None
 
 
 def inventory_summary(session: Session, today: date) -> InventorySummary:
     cards = list(session.scalars(select(Card).order_by(Card.id)))
-    stock = [card for card in cards if card.status in IN_STOCK_STATUSES]
+    stock = [card for card in cards if card.status in IN_STOCK_STATUSES and not card.is_someone_elses]
     listed = [card for card in stock if card.status == CardStatus.LISTED]
     ids_with_sale = set(session.scalars(select(SaleItem.card_id).where(SaleItem.outcome.in_(GONE_OUTCOMES))))
     recent_sales = completed_sales(session, today - timedelta(days=RECENT_SALES_DAYS), today)
+    own_sales = [sale for sale in recent_sales if not sale.consigned]
     in_stock = _count(stock)
     low_value = pool(session)
     return InventorySummary(
@@ -101,7 +124,7 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
         listed_value_cents=sum(card.listed_price_cents or 0 for card in listed),
         listed_without_price=_count([card for card in listed if card.listed_price_cents is None]),
         sold_this_month=_sold_figures(completed_sales(session, today.replace(day=1), today)),
-        sell_through_percent=_percent(len(recent_sales), len(recent_sales) + in_stock),
+        sell_through_percent=_percent(len(own_sales), len(own_sales) + in_stock),
         average_days_to_sell=_average_days_to_sell(recent_sales),
         attention=_attention(cards, ids_with_sale, today),
         stock_by_age=_stock_by_age(stock, today),
@@ -110,7 +133,23 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
             AddedCard(card.id, card.serial, card.description) for card in cards[: -RECENTLY_ADDED - 1 : -1]
         ],
         lot_returns=_lot_returns(lot_figures(session)),
+        next_grading_return=_next_grading_return(session),
+        next_show=_next_show(session),
     )
+
+
+def _next_show(session: Session) -> NextShow | None:
+    first = select(WhatnotShow).where(WhatnotShow.status == ShowStatus.OPEN).order_by(WhatnotShow.show_date)
+    show = session.scalars(first.limit(1)).first()
+    return NextShow(show.id, show.name, show.show_date, len(show.cards)) if show else None
+
+
+def _next_grading_return(session: Session) -> GradingReturn | None:
+    for submission in open_submissions(session):  # the first one due comes first
+        if submission.expected_return:
+            cards = _count([sent.card for sent in cards_out(submission)])
+            return GradingReturn(submission.grader, submission.expected_return, cards)
+    return None
 
 
 def _sold_figures(sales: list[CompletedSale]) -> SoldFigures:

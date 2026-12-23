@@ -2,8 +2,11 @@
 // BackupsTab). Every page saves to the server; what still needs a connection says so.
 
 import type { ViewProps } from "../../app/types";
+import { DevelopmentTab, DevelopmentTabButton } from "../development/DevelopmentTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
 import { AccountTab } from "./AccountTab";
 import { BackupsTab } from "./BackupsTab";
+import { CardlotVersion } from "./CardlotVersion";
+import { ConnectionsTab } from "./ConnectionsTab";
 import { NotificationsTab } from "./NotificationsTab";
 import "./settings.css";
 import { UsersTab } from "./UsersTab";
@@ -13,6 +16,7 @@ export const SETTINGS_TABS = [
   ["account", "Account and password"],
   ["users", "Users and roles"],
   ["backups", "Backups"],
+  ["connections", "Connections"],
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 
@@ -20,6 +24,7 @@ export function SettingsView({ v }: ViewProps) {
   const tab = (v.settingsTab ?? "notifications") as SettingsTab;
   const say = v.saySettings as (text: string) => void;
   const isApprover = String(v.role ?? "") === "approver";
+  const development = isApprover && !v.signInOn; // DEVELOPMENT TOOLS: the approver only, while sign-in is off (#258)
 
   return (
     <main className="set-page">
@@ -38,6 +43,10 @@ export function SettingsView({ v }: ViewProps) {
             {label}
           </button>
         ))}
+        {/* DEVELOPMENT TOOLS: this button and the page below go with features/development/ */}
+        {development ? (
+          <DevelopmentTabButton on={v.settingsTab === "development"} open={() => v.openSettings("development")} />
+        ) : null}
       </div>
 
       {tab === "notifications" ? <NotificationsTab say={say} /> : null}
@@ -46,7 +55,11 @@ export function SettingsView({ v }: ViewProps) {
       ) : null}
       {tab === "users" ? <UsersTab isApprover={isApprover} say={say} /> : null}
 
+      {tab === "backups" ? <CardlotVersion /> : null}
       {tab === "backups" ? <BackupsTab say={say} /> : null}
+      {tab === "connections" ? <ConnectionsTab /> : null}
+      {/* DEVELOPMENT TOOLS */}
+      {development && v.settingsTab === "development" ? <DevelopmentTab say={say} /> : null}
     </main>
   );
 }

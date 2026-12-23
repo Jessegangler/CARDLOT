@@ -3,11 +3,13 @@
 import json
 import threading
 import urllib.parse
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
 from cardlot.ebay import CONNECTION_FAILED, NOT_APPROVED, SCOPE_SOLD_PRICES, EbayAddresses, EbayClient, EbayError
+from cardlot.ebay_limits import SLOW_DOWN, CallLimits
 
 TOKEN = {"access_token": "TEST-token", "expires_in": 7200, "refresh_token": "TEST-refresh"}
 
@@ -20,8 +22,10 @@ def server():
         def answer(self):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             self.server.asked.append((self.command, self.path, self.headers, body))
-            status, answer = self.server.answers.get(urllib.parse.urlsplit(self.path).path, (204, None))
+            status, answer, *headers = self.server.answers.get(urllib.parse.urlsplit(self.path).path, (204, None))
             self.send_response(status)
+            for name, value in (headers[0] if headers else {}).items():
+                self.send_header(name, value)
             self.end_headers()
             if answer is not None:
                 self.wfile.write(json.dumps(answer).encode())
@@ -114,3 +118,64 @@ def test_no_connection():
 def test_the_environment_must_be_known():
     with pytest.raises(ValueError, match="EBAY_ENV"):
         EbayClient("a", "b", "c", "live")
+
+
+def test_required_details_are_read_from_ebays_category_aspects(client, server):
+    aspects = [
+        {"localizedAspectName": "Sport", "aspectConstraint": {"aspectRequired": True}},
+        {"localizedAspectName": "Team", "aspectConstraint": {"aspectRequired": False}},
+        {"localizedAspectName": "TEST Type", "aspectConstraint": {"aspectRequired": True}},
+        {"localizedAspectName": "TEST no constraint"},
+    ]
+    path = "/commerce/taxonomy/v1/category_tree/0/get_item_aspects_for_category"
+    server.answers[path] = (200, {"aspects": aspects})
+    assert client.required_details() == ["Sport", "TEST Type"]
+    _, asked, headers, _ = server.asked[-1]
+    assert urllib.parse.parse_qs(urllib.parse.urlsplit(asked).query) == {"category_id": ["261328"]}
+    assert headers["Authorization"] == "Bearer TEST-token"
+
+
+# eBay's call limits (#275)
+
+
+def test_after_ebay_says_slow_down_nothing_is_sent_until_the_wait_is_over(client, server):
+    clock = [datetime(2026, 12, 22, 15, 0, tzinfo=UTC)]
+    client.limits = CallLimits(now=lambda: clock[0])
+    path = "/sell/inventory/v1/offer/1/publish"
+    server.answers[path] = (
+        429,
+        {"errors": [{"errorId": 2001, "message": "Too many requests"}]},
+        {"Retry-After": "120"},
+    )
+    with pytest.raises(EbayError) as first:
+        client.publish_offer("TEST-token", "1")
+    assert first.value.code == SLOW_DOWN and "Trying again at 10:02 AM" in str(first.value)
+    asked = len(server.asked)
+    with pytest.raises(EbayError, match="slow down"):
+        client.publish_offer("TEST-token", "1")
+    assert len(server.asked) == asked  # nothing went to eBay
+    server.answers[path] = (200, {"listingId": "TEST-1"})
+    clock[0] += timedelta(minutes=3)
+    assert client.publish_offer("TEST-token", "1") == "TEST-1"
+
+
+def test_without_a_time_from_ebay_it_waits_an_hour():
+    clock = [datetime(2026, 12, 22, 15, 0, tzinfo=UTC)]
+    limits = CallLimits(now=lambda: clock[0])
+    assert limits.slow_down("/buy/browse/v1/item_summary/search", None).endswith("11:00 AM.")
+    clock[0] += timedelta(minutes=59)
+    assert limits.before_call("/buy/browse/v1/item_summary/search")
+    assert limits.before_call("/sell/inventory/v1/offer") is None  # another API is not held up
+    clock[0] += timedelta(minutes=2)
+    assert limits.before_call("/buy/browse/v1/item_summary/search") is None
+
+
+def test_figures_stop_well_short_of_the_days_limit_and_listings_keep_going():
+    clock = [datetime(2026, 12, 22, 15, 0, tzinfo=UTC)]
+    limits = CallLimits(now=lambda: clock[0])
+    traffic = "/sell/analytics/v1/traffic_report"
+    allowed = sum(limits.before_call(traffic) is None for _ in range(100))
+    assert allowed == 75 and "today's share" in limits.before_call(traffic)
+    assert limits.before_call("/sell/inventory/v1/offer") is None
+    clock[0] += timedelta(days=1)  # a new day on eBay's clock
+    assert limits.before_call(traffic) is None

@@ -19,6 +19,11 @@ export interface Sale {
   cost_cents: number;
   profit_cents: number;
   days_to_sell: number | null;
+  /** The card's saved details (#100); blank when nobody filled them in. Older servers leave them out. */
+  player?: string;
+  team?: string;
+  year?: string;
+  rookie?: boolean;
 }
 
 /** One expense account's booked total in one month ("2026-12"). */
@@ -53,18 +58,49 @@ export function loadExpenses(from: string, to: string): Promise<ExpenseRow[]> {
   return getJson<ExpenseRow[]>(`/api/performance/expenses?date_from=${from}&date_to=${to}`);
 }
 
+/** What isn't in the profit in one month (backend services/beside_profit.py), and how much of the month is booked. */
+export interface MonthBeside {
+  month: string;
+  new_cards_cents: number;
+  sales_tax_cents: number;
+  draws_cents: number;
+  /** Entries that count, and drafts that don't yet. */
+  booked: number;
+  drafts: number;
+}
+
+/** The twelve months of a year. */
+export function loadBesideProfit(year: number): Promise<MonthBeside[]> {
+  return getJson<MonthBeside[]>(`/api/performance/beside-profit?year=${year}`);
+}
+
 /** One lot against its cost, over all time (backend/cardlot/services/lots.py). */
 export interface Lot {
   lot: string;
   bought_on: string | null;
   cards_sold: number;
+  /** Or given away. */
   cards_lost: number;
   cards_in_stock: number;
+  /** The whole lot, `low_value_cost_cents` included. */
   cost_cents: number;
+  /** What the logged cards were bought for: without the fees when buying, and without grading since. */
+  logged_paid_cents: number;
+  /** What grading its cards cost since, also of the ones that are sold. */
+  grading_cents: number;
+  /** The part of the cost in low-value cards, which were never logged one by one. */
+  low_value_cost_cents: number;
+  /** How many those are. Null when nobody counted them. */
+  low_value_cards: number | null;
+  /** What they may bring in, at the average price low-value cards sold for so far. Their cost while none were sold. */
+  low_value_worth_cents: number;
   received_cents: number;
   in_stock_cost_cents: number;
   listed_value_cents: number;
   paid_back_on: string | null;
+  /** The lot it was split off from, and what that one was bought for. */
+  part_of: string | null;
+  part_of_bought_cents: number | null;
   /** Sold cards whose sale is not recorded, so `received_cents` is too low. */
   sales_missing: number;
 }
@@ -82,12 +118,19 @@ export type GoalMetric = "sales" | "profit" | "cards";
 /** What to reach every month: cents, or cards. null is no goal. */
 export type Goals = Record<GoalMetric, number | null>;
 
-export function loadGoals(): Promise<Goals> {
-  return getJson<Goals>("/api/performance/goals");
+/** How often a goal is meant: every month (the default), quarter or year (#262). */
+export type GoalPeriod = "month" | "quarter" | "year";
+
+/** Monthly goals keep their old address; the server treats no period as monthly. */
+const goalsPath = (period: GoalPeriod) =>
+  period === "month" ? "/api/performance/goals" : `/api/performance/goals?period=${period}`;
+
+export function loadGoals(period: GoalPeriod = "month"): Promise<Goals> {
+  return getJson<Goals>(goalsPath(period));
 }
 
-export function saveGoal(metric: GoalMetric, target: number | null): Promise<Goals> {
-  return putJson<Goals>("/api/performance/goals", { [metric]: target });
+export function saveGoal(metric: GoalMetric, target: number | null, period: GoalPeriod = "month"): Promise<Goals> {
+  return putJson<Goals>(goalsPath(period), { [metric]: target });
 }
 
 export type OutsideSourceKey = "ebay" | "whatnot" | "youtube";
@@ -101,6 +144,8 @@ export interface OutsideFigures {
   /** The Whatnot show that was counted; empty for the others. */
   show_title: string;
   show_date: string;
+  /** When the server read the figures from the service. */
+  read_at?: string;
 }
 
 export function loadOutsideFigures(source: OutsideSourceKey): Promise<OutsideFigures> {

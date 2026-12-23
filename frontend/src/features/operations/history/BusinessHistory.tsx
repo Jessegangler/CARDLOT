@@ -4,9 +4,10 @@
 // opens to show each step (historyLogic.ts groupEvents).
 // Reads the server's audit log (historyApi.ts), as Notifications › History does.
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { ShowRecap } from "../../events/PlayRecap";
 import { todayLocal } from "../../performance/dateRange";
 import { loadHistory, useHistory } from "./historyApi";
 import { areaInfo, HISTORY_AREAS, linkFor, type AppLink } from "./historyLinks";
@@ -26,6 +27,8 @@ export function BusinessHistory({ v }: ViewProps) {
   const [who, setWho] = useState("");
   const [area, setArea] = useState("");
   const [q, setQ] = useState("");
+  const [playing, setPlaying] = useState<number | null>(null);
+  const stop = useCallback(() => setPlaying(null), []);
   const [opened, setOpened] = useState<string | null>(null);
 
   const { page, events, loading, error, loadMore } = useHistory({ q, who, area });
@@ -105,6 +108,7 @@ export function BusinessHistory({ v }: ViewProps) {
           <h3>{dayHeading(day)}</h3>
           {groupEvents(list).map((event) => {
             const info = areaInfo(event.cat);
+            const { cardShowId, recap } = event.events[0];
             const several = event.events.length > 1;
             return (
               <div key={event.id} className="biz-event">
@@ -132,14 +136,21 @@ export function BusinessHistory({ v }: ViewProps) {
                     </ul>
                   ) : null}
                 </div>
-                <button className="biz-open" onClick={() => goTo(linkFor(event.cat, event.text))}>
-                  {info.opens} ›
-                </button>
+                {cardShowId && recap ? (
+                  <button className="biz-open" onClick={() => setPlaying(cardShowId)}>
+                    🎉 Recap ›
+                  </button>
+                ) : (
+                  <button className="biz-open" onClick={() => goTo(linkFor(event.cat, event.text, cardShowId))}>
+                    {cardShowId ? "Event" : info.opens} ›
+                  </button>
+                )}
               </div>
             );
           })}
         </section>
       ))}
+      {playing ? <ShowRecap showId={playing} viewer={v.me} close={stop} /> : null}
       {events.length < total && !loading ? (
         <button className="btn2" onClick={() => void loadMore()}>
           Show older ({total - events.length} more)

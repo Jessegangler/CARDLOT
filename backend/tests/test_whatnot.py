@@ -4,10 +4,22 @@ from datetime import date
 
 import pytest
 from conftest import get_user, sign_in
+from sqlalchemy import func, select
 
+from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import CardStatus, Channel, ShowResult, ShowStatus
-from cardlot.services import purchases, whatnot
+from cardlot.models import (
+    Card,
+    CardStatus,
+    Channel,
+    JournalEntry,
+    LowValueMove,
+    LowValueMoveKind,
+    Notification,
+    ShowResult,
+    ShowStatus,
+)
+from cardlot.services import purchases, sabo_watches, whatnot
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.whatnot import CardResult, PickedCard
 
@@ -103,3 +115,107 @@ def test_shows_over_http(client):
     assert saved["status"] == "done" and saved["cards"][0]["card"]["times_shown"] == 1
     assert client.get("/api/whatnot/shows?status=open", headers=headers).json() == []
     assert client.get("/api/whatnot/shows/999", headers=headers).status_code == 404
+
+
+def planned(client, headers, count, giveaways=0):
+    """A show with ``count`` made-up cards, listed at $30, $20 and $10 in turn."""
+    if giveaways:
+        with client.app.state.session_factory() as session:
+            pool = {"move_date": SHOW_DAY, "cards": giveaways, "cost_cents": 100 * giveaways}
+            session.add(LowValueMove(kind=LowValueMoveKind.ADDED, **pool))
+            session.commit()
+    purchase = {
+        "entry_date": "2026-12-01",
+        "reference": "TEST stock",
+        "cards": [{"description": f"TEST card {n}", "price_cents": 500} for n in range(count)],
+        "cards_total_cents": 500 * count,
+        "payment": {"method": "bank"},
+    }
+    cards = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).json()["cards"]
+    picked = [{"card_id": card["id"], "listed_cents": [3000, 2000, 1000][n % 3]} for n, card in enumerate(cards)]
+    body = {"name": "TEST show", "show_date": "2026-12-20", "cards": picked, "giveaway_cards": giveaways}
+    show = client.post("/api/whatnot/shows", json=body, headers=headers).json()
+    return f"/api/whatnot/shows/{show['id']}", [card["id"] for card in cards]
+
+
+def test_marks_and_giveaways_are_only_notes_that_every_screen_sees(client):
+    headers = sign_in(client, "test-approver")
+    url, (first, second, third) = planned(client, headers, 3, giveaways=5)
+
+    def everything():
+        with client.app.state.session_factory() as session:
+            cards = [(c.status, c.cost_cents, c.times_shown, c.location) for c in session.scalars(select(Card))]
+            return cards, session.scalar(select(func.count()).select_from(JournalEntry))
+
+    before = everything()
+    sold = client.put(f"{url}/cards/{first}/mark", json={"mark": "sold", "sold_cents": 2500}, headers=headers)
+    assert sold.status_code == 200, sold.text
+    client.put(f"{url}/cards/{second}/mark", json={"mark": "no_bids"}, headers=headers)
+    for change in (1, 1, 1, -1):
+        client.post(f"{url}/giveaways", json={"change": change}, headers=headers)
+    assert everything() == before
+
+    show = client.get(url, headers=headers).json()
+    assert [(row["mark"], row["mark_cents"], row["result"]) for row in show["cards"]] == [
+        ("sold", 2500, None),
+        ("no_bids", None, None),
+        (None, None, None),
+    ]
+    assert (show["giveaway_cards"], show["giveaways_given"], show["status"]) == (5, 2, "open")
+
+    back = client.put(f"{url}/cards/{second}/mark", json={"mark": None}, headers=headers).json()
+    assert back["cards"][1]["mark"] is None and back["cards"][1]["marked_at"] is None
+
+
+def test_the_giveaway_count_stops_at_zero(client):
+    headers = sign_in(client, "test-approver")
+    url, _ = planned(client, headers, 1)
+    assert client.post(f"{url}/giveaways", json={"change": -1}, headers=headers).json()["giveaways_given"] == 0
+    assert client.post(f"{url}/giveaways", json={"change": 50}, headers=headers).status_code == 422
+
+
+def test_a_two_for_one_shares_its_price_and_taking_one_back_frees_both(client):
+    headers = sign_in(client, "test-approver")
+    url, (first, second, third) = planned(client, headers, 3)
+    pair = {"mark": "sold", "sold_cents": 1001, "with_card_id": second}
+    rows = client.put(f"{url}/cards/{first}/mark", json=pair, headers=headers).json()["cards"]
+    assert [(row["mark_cents"], row["mark_bundle"]) for row in rows] == [(601, 1), (400, 1), (None, None)]
+    again = {"mark": "sold", "sold_cents": 500, "with_card_id": second}
+    assert client.put(f"{url}/cards/{third}/mark", json=again, headers=headers).status_code == 400
+    rows = client.put(f"{url}/cards/{second}/mark", json={"mark": "no_bids"}, headers=headers).json()["cards"]
+    assert [(row["mark"], row["mark_bundle"]) for row in rows] == [(None, None), ("no_bids", None), (None, None)]
+
+
+def test_the_running_order_is_saved(client):
+    headers = sign_in(client, "test-approver")
+    url, (first, second, third) = planned(client, headers, 3)
+    moved = client.put(f"{url}/order", json={"card_ids": [third, first, second]}, headers=headers).json()
+    assert [row["card"]["id"] for row in moved["cards"]] == [third, first, second]
+    assert client.get(url, headers=headers).json() == moved
+    assert client.put(f"{url}/order", json={"card_ids": [third, first]}, headers=headers).status_code == 400
+
+
+def test_a_bad_mark_or_a_finished_show_is_refused(client):
+    headers = sign_in(client, "test-approver")
+    url, (card,) = planned(client, headers, 1)
+    path = f"{url}/cards/{card}/mark"
+    assert client.put(path, json={"mark": "sold"}, headers=headers).status_code == 400
+    assert client.put(f"{url}/cards/999/mark", json={"mark": "no_bids"}, headers=headers).status_code == 404
+    reader = sign_in(client, "test-accountant")
+    assert client.put(path, json={"mark": "no_bids"}, headers=reader).status_code >= 400
+    done = {"results": [{"card_id": card, "result": "cancelled"}]}
+    assert client.post(f"{url}/results", json=done, headers=headers).status_code == 200
+    assert client.put(path, json={"mark": "no_bids"}, headers=headers).status_code == 400
+    assert client.post(f"{url}/giveaways", json={"change": 1}, headers=headers).status_code == 400
+
+
+def test_the_next_show_is_on_the_dashboard_and_gives_one_notice(client):
+    headers = sign_in(client, "test-approver")
+    planned(client, headers, 2)
+    summary = client.get("/api/inventory/summary", headers=headers).json()
+    assert summary["next_show"] == {"id": 1, "name": "TEST show", "show_date": "2026-12-20", "cards": 2}
+    with session_scope(client.app.state.session_factory) as session:
+        for day in (18, 19, 20):
+            sabo_watches.run_checks(session, date(2026, 12, day))
+        titles = [title for title in session.scalars(select(Notification.title)) if "Whatnot" in title]
+    assert titles == ["Sabo: 1 Whatnot show is on in the next 1 day"]

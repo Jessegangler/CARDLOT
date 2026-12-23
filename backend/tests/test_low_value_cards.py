@@ -11,7 +11,6 @@ from conftest import get_user, lines_by_account, sign_in
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import CardPhoto, CardStatus, Channel, EntryStatus, JournalEntry, PhotoSide, ShowResult, ShowStatus
 from cardlot.services import (
-    clear_inventory,
     ledger,
     low_value_cards,
     performance,
@@ -202,13 +201,6 @@ def test_a_show_cannot_plan_more_giveaways_than_there_are(session, approver):
         whatnot.create_show(session, approver, "TEST show", TODAY, [PickedCard(binder.id, 100)], giveaway_cards=6)
 
 
-def test_emptying_the_inventory_for_testing_takes_binders_apart(session, approver):
-    buy_pool(session, approver)
-    make_binder(session, approver)
-    clear_inventory.clear_inventory(session, approver)
-    assert low_value_cards.pool(session) == Pool(1000, 10_000)
-
-
 def test_the_year_end_package_lists_the_pool_and_asks_about_use_tax(session, approver):
     buy_pool(session, approver)
     give_away(session, approver, 100)
@@ -217,7 +209,7 @@ def test_the_year_end_package_lists_the_pool_and_asks_about_use_tax(session, app
     assert unsold[-2] == ["", "Low-value cards, 900 kept by count", "", "", "90.00"]
     assert unsold[-1][-1] == "90.00"
     cover = package.read("READ-ME-FIRST.txt").decode()
-    assert "100 low-value cards were given away" in cover and "10.00" in cover and "use tax" in cover
+    assert "100 cards were given away" in cover and "10.00" in cover and "use tax" in cover
 
 
 def test_the_screens_calls(client):
@@ -238,3 +230,39 @@ def test_the_screens_calls(client):
     assert client.delete(f"{base}/moves/{given['id']}", headers=headers).json() == {"undone": True}
     assert client.delete(f"{base}/moves/{given['id']}", headers=headers).status_code == 404
     assert client.get(base, headers=headers).json()["cards"] == 900
+
+
+def change(session, user, move, cards, cost_cents, **more):
+    return low_value_cards.change_added(
+        session, user, move.id, move_date=BOUGHT, cards=cards, cost_cents=cost_cents, **more
+    )
+
+
+def test_added_cards_can_be_corrected_later_also_when_some_have_left(session, approver):
+    bought = buy_pool(session, approver)
+    give_away(session, approver, 100)  # $10.00 of the $100.00
+    change(session, approver, bought, 900, 12_000, lot="TEST lot")
+    assert low_value_cards.pool(session) == Pool(800, 11_000)
+    assert (bought.lot, lines_by_account(bought.entry)) == ("TEST lot", {"1290": 12_000, BANK: -12_000})
+    assert low_value_cards.compare_with_books(session, TODAY).difference_cents == 0
+    with pytest.raises(BookkeepingError, match="already went into"), session.begin_nested():
+        change(session, approver, bought, 99, 12_000)
+    # Paid with show cash after all, and then: it was in the books all along.
+    show_cash = purchases.Payment(PaymentMethod.SHOW_CASH)
+    change(session, approver, bought, 900, 12_000, keep_payment=False, payment=show_cash)
+    assert lines_by_account(bought.entry) == {"1290": 12_000, "1280": -12_000}
+    change(session, approver, bought, 900, 12_000, keep_payment=False)
+    assert bought.entry is None
+    assert low_value_cards.compare_with_books(session, TODAY).inventory_account_cents == -1_000  # the giveaway
+
+
+def test_a_draft_that_is_corrected_stays_one_draft(session):
+    partner = get_user(session, "test-partner")
+    bought = buy_pool(session, partner, post_now=False)
+    entry = bought.entry
+    change(session, partner, bought, 500, 7_000)
+    assert (bought.entry, entry.status) == (entry, EntryStatus.DRAFT)
+    assert lines_by_account(entry) == {"1290": 7_000, BANK: -7_000}
+    change(session, partner, bought, 500, 7_000, keep_payment=False)
+    assert low_value_cards.pool(session) == Pool(500, 7_000)
+    assert session.query(JournalEntry).count() == 0

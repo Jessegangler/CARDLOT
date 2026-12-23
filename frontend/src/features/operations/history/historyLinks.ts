@@ -5,10 +5,12 @@
 
 export interface AppLink {
   screen: string;
-  /** Inventory tab: dash, db (the card database), lots, sales, low. */
+  /** Inventory tab: dash, db (the card database), lots, grading, sales, low. */
   tab?: string;
   /** Operations tab: docs, miles, history. */
   ops?: string;
+  /** Events: a tab, or a card show's own page. */
+  events?: { tab: string; showId?: number };
   /** Bookkeeping screen to open. */
   books?: { tab: string };
   /** A card's serial, opened in the card database. */
@@ -58,8 +60,9 @@ export function areaInfo(area: string): AreaInfo {
 }
 
 /** The link for an event: its area's page, and in the card database the card itself when the event names one
- * (a serial like CL-000451). Shipping always opens the Sales tab. */
-export function linkFor(area: string, text: string): AppLink {
+ * (a serial like CL-000451). Shipping always opens the Sales tab, and what was done to a card show opens that show. */
+export function linkFor(area: string, text: string, cardShowId?: number | null): AppLink {
+  if (cardShowId) return { screen: "events", events: { tab: "shows", showId: cardShowId } };
   const base = areaInfo(area).link;
   const serial = /\bCL-\d{6}\b/.exec(text)?.[0];
   return serial && base.tab === "db" ? { ...base, card: serial } : base;

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import date
+from dataclasses import asdict
+from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import ShowResult, ShowStatus, WhatnotShow
-from ..services import whatnot
+from ..services import whatnot, whatnot_plan
 from .events import CardOut
 
 router = APIRouter(prefix="/api/whatnot", tags=["whatnot"])
@@ -42,12 +44,34 @@ class ResultsIn(BaseModel):
     post_now: bool = False
 
 
+class MarkIn(BaseModel):
+    """What happened to a card during the stream; ``mark`` null takes it back. With ``with_card_id`` the two cards
+    were sold together, and ``sold_cents`` is the price of both."""
+
+    mark: ShowResult | None
+    sold_cents: int | None = None
+    with_card_id: int | None = None
+
+
+class OrderIn(BaseModel):
+    card_ids: list[int]
+
+
+class GiveawayIn(BaseModel):
+    change: Literal[1, -1]
+
+
 class ShowCardOut(BaseModel):
     card: CardOut
     listed_cents: int
     result: str | None
     sold_cents: int | None
     bundle: int | None
+    # Notes from the stream, until the results are saved. In a 2-for-1 each card has its share of the price.
+    mark: str | None
+    mark_cents: int | None
+    mark_bundle: int | None
+    marked_at: datetime | None
 
 
 class ShowOut(BaseModel):
@@ -56,6 +80,7 @@ class ShowOut(BaseModel):
     show_date: date
     status: str
     giveaway_cards: int
+    giveaways_given: int
     cards: list[ShowCardOut]
 
     @classmethod
@@ -66,6 +91,7 @@ class ShowOut(BaseModel):
             show_date=show.show_date,
             status=show.status.value,
             giveaway_cards=show.giveaway_cards,
+            giveaways_given=show.giveaways_given,
             cards=[
                 ShowCardOut(
                     card=CardOut.of(row.card),
@@ -73,6 +99,10 @@ class ShowOut(BaseModel):
                     result=row.result.value if row.result else None,
                     sold_cents=row.sold_cents,
                     bundle=row.bundle,
+                    mark=row.mark.value if row.mark else None,
+                    mark_cents=row.mark_cents,
+                    mark_bundle=row.mark_bundle,
+                    marked_at=row.marked_at,
                 )
                 for row in show.cards
             ],
@@ -97,6 +127,31 @@ def get_show(show_id: int, session: DbSession, _user: CurrentUser) -> ShowOut:
     return ShowOut.of(whatnot.load_show(session, show_id))
 
 
+@router.put("/shows/{show_id}/cards/{card_id}/mark")
+def mark_card(show_id: int, card_id: int, body: MarkIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Only a note, saved as the stream goes on. No card changes and nothing is booked."""
+    show = whatnot.load_show(session, show_id)
+    whatnot.mark_card(session, user, show, card_id, body.mark, body.sold_cents, body.with_card_id)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.put("/shows/{show_id}/order")
+def reorder(show_id: int, body: OrderIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    show = whatnot.load_show(session, show_id)
+    whatnot.reorder(session, user, show, body.card_ids)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/shows/{show_id}/giveaways")
+def count_giveaway(show_id: int, body: GiveawayIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    show = whatnot.load_show(session, show_id)
+    whatnot.count_giveaway(session, user, show, body.change)
+    session.commit()
+    return ShowOut.of(show)
+
+
 @router.post("/shows/{show_id}/results")
 def save_results(show_id: int, body: ResultsIn, session: DbSession, user: CurrentUser) -> ShowOut:
     """One result per card. Sold cards wait for the Whatnot payout. Only the giveaways' cost is booked here."""
@@ -105,3 +160,48 @@ def save_results(show_id: int, body: ResultsIn, session: DbSession, user: Curren
     whatnot.record_results(session, user, show, results, body.giveaway_cards, body.post_now)
     session.commit()
     return ShowOut.of(show)
+
+
+# The show still being planned (#262)
+
+
+class PlannedCardIn(BaseModel):
+    card_id: int
+    listed: str = Field(default="", max_length=20)  # the price as typed
+
+
+class PlanIn(BaseModel):
+    """``version``: the plan's version the screen last loaded, or null when there was none."""
+
+    name: str = Field(default="", max_length=120)
+    show_date: str = Field(default="", max_length=10)
+    giveaway_cards: int = Field(default=0, ge=0)
+    cards: list[PlannedCardIn] = Field(default=[], max_length=whatnot_plan.MAX_CARDS)
+    version: int | None = None
+
+
+@router.get("/plan")
+def get_plan(session: DbSession, _user: CurrentUser) -> dict | None:
+    """The Whatnot show being planned, shared by all partners, or null. Each card says if it's ``gone`` (sold, at
+    the grader...) since it was picked."""
+    plan = whatnot_plan.current_plan(session)
+    return asdict(plan) if plan else None
+
+
+@router.put("/plan")
+def save_plan(body: PlanIn, session: DbSession, user: CurrentUser) -> dict:
+    """Saves the whole plan. 409 when someone else saved since ``version``: nothing is saved then."""
+    new = whatnot_plan.NewPlan(
+        body.name, body.show_date, body.giveaway_cards, [(card.card_id, card.listed) for card in body.cards]
+    )
+    plan = whatnot_plan.save_plan(session, user, new, body.version)
+    session.commit()
+    return asdict(plan)
+
+
+@router.delete("/plan")
+def drop_plan(version: int, session: DbSession, user: CurrentUser) -> dict:
+    """Once the show is saved, or to throw the plan away: ``{"dropped": true}``."""
+    whatnot_plan.drop_plan(session, user, version)
+    session.commit()
+    return {"dropped": True}

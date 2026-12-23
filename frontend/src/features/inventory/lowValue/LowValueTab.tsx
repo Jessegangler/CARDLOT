@@ -1,25 +1,35 @@
 // Low-value cards: thousands of cards kept as one count and one total cost, never listed one by one. They leave by
-// count, into a binder to sell or as a giveaway. The rules live in the server's services/low_value_cards.py.
+// count, into a binder to sell or as a giveaway, or one at a time when a card is worth logging. The rules live in the server's services/low_value_cards.py.
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { loadLots, type Lot } from "../../performance/performanceApi";
 import { formatCents } from "../purchase/purchaseLogic";
 import "../inventory.css";
 import { AddCardsForm } from "./AddCardsForm";
-import { BinderForm, GiveawayForm } from "./TakeOutForms";
+import { CountForm } from "./CountForm";
+import { LotCostForm } from "./LotCostForm";
+import { SlowStock, SoldPrices } from "./PileFacts";
+import { PullCardModal } from "./PullCardModal";
+import { BinderForm, GiveawayForm, LostForm } from "./TakeOutForms";
 import "./lowValue.css";
 import { loadLowValueCards, undoMove, type LowValueCards, type LowValueMove } from "./lowValueApi";
-import { averageCost, describeMove, signedCards } from "./lowValueLogic";
+import { averageCost, canUndoMove, describeMove, signedCards, withLowValue } from "./lowValueLogic";
 
-type OpenForm = "add" | "binder" | "giveaway" | null;
+type OpenForm = "add" | "binder" | "giveaway" | "pull" | "lot" | "lost" | "count" | null;
 
 export function LowValueTab({ v }: ViewProps) {
   const pool = useLoad(loadLowValueCards);
+  const loadedLots = useLoad(loadLots);
+  const lots = loadedLots.data ?? [];
   const [form, setForm] = useState<OpenForm>(null);
+  const [changing, setChanging] = useState<LowValueMove | null>(null);
   const saved = (message: string) => {
     setForm(null);
+    setChanging(null);
     pool.reload();
+    loadedLots.reload();
     v.inventoryChanged(message);
   };
   return (
@@ -38,12 +48,23 @@ export function LowValueTab({ v }: ViewProps) {
       {pool.data ? (
         <>
           <PoolFigures pool={pool.data} />
+          <SlowStock pool={pool.data} />
+          {pool.data.moves.length === 0 && form === null ? <FirstSteps /> : null}
           <div className="low-value-buttons">
+            <button className="btn2" onClick={() => setForm("pull")} disabled={pool.data.cards === 0}>
+              Pull a card out
+            </button>
             <button className="btn2" onClick={() => setForm("binder")} disabled={pool.data.cards === 0}>
               Make a binder to sell
             </button>
             <button className="btn2" onClick={() => setForm("giveaway")} disabled={pool.data.cards === 0}>
               Give some away
+            </button>
+            <button className="btn2" onClick={() => setForm("lost")} disabled={pool.data.cards === 0}>
+              Lost or thrown away
+            </button>
+            <button className="btn2" onClick={() => setForm("count")} disabled={pool.data.moves.length === 0}>
+              I counted the pile
             </button>
             <button className={pool.data.cards === 0 ? "btn" : "btn2"} onClick={() => setForm("add")}>
               Add cards
@@ -52,12 +73,32 @@ export function LowValueTab({ v }: ViewProps) {
           {form === "add" ? (
             <AddCardsForm
               pool={pool.data}
+              lots={lots.map((lot) => lot.lot)}
               canPost={v.role === "approver"}
               onSaved={saved}
               onClose={() => setForm(null)}
             />
           ) : null}
-          {form === "binder" ? <BinderForm pool={pool.data} onSaved={saved} onClose={() => setForm(null)} /> : null}
+          {form === "binder" ? (
+            <BinderForm pool={pool.data} lots={lots} onSaved={saved} onClose={() => setForm(null)} />
+          ) : null}
+          {form === "pull" ? (
+            <PullCardModal
+              pool={pool.data}
+              lots={lots}
+              canPost={v.role === "approver"}
+              onSaved={saved}
+              onClose={() => setForm(null)}
+            />
+          ) : null}
+          {form === "count" ? (
+            <CountForm canPost={v.role === "approver"} onSaved={saved} onClose={() => setForm(null)} />
+          ) : null}
+          {form === "lost" ? (
+            <LostForm pool={pool.data} canPost={v.role === "approver"} onSaved={saved} onClose={() => setForm(null)} />
+          ) : null}
+          {form === "lot" ? <LotCostForm lots={lots} onSaved={saved} onClose={() => setForm(null)} /> : null}
+          <LotShares pool={pool.data} lots={lots} onMark={() => setForm("lot")} />
           {form === "giveaway" ? (
             <GiveawayForm
               pool={pool.data}
@@ -66,10 +107,43 @@ export function LowValueTab({ v }: ViewProps) {
               onClose={() => setForm(null)}
             />
           ) : null}
-          <History moves={pool.data.moves} onUndone={() => saved("Undone. The cards and their cost are back.")} />
+          <SoldPrices pool={pool.data} />
+          {changing ? (
+            <AddCardsForm
+              key={changing.id}
+              pool={pool.data}
+              added={changing}
+              lots={lots.map((lot) => lot.lot)}
+              canPost={v.role === "approver"}
+              onSaved={saved}
+              onClose={() => setChanging(null)}
+            />
+          ) : null}
+          <History
+            moves={pool.data.moves}
+            onChange={setChanging}
+            onUndone={() => saved("Undone. The cards and their cost are back.")}
+          />
         </>
       ) : null}
     </>
+  );
+}
+
+/** Shown until the first cards are in: what to have ready, and what happens after Save. */
+function FirstSteps() {
+  return (
+    <section className="card">
+      <div className="lbl">Nothing here yet. Start with “Add cards”</div>
+      <ol className="low-value-steps">
+        <li>Have two numbers ready: how many low-value cards you have, and what they cost in total.</li>
+        <li>Say whether that cost is in the books already, for example from Xero, so it is not counted twice.</li>
+        <li>
+          Save. A rough count is fine: every number has a Change button. After that, take cards out by count: into a
+          binder to sell, or as a giveaway.
+        </li>
+      </ol>
+    </section>
   );
 }
 
@@ -91,10 +165,53 @@ function PoolFigures({ pool }: { pool: LowValueCards }) {
   );
 }
 
-function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => void }) {
+/** Which lots the pile's cost came from. Marking one changes what the lot cost, never the pile. */
+function LotShares({ pool, lots, onMark }: { pool: LowValueCards; lots: Lot[]; onMark: () => void }) {
+  if (pool.moves.length === 0) return null;
+  return (
+    <section className="card">
+      <div className="low-value-head">
+        <div className="lbl">Which lots they came from</div>
+        <button className="btn2" onClick={onMark} disabled={lots.length === 0}>
+          Say what a lot cost
+        </button>
+      </div>
+      <div className="low-value-intro">
+        What was paid for them, so each lot costs what you really paid. Cards given away, lost or sold by count stay in
+        it.
+      </div>
+      <table className="purchase-lines">
+        <tbody>
+          {withLowValue(lots).map((lot) => (
+            <tr key={lot.lot}>
+              <td>{lot.lot}</td>
+              <td className="amount">
+                {lot.low_value_cards === null ? "" : `${lot.low_value_cards.toLocaleString("en-US")} cards`}
+              </td>
+              <td className="amount">{formatCents(lot.low_value_cost_cents)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td>No known lot</td>
+            <td />
+            <td className="amount">{formatCents(pool.no_lot_cents)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+interface HistoryProps {
+  moves: LowValueMove[];
+  onChange: (move: LowValueMove) => void;
+  onUndone: () => void;
+}
+
+function History({ moves, onChange, onUndone }: HistoryProps) {
   const [asking, setAsking] = useState<number | null>(null);
   const { busy, error, run } = useAction();
-  if (moves.length === 0) return <div className="card-table-count">No low-value cards added yet.</div>;
+  if (moves.length === 0) return null;
   return (
     <section className="card">
       <div className="lbl">History</div>
@@ -103,37 +220,54 @@ function History({ moves, onUndone }: { moves: LowValueMove[]; onUndone: () => v
           {error}
         </div>
       ) : null}
-      <table className="purchase-lines">
-        <tbody>
-          {moves.map((move) => (
-            <tr key={move.id}>
-              <td className="memo">{move.move_date}</td>
-              <td>
-                {describeMove(move)}
-                {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
-              </td>
-              <td className="amount">{signedCards(move.cards)}</td>
-              <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
-              <td className="amount">
-                {asking === move.id ? (
-                  <>
-                    <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
-                      Yes, undo
-                    </button>{" "}
-                    <button className="btn2" onClick={() => setAsking(null)}>
-                      Keep
-                    </button>
-                  </>
-                ) : (
-                  <button className="btn2" aria-label={`Undo ${describeMove(move)}`} onClick={() => setAsking(move.id)}>
-                    Undo
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="wide-table">
+        <table className="purchase-lines">
+          <tbody>
+            {moves.map((move) => (
+              <tr key={move.id}>
+                <td className="memo">{move.move_date}</td>
+                <td className="low-value-move">
+                  {describeMove(move)}
+                  {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
+                </td>
+                <td className="amount">{signedCards(move.cards)}</td>
+                <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>
+                <td className="amount">
+                  {!canUndoMove(move) ? null : asking === move.id ? (
+                    <>
+                      <button className="btn" disabled={busy} onClick={() => run(() => undoMove(move.id), onUndone)}>
+                        Yes, undo
+                      </button>{" "}
+                      <button className="btn2" onClick={() => setAsking(null)}>
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {move.kind === "added" ? (
+                        <button
+                          className="btn2"
+                          aria-label={`Change ${describeMove(move)}`}
+                          onClick={() => onChange(move)}
+                        >
+                          Change
+                        </button>
+                      ) : null}{" "}
+                      <button
+                        className="btn2"
+                        aria-label={`Undo ${describeMove(move)}`}
+                        onClick={() => setAsking(move.id)}
+                      >
+                        Undo
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

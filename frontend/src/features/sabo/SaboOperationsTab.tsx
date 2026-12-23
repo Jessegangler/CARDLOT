@@ -14,27 +14,30 @@ import { costLabel } from "../inventory/cards/cardTableLogic";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { HOLD_BY_COST } from "./saboLogic";
+import { StillLiveOnEbay } from "./StillLiveOnEbay";
 
 const ROWS_PER_STEP = 25;
 
 export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "miles" | "docs") => void }) {
   return (
     <>
+      <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
+        <StillLiveOnEbay />
+      </Section>
       <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">
+        <NotConnected kind="build" what="Each show's to-dos will be drafted here." plan={149} />
         <NotConnected
-          what="Each show's to-dos, and the asking and lowest price per card, will be drafted here."
-          connection="our own database, for the calendar and to-dos, and eBay sold prices"
+          kind="build"
+          what="The asking and lowest price per card for a show will be drafted here."
+          plan={153}
         />
         <RunSheet />
       </Section>
       <Section title="Shipping watch" about="Every sold card until it ships, with a reminder before it is late.">
-        <NotConnected
-          what="Sold cards that still have to ship will show here."
-          connection="our own database, and later eBay's shipping API"
-        />
+        <NotConnected kind="build" what="Sold cards that still have to ship will show here." plan={153} />
       </Section>
       <Section title="Deadlines" about="Sales tax, month end, year end and renewals, with a checklist for each.">
-        <NotConnected what="Deadlines from the calendar will show here." connection="our own database" />
+        <NotConnected kind="build" what="Deadlines from the calendar will show here." plan={150} />
       </Section>
       <Section title="Files and mileage" about="Company files and the mileage log live in Operations.">
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>

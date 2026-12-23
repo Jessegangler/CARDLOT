@@ -35,6 +35,7 @@ export function ReturnsTab({ v }: ViewProps) {
         key={sale.id}
         sale={sale}
         items={onlyWaiting ? sale.items.filter((item) => item.waiting) : sale.items}
+        pileItems={onlyWaiting ? [] : sale.pile_items}
         canPost={canPost}
         onSaved={saved}
       />
@@ -65,7 +66,7 @@ export function ReturnsTab({ v }: ViewProps) {
               className="in"
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
-              placeholder="Serial, card, buyer or eBay order number"
+              placeholder="Card, buyer, event, 2026-12-31 or $10"
             />
           </label>
           <button className="btn" type="submit">

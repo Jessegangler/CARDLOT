@@ -3,11 +3,12 @@
 // RULE: Sabo recommends, a partner decides. Nothing goes on eBay without a click on that card.
 
 import { useCallback, useState } from "react";
+import { useEscape } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import "../../sabo/sabo.css";
 import "../inventory.css";
 import { CardFilterPanel } from "../cards/CardFilterPanel";
-import { loadCards, loadFilterChoices } from "../cards/cardsApi";
+import { loadCards, loadFilterChoices, type CardRow } from "../cards/cardsApi";
 import { EbaySetup } from "./EbaySetup";
 import { SellerCard } from "./SellerCard";
 import { checkPrices, loadEbayStatus, type CheckResults, type PriceCheck } from "./saboSellerApi";
@@ -31,8 +32,12 @@ export function SaboSellerButton() {
   );
 }
 
-/** Opens over the page with `onClose`, as from the inventory menu, or as part of the page without it. */
-export function SaboSeller({ onClose }: { onClose?: () => void }) {
+/**
+ * Opens over the page with `onClose`, as from the inventory menu, or as part of the page without it. With `only`, it
+ * opens on just those cards ("Sell on eBay" on a card's page or on ticked rows, #228) and checks them at once.
+ */
+export function SaboSeller({ onClose, only }: { onClose?: () => void; only?: CardRow[] }) {
+  useEscape(onClose !== undefined, () => onClose?.());
   const [filters, setFilters] = useState(EBAY_CARDS);
   const [showFilters, setShowFilters] = useState(true);
   const [search, setSearch] = useState("");
@@ -49,10 +54,20 @@ export function SaboSeller({ onClose }: { onClose?: () => void }) {
     sort: { key: "cost_cents" as const, ascending: false },
     limit: batches * BATCH_SIZE,
   };
-  const cards = useLoad(() => loadCards(query), JSON.stringify(query));
+  const onlyIds = only?.map((card) => card.id) ?? [];
+  const cards = useLoad(
+    () => (only ? Promise.resolve({ items: only, total: only.length }) : loadCards(query)),
+    only ? `only ${onlyIds.join(",")}` : JSON.stringify(query),
+  );
+  // Opened on chosen cards: they are checked straight away, so the next click can be the listing.
+  const firstCheck = useLoad(
+    () => (onlyIds.length ? checkPrices(onlyIds) : Promise.resolve(null)),
+    `first ${onlyIds.join(",")}`,
+  );
   const total = cards.data?.total ?? 0;
   const batch = (cards.data?.items ?? []).slice((batches - 1) * BATCH_SIZE);
-  const checks = new Map<number, PriceCheck>(results?.checks.map((check) => [check.card_id, check]));
+  const shownResults = results ?? firstCheck.data;
+  const checks = new Map<number, PriceCheck>(shownResults?.checks.map((check) => [check.card_id, check]));
 
   const pickOthers = (change: () => void) => {
     change();
@@ -64,21 +79,25 @@ export function SaboSeller({ onClose }: { onClose?: () => void }) {
     (cardId: number) =>
       run(async () => {
         const [fresh] = (await checkPrices([cardId])).checks;
-        setResults(
-          (current) =>
-            current && {
-              ...current,
-              checks: current.checks.map((check) => (check.card_id === cardId ? fresh : check)),
-            },
-        );
+        setResults((current) => {
+          const before = current ?? firstCheck.data;
+          return (
+            before && {
+              ...before,
+              checks: before.checks.map((check) => (check.card_id === cardId ? fresh : check)),
+            }
+          );
+        });
       }),
-    [run],
+    [run, firstCheck.data],
   );
 
-  const sellCount = results?.checks.filter((check) => check.sell).length ?? 0;
-  const greeting = results
-    ? `I looked at ${results.checks.length} card${results.checks.length === 1 ? "" : "s"}. ${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
-    : "Howdy! Pick your cards and I'll check what they go for on eBay.";
+  const sellCount = shownResults?.checks.filter((check) => check.sell).length ?? 0;
+  const greeting = shownResults
+    ? `I looked at ${shownResults.checks.length} card${shownResults.checks.length === 1 ? "" : "s"}. ${sellCount || "None"} ${sellCount === 1 ? "is" : "are"} worth selling now.`
+    : only
+      ? "Looking at your card now…"
+      : "Howdy! Pick your cards and I'll check what they go for on eBay.";
 
   const body = (
     <>
@@ -99,22 +118,24 @@ export function SaboSeller({ onClose }: { onClose?: () => void }) {
 
       {status.data ? <EbaySetup status={status.data} onChanged={status.reload} /> : null}
 
-      <div className="saboSeller-pick">
-        <input
-          className="in"
-          aria-label="Search cards"
-          placeholder="Title, player, set, lot or serial #"
-          value={search}
-          onChange={(e) => pickOthers(() => setSearch(e.target.value))}
-        />
-        <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
-          Filters {showFilters ? "▴" : "▾"}
-        </button>
-        <button className="btn" disabled={busy || cards.loading || batch.length === 0} onClick={checkBatch}>
-          {busy ? "Checking eBay…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
-        </button>
-      </div>
-      {showFilters ? (
+      {only ? null : (
+        <div className="saboSeller-pick">
+          <input
+            className="in"
+            aria-label="Search cards"
+            placeholder="Title, player, set, lot or serial #"
+            value={search}
+            onChange={(e) => pickOthers(() => setSearch(e.target.value))}
+          />
+          <button className="btn2" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+            Filters {showFilters ? "▴" : "▾"}
+          </button>
+          <button className="btn" disabled={busy || cards.loading || batch.length === 0} onClick={checkBatch}>
+            {busy ? "Checking eBay…" : `Check ${batch.length === 1 ? "this card" : `these ${batch.length} cards`}`}
+          </button>
+        </div>
+      )}
+      {showFilters && !only ? (
         <CardFilterPanel
           filters={filters}
           choices={withEbay(choices.data)}
@@ -122,13 +143,13 @@ export function SaboSeller({ onClose }: { onClose?: () => void }) {
         />
       ) : null}
 
-      {[error, cards.error, status.error].filter(Boolean).map((problem) => (
+      {[error, cards.error, status.error, firstCheck.error].filter(Boolean).map((problem) => (
         <div key={problem} role="alert" className="purchase-error">
           {problem}
         </div>
       ))}
-      {results
-        ? sourceNotes(results).map((note) => (
+      {shownResults
+        ? sourceNotes(shownResults).map((note) => (
             <div key={note} className="purchase-warning">
               {note}
             </div>

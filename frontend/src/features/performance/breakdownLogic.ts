@@ -81,30 +81,65 @@ export function byChannel(sales: Sale[]): BreakdownRow[] {
   return [...rows, ...withoutSales];
 }
 
-/** The accounts that hold the fees and labels each sale's profit already has taken out (backend services/accounts.py):
- * shipping, eBay fees and Whatnot fees. */
-const SALE_FEE_ACCOUNTS = new Set(["5300", "6041", "6042"]);
+/** Where booked selling fees go: merchant fees (Whatnot's in the Xero books), eBay fees and Whatnot fees. */
+const SELLING_FEE_ACCOUNTS = new Set(["6040", "6041", "6042"]);
 
-export interface ProfitStep {
-  label: string;
-  cents: number;
-  kind: "start" | "less" | "result";
+/** Real accounts have ids above zero, so a channel's place in this list, below zero, can't be mixed up with one. */
+const CHANNELS = ["unknown", ...Object.keys(CHANNEL_LABELS)];
+
+/** The fees and shipping on the sales, as expense rows by month and channel, for the months whose selling fees are not
+ * booked. They come from the inventory sheet: a platform sale made in the app has fees only once its payout is in, and
+ * that books them. Leaving out a month with booked selling fees keeps them from being counted twice. */
+export function unbookedFees(sales: Sale[], booked: ExpenseRow[]): ExpenseRow[] {
+  const bookedMonths = new Set(
+    booked.filter((expense) => SELLING_FEE_ACCOUNTS.has(expense.code)).map((expense) => expense.month),
+  );
+  const rows = new Map<string, ExpenseRow>();
+  for (const sale of sales) {
+    const month = sale.sold_date.slice(0, 7);
+    const cents = sale.price_cents - sale.net_cents;
+    if (!cents || bookedMonths.has(month)) continue;
+    const key = `${month} ${sale.channel}`;
+    const row = rows.get(key) ?? {
+      month,
+      account_id: -1 - CHANNELS.indexOf(sale.channel),
+      code: "",
+      name: `${sale.channel === "unknown" ? "Selling" : groupOf(sale, "channel")} fees and shipping (spreadsheet)`,
+      amount_cents: 0,
+    };
+    rows.set(key, { ...row, amount_cents: row.amount_cents + cents });
+  }
+  return [...rows.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
-/** From sales down to what is left after everything booked. */
-export function profitSteps(sales: Sale[], expenses: ExpenseRow[]): ProfitStep[] {
-  const row = breakdownRow("", sales);
-  const other = expenses
-    .filter((expense) => !SALE_FEE_ACCOUNTS.has(expense.code))
-    .reduce((sum, expense) => sum + expense.amount_cents, 0);
-  return [
-    { label: "Sales", cents: row.salesCents, kind: "start" },
-    { label: "What the cards cost", cents: -row.costCents, kind: "less" },
-    { label: "Selling fees and shipping", cents: -row.feesCents, kind: "less" },
-    { label: "Profit on the cards", cents: row.profitCents, kind: "result" },
-    { label: "Other booked expenses", cents: -other, kind: "less" },
-    { label: "Left after everything", cents: row.profitCents - other, kind: "result" },
-  ];
+/** The expenses a card business usually has, besides selling fees, by their code and name in the chart of accounts. */
+const USUAL_EXPENSES = [
+  { code: "5300", name: "Shipping & Postage Expense" },
+  { code: "6351", name: "Shipping and Packaging Supplies" },
+  { code: "6440", name: "Vehicle Expense" },
+  { code: "6340", name: "Software & Web" },
+  { code: "6110", name: "Dues and Subscriptions" },
+  { code: "6140", name: "Equipment & Tools" },
+  { code: "6000", name: "Advertising" },
+  { code: "6160", name: "Licenses and Fees" },
+  { code: "6230", name: "Meals" },
+  { code: "6290", name: "Professional Fees" },
+  { code: "6391", name: "Taxes - Sales Tax Paid on Purchase" },
+];
+
+/** Below every channel's id in ``unbookedFees``. */
+const FIRST_USUAL_ID = -100;
+
+/** A row at zero for each usual expense that is not booked, so the page always lists it. */
+export function usualExpensesNotIn(booked: ExpenseRow[]): ExpenseRow[] {
+  const codes = new Set(booked.map((expense) => expense.code));
+  return USUAL_EXPENSES.map(({ code, name }, index) => ({
+    month: "",
+    account_id: FIRST_USUAL_ID - index,
+    code,
+    name,
+    amount_cents: 0,
+  })).filter((expense) => !codes.has(expense.code));
 }
 
 export interface AccountChange {

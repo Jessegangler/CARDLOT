@@ -29,18 +29,19 @@ from ..models import (
     Sale,
     User,
 )
-from ..money import split_even
+from ..money import dollars, split_even
 from . import accounts as acct
 from . import feeds, ledger, low_value_cards, reports
 from .booking import book
 from .ledger import LineInput
 from .sales import MICHIGAN
 
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER)
+UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
 # Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
-TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND)
+# A purchase only has sales tax of ours in it when it is a trade: that is a sale of our cards too.
+TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND, EntrySource.PURCHASE)
 PARTNERS_IN_SPLIT = (acct.Partner.JESSE, acct.Partner.LUCAS, acct.Partner.JAREN)
 
 
@@ -87,7 +88,8 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
     inventory_cards = low_value_cards.unsold_cost_cents(session)
     bank_id = acct.account_id(session, acct.BUSINESS_BANK)
     bank_difference = _bank_difference_cents(session, bank_id, last, books.get(bank_id, 0))
-    holds = {code: books.get(acct.account_id(session, code), 0) for code in (acct.EBAY_HOLDS, acct.WHATNOT_HOLDS)}
+    ebay_held = books.get(acct.account_id(session, acct.EBAY_HOLDS), 0)
+    whatnot_held = books.get(acct.account_id(session, acct.WHATNOT_HOLDS), 0)
     owed = -books.get(acct.account_id(session, acct.DUE_TO_MEMBER), 0)
     return [
         CloseCheck(
@@ -99,7 +101,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             bank_difference == 0,
             "no bank balance for this month end: import the bank statement"
             if bank_difference is None
-            else f"difference {bank_difference} cents",
+            else f"difference {dollars(bank_difference)}",
         ),
         CloseCheck("no_drafts", "No drafts dated in the month", drafts == 0, f"{drafts} drafts"),
         CloseCheck(
@@ -108,15 +110,21 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             not open_payouts,
             ", ".join(open_payouts) or "all matched",
         ),
-        CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{clearing} cents in 9000"),
+        CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{dollars(clearing)} in 9000"),
         CloseCheck(
             "inventory_matches",
             "1290 = cost of unsold cards",
             inventory_books == inventory_cards,
-            f"books {inventory_books}, cards {inventory_cards} cents",
+            f"books {dollars(inventory_books)}, cards {dollars(inventory_cards)}",
         ),
-        CloseCheck("holds", "6045 / 6046 holds reviewed", True, f"{holds} cents still held", blocking=False),
-        CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{owed} cents owed", blocking=False),
+        CloseCheck(
+            "holds",
+            "6045 / 6046 holds reviewed",
+            True,
+            f"eBay {dollars(ebay_held)}, Whatnot {dollars(whatnot_held)} still held",
+            blocking=False,
+        ),
+        CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{dollars(owed)} owed", blocking=False),
     ]
 
 
@@ -165,16 +173,35 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:
-        kept_price = sum(item.price_cents - item.refunded_cents for item in sale.items)
+        kept_price = sum(item.price_cents - item.refunded_cents for item in [*sale.items, *sale.pile_items])
         shipping += sale.shipping_cents - sale.shipping_refunded_cents
         if sale.buyer_state == MICHIGAN:
             michigan += kept_price
         else:
             out_of_state += kept_price
     tax_account = acct.account_id(session, acct.SALES_TAX)
+    michigan += _taxed_trades_cents(session, tax_account, first, last)
     collected = -_net_from(session, tax_account, first, last, sources=TAX_COLLECTING_SOURCES)
     owed = -reports.net_by_account(session, None, last).get(tax_account, 0)
     return SalesTaxQuarter(quarter, michigan, out_of_state, shipping, collected, owed)
+
+
+def _taxed_trades_cents(session: Session, tax_account: int, first: date, last: date) -> int:
+    """What our cards sold for in trades with sales tax. Like the sales above, a draft counts too."""
+    taxed = select(JournalLine.entry_id).where(JournalLine.account_id == tax_account)
+    total = session.scalar(
+        select(func.coalesce(func.sum(JournalLine.credit_cents), 0))
+        .join(JournalEntry)
+        .where(
+            JournalLine.account_id == acct.account_id(session, acct.SALE_OF_GOODS),
+            JournalEntry.source == EntrySource.PURCHASE,
+            JournalEntry.channel == Channel.TRADE,
+            JournalEntry.reversed_by_entry_id.is_(None),
+            JournalEntry.entry_date.between(first, last),
+            JournalEntry.id.in_(taxed),
+        )
+    )
+    return int(total)
 
 
 def pay_sales_tax(

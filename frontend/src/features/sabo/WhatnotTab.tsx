@@ -11,7 +11,7 @@ export function WhatnotTab() {
         For now, list on Whatnot by hand in the Whatnot app. Then open the card and set it to Listed, with Assigned to:
         Whatnot, so inventory and the books stay right.
       </div>
-      <NotConnected what="Listing cards on Whatnot will happen here." connection="Whatnot, its seller API" />
+      <NotConnected kind="build" what="Listing cards on Whatnot will happen here." plan={153} />
     </div>
   );
 }
