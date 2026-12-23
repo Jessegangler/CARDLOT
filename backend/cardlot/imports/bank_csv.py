@@ -3,7 +3,7 @@
     "Date","Description","Comments","Check Number","Amount","Balance"
     "12/17/2026","EBAY O*...","","","-$166.05","$1,332.70"
 
-Newest line first. No line ID, so a duplicate is the same date + description + amount + balance.
+Newest line first. No line ID, so a duplicate is the same date + description + amount + balance + check number.
 """
 
 from __future__ import annotations
@@ -31,10 +31,22 @@ class BankRow:
     description: str
     amount: int
     balance: int | None
+    check_number: str = ""
 
     def dedup_key(self, account_id: int) -> str:
+        key = self.key_without_check(account_id)
+        return f"{key}|check {self.check_number}" if self.check_number else key
+
+    def key_without_check(self, account_id: int) -> str:
+        """The key without a check number, which is what every line had before check numbers were read (#373)."""
         bal = "" if self.balance is None else str(self.balance)
         return f"{account_id}|{self.date.isoformat()}|{' '.join(self.description.split()).upper()}|{self.amount}|{bal}"
+
+    def words(self) -> str:
+        """What the bank wrote, with the check number unless it is in there already."""
+        if not self.check_number or self.check_number in self.description.split():
+            return self.description
+        return f"{self.description} (check {self.check_number})".strip()
 
 
 def looks_like(text: str) -> bool:
@@ -52,6 +64,7 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> list[B
         raise ImportRefused("This is not a bank statement CSV: no 'Date' header.")
     idx = require_columns(rows[h], [cmap["date"], cmap["description"], cmap["amount"]], "bank statement")
     bal_i = idx.get(cmap["balance"])
+    check_i = idx.get(cmap["check_number"])
     out: list[BankRow] = []
     for row in rows[h + 1 :]:
         if not row or not any(c.strip() for c in row):
@@ -65,6 +78,7 @@ def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> list[B
                 description=clean(row[idx[cmap["description"]]]),
                 amount=to_cents(row[idx[cmap["amount"]]]),
                 balance=to_cents(row[bal_i]) if bal_i is not None and bal_i < len(row) and clean(row[bal_i]) else None,
+                check_number=clean(row[check_i]) if check_i is not None and check_i < len(row) else "",
             )
         )
     if not out:

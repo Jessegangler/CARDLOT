@@ -1,8 +1,9 @@
 // The chosen figure as bars over time. Clicking a bar lists the sales inside it; hovering or ticking sales lights up
-// their share of the bar.
+// their share of the bar, and clicking a sale's title opens its card.
 
 import { useState, type ReactNode } from "react";
 import { ExplainSales } from "./ExplainSales";
+import { cardLink } from "../inventory/cards/cardLink";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import type { Bucket } from "./dateRange";
 import { dayLabel } from "./dateRange";
@@ -177,7 +178,9 @@ export function SalesChart(props: SalesChartProps) {
                     }
                   />
                   <span className="perf-sale-card">
-                    <b>{sale.description}</b>
+                    <b {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}>
+                      {sale.description}
+                    </b>
                     <span>
                       {dayLabel(sale.sold_date)} · {groupOf(sale, "channel")} · {groupOf(sale, "lot")}
                     </span>

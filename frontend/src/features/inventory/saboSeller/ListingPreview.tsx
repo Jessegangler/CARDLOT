@@ -14,11 +14,16 @@ interface ListingPreviewProps {
   priceCents: number | null;
   /** The ungraded card's condition as picked in the form, in words. */
   conditionLabel: string;
+  /** The shipping policy's name, or a sentence while it isn't known. */
+  shipping: string;
+  /** The boxes for what can be typed right here, above everything else. */
+  toFill: ReactNode;
   /** The front and back photo slots, front first, so a bad photo can be replaced right here. */
   photos: ReactNode;
 }
 
-export function ListingPreview({ serial, preview, error, priceCents, conditionLabel, photos }: ListingPreviewProps) {
+export function ListingPreview(props: ListingPreviewProps) {
+  const { serial, preview, error, priceCents, conditionLabel, shipping, toFill, photos } = props;
   if (!preview) {
     return (
       <section className="saboSeller-preview" aria-label={`eBay listing of ${serial}`}>
@@ -27,16 +32,21 @@ export function ListingPreview({ serial, preview, error, priceCents, conditionLa
     );
   }
   const details = Object.entries(preview.details);
+  const typedHere = new Set(preview.to_fill?.map((detail) => detail.says));
+  const missing = preview.missing.filter((thing) => !typedHere.has(thing));
   return (
     <section className="saboSeller-preview" aria-label={`eBay listing of ${serial}`}>
       {preview.missing.length ? (
         <div className="saboSeller-missing">
           <b>Before it can go on eBay:</b>
-          <ul>
-            {preview.missing.map((thing) => (
-              <li key={thing}>{thing}</li>
-            ))}
-          </ul>
+          {toFill}
+          {missing.length ? (
+            <ul>
+              {missing.map((thing) => (
+                <li key={thing}>{thing}</li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
       <div className="saboSeller-preview-photos">
@@ -56,7 +66,7 @@ export function ListingPreview({ serial, preview, error, priceCents, conditionLa
           <DetailRow key={name} name={name} value={value} />
         ))}
         <dt>Shipping</dt>
-        <dd>Our usual eBay shipping policy, from eBay set-up.</dd>
+        <dd>{shipping}</dd>
       </dl>
     </section>
   );

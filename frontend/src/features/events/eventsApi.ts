@@ -26,6 +26,8 @@ export interface EventRow {
   sold_cents: number;
   /** Buys and trades. */
   bought: number;
+  /** Only on the calendar so far (#150): then `id` is 0. */
+  calendar_event_id?: number | null;
 }
 
 export interface Plan {
@@ -65,6 +67,8 @@ export interface ShowResults {
     net_cents: number;
     paid: Paid[];
   };
+  /** On sales of this show, whenever they were given. `sales` stays what it was on the day. */
+  refunds: { count: number; total_cents: number; left_cents: number } | null;
   buys: { count: number; cards: number; total_cents: number; paid: Paid<PaymentMethod>[] };
   trades: {
     count: number;
@@ -78,7 +82,7 @@ export interface ShowResults {
     value_out_cents: number;
     tax_cents: number;
   };
-  /** After tax, minus what the cards cost, without `cards_without_cost`. Before the table fee. */
+  /** After tax and refunds, minus what the cards cost, without `cards_without_cost`. Before the table fee. */
   profit_cents: number;
   /** Once someone linked it. */
   table_fee: TableFee | null;

@@ -206,7 +206,7 @@ def test_the_year_end_package_lists_the_pool_and_asks_about_use_tax(session, app
     give_away(session, approver, 100)
     package = zipfile.ZipFile(io.BytesIO(year_end.year_end_package(session, 2026, None)))
     unsold = list(csv.reader(io.StringIO(package.read("unsold-inventory.csv").decode())))
-    assert unsold[-2] == ["", "Low-value cards, 900 kept by count", "", "", "90.00"]
+    assert unsold[-2] == ["", "Low-value cards, 900 kept by count", "", "90.00"]
     assert unsold[-1][-1] == "90.00"
     cover = package.read("READ-ME-FIRST.txt").decode()
     assert "100 cards were given away" in cover and "10.00" in cover and "use tax" in cover
