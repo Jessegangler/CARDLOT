@@ -1,7 +1,6 @@
-// Sabo's Operations: the run sheet for a show comes from inventory. Show plans, shipping and deadlines wait for tables.
-/* BACKEND (show day planner): can be built now. The trigger is a calendar event of type 'show' within 24
-   hours. The draft is to-dos per role (Lucas run sheet and cash box, Jaren ships, Jesse deposits cash and checks the
-   mileage leg) and a floor and ask price per Hold card. Added with one click, never on its own. */
+// Sabo's Operations: the run sheet for a show comes from inventory. Shipping and deadlines wait for tables.
+/* BACKEND (show day planner): still open is a floor and ask price per Hold card for a show. It can't come from
+   eBay's data without eBay's written consent. */
 /* BACKEND (shipping watch): needs a shipped date on a sale. ship_by comes from the order (eBay handling time). Remind
    Jaren 24 hours before. "Mark shipped" later uploads tracking to eBay (Fulfillment API) and saves shipped_at. */
 /* BACKEND (deadlines): calendar events of type tax, renew and dead, plus the month-end lock and the year-end package.
@@ -18,11 +17,18 @@ import { HOLD_BY_COST } from "./saboLogic";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { EbayConnection } from "./EbayConnection";
 import { ListAgain } from "./ListAgain";
+import { ShowDayTodos } from "./ShowDayTodos";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 
 const ROWS_PER_STEP = 25;
 
-export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "miles" | "docs") => void }) {
+export function SaboOperationsTab({
+  openOperations,
+  canChange,
+}: {
+  openOperations: (tab: "miles" | "docs") => void;
+  canChange: boolean;
+}) {
   return (
     <>
       <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
@@ -32,7 +38,7 @@ export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "m
         <ListAgain />
       </Section>
       <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">
-        <NotConnected kind="build" what="Each show's to-dos will be drafted here." plan={150} />
+        <ShowDayTodos canChange={canChange} />
         <NotConnected
           kind="build"
           what="The asking and lowest price per card for a show will be drafted here."
