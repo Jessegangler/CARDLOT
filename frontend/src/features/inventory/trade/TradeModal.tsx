@@ -4,7 +4,7 @@
 // Save sends POST /api/bookkeeping/events/trade: posted at once when Jesse saves it, a Draft for Jesse otherwise.
 // Several cards coming in are a lot named after the vendor and numbered, set on the cards once the trade is saved.
 // At a card show (Show mode) the show books it: the date is the show's, and the cash goes through the box.
-// BACKEND (B1 D): the store is typed text; `store_id` is null until a contacts lookup exists.
+// The store is typed as text, so `store_id` stays null.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ViewProps } from "../../../app/types";

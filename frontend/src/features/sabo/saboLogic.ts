@@ -18,14 +18,15 @@ export interface Today {
 
 export const TODAY_WORDS = { yes: "Works", part: "Partly working", no: "Not hooked up yet" };
 
-/** Sales checks prices on eBay only once eBay is connected; until then it works with prices typed in by hand. */
+/** Advice comes from our own sales and works without eBay (#265). Only listing with a click needs it connected. */
 export function salesToday(ebay: EbayStatus | null | undefined, error: string): Today {
   if (error) return { works: "part", text: "Couldn't ask whether eBay is connected." };
   if (!ebay) return { works: "part", text: "Checking the eBay connection…" };
-  if (ebay.connected) return { works: "yes", text: "Checks prices on eBay, and lists with a click." };
+  if (ebay.connected)
+    return { works: "yes", text: "Checks prices against our own sales, and lists on eBay with a click." };
   const waitsFor = ebay.environment ? "Jesse's eBay sign-in, under Sell on eBay" : "the eBay keys (#91)";
   return {
     works: "part",
-    text: `Works with sold prices typed in by hand. Checking eBay by itself waits for ${waitsFor}.`,
+    text: `The price check works. Listing on eBay with a click waits for ${waitsFor}.`,
   };
 }

@@ -195,12 +195,9 @@ export function ListingsOpen({ today }: { today: string }) {
         </>
       ) : null}
       <NotConnected
-        kind="connect"
-        needs={["ebay"]}
-        what={
-          "Views, watchers and offers for each listing will show here. " +
-          "A listed card doesn't yet record which site it is on."
-        }
+        kind="build"
+        what="Views, watchers and offers for each listing will show here."
+        needs="those figures from eBay"
       />
       {openId !== null ? (
         <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={loaded.reload} spotOf={() => null} />

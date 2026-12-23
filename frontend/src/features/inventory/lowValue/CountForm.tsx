@@ -48,7 +48,7 @@ export function CountForm({ canPost, onSaved, onClose }: Props) {
       onClose={onClose}
     >
       <div className="purchase-grid">
-        <Field label="Cards you counted *" value={typed} onChange={setTyped} placeholder="9,000" />
+        <Field label="Cards you counted *" value={typed} onChange={setTyped} placeholder="How many" />
         <Field label="Counted on *" type="date" value={date} onChange={setDate} />
       </div>
       {known ? (

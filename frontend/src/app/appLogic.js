@@ -259,7 +259,7 @@ export class AppLogic {
     };
   }
 
-  /** App shell: navigation, sign-in, partner menu, themes, toast, placeholder screens. */
+  /** App shell: navigation, sign-in, partner menu, themes, toast. */
   shellVals() {
     const s = this.state;
     const set = (o) => () => this.setState(o);
@@ -276,8 +276,6 @@ export class AppLogic {
       cls: s.screen === k ? "nb nbOn" : "nb",
       go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
     }));
-    const others = {};
-    const o = others[s.screen] || ["", ""];
     return {
       nav,
       // me: the stable key for themes, to-dos, notes and notifications; meName: the name to show.
@@ -357,9 +355,6 @@ export class AppLogic {
         };
       }),
       goLogin: () => this.signOut(),
-      isOther: !!others[s.screen],
-      otherTitle: o[0],
-      otherText: o[1],
       goHome: set({ screen: "home", menu: false }),
       setLoginName: (e) => this.setState({ loginName: e.target.value }),
       setLoginPassword: (e) => this.setState({ loginPassword: e.target.value }),

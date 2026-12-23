@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { todayLocal } from "../../performance/dateRange";
 import {
   addAchievement,
   loadAchievements,
@@ -92,7 +93,7 @@ function ThisWeek() {
 }
 
 function KeepingUp() {
-  const [month] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month] = useState(() => todayLocal().slice(0, 7));
   const board = useLoad(() => loadScoreboard(month), month);
   return (
     <section className="card" aria-label="Who's keeping up">
