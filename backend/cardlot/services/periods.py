@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import (
-    CardStatus,
     Channel,
     EntrySource,
     EntryStatus,
@@ -31,12 +30,11 @@ from ..models import (
 )
 from ..money import dollars, split_even
 from . import accounts as acct
-from . import feeds, ledger, low_value_cards, reports
+from . import feeds, ledger, reports, stock_on_date
 from .booking import book
 from .ledger import LineInput
 from .sales import MICHIGAN
 
-UNSOLD_STATUSES = (CardStatus.HOLD, CardStatus.LISTED, CardStatus.AT_GRADER, CardStatus.WITH_SELLER)
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
 # Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
@@ -85,7 +83,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
     books = reports.net_by_account(session, None, last)
     clearing = books.get(acct.account_id(session, acct.CLEARING), 0)
     inventory_books = books.get(acct.account_id(session, acct.CARD_INVENTORY), 0)
-    inventory_cards = low_value_cards.unsold_cost_cents(session)
+    inventory_cards = stock_on_date.stock_on(session, last).cost_cents
     bank_id = acct.account_id(session, acct.BUSINESS_BANK)
     bank_difference = _bank_difference_cents(session, bank_id, last, books.get(bank_id, 0))
     ebay_held = books.get(acct.account_id(session, acct.EBAY_HOLDS), 0)
@@ -113,7 +111,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
         CloseCheck("clearing_empty", "9000 Clearing is empty", clearing == 0, f"{dollars(clearing)} in 9000"),
         CloseCheck(
             "inventory_matches",
-            "1290 = cost of unsold cards",
+            "1290 = cost of unsold cards at month end",
             inventory_books == inventory_cards,
             f"books {dollars(inventory_books)}, cards {dollars(inventory_cards)}",
         ),

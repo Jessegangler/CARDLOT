@@ -276,7 +276,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     sold = list(csv.reader(io.StringIO(package.read("cost-of-goods-by-card.csv").decode())))
     assert sold[1][4:] == ["TEST card", "sold", "40.00", "", "15.00", ""]
     unsold = list(csv.reader(io.StringIO(package.read("unsold-inventory.csv").decode())))
-    assert unsold[0] == ["Unsold inventory on 2026-12-31"] and unsold[-1] == ["", "Total", "", "", "22.00"]
+    assert unsold[0] == ["Unsold inventory on 2026-12-31"] and unsold[-1] == ["", "Total", "", "22.00"]
     ledger = list(csv.reader(io.StringIO(package.read("general-ledger.csv").decode())))
     assert sum(1 for row in ledger[1:] if row[2] == "TEST sale") >= 2
     quarters = list(csv.reader(io.StringIO(package.read("sales-tax-by-quarter.csv").decode())))

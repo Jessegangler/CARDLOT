@@ -39,7 +39,7 @@ from ..models import (
     SalePileItem,
 )
 from ..money import fmt, split_even
-from . import dashboard, low_value_cards, periods, problems, reports, statements
+from . import dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
 from .uploads import UPLOADS_FOLDER
@@ -200,32 +200,22 @@ def _cost_of_goods_by_card(session: Session, first: date, last: date) -> Table:
 
 
 def _unsold_inventory(session: Session, last: date) -> Table:
-    """Cards bought by ``last`` that are unsold today or were sold after it. A card written off after ``last``
-    is left out, because cards keep no status history."""
-    sold_later = (
-        select(SaleItem.card_id).join(Sale).where(Sale.sale_date > last, SaleItem.outcome == SaleItemOutcome.SOLD)
-    )
-    bought_by_then = Card.purchase_date.is_(None) | (Card.purchase_date <= last)
-    in_stock = Card.status.in_(periods.UNSOLD_STATUSES) | Card.id.in_(sold_later)
-    cards = session.scalars(select(Card).where(bought_by_then, in_stock).order_by(Card.serial)).all()
-    cards = [card for card in cards if not card.is_someone_elses]
-    table = [[f"Unsold inventory on {last.isoformat()}"], ["Serial", "Card", "Status", "Purchase date", "Cost"]]
+    """What was in stock on ``last``, whatever happened to it since. It adds up to 1290 on the balance sheet."""
+    stock = stock_on_date.stock_on(session, last)
+    table = [[f"Unsold inventory on {last.isoformat()}"], ["Serial", "Card", "Purchase date", "Cost"]]
     table += [
         [
             card.serial,
             card.description,
-            card.status.value,
             card.purchase_date.isoformat() if card.purchase_date else "",
             fmt(card.cost_cents),
         ]
-        for card in cards
+        for card in stock.cards
     ]
-    low_value = low_value_cards.pool(session, last)
-    if low_value.cards:
-        name = f"{low_value_cards.POOL_DESCRIPTION}, {low_value.cards:,} kept by count"
-        table.append(["", name, "", "", fmt(low_value.cost_cents)])
-    total = sum(card.cost_cents for card in cards) + low_value.cost_cents
-    table.append(["", "Total", "", "", fmt(total)])
+    if stock.pile.cards:
+        name = f"{low_value_cards.POOL_DESCRIPTION}, {stock.pile.cards:,} kept by count"
+        table.append(["", name, "", fmt(stock.pile.cost_cents)])
+    table.append(["", "Total", "", fmt(stock.cost_cents)])
     return table
 
 
