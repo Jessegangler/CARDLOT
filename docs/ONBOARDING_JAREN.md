@@ -77,7 +77,13 @@ There is no username or password: the sign-in screen is switched off for everyon
 Everything Jaren enters stays on his computer, in `CARDLOT-test-data` in his user folder. It never reaches Jesse's
 books, so he can try anything. Use made-up entries, not real records.
 
-To get everyone's latest work, commit your own first, then:
+**Updating, for Jaren:** double-click `scripts\update-cardlot.bat` (Settings › Backups says when a newer version is
+ready). It checks, asks once, saves a backup, closes CARDLOT, updates it, installs what changed and opens it again. If
+anything fails, the version from before comes back, with the books from just before. It refuses on another branch, with
+changed files or with commits not pushed: that is your work, so finish or push it first. The first time, the script
+isn't on the PC yet: update by hand once, as below.
+
+To get everyone's latest work by hand, commit your own first, then:
 
 ```
 git switch claude/restructure-app

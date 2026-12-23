@@ -3,6 +3,8 @@
 // in assets/sabo-avatar.svg), standing at sunset beside her round little palomino pony. Our own character. Ids
 // are prefixed so the picture can appear more than once.
 
+import { RanchSky, Tumbleweed } from "./RanchScenery";
+
 export function SaboRanch({ id, width = 520 }: { id: string; width?: number }) {
   const p = (name: string) => `${id}-${name}`;
   const url = (name: string) => `url(#${p(name)})`;
@@ -78,6 +80,7 @@ export function SaboRanch({ id, width = 520 }: { id: string; width?: number }) {
       ].map(([x, y]) => (
         <path key={`${x}`} d={sparkle(x, y)} fill="#fff" opacity=".85" />
       ))}
+      <RanchSky />
       <path
         d="M0 196 Q100 160 200 186 Q300 158 400 188 Q460 172 520 184 L520 300 L0 300 Z"
         fill="#b8577a"
@@ -94,6 +97,7 @@ export function SaboRanch({ id, width = 520 }: { id: string; width?: number }) {
         <line x1="470" y1="222" x2="515" y2="220" />
         <line x1="470" y1="232" x2="515" y2="230" />
       </g>
+      <Tumbleweed />
       {[
         [70, 266],
         [214, 276],
