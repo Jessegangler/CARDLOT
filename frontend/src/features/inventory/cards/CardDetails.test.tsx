@@ -12,7 +12,7 @@ vi.mock("./cardsApi", () => ({
   saveCard: vi.fn(),
   markListedByHand: vi.fn(),
 }));
-vi.mock("../saboSeller/saboSellerApi", () => ({ loadPhoto: vi.fn() }));
+vi.mock("../saboSeller/saboSellerApi", () => ({ loadPhoto: vi.fn(), checkPrices: vi.fn() }));
 vi.mock("./cardMotion", () => ({ growFrom: vi.fn(), flyBack: vi.fn() }));
 
 const card: CardRecord = {

@@ -34,6 +34,7 @@ import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
 import { EbayListing } from "./EbayListing";
+import { SeeOnEbay } from "./SeeOnEbay";
 import { SoldOnEbay } from "./SoldOnEbay";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { statusLabel } from "./cardTableLogic";
@@ -276,6 +277,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             <>
               <EbayListing card={card} onListed={showChange} />
               <SoldOnEbay card={card} onChanged={showChange} />
+              <SeeOnEbay cardId={card.id} />
             </>
           )}
           <div className="card-field">
