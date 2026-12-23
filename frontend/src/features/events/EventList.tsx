@@ -39,7 +39,9 @@ function EventLine({ event, busy, onOpen }: EventLineProps) {
       <span className="events-day">{dayLabel(date, true)}</span>
       <span className="events-name">
         <b>{name}</b>
-        <small>{[TYPES[type], type === "card_show" && place, !id && "On the calendar"].filter(Boolean).join(" · ")}</small>
+        <small>
+          {[TYPES[type], type === "card_show" && place, !id && "On the calendar"].filter(Boolean).join(" · ")}
+        </small>
       </span>
       <span>{figures(event)}</span>
     </button>
