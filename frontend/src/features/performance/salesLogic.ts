@@ -5,7 +5,9 @@ import type { ExpenseRow, Sale } from "./performanceApi";
 import { CHANNEL_LABELS, periodLabel } from "./purchases/purchasesLogic";
 
 export type ChartMetric = "sales" | "gross" | "profit" | "cards" | "fees";
-export type Metric = ChartMetric | "average" | "margin" | "days" | "pace" | "feeRate";
+/** What the bars over time can show. Margin is a rate: it is worked out per bar, never added up. */
+export type BarMetric = ChartMetric | "margin";
+export type Metric = BarMetric | "average" | "days" | "pace" | "feeRate";
 export type Split = "sport" | "channel" | "lot";
 export type Filters = Partial<Record<Split, string>>;
 
@@ -14,7 +16,7 @@ export interface Tile {
   label: string;
   hint: string;
   /** Set when the tile can be charted. */
-  chart?: ChartMetric;
+  chart?: BarMetric;
 }
 
 /** The boxes across the top, in pairs: the one on top leads to the one below it. */
@@ -28,7 +30,7 @@ export const TILE_PAIRS: [Tile, Tile][] = [
     { key: "profit", label: "Net profit", hint: "after fees and shipping too", chart: "profit" },
   ],
   [
-    { key: "margin", label: "Profit margin", hint: "net profit ÷ sales" },
+    { key: "margin", label: "Profit margin", hint: "net profit ÷ sales", chart: "margin" },
     { key: "average", label: "Profit per sale", hint: "average" },
   ],
   [
@@ -41,13 +43,17 @@ export const TILE_PAIRS: [Tile, Tile][] = [
   ],
 ];
 
-export const CHART_TITLES: Record<ChartMetric, string> = {
+export const CHART_TITLES: Record<BarMetric, string> = {
   cards: "Transactions",
   sales: "Sales",
   gross: "Gross profit",
   profit: "Net profit",
   fees: "Fees paid",
+  margin: "Profit margin",
 };
+
+/** The amount behind a bar, for what needs parts that add up: a slice, or a sale's share. For margin, the net profit. */
+export const amountBehind = (metric: BarMetric): ChartMetric => (metric === "margin" ? "profit" : metric);
 
 export const SPLITS: { key: Split; label: string }[] = [
   { key: "lot", label: "Lot" },
