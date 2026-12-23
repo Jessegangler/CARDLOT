@@ -2,7 +2,8 @@
 // The screen keeps its own shape (events.ts); these turn it into the server's fields and back.
 
 import { deleteJson, getJson, patchJson, postJson } from "../../lib/apiClient";
-import { clockOf, clockWords, type CalendarEvent, type Reminder, type Repeat } from "./events";
+import { BLANK_FORM, clockOf, clockWords, type CalendarEvent, type Reminder, type Repeat } from "./events";
+import { loadExpiring } from "../operations/documents/documentsApi";
 
 export interface ServerEvent {
   id?: number;
@@ -24,6 +25,9 @@ export interface ServerEvent {
 
 /** An event as the screen keeps it, with the server's number once it is saved. */
 export type SavedEvent = CalendarEvent & { id?: number };
+
+/** A date kept somewhere else in CARDLOT. The calendar only shows it. */
+export type ShownDate = CalendarEvent & { from: string };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -79,6 +83,24 @@ const URL = "/api/calendar/events";
 
 export async function loadEvents(): Promise<SavedEvent[]> {
   return (await getJson<ServerEvent[]>(URL)).map(fromServer);
+}
+
+/** The days papers in Documents expire (#234). They are changed there, and saved only there. */
+export async function loadPaperDates(): Promise<ShownDate[]> {
+  return (await loadExpiring()).flatMap((paper) =>
+    paper.expires_on
+      ? [
+          {
+            ...BLANK_FORM,
+            title: `${paper.name} expires`,
+            type: "renew",
+            start: keyOfDate(paper.expires_on),
+            allDay: true,
+            from: "Documents",
+          },
+        ]
+      : [],
+  );
 }
 
 /** Adds the event, or changes it when it already has a number. */

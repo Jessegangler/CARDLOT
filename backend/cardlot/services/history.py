@@ -81,6 +81,8 @@ WORDINGS = {
     "rule.update": Wording(BOOKKEEPING, "Changed a bank rule", with_detail=False),
     "document.add": Wording(DOCUMENTS, "Added the document"),
     "document.version": Wording(DOCUMENTS, "Uploaded a new version:"),
+    "document.expiry": Wording(DOCUMENTS, "Set when a document expires:"),
+    "document.renew": Wording(DOCUMENTS, "Renewed the document"),
     "document.rename": Wording(DOCUMENTS, "Renamed a document:"),
     "document.move": Wording(DOCUMENTS, "Moved the document"),
     "document.delete": Wording(DOCUMENTS, "Deleted the document"),

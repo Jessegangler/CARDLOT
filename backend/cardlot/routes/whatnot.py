@@ -8,10 +8,11 @@ from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import object_session
 
 from ..deps import CurrentUser, DbSession
 from ..models import ShowResult, ShowStatus, WhatnotShow
-from ..services import whatnot, whatnot_plan
+from ..services import whatnot, whatnot_pile_sales, whatnot_plan
 from .events import CardOut
 
 router = APIRouter(prefix="/api/whatnot", tags=["whatnot"])
@@ -61,6 +62,15 @@ class GiveawayIn(BaseModel):
     change: Literal[1, -1]
 
 
+class PileSaleIn(BaseModel):
+    """Low-value cards sold by count, for one amount."""
+
+    cards: int
+    sold_cents: int
+    # The lot all of them came from. Empty when they are mixed.
+    lot: str = Field(default="", max_length=120)
+
+
 class ShowCardOut(BaseModel):
     card: CardOut
     listed_cents: int
@@ -72,6 +82,10 @@ class ShowCardOut(BaseModel):
     mark_cents: int | None
     mark_bundle: int | None
     marked_at: datetime | None
+    # Whether a sold card's sale came in with the Whatnot payout. Only filled in when one show is opened.
+    in_books: bool | None = None
+    # How many low-value cards this stands for, when they were sold by count on the stream.
+    pile_cards: int | None = None
 
 
 class ShowOut(BaseModel):
@@ -85,6 +99,7 @@ class ShowOut(BaseModel):
 
     @classmethod
     def of(cls, show: WhatnotShow) -> ShowOut:
+        pile_cards = whatnot_pile_sales.cards_sold(object_session(show), show)
         return cls(
             id=show.id,
             name=show.name,
@@ -103,6 +118,7 @@ class ShowOut(BaseModel):
                     mark_cents=row.mark_cents,
                     mark_bundle=row.mark_bundle,
                     marked_at=row.marked_at,
+                    pile_cards=pile_cards.get(row.card_id),
                 )
                 for row in show.cards
             ],
@@ -124,7 +140,12 @@ def list_shows(session: DbSession, _user: CurrentUser, status: ShowStatus | None
 
 @router.get("/shows/{show_id}")
 def get_show(show_id: int, session: DbSession, _user: CurrentUser) -> ShowOut:
-    return ShowOut.of(whatnot.load_show(session, show_id))
+    show = whatnot.load_show(session, show_id)
+    out, booked = ShowOut.of(show), whatnot.booked_card_ids(session, show)
+    for row in out.cards:
+        if row.result == ShowResult.SOLD:
+            row.in_books = row.card.id in booked
+    return out
 
 
 @router.put("/shows/{show_id}/cards/{card_id}/mark")
@@ -148,6 +169,24 @@ def reorder(show_id: int, body: OrderIn, session: DbSession, user: CurrentUser) 
 def count_giveaway(show_id: int, body: GiveawayIn, session: DbSession, user: CurrentUser) -> ShowOut:
     show = whatnot.load_show(session, show_id)
     whatnot.count_giveaway(session, user, show, body.change)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.post("/shows/{show_id}/pile-sales", status_code=201)
+def sell_from_pile(show_id: int, body: PileSaleIn, session: DbSession, user: CurrentUser) -> ShowOut:
+    """The cards leave the pile at once, as one binder in the show, marked sold."""
+    show = whatnot.load_show(session, show_id)
+    whatnot_pile_sales.sell(session, user, show, cards=body.cards, sold_cents=body.sold_cents, lot=body.lot)
+    session.commit()
+    return ShowOut.of(show)
+
+
+@router.delete("/shows/{show_id}/pile-sales/{card_id}")
+def take_back_pile_sale(show_id: int, card_id: int, session: DbSession, user: CurrentUser) -> ShowOut:
+    """Until the results are saved: the cards go back in the pile."""
+    show = whatnot.load_show(session, show_id)
+    whatnot_pile_sales.take_back(session, user, show, card_id)
     session.commit()
     return ShowOut.of(show)
 

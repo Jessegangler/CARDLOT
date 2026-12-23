@@ -32,7 +32,7 @@ export interface Stream {
   /** The cards after it, in order. */
   next: ShowCard[];
   marked: ShowCard[];
-  /** The card marked last, to go back to. */
+  /** The card marked last, to go back to. A sale from the pile has its own way back. */
   last: ShowCard | null;
   soldCount: number;
   soldCents: number;
@@ -43,10 +43,12 @@ export interface Stream {
 export function streamOf(show: StreamShow): Stream {
   const [current = null, ...next] = show.cards.filter((row) => !row.mark);
   const marked = show.cards.filter((row) => row.mark);
-  const last = marked.reduce<ShowCard | null>(
-    (latest, row) => (latest && (latest.marked_at ?? "") >= (row.marked_at ?? "") ? latest : row),
-    null,
-  );
+  const last = marked
+    .filter((row) => !row.pile_cards)
+    .reduce<ShowCard | null>(
+      (latest, row) => (latest && (latest.marked_at ?? "") >= (row.marked_at ?? "") ? latest : row),
+      null,
+    );
   const sold = marked.filter((row) => row.mark === "sold");
   return {
     current,

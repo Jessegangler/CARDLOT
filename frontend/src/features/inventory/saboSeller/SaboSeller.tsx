@@ -11,7 +11,7 @@ import { CardFilterPanel } from "../cards/CardFilterPanel";
 import { loadCards, loadFilterChoices, type CardRow } from "../cards/cardsApi";
 import { EbaySetup } from "./EbaySetup";
 import { SellerCard } from "./SellerCard";
-import { checkPrices, loadEbayStatus, type CheckResults, type PriceCheck } from "./saboSellerApi";
+import { checkPrices, loadEbayStatus, loadListingChoices, type CheckResults, type PriceCheck } from "./saboSellerApi";
 import { BATCH_SIZE, EBAY_CARDS, bestFirst, sourceNotes, withEbay } from "./saboSellerLogic";
 import "./saboSeller.css";
 
@@ -54,6 +54,8 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
 
   const status = useLoad(loadEbayStatus);
   const choices = useLoad(loadFilterChoices);
+  const isReady = Boolean(status.data?.ready_to_list);
+  const policies = useLoad(async () => (isReady ? await loadListingChoices() : null), String(isReady));
   const query = {
     statuses: ["hold" as const],
     search,
@@ -176,6 +178,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
             card={card}
             check={checks.get(card.id)}
             status={status.data}
+            choices={policies.data}
             startPriceCents={useListedPrice ? card.listed_price_cents : null}
             recheck={() => recheck(card.id)}
           />

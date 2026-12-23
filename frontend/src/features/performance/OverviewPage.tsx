@@ -122,6 +122,7 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
           bars={bars}
           missing={missingFigure(metric, current, check)}
           openBooks={openBooks}
+          split
         />
         <SplitDonut
           title={title}

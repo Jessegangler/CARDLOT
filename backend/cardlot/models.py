@@ -464,6 +464,10 @@ class EbayHealth(Base):
     failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     kind: Mapped[str] = mapped_column(String(20), default="")
     reason: Mapped[str] = mapped_column(String(255), default="")
+    # Payouts are fetched about once an hour (#229), with a permission of their own.
+    payouts_came_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # What the notice under the bell is about, so the same problem doesn't ring twice.
     said_kind: Mapped[str] = mapped_column(String(20), default="")
     said_row: Mapped[int] = mapped_column(Integer, default=0)
@@ -887,6 +891,13 @@ class Document(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     replaces_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True, unique=True)
+    # Papers that run out (#234); the rules are in services/document_expiry.py.
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    renews_every_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renewal_cost_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renew_at: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # The latest reminder given for this date, in days before it (60, 30, 7 or 0). None: none yet.
+    reminded_days_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
     deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])

@@ -16,6 +16,36 @@ export interface ShowCard {
   /** The two cards of a 2-for-1 have the same number. */
   mark_bundle: number | null;
   marked_at: string | null;
+  /** How many low-value cards this stands for, when they were sold by count on the stream. */
+  pile_cards: number | null;
+}
+
+/** A card of a finished show, with what was saved at the end. */
+export interface ShownCard extends ShowCard {
+  result: Mark | null;
+  /** This card's own share, also in a 2-for-1. */
+  sold_cents: number | null;
+  bundle: number | null;
+  /** Whether a sold card's sale came in with the Whatnot payout. */
+  in_books: boolean | null;
+}
+
+export interface OpenedShow extends StreamShow {
+  cards: ShownCard[];
+}
+
+/** A card of a finished show, with what was saved at the end. */
+export interface ShownCard extends ShowCard {
+  result: Mark | null;
+  /** This card's own share, also in a 2-for-1. */
+  sold_cents: number | null;
+  bundle: number | null;
+  /** Whether a sold card's sale came in with the Whatnot payout. */
+  in_books: boolean | null;
+}
+
+export interface OpenedShow extends StreamShow {
+  cards: ShownCard[];
 }
 
 export interface StreamShow {
@@ -45,6 +75,8 @@ export async function loadOpenShows(): Promise<StreamShow[]> {
   return shows.sort((a, b) => a.show_date.localeCompare(b.show_date) || a.id - b.id);
 }
 
+export const loadShow = (showId: number) => getJson<OpenedShow>(`${SHOWS}/${showId}`);
+
 /** `mark` null takes the mark back. With a second card, `soldCents` is the price of both. */
 export function markCard(
   showId: number,
@@ -63,6 +95,15 @@ export function saveOrder(showId: number, cardIds: number[]): Promise<StreamShow
 
 export function countGiveaway(showId: number, change: 1 | -1): Promise<StreamShow> {
   return postJson<StreamShow>(`${SHOWS}/${showId}/giveaways`, { change });
+}
+
+/** Low-value cards sold by count, for one amount. `lot` is "" when they are mixed. */
+export function sellFromPile(showId: number, cards: number, soldCents: number, lot: string): Promise<StreamShow> {
+  return postJson<StreamShow>(`${SHOWS}/${showId}/pile-sales`, { cards, sold_cents: soldCents, lot });
+}
+
+export function takeBackPileSale(showId: number, cardId: number): Promise<StreamShow> {
+  return deleteJson<StreamShow>(`${SHOWS}/${showId}/pile-sales/${cardId}`);
 }
 
 /** Ends the show: sold cards wait for the payout, and the giveaways are booked as advertising. */
