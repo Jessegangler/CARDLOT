@@ -165,7 +165,7 @@ describe("performance", () => {
 
   it("lists the sales inside a bar, and opens the inventory from Needs attention", async () => {
     await open();
-    fireEvent.click(screen.getAllByRole("button", { name: /\$10$/ }).at(-1)!);
+    fireEvent.click(screen.getAllByRole("button", { name: /Sales \$10 · cards cost \$3 · fees \$2 · profit \$5$/ }).at(-1)!);
     expect(screen.getByText("TEST card 1")).toBeInTheDocument();
     expect(screen.queryByText("TEST card 2")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Open inventory" }));
