@@ -6,6 +6,7 @@
 // The rules live in saleLogic.ts; the requests in saleApi.ts (BACKEND notes there).
 
 import { useState, type ReactNode } from "react";
+import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -266,7 +267,9 @@ export function NewSaleModal({ v }: ViewProps) {
             <div key={card.cardId} className="purchase-card-row">
               {card.hasPhoto ? <FrontPicture cardId={card.cardId} serial={card.serial} /> : null}
               <span className="purchase-card-name">
-                {card.serial} {card.description}
+                <span {...cardLink({ id: card.cardId, title: card.description })}>
+                  {card.serial} {card.description}
+                </span>
                 {card.costCents !== undefined ? (
                   <span className="lbl"> · cost {formatCents(card.costCents)}</span>
                 ) : null}

@@ -6,12 +6,13 @@ import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
 import type { AppLink } from "../operations/history/historyLinks";
 import { loadScoreboard } from "../operations/track/trackApi";
+import { todayLocal } from "../performance/dateRange";
 import "./home.css";
 
 const WHAT_WE_TRACK: AppLink = { screen: "ops", ops: "track" };
 
 export function KeepingUp({ goTo }: { goTo: (link: AppLink) => void }) {
-  const [month] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month] = useState(() => todayLocal().slice(0, 7));
   const board = useLoad(() => loadScoreboard(month), month);
   return (
     <section className="card keeping-up home-box" aria-label="Who's keeping up">

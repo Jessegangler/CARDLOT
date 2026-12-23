@@ -50,6 +50,7 @@ export interface CardRow extends Partial<CardFacts> {
   /** The buyer whose payment it waits for (#272). Empty when it isn't in a waiting sale. */
   waiting_for?: string;
   has_front_photo?: boolean;
+  sold_on_ebay?: boolean;
 }
 
 /** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */
@@ -197,6 +198,12 @@ export function loadCard(cardId: number): Promise<CardRecord> {
 
 export function loadCardBySerial(serial: string): Promise<CardRecord> {
   return getJson<CardRecord>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial)}`);
+}
+
+/** By its id or its serial, for a list that only has one of them. */
+export function findCard(idOrSerial: number | string): Promise<CardRecord> {
+  const id = Number(idOrSerial);
+  return Number.isInteger(id) ? loadCard(id) : loadCardBySerial(String(idOrSerial));
 }
 
 /** How many cards have this player's name in the title, whatever their status. */

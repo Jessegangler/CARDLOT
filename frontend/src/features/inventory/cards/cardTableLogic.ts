@@ -31,7 +31,9 @@ export function statusLabel(card: {
   show_to_wrap_up?: string;
   waiting_for?: string;
   consignment?: CardConsignment | null;
+  sold_on_ebay?: boolean;
 }): string {
+  if (card.sold_on_ebay) return "Sold on eBay, waiting for payout";
   const { status, show_to_wrap_up: show, consignment } = card;
   if (consignment && status === "with_seller") return `With ${consignment.name}`;
   const label = STATUS_LABELS[status as CardStatus] ?? status;

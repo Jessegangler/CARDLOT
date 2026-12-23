@@ -27,6 +27,7 @@ export interface CardRecord extends CardFacts {
   show_to_wrap_up?: string;
   /** The buyer whose payment it waits for (#272). Empty when it isn't in a waiting sale. */
   waiting_for?: string;
+  sold_on_ebay?: boolean;
   /** New prices that didn't reach eBay, each saying eBay still has the old one (#228). */
   ebay_price_problems?: string[];
   cost_cents: number;

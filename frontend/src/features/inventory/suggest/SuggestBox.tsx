@@ -14,6 +14,7 @@ import {
   type RefObject,
 } from "react";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { peekRow, type PeekCard } from "../cards/CardPeek";
 import "../inventory.css";
 
 /** How long typing has to pause before asking the server, so a fast typist doesn't send a request per letter. */
@@ -29,6 +30,8 @@ export interface Suggestion {
   title: string;
   /** Smaller text on the right, e.g. "2 cards". */
   note: string;
+  /** Set for a card: its picture shows under the mouse. */
+  peek?: PeekCard;
   /** What typed words are matched against, when that is more than the title. */
   matchText?: string;
   /** Shown before the title, e.g. a card's front. */
@@ -162,6 +165,7 @@ export function SuggestBox<T extends Suggestion>(props: SuggestBoxProps<T>) {
               // Keeps the focus in the box, so the list is still there when the click lands.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(suggestion)}
+              {...(suggestion.peek ? peekRow(suggestion.peek) : {})}
             >
               {suggestion.picture}
               <MatchInBold title={suggestion.title} match={typedLower} />

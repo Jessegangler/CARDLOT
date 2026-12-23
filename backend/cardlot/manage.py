@@ -75,6 +75,7 @@ def restore_backup(settings: Settings, backup: Path) -> str:
     done = f"Restored {backup.name}: {contents.journal_entries} journal entries and {contents.cards} cards."
     if restored.saved_first is not None:
         done += f"\nThe books as they were are in {restored.saved_first}."
+    done += "\nOn a new PC, set the same bank and eBay keys as before: then both work without connecting them again."
     return done
 
 

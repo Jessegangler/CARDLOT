@@ -20,14 +20,24 @@ const COLUMNS: { title: string; cell: (card: CardRow) => string }[] = [
   { title: "Listed price", cell: (card) => dollars(card.listed_price_cents) },
 ];
 
-/** Quotes what needs it. Text that a spreadsheet would run as a formula gets a leading apostrophe. */
+const NEGATIVE_AMOUNT = /^-\d+(\.\d+)?$/;
+
+/**
+ * Quotes what needs it. Text that a spreadsheet would run as a formula gets a leading apostrophe, but a negative amount
+ * must not: it would turn into text, and a sum would skip it.
+ */
 function quoted(text: string): string {
-  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  const safe = /^[=+\-@]/.test(text) && !NEGATIVE_AMOUNT.test(text) ? `'${text}` : text;
   return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-export function cardsCsv(cards: CardRow[]): string {
-  const rows = [COLUMNS.map(({ title }) => title), ...cards.map((card) => COLUMNS.map(({ cell }) => cell(card)))];
+/** One line per item under the column titles. */
+export function toCsv<Item>(columns: { title: string; cell: (item: Item) => string }[], items: Item[]): string {
+  const rows = [columns.map(({ title }) => title), ...items.map((item) => columns.map(({ cell }) => cell(item)))];
   // The mark at the start tells Excel the file is UTF-8, so accents survive.
   return "\uFEFF" + rows.map((row) => row.map(quoted).join(",")).join("\r\n");
+}
+
+export function cardsCsv(cards: CardRow[]): string {
+  return toCsv(COLUMNS, cards);
 }

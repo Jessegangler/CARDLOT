@@ -43,6 +43,7 @@ from .routes import (
     consignments,
     contacts,
     dashboard,
+    documents,
     events,
     feeds,
     grading,
@@ -74,7 +75,7 @@ from .routes import (
     xero_comparison,
 )
 from .sabo_checking import keep_reminding, keep_watching
-from .services import ebay_ending, restore_pending
+from .services import ebay_ending, ebay_orders, restore_pending
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -142,6 +143,8 @@ def create_app(
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
         threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
+        if ebay is not None:
+            threading.Thread(target=ebay_orders.keep_checking, args=(session_factory, ebay, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
@@ -176,6 +179,7 @@ def create_app(
     app.include_router(consignments.router)
     app.include_router(contacts.router)
     app.include_router(receipts.router)
+    app.include_router(documents.router)
     app.include_router(whatnot.router)
     app.include_router(card_shows.router)
     app.include_router(show_events.router)
