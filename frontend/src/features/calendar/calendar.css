@@ -28,3 +28,20 @@
 .dayPop {
   animation: dayPop 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.12) 1;
 }
+
+/* The show's own buttons under its event, and the reminders in the form (#150). */
+.calendar-show {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+.calendar-reminder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  margin: 6px 0;
+}

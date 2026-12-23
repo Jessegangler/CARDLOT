@@ -3,6 +3,7 @@
 // or a second person's screen shows the same place. Marks are only notes: "Save results" is what changes the cards.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { useAction } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
@@ -10,6 +11,7 @@ import { sportIcon } from "../cards/cardEditLogic";
 import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
+import { PileSale } from "./PileSale";
 import "./stream.css";
 import {
   countGiveaway,
@@ -17,6 +19,8 @@ import {
   markCard,
   saveOrder,
   saveResults,
+  sellFromPile,
+  takeBackPileSale,
   type ShowCard,
   type StreamShow,
 } from "./whatnotApi";
@@ -149,10 +153,21 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
             <UpNow key={current.card.id} row={current} after={next[0] ?? null} busy={busy} mark={mark} />
           ) : (
             <section className="card stream-done">
-              <h2 className="h2">That was the last card</h2>
-              <p>Check the list below, then save the results.</p>
+              <h2 className="h2">{marked.length ? "That was the last card" : "No single cards in this show"}</h2>
+              <p>
+                {marked.length
+                  ? "Check the list below, then save the results."
+                  : "Sell from the low-value pile below, then save the results."}
+              </p>
             </section>
           )}
+          <PileSale
+            busy={busy}
+            sold={marked.length}
+            sell={(cards, cents, lot, after) =>
+              void run(() => change(() => sellFromPile(show.id, cards, cents, lot)), after)
+            }
+          />
           <div className="stream-under">
             <button className="btn2" disabled={!last || busy} onClick={() => last && mark(last, null)}>
               ↩ Go back{last ? ` to ${last.card.serial}` : ""}
@@ -173,7 +188,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
             <ol className="stream-next">
               {next.slice(0, NEXT_SHOWN).map((row) => (
                 <li key={row.card.id}>
-                  <span>{row.card.description}</span>
+                  <span {...linkTo(row.card)}>{row.card.description}</span>
                   <b>{formatCents(row.listed_cents)}</b>
                 </li>
               ))}
@@ -186,7 +201,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
         marked={marked}
         busy={busy}
         move={(cardId, onto) => send(() => saveOrder(show.id, movedOrder(show, cardId, onto)))}
-        takeBack={(row) => mark(row, null)}
+        takeBack={(row) => (row.pile_cards ? send(() => takeBackPileSale(show.id, row.card.id)) : mark(row, null))}
       />
     </>
   );
@@ -226,7 +241,9 @@ function UpNow({ row, after, busy, mark }: UpNowProps) {
           {card.sport ? sportIcon(card.sport) : "🃏"}
         </span>
       </div>
-      <h2 className="stream-title">{card.description}</h2>
+      <h2 className="stream-title">
+        <span {...linkTo(card)}>{card.description}</span>
+      </h2>
       <div className="stream-facts">
         <span>{card.serial}</span>
         <span>
@@ -355,6 +372,8 @@ function Finish({ show, v, close }: { show: StreamShow; close: () => void } & Vi
   );
 }
 
+const linkTo = ({ id, description, sport }: ShowCard["card"]) => cardLink({ id, title: description, sport });
+
 interface RunningOrderProps {
   waiting: ShowCard[];
   marked: ShowCard[];
@@ -383,7 +402,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
             >
               <span className="stream-place">{index === 0 ? "Now" : index + 1}</span>
               <span className="stream-row-name">
-                {description} <span className="stream-note">{serial}</span>
+                <span {...linkTo(row.card)}>{description}</span> <span className="stream-note">{serial}</span>
               </span>
               <span>{formatCents(row.listed_cents)}</span>
               <span className="stream-row-buttons">
@@ -422,7 +441,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
           <li key={row.card.id} className="stream-row">
             <span className={`stream-mark stream-mark-${row.mark}`}>{row.mark ? MARK_LABELS[row.mark] : ""}</span>
             <span className="stream-row-name">
-              {row.card.description}{" "}
+              <span {...linkTo(row.card)}>{row.card.description}</span>{" "}
               <span className="stream-note">
                 {[row.card.serial, row.mark_bundle ? "2-for-1" : "", nextStep(row.mark, row.card.times_shown)]
                   .filter(Boolean)
@@ -432,11 +451,11 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
             <span>{row.mark_cents === null ? "" : formatCents(row.mark_cents)}</span>
             <button
               className="btn2"
-              aria-label={`Change ${row.card.serial}`}
+              aria-label={`${row.pile_cards ? "Take back" : "Change"} ${row.card.serial}`}
               disabled={busy}
               onClick={() => takeBack(row)}
             >
-              Change
+              {row.pile_cards ? "Take back" : "Change"}
             </button>
           </li>
         ))}

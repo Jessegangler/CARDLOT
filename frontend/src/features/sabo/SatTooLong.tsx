@@ -5,11 +5,14 @@
 
 import { useState } from "react";
 import { useLoad } from "../bookkeeping/useLoad";
+import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
+import { goTo } from "../../lib/goTo";
 import { loadSatTooLong, type SatPurchase } from "./satTooLongApi";
 
 export function SatTooLong() {
   const list = useLoad(loadSatTooLong);
+  useCardSaved(list.reload);
   if (list.error) return <div className="sbWhat">{list.error}</div>;
   if (!list.data) return <div className="sbWhat">Loading…</div>;
   if (list.data.length === 0) return <div className="sbWhat">No card has sat unsold too long.</div>;
@@ -38,7 +41,7 @@ export function SatTooLong() {
         </ul>
       ) : null}
       <div className="sbWhat">
-        To act on them, use Inventory: change prices in bulk, add them to a show, or list them on eBay.
+        To act on them, open them in Inventory: change prices in bulk, add them to a show, or list them on eBay.
       </div>
     </div>
   );
@@ -50,6 +53,9 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
     <li>
       <button className="btn2" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Hide" : "Show"} the cards
+      </button>{" "}
+      <button className="btn2" onClick={() => openInInventory(purchase)}>
+        Open in Inventory
       </button>{" "}
       {purchase.words}
       {open ? (
@@ -64,7 +70,7 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
           </thead>
           <tbody>
             {purchase.rows.map((card) => (
-              <tr key={card.id}>
+              <tr key={card.id} className="tr" {...cardLink({ id: card.id, title: card.description })}>
                 <td>
                   <strong>{card.serial}</strong> {card.description}
                 </td>
@@ -78,4 +84,16 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
       ) : null}
     </li>
   );
+}
+
+/** Exactly these cards in the card table, as a filter that can be cleared. */
+function openInInventory(purchase: SatPurchase) {
+  goTo({
+    screen: "inventory",
+    tab: "db",
+    watch: purchase.cheap ? "sat_too_long_cheap" : "sat_too_long",
+    bought: purchase.purchase_date,
+    lot: purchase.lot,
+    words: purchase.words,
+  });
 }

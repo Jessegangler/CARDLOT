@@ -11,7 +11,7 @@ from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -20,11 +20,11 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, Channel, PhotoSide, User
-from ..services import show_posting
+from ..services import ebay_ending, ebay_listing, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
-from ..services.cards import card_leaving, sold_in_app
+from ..services.cards import back_with_us, card_leaving, sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
@@ -135,12 +135,19 @@ def list_cards(
     descending: bool = False,
     limit: Annotated[int, Query(ge=1, le=MAX_CARDS_PER_PAGE)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    watch: str = "",
+    watch_bought: date | None = None,
+    watch_lot: str | None = None,
 ) -> list[CardOut]:
     """The cards that match every filter. ``status`` and the filters typed ``Values`` can repeat
     (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
     must be in the serial, description or lot, ignoring case. The ``X-Total-Count`` header holds how many cards
-    match in all, for "showing 100 of 562"."""
+    match in all, for "showing 100 of 562". ``watch`` leaves only the cards one of Sabo's watches means (#264), and
+    ``watch_bought`` with ``watch_lot`` only those from one purchase."""
     matching = matching_cards(filters)
+    if watch:
+        meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)
+        matching = matching.where(Card.id.in_(meant))
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
     page = in_order(matching, sort, descending).limit(limit).offset(offset)
     return _with_shows(session, [CardOut.of(card) for card in session.scalars(page)])
@@ -231,6 +238,8 @@ class CardDetailsOut(CardOut):
 
     sale: CardSaleOut | None
     photos: list[PhotoSide]
+    # A listed card's new asking price that didn't reach eBay (#228): each line says eBay still has the old one.
+    ebay_price_problems: list[str] = []
 
 
 @router.get("/cards/{card_id}")
@@ -248,11 +257,14 @@ def _with_sale(session: Session, card: Card) -> CardDetailsOut:
 
 
 @router.put("/cards/{card_id}")
-def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentUser) -> CardDetailsOut:
+def update_card(
+    card_id: int, body: CardEdit, request: Request, session: DbSession, user: CurrentUser
+) -> CardDetailsOut:
     """Save the card details screen, and a new sport on the player's other cards when ``sport_for_player`` is sent.
     Each change is written to the audit log with its old and new value."""
     require_writer(user, "edit cards")
     card = _card(session, card_id)
+    price_before = card.listed_price_cents
     new_values = body.model_dump(exclude_unset=True, exclude={"sport_for_player"})
     lot, bought = new_values.get("lot", card.lot), new_values.get("purchase_date", card.purchase_date)
     if (lot, bought) != (card.lot, card.purchase_date):
@@ -264,7 +276,10 @@ def update_card(card_id: int, body: CardEdit, session: DbSession, user: CurrentU
             _apply(session, user, other, {"sport": new_values["sport"]})
     use_one_spelling(session, user)
     session.commit()
-    return _with_sale(session, card)
+    # Saved first: the new price stands in CARDLOT whatever eBay says.
+    problems = ebay_listing.follow_price(session, request.app.state.ebay, user, [(card, price_before)])
+    session.commit()
+    return _with_sale(session, card).model_copy(update={"ebay_price_problems": problems})
 
 
 # Bulk edit (issue 147): the fields a person keeps by hand, what is on the card, and Hold <-> Listed.
@@ -318,6 +333,7 @@ class BulkResult(BaseModel):
     changed: int
     cards: list[CardOut]
     undo: list[dict]
+    ebay_price_problems: list[str] = []  # as on CardDetailsOut
 
 
 class UndoItem(BaseModel):
@@ -373,7 +389,7 @@ def _check_bulk(session: Session, cards: list[Card], changes: BulkChanges) -> No
 
 
 @router.patch("/cards/bulk")
-def bulk_edit(body: BulkEdit, session: DbSession, user: CurrentUser) -> BulkResult:
+def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: CurrentUser) -> BulkResult:
     """Change many cards at once: all of them or none. One audit log entry per card, as a single edit makes.
     Nothing here touches the books."""
     require_writer(user, "edit cards")
@@ -383,6 +399,7 @@ def bulk_edit(body: BulkEdit, session: DbSession, user: CurrentUser) -> BulkResu
     if missing:
         raise NotFound(f"No card {', '.join(str(card_id) for card_id in missing[:NAMED_CARDS])}.")
     _check_bulk(session, cards, body.changes)
+    prices_before = [(card, card.listed_price_cents) for card in cards]
     undo, changed = [], 0
     for card in cards:
         values = _bulk_values(card, body.changes)
@@ -392,11 +409,15 @@ def bulk_edit(body: BulkEdit, session: DbSession, user: CurrentUser) -> BulkResu
             undo.append({"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in values}})
     use_one_spelling(session, user)
     session.commit()
-    return BulkResult(changed=changed, cards=[CardOut.of(card) for card in cards], undo=undo)
+    problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
+    session.commit()
+    return BulkResult(
+        changed=changed, cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
+    )
 
 
 @router.post("/cards/bulk/undo")
-def bulk_undo(body: BulkUndo, session: DbSession, user: CurrentUser) -> BulkResult:
+def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: CurrentUser) -> BulkResult:
     """Put back each card's own old values from a bulk edit. Refuses, and changes nothing, if any of those cards
     was changed since (its value is no longer what the bulk edit saved)."""
     require_writer(user, "edit cards")
@@ -414,13 +435,26 @@ def bulk_undo(body: BulkUndo, session: DbSession, user: CurrentUser) -> BulkResu
             moved.append(card)
     if moved:
         raise BookkeepingError(f"These cards were changed since: {_named(moved)}. Nothing was undone.")
+    prices_before = [(cards[item.id], cards[item.id].listed_price_cents) for item in body.items]
     changed = 0
     for item in body.items:
         card = cards[item.id]
         values = {field: _parsed(field, value) for field, value in item.old.items()}
+        if values.get("status") == CardStatus.LISTED and card.status != CardStatus.LISTED:
+            if ebay_ending.listing_is_over(session, card):
+                values.pop("status")  # its eBay listing was ended meanwhile, so it isn't Listed any more
+            else:
+                back_with_us(session, [card])
         changed += _apply(session, user, card, values)
     session.commit()
-    return BulkResult(changed=changed, cards=[CardOut.of(cards[item.id]) for item in body.items], undo=[])
+    problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
+    session.commit()
+    return BulkResult(
+        changed=changed,
+        cards=[CardOut.of(cards[item.id]) for item in body.items],
+        undo=[],
+        ebay_price_problems=problems,
+    )
 
 
 def _plain(value: object) -> object:

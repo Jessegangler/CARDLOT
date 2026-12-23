@@ -9,7 +9,7 @@ import pytest
 from conftest import account_id, get_user, lines_by_account
 
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import BankConnection, FeedLine, JournalEntry
+from cardlot.models import BankConnection, FeedLine, JournalEntry, PeriodLock
 from cardlot.services import (
     expenses,
     feeds,
@@ -196,6 +196,35 @@ def test_a_years_profit_is_split_once_unless_reversed(session, approver, books):
     assert lines_by_account(again) == lines_by_account(entry)
 
 
+def test_the_split_comes_before_locking_december(session, approver):
+    """#370: a locked December stays as it is, and unlocking it lets the split post once."""
+    expenses.record_other_income(
+        session,
+        approver,
+        entry_date=date(2026, 12, 1),
+        reference="TEST income",
+        kind=expenses.OtherIncomeKind.YOUTUBE_SPONSOR,
+        amount_cents=9000,
+        post_now=True,
+    )
+
+    def split_check():
+        return next(check for check in periods.close_checks(session, "2026-12") if check.key == "profit_split")
+
+    assert not split_check().ok and not split_check().blocking
+    lock = PeriodLock(month="2026-12", locked_by_id=approver.id)
+    session.add(lock)
+    session.flush()
+    with pytest.raises(BookkeepingError, match="Unlock it"):
+        periods.split_year_profit(session, approver, 2026)
+    periods.unlock_month(session, approver, "2026-12", "TEST profit split")
+    entry = periods.split_year_profit(session, approver, 2026)
+    assert lines_by_account(entry) == {"3000": 9000, "3100": -3000, "3110": -3000, "3120": -3000}
+    assert split_check().ok
+    with pytest.raises(BookkeepingError, match="already split"):
+        periods.split_year_profit(session, approver, 2026)
+
+
 def test_case_8_year_end_split(session, approver):
     """B10 F case 8: profit $3,000 -> 3100, 3110 and 3120 each +$1,000. Draws close into capital."""
     expenses.record_other_income(
@@ -264,6 +293,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
         "trial-balance.csv",
         "general-ledger.csv",
         "cost-of-goods-by-card.csv",
+        "refunds-and-returns.csv",
         "unsold-inventory.csv",
         "sales-tax-by-quarter.csv",
         "READ-ME-FIRST.txt",
@@ -276,7 +306,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     sold = list(csv.reader(io.StringIO(package.read("cost-of-goods-by-card.csv").decode())))
     assert sold[1][4:] == ["TEST card", "sold", "40.00", "", "15.00", ""]
     unsold = list(csv.reader(io.StringIO(package.read("unsold-inventory.csv").decode())))
-    assert unsold[0] == ["Unsold inventory on 2026-12-31"] and unsold[-1] == ["", "Total", "", "", "22.00"]
+    assert unsold[0] == ["Unsold inventory on 2026-12-31"] and unsold[-1] == ["", "Total", "", "22.00"]
     ledger = list(csv.reader(io.StringIO(package.read("general-ledger.csv").decode())))
     assert sum(1 for row in ledger[1:] if row[2] == "TEST sale") >= 2
     quarters = list(csv.reader(io.StringIO(package.read("sales-tax-by-quarter.csv").decode())))

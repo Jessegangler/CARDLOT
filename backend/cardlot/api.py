@@ -43,6 +43,7 @@ from .routes import (
     consignments,
     contacts,
     dashboard,
+    documents,
     events,
     feeds,
     grading,
@@ -75,7 +76,7 @@ from .routes import (
     xero_comparison,
 )
 from .sabo_checking import keep_reminding, keep_watching
-from .services import ebay_ending, restore_pending
+from .services import ebay_ending, ebay_health, ebay_orders, restore_pending, restored_cards
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -130,16 +131,25 @@ def create_app(
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
+    restored_cards.guard(session_factory)  # after a restore (#263)
     if ebay is not None:
         ebay_ending.end_after_saving(session_factory, ebay)  # #231 step 2, only once Jesse turns it on
     with session_scope(session_factory) as session:
         fill_missing_tax_rates(session)
         fill_missing_kinds(session)  # notices saved before they had a kind (#146)
+        if practice_copy:
+            ebay_health.forget(session)
+        elif ebay is None:
+            ebay_health.keys_gone(session)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
+        if ebay is not None:  # first of all: eBay may have sold cards while CARDLOT was closed (#231)
+            threading.Thread(
+                target=ebay_orders.keep_checking, args=(session_factory, ebay, stop, files_dir), daemon=True
+            ).start()
         threading.Thread(target=poll_banks, args=(session_factory, plaid, stop), daemon=True).start()
         threading.Thread(target=keep_watching, args=(session_factory, stop), daemon=True).start()
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
@@ -147,6 +157,7 @@ def create_app(
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
         yield
         stop.set()
+        ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan)
     app.state.session_factory = session_factory
@@ -178,6 +189,7 @@ def create_app(
     app.include_router(consignments.router)
     app.include_router(contacts.router)
     app.include_router(receipts.router)
+    app.include_router(documents.router)
     app.include_router(whatnot.router)
     app.include_router(card_shows.router)
     app.include_router(show_events.router)

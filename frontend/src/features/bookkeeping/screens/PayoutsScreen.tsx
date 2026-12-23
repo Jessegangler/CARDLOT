@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { getJson } from "../../../lib/apiClient";
-import { booksApi, type Card as CardRow, type PayoutLine } from "../api";
+import { serverTime } from "../../../lib/serverTime";
+import { loadEbayHealth } from "../../sabo/ebayHealthApi";
+import { booksApi, type Card as CardRow, type FetchedPayouts, type PayoutLine } from "../api";
 import { money, shortDate } from "../format";
 import { focusedId, type ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState, StatusPill } from "../ui";
@@ -13,9 +15,48 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   const list = payouts.data ?? [];
   const openId = focusedId(focus) ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
 
+  const health = useLoad(loadEbayHealth);
+  const fetching = useAction();
+  const [fetched, setFetched] = useState<FetchedPayouts | null>(null);
+  const fromEbay = () =>
+    void fetching.run(async () => {
+      setFetched(null);
+      setFetched(await booksApi.payoutsFromEbay());
+      payouts.reload();
+    });
+
   return (
     <div className="bkGrid bkPayouts">
       <Card title="All payouts" flow="B2">
+        <div className="bkRow" style={{ margin: "6px 0" }}>
+          <button className="btn2" disabled={fetching.busy} onClick={fromEbay}>
+            {fetching.busy ? "Asking eBay…" : "Get payouts from eBay"}
+          </button>
+          <span>Or drop the payout file: on eBay, Seller Hub › Payments › Reports.</span>
+        </div>
+        {health.data?.payouts_checked_at ? (
+          <div className="bkMuted">
+            CARDLOT looks by itself about once an hour. eBay last answered{" "}
+            {serverTime(health.data.payouts_checked_at).toLocaleString("en-US", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+            .
+          </div>
+        ) : null}
+        <ErrorNote text={fetching.error} />
+        {fetched ? (
+          <div role="status">
+            {fetched.payouts.length
+              ? `Brought in ${fetched.payouts.length} from eBay.`
+              : "Nothing new to bring in from eBay."}
+          </div>
+        ) : null}
+        {fetched?.problems.map((problem) => (
+          <div key={problem} className="acctWarn" style={{ margin: "4px 0" }}>
+            {problem}
+          </div>
+        ))}
         <LoadState
           loading={payouts.loading}
           error={payouts.error}

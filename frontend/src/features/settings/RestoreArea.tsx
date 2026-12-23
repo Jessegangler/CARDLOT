@@ -11,8 +11,10 @@ import {
   checkListed,
   liftEbayHold,
   loadRestoreStatus,
+  settleCard,
   undoRestore,
   type Checked,
+  type RestoredCard,
 } from "./restoreApi";
 
 const COUNTED: [string, string][] = [
@@ -27,7 +29,7 @@ function problemOf(problem: unknown): string {
   return problem instanceof ApiError ? problem.message : "Something went wrong. Nothing was changed.";
 }
 
-export function RestoreArea({ zips }: { zips: string[] }) {
+export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { name: string; made: string }[] }) {
   const status = useLoad(loadRestoreStatus);
   const [chosen, setChosen] = useState<{ name: string; checked: Checked } | null>(null);
   const [typed, setTyped] = useState("");
@@ -76,7 +78,7 @@ export function RestoreArea({ zips }: { zips: string[] }) {
       {now?.last && !now.pending ? (
         <div className={now.last.ok ? "set-saved" : "set-warning"} role="status">
           {now.last.ok
-            ? `CARDLOT is back to ${now.last.backup}. Everyone signs in again, with the password from that time.`
+            ? `CARDLOT is back to ${now.last.backup}. Everyone signs in again, with the password from that time. On a new PC, set the same bank and eBay keys as before: then both work without connecting them again.`
             : `The restore didn't happen, and the books are as they were: ${now.last.reason}`}
           {now.last.ok && now.last.saved_first ? (
             <span>
@@ -94,13 +96,13 @@ export function RestoreArea({ zips }: { zips: string[] }) {
         </div>
       ) : null}
       {now?.ebay_on_hold ? (
-        <div className="set-warning" role="status">
-          Catching up with eBay: nothing goes to eBay until the cards sold, listed or added since the backup are
-          checked.{" "}
-          <button className="btn2" disabled={busy} onClick={() => run(liftEbayHold)}>
-            Checked: lift the hold
-          </button>
-        </div>
+        <CatchingUp
+          compared={now.compared !== false}
+          cards={now.cards ?? []}
+          busy={busy}
+          settle={(id) => run(() => settleCard(id))}
+          lift={() => run(liftEbayHold)}
+        />
       ) : null}
 
       <label className="set-restore-drop">
@@ -115,6 +117,19 @@ export function RestoreArea({ zips }: { zips: string[] }) {
             </button>
           ))}
         </div>
+      ) : null}
+      {daily.length ? (
+        <label>
+          <span className="lbl">Or go back to a daily backup</span>
+          <select className="in set-select" value="" disabled={busy} onChange={(e) => look(e.target.value)}>
+            <option value="">Pick a day…</option>
+            {daily.map((one) => (
+              <option key={one.name} value={one.name}>
+                {one.made}
+              </option>
+            ))}
+          </select>
+        </label>
       ) : null}
 
       {chosen ? (
@@ -170,5 +185,69 @@ export function RestoreArea({ zips }: { zips: string[] }) {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** The world outside didn't go back: every card changed since the backup is looked at before eBay is used again. */
+function CatchingUp({
+  compared,
+  cards,
+  busy,
+  settle,
+  lift,
+}: {
+  compared: boolean;
+  cards: RestoredCard[];
+  busy: boolean;
+  settle: (id: number) => void;
+  lift: () => void;
+}) {
+  return (
+    <div className="set-restore-check" role="status">
+      <div className="set-warning">
+        Catching up with eBay: nothing goes to eBay until the cards sold, listed or added since the backup are checked.
+      </div>
+      {compared ? null : (
+        <div className="set-about">
+          There were no newer books here to compare with, so check by hand: open your orders and listings on eBay, and
+          enter every sale since the backup. If this is a new PC, never use CARDLOT on the old one again: both would
+          talk to eBay and the bank.
+        </div>
+      )}
+      {cards.length ? (
+        <>
+          <div className="set-about">
+            For each card, enter again what happened: that takes it off this list. If nothing needs entering, press
+            Settled. Until then it can&apos;t be listed or sold any other way.
+          </div>
+          <table className="set-table" aria-label="Cards changed since the backup">
+            <tbody>
+              {cards.map((card) => (
+                <tr key={card.id}>
+                  <td>
+                    <b>{card.serial}</b> {card.description}
+                    <div className="set-about">{card.what}</div>
+                  </td>
+                  <td>
+                    <button
+                      className="btn2"
+                      disabled={busy}
+                      aria-label={`${card.serial} is settled`}
+                      onClick={() => settle(card.id)}
+                    >
+                      Settled
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : (
+        <button className="btn2" disabled={busy} onClick={lift}>
+          Checked: lift the hold
+        </button>
+      )}
+    </div>
   );
 }

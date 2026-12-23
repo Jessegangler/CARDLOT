@@ -292,3 +292,8 @@ def test_a_listing_is_refused_when_ebay_requires_a_detail_left_blank(client, eba
     refused = list_it(client, card_id)
     assert refused.status_code == 400 and 'eBay needs "Sport"' in refused.json()["detail"]
     assert ebay.items == {}
+
+
+def test_a_form_can_ask_what_ebay_requires_before_the_card_is_saved(client, ebay):
+    ebay.required = ["Sport", "TEST Type"]
+    assert client.get("/api/sabo/ebay/required-details").json() == {"required": ["Sport", "TEST Type"]}

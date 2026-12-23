@@ -165,7 +165,9 @@ describe("performance", () => {
 
   it("lists the sales inside a bar, and opens the inventory from Needs attention", async () => {
     await open();
-    fireEvent.click(screen.getAllByRole("button", { name: /\$10$/ }).at(-1)!);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Sales \$10 · cards cost \$3 · fees \$2 · profit \$5$/ }).at(-1)!,
+    );
     expect(screen.getByText("TEST card 1")).toBeInTheDocument();
     expect(screen.queryByText("TEST card 2")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Open inventory" }));
@@ -217,6 +219,15 @@ describe("performance", () => {
     expect(screen.getByRole("columnheader", { name: "Total" })).toBeInTheDocument();
   });
 
+  it("says on Channels which trades the table leaves out", async () => {
+    sales = [...SALES, { ...SALES[0], card_id: 99, channel: "trade", sold_date: today }];
+    await open();
+    openPage("Channels");
+    expect(await screen.findByText(/Not in this table: 1 traded card,/)).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Whatnot" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Trade" })).toBeNull();
+  });
+
   it("sets every sheet sale's channel on Channels with one press", async () => {
     sales = SALES.map((one) => ({ ...one, channel: "unknown" }));
     await open();
@@ -232,6 +243,8 @@ describe("performance", () => {
     fireEvent.click(screen.getByLabelText("Tick all"));
     expect(screen.getByRole("button", { name: "Tick some cards" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Pick TEST card 1"));
+    const choices = within(screen.getByLabelText("Channel")).getAllByRole("option");
+    expect(choices.map((choice) => choice.textContent)).toEqual(["eBay", "Whatnot", "In person"]);
     fireEvent.change(screen.getByLabelText("Channel"), { target: { value: "whatnot" } });
     fireEvent.click(screen.getByRole("button", { name: "Set 1 to Whatnot" }));
     await waitFor(() => expect(sent).toEqual([{ card_ids: [1], channel: "whatnot" }]));

@@ -15,8 +15,19 @@ it("keeps what is typed for this show only", () => {
   keepEntries(kept);
   expect(keptEntries(4)).toEqual(kept);
   expect(keptEntries(5).waiting).toEqual([]);
-  localStorage.setItem("cardlot_show_entries", "{oops");
+  // The next show leaves what this one still has to send alone.
+  keepEntries({ ...kept, showId: 5, drafts: emptyDrafts(), waiting: [] });
+  expect(keptEntries(4)).toEqual(kept);
+  localStorage.setItem("cardlot_show_entries_4", "{oops");
   expect(keptEntries(4).waiting).toEqual([]);
+});
+
+it("still finds what was kept before each show had its own place", () => {
+  const drafts = emptyDrafts();
+  const kept = { showId: 4, drafts, waiting: [{ kind: "sale", draft: drafts.sale, problem: "" }], hideCosts: false };
+  localStorage.setItem("cardlot_show_entries", JSON.stringify(kept));
+  expect(keptEntries(4)).toEqual(kept);
+  expect(keptEntries(5).waiting).toEqual([]);
 });
 
 it("only calls something started once it would be missed", () => {

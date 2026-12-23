@@ -88,6 +88,18 @@ describe("Backups in Settings", () => {
     expect(say).toHaveBeenCalledWith("The second copy now goes to Drive E:.");
   });
 
+  it("downloads the one file with everything, and says how big it is (#256)", async () => {
+    const zip = { name: "CARDLOT-backup-2026-12-22-080000.zip", size_bytes: 12 * 1024 * 1024, in_second_folder: false };
+    onServer = { ...onServer, zips: [zip] } as typeof onServer;
+    render(<BackupsTab say={say} />);
+    expect(await screen.findByText("12.0 MB")).toBeInTheDocument();
+    answer = () => new Response("Not found", { status: 404 });
+    fireEvent.click(screen.getByRole("button", { name: `Download ${zip.name}` }));
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toContain(`/api/backups/zips/${zip.name}/download`),
+    );
+  });
+
   it("shows which ones were checked and are in the second folder", async () => {
     onServer = { second_folder: "/synced/CARDLOT-backups", second_folder_found: true, backups: [CHECKED, OLD] };
     render(<BackupsTab say={say} />);

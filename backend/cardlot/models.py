@@ -161,6 +161,10 @@ class Card(Base):
     # eBay's offer behind a listing CARDLOT made, which is what ends it (#231, step 2). Empty for a listing made on
     # eBay by hand: CARDLOT can't end those.
     ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    # The eBay order that bought this card, until the payout books the sale (#231, step 3). Empty otherwise.
+    ebay_order_id: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # A person typed that order's number (#231, step 5) and eBay hasn't confirmed it yet, so it may have a typo.
+    ebay_order_by_hand: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     listed_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     listed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sport: Mapped[str] = mapped_column(String(40), default="", server_default="")
@@ -403,11 +407,70 @@ class StillLiveOnEbay(Base):
     ebay_item_id: Mapped[str] = mapped_column(String(40), default="")
     ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
     end_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    end_code: Mapped[str] = mapped_column(String(40), default="", server_default="")  # eBay's code for it
+    end_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The card came back unsold after its listing was ended, and someone said no to listing it again.
+    stays_off: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     card: Mapped[Card] = relationship()
+
+
+class DoubleSale(Base):
+    """A card that eBay sold although it had left us another way (#231, step 4). Every screen shows it until it is
+    settled. Nothing about the buyer is kept."""
+
+    __tablename__ = "ebay_double_sales"
+    __table_args__ = (UniqueConstraint("card_id", "ebay_order_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    ebay_order_id: Mapped[str] = mapped_column(String(40), index=True)
+    order_cents: Mapped[int] = mapped_column(Integer, default=0)  # 0 when a person typed the order in
+    by_hand: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # as Card.ebay_order_by_hand
+    ordered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    other_cards: Mapped[int] = mapped_column(Integer, default=0)  # in the same order
+    # How it left us, in words, as known when eBay's order came in: "sold at TEST show".
+    where_sold: Mapped[str] = mapped_column(String(200), default="")
+    sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sold_by: Mapped[str] = mapped_column(String(120), default="")
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # When a person said they cancelled it on eBay, or eBay's order showed it (then without a person).
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # eBay's number for the cancellation, when CARDLOT sent it for that person. Empty when it was done on eBay's page.
+    cancellation_id: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    # Why CARDLOT's last try to cancel failed, so everyone sees it.
+    cancel_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    refund_state: Mapped[str] = mapped_column(String(20), default="")  # see services/double_sales.py
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(20), default="")
+
+    card: Mapped[Card] = relationship()
+
+
+class EbayHealth(Base):
+    """Whether CARDLOT can still work with eBay (#231, step 5): what the last checks said. One row at most, and none
+    before eBay is first connected. See services/ebay_health.py."""
+
+    __tablename__ = "ebay_health"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    kind: Mapped[str] = mapped_column(String(20), default="")
+    reason: Mapped[str] = mapped_column(String(255), default="")
+    # Payouts are fetched about once an hour (#229), with a permission of their own.
+    payouts_came_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    # What the notice under the bell is about, so the same problem doesn't ring twice.
+    said_kind: Mapped[str] = mapped_column(String(20), default="")
+    said_row: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class EbayAutoEnd(Base):
@@ -462,6 +525,11 @@ class CardShow(Base):
     name: Mapped[str] = mapped_column(String(120))
     show_date: Mapped[date] = mapped_column(Date)
     place: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # The calendar event it was made from, and which of its days (#150). See services/calendar_shows.py.
+    calendar_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True
+    )
+    event_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Made ahead of time. Nothing can be sold or bought until it is started, on the day.
     planned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     start_cash_cents: Mapped[int] = mapped_column(Integer)
@@ -806,6 +874,36 @@ class Receipt(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Document(Base):
+    """One version of a company paper (#151). The file lives under files/documents/ as ``file_key``; ``name`` is only
+    for people. ``replaces_id`` is the version before this one, and each can be replaced only once."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(255))
+    folder: Mapped[str] = mapped_column(String(40), index=True)
+    file_key: Mapped[str] = mapped_column(String(80), unique=True)
+    size: Mapped[int] = mapped_column(Integer)
+    content_type: Mapped[str] = mapped_column(String(100))
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    replaces_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True, unique=True)
+    # Papers that run out (#234); the rules are in services/document_expiry.py.
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    renews_every_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renewal_cost_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renew_at: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # The latest reminder given for this date, in days before it (60, 30, 7 or 0). None: none yet.
+    reminded_days_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
+    deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])
+    replaces: Mapped[Document | None] = relationship(remote_side=[id])
+
+
 class Sale(Base):
     """One sale to one buyer, on any channel (B9 A). Its entry holds the money; this keeps the sale facts."""
 
@@ -1028,7 +1126,7 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text, default="")
     # The bookkeeping screen it opens, on this account: "reconcile" or "bank-accounts". Or "backups", in Settings,
-    # which has no account.
+    # which has no account. "inventory:<watch>" is the cards one of Sabo's watches means, "sabo:sell" a page of Sabo's.
     screen: Mapped[str] = mapped_column(String(40))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
@@ -1286,6 +1384,26 @@ class RestoreNote(Base):
     ebay_hold: Mapped[bool] = mapped_column(Boolean, default=True)
     hold_lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hold_lifted_by: Mapped[str] = mapped_column(String(80), default="")
+    # Whether the cards were compared with the books from just before. Not on a new PC, which had none.
+    compared: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
+
+class RestoredCard(Base):
+    """A card that was sold, listed, added or otherwise changed after the backup that a restore put back (#263). The
+    card in hand is as it was before the restore, not as the books say now, so someone settles each one."""
+
+    __tablename__ = "restored_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("restore_notes.id"))
+    # None for a card added since: it isn't in these books, and its serial is never used again.
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    serial: Mapped[str] = mapped_column(String(20))
+    description: Mapped[str] = mapped_column(String(255), default="")
+    was_status: Mapped[CardStatus] = mapped_column(Enum(CardStatus))
+    what: Mapped[str] = mapped_column(String(255), default="")  # what happened to it, in words
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_by: Mapped[str] = mapped_column(String(80), default="")
 
 
 class SaboWatchSetting(Base):

@@ -44,7 +44,7 @@ export interface PurchaseRequest {
     partner: PartnerName | null;
     personal_choice: PersonalPaymentChoice | null;
   };
-  /** BACKEND: the vendor is typed as text on the screen. A contacts lookup is needed before this can be set. */
+  /** A contact's id. Always null: the screen takes the vendor as text, in `reference`. */
   vendor_id: number | null;
 }
 

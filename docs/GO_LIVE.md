@@ -161,13 +161,14 @@ Sabo's selling assistant (Inventory, bottom of the left menu) compares cards wit
 5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
 
 The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
-policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and cancelling
-orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`) and messaging buyers
-(`commerce.message`). Check under Application Keys, "OAuth Scopes", that the keyset has all of them. If eBay refuses the
-sign-in because one is missing, add it to the keyset, or sign in with listing only (the server takes `{"basic": true}`
+policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and changing
+orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`), messaging buyers
+(`commerce.message`) and cancelling orders (`sell.cancellation`). Check under Application Keys, "OAuth Scopes", that the
+keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or sign in with listing only (the server takes `{"basic": true}`
 on `POST /api/sabo/ebay/sign-in`; its button comes with the inventory screen work): listing works, and orders, payouts
-and messages stay by hand until the keyset has them. eBay names no scope for cancelling through its Post-Order API, so
-whether `sell.fulfillment` is enough is only known once the first cancellation is tried (#231).
+and messages stay by hand until the keyset has them. If only cancelling orders (`sell.cancellation`, for a card that sold
+twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
+cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
 
 Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
 Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
@@ -229,28 +230,37 @@ counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
 When a backup fails, or the second folder below can't be reached, everyone gets a notification under the bell.
 
 The last 14 daily ones and the last 12 month-end ones are kept. **Settings › Backups** lists them. To make one yourself,
-for example before a big import, click **Back up now** there, or run:
+for example before a big import, click **Save a backup now** there. That also makes one ZIP with everything in it,
+`CARDLOT-backup-<date-time>.zip`: the database, receipts and photos. It can be downloaded, and the newest three are kept.
+To make only the daily kind, run:
 
 ```
 cd backend && . .venv/bin/activate && python -m cardlot.manage backup
 ```
 
-**Keep a second copy off the computer.** Without it, a broken disk takes the books and every backup. Make a folder in a
-**private** OneDrive or Google Drive that syncs by itself (the backups hold bank and buyer details, so never a shared
-one), and set `CARDLOT_BACKUP_DIR` to it. On Windows, once, then close both CARDLOT windows and start it again:
+**Keep a second copy off the computer.** Without it, a broken disk takes the books and every backup. In **Settings ›
+Backups**, click **Choose a second place** and pick OneDrive, Google Drive or a plugged-in drive, or type a folder. The
+newest backup is copied there at once, and no restart is needed. It must be a **private** place, never a shared folder:
+anyone who has the file can read the books, bank lines and buyers' details. The page says when the last outside copy was
+made. A drive that is unplugged catches up when it is back.
 
-```
-mkdir "%USERPROFILE%\OneDrive\CARDLOT-backups"
-setx CARDLOT_BACKUP_DIR "%USERPROFILE%\OneDrive\CARDLOT-backups"
-```
-
-CARDLOT refuses to start when that folder is inside the repo or the data folder.
+A folder set in Windows with `CARDLOT_BACKUP_DIR` still works, but the one picked in Settings wins. CARDLOT refuses a
+folder inside the repo or the data folder.
 
 ### Restoring a backup
 
+In **Settings › Backups**, under **Restore a backup**, drop a `CARDLOT-backup` ZIP or pick a backup from the list. It
+shows what is in it and what would be lost. Type RESTORE, then close both CARDLOT windows and start CARDLOT again: the
+restore happens at that start. Today is saved first, and **Undo** puts it back.
+
+Afterwards nothing goes to eBay until the cards sold, listed or added since the backup are settled, on the list in the
+same place. The bank feed catches up by itself.
+
+**When CARDLOT won't open**, restore with the command instead:
+
 1. Close CARDLOT: both windows, backend and frontend.
 2. Pick the backup in `$CARDLOT_DATA_DIR/backups/`. The date and time in its name are UTC. On a new computer, use the
-   second folder instead: it holds the same files.
+   second folder instead: it holds the same files. A `CARDLOT-backup` ZIP works too, and has everything in one file.
 3. Restore it, with `CARDLOT_DATA_DIR` set as always:
 
    ```
@@ -272,6 +282,9 @@ It refuses while CARDLOT is running, and changes nothing when the backup is dama
 first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore that one to go back. Uploaded files that
 are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
 backup was made has to be entered again.
+
+On a new computer, set the same bank and eBay keys as before (they are never in a backup). Then both work without
+connecting them again.
 
 To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.
 

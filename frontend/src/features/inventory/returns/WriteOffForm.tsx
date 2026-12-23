@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
+import { cardLink } from "../cards/cardLink";
 import type { CardRow } from "../cards/cardsApi";
 import { STATUS_LABELS, isGone } from "../cards/cardTableLogic";
+import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { formatCents } from "../purchase/purchaseLogic";
 import { PreviewTable } from "./PreviewTable";
@@ -58,7 +60,9 @@ export function WriteOffForm({ canPost, onSaved, onClose }: WriteOffFormProps) {
       {card ? (
         <>
           <div>
-            <span className="card-table-serial">{card.serial}</span> {card.description}{" "}
+            <span {...cardLink({ id: card.id, title: card.description, sport: card.sport })}>
+              <span className="card-table-serial">{card.serial}</span> {card.description}
+            </span>{" "}
             <span className="chip">{STATUS_LABELS[card.status]}</span>
           </div>
           {gone ? (
@@ -76,6 +80,7 @@ export function WriteOffForm({ canPost, onSaved, onClose }: WriteOffFormProps) {
                 <Field label="Reason *" value={reason} onChange={setReason} placeholder="Water damage" />
                 <Field label="Date *" type="date" value={date} onChange={setDate} />
               </div>
+              <LiveOnEbayWarning cardIds={[card.id]} />
               <PreviewTable lines={writeOffLines(cost)} />
             </>
           )}

@@ -34,6 +34,7 @@ from . import feeds, ledger, notifications, token_cipher
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
 DESCRIPTION_MAX_LENGTH = 255
 MAX_READ_ATTEMPTS = 3
+BAD_FIELD = "INVALID_FIELD"
 UNREADABLE_TOKEN = "UNREADABLE_TOKEN"
 ACCOUNT_NOT_SHARED = "ACCOUNT_NOT_SHARED"
 # Errors that signing in at the bank again puts right.
@@ -292,9 +293,19 @@ def _read_changes(plaid: PlaidClient, token: str, start_cursor: str) -> Changes:
         try:
             return _read_pages(plaid, token, start_cursor)
         except PlaidError as error:
+            if start_cursor and _refuses_the_cursor(error):
+                start_cursor = ""  # everything again; each line's bank id keeps it from coming in twice
+                continue
             if error.code != CHANGED_WHILE_READING or attempt == MAX_READ_ATTEMPTS:
                 raise
     raise AssertionError("unreachable")
+
+
+def _refuses_the_cursor(error: PlaidError) -> bool:
+    """A bookmark Plaid no longer takes, as after restoring an old backup (#263). Plaid's docs name no code of its own
+    for it, so only a refused field that is the cursor counts. Any other refusal must not start over: Plaid warns that
+    a long history may then not load at all."""
+    return error.code == BAD_FIELD and "cursor" in str(error).lower()
 
 
 def _read_pages(plaid: PlaidClient, token: str, cursor: str) -> Changes:
