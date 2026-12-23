@@ -80,7 +80,7 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   // A listing CARDLOT couldn't end on eBay is Sabo's news too: it opens Sabo's page.
   const fromSabo =
     (notification.kind ?? "").startsWith("sabo_") ||
-    ["ebay_listing_not_ended", "ebay_sold"].includes(notification.kind ?? "");
+    ["ebay_listing_not_ended", "ebay_sold", "ebay_sold_twice"].includes(notification.kind ?? "");
   const fromHome = notification.screen === "home";
   return {
     id: `server-${notification.id}`,
