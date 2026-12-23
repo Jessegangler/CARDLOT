@@ -9,6 +9,8 @@
 // before the vendor can be sent. Until then `vendor_id` is null and the vendor name goes in `reference`.
 // Several cards bought together are a lot named after the vendor and numbered (nextLotName in purchaseLogic.ts), for
 // the lot tracker.
+// "Save and resell" saves the same way, then opens Sabo's eBay seller assistant on the new cards. It stays dim until
+// every card has what eBay needs (resellLogic.ts). It lists nothing itself: a person clicks List there.
 // The card boxes and scanning are in ../addCards. Card pictures are saved after the purchase, like the receipt.
 // The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
 // kept (saving again would book it twice) and the message says so.
@@ -23,6 +25,9 @@ import "../inventory.css";
 import { CardEntryList } from "../addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../addCards/cardEntryLogic";
 import { savePictures } from "../addCards/cardScanApi";
+import { useLoad } from "../../bookkeeping/useLoad";
+import { loadCard, type CardRow } from "../cards/cardsApi";
+import { loadRequiredDetails } from "../saboSeller/saboSellerApi";
 import { NameBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
@@ -37,6 +42,7 @@ import {
   type PersonalPaymentChoice,
   type PurchaseChannel,
 } from "./purchaseLogic";
+import { resellProblems } from "./resellLogic";
 
 const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
 type PurchaseType = "cards" | "bulk_lot";
@@ -48,6 +54,17 @@ function todayLocal(): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** The cards just saved, for Sabo's seller assistant. The purchase is already in the books, so a failure here is only
+ * added to `warnings`: saving again would book it twice. */
+async function loadNewCards(cards: { id: number }[], warnings: string[]): Promise<CardRow[]> {
+  try {
+    return (await Promise.all(cards.map((card) => loadCard(card.id)))) as unknown as CardRow[];
+  } catch {
+    warnings.push("The new cards did not open for eBay. Tick them in the inventory and choose Sell on eBay.");
+    return [];
+  }
 }
 
 export function NewPurchaseModal({ v }: ViewProps) {
@@ -84,6 +101,9 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const reading = entries.some((entry) => entry.scan === "reading");
   const cannotSave = !preview.canSave || unfinished > 0 || reading || vendorMissing || saving;
 
+  const requiredByEbay = useLoad(loadRequiredDetails).data?.required ?? [];
+  const missingToResell = resellProblems(entries, requiredByEbay);
+
   const isBulk = purchaseType === "bulk_lot";
   const changeType = (type: PurchaseType) => {
     setPurchaseType(type);
@@ -91,7 +111,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     if (type === "cards") setEntries(entries.map((entry) => ({ ...entry, count: "" })));
   };
 
-  const save = async () => {
+  const save = async (thenResell: boolean) => {
     setSaving(true);
     setServerError(null);
     try {
@@ -112,7 +132,8 @@ export function NewPurchaseModal({ v }: ViewProps) {
       }
       const warnings = [...response.warnings, ...(await savePictures(entries, response.cards))];
       if (receiptProblem) warnings.push(`The receipt did not save: ${receiptProblem}`);
-      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, lot);
+      const resellCards = thenResell ? await loadNewCards(response.cards, warnings) : [];
+      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, lot, resellCards);
     } catch (error) {
       // Keep the screen open so nothing typed is lost. The server's own words say what to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
@@ -286,10 +307,26 @@ export function NewPurchaseModal({ v }: ViewProps) {
           <button className="btn2" onClick={v.closePurchase}>
             Cancel
           </button>
-          <button className="btn" disabled={cannotSave} onClick={save}>
+          <button className="btn" disabled={cannotSave} onClick={() => save(false)}>
             {saving ? "Saving…" : "Save purchase"}
           </button>
+          <button
+            className="btn"
+            disabled={cannotSave || missingToResell.length > 0}
+            onClick={() => save(true)}
+            title="Saves the purchase, then opens the new cards ready to list on eBay"
+          >
+            Save and resell
+          </button>
         </div>
+        {missingToResell.length ? (
+          <div className="lbl purchase-hint">
+            To resell on eBay, still needed:
+            {missingToResell.map((problem) => (
+              <div key={problem}>{problem}</div>
+            ))}
+          </div>
+        ) : null}
         {unfinished ? (
           <div className="lbl purchase-hint">
             {`${unfinished} card${unfinished === 1 ? "" : "s"} still ${unfinished === 1 ? "needs" : "need"} a required box.`}

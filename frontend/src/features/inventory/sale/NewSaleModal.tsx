@@ -6,6 +6,7 @@
 // The rules live in saleLogic.ts; the requests in saleApi.ts (BACKEND notes there).
 
 import { useState } from "react";
+import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -232,7 +233,9 @@ export function NewSaleModal({ v }: ViewProps) {
         {cards.map((card, index) => (
           <div key={card.cardId} className="purchase-card-row">
             <span className="purchase-card-name">
-              {card.serial} {card.description}
+              <span {...cardLink({ id: card.cardId, title: card.description })}>
+                {card.serial} {card.description}
+              </span>
               {card.costCents !== undefined ? <span className="lbl"> · cost {formatCents(card.costCents)}</span> : null}
               {card.consignment ? (
                 <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
