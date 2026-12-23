@@ -12,6 +12,7 @@
 
 import { appInitialState } from "./initialState.js";
 import { addressOf, pageAt } from "./pageAddress";
+import { PARTNER_COLORS } from "../lib/partnerColors";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { loadEvents } from "../features/calendar/calendarApi";
 import { calendarInitialState } from "../features/calendar/initialState.js";
@@ -149,6 +150,7 @@ export class AppLogic {
       settingsMenu: false,
       me: "",
       meName: "",
+      tryingAs: "",
       mePicture: null,
       signInOn: null,
       role: "",
@@ -284,8 +286,11 @@ export class AppLogic {
       me: s.me,
       meName: s.meName || s.me,
       role: s.role,
-      meInitial: (s.meName || s.me || "").charAt(0),
-      mePicture: s.mePicture || null,
+      // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.
+      accountName: s.tryingAs || s.meName || s.me,
+      accountColor: PARTNER_COLORS[s.me],
+      accountPicture: s.tryingAs ? null : s.mePicture,
+      canChangePicture: !s.tryingAs,
       meRole: { approver: "Approver", partner: "Partner", accountant: "Accountant" }[s.role] || "",
       signInOn: !!s.signInOn,
       changePicture: (file) => this.changePicture(file),
