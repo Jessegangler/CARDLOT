@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { getJson } from "../../../lib/apiClient";
+import { serverTime } from "../../../lib/serverTime";
+import { loadEbayHealth } from "../../sabo/ebayHealthApi";
 import { booksApi, type Card as CardRow, type FetchedPayouts, type PayoutLine } from "../api";
 import { money, shortDate } from "../format";
 import { focusedId, type ScreenProps } from "../navigation";
@@ -13,6 +15,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   const list = payouts.data ?? [];
   const openId = focusedId(focus) ?? (list.find((payout) => payout.status === "draft") ?? list[0])?.id;
 
+  const health = useLoad(loadEbayHealth);
   const fetching = useAction();
   const [fetched, setFetched] = useState<FetchedPayouts | null>(null);
   const fromEbay = () =>
@@ -31,6 +34,16 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
           </button>
           <span>Or drop the payout file: on eBay, Seller Hub › Payments › Reports.</span>
         </div>
+        {health.data?.payouts_checked_at ? (
+          <div className="bkMuted">
+            CARDLOT looks by itself about once an hour. eBay last answered{" "}
+            {serverTime(health.data.payouts_checked_at).toLocaleString("en-US", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+            .
+          </div>
+        ) : null}
         <ErrorNote text={fetching.error} />
         {fetched ? (
           <div role="status">

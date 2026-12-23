@@ -246,7 +246,10 @@ export function BackupsTab({ say }: { say: (text: string) => void }) {
           receipts and photos too.
         </div>
       </section>
-      <RestoreArea zips={(data.zips ?? []).map((zip) => zip.name)} />
+      <RestoreArea
+        zips={(data.zips ?? []).map((zip) => zip.name)}
+        daily={backups.map((backup) => ({ name: backup.name, made: madeAt(backup) }))}
+      />
     </>
   );
 }

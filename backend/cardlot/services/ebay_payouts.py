@@ -68,10 +68,17 @@ REVIEW_RESIDUAL = "Line parts do not add up to its net amount: {cents} cents hel
 
 
 def import_ebay_file(
-    session: Session, user: User | None, data: bytes | str, file_name: str = "", only_payout: str | None = None
+    session: Session,
+    user: User | None,
+    data: bytes | str,
+    file_name: str = "",
+    only_payout: str | None = None,
+    by_itself: bool = False,
 ) -> list[Payout]:
-    """Import every payout in the file, or only the one named, all or nothing. Raises ImportRefused with the reason."""
-    ledger.require_writer(user, "import payouts")
+    """Import every payout in the file, or only the one named, all or nothing. Raises ImportRefused with the reason.
+    ``by_itself``: CARDLOT fetched it without a person (#229). Then it always stays a draft for Jesse."""
+    if not by_itself:
+        ledger.require_writer(user, "import payouts")
     parsed = ebay_payout.parse(data)
     rows_by_payout = _group_rows_by_payout(parsed)
     single_payout = len(rows_by_payout) == 1
