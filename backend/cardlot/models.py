@@ -464,6 +464,10 @@ class EbayHealth(Base):
     failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     kind: Mapped[str] = mapped_column(String(20), default="")
     reason: Mapped[str] = mapped_column(String(255), default="")
+    # Payouts are fetched about once an hour (#229), with a permission of their own.
+    payouts_came_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # What the notice under the bell is about, so the same problem doesn't ring twice.
     said_kind: Mapped[str] = mapped_column(String(20), default="")
     said_row: Mapped[int] = mapped_column(Integer, default=0)

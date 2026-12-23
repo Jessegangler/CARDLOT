@@ -7,6 +7,8 @@ export interface EbayHealth {
   connected: boolean;
   /** The last time eBay answered, or null before that. */
   last_checked_at: string | null;
+  /** When eBay last answered about payouts, which are fetched once an hour. */
+  payouts_checked_at: string | null;
   problem: { kind: string; since: string; title: string; body: string } | null;
   /** Connecting eBay again is the fix. */
   sign_in_helps: boolean;

@@ -4,30 +4,35 @@ eBay's answers are written out as the same CSV Seller Hub makes, and that goes t
 duplicate refusal, checks, matching and approval. So a payout that comes both ways is booked once. Nothing is
 guessed: what doesn't add up (an unknown fee, a part refund) is left over on its line, and the import holds it in
 9000 for Jesse. A buyer's name, address and username are never read into the file, only the state.
+
+A person can press the button, and CARDLOT looks by itself about once an hour (``bring_in_new``). What comes in by
+itself is a draft: only Jesse posts it.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import us_time
-from ..ebay import SCOPE_ORDERS, SCOPE_PAYOUTS, SIGN_IN_AGAIN, EbayClient, EbayError
+from ..ebay import CONNECTION_FAILED, SCOPE_ORDERS, SCOPE_PAYOUTS, SIGN_IN_AGAIN, SLOW_DOWN, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..imports import ebay_payout
 from ..models import Channel, Payout, User
 from ..money import fmt, to_cents
-from . import ebay_account, uploads
+from . import ebay_account, ebay_health, ebay_payouts, notifications, uploads
 from .ledger import require_writer
 
 DAYS_BACK = 45
+HTTP_SERVER_ERROR = 500
 NOT_CONNECTED = "eBay is not connected yet. Drop the payout file instead: Seller Hub › Payments › Reports."
 SIGN_IN_FOR_PAYOUTS = (
     "eBay hasn't allowed CARDLOT to read payouts yet: connect eBay again. Until then, drop the payout file "
@@ -69,31 +74,96 @@ def fetch_payouts(session: Session, ebay: EbayClient | None, user: User, files_d
     require_writer(user, "import payouts")
     if ebay is None or ebay_account.connection(session, ebay) is None:
         raise BookkeepingError(NOT_CONNECTED)
+
+    def book(data: bytes, name: str) -> list[Payout]:
+        return uploads.import_upload(session, user, data, name, files_dir, expected_kind="ebay_payout").payouts
+
+    found = _fetch(session, ebay, datetime.now(UTC) - timedelta(days=DAYS_BACK), book)
+    ebay_health.payouts_came(session)
+    return found
+
+
+def bring_in_new(session: Session, ebay: EbayClient, files_dir: Path | None) -> None:
+    """The regular look, without a person: every payout not booked yet comes in as a draft, also those missed while eBay
+    couldn't be reached. It starts at the first eBay payout someone brought in, so that connecting eBay never fills the
+    books with payouts from before CARDLOT kept them."""
+    first = session.scalar(select(func.min(Payout.payout_date)).where(Payout.channel == Channel.EBAY))
+    if first is None:
+        return
+
+    def book(data: bytes, name: str) -> list[Payout]:
+        stored_name = uploads.stored_name_for(name)
+        payouts = ebay_payouts.import_ebay_file(session, None, data, stored_name, by_itself=True)
+        uploads.keep_copy(data, stored_name, files_dir)
+        return payouts
+
+    found = _fetch(session, ebay, max(_start_of(first), _missed_since(session)), book, by_itself=True)
+    ebay_health.payouts_came(session)
+    for payout in found.added:
+        needs_a_look = bool(payout.failed_checks) or any(line.review_reason for line in payout.lines)
+        notifications.ebay_payout_came_in(session, payout.payout_ref, payout.net_cents, needs_a_look)
+    for problem in found.problems:
+        notifications.ebay_payout_refused(session, problem)
+
+
+def _start_of(day: date) -> datetime:
+    return datetime(day.year, day.month, day.day, tzinfo=UTC)
+
+
+def _missed_since(session: Session) -> datetime:
+    """DAYS_BACK, or further when payouts haven't come in for longer than that."""
+    usual, last = datetime.now(UTC) - timedelta(days=DAYS_BACK), ebay_health.payouts_last_came(session)
+    return min(usual, last) if last else usual
+
+
+def _fetch(
+    session: Session,
+    ebay: EbayClient,
+    since: datetime,
+    book: Callable[[bytes, str], list[Payout]],
+    *,
+    by_itself: bool = False,
+) -> Fetched:
+    """Everything is read from eBay before the first payout is booked, so that a slow answer never keeps others waiting
+    for the database. ``by_itself``: when eBay stops answering halfway, the whole look counts as failed and is done
+    again an hour later. A person at the button gets what did come in."""
     try:
         token = ebay.seller_token(ebay_account.refresh_token(session, ebay), (SCOPE_PAYOUTS, SCOPE_ORDERS))
     except EbayError as error:
         if error.code in ("invalid_scope", SIGN_IN_AGAIN):
             raise BookkeepingError(SIGN_IN_FOR_PAYOUTS) from error
         raise
-    sent = ebay.payouts(token, datetime.now(UTC) - timedelta(days=DAYS_BACK))
+    sent = ebay.payouts(token, since)
     booked = set(session.scalars(select(Payout.payout_ref).where(Payout.channel == Channel.EBAY)))
     found = Fetched()
+    files: list[tuple[str, bytes]] = []
     for payout in sorted(sent, key=lambda p: p["payoutDate"]):
         ref = payout["payoutId"]
         if ref in booked:
             found.already_booked += 1
             continue
         try:
-            data = as_file(ebay, token, payout)
+            files.append((ref, as_file(ebay, token, payout)))
+        except BookkeepingError as problem:
+            if by_itself and _ebay_is_away(problem):
+                raise
+            found.problems.append(f"Payout {ref}: {problem}")
+    for ref, data in files:
+        try:
             with session.begin_nested():
-                upload = uploads.import_upload(
-                    session, user, data, f"ebay-payout-{ref}.csv", files_dir, expected_kind="ebay_payout"
-                )
+                booked_now = book(data, f"ebay-payout-{ref}.csv")
         except BookkeepingError as problem:
             found.problems.append(f"Payout {ref}: {problem}")
         else:
-            found.added += upload.payouts
+            found.added += booked_now
     return found
+
+
+def _ebay_is_away(problem: Exception) -> bool:
+    """eBay itself isn't answering, unlike a refusal of one payout, which must not hold up the others."""
+    if not isinstance(problem, EbayError):
+        return False
+    return problem.code in (CONNECTION_FAILED, SLOW_DOWN, SIGN_IN_AGAIN) or problem.status >= HTTP_SERVER_ERROR
 
 
 def as_file(ebay: EbayClient, token: str, payout: dict[str, Any]) -> bytes:
