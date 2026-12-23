@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from .ebay_limits import SLOW_DOWN, CallLimits
@@ -50,6 +50,8 @@ SIGN_IN_SCOPES = (*BASIC_SIGN_IN_SCOPES, SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOP
 
 REQUEST_TIMEOUT_SECONDS = 30
 RESULTS_PER_SEARCH = 200
+FINANCES_PAGE_SIZE = 200
+FINANCES_PAGES = 10
 # Fetch a new token a little early, so it cannot run out in the middle of a request.
 TOKEN_SAFETY_SECONDS = 60
 
@@ -66,6 +68,7 @@ class EbayAddresses:
     media: str
     sign_in: str
     listing: str
+    finances: str = ""  # eBay serves payouts from another host; "" means ``api``
 
 
 ADDRESSES_BY_ENVIRONMENT = {
@@ -74,12 +77,14 @@ ADDRESSES_BY_ENVIRONMENT = {
         media="https://apim.sandbox.ebay.com",
         sign_in="https://auth.sandbox.ebay.com/oauth2/authorize",
         listing="https://www.sandbox.ebay.com/itm/",
+        finances="https://apiz.sandbox.ebay.com",
     ),
     "production": EbayAddresses(
         api="https://api.ebay.com",
         media="https://apim.ebay.com",
         sign_in="https://auth.ebay.com/oauth2/authorize",
         listing="https://www.ebay.com/itm/",
+        finances="https://apiz.ebay.com",
     ),
 }
 
@@ -227,6 +232,33 @@ class EbayClient:
 
     def listing_url(self, listing_id: str) -> str:
         return self._addresses.listing + listing_id
+
+    # Payouts (#229). ``token`` needs SCOPE_PAYOUTS, and SCOPE_ORDERS for ``order``. US sellers need no signed calls.
+
+    def payouts(self, token: str, since: datetime) -> list[dict[str, Any]]:
+        """Payouts eBay has sent since then."""
+        window = f"payoutDate:[{since.astimezone(UTC):%Y-%m-%dT%H:%M:%S.000Z}..]"
+        query = {"filter": [window, "payoutStatus:{SUCCEEDED}"]}
+        return self._finances_pages("/sell/finances/v1/payout", token, query, "payouts")
+
+    def payout_transactions(self, token: str, payout_id: str) -> list[dict[str, Any]]:
+        query = {"filter": f"payoutId:{{{payout_id}}}"}
+        return self._finances_pages("/sell/finances/v1/transaction", token, query, "transactions")
+
+    def order(self, token: str, order_id: str) -> dict[str, Any]:
+        return self._seller_call("GET", f"/sell/fulfillment/v1/order/{urllib.parse.quote(order_id)}", token)
+
+    def _finances_pages(self, path: str, token: str, query: dict[str, Any], key: str) -> list[dict[str, Any]]:
+        headers = {"Authorization": f"Bearer {token}", "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE}
+        host = self._addresses.finances or self._addresses.api
+        found: list[dict[str, Any]] = []
+        for page in range(FINANCES_PAGES):
+            paged = {**query, "limit": FINANCES_PAGE_SIZE, "offset": page * FINANCES_PAGE_SIZE}
+            answer = self._send("GET", f"{host}{path}?{urllib.parse.urlencode(paged, doseq=True)}", headers)
+            found += answer.get(key, [])
+            if len(found) >= answer.get("total", 0):
+                return found
+        raise EbayError(CONNECTION_FAILED, "eBay sent more lines than CARDLOT reads at once. Drop the payout file.")
 
     # Analytics
 

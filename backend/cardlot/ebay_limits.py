@@ -44,6 +44,7 @@ LIMITS = (
     Limit("/sell/fulfillment", "eBay orders", 100_000, important=True),
     Limit("/commerce/media", "eBay photos", 200_000, important=True),
     Limit("/sell/account", "eBay account settings", 5_000, important=True),
+    Limit("/sell/finances", "eBay payouts", 5_000, important=True),  # not on that page either: kept low
     Limit("/commerce/taxonomy", "eBay categories", 5_000),
 )
 
