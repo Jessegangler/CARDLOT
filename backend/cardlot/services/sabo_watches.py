@@ -45,6 +45,7 @@ from .ledger import require_writer
 from .lots import lot_figures
 from .price_check import check_prices
 from .receipts import count_by_entry
+from .shipping import count_waiting
 from .still_live import count_still_live
 
 HIDE_DAYS = 7
@@ -249,6 +250,10 @@ def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> 
     return count_still_live(session)
 
 
+def _still_to_ship(session: Session, today: date, days: int | None) -> int:
+    return count_waiting(session, today, days or 2)
+
+
 def _grading_late(session: Session, today: date, _number: int | None) -> int:
     return grading.late(session, today)
 
@@ -260,7 +265,7 @@ def _consignments_late(session: Session, today: date, _number: int | None) -> in
 INVENTORY = {"screen": "inventory", "tab": "db"}
 WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
-STILL_LIVE = {"screen": "sabo", "tab": "ops"}
+SABO_OPERATIONS = {"screen": "sabo", "tab": "ops"}
 SAT_TOO_LONG = {"screen": "sabo", "tab": "sell"}  # the list of the cards meant, on Sabo's Sell tab
 
 WATCHES: list[Watch] = [
@@ -499,8 +504,23 @@ WATCHES: list[Watch] = [
         "Cards that left us while still listed on eBay",
         lambda n, _: f"{_plural(n, 'card has', 'cards have')} left us but may still be on sale on eBay",
         _still_live_on_ebay,
-        STILL_LIVE,
+        SABO_OPERATIONS,
         "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
+        bell=True,
+    ),
+    Watch(
+        "still_to_ship",
+        "operations",
+        "Sold cards that still have to ship",
+        lambda n, days: (
+            f"{_plural(n, 'sold card still has', 'sold cards still have')} to ship "
+            f"after {_plural(days or 2, 'day', 'days')} or more"
+        ),
+        _still_to_ship,
+        SABO_OPERATIONS,
+        "eBay, Whatnot and DM sales, until someone clicks Shipped",
+        number=2,
+        number_words="days",
         bell=True,
     ),
 ]

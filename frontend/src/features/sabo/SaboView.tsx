@@ -78,7 +78,7 @@ export function SaboView({ v }: ViewProps) {
       ) : null}
       {tab === "deals" ? <ClosingSoonTab /> : null}
       {tab === "buy" ? <BuyCheckTab /> : null}
-      {tab === "ops" ? <SaboOperationsTab openOperations={v.goOps} /> : null}
+      {tab === "ops" ? <SaboOperationsTab canChange={canChange} openOperations={v.goOps} /> : null}
       {tab === "wn" ? <WhatnotTab /> : null}
       {tab === "watches" ? <SaboWatchesTab goTo={v.goTo} canChange={canChange} /> : null}
     </main>

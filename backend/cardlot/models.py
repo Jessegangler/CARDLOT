@@ -426,7 +426,11 @@ class WhatnotShowCard(Base):
     mark_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     mark_bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
     marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Whatnot sales have no ``Sale`` row, so when a sold card went in the mail is kept here (services/shipping.py).
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shipped_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
+    shipped_by: Mapped[User | None] = relationship()
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()
 
@@ -811,9 +815,23 @@ class Sale(Base):
     fee_entry_id: Mapped[int | None] = mapped_column(
         ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
     )
+    # When someone clicked "Shipped" (services/shipping.py). Never touches the books.
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shipped_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
+    shipped_by: Mapped[User | None] = relationship()
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
     pile_items: Mapped[list[SalePileItem]] = relationship(order_by="SalePileItem.id", cascade="all, delete-orphan")
+
+
+class ShippingWatchStart(Base):
+    """One row: the day this database got the shipping watch. Sales from before it have no shipped date and most went
+    out long ago, so the watch leaves them out."""
+
+    __tablename__ = "shipping_watch_start"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_on: Mapped[date] = mapped_column(Date)
 
 
 class SaleItemOutcome(enum.StrEnum):

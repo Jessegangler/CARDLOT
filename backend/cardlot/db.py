@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date
 
 from sqlalchemy import Column, MetaData, Table, and_, create_engine, event, func, inspect, select, text, update
 from sqlalchemy.engine import Engine
@@ -20,6 +21,7 @@ from .models import (
     SaboFinding,
     Sale,
     SalePileItem,
+    ShippingWatchStart,
 )
 
 
@@ -53,7 +55,16 @@ def init_db(engine: Engine) -> None:
     _mark_older_grading_lines(engine)
     if not had_pile_items:
         _fill_pile_items(engine)
+    _start_shipping_watch(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
+
+
+def _start_shipping_watch(engine: Engine) -> None:
+    """Remember the first start with the shipping watch, so the sales from before it never fill its list."""
+    with Session(engine) as session:
+        if session.scalar(select(ShippingWatchStart.id)) is None:
+            session.add(ShippingWatchStart(started_on=date.today()))
+            session.commit()
 
 
 def _add_missing_columns(engine: Engine) -> set[str]:

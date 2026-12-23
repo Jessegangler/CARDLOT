@@ -17,7 +17,16 @@ from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide
-from ..services import card_photos, ebay_account, ebay_listing, price_check, sabo_watches, sat_too_long, still_live
+from ..services import (
+    card_photos,
+    ebay_account,
+    ebay_listing,
+    price_check,
+    sabo_watches,
+    sat_too_long,
+    shipping,
+    still_live,
+)
 from ..services.ledger import require_writer
 from .events import CardOut
 
@@ -281,6 +290,51 @@ def tick_still_live(row_id: int, session: DbSession, user: CurrentUser) -> dict[
     still_live.mark_ended(session, user, row_id)
     session.commit()
     return {"ended": True}
+
+
+class ShippingCardOut(BaseModel):
+    serial: str  # empty for low-value cards sold by count
+    description: str
+
+
+class ShipmentOut(BaseModel):
+    """One sale, however many cards: ``kind`` ("sale" or "whatnot") and ``id`` name it when it's marked."""
+
+    kind: shipping.Kind
+    id: int
+    cards: list[ShippingCardOut]
+    channel: str
+    sold_date: date
+    days_waiting: int
+    note: str
+    shipped_at: datetime | None
+    shipped_by: str
+
+
+class ShippingOut(BaseModel):
+    since: date | None  # sales from before this day are left out
+    to_ship: list[ShipmentOut]
+    shipped: list[ShipmentOut]
+
+
+@router.get("/shipping")
+def list_shipping(session: DbSession, _user: CurrentUser) -> ShippingOut:
+    """Sold cards that still have to ship, oldest first, and what was marked shipped in the last week (#153)."""
+    return ShippingOut.model_validate(shipping.watch(session, date.today()), from_attributes=True)
+
+
+@router.post("/shipping/{kind}/{row_id}/shipped")
+def mark_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    shipping.mark_shipped(session, user, kind, row_id, date.today())
+    session.commit()
+    return {"shipped": True}
+
+
+@router.delete("/shipping/{kind}/{row_id}/shipped")
+def undo_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    shipping.undo_shipped(session, user, kind, row_id, date.today())
+    session.commit()
+    return {"shipped": False}
 
 
 def _ebay(request: Request) -> EbayClient:

@@ -1,9 +1,7 @@
-// Sabo's Operations: the run sheet for a show comes from inventory. Show plans, shipping and deadlines wait for tables.
+// Sabo's Operations: the run sheet for a show comes from inventory. Show plans and deadlines wait for tables.
 /* BACKEND (show day planner): needs the calendar and to-dos. The trigger is a calendar event of type 'show' within 24
    hours. The draft is to-dos per role (Lucas run sheet and cash box, Jaren ships, Jesse deposits cash and checks the
    mileage leg) and a floor and ask price per Hold card. Added with one click, never on its own. */
-/* BACKEND (shipping watch): needs a shipped date on a sale. ship_by comes from the order (eBay handling time). Remind
-   Jaren 24 hours before. "Mark shipped" later uploads tracking to eBay (Fulfillment API) and saves shipped_at. */
 /* BACKEND (deadlines): calendar events of type tax, renew and dead, plus the month-end lock and the year-end package.
    Each adds its checklist as to-dos for its owner. Michigan sales tax due date: confirm with Treasury when building. */
 
@@ -14,11 +12,18 @@ import { costLabel } from "../inventory/cards/cardTableLogic";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { HOLD_BY_COST } from "./saboLogic";
+import { ShippingWatch } from "./ShippingWatch";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 
 const ROWS_PER_STEP = 25;
 
-export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "miles" | "docs") => void }) {
+interface Props {
+  openOperations: (tab: "miles" | "docs") => void;
+  /** The accountant only looks. */
+  canChange: boolean;
+}
+
+export function SaboOperationsTab({ openOperations, canChange }: Props) {
   return (
     <>
       <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
@@ -33,8 +38,8 @@ export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "m
         />
         <RunSheet />
       </Section>
-      <Section title="Shipping watch" about="Every sold card until it ships, with a reminder before it is late.">
-        <NotConnected kind="build" what="Sold cards that still have to ship will show here." plan={153} />
+      <Section title="Shipping watch" about="Sold cards that still have to go in the mail, oldest first.">
+        <ShippingWatch canChange={canChange} />
       </Section>
       <Section title="Deadlines" about="Sales tax, month end, year end and renewals, with a checklist for each.">
         <NotConnected kind="build" what="Deadlines from the calendar will show here." plan={150} />

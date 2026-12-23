@@ -50,6 +50,7 @@ export const HISTORY_AREAS = [
   "Inventory",
   "Mileage",
   "Performance",
+  "Shipping",
   "Tasks",
   "System",
 ];
