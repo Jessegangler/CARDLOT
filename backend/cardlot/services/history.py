@@ -115,6 +115,8 @@ WORDINGS = {
     "card.written_off": Wording(INVENTORY, "Wrote off a lost or damaged card:"),
     "card.given_away": Wording(INVENTORY, "Gave away a card:"),
     "card.lost": Wording(INVENTORY, "Marked a sold card as lost or damaged:"),
+    "expense_note.add": Wording(PERFORMANCE, "Wrote on Fees and expenses:"),
+    "expense_note.delete": Wording(PERFORMANCE, "Removed from Fees and expenses:"),
     "consignment.in": Wording(INVENTORY, "Took in cards to sell for someone:"),
     "consignment.out": Wording(INVENTORY, "Handed over cards to be sold for us:"),
     "consignment.change": Wording(INVENTORY, "Changed a consignment:"),

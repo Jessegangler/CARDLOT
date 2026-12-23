@@ -11,9 +11,8 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
-from ..models import Channel, GoalMetric, GoalPeriod
-from ..services import goals, performance
-from ..services.avoidable_costs import avoidable_costs
+from ..models import Channel, ExpenseNoteKind, GoalMetric, GoalPeriod
+from ..services import avoidable_costs, goals, performance
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -63,9 +62,45 @@ def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[in
 
 
 @router.get("/avoidable-costs")
-def get_avoidable_costs(session: DbSession, _user: CurrentUser) -> list[dict]:
-    """Lost cards and sales that fees ate, over all time. See services/avoidable_costs.py for the fields."""
-    return [asdict(cost) for cost in avoidable_costs(session)]
+def get_avoidable_costs(session: DbSession, _user: CurrentUser) -> dict:
+    """``{costs, notes}``, over all time. costs: ``[{kind, card_id, description, on, amount_cents, price_cents,
+    note}]``, where ``kind`` is lost_card or high_fees. notes, what the partners wrote: ``[{id, kind, text,
+    amount_cents, about_id}]``, where ``kind`` is cost or lesson and ``about_id`` the written cost a lesson answers."""
+    return {
+        "costs": [asdict(cost) for cost in avoidable_costs.avoidable_costs(session)],
+        "notes": [
+            {
+                "id": note.id,
+                "kind": note.kind,
+                "text": note.text,
+                "amount_cents": note.amount_cents,
+                "about_id": note.about_id,
+            }
+            for note in avoidable_costs.notes(session)
+        ],
+    }
+
+
+class ExpenseNoteIn(BaseModel):
+    kind: ExpenseNoteKind
+    text: str = Field(max_length=300)
+    amount_cents: int | None = Field(default=None, gt=0)
+    about_id: int | None = None
+
+
+@router.post("/expense-notes")
+def add_expense_note(body: ExpenseNoteIn, session: DbSession, user: CurrentUser) -> dict:
+    """Write down an avoidable cost or a lesson: ``{id}``."""
+    note = avoidable_costs.add_note(session, user, body.kind, body.text, body.amount_cents, body.about_id)
+    session.commit()
+    return {"id": note.id}
+
+
+@router.delete("/expense-notes/{note_id}")
+def delete_expense_note(note_id: int, session: DbSession, user: CurrentUser) -> dict:
+    avoidable_costs.delete_note(session, user, note_id)
+    session.commit()
+    return {"deleted": True}
 
 
 @router.get("/data-check")
