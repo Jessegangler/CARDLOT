@@ -1,8 +1,9 @@
 // Where every $100 of sales went on each channel: what the cards cost, the fees and shipping, and what was left.
 
 import type { BreakdownRow } from "../breakdownLogic";
+import type { Sale } from "../performanceApi";
 import { ChannelName } from "./ChannelLegend";
-import { hundredDollars, type HundredDollars as Parts } from "./channelLogic";
+import { feesMissing, hundredDollars, salesOn, type HundredDollars as Parts } from "./channelLogic";
 
 const PARTS: { key: keyof Parts; label: string }[] = [
   { key: "cost", label: "Card cost" },
@@ -13,10 +14,10 @@ const PARTS: { key: keyof Parts; label: string }[] = [
 /** A narrower part has no room for its amount; it is in the box that shows on hover. */
 const ROOM_FOR_TEXT_DOLLARS = 10;
 
-export function HundredDollars({ rows }: { rows: BreakdownRow[] }) {
+export function HundredDollars({ rows, sales }: { rows: BreakdownRow[]; sales: Sale[] }) {
   const channels = rows.flatMap((row) => {
     const parts = hundredDollars(row);
-    return parts ? [{ label: row.label, parts }] : [];
+    return parts ? [{ label: row.label, parts, missing: feesMissing(salesOn(sales, row.label)) }] : [];
   });
   return (
     <section className="card">
@@ -30,7 +31,7 @@ export function HundredDollars({ rows }: { rows: BreakdownRow[] }) {
         ))}
       </div>
       {channels.length === 0 ? <div className="perf-empty">No sales to split in these dates.</div> : null}
-      {channels.map(({ label, parts }) => (
+      {channels.map(({ label, parts, missing }) => (
         <div key={label} className="channel-hundred">
           <div className="perf-card-head">
             <ChannelName channel={label} />
@@ -50,6 +51,7 @@ export function HundredDollars({ rows }: { rows: BreakdownRow[] }) {
               </span>
             ))}
           </div>
+          {missing ? <div className="channel-warning">{missing}, so the real profit may be lower.</div> : null}
         </div>
       ))}
     </section>

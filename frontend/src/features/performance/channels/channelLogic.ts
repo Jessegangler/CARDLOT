@@ -21,12 +21,23 @@ export function togglePicked(picked: string[], channel: string): string[] {
   return picked.includes(channel) ? picked.filter((one) => one !== channel) : [...picked, channel];
 }
 
+/** With more than this part of a channel's fees unknown, its profit looks too good to set against another channel's. */
+const MOST_UNKNOWN_FEES = 0.1;
+
+/** "Fees not known for 12 of 14 cards", when that is too many to compare the channel's fees and profit. */
+export function feesMissing(sales: Sale[]): string {
+  const unknown = sales.filter((sale) => !sale.fees_known).length;
+  return unknown > MOST_UNKNOWN_FEES * sales.length ? `Fees not known for ${unknown} of ${sales.length} cards` : "";
+}
+
 /** Fewer sales than this say too little about a channel to name it the best at something. */
 const ENOUGH_CARDS = 5;
 
-/** One sentence on who sells the most and who earns the most, when there are two channels to compare. */
-export function channelInsight(rows: BreakdownRow[]): string {
+/** One sentence on who sells the most and who earns the most, when there are two channels to compare. None when a
+ * channel's fees are missing: it could look like the best earner only because of that. */
+export function channelInsight(rows: BreakdownRow[], sales: Sale[]): string {
   const compared = rows.filter((row) => row.cards >= ENOUGH_CARDS);
+  if (compared.some((row) => feesMissing(salesOn(sales, row.label)))) return "";
   if (compared.length < 2) return "";
   const most = (value: (row: BreakdownRow) => number) =>
     compared.reduce((best, row) => (value(row) > value(best) ? row : best));
@@ -101,15 +112,17 @@ interface Measure {
   key: Metric;
   label: string;
   best: "highest" | "lowest";
+  /** The figure is wrong while fees are missing. */
+  needsFees?: boolean;
 }
 
 const MEASURES: Measure[] = [
   { key: "cards", label: "Cards sold", best: "highest" },
   { key: "sales", label: "Sales", best: "highest" },
-  { key: "profit", label: "Net profit", best: "highest" },
-  { key: "average", label: "Profit per card", best: "highest" },
-  { key: "margin", label: "Profit margin", best: "highest" },
-  { key: "feeRate", label: "Fees and shipping", best: "lowest" },
+  { key: "profit", label: "Net profit", best: "highest", needsFees: true },
+  { key: "average", label: "Profit per card", best: "highest", needsFees: true },
+  { key: "margin", label: "Profit margin", best: "highest", needsFees: true },
+  { key: "feeRate", label: "Fees and shipping", best: "lowest", needsFees: true },
   { key: "days", label: "Days to sell", best: "lowest" },
 ];
 
@@ -122,17 +135,19 @@ export interface MeasuredChannel {
   best: boolean;
 }
 
-/** Every measure for the picked channels side by side, with the best one marked unless they tie. */
+/** Every measure for the picked channels side by side, with the best one marked unless they tie. While one of them has
+ * missing fees, none is called the best at fees or profit. */
 export function sideBySide(sales: Sale[], channels: string[]): { label: string; channels: MeasuredChannel[] }[] {
-  return MEASURES.map(({ key, label, best }) => {
+  return MEASURES.map(({ key, label, best, needsFees }) => {
     const values = channels.map((channel) => {
       const sold = salesOn(sales, channel);
       return { channel, value: sold.length || key === "cards" ? metricOf(sold, key, 1) : null };
     });
     const known = values.flatMap(({ value }) => (value === null ? [] : [value]));
     const longest = Math.max(0, ...known);
-    const winning = best === "highest" ? longest : Math.min(...known);
+    const winning = best === "highest" ? Math.max(...known) : Math.min(...known);
     const winners = known.filter((value) => value === winning).length;
+    const fair = !needsFees || !channels.some((channel) => feesMissing(salesOn(sales, channel)));
     return {
       label,
       channels: values.map(({ channel, value }) => ({
@@ -140,7 +155,7 @@ export function sideBySide(sales: Sale[], channels: string[]): { label: string; 
         value,
         text: show(key, value),
         length: value !== null && longest > 0 ? Math.max(0, (100 * value) / longest) : 0,
-        best: known.length > 1 && winners === 1 && value === winning,
+        best: fair && known.length > 1 && winners === 1 && value === winning,
       })),
     };
   });

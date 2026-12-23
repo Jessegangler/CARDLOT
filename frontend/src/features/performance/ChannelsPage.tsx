@@ -41,7 +41,7 @@ export function ChannelsPage({ sales, check, range, before, openBooks, reload }:
   const toggle = (channel: string) => setClicked(togglePicked(picked, channel));
   const shown = picked.length ? rows.filter((row) => picked.includes(row.label)) : rows;
   const shownSales = shown.flatMap((row) => salesOn(current, row.label));
-  const headline = channelInsight(rows);
+  const headline = channelInsight(rows, current);
   // "All time" starts at the first sale, not at the beginning of the calendar.
   const firstDay = range.from === BEGINNING ? current[0].sold_date : range.from;
   const { unit, bars } = buckets({ from: firstDay, to: range.to });
@@ -84,8 +84,8 @@ export function ChannelsPage({ sales, check, range, before, openBooks, reload }:
         />
       ) : null}
       <div className="perf-columns even">
-        <ChannelShares rows={rows} picked={picked} toggle={toggle} />
-        <HundredDollars rows={shown} />
+        <ChannelShares rows={rows} sales={current} picked={picked} toggle={toggle} />
+        <HundredDollars rows={shown} sales={current} />
       </div>
       <div className="perf-columns even">
         <ChannelTrend sales={current} channels={shown.map((row) => row.label)} unit={unit} bars={bars} />
