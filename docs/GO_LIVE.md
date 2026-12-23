@@ -57,7 +57,10 @@ API, every time, and restart it. Everyone then needs a login from step 2.
 empty inventory" is now in **Settings › Development**. Follow `backend/cardlot/development/README.md`. Until then
 the server refuses it whenever sign-in is on.
 
-**Updating CARDLOT on a Windows PC (#257):** double-click `scripts\update-cardlot.bat`, with the practice copy closed.
+**Updating CARDLOT on a Windows PC (#257):** click **Update CARDLOT**, on the "newer version" note, in **Settings ›
+Backups** or in **Settings › Development**, with the practice copy closed. The page says which step it is on and comes
+back by itself. It works only on the PC itself, when CARDLOT was opened with `start-cardlot.bat`, and not during a card
+show or a Whatnot show. If CARDLOT won't open, `scripts\update-cardlot.bat` does the same with a double-click.
 It checks (right branch, no local changes, GitHub reachable, disk space), asks once, saves a checked backup, closes
 CARDLOT, moves to the newest `claude/restructure-app` with `git merge --ff-only`, installs only when
 `backend/pyproject.toml` or `frontend/package-lock.json` changed, and opens CARDLOT again. If a step fails, it puts back
@@ -273,7 +276,8 @@ same place. The bank feed catches up by itself.
    .venv\Scripts\python -m cardlot.manage restore "%CARDLOT_DATA_DIR%\backups\<the backup file>"
    ```
 
-4. Start CARDLOT and compare the trial balance and the number of cards with what you expect.
+4. Start CARDLOT and compare the trial balance and the number of cards with what you expect. As after a restore from
+   the screen, nothing goes to eBay until Jesse lifts the hold in Settings › Backups.
 
 It refuses while CARDLOT is running, and changes nothing when the backup is damaged. The books as they were are saved
 first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore that one to go back. Uploaded files that

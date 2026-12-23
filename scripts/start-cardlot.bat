@@ -14,6 +14,7 @@ rem Everything is in one block: cmd reads a .bat file while it runs, and going b
 
   rem Give the servers a few seconds to start
   timeout /t 6 /nobreak >nul
-  start "" http://localhost:5173
+  rem After "Update CARDLOT" the page that asked for it is still open, and loads again by itself.
+  if not defined CARDLOT_UPDATE_FROM_PAGE start "" http://localhost:5173
   exit /b
 )

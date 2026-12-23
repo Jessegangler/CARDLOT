@@ -7,6 +7,7 @@ import { formatCents } from "../purchase/purchaseLogic";
 import { SuggestBox, type Suggestion } from "../suggest/SuggestBox";
 import { loadCards, type CardRow } from "./cardsApi";
 import { NO_FILTERS } from "./cardTableLogic";
+import { FrontPicture } from "./FrontPicture";
 
 const CARDS_OFFERED = 12;
 
@@ -94,7 +95,15 @@ async function findCards(
       card,
       title: card.description,
       peek: { title: card.description, sport: card.sport },
-      note: hideCosts ? card.serial : `${card.serial} · ${ownerNote(card) || `cost ${formatCents(card.cost_cents)}`}`,
+      note: [
+        card.serial,
+        hideCosts ? "" : ownerNote(card) || `cost ${formatCents(card.cost_cents)}`,
+        // Said before it is picked, so it isn't sold or traded twice (#272). A buyer at a show doesn't need the name.
+        card.waiting_for ? (hideCosts ? "waiting for payment" : `waiting for payment from ${card.waiting_for}`) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      picture: card.has_front_photo ? <FrontPicture cardId={card.id} serial={card.serial} /> : null,
       matchText: [card.description, card.serial, card.lot, card.player].join(" "),
     }));
 }

@@ -1,11 +1,11 @@
-// Sell cards (flowchart B4 A): a buyer agrees in a DM and pays by PayPal, Venmo or Zelle, or pays cash in person.
-// Buyer, cards by serial with a price each, shipping.
-// Shows the invoice (price, shipping and Michigan tax on separate lines) to print or save as a PDF and send with the
-// business payment link. Once the buyer has paid, "Paid: save the sale" books it: posted at once when Jesse saves it,
-// a Draft for Jesse otherwise.
-// The rules live in saleLogic.ts; the requests in saleApi.ts.
+// Sell to a buyer (flowchart B4 A, #272): a buyer agrees in a DM and pays by PayPal, Venmo or Zelle, or pays cash in
+// person. One page, in the order it happens: buyer, cards, prices and shipping, how they pay, invoice, paid. What is
+// missing is said at its own step, and the total, tax, fee and our profit stay in view (the profit never on the
+// invoice). "Save, waiting for payment" keeps it for every partner and books nothing. "Paid" books it: posted at once
+// when Jesse saves it, a Draft for Jesse otherwise.
+// The rules live in saleLogic.ts; the requests in saleApi.ts (BACKEND notes there).
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { ApiError } from "../../../lib/apiClient";
@@ -14,10 +14,16 @@ import { splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
+import { money } from "../../bookkeeping/format";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { loadCard, type CardRow } from "../cards/cardsApi";
+import { FrontPicture } from "../cards/FrontPicture";
+import { loadLowValueCards } from "../lowValue/lowValueApi";
+import { parseCards } from "../lowValue/lowValueLogic";
+import { todayLocal } from "../../performance/dateRange";
+import { FeesToAdd } from "./FeesToAdd";
 import {
   buildDirectSaleRequest,
   cancelWaiting,
@@ -30,21 +36,19 @@ import {
 import {
   SALE_PAYMENT_LABELS,
   buildSalePreview,
+  howToPay,
+  invoiceText,
+  keepsFee,
   saleCardOf,
+  saleProfit,
   sellableCards,
   type PileCards,
   type SaleCard,
   type SalePayment,
+  type SaleStep,
 } from "./saleLogic";
 
 const PAYMENTS: SalePayment[] = ["show_cash", "paypal", "venmo", "zelle"];
-
-function todayLocal(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
 
 /** "today", "1 day", "3 days": how long a sale has waited. */
 function daysSince(created: string, now: number): string {
@@ -74,8 +78,29 @@ export function NewSaleModal({ v }: ViewProps) {
   const waitingList = useLoad(loadWaiting);
   const [now] = useState(() => Date.now());
 
+  const [fee, setFee] = useState("");
+  const [copied, setCopied] = useState("");
+  const pile = useLoad(async () => (fromPile ? loadLowValueCards() : null), fromPile ? "pile" : "");
+
   const input = { buyerName, buyerState, cards, fromPile, shipping };
   const preview = buildSalePreview(input);
+  const pileCount = Math.min(parseCards(fromPile?.count ?? "") ?? 0, pile.data?.cards ?? 0);
+  const pileCost = pile.data?.cards ? Math.floor((pile.data.cost_cents * pileCount) / pile.data.cards) : 0;
+  const profit = saleProfit(input, payment, fee, preview.totalCents, pileCost);
+  const missing = (step: SaleStep) =>
+    preview.missing[step].map((problem) => (
+      <div key={problem} role="alert" className="purchase-error">
+        {problem}
+      </div>
+    ));
+
+  const copy = () => {
+    const text = invoiceText(input, preview, payment);
+    navigator.clipboard.writeText(text).then(
+      () => setCopied("Copied. Paste it in the DM."),
+      () => setCopied("The browser didn't allow copying. Print or save it instead."),
+    );
+  };
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -98,8 +123,8 @@ export function NewSaleModal({ v }: ViewProps) {
   const save = () =>
     run(async () => {
       // An opened waiting sale is saved as it is on screen first, so what is booked is what was shown.
-      if (opened) await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date);
-      else await postDirectSale(buildDirectSaleRequest(input, payment, date, v.role === "approver"));
+      if (opened) await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date, profit.feeCents);
+      else await postDirectSale(buildDirectSaleRequest(input, payment, date, v.role === "approver", profit.feeCents));
       v.saveSale(buyerName.trim(), formatCents(preview.totalCents));
     });
 
@@ -118,14 +143,22 @@ export function NewSaleModal({ v }: ViewProps) {
       setShipping(sale.shipping_cents ? formatCents(sale.shipping_cents).replace("$", "") : "");
       setCards(
         found.map((card, index) => ({
-          cardId: card.id,
-          serial: card.serial,
-          description: card.description,
+          ...saleCardOf(card as unknown as CardRow),
+          hasPhoto: card.photos.includes("front"),
           price: formatCents(sale.cards[index].price_cents).replace("$", ""),
-          costCents: Math.floor(card.cost_cents / Math.max(card.group_count, 1)),
         })),
       );
-      setFromPile(null); // a waiting sale can't hold these yet, so none may look like part of it
+      const [low] = sale.from_pile ?? [];
+      setFromPile(
+        low
+          ? {
+              count: String(low.count),
+              price: formatCents(low.price_cents).replace("$", ""),
+              description: low.description,
+            }
+          : null,
+      );
+      setFee("");
       setOpened(sale);
     });
 
@@ -135,6 +168,8 @@ export function NewSaleModal({ v }: ViewProps) {
       await cancelWaiting(opened.id);
       setOpened(null);
       setCards([]);
+      setFromPile(null);
+      setFee("");
       setBuyerName("");
       waitingList.reload();
     });
@@ -166,186 +201,243 @@ export function NewSaleModal({ v }: ViewProps) {
           </div>
         ) : null}
 
-        <div className="purchase-grid">
-          <NameBox
-            kind="buyer"
-            label="Buyer *"
-            value={buyerName}
-            onChange={setBuyerName}
-            placeholder="Name or handle"
-          />
-          <label>
-            <span className="lbl">Buyer's state *</span>
+        <FeesToAdd canPost={v.role === "approver"} />
+
+        <Step title="1. Buyer">
+          <div className="purchase-grid">
+            <NameBox
+              kind="buyer"
+              label="Buyer *"
+              value={buyerName}
+              onChange={setBuyerName}
+              placeholder="Name or handle"
+            />
+            <label>
+              <span className="lbl">Buyer's state *</span>
+              <input
+                className="in"
+                value={buyerState}
+                onChange={(e) => setBuyerState(e.target.value)}
+                maxLength={2}
+                placeholder="MI"
+              />
+            </label>
+          </div>
+          {missing("buyer")}
+        </Step>
+
+        <Step title="2. Cards">
+          {ticked.leftOut.length ? (
+            <div role="status" className="sale-invoice-note">
+              Left out, as they can't be sold now (sold, at the grader or lost): {ticked.leftOut.join(", ")}.
+            </div>
+          ) : null}
+          <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
+          {fromPile ? (
+            <div className="purchase-card-row">
+              <input
+                className="in purchase-card-price"
+                value={fromPile.count}
+                onChange={(e) => setFromPile({ ...fromPile, count: e.target.value })}
+                placeholder="How many"
+                aria-label="How many low-value cards"
+              />
+              <input
+                className="in purchase-card-name"
+                value={fromPile.description}
+                onChange={(e) => setFromPile({ ...fromPile, description: e.target.value })}
+                placeholder="Low-value cards (a name if you like)"
+                aria-label="Name for the low-value cards"
+              />
+              <button className="btn2" aria-label="Remove the low-value cards" onClick={() => setFromPile(null)}>
+                ✕
+              </button>
+            </div>
+          ) : (
+            <div className="purchase-card-row">
+              <button className="btn2" onClick={() => setFromPile({ count: "", price: "", description: "" })}>
+                From the low-value pile
+              </button>
+            </div>
+          )}
+          <LiveOnEbayWarning cardIds={cards.map((card) => card.cardId)} />
+          {missing("cards")}
+        </Step>
+
+        <Step title="3. Prices and shipping">
+          {cards.map((card, index) => (
+            <div key={card.cardId} className="purchase-card-row">
+              {card.hasPhoto ? <FrontPicture cardId={card.cardId} serial={card.serial} /> : null}
+              <span className="purchase-card-name">
+                <span {...cardLink({ id: card.cardId, title: card.description })}>
+                  {card.serial} {card.description}
+                </span>
+                {card.costCents !== undefined ? (
+                  <span className="lbl"> · cost {formatCents(card.costCents)}</span>
+                ) : null}
+                {card.consignment ? (
+                  <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
+                ) : null}
+              </span>
+              <input
+                className="in purchase-card-price"
+                value={card.price}
+                onChange={(e) => changePrice(index, e.target.value)}
+                placeholder="Price"
+                aria-label={`${card.serial} price`}
+              />
+              <button
+                className="btn2"
+                aria-label={`Remove ${card.serial}`}
+                onClick={() => setCards(cards.filter((each) => each.cardId !== card.cardId))}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          {fromPile ? (
+            <label className="purchase-card-row">
+              <span className="purchase-card-name">All the low-value cards together</span>
+              <input
+                className="in purchase-card-price"
+                value={fromPile.price}
+                onChange={(e) => setFromPile({ ...fromPile, price: e.target.value })}
+                placeholder="For all"
+                aria-label="Price for all the low-value cards"
+              />
+            </label>
+          ) : null}
+          <label className="purchase-card-row">
+            <span className="purchase-card-name">Shipping charged</span>
             <input
-              className="in"
-              value={buyerState}
-              onChange={(e) => setBuyerState(e.target.value)}
-              maxLength={2}
-              placeholder="MI"
+              className="in purchase-card-price"
+              value={shipping}
+              onChange={(e) => setShipping(e.target.value)}
+              placeholder="$0.00"
             />
           </label>
+          {missing("prices")}
+        </Step>
+
+        <Step title="4. How they pay">
+          <div className="purchase-grid narrow">
+            <label>
+              <span className="lbl">Buyer pays with *</span>
+              <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
+                {PAYMENTS.map((each) => (
+                  <option key={each} value={each}>
+                    {SALE_PAYMENT_LABELS[each]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {keepsFee(payment) ? (
+              <label>
+                <span className="lbl">Fee they kept (leave empty if not known yet)</span>
+                <input className="in" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="$0.00" />
+              </label>
+            ) : null}
+          </div>
+          {profit.feeProblem ? (
+            <div role="alert" className="purchase-error">
+              {profit.feeProblem}
+            </div>
+          ) : null}
+        </Step>
+
+        <Step title="5. Invoice">
+          <div className="sale-invoice">
+            <div className="sale-invoice-head">
+              <b>CARDLOT LLC</b>
+              <span>Invoice · {date}</span>
+            </div>
+            <div className="sale-invoice-note">Bill to: {buyerName.trim() || "—"}</div>
+            <table className="purchase-lines">
+              <tbody>
+                {preview.invoice.map((line, index) => (
+                  <tr key={index}>
+                    <td>{line.label}</td>
+                    <td className="amount">{formatCents(line.cents)}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td>
+                    <b>Total</b>
+                  </td>
+                  <td className="amount">
+                    <b>{formatCents(preview.totalCents)}</b>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div className="sale-invoice-note">{howToPay(payment)}</div>
+          </div>
+          <div className="purchase-card-row">
+            <button className="btn2" disabled={!preview.canSave} onClick={() => window.print()}>
+              Print or save invoice
+            </button>
+            <button className="btn2" disabled={!preview.canSave} onClick={copy}>
+              Copy as text
+            </button>
+            <button className="btn2" disabled={!preview.canSave || busy} onClick={saveAsWaiting}>
+              {opened ? "Save the changes, still waiting" : "Save, waiting for payment"}
+            </button>
+            {copied ? <span role="status">{copied}</span> : null}
+          </div>
+        </Step>
+
+        <Step title="6. Paid">
           <label>
-            <span className="lbl">Date *</span>
+            <span className="lbl">Paid on *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
-        </div>
-
-        {ticked.leftOut.length ? (
-          <div role="status" className="sale-invoice-note">
-            Left out, as they can't be sold now (sold, at the grader or lost): {ticked.leftOut.join(", ")}.
-          </div>
-        ) : null}
-        <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
-        <div className="purchase-card-row">
-          {fromPile || opened ? null : (
-            <button className="btn2" onClick={() => setFromPile({ count: "", price: "", description: "" })}>
-              From the low-value pile
-            </button>
-          )}
-        </div>
-        {fromPile ? (
-          <div className="purchase-card-row">
-            <input
-              className="in purchase-card-price"
-              value={fromPile.count}
-              onChange={(e) => setFromPile({ ...fromPile, count: e.target.value })}
-              placeholder="How many"
-              aria-label="How many low-value cards"
-            />
-            <input
-              className="in purchase-card-name"
-              value={fromPile.description}
-              onChange={(e) => setFromPile({ ...fromPile, description: e.target.value })}
-              placeholder="Low-value cards (a name if you like)"
-              aria-label="Name for the low-value cards"
-            />
-            <input
-              className="in purchase-card-price"
-              value={fromPile.price}
-              onChange={(e) => setFromPile({ ...fromPile, price: e.target.value })}
-              placeholder="For all"
-              aria-label="Price for all the low-value cards"
-            />
-            <button className="btn2" aria-label="Remove the low-value cards" onClick={() => setFromPile(null)}>
-              ✕
-            </button>
-          </div>
-        ) : null}
-        {cards.map((card, index) => (
-          <div key={card.cardId} className="purchase-card-row">
-            <span className="purchase-card-name">
-              <span {...cardLink({ id: card.cardId, title: card.description })}>
-                {card.serial} {card.description}
-              </span>
-              {card.costCents !== undefined ? <span className="lbl"> · cost {formatCents(card.costCents)}</span> : null}
-              {card.consignment ? (
-                <small className="sale-owner">{splitNote(card, parseDollarsToCents(card.price))}</small>
-              ) : null}
-            </span>
-            <input
-              className="in purchase-card-price"
-              value={card.price}
-              onChange={(e) => changePrice(index, e.target.value)}
-              placeholder="Price"
-              aria-label={`${card.serial} price`}
-            />
-            <button
-              className="btn2"
-              aria-label={`Remove ${card.serial}`}
-              onClick={() => setCards(cards.filter((each) => each.cardId !== card.cardId))}
-            >
-              ✕
-            </button>
-          </div>
-        ))}
-
-        <LiveOnEbayWarning cardIds={cards.map((card) => card.cardId)} />
-
-        <div className="purchase-grid narrow">
-          <label>
-            <span className="lbl">Shipping charged</span>
-            <input className="in" value={shipping} onChange={(e) => setShipping(e.target.value)} placeholder="$0.00" />
-          </label>
-          <label>
-            <span className="lbl">Buyer pays with *</span>
-            <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
-              {PAYMENTS.map((each) => (
-                <option key={each} value={each}>
-                  {SALE_PAYMENT_LABELS[each]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="sale-invoice">
-          <div className="sale-invoice-head">
-            <b>CARDLOT LLC</b>
-            <span>Invoice · {date}</span>
-          </div>
-          <div className="sale-invoice-note">Bill to: {buyerName.trim() || "—"}</div>
-          <table className="purchase-lines">
-            <tbody>
-              {preview.invoice.map((line, index) => (
-                <tr key={index}>
-                  <td>{line.label}</td>
-                  <td className="amount">{formatCents(line.cents)}</td>
-                </tr>
-              ))}
-              <tr>
-                <td>
-                  <b>Total</b>
-                </td>
-                <td className="amount">
-                  <b>{formatCents(preview.totalCents)}</b>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div className="sale-invoice-note">
-            {payment === "show_cash"
-              ? "Paid in cash."
-              : `Pay with ${SALE_PAYMENT_LABELS[payment]}, using the business payment link only.`}
-          </div>
-        </div>
-
-        {fromPile ? (
-          <div className="sale-invoice-note">
-            A sale with low-value cards can&apos;t wait for payment yet: they would be left out. Save it once it&apos;s
-            paid.
-          </div>
-        ) : null}
-        {preview.problems.map((problem) => (
-          <div key={problem} role="alert" className="purchase-error">
-            {problem}
-          </div>
-        ))}
+        </Step>
         {error ? (
           <div role="alert" className="purchase-error">
             {error}
           </div>
         ) : null}
 
+        <div className="sale-totals" role="status" aria-label="What the buyer pays and what we keep">
+          <span>
+            Buyer pays <b>{formatCents(preview.totalCents)}</b>
+          </span>
+          <span>Michigan tax in it {formatCents(preview.taxCents)}</span>
+          {keepsFee(payment) ? (
+            <span>{profit.feeCents === null ? "Fee not entered yet" : `Fee ${formatCents(profit.feeCents)}`}</span>
+          ) : null}
+          <span>
+            Our profit{keepsFee(payment) && profit.feeCents === null ? " before fees" : ""}{" "}
+            <b>{money(profit.profitCents)}</b>
+          </span>
+        </div>
         <div className="purchase-actions">
           <button className="btn2" onClick={v.closeSale}>
-            Cancel
+            Close
           </button>
           {opened ? (
             <button className="btn2" disabled={busy} onClick={cancelOpened}>
               Cancel this sale
             </button>
           ) : null}
-          <button className="btn2" disabled={!preview.canSave} onClick={() => window.print()}>
-            Print or save invoice
-          </button>
-          <button className="btn2" disabled={!preview.canSave || busy || fromPile !== null} onClick={saveAsWaiting}>
-            {opened ? "Save the changes, still waiting" : "Save, waiting for payment"}
-          </button>
-          <button className="btn" disabled={!preview.canSave || busy || Boolean(opened?.gone.length)} onClick={save}>
+          <button
+            className="btn"
+            disabled={!preview.canSave || busy || Boolean(opened?.gone.length) || profit.feeProblem !== ""}
+            onClick={save}
+          >
             {busy ? "Saving…" : "Paid: save the sale"}
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+function Step({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="sale-step" aria-label={title}>
+      <h3>{title}</h3>
+      {children}
+    </section>
   );
 }

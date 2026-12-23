@@ -8,6 +8,7 @@ low-value pile are left out. Cards bought together (same purchase date and lot) 
 
 from __future__ import annotations
 
+from calendar import monthrange
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -34,6 +35,11 @@ USUAL_SEASONS: dict[str, tuple[int, int, int, int]] = {
 }
 
 
+def _day_in(year: int, month: int, day: int) -> date:
+    """February 29 can be picked, and is the 28th in most years."""
+    return date(year, month, min(day, monthrange(year, month)[1]))
+
+
 @dataclass(frozen=True)
 class Season:
     start_month: int
@@ -42,9 +48,9 @@ class Season:
     end_day: int
 
     def starting_in(self, year: int) -> tuple[date, date]:
-        start = date(year, self.start_month, self.start_day)
+        start = _day_in(year, self.start_month, self.start_day)
         over_new_year = (self.end_month, self.end_day) < (self.start_month, self.start_day)
-        end = date(year + over_new_year, self.end_month, self.end_day)
+        end = _day_in(year + over_new_year, self.end_month, self.end_day)
         return start, end
 
     def first_start_from(self, day: date) -> int:

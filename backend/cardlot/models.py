@@ -1126,7 +1126,7 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text, default="")
     # The bookkeeping screen it opens, on this account: "reconcile" or "bank-accounts". Or "backups", in Settings,
-    # which has no account.
+    # which has no account. "inventory:<watch>" is the cards one of Sabo's watches means, "sabo:sell" a page of Sabo's.
     screen: Mapped[str] = mapped_column(String(40))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
@@ -1268,6 +1268,8 @@ class WaitingSale(Base):
     payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    # Low-value cards sold by count: [{"count", "price_cents", "description"}]. None on sales saved before this.
+    from_pile: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
