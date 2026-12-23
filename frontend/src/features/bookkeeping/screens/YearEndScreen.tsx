@@ -45,9 +45,9 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         <Card title="Package for the accountant" flow="B8 C">
           <p className="bkMuted">
             One zip that opens with a one-page cover sheet of key totals and what each file is for, then the P&amp;L,
-            balance sheet, trial balance, general ledger, cost of goods by card, unsold inventory, sales tax by quarter,
-            partner shares, platform sales, receipts and the original statements. Every table is a CSV that opens in
-            Excel.
+            balance sheet, trial balance, general ledger, cost of goods by card, refunds and returns, unsold inventory,
+            sales tax by quarter, partner shares, platform sales, receipts and the original statements. Every table is a
+            CSV that opens in Excel.
           </p>
           <button
             className="btn"
@@ -100,7 +100,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         <Card title="Profit split" flow="B10 F case 8">
           <p className="bkMuted">
             Books the year's profit or loss in equal thirds to the partners' capital accounts and closes each partner's
-            draws into capital, dated Dec 31. Run it once, after December is locked.
+            draws into capital, dated Dec 31. Run it once, when all of December is booked and before you lock December.
           </p>
           {isApprover ? (
             <button

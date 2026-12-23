@@ -10,6 +10,7 @@
    - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
+import { setSignedInRole } from "../lib/whoIsIn";
 import { appInitialState } from "./initialState.js";
 import { addressOf, pageAt } from "./pageAddress";
 import { PARTNER_COLORS } from "../lib/partnerColors";
@@ -84,6 +85,7 @@ export class AppLogic {
 
   /** After any sign-in: the picture, and whether sign-in is on, which decides if Log out shows. */
   signedIn(user) {
+    setSignedInRole(user.role);
     this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
     this.loadHomeBoard();

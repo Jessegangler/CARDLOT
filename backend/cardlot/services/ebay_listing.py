@@ -86,6 +86,18 @@ DETAIL_BOXES = {
     "Insert Set": "Insert name",
     "Parallel/Variety": "Variation / parallel",
 }
+# The same details, as the card keeps them, so the listing form can offer the box itself (#228).
+DETAIL_FIELDS = {
+    "Sport": "sport",
+    "Player/Athlete": "player",
+    "Team": "team",
+    "Year Manufactured": "year",
+    "Manufacturer": "manufacturer",
+    "Set": "set_name",
+    "Card Number": "card_number",
+    "Insert Set": "insert_name",
+    "Parallel/Variety": "variation",
+}
 TICK_BOXES = frozenset({"Graded", "Autographed", "Features"})
 
 # Two clicks at the same moment must not make two listings.
@@ -191,6 +203,16 @@ def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: in
 
 
 @dataclass(frozen=True)
+class MissingDetail:
+    """A detail eBay requires that the card doesn't have: ``field`` is the card's own name for it, ``says`` its line in
+    ``Preview.missing``."""
+
+    field: str
+    label: str
+    says: str
+
+
+@dataclass(frozen=True)
 class Preview:
     """What would go to eBay for one card (#227), and what stops it. Nothing is sent to eBay to make it."""
 
@@ -207,6 +229,7 @@ class Preview:
     required: list[str]  # the item specifics eBay requires, as it last said; empty before it has ever answered
     required_known: bool  # False until eBay has answered once: then nothing is known to be required
     missing: list[str]  # each thing to fix before it can be listed; listing is refused with the same words
+    to_fill: list[MissingDetail]  # the ones of these that can be typed right there
 
 
 def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Preview:
@@ -228,6 +251,11 @@ def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Pr
         required=required or [],
         required_known=required is not None,
         missing=_missing(session, ebay, card, required),
+        to_fill=[
+            MissingDetail(DETAIL_FIELDS[name], DETAIL_BOXES[name], _needs(name))
+            for name in _missing_details(card, required)
+            if name in DETAIL_FIELDS
+        ],
     )
 
 
@@ -254,17 +282,19 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
         missing.append("Finish connecting eBay first.")
     if PhotoSide.FRONT not in card_photos.photos_of(session, card.id):
         missing.append("Add a photo of the front first: eBay needs at least one.")
+    return missing + [_needs(name) for name in _missing_details(card, required)]
+
+
+def _missing_details(card: Card, required: list[str] | None) -> list[str]:
     details = _specifics(card, listing_facts(card, unclear_grade_ok=True))
-    for name in required or []:
-        if name in details or name in TICK_BOXES:
-            continue
-        box = DETAIL_BOXES.get(name)
-        missing.append(
-            f'eBay needs "{name}": fill in {box} on Card details.'
-            if box
-            else f'eBay needs "{name}", and Card details has no box for it yet.'
-        )
-    return missing
+    return [name for name in required or [] if name not in details and name not in TICK_BOXES]
+
+
+def _needs(name: str) -> str:
+    box = DETAIL_BOXES.get(name)
+    if box:
+        return f'eBay needs "{name}": fill in {box} on Card details.'
+    return f'eBay needs "{name}", and Card details has no box for it yet.'
 
 
 def required_details(session: Session, ebay: EbayClient | None) -> list[str] | None:
