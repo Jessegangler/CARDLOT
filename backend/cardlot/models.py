@@ -161,6 +161,8 @@ class Card(Base):
     # eBay's offer behind a listing CARDLOT made, which is what ends it (#231, step 2). Empty for a listing made on
     # eBay by hand: CARDLOT can't end those.
     ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    # The eBay order that bought this card, until the payout books the sale (#231, step 3). Empty otherwise.
+    ebay_order_id: Mapped[str] = mapped_column(String(40), default="", server_default="")
     listed_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     listed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sport: Mapped[str] = mapped_column(String(40), default="", server_default="")
