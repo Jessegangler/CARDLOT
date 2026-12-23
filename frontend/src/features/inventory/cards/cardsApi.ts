@@ -238,6 +238,8 @@ export interface BulkResult {
   changed: number;
   cards: CardRow[];
   undo: BulkUndoItem[];
+  /** As on a CardRecord. */
+  ebay_price_problems?: string[];
 }
 
 /** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147). */

@@ -158,6 +158,9 @@ class Card(Base):
     lot: Mapped[str] = mapped_column(String(120), default="")
     # B2 A: saved when the card is listed; the main way to match listings made before serial numbers.
     ebay_item_id: Mapped[str] = mapped_column(String(30), default="", index=True)
+    # eBay's offer behind a listing CARDLOT made, which is what ends it (#231, step 2). Empty for a listing made on
+    # eBay by hand: CARDLOT can't end those.
+    ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
     listed_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     listed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sport: Mapped[str] = mapped_column(String(40), default="", server_default="")
@@ -430,7 +433,8 @@ class WhatnotShowPlan(Base):
 
 class StillLiveOnEbay(Base):
     """A card that left us while it was Listed (#231, step 1): its eBay listing may still be for sale. It stays on the
-    "Still live on eBay" list until a person ticks that the listing is ended. ``how`` is how it left."""
+    "Still live on eBay" list until a person ticks that the listing is ended, or CARDLOT ends it on eBay (step 2).
+    ``how`` is how it left. ``end_problem`` says why CARDLOT's last try to end it by itself failed."""
 
     __tablename__ = "ebay_still_live"
 
@@ -439,11 +443,26 @@ class StillLiveOnEbay(Base):
     card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
     how: Mapped[str] = mapped_column(String(20))
     ebay_item_id: Mapped[str] = mapped_column(String(40), default="")
+    ebay_offer_id: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    end_problem: Mapped[str] = mapped_column(String(255), default="", server_default="")
     left_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     card: Mapped[Card] = relationship()
+
+
+class EbayAutoEnd(Base):
+    """Jesse's switch "End a listing by itself when its card is sold somewhere else" (#231, step 2). Off until he
+    turns it on; no row means off. One row at most."""
+
+    __tablename__ = "ebay_auto_end"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    is_on: Mapped[bool] = mapped_column(Boolean, default=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    changed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    changed_by: Mapped[User | None] = relationship()
 
 
 class WhatnotShowCard(Base):

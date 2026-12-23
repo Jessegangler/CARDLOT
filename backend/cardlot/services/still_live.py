@@ -1,6 +1,7 @@
 """The "Still live on eBay" list (#231, step 1): cards that left us while Listed, whose eBay listing may still be for
 sale. Works without eBay connected: each has the link to its listing, or to the seller's active listings when CARDLOT
-has no item number. A person ends the listing on eBay and ticks it here; nothing on eBay changes from this list."""
+has no item number. A person ends the listing on eBay and ticks it here, or, for a listing CARDLOT made and with eBay
+connected, clicks "End the listing" (step 2, services/ebay_ending.py)."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import StillLiveOnEbay, User, utcnow
+from .ebay_ending import can_end
 from .ledger import require_writer
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
@@ -39,9 +41,11 @@ class StillLive:
     ebay_item_id: str
     link: str
     say: str
+    can_end: bool  # "End the listing" is offered: eBay is connected and CARDLOT made the listing
+    end_problem: str  # why CARDLOT's last try to end it by itself failed, or ""
 
 
-def _shown(row: StillLiveOnEbay) -> StillLive:
+def _shown(row: StillLiveOnEbay, connected: bool) -> StillLive:
     if row.ebay_item_id:
         link, say = f"{EBAY_ITEM_PAGE}{row.ebay_item_id}", "This card is live on eBay. End the listing now."
     else:
@@ -56,6 +60,8 @@ def _shown(row: StillLiveOnEbay) -> StillLive:
         ebay_item_id=row.ebay_item_id,
         link=link,
         say=say,
+        can_end=can_end(row, connected),
+        end_problem=row.end_problem,
     )
 
 
@@ -64,9 +70,9 @@ def _waiting():
     return select(StillLiveOnEbay).where(StillLiveOnEbay.ended_at.is_(None))
 
 
-def still_live(session: Session) -> list[StillLive]:
+def still_live(session: Session, ebay_connected: bool = False) -> list[StillLive]:
     """Every card still waiting for its eBay listing to be ended, oldest first."""
-    return [_shown(row) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id))]
+    return [_shown(row, ebay_connected) for row in session.scalars(_waiting().order_by(StillLiveOnEbay.id))]
 
 
 def count_still_live(session: Session) -> int:
