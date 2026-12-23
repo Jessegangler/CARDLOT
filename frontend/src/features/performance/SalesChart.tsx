@@ -20,7 +20,9 @@ import {
 } from "./salesParts";
 import {
   amountBehind,
+  figureWords,
   groupOf,
+  isRate,
   metricOf,
   money,
   saleValue,
@@ -60,8 +62,8 @@ const PART_NAMES: Record<PartName, string> = {
 /** An empty bar still shows a sliver, so it can be seen and clicked. */
 const LOWEST_BAR_PERCENT = 1.5;
 
-/** An empty bar has no figure over it. A margin of 0% does: those cards sold without any profit. */
-const showsValue = (metric: BarMetric, value: number | null) => (metric === "margin" ? value !== null : Boolean(value));
+/** An empty bar has no figure over it. A rate of 0 does: a 0% margin is a result. */
+const showsValue = (metric: BarMetric, value: number | null) => (isRate(metric) ? value !== null : Boolean(value));
 
 export function SalesChart(props: SalesChartProps) {
   const { title, metric, sales, unit, bars, missing, openBooks, initialOpen = null, onOpen, saleFigures } = props;
@@ -72,8 +74,8 @@ export function SalesChart(props: SalesChartProps) {
   const [pointed, setPointed] = useState<number | null>(null);
 
   const amount = amountBehind(metric);
-  /** null for the margin of a bar with no sales: there is nothing to work it out from. */
-  const barValue = (inBar: Sale[]) => (metric === "margin" ? metricOf(inBar, metric, 1) : total(inBar, metric));
+  /** null for the rate of a bar with no sales: there is nothing to work it out from. */
+  const barValue = (inBar: Sale[]) => (isRate(metric) ? metricOf(inBar, metric, 1) : total(inBar, metric));
   const values = bars.map((bar) => barValue(salesBetween(sales, bar)));
   const totals = values.map((value) => value ?? 0);
   const parts = isSplit ? bars.map((bar) => salesParts(salesBetween(sales, bar))) : [];
@@ -82,7 +84,8 @@ export function SalesChart(props: SalesChartProps) {
   const barBefore = open ? bars[bars.indexOf(open) - 1] : undefined;
   const openSales = open ? salesBetween(sales, open).sort((a, b) => saleValue(b, amount) - saleValue(a, amount)) : [];
   const openTotal = total(openSales, amount);
-  const unknownCost = metric === "margin" ? sales.filter((sale) => sale.cost_known === false).length : 0;
+  const unknownCost =
+    isRate(metric) && amount === "profit" ? sales.filter((sale) => sale.cost_known === false).length : 0;
   const lit = openSales.filter((sale) => (hovered === null ? picked.includes(sale.card_id) : sale.card_id === hovered));
   const litPercent = openTotal ? Math.min(100, Math.max(0, (100 * total(lit, amount)) / openTotal)) : 0;
 
@@ -117,7 +120,7 @@ export function SalesChart(props: SalesChartProps) {
       </div>
       {isSplit && sales.length ? <PartsLegend parts={parts} /> : null}
       {unknownCost ? (
-        <div className="perf-note">{costNotKnown(unknownCost)}, so the margin looks better than it is.</div>
+        <div className="perf-note">{costNotKnown(unknownCost)}, so this looks better than it is.</div>
       ) : null}
       {sales.length === 0 ? <div className="perf-empty">No sales in these dates.</div> : null}
       <div className={bars.length > 8 ? "perf-bars tight" : "perf-bars"}>
@@ -164,9 +167,7 @@ export function SalesChart(props: SalesChartProps) {
             <div className="perf-drawer-title">
               {open.from === open.to || unit === "month" ? open.label : `${dayLabel(open.from)} – ${dayLabel(open.to)}`}
               : {openSales.length} sold
-              {metric === "cards"
-                ? ""
-                : ` · ${show(metric, barValue(openSales))}${metric === "margin" ? " margin" : ""}`}
+              {metric === "cards" ? "" : ` · ${figureWords(metric, barValue(openSales))}`}
             </div>
             <div className="perf-note">
               Hover a sale to light up its share of the bar. Tick sales to compare a group.

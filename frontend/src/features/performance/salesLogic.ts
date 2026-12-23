@@ -5,9 +5,11 @@ import type { ExpenseRow, Sale } from "./performanceApi";
 import { CHANNEL_LABELS, periodLabel } from "./purchases/purchasesLogic";
 
 export type ChartMetric = "sales" | "gross" | "profit" | "cards" | "fees";
-/** What the bars over time can show. Margin is a rate: it is worked out per bar, never added up. */
-export type BarMetric = ChartMetric | "margin";
-export type Metric = BarMetric | "average" | "days" | "pace" | "feeRate";
+/** Rates and averages: worked out per bar from its own sales, never added up. */
+export type RateMetric = "margin" | "average" | "feeRate" | "days";
+/** What the bars over time can show. "Sold per week" isn't here: its bars would repeat Transactions. */
+export type BarMetric = ChartMetric | RateMetric;
+export type Metric = BarMetric | "pace";
 export type Split = "sport" | "channel" | "lot";
 export type Filters = Partial<Record<Split, string>>;
 
@@ -31,15 +33,15 @@ export const TILE_PAIRS: [Tile, Tile][] = [
   ],
   [
     { key: "margin", label: "Profit margin", hint: "net profit ÷ sales", chart: "margin" },
-    { key: "average", label: "Profit per sale", hint: "average" },
+    { key: "average", label: "Profit per sale", hint: "average", chart: "average" },
   ],
   [
-    { key: "feeRate", label: "Fee rate", hint: "fees and shipping ÷ sales" },
+    { key: "feeRate", label: "Fee rate", hint: "fees and shipping ÷ sales", chart: "feeRate" },
     { key: "fees", label: "Fees paid", hint: "selling fees and shipping", chart: "fees" },
   ],
   [
     { key: "pace", label: "Sold per week", hint: "cards, on average" },
-    { key: "days", label: "Days to sell", hint: "average, purchase to sale" },
+    { key: "days", label: "Days to sell", hint: "average, purchase to sale", chart: "days" },
   ],
 ];
 
@@ -50,10 +52,28 @@ export const CHART_TITLES: Record<BarMetric, string> = {
   profit: "Net profit",
   fees: "Fees paid",
   margin: "Profit margin",
+  average: "Profit per sale",
+  feeRate: "Fee rate",
+  days: "Days to sell",
 };
 
-/** The amount behind a bar, for what needs parts that add up: a slice, or a sale's share. For margin, the net profit. */
-export const amountBehind = (metric: BarMetric): ChartMetric => (metric === "margin" ? "profit" : metric);
+/** For each rate: the amount that does add up, for the donut and a sale's share of a bar, and the words after its
+ * figure in an open bar. */
+const RATES: Record<RateMetric, { amount: ChartMetric; words: string }> = {
+  margin: { amount: "profit", words: "margin" },
+  average: { amount: "profit", words: "profit per sale" },
+  feeRate: { amount: "fees", words: "fee rate" },
+  days: { amount: "cards", words: "on average to sell" },
+};
+
+export const isRate = (metric: BarMetric): metric is RateMetric => metric in RATES;
+
+/** The amount behind a bar, for what needs parts that add up. */
+export const amountBehind = (metric: BarMetric): ChartMetric => (isRate(metric) ? RATES[metric].amount : metric);
+
+/** "52% margin", or just "$41" for an amount. */
+export const figureWords = (metric: BarMetric, value: number | null) =>
+  isRate(metric) ? `${show(metric, value)} ${RATES[metric].words}` : show(metric, value);
 
 export const SPLITS: { key: Split; label: string }[] = [
   { key: "lot", label: "Lot" },
