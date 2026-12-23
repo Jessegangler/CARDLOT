@@ -27,6 +27,7 @@ STICKY_NOTE = "sticky_note"
 TODO_OVERDUE = "todo_overdue"
 SHOW_MONEY = "show_money"
 SHOW_DRIVE = "show_drive"
+EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -40,6 +41,7 @@ KINDS = {
     TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
+    EBAY_LISTING_NOT_ENDED: "An eBay listing didn't end",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -47,7 +49,8 @@ KINDS = {
     "sabo_operations": "Sabo: operations",
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
-LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED})
+# A listing that didn't end is a card that can sell twice.
+LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED})
 # Notices saved before kinds existed get theirs from the screen they open.
 KIND_BY_SCREEN = {"reconcile": BANK_LINES, "bank-accounts": BANK_FEED_STOPPED, "backups": BACKUP_FAILED}
 
@@ -135,6 +138,23 @@ def keep_show_drives(session: Session, shows: list[tuple[str, date]]) -> None:
     session.execute(delete(Notification).where(Notification.id.in_(stale)))
     for title, body in sorted(wanted - {(notice.title, notice.body) for notice in said}):
         session.add(Notification(title=title, body=body, screen="mileage", kind=SHOW_DRIVE))
+
+
+def listings_not_ended(session: Session, failed: list[tuple[str, str]]) -> None:
+    """CARDLOT tried to end these eBay listings by itself (#231, step 2) and couldn't: ``failed`` is each card's serial
+    with what went wrong. One notice for all of them, as for a whole card show."""
+    serials = ", ".join(serial for serial, _ in failed)
+    reasons = " ".join(dict.fromkeys(reason for _, reason in failed))
+    title = (
+        f"{failed[0][0]} may still be for sale on eBay"
+        if len(failed) == 1
+        else f"{len(failed)} cards may still be for sale on eBay"
+    )
+    body = (
+        f"CARDLOT couldn't end the eBay listing of {serials}. {reasons} "
+        "End it on eBay (More actions, End listing), or try again from Sabo's Operations tab."
+    )
+    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_LISTING_NOT_ENDED))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:

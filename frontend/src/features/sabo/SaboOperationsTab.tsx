@@ -14,6 +14,7 @@ import { costLabel } from "../inventory/cards/cardTableLogic";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { HOLD_BY_COST } from "./saboLogic";
+import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 
 const ROWS_PER_STEP = 25;
@@ -22,6 +23,7 @@ export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "m
   return (
     <>
       <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
+        <EbayAutoEndSwitch />
         <StillLiveOnEbay />
       </Section>
       <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">

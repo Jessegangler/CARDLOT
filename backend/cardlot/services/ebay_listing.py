@@ -22,6 +22,7 @@ from ..money import dollars, fmt, to_cents
 from . import card_photos, ebay_account, restore_pending
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
+from .ebay_ending import is_live_offer
 from .ledger import require_writer
 from .price_check import LOWEST_PRICE_CENTS
 
@@ -152,10 +153,11 @@ def list_card(
         photos = _photo_files(session, card, files_dir)
         token = ebay_account.seller_token(session, ebay)
         shipping = _shipping_policy(ebay, token, connected, shipping_policy_id)
-        listing_id, live_price_cents = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
+        published = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
+        listing_id, live_price_cents = published.listing_id, published.price_cents
         is_test = ebay.environment != REAL_SITE
         if not is_test:
-            _mark_listed(card, listing_id, live_price_cents)
+            _mark_listed(card, listing_id, live_price_cents, published.offer_id)
         detail = f"{card.serial} at {dollars(live_price_cents)}, {ebay.environment} item {listing_id}"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
         # Saved before the next click can get in: the listing is already live.
@@ -273,6 +275,13 @@ def _shipping_policy(ebay: EbayClient, token: str, connected: EbayConnection, as
     return asked
 
 
+@dataclass(frozen=True)
+class _Published:
+    offer_id: str
+    listing_id: str
+    price_cents: int
+
+
 def _publish(
     ebay: EbayClient,
     token: str,
@@ -282,13 +291,14 @@ def _publish(
     condition: Condition,
     photos: list[card_photos.PhotoFile],
     shipping_policy_id: str,
-) -> tuple[str, int]:
-    """The listing's eBay item number and price. When an earlier try stopped halfway, this carries on from where it
-    got to; a listing that did go live is taken over as it is, instead of made twice."""
+) -> _Published:
+    """The listing's offer, eBay item number and price. When an earlier try stopped halfway, this carries on from where
+    it got to; a listing that did go live is taken over as it is, instead of made twice."""
     offers = ebay.offers_for(token, card.serial)
-    live = next((offer for offer in offers if _is_live(offer)), None)
+    live = next((offer for offer in offers if is_live_offer(offer)), None)
     if live:
-        return live["listing"]["listingId"], to_cents(live["pricingSummary"]["price"]["value"])
+        live_price_cents = to_cents(live["pricingSummary"]["price"]["value"])
+        return _Published(live["offerId"], live["listing"]["listingId"], live_price_cents)
     image_urls = [ebay.upload_image(token, photo.data, photo.content_type) for photo in photos]
     ebay.save_item(token, card.serial, item_details(card, condition, image_urls))
     offer = offer_details(connected, card, price_cents, shipping_policy_id)
@@ -297,17 +307,70 @@ def _publish(
         ebay.update_offer(token, offer_id, offer)
     else:
         offer_id = ebay.create_offer(token, offer)
-    return ebay.publish_offer(token, offer_id), price_cents
+    return _Published(offer_id, ebay.publish_offer(token, offer_id), price_cents)
 
 
-def _is_live(offer: dict[str, Any]) -> bool:
-    listing = offer.get("listing") or {}
-    return offer.get("status") == "PUBLISHED" and listing.get("listingStatus") == "ACTIVE"
+# Fields eBay answers with that an offer sent back must not carry.
+READ_ONLY_OFFER_FIELDS = ("offerId", "status", "statusReason", "listing")
 
 
-def _mark_listed(card: Card, listing_id: str, price_cents: int) -> None:
+def follow_price(
+    session: Session, ebay: EbayClient | None, user: User, changed: list[tuple[Card, int | None]]
+) -> list[str]:
+    """When a listed card's asking price changes in CARDLOT, one at a time or in bulk, change it on eBay too (#228).
+    ``changed``: each card with its asking price before. Gives back what went wrong, one line per card, each saying the
+    eBay price is still the old one; nothing comes back when all went through or nothing was on eBay. updateOffer
+    replaces the whole offer, so the live offer is sent back whole, with only its price changed."""
+    moved = [
+        (card, old)
+        for card, old in changed
+        if card.status == CardStatus.LISTED and card.ebay_item_id and card.listed_price_cents not in (None, old)
+    ]
+    if not moved or ebay is None or ebay_account.connection(session, ebay) is None:
+        return []
+    problems: list[str] = []
+
+    def still_old(card: Card, old: int | None, why: str) -> None:
+        was = dollars(old) if old is not None else "what it was"
+        problems.append(f"{card.serial}: the price on eBay is still {was}. {why}")
+
+    try:
+        restore_pending.check_ebay_allowed(session)
+        token = ebay_account.seller_token(session, ebay)
+    except BookkeepingError as stopped:  # held after a restore, or eBay refused the sign-in (an EbayError)
+        for card, old in moved:
+            still_old(card, old, str(stopped))
+        return problems
+    for card, old in moved:
+        price = card.listed_price_cents
+        assert price is not None
+        if price < LOWEST_PRICE_CENTS:
+            still_old(card, old, f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
+            continue
+        try:
+            live = next((offer for offer in ebay.offers_for(token, card.serial) if is_live_offer(offer)), None)
+            if live is None or (live.get("listing") or {}).get("listingId") != card.ebay_item_id:
+                still_old(card, old, "This listing wasn't made from CARDLOT, so change its price on eBay.")
+                continue
+            offer = {key: value for key, value in live.items() if key not in READ_ONLY_OFFER_FIELDS}
+            offer["pricingSummary"] = {
+                **(live.get("pricingSummary") or {}),
+                "price": {"currency": "USD", "value": fmt(price).replace(",", "")},
+            }
+            ebay.update_offer(token, live["offerId"], offer)
+        except EbayError as refused:
+            still_old(card, old, str(refused))
+            continue
+        audit.log(session, user, "card.ebay_price", "card", card.id, f"{card.serial} at {dollars(price)} on eBay")
+    session.flush()
+    return problems
+
+
+def _mark_listed(card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:
+    """``offer_id`` is empty for a listing made on eBay by hand, which CARDLOT can't end."""
     card.status = CardStatus.LISTED
     card.ebay_item_id = listing_id
+    card.ebay_offer_id = offer_id
     card.listed_price_cents = price_cents
     card.listed_date = date.today()
 
