@@ -26,7 +26,7 @@ export function CalendarShowButtons({ show, viewer }: { show: ShowOnCalendar; vi
   const [asking, setAsking] = useState(false);
   const { busy, error, run } = useAction();
   const open = () => void run(show.open);
-  const go = (label: string, className = "btn", onClick = open) => (
+  const go = (label: string, className = "btn", onClick: () => void = open) => (
     <button className={className} disabled={busy} onClick={onClick}>
       {label}
     </button>
