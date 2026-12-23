@@ -59,7 +59,7 @@ export function SaboSuggestions({ goTo, openWatches, canChange }: Props) {
           <button className="btn" onClick={() => goTo(appLink(item.link))}>
             Open
           </button>
-          {canChange ? (
+          {canChange && item.can_put_off !== false ? (
             <button className="btn2" disabled={act.busy} onClick={() => putOff(item)} title="Hide it for 7 days">
               Not now
             </button>

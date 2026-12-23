@@ -519,10 +519,22 @@
 .card-table td {
   white-space: nowrap;
 }
+/* A card's row or name that opens the card (cards/cardLink.ts). */
+[data-open-card] {
+  cursor: pointer;
+}
+span[data-open-card]:hover {
+  text-decoration: underline;
+}
 /* The card picture that follows the mouse (cards/CardPeek.tsx). */
 .card-peek {
   position: fixed;
   z-index: 40;
+  right: auto;
+  bottom: auto;
+  margin: 0;
+  border: 0;
+  overflow: visible;
   width: 150px;
   aspect-ratio: 5 / 7;
   padding: 5px;
@@ -777,4 +789,19 @@
   gap: 6px;
   align-items: center;
   margin-bottom: 10px;
+}
+
+/* "Sell on eBay" on a card's own row (#228). */
+.card-table-ebay {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: none;
+  color: var(--link);
+  font:
+    600 11px Inter,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
 }

@@ -24,6 +24,7 @@ import {
   mileageRequest,
   milesLabel,
   rateLabel,
+  ratesText,
   returnLeg,
   untypedFields,
   type Leg,
@@ -265,7 +266,7 @@ export function MileageLog({ v }: ViewProps) {
         <div className="card mileage-total">
           <span className="lbl">Mileage amount</span>
           <b>{formatCents(thisYear.reduce((sum, leg) => sum + mileageCents(leg), 0))}</b>
-          <small>72.5¢ Jan–Jun, 76¢ Jul–Dec 2026</small>
+          <small>{ratesText(year)}</small>
         </div>
         <div className="card mileage-total">
           <span className="lbl">Parking + tolls</span>
@@ -331,7 +332,7 @@ export function MileageLog({ v }: ViewProps) {
               className="in"
               value={draft.event}
               onChange={(e) => change("event", e.target.value)}
-              placeholder="Saginaw card show"
+              placeholder="Name of the show or shop"
             />
           </label>
           <label>
@@ -350,7 +351,7 @@ export function MileageLog({ v }: ViewProps) {
               list="mileage-places"
               value={draft.to}
               onChange={(e) => changePlace("to", e.target.value)}
-              placeholder="Saginaw Civic Center"
+              placeholder="Where you drove"
             />
           </label>
           <label>
@@ -359,7 +360,7 @@ export function MileageLog({ v }: ViewProps) {
               className="in"
               value={draft.miles}
               onChange={(e) => change("miles", e.target.value)}
-              placeholder="32.4"
+              placeholder="0.0"
               inputMode="decimal"
             />
           </label>

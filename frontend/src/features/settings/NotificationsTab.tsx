@@ -58,6 +58,7 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
         kind="build"
         what="Email and phone alerts, quiet hours and a daily summary will be set here."
         needs="an email service and phone push"
+        plan={364}
       />
     </section>
   );

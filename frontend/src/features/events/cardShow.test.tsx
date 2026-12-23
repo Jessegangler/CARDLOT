@@ -90,6 +90,7 @@ const results = {
   buys: { count: 1, cards: 2, total_cents: 3000, paid: [{ payment_method: "zelle", count: 1, cents: 3000 }] },
   trades: { count: 0 },
   profit_cents: -250,
+  refunds: null,
   cards_without_cost: 40,
   best_sale: { description: "TEST Trout", serial: "CL-000010", price_cents: 5000, profit_cents: 4000 },
   best_pickup: null,
@@ -352,6 +353,7 @@ it("keeps a sale that isn't saved, also after a refresh, and sends it again with
   open = { ...show, state: "done", closed: true };
   const later = render(<CardShowPage v={{}} showId={4} />);
   await screen.findByText(/1 entry on this device isn't saved/);
+  expect(screen.getByText("TEST Judge: $20.00, Cash")).toBeTruthy();
   later.unmount();
   open = show;
   render(<CardShowPage v={{}} showId={4} />);
@@ -516,6 +518,12 @@ it("lets go of a sale that was saved although its answer got lost", async () => 
   await vi.advanceTimersByTimeAsync(5000);
   await screen.findByText(/^Everything so far \(1\)/);
   expect(screen.queryByText(/Not saved/)).toBeNull();
+  // Let go for good: undone later, it stays undone.
+  press("Undo Sold: TEST Judge");
+  await screen.findByText(/^Everything so far \(0\)/);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(screen.queryByText(/Not saved/)).toBeNull();
+  expect(sent()).toHaveLength(1);
   vi.useRealTimers();
 });
 

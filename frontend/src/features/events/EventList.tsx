@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
-import { useLoad } from "../bookkeeping/useLoad";
+import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { showOfEvent } from "../calendar/calendarApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { newClientId } from "../inventory/showMode/showModeLogic";
 import { dayLabel } from "../performance/dateRange";
@@ -25,20 +26,20 @@ function figures({ type, state, sales, sold_cents, bought }: EventRow): string {
     .join(" · ");
 }
 
-/** A stream that isn't done opens the page it is run from, and any other event its own page. */
-function EventLine({ v, event }: ViewProps & { event: EventRow }) {
-  const { type, id, state, name, place, date } = event;
-  const open = () => {
-    if (type === "card_show") v.openEvents("shows", id);
-    else if (state === "done") v.openEvents("whatnot", id);
-    else v.openEvents("whatnot");
-  };
+interface EventLineProps {
+  event: EventRow;
+  busy?: boolean;
+  onOpen: () => void;
+}
+
+function EventLine({ event, busy, onOpen }: EventLineProps) {
+  const { type, id, name, place, date } = event;
   return (
-    <button className="events-row" onClick={open}>
+    <button className="events-row" disabled={busy} onClick={onOpen}>
       <span className="events-day">{dayLabel(date, true)}</span>
       <span className="events-name">
         <b>{name}</b>
-        <small>{[TYPES[type], type === "card_show" && place].filter(Boolean).join(" · ")}</small>
+        <small>{[TYPES[type], type === "card_show" && place, !id && "On the calendar"].filter(Boolean).join(" · ")}</small>
       </span>
       <span>{figures(event)}</span>
     </button>
@@ -55,7 +56,7 @@ export function FinishedStreams({ v }: ViewProps) {
     <section className="card" aria-label="Finished streams">
       <h2 className="lbl">Finished streams</h2>
       {done.map((event) => (
-        <EventLine key={event.id} v={v} event={event} />
+        <EventLine key={event.id} event={event} onOpen={() => v.openEvents("whatnot", event.id)} />
       ))}
     </section>
   );
@@ -66,6 +67,16 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
   const [adding, setAdding] = useState(false);
   // The id of the event being made, so trying again makes it once.
   const [clientId] = useState(newClientId);
+  const opening = useAction();
+  const open = (event: EventRow) => {
+    // A stream that isn't done opens the page it is run from, a finished one its own page.
+    if (event.type === "whatnot") v.openEvents("whatnot", event.state === "done" ? event.id : undefined);
+    else if (event.id) v.openEvents("shows", event.id);
+    else if (event.calendar_event_id) {
+      const eventId = event.calendar_event_id;
+      void opening.run(async () => v.openEvents("shows", await showOfEvent(eventId, event.date)));
+    }
+  };
   const shown = events.data?.filter((event) => !onlyShows || event.type === "card_show") ?? [];
 
   return (
@@ -93,9 +104,9 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
           </div>
         </section>
       ) : null}
-      {events.error ? (
+      {events.error || opening.error ? (
         <div role="alert" className="purchase-error">
-          {events.error}
+          {events.error || opening.error}
         </div>
       ) : null}
       <ShowsToWrapUp v={v} />
@@ -110,7 +121,12 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
           <section key={state} className="card" aria-label={title}>
             <h2 className="lbl">{title}</h2>
             {group.map((event) => (
-              <EventLine key={`${event.type}${event.id}`} v={v} event={event} />
+              <EventLine
+                key={`${event.type}${event.id}-${event.calendar_event_id ?? ""}`}
+                event={event}
+                busy={opening.busy}
+                onOpen={() => open(event)}
+              />
             ))}
           </section>
         );

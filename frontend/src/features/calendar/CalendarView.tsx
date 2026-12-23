@@ -1,16 +1,20 @@
 // Rolling calendar: week, month, quarter and year views; add and change events, with repeats.
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import "./calendar.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
-import { NotConnected } from "../../lib/NotConnected";
 import { useClickAway } from "../../lib/useClickAway";
+import { CalendarShowButtons } from "./CalendarShowButtons";
+import { ReminderFields } from "./ReminderFields";
 
 export function CalendarView({ v }: ViewProps) {
   // The open day and its Add event form close together. The form keeps what was typed for the next time it opens.
   const dayPanel = useClickAway(v.dayPanelOpen, v.closeDayPanel);
+  // What was planned, started or finished in Events since.
+  const refresh = v.refreshCalendar;
+  useEffect(() => refresh?.(), [refresh]);
   return (
     <>
       <main
@@ -590,7 +594,7 @@ export function CalendarView({ v }: ViewProps) {
                         style={{ resize: "vertical" }}
                       />
                     </label>
-                    <NotConnected kind="build" what="Reminders for you or a partner will be set here." plan={150} />
+                    <ReminderFields reminders={v.f.reminders} onChange={(reminders) => v.setF({ reminders })} />
                     {v.formProblem ? (
                       <div role="alert" style={{ color: "#d7263d", fontSize: "13px", fontWeight: "700" }}>
                         {v.formProblem}
@@ -721,15 +725,18 @@ export function CalendarView({ v }: ViewProps) {
                         </div>
                       </>
                     ) : null}
+                    {e.show ? <CalendarShowButtons show={e.show} viewer={v.me} /> : null}
                   </div>
-                  <div style={{ display: "flex", gap: "4px" }}>
-                    <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.edit}>
-                      Edit
-                    </button>
-                    <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.del}>
-                      {e.delLabel}
-                    </button>
-                  </div>
+                  {e.canEdit ? (
+                    <div style={{ display: "flex", gap: "4px" }}>
+                      <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.edit}>
+                        Edit
+                      </button>
+                      <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.del}>
+                        {e.delLabel}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </Fragment>
             ))}

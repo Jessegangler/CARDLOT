@@ -8,7 +8,7 @@ describe("what Sabo's Sales job can do today (#199)", () => {
     expect(salesToday({ ...keys, environment: "production" }, "").text).toContain("Jesse's eBay sign-in");
     expect(salesToday({ ...keys, environment: "production", connected: true }, "")).toEqual({
       works: "yes",
-      text: "Checks prices on eBay, and lists with a click.",
+      text: "Checks prices against our own sales, and lists on eBay with a click.",
     });
     expect(salesToday(null, "TEST down").works).toBe("part");
   });

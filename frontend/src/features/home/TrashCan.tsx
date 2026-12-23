@@ -1,6 +1,5 @@
 // The metal trash can in the bottom-right corner of the home page. Drag a sticky note onto it when it's done.
 // The lid opens while a note is over it (the drag code in viewModel.js toggles "open") and bounces after a throw.
-// BACKEND (sticky notes): DELETE /api/notes/:id when a note is thrown away (see the to-do + sticky notes note).
 
 import "./home.css";
 
