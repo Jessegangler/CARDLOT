@@ -303,10 +303,14 @@ def cancel_on_ebay(session: Session, ebay: EbayClient | None, user: User, row_id
     if not _cancelling.acquire(blocking=False):
         raise BookkeepingError("Someone is cancelling an eBay order right now. Wait a moment.")
     try:
-        _cancel(session, ebay, user, row)
+        # A click that arrived while another one was cancelling read the order before that: look again, and save before
+        # the next click gets in, so the same cancellation never goes twice.
+        session.refresh(row)
+        if row.cancelled_at is None and row.settled_at is None:
+            _cancel(session, ebay, user, row)
+            session.commit()
     finally:
         _cancelling.release()
-    session.flush()
 
 
 def _cancel(session: Session, ebay: EbayClient, user: User, row: DoubleSale) -> None:

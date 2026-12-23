@@ -47,6 +47,9 @@ export interface CardRow extends Partial<CardFacts> {
   ebay_url?: string;
   /** The card show it came in or went out at, while that show isn't in the books yet. */
   show_to_wrap_up?: string;
+  /** The buyer whose payment it waits for (#272). Empty when it isn't in a waiting sale. */
+  waiting_for?: string;
+  has_front_photo?: boolean;
   sold_on_ebay?: boolean;
 }
 
