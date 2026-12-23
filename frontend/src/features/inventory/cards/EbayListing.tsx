@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { canEdit } from "../../../lib/whoIsIn";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { CardRecord } from "./cardEditLogic";
 import { SaboSeller } from "../saboSeller/SaboSeller";
@@ -39,7 +40,7 @@ export function EbayListing({ card, onListed }: Props) {
       </div>
     );
   }
-  if (card.status !== "hold" && card.status !== "listed") return null;
+  if ((card.status !== "hold" && card.status !== "listed") || !canEdit()) return null;
   if (!open) {
     return (
       <div className="card-field">
