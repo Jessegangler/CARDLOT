@@ -32,7 +32,7 @@ from ..models import (
     as_utc,
 )
 from . import accounts as acct
-from .problems import OWN_SALE_CHANNELS
+from .problems import OWN_SALE_CHANNELS, pile_cost
 
 NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
 # Where the price of a refunded card comes out of: our sales, or for someone else's card its owner and our fee.
@@ -189,21 +189,67 @@ def _pile_changes(
     price_left: dict[SaleItem | SalePileItem, int],
     cards_left: dict[SalePileItem, int],
 ) -> Iterator[SaleChange]:
-    """Low-value cards sold by count: their lines name no card, only the words on them."""
-    came_back = session.scalars(
-        select(LowValueMove).where(LowValueMove.entry_id == entry.id, LowValueMove.kind == LowValueMoveKind.RETURNED)
-    ).all()
+    """Low-value cards sold by count: their lines name no card, only the words on them. Two of a sale can have the same
+    words, so each line and each move is counted once."""
+    refunded = _pile_money_back(sale, entry, price_left)
+    cards, cost = _pile_cards_back(session, sale, entry, cards_left, refunded)
     for item in sale.pile_items:
-        words = f"{item.count:,} x {item.description}"
-        lines = [line for line in entry.lines if line.card_id is None and line.description == words]
-        refunded = min(price_left[item], _debits(lines, PRICE_ACCOUNTS))
-        moves = [move for move in came_back if move.note == item.description.strip()]
-        cards = min(cards_left[item], sum(move.cards for move in moves))
-        if refunded or cards:
-            price_left[item] -= refunded
-            cards_left[item] -= cards
-            cost = sum(move.cost_cents for move in moves) if cards else 0
-            yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded, 0, cards, cost)
+        if refunded[item] or cards[item]:
+            yield SaleChange(entry.entry_date, entry.reference, sale, item, refunded[item], 0, cards[item], cost[item])
+
+
+def _pile_money_back(
+    sale: Sale, entry: JournalEntry, price_left: dict[SaleItem | SalePileItem, int]
+) -> dict[SalePileItem, int]:
+    """What this entry gave back on each pile item, taken off ``price_left``."""
+    refunded = dict.fromkeys(sale.pile_items, 0)
+    for line in entry.lines:
+        if line.card_id is not None or line.account.code not in PRICE_ACCOUNTS:
+            continue
+        cents = line.debit_cents
+        alike = [item for item in sale.pile_items if f"{item.count:,} x {item.description}" == line.description]
+        for item in sorted(alike, key=lambda item: price_left[item] != cents):
+            taken = min(price_left[item], cents)
+            price_left[item] -= taken
+            refunded[item] += taken
+            cents -= taken
+    return refunded
+
+
+def _pile_cards_back(
+    session: Session,
+    sale: Sale,
+    entry: JournalEntry,
+    cards_left: dict[SalePileItem, int],
+    refunded: dict[SalePileItem, int],
+) -> tuple[dict[SalePileItem, int], dict[SalePileItem, int]]:
+    """The cards this entry put back in the pile and their cost, per pile item, taken off ``cards_left``."""
+    cards, cost = dict.fromkeys(sale.pile_items, 0), dict.fromkeys(sale.pile_items, 0)
+    moves = select(LowValueMove).where(
+        LowValueMove.entry_id == entry.id, LowValueMove.kind == LowValueMoveKind.RETURNED
+    )
+    for move in session.scalars(moves.order_by(LowValueMove.id)):
+        number, cents = move.cards, move.cost_cents
+        alike = [item for item in sale.pile_items if item.description.strip() == move.note]
+        # Best: it has room for them all, got money back in this entry, and they cost what its cards cost.
+        alike.sort(
+            key=lambda item: (
+                cards_left[item] < move.cards,
+                not refunded[item],
+                pile_cost(item, item.returned - cards_left[item], item.returned - cards_left[item] + move.cards)
+                != move.cost_cents,
+            )
+        )
+        for item in alike:
+            taken = min(cards_left[item], number)
+            if not taken:
+                continue
+            share = cents * taken // number
+            cards_left[item] -= taken
+            cards[item] += taken
+            cost[item] += share
+            number, cents = number - taken, cents - share
+    return cards, cost
 
 
 def _debits(lines: Sequence[JournalLine], codes: set[str]) -> int:

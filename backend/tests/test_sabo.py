@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pytest
 from conftest import TEST_PASSWORD, sign_in
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from cardlot.api import create_app
 from cardlot.config import load_settings
@@ -22,10 +23,11 @@ from cardlot.ebay import (
     SIGN_IN_WITHOUT_CANCELLING,
     EbayError,
 )
-from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role
+from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role, StillLiveOnEbay, User
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
 from cardlot.services.price_check import suggested_price
+from cardlot.services.whatnot import PickedCard, create_show
 
 TITLE = "2025 Topps Chrome - Sam Testman #139 Refractor (RC)"
 JPEG = b"\xff\xd8\xffTEST"
@@ -443,6 +445,29 @@ def test_listed_cards_priced_too_low_or_too_high_against_our_own_sales(client):
         assert BY_KEY["listed_too_high"].count(session, today, 40) == 0
         prices = {card.id: card.listed_price_cents for card in session.query(Card)}
     assert (prices[low], prices[fair], prices[high]) == (3000, 4200, 5500)  # nothing changed
+    shown = client.get("/api/sabo/listed-prices").json()
+    [cheap], [dear], [unknown] = shown["too_low"], shown["too_high"], shown["nothing_to_compare"]
+    assert (cheap["id"], cheap["price_cents"], cheap["worth_cents"], cheap["sold_where"]) == (
+        low,
+        3000,
+        4000,
+        "on Whatnot",
+    )
+    assert dear["id"] == high and unknown["worth_cents"] is None and "LH_Sold" in unknown["sold_search_url"]
+
+
+@pytest.mark.parametrize(
+    ("title", "wanted"),
+    [
+        ("2023 TEST Chrome - Rookie Name #7 PSA 10", "psa"),
+        (TITLE, "testman"),
+        ("2024 TEST - Player Name #5 /99", "player"),
+    ],
+)
+def test_a_cards_page_links_to_ebays_own_search_without_ebay_connected(client, title, wanted):
+    card = client.get(f"/api/inventory/cards/{add_card(client, title)}").json()
+    assert card["ebay_search_url"].startswith("https://www.ebay.com/sch/") and wanted in card["ebay_search_url"].lower()
+    assert "LH_Sold" not in card["ebay_search_url"] and "LH_Sold=1" in card["ebay_sold_search_url"]
 
 
 def test_the_preview_says_which_missing_details_can_be_typed_and_saving_one_fills_it(client, ebay):
@@ -522,3 +547,49 @@ def test_after_a_restore_a_new_price_is_saved_but_not_sent_to_ebay(client, ebay)
     [problem] = saved["ebay_price_problems"]
     assert saved["listed_price_cents"] == 2500 and "after a restore" in problem
     assert live_price(ebay) == "19.99"
+
+
+def test_a_card_in_an_open_whatnot_show_cannot_go_on_ebay(client, ebay):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    with session_scope(client.app.state.session_factory) as session:
+        user = session.scalars(select(User)).first()
+        create_show(session, user, "TEST show", date.today(), [PickedCard(card_id, 2000)])
+    refused = list_it(client, card_id)
+    assert refused.status_code == 400 and "Whatnot show" in refused.json()["detail"]
+    with client.app.state.session_factory() as session:
+        assert session.get(Card, card_id).status == CardStatus.HOLD
+
+
+@pytest.mark.parametrize("how", ["sold at the booth", "put in a Whatnot show"])
+def test_a_card_that_leaves_while_ebay_publishes_it_does_not_come_back_as_listed(client, ebay, how):
+    connect(client)
+    card_id = add_card(client)
+    add_photo(client, card_id)
+    publish = ebay.publish_offer
+
+    def leaves_while_publishing(token, offer_id):
+        with client.app.state.session_factory() as session:
+            if how == "sold at the booth":
+                card = session.get(Card, card_id)
+                card.status, card.sold_channel = CardStatus.SOLD, Channel.IN_PERSON
+            else:
+                create_show(
+                    session,
+                    session.scalars(select(User)).first(),
+                    "TEST show",
+                    date.today(),
+                    [PickedCard(card_id, 2000)],
+                )
+            session.commit()
+        return publish(token, offer_id)
+
+    ebay.publish_offer = leaves_while_publishing
+    refused = list_it(client, card_id)
+    assert refused.status_code == 400 and "Still live on eBay" in refused.json()["detail"]
+    with client.app.state.session_factory() as session:
+        card = session.get(Card, card_id)
+        assert card.status == (CardStatus.SOLD if how == "sold at the booth" else CardStatus.LISTED)
+        [row] = session.scalars(select(StillLiveOnEbay).where(StillLiveOnEbay.card_id == card_id)).all()
+        assert row.ebay_offer_id and row.ebay_item_id and row.ended_at is None

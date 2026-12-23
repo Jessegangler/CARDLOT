@@ -1,26 +1,29 @@
 """Sales waiting for payment (#272, part 4): a DM or in-person sale whose invoice went out, kept on the server so it's
 there after a refresh and for every partner. Waiting books nothing and sells no card. "Paid" books it the same way as
-"Paid: save the sale" (``sales.record_direct_sale``), with the day it was paid, once however often it's pressed.
+"Paid: save the sale" (``pile_sales.record_direct_sale``), with the day it was paid, once however often it's pressed.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import date
+from dataclasses import asdict, dataclass, field
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, ChangedMeanwhile, NotFound
-from ..models import Card, Sale, User, WaitingSale, utcnow
+from ..models import Card, Channel, JournalEntry, Sale, User, WaitingSale, utcnow
 from ..money import dollars
 from . import accounts as acct
-from . import sales
+from . import low_value_cards, pile_sales, sales
 from .cards import SELLABLE_STATUSES
 from .ledger import require_writer
+from .pile_sales import PileCards
+from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
 
 PAYMENTS = (acct.PaymentMethod.SHOW_CASH, acct.PaymentMethod.PAYPAL, acct.PaymentMethod.VENMO, acct.PaymentMethod.ZELLE)
+FEE_DAYS = 90  # how long a sale without its fee stays on the list to fill in
 
 
 @dataclass
@@ -30,6 +33,7 @@ class SaleFields:
     payment_method: str = "paypal"
     shipping_cents: int = 0
     cards: list[tuple[int, int]] = field(default_factory=list)  # (card id, price in cents)
+    from_pile: list[PileCards] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -51,7 +55,7 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
         raise BookkeepingError("The buyer pays with cash, PayPal, Venmo or Zelle.")
     if fields.shipping_cents < 0:
         raise BookkeepingError("Shipping can't be negative.")
-    if not fields.cards:
+    if not fields.cards and not fields.from_pile:
         raise BookkeepingError("Add at least one card.")
     if len({card_id for card_id, _ in fields.cards}) != len(fields.cards):
         raise BookkeepingError("A card is in the sale twice.")
@@ -61,11 +65,18 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
             raise NotFound(f"Card {card_id} does not exist.")
         if price <= 0:
             raise BookkeepingError(f"{card.serial} needs a price.")
+    if any(each.count < 1 for each in fields.from_pile):
+        raise BookkeepingError("Say how many low-value cards were sold.")
+    if any(each.price_cents <= 0 for each in fields.from_pile):
+        raise BookkeepingError("Say what the low-value cards were sold for.")
+    left = low_value_cards.pool(session).cards
+    if sum(each.count for each in fields.from_pile) > left:
+        raise BookkeepingError(f"Only {left:,} low-value cards are left. Count the pile if there are more.")
     return fields
 
 
 def total_cents(sale: WaitingSale) -> int:
-    cards = sum(each["price_cents"] for each in sale.cards)
+    cards = sum(each["price_cents"] for each in [*sale.cards, *(sale.from_pile or [])])
     return cards + sale.shipping_cents + sales.michigan_sales_tax_cents(cards, sale.buyer_state)
 
 
@@ -104,6 +115,7 @@ def _fill(sale: WaitingSale, fields: SaleFields) -> None:
     sale.buyer_name, sale.buyer_state = fields.buyer_name, fields.buyer_state
     sale.payment_method, sale.shipping_cents = fields.payment_method, fields.shipping_cents
     sale.cards = [{"card_id": card_id, "price_cents": price} for card_id, price in fields.cards]
+    sale.from_pile = [asdict(each) for each in fields.from_pile]
     sale.updated_at = utcnow()
 
 
@@ -155,8 +167,11 @@ def cancel(session: Session, user: User, sale_id: int) -> None:
     session.flush()
 
 
-def mark_paid(session: Session, user: User, sale_id: int, paid_on: date, post_now: bool) -> Sale:
-    """Books it as the direct sale it is, dated the day it was paid. A second press gives back the same sale."""
+def mark_paid(
+    session: Session, user: User, sale_id: int, paid_on: date, post_now: bool, fee_cents: int | None = None
+) -> Sale:
+    """Books it as the direct sale it is, dated the day it was paid. A second press gives back the same sale.
+    ``fee_cents`` is what PayPal or Venmo kept, or None when it isn't known yet."""
     require_writer(user, "record sales")
     sale = _waiting_sale(session, sale_id)
     if sale.paid_sale_id is not None:
@@ -171,18 +186,56 @@ def mark_paid(session: Session, user: User, sale_id: int, paid_on: date, post_no
     reference = (
         f"{'Cash sale' if sale.payment_method == acct.PaymentMethod.SHOW_CASH else 'Direct sale'} to {sale.buyer_name}"
     )
-    booked = sales.record_direct_sale(
+    booked = pile_sales.record_direct_sale(
         session,
         user,
         entry_date=paid_on,
         reference=reference,
         cards=[sales.SoldCard(each["card_id"], each["price_cents"]) for each in sale.cards],
+        from_pile=[PileCards(**each) for each in sale.from_pile or []],
         payment_method=acct.PaymentMethod(sale.payment_method),
         buyer_state=sale.buyer_state,
         shipping_cents=sale.shipping_cents,
         post_now=post_now,
+        fee_cents=fee_cents,
     )
     sale.paid_sale_id = booked.id
     audit.log(session, user, "sale.waiting_paid", "waiting_sale", sale.id, f"{sale.buyer_name}, paid {paid_on}")
     session.flush()
     return booked
+
+
+@dataclass(frozen=True)
+class WithoutFee:
+    sale_id: int
+    sale_date: date
+    reference: str  # "Direct sale to TEST Buyer"
+    payment_method: str
+    received_cents: int
+
+
+def without_fee(session: Session, today: date) -> list[WithoutFee]:
+    """Our own PayPal and Venmo sales whose fee isn't entered yet, newest first, so their profit is before fees. One
+    that was undone has no fee to add."""
+    rows = session.execute(
+        select(Sale, JournalEntry)
+        .join(JournalEntry, JournalEntry.id == Sale.entry_id)
+        .where(
+            Sale.channel == Channel.DIRECT,
+            Sale.payment_method.in_([method.value for method in FEE_ACCOUNT_BY_PAYMENT_METHOD]),
+            Sale.fee_cents.is_(None),
+            Sale.sale_date >= today - timedelta(days=FEE_DAYS),
+            JournalEntry.reversed_by_entry_id.is_(None),
+        )
+        .order_by(Sale.sale_date.desc(), Sale.id.desc())
+    )
+    return [
+        WithoutFee(
+            sale.id,
+            sale.sale_date,
+            entry.reference,
+            sale.payment_method,
+            sum(sold.price_cents for sold in [*sale.items, *sale.pile_items]) + sale.shipping_cents + sale.tax_cents,
+        )
+        for sale, entry in rows
+    ]

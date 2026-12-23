@@ -283,6 +283,7 @@ AT_GRADER = {"screen": "inventory", "tab": "grading"}
 EBAY_STOPPED = "ebay_stopped"
 STILL_LIVE = {"screen": "sabo", "tab": "ops"}
 SAT_TOO_LONG = {"screen": "sabo", "tab": "sell"}  # the list of the cards meant, on Sabo's Sell tab
+PRICES = {"screen": "sabo", "tab": "sell"}  # each with its price, what it's worth and where that comes from
 
 WATCHES: list[Watch] = [
     Watch(
@@ -370,7 +371,7 @@ WATCHES: list[Watch] = [
         "Listed cards that look priced too low",
         lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too low",
         _many(_listed_too_low),
-        INVENTORY,
+        PRICES,
         "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
         number=15,
         number_words="% under",
@@ -383,7 +384,7 @@ WATCHES: list[Watch] = [
         "Listed cards that look priced too high",
         lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too high",
         _many(_listed_too_high),
-        INVENTORY,
+        PRICES,
         "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
         number=25,
         number_words="% over",

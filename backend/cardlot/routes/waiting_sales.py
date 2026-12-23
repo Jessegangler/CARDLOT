@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import Role
 from ..services import waiting_sales
-from ..services.waiting_sales import SaleFields, Waiting
+from ..services.pile_sales import PileCards
+from ..services.waiting_sales import SaleFields, Waiting, WithoutFee
 
 router = APIRouter(prefix="/api/sales/waiting", tags=["sales"])
 
@@ -21,12 +22,21 @@ class WaitingCardIO(BaseModel):
     price_cents: int
 
 
+class WaitingPileIO(BaseModel):
+    """Low-value cards sold by count, with one price for all of them."""
+
+    count: int
+    price_cents: int
+    description: str = Field(default="", max_length=120)
+
+
 class WaitingIn(BaseModel):
     buyer_name: str = Field(max_length=120)
     buyer_state: str = Field(default="MI", max_length=2)
     payment_method: str = "paypal"
     shipping_cents: int = 0
     cards: list[WaitingCardIO] = Field(max_length=200)
+    from_pile: list[WaitingPileIO] = Field(default=[], max_length=20)
     version: int = 0  # the version you opened, when changing one
 
     def fields(self) -> SaleFields:
@@ -36,6 +46,7 @@ class WaitingIn(BaseModel):
             payment_method=self.payment_method,
             shipping_cents=self.shipping_cents,
             cards=[(card.card_id, card.price_cents) for card in self.cards],
+            from_pile=[PileCards(**each.model_dump()) for each in self.from_pile],
         )
 
 
@@ -46,6 +57,7 @@ class WaitingOut(BaseModel):
     payment_method: str
     shipping_cents: int
     cards: list[WaitingCardIO]
+    from_pile: list[WaitingPileIO]
     total_cents: int
     gone: list[str]
     version: int
@@ -61,6 +73,7 @@ class WaitingOut(BaseModel):
             payment_method=sale.payment_method,
             shipping_cents=sale.shipping_cents,
             cards=[WaitingCardIO(**each) for each in sale.cards],
+            from_pile=[WaitingPileIO(**each) for each in sale.from_pile or []],
             total_cents=found.total_cents,
             gone=found.gone,
             version=sale.version,
@@ -70,6 +83,7 @@ class WaitingOut(BaseModel):
 
 class PaidIn(BaseModel):
     paid_on: date
+    fee_cents: int | None = None  # what PayPal or Venmo kept; leave out when not known yet
 
 
 class PaidOut(BaseModel):
@@ -86,6 +100,12 @@ def list_waiting(session: DbSession, _user: CurrentUser) -> list[WaitingOut]:
 def cards_waiting(session: DbSession, _user: CurrentUser) -> dict[int, str]:
     """Card id to the buyer it waits for, for "Waiting for payment from" on the card."""
     return waiting_sales.waiting_for(session)
+
+
+@router.get("/without-fee")
+def sales_without_fee(session: DbSession, _user: CurrentUser) -> list[WithoutFee]:
+    """PayPal and Venmo sales whose fee can still be added (POST /api/bookkeeping/events/sales/{id}/fee)."""
+    return waiting_sales.without_fee(session, date.today())
 
 
 @router.post("", status_code=201)
@@ -111,6 +131,7 @@ def cancel_waiting(sale_id: int, session: DbSession, user: CurrentUser) -> dict[
 
 @router.post("/{sale_id}/paid")
 def mark_paid(sale_id: int, body: PaidIn, session: DbSession, user: CurrentUser) -> PaidOut:
-    booked = waiting_sales.mark_paid(session, user, sale_id, body.paid_on, post_now=user.role == Role.APPROVER)
+    post_now = user.role == Role.APPROVER
+    booked = waiting_sales.mark_paid(session, user, sale_id, body.paid_on, post_now, body.fee_cents)
     session.commit()
     return PaidOut(sale_id=booked.id, entry_id=booked.entry_id)

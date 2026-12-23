@@ -12,7 +12,7 @@ from cardlot import manage
 from cardlot.config import Settings
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.models import AuditLog, Card, Role, User
-from cardlot.services import statements
+from cardlot.services import restore_pending, statements
 from cardlot.services.backups import Contents, count_contents
 from cardlot.services.chart import add_recommended_accounts
 from cardlot.services.ledger import LineInput
@@ -88,6 +88,20 @@ def test_restoring_brings_back_the_books_the_cards_and_the_files(settings):
     engine = make_engine(settings.db_url)
     with make_session_factory(engine)() as session:
         assert session.query(AuditLog).filter_by(action="backup.restore").one().detail == backup.name
+
+
+def test_a_restore_by_command_holds_ebay_and_keeps_serials_used(settings):
+    backup = manage.backup_database(settings)
+    add_sale_and_card(settings, 25000, "CL-000002")
+
+    manage.restore_backup(settings, backup)
+
+    engine = make_engine(settings.db_url)
+    with make_session_factory(engine)() as session:
+        assert restore_pending.ebay_on_hold(session)
+        assert restore_pending.serial_floor(session) == "CL-000002"  # the highest one before the restore
+        assert restore_pending.latest_note(session).compared
+    engine.dispose()
 
 
 def test_a_new_computer_starts_from_the_second_folder(settings, tmp_path):

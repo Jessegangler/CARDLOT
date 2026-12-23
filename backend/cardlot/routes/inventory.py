@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardStatus, Channel, PhotoSide, User
-from ..services import ebay_ending, ebay_listing, sabo_watches, show_posting
+from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
+from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -30,6 +30,7 @@ from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
 from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
+from ..services.waiting_sales import waiting_for
 from .card_facts import CardFacts
 from .events import CardOut
 
@@ -154,8 +155,20 @@ def list_cards(
 
 
 def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
-    names = show_posting.names_by_card(session, [card.id for card in cards])
-    return [card.model_copy(update={"show_to_wrap_up": names.get(card.id, "")}) for card in cards]
+    ids = [card.id for card in cards]
+    names, buyers = show_posting.names_by_card(session, ids), waiting_for(session)
+    fronts = select(CardPhoto.card_id).where(CardPhoto.card_id.in_(ids), CardPhoto.side == PhotoSide.FRONT)
+    pictured = set(session.scalars(fronts))
+    return [
+        card.model_copy(
+            update={
+                "show_to_wrap_up": names.get(card.id, ""),
+                "waiting_for": buyers.get(card.id, ""),
+                "has_front_photo": card.id in pictured,
+            }
+        )
+        for card in cards
+    ]
 
 
 class TitleSuggestion(BaseModel):
@@ -240,6 +253,9 @@ class CardDetailsOut(CardOut):
     photos: list[PhotoSide]
     # A listed card's new asking price that didn't reach eBay (#228): each line says eBay still has the old one.
     ebay_price_problems: list[str] = []
+    # eBay's own search pages for this card, for a person to look at (#265). They use nothing from eBay.
+    ebay_search_url: str = ""
+    ebay_sold_search_url: str = ""
 
 
 @router.get("/cards/{card_id}")
@@ -253,7 +269,10 @@ def _with_sale(session: Session, card: Card) -> CardDetailsOut:
     sale_out = CardSaleOut(**{name: getattr(sale, name) for name in CardSaleOut.model_fields}) if sale else None
     photos = [side for side in PhotoSide if side in photos_of(session, card.id)]
     [shown] = _with_shows(session, [CardOut.of(card)])
-    return CardDetailsOut(**shown.model_dump(), sale=sale_out, photos=photos)
+    for_sale, sold = price_check.ebay_pages(card)
+    return CardDetailsOut(
+        **shown.model_dump(), sale=sale_out, photos=photos, ebay_search_url=for_sale, ebay_sold_search_url=sold
+    )
 
 
 @router.put("/cards/{card_id}")
