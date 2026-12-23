@@ -66,6 +66,21 @@ export function byGroup(sales: Sale[], split: Split): BreakdownRow[] {
   return [...groups].map(([label, group]) => breakdownRow(label, group)).sort((a, b) => b.profitCents - a.profitCents);
 }
 
+/** The three places the business sells. */
+export const SELLING_CHANNELS = ["ebay", "whatnot", "in_person"];
+
+/** One row per selling channel, also before its first sale. Trades are not a selling channel, so they are left out. */
+export function byChannel(sales: Sale[]): BreakdownRow[] {
+  const rows = byGroup(
+    sales.filter((sale) => sale.channel !== "trade"),
+    "channel",
+  );
+  const withoutSales = SELLING_CHANNELS.map((channel) => CHANNEL_LABELS[channel])
+    .filter((label) => !rows.some((row) => row.label === label))
+    .map((label) => breakdownRow(label, []));
+  return [...rows, ...withoutSales];
+}
+
 /** Where booked selling fees go: merchant fees (Whatnot's in the Xero books), eBay fees and Whatnot fees. */
 const SELLING_FEE_ACCOUNTS = new Set(["6040", "6041", "6042"]);
 

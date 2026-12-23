@@ -679,7 +679,7 @@
 .perf-pickable {
   cursor: pointer;
 }
-.perf-pickable:hover td {
+.perf-pickable:not(.perf-lot-picked):hover td {
   background: var(--soft);
 }
 .perf-expand {
