@@ -147,6 +147,7 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
         kind="build"
         what="A daily or weekly email of what you missed will be set here."
         needs="an email service"
+        plan={364}
       />
 
       <div className="set-row">

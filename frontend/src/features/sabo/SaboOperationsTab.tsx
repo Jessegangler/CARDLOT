@@ -1,5 +1,5 @@
 // Sabo's Operations: the run sheet for a show comes from inventory. Show plans, shipping and deadlines wait for tables.
-/* BACKEND (show day planner): needs the calendar and to-dos. The trigger is a calendar event of type 'show' within 24
+/* BACKEND (show day planner): can be built now. The trigger is a calendar event of type 'show' within 24
    hours. The draft is to-dos per role (Lucas run sheet and cash box, Jaren ships, Jesse deposits cash and checks the
    mileage leg) and a floor and ask price per Hold card. Added with one click, never on its own. */
 /* BACKEND (shipping watch): needs a shipped date on a sale. ship_by comes from the order (eBay handling time). Remind
@@ -16,6 +16,8 @@ import { loadCards } from "../inventory/cards/cardsApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { HOLD_BY_COST } from "./saboLogic";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
+import { EbayConnection } from "./EbayConnection";
+import { ListAgain } from "./ListAgain";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 
 const ROWS_PER_STEP = 25;
@@ -24,11 +26,13 @@ export function SaboOperationsTab({ openOperations }: { openOperations: (tab: "m
   return (
     <>
       <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
+        <EbayConnection />
         <EbayAutoEndSwitch />
         <StillLiveOnEbay />
+        <ListAgain />
       </Section>
       <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">
-        <NotConnected kind="build" what="Each show's to-dos will be drafted here." plan={149} />
+        <NotConnected kind="build" what="Each show's to-dos will be drafted here." plan={150} />
         <NotConnected
           kind="build"
           what="The asking and lowest price per card for a show will be drafted here."

@@ -17,12 +17,13 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
+from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
-from . import card_photos, ebay_account, restore_pending
+from . import card_photos, ebay_account, restore_pending, still_live
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
-from .ebay_ending import is_live_offer
+from .cards import card_leaving
+from .ebay_ending import is_live_offer, on_open_whatnot_show
 from .ledger import require_writer
 from .price_check import LOWEST_PRICE_CENTS
 
@@ -86,6 +87,18 @@ DETAIL_BOXES = {
     "Insert Set": "Insert name",
     "Parallel/Variety": "Variation / parallel",
 }
+# The same details, as the card keeps them, so the listing form can offer the box itself (#228).
+DETAIL_FIELDS = {
+    "Sport": "sport",
+    "Player/Athlete": "player",
+    "Team": "team",
+    "Year Manufactured": "year",
+    "Manufacturer": "manufacturer",
+    "Set": "set_name",
+    "Card Number": "card_number",
+    "Insert Set": "insert_name",
+    "Parallel/Variety": "variation",
+}
 TICK_BOXES = frozenset({"Graded", "Autographed", "Features"})
 
 # Two clicks at the same moment must not make two listings.
@@ -148,6 +161,7 @@ def list_card(
         missing = what_is_missing(session, ebay, card)
         if missing:
             raise BookkeepingError(" ".join(missing))
+        session.commit()  # nothing may hold the database while eBay is slow: a sale at the booth must still save
         connected = ebay_account.connection(session, ebay)
         assert connected is not None  # what_is_missing checked it
         photos = _photo_files(session, card, files_dir)
@@ -156,13 +170,53 @@ def list_card(
         published = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
         listing_id, live_price_cents = published.listing_id, published.price_cents
         is_test = ebay.environment != REAL_SITE
+        left = False
         if not is_test:
-            _mark_listed(card, listing_id, live_price_cents, published.offer_id)
+            left = _save_listing(session, card, listing_id, live_price_cents, published.offer_id)
         detail = f"{card.serial} at {dollars(live_price_cents)}, {ebay.environment} item {listing_id}"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
         # Saved before the next click can get in: the listing is already live.
         session.commit()
+    if left:
+        raise BookkeepingError(_left_words(card))
     return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test)
+
+
+def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> Listed:
+    """A person clicked "List it again" for a card that came back unsold (#231, step 2): its ended offer goes live as it
+    was, at the same price."""
+    require_writer(user, "list cards on eBay")
+    if ebay is None or ebay_account.connection(session, ebay) is None:
+        raise BookkeepingError("eBay is not connected. List the card on eBay, then paste its link on the card's page.")
+    restore_pending.check_ebay_allowed(session)
+    with _one_at_a_time:
+        row = next((each for each in still_live.to_list_again(session) if each.id == row_id), None)
+        if row is None:
+            raise BookkeepingError("This card can't be listed again any more: it left, or is listed already.")
+        card, token = row.card, ebay_account.seller_token(session, ebay)
+        offer = ebay.offer(token, row.ebay_offer_id)
+        listing_id = (
+            offer["listing"]["listingId"] if is_live_offer(offer) else ebay.publish_offer(token, row.ebay_offer_id)
+        )
+        price_cents = to_cents(offer["pricingSummary"]["price"]["value"])
+        left = _save_listing(session, card, listing_id, price_cents, row.ebay_offer_id)
+        detail = f"{card.serial} at {dollars(price_cents)}, again, item {listing_id}"
+        audit.log(session, user, "card.list_ebay", "card", card.id, detail)
+        # Saved before the next click can get in: the listing is already live.
+        session.commit()
+    if left:
+        raise BookkeepingError(_left_words(card))
+    return Listed(listing_id, ebay.listing_url(listing_id), price_cents, is_test=False)
+
+
+@dataclass(frozen=True)
+class MissingDetail:
+    """A detail eBay requires that the card doesn't have: ``field`` is the card's own name for it, ``says`` its line in
+    ``Preview.missing``."""
+
+    field: str
+    label: str
+    says: str
 
 
 @dataclass(frozen=True)
@@ -182,6 +236,7 @@ class Preview:
     required: list[str]  # the item specifics eBay requires, as it last said; empty before it has ever answered
     required_known: bool  # False until eBay has answered once: then nothing is known to be required
     missing: list[str]  # each thing to fix before it can be listed; listing is refused with the same words
+    to_fill: list[MissingDetail]  # the ones of these that can be typed right there
 
 
 def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Preview:
@@ -203,6 +258,11 @@ def listing_preview(session: Session, ebay: EbayClient | None, card: Card) -> Pr
         required=required or [],
         required_known=required is not None,
         missing=_missing(session, ebay, card, required),
+        to_fill=[
+            MissingDetail(DETAIL_FIELDS[name], DETAIL_BOXES[name], _needs(name))
+            for name in _missing_details(card, required)
+            if name in DETAIL_FIELDS
+        ],
     )
 
 
@@ -215,6 +275,10 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
     missing = []
     if card.status != CardStatus.HOLD:
         missing.append(f"Card {card.serial} is {card.status.value}. Only cards on Hold can be listed.")
+    if card.ebay_order_id:
+        missing.append(f"{card.serial} already sold on eBay and waits for the payout.")
+    if on_open_whatnot_show(session, card):
+        missing.append(f"{card.serial} is in a Whatnot show that isn't finished, so it could sell twice.")
     if card.group_count > 1:
         missing.append(f"{card.serial} is a group of {card.group_count} cards. Sabo lists single cards.")
     try:
@@ -227,17 +291,19 @@ def _missing(session: Session, ebay: EbayClient | None, card: Card, required: li
         missing.append("Finish connecting eBay first.")
     if PhotoSide.FRONT not in card_photos.photos_of(session, card.id):
         missing.append("Add a photo of the front first: eBay needs at least one.")
+    return missing + [_needs(name) for name in _missing_details(card, required)]
+
+
+def _missing_details(card: Card, required: list[str] | None) -> list[str]:
     details = _specifics(card, listing_facts(card, unclear_grade_ok=True))
-    for name in required or []:
-        if name in details or name in TICK_BOXES:
-            continue
-        box = DETAIL_BOXES.get(name)
-        missing.append(
-            f'eBay needs "{name}": fill in {box} on Card details.'
-            if box
-            else f'eBay needs "{name}", and Card details has no box for it yet.'
-        )
-    return missing
+    return [name for name in required or [] if name not in details and name not in TICK_BOXES]
+
+
+def _needs(name: str) -> str:
+    box = DETAIL_BOXES.get(name)
+    if box:
+        return f'eBay needs "{name}": fill in {box} on Card details.'
+    return f'eBay needs "{name}", and Card details has no box for it yet.'
 
 
 def required_details(session: Session, ebay: EbayClient | None) -> list[str] | None:
@@ -366,6 +432,28 @@ def follow_price(
     return problems
 
 
+def _save_listing(session: Session, card: Card, listing_id: str, price_cents: int, offer_id: str) -> bool:
+    """Note the live listing on the card. eBay can be slow, so the card may have left meanwhile (sold at the booth, or
+    put in a Whatnot show): it must not come back as Listed, and goes on "Still live on eBay". Says whether it did."""
+    session.refresh(card)
+    status = card.status
+    on_show = on_open_whatnot_show(session, card)
+    left = on_show or status not in (CardStatus.HOLD, CardStatus.LISTED)
+    _mark_listed(card, listing_id, price_cents, offer_id)
+    if left:
+        card_leaving(session, [card], Channel.WHATNOT if on_show else card.sold_channel or Channel.NONE)
+        if not on_show:  # one on a show stays Listed, as any listed card there does
+            card.status = status
+    return left
+
+
+def _left_words(card: Card) -> str:
+    return (
+        f"{card.serial} left while eBay was putting it up, so its listing is live for a card you may not have. "
+        'It is on the "Still live on eBay" list: end it now.'
+    )
+
+
 def _mark_listed(card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:
     """``offer_id`` is empty for a listing made on eBay by hand, which CARDLOT can't end."""
     card.status = CardStatus.LISTED
@@ -470,6 +558,8 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
     if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
         raise BookkeepingError(f"Card {card.serial} is {card.status.value}; only a Hold or Listed card can be listed.")
+    if card.ebay_order_id:
+        raise BookkeepingError(f"{card.serial} already sold on eBay and waits for the payout.")
     if card.status == CardStatus.LISTED and card.ebay_item_id:
         raise BookkeepingError(f"Card {card.serial} already has its listing.")
     _mark_listed(card, found.group(1), price_cents)

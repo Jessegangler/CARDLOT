@@ -156,6 +156,16 @@ def test_starts_over_when_the_bank_data_changes_between_pages(session, plaid, co
     assert amounts(session) == [-600]
 
 
+def test_an_old_bookmark_plaid_refuses_starts_over_without_doubles(session, plaid, connect):
+    plaid.will_send([transaction(1, 6)])
+    connection = connect()  # then a backup from long ago is restored
+    plaid.pages.append(PlaidError("INVALID_FIELD", "Plaid refused the request: cursor is not valid (INVALID_FIELD)"))
+    plaid.will_send([transaction(1, 6), transaction(2, 7)])
+    added = bank_connections.sync(session, plaid, connection)
+    assert plaid.cursors_asked[-1] == "" and [line.external_id for line in added] == ["TEST-2"]
+    assert amounts(session) == [-600, -700]
+
+
 def test_a_line_from_a_statement_file_is_not_added_twice(session, plaid, approver, connect):
     data = bank_file(
         '"12/15/2026","USPS TEST","","","-$6.00","$94.00"', '"12/02/2026","USPS TEST","","","-$6.00","$1.00"'

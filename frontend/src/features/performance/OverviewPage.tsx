@@ -7,6 +7,9 @@ import { ExpensesCard } from "./ExpensesCard";
 import { EmptyDatabase, MissingNote, type OpenBooks } from "./MissingNote";
 import { SalesChart } from "./SalesChart";
 import { SplitDonut } from "./SplitDonut";
+import { useEscape } from "../../lib/useEscape";
+import { whyItMoved } from "./explainLogic";
+import "./explain.css";
 import { BEGINNING, buckets, daysIn } from "./dateRange";
 import { incomplete, missingFigure, type Missing } from "./missingData";
 import { Problem, type PageProps } from "./page";
@@ -14,6 +17,7 @@ import { loadExpenses } from "./performanceApi";
 import {
   CHART_TITLES,
   TILE_PAIRS,
+  amountBehind,
   applyFilters,
   attentionItems,
   change,
@@ -23,6 +27,7 @@ import {
   show,
   type AttentionItem,
   type Change,
+  type BarMetric,
   type ChartMetric,
   type Filters,
   type Tile,
@@ -54,16 +59,20 @@ function SalesFigures(props: PageProps) {
 }
 
 function Figures({ sales, check, range, before, openBooks }: PageProps) {
-  const [metric, setMetric] = useState<ChartMetric>("sales");
+  const [metric, setMetric] = useState<BarMetric>("sales");
   const [filters, setFilters] = useState<Filters>({});
+  const [asking, setAsking] = useState<ChartMetric | null>(null);
+  useEscape(asking !== null, () => setAsking(null));
   const filtered = applyFilters(sales, filters);
   const current = salesBetween(filtered, range);
   const earlier = before ? salesBetween(filtered, before) : [];
+  const reasons = (moved: ChartMetric) => (earlier.length ? whyItMoved(moved, current, earlier) : []);
   // "All time" starts at the first sale, not at the beginning of the calendar.
   const firstDay = range.from === BEGINNING ? (current[0]?.sold_date ?? range.to) : range.from;
   const covered = { from: firstDay, to: range.to };
   const { unit, bars } = buckets(covered);
-  const title = CHART_TITLES[metric];
+  // A margin has no parts that add up, so the donut splits the net profit behind it.
+  const donutMetric = amountBehind(metric);
   const headline = insight(current);
   const filterText = Object.values(filters).join(" · ");
   return (
@@ -79,8 +88,10 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
       <div className="perf-tiles">
         {TILE_PAIRS.map((pair) => (
           <div key={pair[0].key} className="perf-pair">
-            {pair.map((tile) => {
+            {pair.map((tile, row) => {
               const value = metricOf(current, tile.key, daysIn(covered));
+              // "Why?" explains amounts; a margin is a rate.
+              const whyMetric = tile.chart === "margin" ? undefined : tile.chart;
               return (
                 <TileButton
                   key={tile.key}
@@ -92,6 +103,15 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
                       : null
                   }
                   missing={missingFigure(tile.key, current, check)}
+                  why={
+                    whyMetric && reasons(whyMetric).length
+                      ? {
+                          row: row + 1,
+                          open: asking === whyMetric,
+                          toggle: () => setAsking(asking === whyMetric ? null : whyMetric),
+                        }
+                      : null
+                  }
                   openBooks={openBooks}
                   on={tile.chart === metric}
                   chart={setMetric}
@@ -101,6 +121,12 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
           </div>
         ))}
       </div>
+      {asking ? (
+        <div className="perf-insight" role="status">
+          <b>Why?</b>
+          <span>{reasons(asking).join(" ") || "It didn't change."}</span>
+        </div>
+      ) : null}
       {before && current.length ? (
         <div className="perf-note">
           {earlier.length ? `Arrows compare with ${before.label}.` : `No sales in ${before.label} to compare with.`}
@@ -115,19 +141,21 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
       <div className="perf-columns">
         <SalesChart
           key={`${firstDay} ${range.to}`}
-          title={title}
+          title={CHART_TITLES[metric]}
           metric={metric}
           sales={current}
           unit={unit}
           bars={bars}
           missing={missingFigure(metric, current, check)}
           openBooks={openBooks}
+          split
+          explain
         />
         <SplitDonut
-          title={title}
-          metric={metric}
+          title={CHART_TITLES[donutMetric]}
+          metric={donutMetric}
           sales={current}
-          missing={missingFigure(metric, current, check)}
+          missing={missingFigure(donutMetric, current, check)}
           openBooks={openBooks}
           filterBy={(split, group) => setFilters({ ...filters, [split]: group })}
         />
@@ -141,12 +169,14 @@ interface TileButtonProps {
   value: number | null;
   moved: Change | null;
   missing: Missing | null;
+  /** "Why?" opens what moved it since the period before (#327). Null when it didn't move or can't be compared. */
+  why: { row: number; open: boolean; toggle: () => void } | null;
   openBooks: OpenBooks;
   on: boolean;
-  chart: (metric: ChartMetric) => void;
+  chart: (metric: BarMetric) => void;
 }
 
-function TileButton({ tile, value, moved, missing, openBooks, on, chart }: TileButtonProps) {
+function TileButton({ tile, value, moved, missing, why, openBooks, on, chart }: TileButtonProps) {
   if (missing) {
     return (
       <div className="perf-tile empty">
@@ -156,7 +186,7 @@ function TileButton({ tile, value, moved, missing, openBooks, on, chart }: TileB
     );
   }
   const tone = !moved || moved.good === null ? "" : moved.good ? " good" : " bad";
-  return (
+  const box = (
     <button
       className={on ? "perf-tile on" : "perf-tile"}
       aria-pressed={tile.chart ? on : undefined}
@@ -168,6 +198,22 @@ function TileButton({ tile, value, moved, missing, openBooks, on, chart }: TileB
       {moved ? <span className={`perf-tile-change${tone}`}>{moved.text}</span> : null}
       <span className="perf-tile-hint">{tile.chart ? `${tile.hint} · click to chart` : tile.hint}</span>
     </button>
+  );
+  if (!why) return box;
+  // Beside the box, not in it: a button can't hold another one. The style lays it over the box's corner.
+  return (
+    <>
+      {box}
+      <button
+        className="perf-why"
+        style={{ gridRow: why.row }}
+        aria-label={`Why did ${tile.label} change?`}
+        aria-expanded={why.open}
+        onClick={why.toggle}
+      >
+        Why?
+      </button>
+    </>
   );
 }
 

@@ -177,11 +177,24 @@ describe("performance", () => {
 
   it("lists the sales inside a bar, and opens the inventory from Needs attention", async () => {
     await open();
-    fireEvent.click(screen.getAllByRole("button", { name: /\$10$/ }).at(-1)!);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /Sales \$10 · cards cost \$3 · fees \$2 · profit \$5$/ }).at(-1)!,
+    );
     expect(screen.getByText("TEST card 1")).toBeInTheDocument();
     expect(screen.queryByText("TEST card 2")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Open inventory" }));
     expect(openInventory).toHaveBeenCalledWith("db");
+  });
+
+  it("charts the profit margin per bar, and lists the sales inside one", async () => {
+    sales = [sale(1, 0, "TEST A"), { ...sale(2, 0, "TEST A"), price_cents: 3000, net_cents: 2800, profit_cents: 2500 }];
+    await open();
+    fireEvent.click(tile("Profit margin"));
+    expect(tile("Profit margin")).toHaveAttribute("aria-pressed", "true");
+    // $30 profit on $40 of sales, not the two cards' 50% and 83% added up or averaged.
+    fireEvent.click(screen.getByRole("button", { name: / 75%$/ }));
+    expect(screen.getByText(/2 sold · 75% margin/)).toBeInTheDocument();
+    expect(screen.getByText("Net profit split by")).toBeInTheDocument();
   });
 
   it("has no made-up figures: an empty app says what to import or connect everywhere", async () => {

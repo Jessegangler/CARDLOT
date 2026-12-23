@@ -9,6 +9,8 @@ No money moves for these cards, so nothing is booked: the payout is the money.
 During the stream each card is marked as it goes (``mark_card``), so every screen shows the same place. A mark is only
 a note: ``record_results`` is what changes cards.
 
+Low-value cards sold by count are in services/whatnot_pile_sales.py; a show can be of those alone.
+
 A show can also plan low-value cards as giveaways, by count. The results say how many really went out, and that books
 their cost as advertising (services/low_value_cards.py).
 """
@@ -23,10 +25,22 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import CardStatus, Channel, ShowResult, ShowStatus, User, WhatnotShow, WhatnotShowCard, utcnow
+from ..models import (
+    CardStatus,
+    Channel,
+    LowValueMove,
+    Sale,
+    SaleItem,
+    ShowResult,
+    ShowStatus,
+    User,
+    WhatnotShow,
+    WhatnotShowCard,
+    utcnow,
+)
 from ..money import split_proportional
-from . import low_value_cards
-from .cards import card_leaving, load_card, load_sellable_card
+from . import ebay_ending, low_value_cards
+from .cards import back_with_us, card_leaving, load_card, load_sellable_card
 from .ledger import require_writer
 
 BUNDLE_BOX = "Bundle box"
@@ -53,13 +67,13 @@ def create_show(
     require_writer(user, "plan Whatnot shows")
     if not name.strip():
         raise BookkeepingError("Give the show a name.")
-    if not cards:
-        raise BookkeepingError("Pick at least one card for the show.")
     if len({picked.card_id for picked in cards}) != len(cards):
         raise BookkeepingError("A card is picked twice.")
     if giveaway_cards < 0:
         raise BookkeepingError("The number of giveaway cards cannot be negative.")
     in_pool = low_value_cards.pool(session).cards
+    if not cards and not in_pool:
+        raise BookkeepingError("Pick at least one card for the show.")
     if giveaway_cards > in_pool:
         raise BookkeepingError(f"Only {in_pool:,} low-value cards are left to give away.")
     show = WhatnotShow(name=name.strip(), show_date=show_date, giveaway_cards=giveaway_cards)
@@ -91,6 +105,17 @@ def load_show(session: Session, show_id: int) -> WhatnotShow:
     return show
 
 
+def booked_card_ids(session: Session, show: WhatnotShow) -> set[int]:
+    """The cards sold in this show whose sale is in the books, which the Whatnot payout does. The others still wait."""
+    sold = [row.card_id for row in show.cards if row.result == ShowResult.SOLD]
+    booked = (
+        select(SaleItem.card_id)
+        .join(Sale)
+        .where(SaleItem.card_id.in_(sold), Sale.channel == Channel.WHATNOT, Sale.sale_date >= show.show_date)
+    )
+    return set(session.scalars(booked))
+
+
 def mark_card(
     session: Session,
     user: User | None,
@@ -102,8 +127,10 @@ def mark_card(
 ) -> None:
     """Note what happened to a card during the stream, or take the note back (None). ``with_card_id`` is the second
     card of a 2-for-1: ``sold_cents`` is then the price of both. Changing one card of a 2-for-1 frees the other."""
-    _require_open(user, show)
+    require_open(user, show)
     row = _row(show, card_id)
+    if card_id in _sold_by_count(session, show):
+        raise BookkeepingError("These cards were sold from the pile. Take that sale back instead.")
     freed = [each for each in show.cards if row.mark_bundle is not None and each.mark_bundle == row.mark_bundle]
     for each in freed:
         each.mark = each.mark_cents = each.mark_bundle = each.marked_at = None
@@ -129,9 +156,13 @@ def mark_card(
         each.mark, each.mark_cents, each.marked_at = mark, share, now
 
 
+def _sold_by_count(session: Session, show: WhatnotShow) -> set[int]:
+    return set(session.scalars(select(LowValueMove.card_id).where(LowValueMove.show_id == show.id)))
+
+
 def reorder(session: Session, user: User | None, show: WhatnotShow, card_ids: list[int]) -> None:
     """The order the cards are shown in, before or during the stream."""
-    _require_open(user, show)
+    require_open(user, show)
     if sorted(card_ids) != sorted(row.card_id for row in show.cards):
         raise BookkeepingError("The cards in this show have changed. Refresh and try again.")
     for row in show.cards:
@@ -142,7 +173,7 @@ def reorder(session: Session, user: User | None, show: WhatnotShow, card_ids: li
 
 def count_giveaway(session: Session, user: User | None, show: WhatnotShow, change: int) -> None:
     """One more given away, or one less after a slip. The database adds, so two people tapping both count."""
-    _require_open(user, show)
+    require_open(user, show)
     session.execute(
         update(WhatnotShow)
         .where(WhatnotShow.id == show.id, WhatnotShow.giveaways_given + change >= 0)
@@ -151,7 +182,8 @@ def count_giveaway(session: Session, user: User | None, show: WhatnotShow, chang
     session.expire(show, ["giveaways_given"])
 
 
-def _require_open(user: User | None, show: WhatnotShow) -> None:
+def require_open(user: User | None, show: WhatnotShow) -> None:
+    """Nothing in a show changes once its results are saved."""
     require_writer(user, "run Whatnot shows")
     if show.status != ShowStatus.OPEN:
         raise BookkeepingError(f"The results for '{show.name}' are already saved.")
@@ -193,7 +225,7 @@ def record_results(
         row = by_card[result.card_id]
         row.result, row.bundle = result.result, result.bundle
         row.sold_cents = result.sold_cents if result.result == ShowResult.SOLD else None
-        _apply(row)
+        _apply(session, row)
     if giveaway_cards:
         low_value_cards.give_away(
             session,
@@ -209,13 +241,21 @@ def record_results(
     return show
 
 
-def _apply(row: WhatnotShowCard) -> None:
+def _apply(session: Session, row: WhatnotShowCard) -> None:
     card = row.card
     if row.result == ShowResult.SOLD:
         if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
             raise BookkeepingError(f"{card.serial} is already {card.status.value}: it cannot be sold twice.")
         card.status, card.sold_channel = CardStatus.SOLD, Channel.WHATNOT
-    elif row.result == ShowResult.NO_BIDS:
+        return
+    if row.result == ShowResult.NO_BIDS:
         card.times_shown += 1
         if card.times_shown >= SHOWINGS_BEFORE_BUNDLE_BOX:
             card.status, card.location = CardStatus.HOLD, BUNDLE_BOX
+            return  # never for sale on eBay again: a listing that is still up stays on the "Still live on eBay" list
+    if card.status == CardStatus.LISTED:
+        # Back from the show unsold. Its listing still stands, or was ended for the show and can be made again (#231).
+        if ebay_ending.listing_is_over(session, card):
+            card.status = CardStatus.HOLD
+        else:
+            back_with_us(session, [card])

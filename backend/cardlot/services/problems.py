@@ -390,6 +390,18 @@ def _give_back(
     return lines
 
 
+def refunded_tax_cents(sale: Sale) -> int:
+    """The sales tax that went back to the buyer with every refund so far."""
+    return _tax_share_cents(sale, sum(item.refunded_cents for item in [*sale.items, *sale.pile_items]))
+
+
+def returned_cost_cents(item: SaleItem | SalePileItem) -> int:
+    """The cost of what is back in stock from a sale."""
+    if isinstance(item, SalePileItem):
+        return _pile_cost(item, 0, item.returned)
+    return item.cost_cents if item.outcome in (SaleItemOutcome.RETURNED, SaleItemOutcome.CANCELLED) else 0
+
+
 def _tax_share_cents(sale: Sale, refunded_price_cents: int) -> int:
     """The part of the sale's tax that belongs to the refunded price."""
     total_price = sum(item.price_cents for item in [*sale.items, *sale.pile_items])

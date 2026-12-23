@@ -7,8 +7,9 @@ from datetime import date, datetime
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from .. import us_time
 from ..deps import CurrentUser, DbSession
-from ..models import StickyNote, Todo
+from ..models import StickyNote, Todo, utcnow
 from ..services import todos
 
 router = APIRouter(prefix="/api", tags=["todos"])
@@ -95,7 +96,8 @@ def list_todos(session: DbSession, _user: CurrentUser) -> list[TodoOut]:
 @router.get("/tasks/scoreboard")
 def scoreboard(month: str, session: DbSession, _user: CurrentUser) -> list[ScoreOut]:
     """Who's keeping up: per partner, the to-dos due in the month done early, on time, late, or missed."""
-    return [ScoreOut(**vars(score)) for score in todos.scoreboard(session, month, date.today())]
+    today = us_time.local(us_time.EASTERN, utcnow()).date()
+    return [ScoreOut(**vars(score)) for score in todos.scoreboard(session, month, today)]
 
 
 @router.post("/tasks", status_code=201)

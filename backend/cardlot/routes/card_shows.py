@@ -16,6 +16,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import CardShow, CardShowBuy, CardShowDraft, CardShowSale, User, as_utc
 from ..services import accounts as acct
 from ..services import (
+    calendar_shows,
     card_shows,
     show_booking,
     show_changes,
@@ -452,6 +453,7 @@ def create(body: ShowIn, session: DbSession, user: CurrentUser) -> ShowOut:
 def plan(body: NewPlanIn, session: DbSession, user: CurrentUser) -> ShowOut:
     """An event made ahead of time. Nothing can be sold or bought until it is started."""
     show = card_shows.plan_show(session, user, **body.model_dump())
+    calendar_shows.plan_made(session, show)
     session.commit()
     return ShowOut.of(show)
 
@@ -465,6 +467,7 @@ def get_show(show_id: int, session: DbSession, _user: CurrentUser) -> ShowOut:
 def change_plan(show_id: int, body: PlanIn, session: DbSession, user: CurrentUser) -> ShowOut:
     show = card_shows.load_show(session, show_id)
     card_shows.change_plan(session, user, show, **body.model_dump())
+    calendar_shows.plan_changed(session, user, show)
     session.commit()
     return ShowOut.of(show)
 
@@ -472,7 +475,7 @@ def change_plan(show_id: int, body: PlanIn, session: DbSession, user: CurrentUse
 @router.delete("/{show_id}")
 def drop_plan(show_id: int, session: DbSession, user: CurrentUser) -> None:
     """Only a planned show that hasn't started."""
-    card_shows.drop_plan(session, user, card_shows.load_show(session, show_id))
+    calendar_shows.drop_plan(session, user, card_shows.load_show(session, show_id))
     session.commit()
 
 

@@ -29,6 +29,7 @@ export const STATUS_LABELS: Record<CardStatus, string> = {
 export function statusLabel(card: {
   status: string;
   show_to_wrap_up?: string;
+  waiting_for?: string;
   consignment?: CardConsignment | null;
   sold_on_ebay?: boolean;
 }): string {
@@ -38,6 +39,7 @@ export function statusLabel(card: {
   const label = STATUS_LABELS[status as CardStatus] ?? status;
   if (consignment?.direction === "in" && (status === "hold" || status === "listed"))
     return `${label}, belongs to ${consignment.name}`;
+  if (card.waiting_for) return `${label}, waiting for payment from ${card.waiting_for}`;
   return show ? `${label}, waiting for the wrap-up of ${show}` : label;
 }
 

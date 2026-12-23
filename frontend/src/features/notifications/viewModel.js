@@ -2,6 +2,7 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import saboAvatarUrl from "../../assets/sabo-avatar.svg";
+import { cardsFor } from "../../lib/goTo";
 import { loadServerNotifications, saveRead } from "./serverNotifications";
 
 const CHECK_SERVER_EVERY_MS = 60 * 1000;
@@ -81,6 +82,7 @@ export const notificationsMethods = {
             o.screen = n.link.screen;
             o.cardSerial = n.link.card || "";
             if (n.link.tab) o.tab = n.link.tab;
+            if (n.link.screen === "inventory") o.cardsSearch = cardsFor(n.link);
             if (n.link.screen === "events") o.eventsPage = { tab: "all" };
             if (n.link.books) o.bk = n.link.books;
             if (n.link.settingsTab) o.settingsTab = n.link.settingsTab;

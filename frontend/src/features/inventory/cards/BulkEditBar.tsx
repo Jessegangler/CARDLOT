@@ -16,6 +16,7 @@ import {
 import { SPORTS } from "./cardEditLogic";
 import { cardLink } from "./cardLink";
 import { FLAG_FIELDS } from "./cardFacts";
+import { LiveOnEbayWarning } from "./LiveOnEbayWarning";
 import { bulkEdit, type BulkResult, type CardRow, type FilterChoices } from "./cardsApi";
 
 /** How many cards the check shows old and new values for. */
@@ -123,7 +124,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
               className="in"
               autoFocus
               inputMode="decimal"
-              placeholder={form.priceMode === "set" ? "24.99" : "-10"}
+              placeholder={form.priceMode === "set" ? "0.00" : "Minus to lower"}
               value={form.price}
               onChange={(e) => set("price")(e.target.value)}
             />
@@ -188,6 +189,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
         here.
         {listedHere ? " Changing the status or price here doesn't change anything on eBay." : ""}
       </div>
+      {form.status === "hold" ? <LiveOnEbayWarning cardIds={cards.map((card) => card.id)} /> : null}
       {checking ? (
         <div className="bulk-check" role="status">
           <b>

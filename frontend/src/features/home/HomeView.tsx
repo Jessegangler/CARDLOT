@@ -28,6 +28,8 @@ import { SideDecor } from "./SideDecor";
 import { StickyNote } from "./StickyNote";
 import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
+import { CalendarShowButtons } from "../calendar/CalendarShowButtons";
+import "../calendar/calendar.css";
 import { useOutsideNow } from "./useOutsideNow";
 import { WeekReel } from "./WeekReel";
 
@@ -98,6 +100,7 @@ export function HomeView({ v }: ViewProps) {
             + Add event
           </button>
           <UpNext next={(v.upcoming ?? [])[0]} />
+          {v.upcoming?.[0]?.show ? <CalendarShowButtons show={v.upcoming[0].show} viewer={v.me} /> : null}
           <HomeShortcuts />
           <SideDecor side="left" />
         </aside>

@@ -9,6 +9,7 @@ import {
   backUpNow,
   chooseSecondFolder,
   downloadBackup,
+  downloadZip,
   forgetSecondFolder,
   loadBackups,
   type Backup,
@@ -169,6 +170,42 @@ export function BackupsTab({ say }: { say: (text: string) => void }) {
             {error}
           </div>
         ))}
+        {data.zips?.length ? (
+          <table className="set-table" aria-label="Everything in one file">
+            <thead>
+              <tr>
+                <th>Everything in one file (the newest three are kept)</th>
+                <th>Size</th>
+                {secondFolder ? <th>Second copy</th> : null}
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.zips.map((zip) => (
+                <tr key={zip.name}>
+                  <td>{zip.name}</td>
+                  <td>{(zip.size_bytes / BYTES_PER_MB).toFixed(1)} MB</td>
+                  {secondFolder ? <td>{zip.in_second_folder ? "✓ Yes" : "No"}</td> : null}
+                  <td>
+                    <button
+                      className="btn2"
+                      disabled={download.busy}
+                      aria-label={`Download ${zip.name}`}
+                      onClick={() => download.run(() => downloadZip(zip.name))}
+                    >
+                      Download
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {data.zips?.length ? (
+          <div className="set-about">
+            Anyone who has this file can read the books, bank lines and buyers&apos; details. Keep it somewhere private.
+          </div>
+        ) : null}
         {backups.length ? (
           <table className="set-table">
             <thead>
@@ -205,10 +242,14 @@ export function BackupsTab({ say }: { say: (text: string) => void }) {
           <div className="set-about">No backups yet.</div>
         )}
         <div className="set-about">
-          A download is the database only. Receipts and photos are in the backups folder, under &quot;files&quot;.
+          A download from this last list is the database only. The ZIP from &quot;Save a backup now&quot; has the
+          receipts and photos too.
         </div>
       </section>
-      <RestoreArea zips={(data.zips ?? []).map((zip) => zip.name)} />
+      <RestoreArea
+        zips={(data.zips ?? []).map((zip) => zip.name)}
+        daily={backups.map((backup) => ({ name: backup.name, made: madeAt(backup) }))}
+      />
     </>
   );
 }

@@ -22,7 +22,7 @@ from .errors import BookkeepingError
 from .models import Role
 from .services.auth import create_user
 from .services.backups import BackupPlan, back_up, copy_to_second_folder
-from .services.restore import restore
+from .services.restore_pending import restore_from_command_line
 
 
 def main() -> None:
@@ -68,13 +68,14 @@ def backup_database(settings: Settings) -> Path:
 
 def restore_backup(settings: Settings, backup: Path) -> str:
     try:
-        restored = restore(_backup_plan(settings), backup)
+        restored = restore_from_command_line(_backup_plan(settings), backup)
     except BookkeepingError as refused:
         raise SystemExit(str(refused)) from refused
     contents = restored.contents
     done = f"Restored {backup.name}: {contents.journal_entries} journal entries and {contents.cards} cards."
     if restored.saved_first is not None:
         done += f"\nThe books as they were are in {restored.saved_first}."
+    done += "\nOn a new PC, set the same bank and eBay keys as before: then both work without connecting them again."
     return done
 
 
