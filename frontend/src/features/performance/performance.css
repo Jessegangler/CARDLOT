@@ -75,7 +75,7 @@
   grid-template-rows: 1fr 1fr;
   gap: 12px;
 }
-.perf-pair .perf-tile + .perf-tile::before {
+.perf-pair .perf-tile ~ .perf-tile::before {
   content: "";
   position: absolute;
   top: -14px;
