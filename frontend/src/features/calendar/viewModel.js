@@ -42,6 +42,7 @@ export const calendarMethods = {
             : r.rep.charAt(0).toUpperCase() + r.rep.slice(1);
     const evOn = (y, m, d) =>
       s.events
+        .concat(s.paperDates)
         .filter((r) => !s.hidden[r.type] && happensOn(r, key(y, m, d)))
         .map((r) => ({
           title: r.title,
@@ -58,7 +59,8 @@ export const calendarMethods = {
           type: typ[r.type][0],
           bg: typ[r.type][1],
           fg: typ[r.type][2],
-          repeatText: repText(r),
+          repeatText: r.from ? "From " + r.from : repText(r),
+          canChange: !r.from,
           delLabel: r.rep === "none" ? "Delete" : "Delete series",
           del: () => {
             this.setState({

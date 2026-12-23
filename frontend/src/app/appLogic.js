@@ -13,7 +13,7 @@
 import { appInitialState } from "./initialState.js";
 import { addressOf, pageAt } from "./pageAddress";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
-import { loadEvents } from "../features/calendar/calendarApi";
+import { loadEvents, loadPaperDates } from "../features/calendar/calendarApi";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
 import { saboInitialState } from "../features/sabo/initialState.js";
@@ -91,9 +91,18 @@ export class AppLogic {
       (events) => this.setState({ events }),
       () => undefined, // the calendar stays empty; Calendar shows nothing rather than an old copy
     );
+    this.loadPaperDates();
     loadMe().then(
       (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
+    );
+  }
+
+  /** Read again after each change in Documents. */
+  loadPaperDates() {
+    loadPaperDates().then(
+      (paperDates) => this.setState({ paperDates }),
+      () => undefined, // as for the events; Operations says when it can't read them
     );
   }
 

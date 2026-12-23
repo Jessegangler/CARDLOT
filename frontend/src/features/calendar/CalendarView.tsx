@@ -722,14 +722,16 @@ export function CalendarView({ v }: ViewProps) {
                       </>
                     ) : null}
                   </div>
-                  <div style={{ display: "flex", gap: "4px" }}>
-                    <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.edit}>
-                      Edit
-                    </button>
-                    <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.del}>
-                      {e.delLabel}
-                    </button>
-                  </div>
+                  {e.canChange ? (
+                    <div style={{ display: "flex", gap: "4px" }}>
+                      <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.edit}>
+                        Edit
+                      </button>
+                      <button className="btn2" style={{ padding: "6px 10px" }} onClick={e.del}>
+                        {e.delLabel}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </Fragment>
             ))}
