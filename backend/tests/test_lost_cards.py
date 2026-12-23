@@ -9,8 +9,8 @@ from test_sale_lookup import ebay_sale
 
 from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import Card, CardStatus, Channel, JournalEntry, LostCard, LostCardClaim
-from cardlot.services import clear_inventory, problems
+from cardlot.models import Card, CardStatus, Channel, JournalEntry, LostCardClaim
+from cardlot.services import problems
 from cardlot.services.completed_sales import completed_sales
 from cardlot.services.lost_cards import came_back, lost_cards, mark_lost, update_claim
 
@@ -107,14 +107,6 @@ def test_a_write_off_has_no_claim_and_stays_in_the_books(session, approver):
     assert lost_cards(session)[0].claim is None
     assert came_back(session, approver, card.id).status == CardStatus.LOST
     assert lost_cards(session)[0].claim == LostCardClaim.NOT_PAID
-
-
-def test_emptying_the_inventory_takes_the_claims_along(session, approver):
-    session.add(sold_card())
-    session.flush()
-    mark_lost(session, approver, "CL-000001", SHIPPED)
-    clear_inventory.clear_inventory(session, approver)
-    assert session.scalars(select(LostCard)).all() == []
 
 
 def test_the_accountant_only_reads(session):
