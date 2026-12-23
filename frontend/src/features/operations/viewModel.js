@@ -2,10 +2,7 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 export const operationsMethods = {
-  /* OPERATIONS HUB (screen 'ops'): mileage log, documents and the business history.
-     BACKEND (documents): table documents (id, folder, name, file_key, size, uploaded_by, uploaded_at, tags, expires_on).
-       Files in private storage, signed download links only. Search = name + tags. Delete = soft delete, Jesse only,
-       logged. Never show account, EIN or ID numbers in names or previews. */
+  /* OPERATIONS HUB (screen 'ops'): mileage log, documents and the business history. */
   opsVals(s) {
     const o = s.ops,
       setO = (x) => this.setState({ ops: Object.assign({}, this.state.ops, x) });

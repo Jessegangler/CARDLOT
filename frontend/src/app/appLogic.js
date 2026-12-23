@@ -12,8 +12,8 @@
 
 import { appInitialState } from "./initialState.js";
 import { addressOf, pageAt } from "./pageAddress";
+import { PARTNER_COLORS } from "../lib/partnerColors";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
-import { loadEvents } from "../features/calendar/calendarApi";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
 import { saboInitialState } from "../features/sabo/initialState.js";
@@ -87,10 +87,7 @@ export class AppLogic {
     this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
     this.loadHomeBoard();
-    loadEvents().then(
-      (events) => this.setState({ events }),
-      () => undefined, // the calendar stays empty; Calendar shows nothing rather than an old copy
-    );
+    this.loadCalendar();
     loadMe().then(
       (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
@@ -149,6 +146,7 @@ export class AppLogic {
       settingsMenu: false,
       me: "",
       meName: "",
+      tryingAs: "",
       mePicture: null,
       signInOn: null,
       role: "",
@@ -209,7 +207,7 @@ export class AppLogic {
         ops: { ...(page.ops ?? this.state.ops), expenseOpen: false, partnerMoneyOpen: false },
         ...{ menu: false, settingsMenu: false, bell: false, foundCardId: null, foundEntryId: null },
         ...{ bulkOpen: false, purchaseOpen: false, tradeOpen: false, gradingOpen: false, saleOpen: false },
-        ...{ whatnotOpen: false, showCashOpen: false },
+        ...{ whatnotOpen: false, showCashOpen: false, resellCards: [] },
       });
     };
     window.addEventListener("popstate", follow);
@@ -259,7 +257,7 @@ export class AppLogic {
     };
   }
 
-  /** App shell: navigation, sign-in, partner menu, themes, toast, placeholder screens. */
+  /** App shell: navigation, sign-in, partner menu, themes, toast. */
   shellVals() {
     const s = this.state;
     const set = (o) => () => this.setState(o);
@@ -276,16 +274,17 @@ export class AppLogic {
       cls: s.screen === k ? "nb nbOn" : "nb",
       go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
     }));
-    const others = {};
-    const o = others[s.screen] || ["", ""];
     return {
       nav,
       // me: the stable key for themes, to-dos, notes and notifications; meName: the name to show.
       me: s.me,
       meName: s.meName || s.me,
       role: s.role,
-      meInitial: (s.meName || s.me || "").charAt(0),
-      mePicture: s.mePicture || null,
+      // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.
+      accountName: s.tryingAs || s.meName || s.me,
+      accountColor: PARTNER_COLORS[s.me],
+      accountPicture: s.tryingAs ? null : s.mePicture,
+      canChangePicture: !s.tryingAs,
       meRole: { approver: "Approver", partner: "Partner", accountant: "Accountant" }[s.role] || "",
       signInOn: !!s.signInOn,
       changePicture: (file) => this.changePicture(file),
@@ -357,9 +356,6 @@ export class AppLogic {
         };
       }),
       goLogin: () => this.signOut(),
-      isOther: !!others[s.screen],
-      otherTitle: o[0],
-      otherText: o[1],
       goHome: set({ screen: "home", menu: false }),
       setLoginName: (e) => this.setState({ loginName: e.target.value }),
       setLoginPassword: (e) => this.setState({ loginPassword: e.target.value }),

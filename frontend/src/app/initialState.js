@@ -11,6 +11,8 @@ export function appInitialState(logic) {
     /** The signed-in person's key (their username, capitalized); meName is the name shown. */
     me: "",
     meName: "",
+    /** The partner picked under "Signed in as" on Home, while sign-in is off; "" before anyone picks. */
+    tryingAs: "",
     /** The signed-in person's picture_url, or null for their letter. */
     mePicture: null,
     /** From /api/auth/me: whether sign-in is on (CARDLOT_SIGN_IN), or null before it answers. Only on shows Log out. */
