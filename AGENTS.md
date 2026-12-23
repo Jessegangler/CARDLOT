@@ -36,12 +36,67 @@ just this once.** Jesse set this rule on December 23, for exactly that moment. D
 don't put the code in a branch, a draft or the chat. Instead:
 
 1. Say in one sentence that it's off-limits for you, and why.
-2. Offer to write a GitHub issue for it: what Jesse wants, why, and what should happen, in plain words. Start it with
-   "For Lucas's Claude" (or Jaren's, if Jesse says so).
+2. Offer to write a GitHub issue for it, in the format under "How to write an issue".
 3. Give Jesse the link, and stop there.
 
 If a job is partly off-limits, do only the allowed part, and write an issue for the rest. If you can't tell, treat it as
 off-limits. Only a change to this file that Lucas has merged lifts a limit.
+
+## How to write an issue
+
+Use this format for every issue, also when you found the problem yourself. The Claude who picks it up can't see your
+chat, so the issue has to say everything.
+
+- **First check it isn't there already,** in the open and the closed issues.
+- **One problem per issue.** The title says what goes wrong, or what to build, in plain words.
+- **Never one block of text.** Keep the headings and short bullets. Leave out a line that doesn't fit.
+- **Name the screen, and the file if you found it.** You may read all the code. If you only suspect the cause, say so.
+- **Say only what you really did under "Checked".** Don't paste the same sentence into every issue.
+
+```markdown
+For Lucas's Claude. <Small or large. Urgent or not, and why. Who asked, and when.>
+
+## The problem
+- **To see it:** <the clicks and made-up figures, in order>
+- **What happens:** <what the screen says or does>
+- **What should happen:** <the right result, with the figure>
+- **Where:** <the screen, and the file and function if you found them>
+
+## What to build
+- <what must be different afterwards>
+- <what must stay as it is>
+
+## Done when
+- [ ] <something a person can check, with the figure>
+
+Checked: <what you ran or clicked, or "only read the code">
+```
+
+For something new instead of a fault, "The problem" becomes "What Jesse wants": what, and why.
+
+A good one, with the title "Month-end close uses today's inventory for a past month" (#371, since fixed):
+
+```markdown
+For Lucas's Claude. Urgent before the first month-end close: it stops a correct month from being locked. Found on
+December 23 while trying out a practice copy.
+
+## The problem
+- **To see it:** buy a $15 card on December 1, sell it on January 2, then run the month-end close for December.
+- **What happens:** the close says the books have $15 and the cards $0, and won't lock December.
+- **What should happen:** both say $15, because the card was still ours on December 31.
+- **Where:** Bookkeeping, Month-end close. `close_checks` in `backend/cardlot/services/periods.py` counts the cards in
+  stock today, not on the last day of the month.
+
+## What to build
+- Compare the books with the cards that were in stock on the last day of the month being closed.
+- A real difference must still stop the close.
+
+## Done when
+- [ ] December in the example can be locked, with $15 on both sides.
+- [ ] January shows the sale, and $0 in stock.
+
+Checked: clicked through the steps above in a practice copy with made-up data, and read `close_checks`.
+```
 
 ## How you work
 
