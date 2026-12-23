@@ -395,7 +395,7 @@ def refunded_tax_cents(sale: Sale) -> int:
 def returned_cost_cents(item: SaleItem | SalePileItem) -> int:
     """The cost of what is back in stock from a sale."""
     if isinstance(item, SalePileItem):
-        return _pile_cost(item, 0, item.returned)
+        return pile_cost(item, 0, item.returned)
     return item.cost_cents if item.outcome in (SaleItemOutcome.RETURNED, SaleItemOutcome.CANCELLED) else 0
 
 
@@ -431,14 +431,14 @@ def _pile_words(item: SalePileItem) -> str:
     return f"{item.count:,} x {item.description}"
 
 
-def _pile_cost(item: SalePileItem, first: int, last: int) -> int:
+def pile_cost(item: SalePileItem, first: int, last: int) -> int:
     """What the cards after ``first`` up to ``last`` cost when they were sold. The difference of two running totals, so
     that all of them together bring back exactly what was booked."""
     return item.cost_cents * last // item.count - item.cost_cents * first // item.count
 
 
 def _pile_cost_back_lines(session: Session, item: SalePileItem, cards: int) -> list[LineInput]:
-    cost = _pile_cost(item, item.returned, item.returned + cards)
+    cost = pile_cost(item, item.returned, item.returned + cards)
     description = f"Back in the pile: {cards:,} x {item.description}"
     return [
         LineInput(acct.account_id(session, acct.CARD_INVENTORY), debit_cents=cost, description=description),
@@ -492,7 +492,7 @@ def _book_problem(
     for refund in pile_refunds:
         if refund.cards_back:
             item = items_by_id[refund.pile_item_id]
-            cost = _pile_cost(item, item.returned - refund.cards_back, item.returned)
+            cost = pile_cost(item, item.returned - refund.cards_back, item.returned)
             low_value_cards.came_back(
                 session, user, entry=entry, cards=refund.cards_back, cost_cents=cost, note=item.description
             )
