@@ -20,7 +20,7 @@ from cardlot.ebay import (
     SIGN_IN_SCOPES,
     EbayError,
 )
-from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, Role
+from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role
 from cardlot.services.auth import create_user
 from cardlot.services.ebay_listing import listing_title
 from cardlot.services.price_check import suggested_price
@@ -485,4 +485,15 @@ def test_when_ebay_refuses_the_price_is_saved_and_the_old_ebay_price_is_named(cl
     assert saved["listed_price_cents"] == 2500
     [problem] = saved["ebay_price_problems"]
     assert problem.startswith("CL-000001: the price on eBay is still $19.99.")
+    assert live_price(ebay) == "19.99"
+
+
+def test_after_a_restore_a_new_price_is_saved_but_not_sent_to_ebay(client, ebay):
+    card_id = listed_card(client)
+    with client.app.state.session_factory() as session:
+        session.add(RestoreNote(backup_name="CARDLOT-backup-TEST.zip", ebay_hold=True))
+        session.commit()
+    saved = client.put(f"/api/inventory/cards/{card_id}", json={"listed_price_cents": 2500}).json()
+    [problem] = saved["ebay_price_problems"]
+    assert saved["listed_price_cents"] == 2500 and "after a restore" in problem
     assert live_price(ebay) == "19.99"

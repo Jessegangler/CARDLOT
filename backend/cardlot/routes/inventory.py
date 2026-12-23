@@ -270,7 +270,7 @@ def update_card(
     use_one_spelling(session, user)
     session.commit()
     # Saved first: the new price stands in CARDLOT whatever eBay says.
-    problems = ebay_listing.follow_price(session, request.app.state.ebay, [(card, price_before)])
+    problems = ebay_listing.follow_price(session, request.app.state.ebay, user, [(card, price_before)])
     session.commit()
     return _with_sale(session, card).model_copy(update={"ebay_price_problems": problems})
 
@@ -402,7 +402,7 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
             undo.append({"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in values}})
     use_one_spelling(session, user)
     session.commit()
-    problems = ebay_listing.follow_price(session, request.app.state.ebay, prices_before)
+    problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()
     return BulkResult(
         changed=changed, cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
@@ -435,7 +435,7 @@ def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: Curren
         values = {field: _parsed(field, value) for field, value in item.old.items()}
         changed += _apply(session, user, card, values)
     session.commit()
-    problems = ebay_listing.follow_price(session, request.app.state.ebay, prices_before)
+    problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()
     return BulkResult(
         changed=changed,

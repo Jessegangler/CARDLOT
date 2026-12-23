@@ -217,6 +217,14 @@ class EbayClient:
         """Make the listing live and return its eBay item number."""
         return self._seller_call("POST", f"/sell/inventory/v1/offer/{offer_id}/publish", token)["listingId"]
 
+    def offer(self, token: str, offer_id: str) -> dict[str, Any]:
+        """One offer as eBay has it now: its ``status`` and, once published, its ``listing``."""
+        return self._seller_call("GET", f"/sell/inventory/v1/offer/{urllib.parse.quote(offer_id)}", token)
+
+    def withdraw_offer(self, token: str, offer_id: str) -> None:
+        """End the listing of a published offer (withdrawOffer). The offer stays, so the card can be listed again."""
+        self._seller_call("POST", f"/sell/inventory/v1/offer/{urllib.parse.quote(offer_id)}/withdraw", token)
+
     def listing_url(self, listing_id: str) -> str:
         return self._addresses.listing + listing_id
 
