@@ -39,21 +39,28 @@ export function byPeriod(sales: Sale[], bars: Bucket[]): BreakdownRow[] {
     .reverse();
 }
 
-const PRICE_BANDS = [
+export const PRICE_BANDS = [
   { label: "Under $5", below: 500 },
   { label: "$5 to $20", below: 2000 },
   { label: "$20 to $70", below: 7000 },
   { label: "$70 and up", below: Infinity },
 ];
 
+/** Whether a card sold at a price in the band with this label. */
+export function inPriceBand(sale: Sale, label: string): boolean {
+  const index = PRICE_BANDS.findIndex((band) => band.label === label);
+  if (index < 0) return false;
+  const from = index === 0 ? -Infinity : PRICE_BANDS[index - 1].below;
+  return sale.price_cents >= from && sale.price_cents < PRICE_BANDS[index].below;
+}
+
 export function byPrice(sales: Sale[]): BreakdownRow[] {
-  return PRICE_BANDS.map(({ label, below }, index) => {
-    const from = index === 0 ? -Infinity : PRICE_BANDS[index - 1].below;
-    return breakdownRow(
+  return PRICE_BANDS.map(({ label }) =>
+    breakdownRow(
       label,
-      sales.filter((sale) => sale.price_cents >= from && sale.price_cents < below),
-    );
-  }).filter((row) => row.cards > 0);
+      sales.filter((sale) => inPriceBand(sale, label)),
+    ),
+  ).filter((row) => row.cards > 0);
 }
 
 /** One row per group, most profit first. */
