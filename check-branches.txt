@@ -1,1 +1,1 @@
-claude/restructure-app tests/development/test_clear_inventory.py
+frontend/ebay-payout-fetch tests/development/test_clear_inventory.py
