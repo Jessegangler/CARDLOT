@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from .. import audit
 from ..backup_schedule import back_up_now, copy_to_second_folder_now
-from ..deps import CurrentUser, DbSession
+from ..deps import CurrentUser, DbSession, on_this_pc
 from ..errors import BookkeepingError, NotFound
 from ..services import backup_places, backup_zip, backups, restore_check, restore_pending
 from ..services.backups import BackupPlan
@@ -219,15 +219,6 @@ def check_listed(name: str, plan: ApproversPlan) -> dict:
 
 # Restoring from the screen (#263), step 2: the swap itself happens at the next start (services/restore_pending.py).
 
-# "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.
-LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
-
-
-def _on_this_pc(request: Request) -> None:
-    host = request.client.host if request.client else ""
-    if host not in LOCAL_HOSTS:
-        raise BookkeepingError("Restoring is only done on the PC that runs CARDLOT.")
-
 
 class RestoreIn(BaseModel):
     name: str = ""  # a backup in the list, or empty for the file dropped last
@@ -258,7 +249,7 @@ def ask_to_restore(
     body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
 ) -> RestoreStatusOut:
     """Saves today first, then restores at the next start. Type RESTORE: an OK button is not enough."""
-    _on_this_pc(request)
+    on_this_pc(request, "Restoring")
     restore_pending.ask(session, plan, user, _backup_named(plan, body.name), body.confirm)
     session.commit()
     return restore_status(plan, session)
@@ -269,7 +260,7 @@ def undo_restore(
     body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
 ) -> RestoreStatusOut:
     """Puts back the books saved just before the last restore, the same way."""
-    _on_this_pc(request)
+    on_this_pc(request, "Restoring")
     last = restore_pending.last_done(plan)
     if not last or not last.get("ok") or not last.get("saved_first"):
         raise BookkeepingError("There is no restore to undo.")

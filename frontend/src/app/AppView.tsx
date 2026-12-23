@@ -28,6 +28,7 @@ import { PlaceholderView } from "./PlaceholderView";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
+import { UpdateNote } from "../features/update/UpdateNote";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 
@@ -37,6 +38,7 @@ export function AppView({ v }: ViewProps) {
       <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
+        {v.showChrome ? <UpdateNote canUpdate={v.role !== "accountant"} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.isHome ? <HomeView v={v} /> : null}
         {/* BACKEND (Calendar): table events {id, title, type, start, end, repeat rule, weekdays, ends, notes, reminders[]}. GET /events?month=; POST/PATCH /events. Repeats expanded server-side. Reminders create notifications. */}
