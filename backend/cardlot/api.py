@@ -75,7 +75,7 @@ from .routes import (
     xero_comparison,
 )
 from .sabo_checking import keep_reminding, keep_watching
-from .services import ebay_ending, ebay_health, ebay_orders, restore_pending
+from .services import ebay_ending, ebay_health, ebay_orders, restore_pending, restored_cards
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
@@ -130,6 +130,7 @@ def create_app(
     engine = make_engine(db_url)
     init_db(engine)
     session_factory = make_session_factory(engine)
+    restored_cards.guard(session_factory)  # after a restore (#263)
     if ebay is not None:
         ebay_ending.end_after_saving(session_factory, ebay)  # #231 step 2, only once Jesse turns it on
     with session_scope(session_factory) as session:
