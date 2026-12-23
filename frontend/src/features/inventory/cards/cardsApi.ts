@@ -240,6 +240,16 @@ export function markListedByHand(cardId: number, link: string, cents: number): P
   return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/listed-by-hand`, body);
 }
 
+/** A person saw on eBay that this card sold there: it is locked until the payout books it (#231). */
+export function markSoldOnEbay(cardId: number, orderNumber: string): Promise<Partial<CardRecord>> {
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/sold-on-ebay`, { order_number: orderNumber });
+}
+
+/** That eBay order was cancelled, or its number was wrong: the card is free again. */
+export function freeFromEbayOrder(cardId: number): Promise<Partial<CardRecord>> {
+  return postJson<Partial<CardRecord>>(`/api/sabo/cards/${cardId}/ebay-order-cancelled`, {});
+}
+
 /** Saves the changed fields. With `sport_for_player`, the new sport goes on all of that player's cards too. */
 export function saveCard(cardId: number, body: CardChanges): Promise<CardRecord> {
   return putJson<CardRecord>(`/api/inventory/cards/${cardId}`, body);

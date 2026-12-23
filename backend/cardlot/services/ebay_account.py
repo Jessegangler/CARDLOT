@@ -43,6 +43,7 @@ class ListingChoices:
     payment: list[PolicyChoice]
     returns: list[PolicyChoice]
     shipping: list[PolicyChoice]
+    usual_shipping_id: str  # what every listing uses unless another is picked; "" before it is chosen
     has_location: bool
 
 
@@ -128,6 +129,7 @@ def listing_choices(session: Session, ebay: EbayClient) -> ListingChoices:
         payment=choices("payment"),
         returns=choices("return"),
         shipping=choices("fulfillment"),
+        usual_shipping_id=connection(session, ebay).fulfillment_policy_id,
         has_location=bool(ebay.locations(token)),
     )
 

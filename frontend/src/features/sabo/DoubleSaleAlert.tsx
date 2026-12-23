@@ -65,8 +65,8 @@ function OneSale({ sale, cancelsLastYear, canCancel, reload }: OneSaleProps) {
       <div>
         In CARDLOT it was {sale.where_sold}
         {sale.sold_by ? ` by ${sale.sold_by}` : ""}
-        {sale.sold_at ? `, ${when(sale.sold_at)}` : ""}. eBay sold it too: order {sale.order_id},{" "}
-        {formatCents(sale.order_cents)}
+        {sale.sold_at ? `, ${when(sale.sold_at)}` : ""}. eBay sold it too: order {sale.order_id}
+        {sale.order_cents ? `, ${formatCents(sale.order_cents)}` : ""}
         {sale.ordered_at ? `, ${when(sale.ordered_at)}` : ""}.
       </div>
       {sale.cancel_problem ? (
@@ -122,9 +122,10 @@ function CancelOrder(props: CancelOrderProps) {
         </strong>
       ) : null}
       <div>
-        The buyer gets the full {formatCents(sale.order_cents)} back. A cancelled order can&apos;t be brought back. The
-        reason eBay gets is out of stock, which can count as a defect on our seller account. Cancelled for this in the
-        last 12 months, by our own count: {cancelsLastYear}.
+        The buyer gets {sale.order_cents ? `the full ${formatCents(sale.order_cents)}` : "everything"} back, for the
+        whole order. A cancelled order can&apos;t be brought back. The reason eBay gets is out of stock, which can count
+        as a defect on our seller account. Cancelled for this in the last 12 months, by our own count: {cancelsLastYear}
+        .
       </div>
       <BuyerMessage />
       {!canCancel || byHand || sale.cancel_problem ? <StepsOnEbay sale={sale} /> : null}

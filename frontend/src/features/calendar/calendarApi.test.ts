@@ -14,6 +14,7 @@ const show: CalendarEvent = {
   stop: "count",
   stopCount: "3",
   location: "TEST hall",
+  reminders: [{ username: "", minutes_before: 60 }],
 };
 
 describe("calendar events on the server", () => {
@@ -32,8 +33,13 @@ describe("calendar events on the server", () => {
       stop_count: 3,
       location: "TEST hall",
       notes: "",
-      reminders: [],
+      reminders: [{ username: "", minutes_before: 60 }],
     });
+  });
+
+  it("sends a time typed as people type it", () => {
+    const typed = toServer({ ...show, time: "7:00 PM", end: "11pm" });
+    expect([typed.start_time, typed.end_time]).toEqual(["19:00", "23:00"]);
   });
 
   it("drops what doesn't apply: times for all day, weekdays and stops for a one-off", () => {
@@ -43,6 +49,12 @@ describe("calendar events on the server", () => {
 
   it("gives back the same event", () => {
     const row: ServerEvent = { ...toServer(show), id: 4 };
-    expect(fromServer(row)).toEqual({ ...show, title: "TEST card show", id: 4 });
+    expect(fromServer(row)).toEqual({
+      ...show,
+      title: "TEST card show",
+      time: "9:00 AM",
+      end: "3:00 PM",
+      id: 4,
+    });
   });
 });

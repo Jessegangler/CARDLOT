@@ -110,6 +110,7 @@ function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.kind === "show_entries") return { screen: "events" };
   const [screen, page] = notification.screen.split(":");
   if (screen === "inventory") return { screen: "inventory", tab: "db", ...(page ? { watch: page } : {}) };
+  if (notification.kind === "ebay_listing_not_ended") return { screen: "sabo", sabo: "ops" };
   if (screen === "sabo") return { screen: "sabo", sabo: page ?? "home" };
   if (notification.screen === "calendar") return { screen: "calendar" };
   if (notification.screen === "home") return { screen: "home" };

@@ -10,11 +10,11 @@
    - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
+import { setSignedInRole } from "../lib/whoIsIn";
 import { appInitialState } from "./initialState.js";
 import { addressOf, pageAt } from "./pageAddress";
 import { PARTNER_COLORS } from "../lib/partnerColors";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
-import { loadEvents } from "../features/calendar/calendarApi";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
 import { saboInitialState } from "../features/sabo/initialState.js";
@@ -85,13 +85,11 @@ export class AppLogic {
 
   /** After any sign-in: the picture, and whether sign-in is on, which decides if Log out shows. */
   signedIn(user) {
+    setSignedInRole(user.role);
     this.setState({ mePicture: user.picture_url || null });
     this.startServerNotifications();
     this.loadHomeBoard();
-    loadEvents().then(
-      (events) => this.setState({ events }),
-      () => undefined, // the calendar stays empty; Calendar shows nothing rather than an old copy
-    );
+    this.loadCalendar();
     loadMe().then(
       (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
