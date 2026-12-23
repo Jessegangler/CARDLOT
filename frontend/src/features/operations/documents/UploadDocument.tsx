@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { ACCEPTED_FILES, uploadDocument, type CompanyDocument } from "./documentsApi";
+import { BLANK_EXPIRY, expiryOf } from "./expiry";
+import { ExpiryFields } from "./ExpiryForms";
 
 interface UploadDocumentProps {
   folders: string[];
@@ -15,10 +17,14 @@ interface UploadDocumentProps {
 export function UploadDocument({ folders, startFolder, close, uploaded }: UploadDocumentProps) {
   const [folder, setFolder] = useState(startFolder);
   const [file, setFile] = useState<File | null>(null);
+  const [expires, setExpires] = useState(false);
+  const [draft, setDraft] = useState(BLANK_EXPIRY);
   const { busy, error, run } = useAction();
+  const expiry = expires ? expiryOf(draft) : null;
+  const ready = file && folder && (!expires || expiry);
 
   const upload = () => {
-    if (file && folder) void run(async () => uploaded(await uploadDocument(file, folder)));
+    if (file && ready) void run(async () => uploaded(await uploadDocument(file, folder, expiry)));
   };
   return (
     <div className="papers-upload">
@@ -40,8 +46,13 @@ export function UploadDocument({ folders, startFolder, close, uploaded }: Upload
           onChange={(event) => setFile(event.target.files?.[0] ?? null)}
         />
       </label>
+      <label className="papers-tick">
+        <input type="checkbox" checked={expires} onChange={(event) => setExpires(event.target.checked)} />
+        This expires
+      </label>
+      {expires ? <ExpiryFields draft={draft} change={setDraft} /> : null}
       <div className="papers-actions">
-        <button className="btn" onClick={upload} disabled={busy || !file || !folder}>
+        <button className="btn" onClick={upload} disabled={busy || !ready}>
           {busy ? "Uploading…" : "Upload"}
         </button>
         <button className="btn2" onClick={close} disabled={busy}>

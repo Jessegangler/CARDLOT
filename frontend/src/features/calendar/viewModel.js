@@ -6,6 +6,7 @@ import {
   dropEvent,
   loadCalendarShows,
   loadEvents,
+  loadPaperDates,
   saveEvent as storeEvent,
   showOfEvent,
 } from "./calendarApi";
@@ -19,6 +20,14 @@ export const calendarMethods = {
       () => undefined, // the calendar stays as it is; Calendar shows nothing rather than an old copy
     );
     this.loadCalendarShows();
+    this.loadPaperDates();
+  },
+  /** Read again after each change in Documents. */
+  loadPaperDates() {
+    loadPaperDates().then(
+      (paperDates) => this.setState({ paperDates }),
+      () => undefined, // as for the events; Operations says when it can't read them
+    );
   },
   loadCalendarShows() {
     loadCalendarShows().then(
@@ -84,6 +93,7 @@ export const calendarMethods = {
           };
     const evOn = (y, m, d) =>
       s.events
+        .concat(s.paperDates)
         .filter((r) => !s.hidden[r.type] && happensOn(r, key(y, m, d)))
         .map((r) => ({
           ...showPart(
@@ -92,7 +102,7 @@ export const calendarMethods = {
             shows.find((x) => x.calendar_event_id === r.id && x.day === dateOfKey(key(y, m, d))),
             r.id,
           ),
-          canEdit: true,
+          canEdit: !r.from,
           title: r.title,
           short: r.title.length > 22 ? r.title.slice(0, 21) + "…" : r.title,
           time: timeText(r),
@@ -107,7 +117,7 @@ export const calendarMethods = {
           type: typ[r.type][0],
           bg: typ[r.type][1],
           fg: typ[r.type][2],
-          repeatText: repText(r),
+          repeatText: r.from ? "From " + r.from : repText(r),
           delLabel: r.rep === "none" ? "Delete" : "Delete series",
           del: () => {
             this.setState({

@@ -16,7 +16,7 @@ import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -55,6 +55,7 @@ NEW_OFFICE_TYPES = {
 PDF_MARK = b"%PDF-"
 PDF_MARK_WITHIN = 1024  # some banks' PDFs have a few stray bytes before the mark
 UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
+EXPIRY_COLUMNS = ("expires_on", "renews_every_months", "renewal_cost_cents", "renew_at", "reminded_days_before")
 ALLOWED_EXTENSIONS = (".pdf", *PICTURE_EXTENSIONS, *OLD_OFFICE_TYPES, *NEW_OFFICE_TYPES, ".csv", ".zip")
 
 
@@ -63,16 +64,24 @@ def folders_for(user: User) -> tuple[str, ...]:
     return ACCOUNTANT_FOLDERS if user.role == Role.ACCOUNTANT else FOLDERS
 
 
+def newest_versions() -> Select[tuple[Document]]:
+    """The documents people see: not deleted, and not replaced by a newer version."""
+    return select(Document).where(Document.id.not_in(_replaced_ids()), Document.deleted_at.is_(None))
+
+
+def _replaced_ids() -> Select[tuple[int | None]]:
+    return select(Document.replaces_id).where(Document.replaces_id.is_not(None))
+
+
 def documents(
     session: Session, user: User, *, folder: str = "", search: str = "", deleted: bool = False
 ) -> list[Document]:
     """The newest version of each document, or the deleted ones, latest first."""
     if folder:
         _require_folder(user, folder)
-    replaced = select(Document.replaces_id).where(Document.replaces_id.is_not(None))
     wanted: list[ColumnElement[bool]] = [
         Document.folder.in_([folder] if folder else folders_for(user)),
-        Document.id.not_in(replaced),
+        Document.id.not_in(_replaced_ids()),
         Document.deleted_at.is_not(None) if deleted else Document.deleted_at.is_(None),
     ]
     if search.strip():
@@ -118,18 +127,29 @@ def add_version(
     session: Session, user: User, document_id: int, file_name: str, data: bytes, files_dir: Path | None
 ) -> Document:
     """Puts a newer file in the document's place. The one before stays under "Earlier versions"."""
-    require_writer(user, "replace documents")
-    old = _newest(session, document_id)
-    new = _store(session, user, old.folder, file_name, data, files_dir, replaces=old)
+    old, new = put_in_place(session, user, document_id, file_name, data, files_dir)
     detail = f"{new.name} in {new.folder}, in place of {old.name}"
     audit.log(session, user, "document.version", "document", new.id, detail)
     return new
 
 
+def put_in_place(
+    session: Session, user: User, document_id: int, file_name: str, data: bytes, files_dir: Path | None
+) -> tuple[Document, Document]:
+    """The old version and the new one. When it expires (#234) carries on, with the reminders already given. The
+    caller writes the History line."""
+    require_writer(user, "replace documents")
+    old = document_to_change(session, document_id)
+    new = _store(session, user, old.folder, file_name, data, files_dir, replaces=old)
+    for kept in EXPIRY_COLUMNS:
+        setattr(new, kept, getattr(old, kept))
+    return old, new
+
+
 def rename_document(session: Session, user: User, document_id: int, name: str) -> Document:
     """The ending (.pdf) always stays, so the file still opens in the right program."""
     require_writer(user, "rename documents")
-    document = _newest(session, document_id)
+    document = document_to_change(session, document_id)
     old_name = document.name
     new_name = _clean(name)
     ending = Path(old_name).suffix
@@ -148,7 +168,7 @@ def rename_document(session: Session, user: User, document_id: int, name: str) -
 def move_document(session: Session, user: User, document_id: int, folder: str) -> Document:
     """Its earlier versions move along."""
     require_writer(user, "move documents")
-    document = _newest(session, document_id)
+    document = document_to_change(session, document_id)
     _require_folder(user, folder)
     old_folder = document.folder
     if folder != old_folder:
@@ -162,7 +182,7 @@ def move_document(session: Session, user: User, document_id: int, folder: str) -
 def delete_document(session: Session, user: User, document_id: int) -> Document:
     """Only hides it, with its earlier versions. The files stay on disk."""
     require_writer(user, "delete documents")
-    document = _newest(session, document_id)
+    document = document_to_change(session, document_id)
     document.deleted_at, document.deleted_by_id = utcnow(), user.id
     audit.log(session, user, "document.delete", "document", document.id, f"{document.name} from {document.folder}")
     return document
@@ -185,7 +205,7 @@ def _find(session: Session, document_id: int) -> Document:
     return document
 
 
-def _newest(session: Session, document_id: int) -> Document:
+def document_to_change(session: Session, document_id: int) -> Document:
     """The document, if it can still be changed: an earlier version or a deleted one can't."""
     document = _find(session, document_id)
     if document.deleted_at is not None:

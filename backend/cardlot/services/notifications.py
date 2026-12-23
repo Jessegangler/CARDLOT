@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
-from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, User
+from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, Role, User
 from ..money import dollars
 
 LATEST_SHOWN = 50
@@ -27,6 +27,7 @@ STICKY_NOTE = "sticky_note"
 TODO_OVERDUE = "todo_overdue"
 SHOW_MONEY = "show_money"
 SHOW_DRIVE = "show_drive"
+PAPER_EXPIRES = "paper_expires"
 EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
@@ -43,6 +44,7 @@ KINDS = {
     TODO_OVERDUE: "A to-do went overdue",
     SHOW_MONEY: "Money from a card show never came",
     SHOW_DRIVE: "Log the drive to a card show",
+    PAPER_EXPIRES: "A company paper runs out",
     EBAY_LISTING_NOT_ENDED: "CARDLOT can't end eBay listings",
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
@@ -144,6 +146,17 @@ def keep_show_drives(session: Session, shows: list[tuple[str, date]]) -> None:
         session.add(Notification(title=title, body=body, screen="mileage", kind=SHOW_DRIVE))
 
 
+def paper_expires(session: Session, title: str, folder: str) -> None:
+    session.add(
+        Notification(
+            title=title,
+            body=f"It is in {folder}, under Operations, Documents.",
+            screen="documents",
+            kind=PAPER_EXPIRES,
+        )
+    )
+
+
 def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
     """eBay sold these cards (#231, step 3). ``gone`` had already left another way: they sold twice."""
     if serials:
@@ -168,6 +181,8 @@ def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
         .order_by(Notification.id.desc())
     )
     hidden = hidden_kinds(session, user)
+    if user.role == Role.ACCOUNTANT:
+        hidden.append(PAPER_EXPIRES)  # it names papers from folders that login may not see
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))
     shown = session.scalars(newest.limit(LATEST_SHOWN))
