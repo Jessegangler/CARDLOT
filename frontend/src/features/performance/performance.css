@@ -708,6 +708,11 @@
   align-items: center;
   margin-top: 8px;
 }
+/* A combination's name can be long: it wraps, so the numbers stay on screen. */
+.perf-combinations .perf-table td:first-child {
+  min-width: 200px;
+  white-space: normal;
+}
 .perf-pickable {
   cursor: pointer;
 }
