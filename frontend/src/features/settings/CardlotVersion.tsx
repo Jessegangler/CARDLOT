@@ -1,15 +1,14 @@
 // The version of CARDLOT running, by date, and "A newer version of CARDLOT is ready" with what changed (#257).
-// For now updating is a double-click on scripts\update-cardlot.bat on the PC; the button in the app comes later.
+// If the button can't be used, scripts\update-cardlot.bat does the same with a double-click.
 
 import { useLoad } from "../bookkeeping/useLoad";
+import { UpdateButton } from "../update/UpdateButton";
 import { loadVersion, type Version } from "./versionApi";
-
-const UPDATE_SCRIPT = "update-cardlot";
 
 const madeOn = (version: Version) =>
   new Date(version.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
-export function CardlotVersion() {
+export function CardlotVersion({ canUpdate }: { canUpdate: boolean }) {
   const news = useLoad(loadVersion).data;
   if (!news?.running) return null;
   return (
@@ -28,11 +27,7 @@ export function CardlotVersion() {
               ))}
             </ul>
           ) : null}
-          <div className="set-about">
-            To get it, double-click {UPDATE_SCRIPT} in the scripts folder of CARDLOT on this PC. It saves a backup
-            first, closes CARDLOT, updates it and opens it again. It takes a few minutes, and your cards and books stay
-            as they are. If anything goes wrong, the version you have now comes back.
-          </div>
+          {canUpdate ? <UpdateButton /> : null}
         </div>
       ) : null}
     </section>

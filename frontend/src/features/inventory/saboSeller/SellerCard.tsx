@@ -6,6 +6,7 @@ import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
 import { ownerNote } from "../consignment/consignmentLogic";
 import type { CardRow } from "../cards/cardsApi";
+import { SeeOnEbay } from "../cards/SeeOnEbay";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { CardPhotoSlot } from "./CardPhotoSlot";
 import { FillDetails } from "./FillDetails";
@@ -48,6 +49,11 @@ export function SellerCard({ card, check, status, choices, startPriceCents, rech
         </b>
         <span>{ownerNote(card) || `Paid ${costLabel(card, formatCents)}`}</span>
       </div>
+      {card.waiting_for ? (
+        <p role="alert" className="purchase-error">
+          Waiting for payment from {card.waiting_for}. Cancel that sale first if this card should go on eBay.
+        </p>
+      ) : null}
       {check ? (
         <>
           <div className="saboSeller-prices">
@@ -97,12 +103,7 @@ function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; 
   const save = () => run(() => saveSeenSold(card.id, cents || null), onSaved);
   return (
     <div>
-      <a href={check.listed_search_url} target="_blank" rel="noreferrer">
-        See this card on eBay ↗
-      </a>{" "}
-      <a href={check.sold_search_url} target="_blank" rel="noreferrer">
-        Sold ones ↗
-      </a>
+      <SeeOnEbay forSale={check.listed_search_url} sold={check.sold_search_url} />
       <span className="saboSeller-typed">
         <input
           className="in"

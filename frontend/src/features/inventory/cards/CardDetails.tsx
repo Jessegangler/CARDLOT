@@ -34,6 +34,7 @@ import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
 import { EbayListing } from "./EbayListing";
+import { SeeOnEbay } from "./SeeOnEbay";
 import { SoldOnEbay } from "./SoldOnEbay";
 import { countPlayerCards, loadCard, saveCard } from "./cardsApi";
 import { statusLabel } from "./cardTableLogic";
@@ -278,6 +279,14 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
               <SoldOnEbay card={card} onChanged={showChange} />
             </>
           )}
+          {card.ebay_search_url && card.ebay_sold_search_url ? (
+            <div className="card-field">
+              <span className="lbl">Others like it</span>
+              <span className="card-field-value">
+                <SeeOnEbay forSale={card.ebay_search_url} sold={card.ebay_sold_search_url} />
+              </span>
+            </div>
+          ) : null}
           <div className="card-field">
             <span className="lbl">Times shown on Whatnot</span>
             <span className="card-field-value">{card.times_shown}</span>

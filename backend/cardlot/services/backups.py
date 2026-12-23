@@ -89,6 +89,10 @@ def save_backup(database: Path, backups_dir: Path) -> Path:
     return target
 
 
+def is_running() -> bool:
+    return _one_at_a_time.locked()
+
+
 def back_up(plan: BackupPlan) -> Backup:
     """Make a checked backup in the backups folder now, then clear out the old ones."""
     source = sqlite_path(plan.db_url)

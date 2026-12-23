@@ -2,6 +2,7 @@
 // their share of the bar, and clicking a sale's title opens its card.
 
 import { useState, type ReactNode } from "react";
+import { ExplainSales } from "./ExplainSales";
 import { cardLink } from "../inventory/cards/cardLink";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import type { Bucket } from "./dateRange";
@@ -35,6 +36,8 @@ interface SalesChartProps {
   saleFigures?: (sale: Sale) => ReactNode;
   /** Shows in each bar of sales what the cards cost, the fees and the profit (#326). Only on Performance › Overview. */
   split?: boolean;
+  /** An open bar explains its sales (#327) instead of only listing them. */
+  explain?: boolean;
 }
 
 const PART_NAMES: Record<PartName, string> = {
@@ -59,6 +62,7 @@ export function SalesChart(props: SalesChartProps) {
   const parts = isSplit ? bars.map((bar) => salesParts(salesBetween(sales, bar))) : [];
   const highest = Math.max(1, ...totals.map(Math.abs));
   const open = bars.find((bar) => bar.from === openFrom);
+  const barBefore = open ? bars[bars.indexOf(open) - 1] : undefined;
   const openSales = open ? salesBetween(sales, open).sort((a, b) => saleValue(b, metric) - saleValue(a, metric)) : [];
   const openTotal = total(openSales, metric);
   const lit = openSales.filter((sale) => (hovered === null ? picked.includes(sale.card_id) : sale.card_id === hovered));
@@ -143,46 +147,63 @@ export function SalesChart(props: SalesChartProps) {
             </div>
           </div>
           {picked.length ? <Picked sales={openSales.filter((sale) => picked.includes(sale.card_id))} /> : null}
-          <div className="perf-drawer-rows">
-            {openSales.map((sale) => (
-              <label
-                key={sale.card_id}
-                className={picked.includes(sale.card_id) ? "perf-sale picked" : "perf-sale"}
-                onMouseEnter={() => setHovered(sale.card_id)}
-                onMouseLeave={() => setHovered(null)}
-              >
-                <input
-                  type="checkbox"
-                  aria-label={`Pick ${sale.description}`}
-                  checked={picked.includes(sale.card_id)}
-                  onChange={(e) =>
-                    setPicked(e.target.checked ? [...picked, sale.card_id] : picked.filter((id) => id !== sale.card_id))
-                  }
-                />
-                <span className="perf-sale-card">
-                  <b {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}>
-                    {sale.description}
-                  </b>
-                  <span>
-                    {dayLabel(sale.sold_date)} · {groupOf(sale, "channel")} · {groupOf(sale, "lot")}
+          {props.explain ? (
+            <ExplainSales
+              key={open.from}
+              sales={openSales}
+              before={barBefore ? { sales: salesBetween(sales, barBefore), label: `the ${unit} before` } : null}
+              usual={sales}
+              picked={picked}
+              setPicked={setPicked}
+              setHovered={setHovered}
+              onClose={() => toggleBar(open)}
+            />
+          ) : (
+            <div className="perf-drawer-rows">
+              {openSales.map((sale) => (
+                <label
+                  key={sale.card_id}
+                  className={picked.includes(sale.card_id) ? "perf-sale picked" : "perf-sale"}
+                  onMouseEnter={() => setHovered(sale.card_id)}
+                  onMouseLeave={() => setHovered(null)}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Pick ${sale.description}`}
+                    checked={picked.includes(sale.card_id)}
+                    onChange={(e) =>
+                      setPicked(
+                        e.target.checked ? [...picked, sale.card_id] : picked.filter((id) => id !== sale.card_id),
+                      )
+                    }
+                  />
+                  <span className="perf-sale-card">
+                    <b {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}>
+                      {sale.description}
+                    </b>
+                    <span>
+                      {dayLabel(sale.sold_date)} · {groupOf(sale, "channel")} · {groupOf(sale, "lot")}
+                    </span>
                   </span>
-                </span>
-                {saleFigures ? (
-                  saleFigures(sale)
-                ) : (
-                  <span className="perf-sale-money">
-                    <b>{money(sale.price_cents, true)}</b>
-                    {isSplit ? (
-                      <span>
-                        {sale.cost_known === false ? "cost not known" : `cost ${money(sale.cost_cents, true)}`}
-                      </span>
-                    ) : null}
-                    {isSplit && sale.cost_known === false ? null : <span>profit {money(sale.profit_cents, true)}</span>}
-                  </span>
-                )}
-              </label>
-            ))}
-          </div>
+                  {saleFigures ? (
+                    saleFigures(sale)
+                  ) : (
+                    <span className="perf-sale-money">
+                      <b>{money(sale.price_cents, true)}</b>
+                      {isSplit ? (
+                        <span>
+                          {sale.cost_known === false ? "cost not known" : `cost ${money(sale.cost_cents, true)}`}
+                        </span>
+                      ) : null}
+                      {isSplit && sale.cost_known === false ? null : (
+                        <span>profit {money(sale.profit_cents, true)}</span>
+                      )}
+                    </span>
+                  )}
+                </label>
+              ))}
+            </div>
+          )}
         </div>
       ) : null}
     </section>

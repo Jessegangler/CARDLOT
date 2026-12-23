@@ -257,7 +257,7 @@ def test_ticking_the_bell_on_something_already_found_sends_one_notice(client):
     client.patch("/api/sabo/watches/listed_too_long", json={"bell": True}, headers=headers)
     add(client, listed("CL-000002", 45))  # the count in the title changes, but it is the same finding
     check(client)
-    assert notices(client) == [("sabo_sales", "inventory", "Sabo: 1 listing has sat 30 days or more")]
+    assert notices(client) == [("sabo_sales", "inventory:listed_too_long", "Sabo: 1 listing has sat 30 days or more")]
 
 
 def test_a_reworded_source_or_cleared_notices_do_not_ring_again(client, monkeypatch):
@@ -296,7 +296,7 @@ def test_the_bell_is_chosen_per_watch_and_each_person_can_switch_sabos_kinds_off
     headers = sign_in(client, "test-approver")
     client.patch("/api/sabo/watches/listed_too_long", json={"active": False}, headers=headers)
     client.patch("/api/sabo/watches/listed_too_long", json={"active": True, "bell": True}, headers=headers)
-    assert notices(client) == [("sabo_sales", "inventory", "Sabo: 1 listing has sat 30 days or more")]
+    assert notices(client) == [("sabo_sales", "inventory:listed_too_long", "Sabo: 1 listing has sat 30 days or more")]
     assert client.get("/api/notifications", headers=headers).json()[0]["kind"] == "sabo_sales"
 
     labels = [k["label"] for k in client.get("/api/users/me/notification-settings", headers=headers).json()["kinds"]]

@@ -1,6 +1,6 @@
 // Sabo's "sat too long" list (#264): backend/cardlot/routes/sabo.py and services/sat_too_long.py.
 
-import { getJson } from "../../lib/apiClient";
+import { getJson, putJson } from "../../lib/apiClient";
 
 export interface SatCard {
   id: number;
@@ -30,3 +30,18 @@ export interface SatPurchase {
 export function loadSatTooLong(): Promise<SatPurchase[]> {
   return getJson<SatPurchase[]>("/api/sabo/sat-too-long");
 }
+
+/** The usual first and last day of a sport's season, by month and day (1 is January). */
+export interface Season {
+  sport: string;
+  start_month: number;
+  start_day: number;
+  end_month: number;
+  end_day: number;
+}
+
+const SEASONS = "/api/sabo/seasons";
+
+export const loadSeasons = () => getJson<Season[]>(SEASONS);
+
+export const saveSeason = (season: Season) => putJson<Season[]>(SEASONS, season);
