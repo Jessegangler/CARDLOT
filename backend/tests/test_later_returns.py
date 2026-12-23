@@ -113,6 +113,38 @@ def test_an_ebay_card_that_comes_back_in_january(session, approver):
     assert package(session, 2027)[REFUNDS][1][7:] == ["40.00", "", "15.00"]
 
 
+def test_a_trade_undone_in_january_leaves_december_alone(session, approver):
+    ours = purchases.record_purchase(
+        session,
+        approver,
+        entry_date=BOUGHT,
+        reference="TEST stock",
+        cards=[purchases.NewCard("TEST ours", 4000)],
+        cards_total_cents=4000,
+        payment=purchases.Payment(PaymentMethod.BANK),
+        post_now=True,
+    ).cards[0]
+    entry = purchases.record_trade(
+        session,
+        approver,
+        entry_date=SOLD,
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(ours.id, 10000)],
+        cards_in=[purchases.NewCard("TEST theirs", 8000)],
+        cash_received_cents=2000,
+        cash_method=PaymentMethod.SHOW_CASH,
+        post_now=True,
+    ).entry
+    december = periods.sales_tax_quarter(session, "2026-Q4")
+
+    entry_undo.reverse_entry(session, approver, entry, JANUARY)
+
+    after = periods.sales_tax_quarter(session, "2026-Q4")
+    assert after.michigan_taxable_cents == december.michigan_taxable_cents == 9434
+    january = periods.sales_tax_quarter(session, "2027-Q1")
+    assert (january.michigan_taxable_cents, january.tax_collected_cents) == (-9434, -566)
+
+
 def test_low_value_cards_that_come_back_in_january(session, approver):
     low_value_cards.add_cards(session, approver, move_date=BOUGHT, cards=100, cost_cents=1000)
     sale = pile_sales.record_direct_sale(
