@@ -1,13 +1,14 @@
 /**
  * Cards that left us while Listed, whose eBay listing may still be for sale (#231, step 1). Works without eBay
- * connected: a person ends the listing on eBay (More actions, End listing) and ticks it here.
+ * connected: a person ends the listing on eBay (More actions, End listing) and ticks it here. With eBay connected,
+ * a listing CARDLOT made also gets "End the listing" (step 2), which ends it on eBay and checks that it ended.
  */
 
 import { useState } from "react";
 import { ApiError } from "../../lib/apiClient";
 import { useLoad } from "../bookkeeping/useLoad";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
-import { loadStillLive, tickEnded } from "./stillLiveApi";
+import { endListing, loadStillLive, tickEnded } from "./stillLiveApi";
 
 export function StillLiveOnEbay() {
   const list = useLoad(loadStillLive);
@@ -15,11 +16,11 @@ export function StillLiveOnEbay() {
   const [busy, setBusy] = useState(0);
   const [error, setError] = useState("");
 
-  const tick = async (rowId: number) => {
+  const run = async (rowId: number, action: (rowId: number) => Promise<unknown>) => {
     setBusy(rowId);
     setError("");
     try {
-      await tickEnded(rowId);
+      await action(rowId);
       list.reload();
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
@@ -48,9 +49,21 @@ export function StillLiveOnEbay() {
             <a href={row.link} target="_blank" rel="noreferrer">
               {row.ebay_item_id ? "Open the listing ↗" : "Open my eBay listings ↗"}
             </a>{" "}
-            <button className="btn2" disabled={busy === row.id} onClick={() => tick(row.id)}>
+            {row.can_end ? (
+              <>
+                <button className="btn" disabled={busy === row.id} onClick={() => run(row.id, endListing)}>
+                  End the listing
+                </button>{" "}
+              </>
+            ) : null}
+            <button className="btn2" disabled={busy === row.id} onClick={() => run(row.id, tickEnded)}>
               The listing is ended
             </button>
+            {row.end_problem ? (
+              <div className="sbWhat" role="alert">
+                CARDLOT tried to end it and couldn't: {row.end_problem}
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>
