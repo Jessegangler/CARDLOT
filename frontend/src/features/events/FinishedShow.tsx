@@ -94,13 +94,14 @@ interface StatsProps {
 }
 
 function Stats({ made, hasCashBox, reload }: StatsProps) {
-  const { sales, buys, trades, cash, best_sale, best_pickup, best_hour, money_to_arrive } = made;
+  const { sales, refunds, buys, trades, cash, best_sale, best_pickup, best_hour, money_to_arrive } = made;
   return (
     <section className="events-stats" aria-label="What the show made">
       <div className="events-profit">
         {signedCents(made.profit_cents)}
         <small>
           {made.profit_cents < 0 ? "loss" : "profit"} on what we sold{trades.count ? " and traded away" : ""}, after tax
+          {refunds ? " and refunds" : ""}
           {made.table_fee ? ", before the table fee" : ""}
           {made.cards_without_cost > 0 ? `, without ${cards(made.cards_without_cost)} whose cost we don't know` : ""}
         </small>
@@ -110,6 +111,12 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
           <PaidLines paid={sales.paid} />
           <Line label="Sales tax in it" value={formatCents(sales.tax_cents)} />
           <Line label={cards(sales.cards)} value={`${sales.from_pile.toLocaleString("en-US")} from the pile`} />
+          {refunds ? (
+            <>
+              <Line label={`Refunded since (${refunds.count})`} value={signedCents(-refunds.total_cents)} />
+              <Line label="Left after refunds" value={formatCents(refunds.left_cents)} />
+            </>
+          ) : null}
         </Box>
         <Box title={`Buys (${buys.count})`} amount={formatCents(buys.total_cents)}>
           <PaidLines paid={buys.paid} />

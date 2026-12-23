@@ -106,6 +106,7 @@ def test_warnings_cant_be_switched_off_and_unknown_kinds_are_refused(client):
         "todo_overdue": False,
         "show_money": False,
         "show_drive": False,
+        "paper_expires": False,
         "ebay_listing_not_ended": True,
         "ebay_sold": False,
         "ebay_sold_twice": True,

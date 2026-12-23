@@ -90,6 +90,7 @@ const results = {
   buys: { count: 1, cards: 2, total_cents: 3000, paid: [{ payment_method: "zelle", count: 1, cents: 3000 }] },
   trades: { count: 0 },
   profit_cents: -250,
+  refunds: null,
   cards_without_cost: 40,
   best_sale: { description: "TEST Trout", serial: "CL-000010", price_cents: 5000, profit_cents: 4000 },
   best_pickup: null,

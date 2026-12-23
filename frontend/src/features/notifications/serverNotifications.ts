@@ -23,6 +23,7 @@ const LINK_LABELS: Record<string, string> = {
   calendar: "Open Calendar",
   home: "Open Home",
   mileage: "Open the Mileage log",
+  documents: "Open Documents",
 };
 
 interface ServerNotification {
@@ -81,13 +82,14 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
   const fromSabo =
     (notification.kind ?? "").startsWith("sabo_") ||
     ["ebay_listing_not_ended", "ebay_sold", "ebay_sold_twice"].includes(notification.kind ?? "");
+  const isPaper = notification.screen === "documents";
   const fromHome = notification.screen === "home";
   return {
     id: `server-${notification.id}`,
     serverId: notification.id,
     for: "all",
-    icon: fromHome ? "📝" : fromSabo ? "🤠" : isBackup ? "💾" : "🏦",
-    cat: fromHome ? "Tasks" : fromSabo ? "Sabo" : "Bookkeeping",
+    icon: fromHome ? "📝" : fromSabo ? "🤠" : isBackup ? "💾" : isPaper ? "📄" : "🏦",
+    cat: fromHome || isPaper ? "Tasks" : fromSabo ? "Sabo" : "Bookkeeping",
     when,
     time:
       when === 0
@@ -106,6 +108,7 @@ function toInboxItem(notification: ServerNotification, now: Date): InboxItem {
 function linkFor(notification: ServerNotification): InboxItem["link"] {
   if (notification.screen === "backups") return { screen: "settings", settingsTab: "backups" };
   if (notification.screen === "mileage") return { screen: "ops", ops: "miles" };
+  if (notification.screen === "documents") return { screen: "ops", ops: "docs" };
   if (notification.kind === "low_value_count") return { screen: "inventory", tab: "low" };
   if (notification.kind === "show_entries") return { screen: "events" };
   const [screen, page] = notification.screen.split(":");

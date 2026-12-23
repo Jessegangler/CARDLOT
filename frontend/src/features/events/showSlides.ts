@@ -16,6 +16,7 @@ export function buildShowRecap(made: ShowResults, before: ShowResults | null): R
   const slides = [
     openingSlide(made),
     ...(made.sales.count ? [cardsSlide(made), moneySlide(made), starSlide(made), bestHourSlide(made)] : [quietSlide()]),
+    refundSlide(made),
     broughtSlide(made),
     costSlide(made),
     made.sales.count || made.trades.count ? profitSlide(made) : null,
@@ -102,6 +103,17 @@ function bestHourSlide({ best_hour, sales }: ShowResults): RecapSlide | null {
   };
 }
 
+function refundSlide({ refunds }: ShowResults): RecapSlide | null {
+  if (!refunds) return null;
+  return {
+    key: "refunds",
+    icon: "↩️",
+    kicker: "Refunded since",
+    headline: exact(refunds.total_cents),
+    text: `${count(refunds.count, "sale")} had money go back. That leaves ${exact(refunds.left_cents)}, tax included.`,
+  };
+}
+
 function broughtSlide({ buys, trades, best_pickup }: ShowResults): RecapSlide | null {
   if (!buys.count && !trades.count) return null;
   const pickup = best_pickup ? `Best pickup: ${best_pickup.description}, for ${exact(best_pickup.cost_cents)}.` : "";
@@ -130,13 +142,14 @@ function costSlide({ table_fee }: ShowResults): RecapSlide | null {
 }
 
 function profitSlide(made: ShowResults): RecapSlide {
-  const { cards_without_cost, buys, trades, table_fee } = made;
+  const { cards_without_cost, buys, trades, table_fee, refunds } = made;
   const profit = made.profit_cents - (table_fee?.cents ?? 0);
   const from = trades.count ? "Sales and trades" : "Sales";
   const notes = [
     table_fee
       ? `${from}, less what the cards cost and the table fee.`
       : `${from}, less what the cards cost, before the table fee.`,
+    refunds ? "Refunds are taken off." : "",
     buys.count ? "What we bought is stock now, so it doesn't count against it." : "",
     cards_without_cost ? `${count(cards_without_cost, "card")} without a known cost aren't in it.` : "",
     profit < 0 ? "Not every show pays for itself. The next one starts at zero." : "",
