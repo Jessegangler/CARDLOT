@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from .. import audit
 from ..db import session_scope
 from ..ebay import SCOPE_ORDERS, EbayClient
-from ..models import Card, Channel, StillLiveOnEbay, WhatnotShowPlan, utcnow
+from ..models import Card, Channel, Sale, SaleItem, StillLiveOnEbay, WhatnotShowPlan, utcnow
 from . import double_sales, ebay_account, notifications
 from .cards import SELLABLE_STATUSES
 
@@ -68,6 +68,9 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
         # A group sells one card at a time and can't be locked as a whole: the payout takes its one card.
         if card is None or card.ebay_order_id == order_id or card.group_count > 1:
             continue
+        # A payout already booked this card for this order. If it has come back since, the old order mustn't lock it.
+        if _booked(session, card, order_id):
+            continue
         left = double_sales.left_another_way(session, card)
         known = double_sales.known(session, card, order_id)
         if known is not None:
@@ -83,6 +86,11 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
             sold.append(card.serial)
             _off_the_planned_show(session, card.id)
             audit.log(session, None, "card.sold_on_ebay", "card", card.id, f"{card.serial}, order {order_id}")
+
+
+def _booked(session: Session, card: Card, order_id: str) -> bool:
+    booked = select(SaleItem.id).join(Sale).where(SaleItem.card_id == card.id, Sale.order_number == order_id)
+    return session.scalars(booked.where(Sale.channel == Channel.EBAY)).first() is not None
 
 
 def _off_the_planned_show(session: Session, card_id: int) -> None:

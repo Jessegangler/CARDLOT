@@ -1,10 +1,12 @@
 """Hearing about eBay sales before the payout (#231, step 3), with a stand-in for eBay. Made-up data only."""
 
+from datetime import date
+
 import pytest
 from sqlalchemy import select
 
 from cardlot.errors import BookkeepingError
-from cardlot.models import Card, CardStatus, Channel, EbayConnection, Notification, WhatnotShowPlan
+from cardlot.models import Card, CardStatus, Channel, EbayConnection, Notification, Sale, SaleItem, WhatnotShowPlan
 from cardlot.services import cards, ebay_account, ebay_orders
 
 
@@ -65,3 +67,16 @@ def test_an_order_for_a_card_that_already_left_says_it_sold_twice_once(session, 
     ebay_orders.check_orders(session, ebay)
     ebay_orders.check_orders(session, ebay)
     assert titles(session) == ["Sold twice: CL-000001"]
+
+
+def test_a_card_that_came_back_after_its_payout_is_not_locked_by_the_old_order(session, card):
+    ebay = FakeEbay()
+    ebay.orders = [order(card.serial)]
+    ebay_orders.check_orders(session, ebay)
+    sale = Sale(channel=Channel.EBAY, sale_date=date(2026, 12, 15), order_number="TEST-ORDER-1")
+    session.add(SaleItem(sale=sale, card=card, price_cents=900, cost_cents=500))
+    cards.take_one_sold(card, Channel.EBAY)  # the payout books it
+    cards.put_back(card, 500)  # and the buyer sends it back
+    ebay_orders.check_orders(session, ebay)  # eBay still lists the old order
+    assert card.ebay_order_id == ""
+    cards.card_leaving(session, [card], Channel.IN_PERSON)
