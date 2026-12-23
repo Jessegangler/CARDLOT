@@ -6,6 +6,7 @@
  * Pure functions in whole cents (miles to one decimal place).
  */
 
+import { dayLabel } from "../../performance/dateRange";
 import { parseDollarsToCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 
 export const PARTNERS: PartnerName[] = ["jesse", "lucas", "jaren"];
@@ -47,6 +48,13 @@ export function rateFor(date: string): number {
 
 export function rateLabel(date: string): string {
   return `${rateFor(date) / 10}¢`;
+}
+
+/** The year's rates in order: "72.5¢, then 76¢ from Jul 1". */
+export function ratesText(year: number | string): string {
+  const changes = RATES.filter(({ from }) => from > `${year}-01-01` && from <= `${year}-12-31`);
+  const later = changes.map(({ from }) => `, then ${rateLabel(from)} from ${dayLabel(from)}`);
+  return `${rateLabel(`${year}-01-01`)}${later.join("")}`;
 }
 
 /** Miles × rate, rounded half up to the cent, the same as the server (`Trip.amount_cents`). */

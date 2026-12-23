@@ -3,7 +3,8 @@
 import type { ViewProps } from "../../app/types";
 import { WhatnotStreamTab } from "../inventory/whatnot/WhatnotStreamTab";
 import { CardShowPage } from "./CardShowPage";
-import { EventList } from "./EventList";
+import { EventList, FinishedStreams } from "./EventList";
+import { FinishedStream } from "./FinishedStream";
 import "../inventory/inventory.css";
 import "./events.css";
 
@@ -15,6 +16,13 @@ const TABS = [
 
 export function EventsView({ v }: ViewProps) {
   const { tab, showId } = v.eventsPage;
+  if (showId && tab === "whatnot") {
+    return (
+      <main className="events-main">
+        <FinishedStream key={showId} v={v} showId={showId} />
+      </main>
+    );
+  }
   // A card show takes the whole width: at a booth the screen is a tablet.
   if (showId) {
     return (
@@ -34,7 +42,14 @@ export function EventsView({ v }: ViewProps) {
         ))}
       </aside>
       <main className="events-main">
-        {tab === "whatnot" ? <WhatnotStreamTab v={v} /> : <EventList key={tab} v={v} onlyShows={tab === "shows"} />}
+        {tab === "whatnot" ? (
+          <>
+            <WhatnotStreamTab v={v} />
+            <FinishedStreams v={v} />
+          </>
+        ) : (
+          <EventList key={tab} v={v} onlyShows={tab === "shows"} />
+        )}
       </main>
     </div>
   );

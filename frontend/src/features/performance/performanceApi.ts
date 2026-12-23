@@ -18,6 +18,8 @@ export interface Sale {
   fees_known: boolean;
   cost_cents: number;
   profit_cents: number;
+  /** False for a card of ours with no cost filled in. Older servers leave it out. */
+  cost_known?: boolean;
   days_to_sell: number | null;
   /** Where the card is kept now, to find it when packing the order. */
   location?: string;

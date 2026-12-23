@@ -12,12 +12,14 @@ from cardlot.db import session_scope
 from cardlot.ebay import (
     BASIC_SIGN_IN_SCOPES,
     CONNECTION_FAILED,
+    SCOPE_CANCEL,
     SCOPE_MESSAGES,
     SCOPE_ORDERS,
     SCOPE_ORDERS_CHANGE,
     SCOPE_PAYOUTS,
     SELLER_SCOPES,
     SIGN_IN_SCOPES,
+    SIGN_IN_WITHOUT_CANCELLING,
     EbayError,
 )
 from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role
@@ -270,6 +272,10 @@ def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_list
     assert client.app.state.ebay.scopes_asked == list(SIGN_IN_SCOPES)
     assert {SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES} <= set(SIGN_IN_SCOPES)
 
+    client.post("/api/sabo/ebay/sign-in", json={"without_cancelling": True})
+    assert client.app.state.ebay.scopes_asked == list(SIGN_IN_WITHOUT_CANCELLING)
+    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CANCELLING) == {SCOPE_CANCEL}
+
     state = client.post("/api/sabo/ebay/sign-in", json={"basic": True}).json()["url"].split("state=")[1]
     assert client.app.state.ebay.scopes_asked == list(BASIC_SIGN_IN_SCOPES)
     assert set(SELLER_SCOPES) <= set(BASIC_SIGN_IN_SCOPES) and SCOPE_PAYOUTS not in BASIC_SIGN_IN_SCOPES
@@ -437,6 +443,25 @@ def test_listed_cards_priced_too_low_or_too_high_against_our_own_sales(client):
         assert BY_KEY["listed_too_high"].count(session, today, 40) == 0
         prices = {card.id: card.listed_price_cents for card in session.query(Card)}
     assert (prices[low], prices[fair], prices[high]) == (3000, 4200, 5500)  # nothing changed
+
+
+def test_the_preview_says_which_missing_details_can_be_typed_and_saving_one_fills_it(client, ebay):
+    ebay.required = ["Team", "Sport", "TEST Other"]
+    connect(client)
+    card_id = add_card(client)
+    preview = client.get(f"/api/sabo/cards/{card_id}/listing-preview").json()
+    fields = {detail["field"]: detail["says"] for detail in preview["to_fill"]}
+    assert "team" in fields and set(fields.values()) <= set(preview["missing"])
+    assert any('"TEST Other"' in thing for thing in preview["missing"])  # Card details has no box for it
+    client.put(f"/api/inventory/cards/{card_id}", json={"team": "TEST Team"})
+    preview = client.get(f"/api/sabo/cards/{card_id}/listing-preview").json()
+    assert "team" not in {detail["field"] for detail in preview["to_fill"]}
+    assert preview["details"]["Team"] == "TEST Team"
+
+
+def test_the_usual_shipping_policy_is_named(client):
+    connect(client)
+    assert client.get("/api/sabo/ebay/listing-choices").json()["usual_shipping_id"] == "TEST-ship"
 
 
 # A price changed in CARDLOT follows to eBay (#228)

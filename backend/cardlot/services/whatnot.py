@@ -23,10 +23,21 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import CardStatus, Channel, ShowResult, ShowStatus, User, WhatnotShow, WhatnotShowCard, utcnow
+from ..models import (
+    CardStatus,
+    Channel,
+    Sale,
+    SaleItem,
+    ShowResult,
+    ShowStatus,
+    User,
+    WhatnotShow,
+    WhatnotShowCard,
+    utcnow,
+)
 from ..money import split_proportional
-from . import low_value_cards
-from .cards import card_leaving, load_card, load_sellable_card
+from . import ebay_ending, low_value_cards
+from .cards import back_with_us, card_leaving, load_card, load_sellable_card
 from .ledger import require_writer
 
 BUNDLE_BOX = "Bundle box"
@@ -89,6 +100,17 @@ def load_show(session: Session, show_id: int) -> WhatnotShow:
     if show is None:
         raise NotFound(f"Whatnot show {show_id} does not exist.")
     return show
+
+
+def booked_card_ids(session: Session, show: WhatnotShow) -> set[int]:
+    """The cards sold in this show whose sale is in the books, which the Whatnot payout does. The others still wait."""
+    sold = [row.card_id for row in show.cards if row.result == ShowResult.SOLD]
+    booked = (
+        select(SaleItem.card_id)
+        .join(Sale)
+        .where(SaleItem.card_id.in_(sold), Sale.channel == Channel.WHATNOT, Sale.sale_date >= show.show_date)
+    )
+    return set(session.scalars(booked))
 
 
 def mark_card(
@@ -193,7 +215,7 @@ def record_results(
         row = by_card[result.card_id]
         row.result, row.bundle = result.result, result.bundle
         row.sold_cents = result.sold_cents if result.result == ShowResult.SOLD else None
-        _apply(row)
+        _apply(session, row)
     if giveaway_cards:
         low_value_cards.give_away(
             session,
@@ -209,13 +231,21 @@ def record_results(
     return show
 
 
-def _apply(row: WhatnotShowCard) -> None:
+def _apply(session: Session, row: WhatnotShowCard) -> None:
     card = row.card
     if row.result == ShowResult.SOLD:
         if card.status not in (CardStatus.HOLD, CardStatus.LISTED):
             raise BookkeepingError(f"{card.serial} is already {card.status.value}: it cannot be sold twice.")
         card.status, card.sold_channel = CardStatus.SOLD, Channel.WHATNOT
-    elif row.result == ShowResult.NO_BIDS:
+        return
+    if row.result == ShowResult.NO_BIDS:
         card.times_shown += 1
         if card.times_shown >= SHOWINGS_BEFORE_BUNDLE_BOX:
             card.status, card.location = CardStatus.HOLD, BUNDLE_BOX
+            return  # never for sale on eBay again: a listing that is still up stays on the "Still live on eBay" list
+    if card.status == CardStatus.LISTED:
+        # Back from the show unsold. Its listing still stands, or was ended for the show and can be made again (#231).
+        if ebay_ending.listing_is_over(session, card):
+            card.status = CardStatus.HOLD
+        else:
+            back_with_us(session, [card])
