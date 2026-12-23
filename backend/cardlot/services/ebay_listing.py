@@ -17,11 +17,12 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayError
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
+from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
 from . import card_photos, ebay_account, restore_pending, still_live
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
+from .cards import card_leaving
 from .ebay_ending import is_live_offer, on_open_whatnot_show
 from .ledger import require_writer
 from .price_check import LOWEST_PRICE_CENTS
@@ -160,6 +161,7 @@ def list_card(
         missing = what_is_missing(session, ebay, card)
         if missing:
             raise BookkeepingError(" ".join(missing))
+        session.commit()  # nothing may hold the database while eBay is slow: a sale at the booth must still save
         connected = ebay_account.connection(session, ebay)
         assert connected is not None  # what_is_missing checked it
         photos = _photo_files(session, card, files_dir)
@@ -168,12 +170,15 @@ def list_card(
         published = _publish(ebay, token, connected, card, price_cents, condition, photos, shipping)
         listing_id, live_price_cents = published.listing_id, published.price_cents
         is_test = ebay.environment != REAL_SITE
+        left = False
         if not is_test:
-            _mark_listed(card, listing_id, live_price_cents, published.offer_id)
+            left = _save_listing(session, card, listing_id, live_price_cents, published.offer_id)
         detail = f"{card.serial} at {dollars(live_price_cents)}, {ebay.environment} item {listing_id}"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
         # Saved before the next click can get in: the listing is already live.
         session.commit()
+    if left:
+        raise BookkeepingError(_left_words(card))
     return Listed(listing_id, ebay.listing_url(listing_id), live_price_cents, is_test)
 
 
@@ -194,11 +199,13 @@ def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: in
             offer["listing"]["listingId"] if is_live_offer(offer) else ebay.publish_offer(token, row.ebay_offer_id)
         )
         price_cents = to_cents(offer["pricingSummary"]["price"]["value"])
-        _mark_listed(card, listing_id, price_cents, row.ebay_offer_id)
+        left = _save_listing(session, card, listing_id, price_cents, row.ebay_offer_id)
         detail = f"{card.serial} at {dollars(price_cents)}, again, item {listing_id}"
         audit.log(session, user, "card.list_ebay", "card", card.id, detail)
         # Saved before the next click can get in: the listing is already live.
         session.commit()
+    if left:
+        raise BookkeepingError(_left_words(card))
     return Listed(listing_id, ebay.listing_url(listing_id), price_cents, is_test=False)
 
 
@@ -423,6 +430,28 @@ def follow_price(
         audit.log(session, user, "card.ebay_price", "card", card.id, f"{card.serial} at {dollars(price)} on eBay")
     session.flush()
     return problems
+
+
+def _save_listing(session: Session, card: Card, listing_id: str, price_cents: int, offer_id: str) -> bool:
+    """Note the live listing on the card. eBay can be slow, so the card may have left meanwhile (sold at the booth, or
+    put in a Whatnot show): it must not come back as Listed, and goes on "Still live on eBay". Says whether it did."""
+    session.refresh(card)
+    status = card.status
+    on_show = on_open_whatnot_show(session, card)
+    left = on_show or status not in (CardStatus.HOLD, CardStatus.LISTED)
+    _mark_listed(card, listing_id, price_cents, offer_id)
+    if left:
+        card_leaving(session, [card], Channel.WHATNOT if on_show else card.sold_channel or Channel.NONE)
+        if not on_show:  # one on a show stays Listed, as any listed card there does
+            card.status = status
+    return left
+
+
+def _left_words(card: Card) -> str:
+    return (
+        f"{card.serial} left while eBay was putting it up, so its listing is live for a card you may not have. "
+        'It is on the "Still live on eBay" list: end it now.'
+    )
 
 
 def _mark_listed(card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:

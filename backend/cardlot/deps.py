@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
-from .errors import NotSignedIn
+from .errors import BookkeepingError, NotSignedIn
 from .models import User
 from .services.auth import user_for_token
 
@@ -40,3 +40,13 @@ def current_user(session: DbSession, token: Annotated[str, Depends(bearer_token)
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+# "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+def on_this_pc(request: Request, what: str) -> None:
+    host = request.client.host if request.client else ""
+    if host not in LOCAL_HOSTS:
+        raise BookkeepingError(f"{what} is only done on the PC that runs CARDLOT.")
