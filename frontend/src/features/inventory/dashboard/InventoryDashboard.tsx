@@ -1,20 +1,19 @@
 // Inventory dashboard: stock, listings, sales, aging and lot returns from the cards and sales on record
 // (GET /api/inventory/summary). The wording and bar sizes come from summaryLogic.ts.
 
-import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ErrorText } from "../../../lib/ErrorText";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
 import { EmptyDatabase } from "../../performance/MissingNote";
 import "../../performance/performance.css";
-import { CardDetails } from "../cards/CardDetails";
+import { cardLink, useCardSaved } from "../cards/cardLink";
 import { loadInventorySummary, type InventorySummary } from "./summaryApi";
 import { ageBars, attentionRows, bestAndWorstLots, sportBars, tiles } from "./summaryLogic";
 
 export function InventoryDashboard({ v }: ViewProps) {
   const summary = useLoad(loadInventorySummary);
-  const [openId, setOpenId] = useState<number | null>(null);
+  useCardSaved(summary.reload);
   return (
     <>
       <div
@@ -43,14 +42,10 @@ export function InventoryDashboard({ v }: ViewProps) {
       {summary.data ? (
         <Figures
           summary={summary.data}
-          openCard={setOpenId}
           openTab={v.openInventory}
           openStream={() => v.openEvents("whatnot")}
           goLots={v.goLots}
         />
-      ) : null}
-      {openId !== null ? (
-        <CardDetails cardId={openId} onClose={() => setOpenId(null)} onSaved={summary.reload} spotOf={() => null} />
       ) : null}
     </>
   );
@@ -58,13 +53,12 @@ export function InventoryDashboard({ v }: ViewProps) {
 
 interface FiguresProps {
   summary: InventorySummary;
-  openCard: (cardId: number) => void;
   openTab: (tab: string) => void;
   openStream: () => void;
   goLots: () => void;
 }
 
-function Figures({ summary, openCard, openTab, openStream, goLots }: FiguresProps) {
+function Figures({ summary, openTab, openStream, goLots }: FiguresProps) {
   const sports = sportBars(summary);
   const noSports = sports.length > 0 && summary.stock_by_sport.every(({ sport }) => !sport);
   const lots = bestAndWorstLots(summary);
@@ -165,7 +159,7 @@ function Figures({ summary, openCard, openTab, openStream, goLots }: FiguresProp
           <div className="lbl">Recently added</div>
           {summary.recently_added.length === 0 ? <div className="card-table-count">No cards yet.</div> : null}
           {summary.recently_added.map((card) => (
-            <button key={card.id} className="sp" onClick={() => openCard(card.id)}>
+            <button key={card.id} className="sp" {...cardLink({ id: card.id, title: card.description })}>
               {card.serial}
               {" · "}
               {card.description}

@@ -20,7 +20,7 @@ export interface TradeRequest {
   cash_received_cents: number;
   cash_method: PaymentMethod;
   to_reseller: boolean;
-  /** BACKEND: the store is typed as text; a contacts lookup is needed before this can be set. */
+  /** A contact's id. Always null: the screen takes the store as text. */
   store_id: number | null;
 }
 
