@@ -10,6 +10,8 @@ from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import BusinessProfile
 from cardlot.services import business
 
+from .conftest import get_user
+
 DETAILS = {"legal_name": " Test  Cards LLC ", "address": "1 Test Street, Columbus, OH"}
 
 
