@@ -148,7 +148,7 @@ pretend transactions land in the books like real ones.
 
 ### Sabo and eBay (optional)
 
-Sabo's selling assistant (Inventory, bottom of the left menu) compares cards with eBay and lists them there.
+Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBay.
 
 1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
    keys on after you subscribe to its account deletion notices, under Application Keys. **Don't apply for the exemption:**
@@ -172,16 +172,16 @@ and messages stay by hand until the keyset has them. If only cancelling orders (
 twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
 cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
 
-Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
-Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
+Sabo suggests a price only from our own sales of the same card away from eBay, in the last 180 days. Nothing from eBay
+is used for advice, because eBay's rules don't allow it (#265). "See this card on eBay" opens eBay's own search for a
+person to look at.
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
 ### Outside analytics (optional)
 
-Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, the home
-page shows an example marked "example" in its place. CARDLOT only reads them, and each one works
-without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
+Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, a "Not
+connected yet" note stands in its place. CARDLOT only reads them, and each one works without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
 
 - **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
 - **YouTube**: in the [Google Cloud console](https://console.cloud.google.com), make a project, turn on the YouTube
