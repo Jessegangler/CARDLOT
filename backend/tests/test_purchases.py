@@ -292,3 +292,25 @@ def test_saving_again_after_a_lost_answer_books_the_purchase_once(client):
     # A second form with the same things on it is a second purchase.
     assert send(client_id="TEST-form-2", lot="").json()["entry"]["id"] != first["entry"]["id"]
     assert cards_saved() == 4
+
+
+def test_saving_again_after_the_purchase_was_reversed_says_so(client):
+    """#524: it was booked, the answer got lost and somebody reversed it. "Saved" would be untrue."""
+    headers = sign_in(client, "test-approver")
+    purchase = {
+        "client_id": "TEST-form-1",
+        "entry_date": str(DAY),
+        "reference": "Purchase from TEST vendor",
+        "cards": [{"description": "TEST card A", "price_cents": 300}],
+        "cards_total_cents": 300,
+        "payment": {"method": "bank"},
+    }
+    saved = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).json()
+    entry = f"/api/bookkeeping/entries/{saved['entry']['id']}"
+    assert client.post(f"{entry}/post", headers=headers).status_code == 200
+    reversal = client.post(f"{entry}/reverse", json={"reversal_date": str(DAY)}, headers=headers)
+    assert reversal.status_code == 200, reversal.text
+
+    again = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers)
+    assert again.status_code == 400
+    assert "reversed" in again.json()["detail"]

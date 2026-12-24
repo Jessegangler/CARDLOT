@@ -20,6 +20,12 @@ def saved_before(session: Session, user: User | None, client_id: str, contents: 
     form = session.scalars(select(PurchaseForm).where(PurchaseForm.client_id == client_id)).first()
     if form is None:
         return None
+    if form.entry.reversed_by_entry_id is not None:
+        # Reversing it was somebody's choice, so it isn't booked again without them knowing.
+        raise BookkeepingError(
+            "This purchase was already saved and then reversed in the books, so it wasn't saved again. To buy these "
+            "cards back into the books, close this window and enter the purchase again."
+        )
     if form.contents != contents:
         raise BookkeepingError(
             "This purchase was already saved, before your last changes. Close this window, find its cards in the "
