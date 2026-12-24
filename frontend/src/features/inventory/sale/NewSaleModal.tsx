@@ -17,6 +17,7 @@ import { NameBox } from "../suggest/FormBoxes";
 import { money } from "../../bookkeeping/format";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadBusiness, NO_NAME } from "../../settings/businessApi";
+import { BusinessLogo } from "../../settings/BusinessLogo";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { loadCard, type CardRow } from "../cards/cardsApi";
@@ -350,6 +351,7 @@ export function NewSaleModal({ v }: ViewProps) {
 
         <Step title="5. Invoice">
           <div className="sale-invoice">
+            <BusinessLogo name={business?.logo_name} />
             <div className="sale-invoice-head">
               <b>{seller}</b>
               {[business?.address, business?.phone, business?.email].filter(Boolean).map((line) => (

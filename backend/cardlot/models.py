@@ -1160,6 +1160,7 @@ class BusinessProfile(Base):
     address: Mapped[str] = mapped_column(String(255), default="", server_default="")
     phone: Mapped[str] = mapped_column(String(40), default="", server_default="")
     email: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    logo_name: Mapped[str] = mapped_column(String(80), default="", server_default="")  # the file, or "" for none
 
 
 class ViewSettings(Base):
