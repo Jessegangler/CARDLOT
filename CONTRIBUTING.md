@@ -155,6 +155,8 @@ The test for every change: could a human programmer fix a bug in it without aski
 - Small functions that do one thing. If a function needs a comment to split it into parts, split it instead.
 - Comments explain **why**, not what the code already says. Put a short docstring or header comment on every module
   and every public function that is not obvious from its name.
+- **Never write a person's name, our business name, our state or a tax rate into code or screen text** (#428). Read
+  it from the business settings, or say "the approver".
 - No dead code, commented-out code, or leftover debug prints. Delete it; git keeps the history.
 - No magic numbers or strings: give them a named constant.
 - Handle errors where you can do something about them. Never silently swallow an exception.
