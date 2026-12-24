@@ -157,6 +157,16 @@ export function HomeView({ v }: ViewProps) {
           <Problem error={recaps.error} />
           <div className="home-work">
             <div className="todoGrid">
+              {v.noteFilters?.length ? (
+                <div className="noteFilters" role="group" aria-label="Show sticky notes">
+                  <span>Sticky notes:</span>
+                  {v.noteFilters.map((filter: Item) => (
+                    <button key={filter.name} className="noteButton" aria-pressed={filter.on} onClick={filter.pick}>
+                      {filter.name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {(v.members ?? []).map((m: Item, mIndex: number) => (
                 <Fragment key={mIndex}>
                   <section className="card todoCard" style={{ borderTop: `5px solid ${m.color}` }}>
