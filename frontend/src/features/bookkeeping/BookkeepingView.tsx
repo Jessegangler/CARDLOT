@@ -3,6 +3,7 @@
 // the app shell only passes who is signed in and which screen to open (other areas can open a screen, e.g. Sabo
 // opens Payouts).
 
+import { loadBusiness, NO_NAME } from "../settings/businessApi";
 import "./bookkeeping.css";
 import type { ViewProps } from "../../app/types";
 import { menuOf, SCREEN_TITLES, type BooksTab, type Focus, type GoTo, type ScreenProps } from "./navigation";
@@ -20,9 +21,7 @@ import { SalesTaxScreen } from "./screens/SalesTaxScreen";
 import { ImportsExportsScreen } from "./screens/ImportsExportsScreen";
 import { YearEndScreen } from "./screens/YearEndScreen";
 import { TopMenu } from "./TopMenu";
-
-/** The business name at the left of the top bar, as Xero shows the organisation. */
-const ORGANISATION_NAME = "JLJCARDLOT LLC";
+import { useLoad } from "./useLoad";
 
 const SCREENS: Record<BooksTab, (props: ScreenProps) => React.JSX.Element> = {
   home: DashboardScreen,
@@ -47,6 +46,8 @@ export function BookkeepingView({ v }: ViewProps) {
   const isApprover = v.role === "approver";
   const heading = SCREEN_TITLES[tab];
   const Screen = SCREENS[tab];
+  // At the left of the top bar, as Xero shows the organisation.
+  const organisation = useLoad(loadBusiness).data?.legal_name || NO_NAME;
 
   return (
     <div className="acct" style={{ flex: "1", display: "flex", flexDirection: "column", minWidth: "0" }}>
@@ -54,12 +55,7 @@ export function BookkeepingView({ v }: ViewProps) {
         <button className="xBack" onClick={v.goHome}>
           ‹ CARDLOT
         </button>
-        <TopMenu
-          organisation={ORGANISATION_NAME}
-          current={tab}
-          go={go}
-          onSignOut={v.signInOn ? v.goLogin : undefined}
-        />
+        <TopMenu organisation={organisation} current={tab} go={go} onSignOut={v.signInOn ? v.goLogin : undefined} />
         <span style={{ flex: "1" }}></span>
         <button className="xBack" onClick={v.openPartnerMoney}>
           Partner money
@@ -85,7 +81,7 @@ export function BookkeepingView({ v }: ViewProps) {
       >
         <div>
           <div className="acctCrumb">
-            {menuOf(tab)?.label ?? ORGANISATION_NAME} › {heading.title} <span className="fc">{heading.flow}</span>
+            {menuOf(tab)?.label ?? organisation} › {heading.title} <span className="fc">{heading.flow}</span>
           </div>
           <h1 className="acctH1">{heading.title}</h1>
           <div style={{ fontSize: "12px", color: "var(--muted)" }}>{heading.subtitle}</div>
