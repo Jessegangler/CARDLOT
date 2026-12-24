@@ -35,7 +35,7 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
         <Job
           name="Sales"
-          who="Jaren lists · eBay"
+          who="Listing · eBay"
           color="#d7263d"
           count={hold.data?.total}
           countLabel={hold.data?.total === 1 ? "card on Hold" : "cards on Hold"}
@@ -48,7 +48,7 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
         </Job>
         <Job
           name="Acquisitions"
-          who="Lucas buys"
+          who="Buying"
           color="#1f4fd1"
           action="See what's coming"
           onOpen={() => openTab("deals")}
