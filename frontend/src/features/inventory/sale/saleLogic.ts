@@ -181,9 +181,9 @@ export function readSaleFee(payment: SalePayment, typed: string, totalCents: num
 }
 
 /** The invoice as text, to paste in a DM. */
-export function invoiceText(input: SaleInput, preview: SalePreview, payment: SalePayment): string {
+export function invoiceText(input: SaleInput, preview: SalePreview, payment: SalePayment, seller: string): string {
   return [
-    `CARDLOT LLC, invoice for ${input.buyerName.trim()}`,
+    `${seller}, invoice for ${input.buyerName.trim()}`,
     "",
     ...preview.invoice.map((line) => `${line.label}: ${formatCents(line.cents)}`),
     `Total: ${formatCents(preview.totalCents)}`,

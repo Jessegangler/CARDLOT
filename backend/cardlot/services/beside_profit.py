@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import AccountKind, EntryStatus, JournalEntry, JournalLine
 from . import accounts as acct
+from . import business
 
 # Where the money for a purchase comes from, besides the bank accounts. A bill still to pay is spent too.
 PAID_FROM = {acct.CASH_ON_HAND, acct.DUE_TO_MEMBER, acct.ACCOUNTS_PAYABLE}
@@ -33,15 +33,17 @@ class MonthBeside:
 
 
 def beside_profit(session: Session, year: int) -> list[MonthBeside]:
-    """The twelve months of the year."""
-    months = [MonthBeside(f"{year}-{number:02d}") for number in range(1, 13)]
+    """The twelve months of the business year, first month first."""
+    first, last = business.year_bounds(session, year)
+    counts = range(first.month - 1, first.month + 11)  # months since January of ``year``
+    months = [MonthBeside(f"{year + count // 12}-{count % 12 + 1:02d}") for count in counts]
     entries = session.scalars(
         select(JournalEntry)
-        .where(JournalEntry.entry_date.between(date(year, 1, 1), date(year, 12, 31)))
+        .where(JournalEntry.entry_date.between(first, last))
         .options(selectinload(JournalEntry.lines).selectinload(JournalLine.account))
     )
     for entry in entries:
-        month = months[entry.entry_date.month - 1]
+        month = months[(entry.entry_date.year - year) * 12 + entry.entry_date.month - first.month]
         if entry.status == EntryStatus.DRAFT:
             month.drafts += 1
             continue

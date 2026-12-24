@@ -1,5 +1,6 @@
 """Shared test fixtures: a fresh in-memory database with the chart of accounts and three synthetic users."""
 
+import os
 from collections.abc import Iterator
 from datetime import date
 
@@ -16,6 +17,9 @@ from cardlot.services.chart import add_recommended_accounts
 from cardlot.services.ledger import LineInput
 
 BANK = "JLJCARDLOT LLC"
+# Tests give the same result on a PC that has practice mode on (#425). Done here, before any test file is loaded:
+# loading the app reads the settings. Tests about practice mode switch it on themselves.
+os.environ.pop("CARDLOT_PRACTICE_COPY", None)
 
 
 @pytest.fixture

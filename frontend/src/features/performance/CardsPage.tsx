@@ -1,27 +1,26 @@
 // Performance › What sells best: sales split by what is on the card (player, team, year, rookie, brand, parallel,
-// numbering, autograph, patch, grade) and by price, channel and lot. Click a group to see its cards. Several can be
+// numbering, autograph, patch, grade) and by price, channel and lot. Click a group to have its sales explained (#327). Several can be
 // picked at once: the rows are then the combinations. The traits are read from the card titles (cardTraits.ts) until
 // cards get boxes for them.
 
 import { useState } from "react";
 import { BreakdownTable } from "./BreakdownTable";
-import { cardLink } from "../inventory/cards/cardLink";
+import { ExplainSales } from "./ExplainSales";
 import { MissingNote } from "./MissingNote";
 import { byTraits, isUnknown, salesIn, SORTS, TRAITS, type SortBy, type Trait } from "./cardTraits";
-import { dayLabel } from "./dateRange";
 import { incomplete, missingSales } from "./missingData";
 import type { PageProps } from "./page";
 import { money, salesBetween, show } from "./salesLogic";
 
 const FIRST_ROWS = 15;
-const MOST_CARDS = 25;
 
-export function CardsPage({ sales, check, range, openBooks }: PageProps) {
+export function CardsPage({ sales, check, range, before, openBooks }: PageProps) {
   const [traits, setTraits] = useState<Trait[]>(["player"]);
   const [sortBy, setSortBy] = useState<SortBy>("profit");
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const current = salesBetween(sales, range);
+  const earlier = before ? salesBetween(sales, before) : [];
   const missing = missingSales(current, check);
   if (missing) return <MissingNote missing={missing} openBooks={openBooks} />;
   if (current.length === 0) return <div className="card">No sales in these dates.</div>;
@@ -88,7 +87,14 @@ export function CardsPage({ sales, check, range, openBooks }: PageProps) {
               rows={shown}
               open={open}
               pick={(group) => setOpen(open === group ? null : group)}
-              detail={(group) => <GroupCards sales={salesIn(current, traits, group)} />}
+              detail={(group) => (
+                <ExplainSales
+                  sales={salesIn(current, traits, group)}
+                  before={before ? { sales: salesIn(earlier, traits, group), label: before.label } : null}
+                  usual={current}
+                  onClose={() => setOpen(null)}
+                />
+              )}
             />
           </div>
         ) : (
@@ -113,24 +119,5 @@ export function CardsPage({ sales, check, range, openBooks }: PageProps) {
         ) : null}
       </section>
     </>
-  );
-}
-
-function GroupCards({ sales }: { sales: ReturnType<typeof salesIn> }) {
-  return (
-    <ul className="perf-group-cards">
-      {sales.slice(0, MOST_CARDS).map((sale) => (
-        <li
-          key={`${sale.card_id} ${sale.sold_date}`}
-          {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}
-        >
-          <span>{sale.description}</span>
-          <span className="lbl">{dayLabel(sale.sold_date)}</span>
-          <span>{money(sale.price_cents, true)}</span>
-          <b className={sale.profit_cents < 0 ? "perf-loss" : ""}>{money(sale.profit_cents, true)}</b>
-        </li>
-      ))}
-      {sales.length > MOST_CARDS ? <li className="lbl">and {sales.length - MOST_CARDS} more</li> : null}
-    </ul>
   );
 }
