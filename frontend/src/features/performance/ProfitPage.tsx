@@ -4,6 +4,7 @@
 
 import { useRef, useState } from "react";
 import { BreakdownTable } from "./BreakdownTable";
+import { ExplainSales } from "./ExplainSales";
 import { MissingNote } from "./MissingNote";
 import { byPeriod, byPrice, inPriceBand } from "./breakdownLogic";
 import { BEGINNING, buckets, type Bucket } from "./dateRange";
@@ -22,6 +23,7 @@ import { money, salesBetween, total } from "./salesLogic";
 export function ProfitPage({ sales, check, range, before, openBooks, openPage }: PageProps) {
   const [part, setPart] = useState<Part>("profit");
   const [clicked, setClicked] = useState<Picks>({});
+  const [why, setWhy] = useState<string | null>(null);
   const lists = useRef<HTMLDivElement>(null);
 
   const current = salesBetween(sales, range);
@@ -39,6 +41,18 @@ export function ProfitPage({ sales, check, range, before, openBooks, openPage }:
     setClicked({ ...picks, [where]: picks[where] === what ? undefined : what });
   const shown = pickedSales(current, picks, bars);
   const earlier = before && !pickedBar ? pickedSales(salesBetween(sales, before), picks, []) : null;
+  // One panel at a time: the sale asked about, or else the picked period or price (#327).
+  const one = shown.find((sale) => saleKey(sale) === why);
+  const barBefore = pickedBar ? bars[bars.indexOf(pickedBar) - 1] : undefined;
+  const group = !one && (picks.period || picks.price) && shown.length > 0;
+  const groupBefore = barBefore
+    ? {
+        sales: pickedSales(salesBetween(current, barBefore), { ...picks, period: undefined }, []),
+        label: `the ${unit} before`,
+      }
+    : earlier
+      ? { sales: earlier, label: before?.label ?? "" }
+      : null;
   return (
     <>
       {incomplete(current, check).map((note) => (
@@ -53,6 +67,18 @@ export function ProfitPage({ sales, check, range, before, openBooks, openPage }:
         clear={() => setClicked({})}
         seeCards={() => lists.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
       />
+      {group ? (
+        <section className="card fadeIn" aria-label="About what you picked">
+          <ExplainSales
+            key={`${picks.period} ${picks.price} ${picks.result}`}
+            sales={shown}
+            before={groupBefore}
+            usual={current}
+            askFirst="channel"
+            onClose={() => setClicked({})}
+          />
+        </section>
+      ) : null}
       <MoneyPath sales={shown} earlier={earlier} beforeLabel={before?.label ?? ""} charted={part} chart={setPart} />
       <ProfitOverTime
         sales={pickedSales(current, picks, bars, "period")}
@@ -72,13 +98,20 @@ export function ProfitPage({ sales, check, range, before, openBooks, openPage }:
           title="Best sales"
           sales={shown.filter((sale) => sale.profit_cents >= 0)}
           none="None in what you picked."
+          explain={(sale) => setWhy(saleKey(sale))}
         />
         <SalesList
           title="Sold at a loss"
           sales={shown.filter((sale) => sale.profit_cents < 0)}
           none="None. Nothing here lost money."
+          explain={(sale) => setWhy(saleKey(sale))}
         />
       </div>
+      {one ? (
+        <section className="card fadeIn" aria-label="About this sale">
+          <ExplainSales key={why} sales={[one]} usual={current} onClose={() => setWhy(null)} />
+        </section>
+      ) : null}
       <AllFigures sales={shown} unit={unit} bars={bars} />
       <p className="perf-note">
         These figures are per sale, without the costs of running the business.{" "}
@@ -89,6 +122,8 @@ export function ProfitPage({ sales, check, range, before, openBooks, openPage }:
     </>
   );
 }
+
+const saleKey = (sale: Sale) => `${sale.card_id} ${sale.sold_date}`;
 
 interface NarrowedProps {
   picks: Picks;
