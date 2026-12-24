@@ -347,6 +347,18 @@ class PeriodGoal(Base):
     target: Mapped[int] = mapped_column(Integer)
 
 
+class GoalTarget(Base):
+    """The goal as it was from the period starting ``starts`` on (#516), so an old period is judged by its own target.
+    ``target`` None: the goal was taken away. No row for a period or any before it: nothing reliable was saved."""
+
+    __tablename__ = "goal_targets"
+
+    period: Mapped[GoalPeriod] = mapped_column(Enum(GoalPeriod), primary_key=True)
+    metric: Mapped[GoalMetric] = mapped_column(Enum(GoalMetric), primary_key=True)
+    starts: Mapped[date] = mapped_column(Date, primary_key=True)
+    target: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class ShowStatus(enum.StrEnum):
     OPEN = "open"  # cards picked, results not in yet
     DONE = "done"
