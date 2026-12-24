@@ -107,12 +107,11 @@ export interface ListingPreview {
 }
 
 export const loadEbayStatus = () => getJson<EbayStatus>("/api/sabo/ebay");
-/** `without` leaves out a newer permission, for when eBay refuses the full sign-in. */
-export const startEbaySignIn = (without?: "claims" | "cancelling") =>
-  postJson<{ url: string }>("/api/sabo/ebay/sign-in", {
-    without_claims: without === "claims",
-    without_cancelling: without === "cancelling",
-  });
+/** What to leave out when eBay refuses the full sign-in: `without_claims` only the permission to see "item not
+ * received" claims, `without_cancelling` that and cancelling orders, `basic` everything that listing doesn't need. */
+export type SignInFallback = "without_claims" | "without_cancelling" | "basic";
+export const startEbaySignIn = (fallback?: SignInFallback) =>
+  postJson<{ url: string }>("/api/sabo/ebay/sign-in", fallback ? { [fallback]: true } : {});
 export const finishEbaySignIn = (address: string) => postJson<EbayStatus>("/api/sabo/ebay/finish", { address });
 export const loadListingChoices = () => getJson<ListingChoices>("/api/sabo/ebay/listing-choices");
 export const saveListingSettings = (settings: ListingSettings) =>

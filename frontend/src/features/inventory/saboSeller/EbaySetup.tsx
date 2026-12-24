@@ -10,6 +10,7 @@ import {
   type EbayStatus,
   type ListingSettings,
   type PolicyChoice,
+  type SignInFallback,
 } from "./saboSellerApi";
 
 interface EbaySetupProps {
@@ -41,8 +42,8 @@ export function EbaySetup({ status, onChanged }: EbaySetupProps) {
 export function SignIn({ onDone }: { onDone: () => void }) {
   const [address, setAddress] = useState("");
   const { busy, error, run } = useAction();
-  const open = (without?: "claims" | "cancelling") =>
-    run(async () => window.open((await startEbaySignIn(without)).url, "_blank", "noopener"));
+  const open = (fallback?: SignInFallback) =>
+    run(async () => window.open((await startEbaySignIn(fallback)).url, "_blank", "noopener"));
   return (
     <>
       <b>Connect eBay, once, so I can list cards.</b>
@@ -63,12 +64,16 @@ export function SignIn({ onDone }: { onDone: () => void }) {
       {error ? (
         <>
           <div role="alert">{error}</div>
-          <button className="btn2" disabled={busy} onClick={() => open("claims")}>
+          <button className="btn2" disabled={busy} onClick={() => open("without_claims")}>
             Sign in without lost-mail claims ↗
           </button>
-          <button className="btn2" disabled={busy} onClick={() => open("cancelling")}>
+          <button className="btn2" disabled={busy} onClick={() => open("without_cancelling")}>
             Sign in without cancelling orders ↗
           </button>
+          <button className="btn2" disabled={busy} onClick={() => open("basic")}>
+            Sign in for listing only ↗
+          </button>
+          <div>With listing only, orders, payouts and messages to buyers stay by hand.</div>
         </>
       ) : null}
     </>

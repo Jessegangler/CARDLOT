@@ -120,7 +120,8 @@ def make_backup(plan: ApproversPlan, request: Request) -> BackedUpOut:
     ``problems`` says in plain words what went wrong, if anything did."""
     problems = back_up_now(plan, request.app.state.session_factory)
     try:
-        made = backup_zip.make_zip(plan)
+        waiting = restore_pending.pending(plan)  # its file must still be there at the next start
+        made = backup_zip.make_zip(plan, keep=Path(waiting.backup) if waiting else None)
         if plan.second_folder is not None:
             backup_zip.copy_zip(made, plan.second_folder)
     except BookkeepingError as problem:
