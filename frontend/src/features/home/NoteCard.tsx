@@ -7,6 +7,7 @@ import "./home.css";
 export function NoteCard({ note }: { note: Item }) {
   const words = (
     <>
+      {note.subject ? <span className="noteSubject">{note.subject}</span> : null}
       <span className="note-card-words">{note.text}</span>
       <span className="noteFrom">{note.isFromOther ? `From ${note.fromName}` : note.byline}</span>
     </>

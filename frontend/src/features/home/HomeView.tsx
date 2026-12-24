@@ -19,6 +19,7 @@ import { HomeCompact } from "./HomeCompact";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { MOST_OPEN_BOARDS, splitTeam, type HomeMember } from "./homeTeam";
 import { KeepingUp } from "./KeepingUp";
+import { NoteFilters } from "./NoteFilters";
 import { OutsideImpressions } from "./OutsideImpressions";
 import { notConnected, outsideHighlights } from "./outsideNews";
 import { ownHighlights, saboTips } from "./ownNews";
@@ -128,6 +129,7 @@ export function HomeView({ v }: ViewProps) {
           <Problem error={recaps.error} />
           <div className={`home-work ${workShape}`}>
             <div className="todoGrid">
+              <NoteFilters filters={v.noteFilters} />
               {hasTabs ? (
                 <>
                   {mine ? board(mine) : null}

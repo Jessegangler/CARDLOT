@@ -168,4 +168,20 @@ describe("Sticky notes belong to one partner", () => {
     logic.setState({ signInOn: false });
     expect(logic.homeVals().meBtns).toHaveLength(3);
   });
+
+  it("saves a note when only its subject changed, and keeps the subject when it is given", async () => {
+    const noted = { ...DRAFT, id: 5, to: "Jaren", subjectId: 1 };
+    logic.setState({ notes: [noted], noteSubjects: [{ id: 2, name: "TEST Shipping", archived: false }] });
+    logic.openNote(5);
+    logic.closeNotes();
+    expect(sent).toEqual([]);
+    logic.openNote(5);
+    board("Jaren").notes[0].subjectChoices[1].pick();
+    logic.closeNotes();
+    expect(sent).toHaveLength(1);
+    expect(board("Jaren").notes[0].subject).toBe("TEST Shipping");
+    logic.giveNote(5, "Lucas");
+    await vi.waitFor(() => expect(sent).toContain("DELETE /api/notes/5"));
+    expect(logic.state.notes[0]).toMatchObject({ board: "Lucas", subjectId: 2, handedFrom: 5 });
+  });
 });

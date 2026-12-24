@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { css } from "../../lib/css";
 import type { Item } from "../../app/types";
 import { keepWriting } from "./keepWriting";
-import { NoteActions, NoteFor } from "./NoteActions";
+import { NoteActions, NoteFor, NoteSubject } from "./NoteActions";
 
 export function StickyNote({ note }: { note: Item }) {
   const root = useRef<HTMLDivElement>(null);
@@ -37,9 +37,11 @@ export function StickyNote({ note }: { note: Item }) {
       }}
       style={css(note.style)}
     >
+      {note.subject && !note.editing ? <div className="noteSubject">{note.subject}</div> : null}
       {note.editing ? (
         <>
           <NoteFor note={note} />
+          <NoteSubject note={note} />
           <textarea
             autoFocus
             value={note.text}

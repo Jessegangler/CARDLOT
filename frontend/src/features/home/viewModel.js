@@ -5,6 +5,7 @@ import { cardsFor } from "../../lib/goTo";
 import { serverTime } from "../../lib/serverTime";
 import { addDays, todayLocal } from "../performance/dateRange";
 import { homeTeam } from "./homeTeam";
+import { filterSubjects, loadSubjects, matchesSubject } from "./noteSubjectsApi";
 import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, taskOf } from "./todosApi";
 
 /** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
@@ -29,6 +30,9 @@ const isOnTeam = (id) => homeTeam().some((person) => person.id === id);
 
 const wordsOf = (error) => (error instanceof Error ? error.message : "Something went wrong.");
 
+/** What is written on a note and its subject, to see whether it changed since it was saved. */
+const contentOf = (note) => note.text.trim() + "\n" + (note.subjectId ?? "");
+
 /** A note or to-do already on the server has a number; one being made on the screen has a text id. */
 const saved = (id) => typeof id === "number";
 
@@ -36,6 +40,11 @@ export const homeMethods = {
   /** Every partner's to-dos and sticky notes, from the server (#149). Notes still being written or saved are only on
    * this screen, so they stay. */
   loadHomeBoard() {
+    // The board works without the subjects, so failing to read them doesn't stop it.
+    loadSubjects().then(
+      (noteSubjects) => this.setState({ noteSubjects }),
+      () => {},
+    );
     return loadBoard().then(
       (board) => {
         const { notes, thrownNote } = this.state;
@@ -79,25 +88,26 @@ export const homeMethods = {
     return addNote(Object.assign({}, note, { to: note.board })).then((kept) => {
       // Given or thrown away while it was being saved: this copy is one too many.
       if (!this.state.notes.some((n) => n.id === note.id)) return deleteNote(kept.id);
-      this.setNote(note.id, { id: kept.id, saving: undefined, kept: note.text });
+      this.setNote(note.id, { id: kept.id, saving: undefined, kept: contentOf(note) });
       // Changed and closed while it was being saved. One that is still open is saved when it closes.
       if (!this.state.notes.some((n) => n.id === kept.id && n.editing)) this.saveNote(kept.id);
       return undefined;
     });
   },
 
-  /** Saves what a note says, if that changed. Can't it be saved? Then the note opens again with the words still in it. */
+  /** Saves what a note says and its subject, if that changed. Can't it be saved? Then the note opens again with the words
+   * still in it. */
   saveNote(id) {
     const note = this.state.notes.find((n) => n.id === id),
       text = note?.text.trim();
-    if (!text || text === note.kept || note.saving) return;
+    if (!text || contentOf(note) === note.kept || note.saving) return;
     const notSaved = (error) => {
       this.setNote(id, { editing: true, saving: undefined, kept: undefined });
       this.say(wordsOf(error) + " The note was not saved.");
     };
     if (saved(id)) {
-      this.setNote(id, { kept: text });
-      changeNote(id, { text }).catch(notSaved);
+      this.setNote(id, { kept: contentOf(note) });
+      changeNote(id, { text, subject_id: note.subjectId ?? null }).catch(notSaved);
     } else {
       this.setNote(id, { saving: true });
       this.keepNote(Object.assign({}, note, { text })).catch(notSaved);
@@ -131,7 +141,7 @@ export const homeMethods = {
     const note = this.state.notes.find((n) => n.id === id);
     if (!note || !this.mayUse(note.board) || note.editing) return;
     this.closeNotes();
-    if (note.from === this.state.me) this.setNote(id, { editing: true, kept: saved(id) ? note.text : note.kept });
+    if (note.from === this.state.me) this.setNote(id, { editing: true, kept: saved(id) ? contentOf(note) : note.kept });
     else this.setNote(id, { open: true });
   },
 
@@ -296,6 +306,7 @@ export const homeMethods = {
       editing: false,
       fresh: false,
       saving: true,
+      handedFrom: saved(id) ? id : note.handedFrom,
     });
     // The partner it is for hears of it in their bell, from the server (#149).
     this.setState({ notes: s.notes.filter((n) => n.id !== id).concat([given]) });
@@ -556,7 +567,7 @@ export const homeMethods = {
           };
         });
         const notes = s.notes
-          .filter((n) => n.board === who)
+          .filter((n) => n.board === who && (n.editing || n.open || matchesSubject(n.subjectId, s.noteFilter)))
           .map((n) => {
             const L = n.text.length,
               isActive = !!(n.editing || n.open),
@@ -578,6 +589,17 @@ export const homeMethods = {
               // Not one that is still to be given to someone else.
               takeOn: n.to === who ? () => this.takeNote(n.id) : null,
               throwAway: () => this.throwAwayNote(n.id),
+              subject: s.noteSubjects.find((each) => each.id === n.subjectId)?.name ?? "",
+              // Nothing to pick in a shop with no subjects. A note keeps one that was archived until another is picked.
+              subjectChoices: s.noteSubjects.some((each) => !each.archived)
+                ? [{ id: null, name: "No subject" }]
+                    .concat(s.noteSubjects.filter((each) => !each.archived || each.id === n.subjectId))
+                    .map((each) => ({
+                      name: each.name,
+                      on: (n.subjectId ?? null) === each.id,
+                      pick: () => this.setNote(n.id, { subjectId: each.id }),
+                    }))
+                : [],
               forChoices: [...homeTeam()]
                 .sort((one, other) => Number(other.id === who) - Number(one.id === who))
                 .map((person) => ({
@@ -640,6 +662,23 @@ export const homeMethods = {
           canOpenRecap: s.me === who || (canSwitchPartner && nobodyPicked),
         };
       }),
+      noteFilters: s.noteSubjects.length
+        ? [
+            { id: "all", name: "All" },
+            { id: "none", name: "No subject" },
+          ]
+            .concat(
+              filterSubjects(
+                s.noteSubjects,
+                s.notes.map((n) => n.subjectId),
+              ),
+            )
+            .map((each) => ({
+              name: each.name + (each.archived ? " (archived)" : ""),
+              on: s.noteFilter === each.id,
+              pick: () => this.setState({ noteFilter: each.id }),
+            }))
+        : [],
       isHome: s.screen === "home",
       // A recap's sticky note opens Performance, Goals with that recap playing (PerformanceView.tsx).
       openRecap: (period, viewer) =>

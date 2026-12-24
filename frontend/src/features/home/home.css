@@ -124,6 +124,19 @@ button.noteText {
   text-align: left;
   cursor: inherit;
 }
+.noteSubject {
+  font: 700 10px Inter;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.noteFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font: 700 11px Inter;
+  margin-bottom: 8px;
+}
 .noteText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -159,6 +172,10 @@ button.noteText {
 }
 .noteActive .noteActions {
   margin-top: 8px;
+}
+/* With subjects to pick, a note being written is taller. */
+.board:has([aria-label="Subject"]) {
+  --open-note: 300px;
 }
 /* Room for an open note and its buttons. */
 .todoCard .boardWriting {
@@ -247,6 +264,9 @@ button.note-hint {
   }
   .board {
     --open-note: 320px;
+  }
+  .board:has([aria-label="Subject"]) {
+    --open-note: 420px;
   }
 }
 /* On another partner's board: you can read it, but only its owner can use it. */
@@ -1608,6 +1628,24 @@ button.note-hint {
 .person-notes {
   min-width: 0;
   background: #f4ecd8;
+}
+/* However many subjects there are, they take one line. */
+.home-compact .noteFilters {
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  padding: 2px;
+  overflow-x: auto;
+  font-size: 13px;
+}
+.home-compact .noteFilters > * {
+  flex: none;
+}
+.home-compact .noteFilters .noteButton {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
 }
 .notes-head {
   display: flex;

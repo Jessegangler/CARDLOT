@@ -1,4 +1,4 @@
-// What you can do with an open sticky note, the same on every screen: say who it is for, give it, make it a to-do or
+// What you can do with an open sticky note, the same on every screen: say who it is for and what it is about, give it, make it a to-do or
 // throw it away. Buttons, so nothing needs dragging.
 
 import type { Item } from "../../app/types";
@@ -19,6 +19,26 @@ export function NoteFor({ note }: { note: Item }) {
           onClick={choice.pick}
         >
           {choice.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What the note is about. Nothing to pick in a shop with no subjects. */
+export function NoteSubject({ note }: { note: Item }) {
+  if (!note.subjectChoices.length) return null;
+  return (
+    <div className="noteFor" role="group" aria-label="Subject">
+      {note.subjectChoices.map((choice: Item) => (
+        <button
+          key={choice.name}
+          className="noteButton"
+          aria-pressed={choice.on}
+          onMouseDown={keepWriting}
+          onClick={choice.pick}
+        >
+          {choice.name}
         </button>
       ))}
     </div>

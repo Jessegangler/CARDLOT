@@ -42,6 +42,8 @@ keyboard and screen readers follow that order.
 
 - **Every drag has a button that does the same.** An open note has "Give to …", "Make it a to-do" and "Throw away"
   (`NoteActions`), on a desktop too.
+- **Subjects (#515)** show only when the shop has some: a row to filter by above the boards (`NoteFilters`), and a row to pick
+  one in an open note (`NoteSubject`). On a phone each is one line that slides.
 - **On a touch screen only a grip drags.** A finger anywhere else scrolls the page. The small trash next to "+ Note" can
   be pressed or dropped on; the big can is the desktop's.
 - **What you edit opens in the page,** at full width and with its buttons right under it, and never in a bar fixed to the

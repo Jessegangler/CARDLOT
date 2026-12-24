@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import type { Item } from "../../app/types";
-import { NoteActions, NoteFor } from "./NoteActions";
+import { NoteActions, NoteFor, NoteSubject } from "./NoteActions";
 import "./home.css";
 import { useFocusIfLost } from "./useFocusIfLost";
 
@@ -36,9 +36,11 @@ export function NoteEditor({ note }: { note: Item }) {
             aria-label="Note text"
           />
           <NoteFor note={note} />
+          <NoteSubject note={note} />
         </>
       ) : (
         <>
+          {note.subject ? <div className="noteSubject">{note.subject}</div> : null}
           <div className="noteText">{note.text}</div>
           <div className="noteFrom">{`From ${note.fromName}`}</div>
         </>

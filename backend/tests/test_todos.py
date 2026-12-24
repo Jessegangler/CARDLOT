@@ -95,3 +95,39 @@ def test_the_accountant_only_reads_and_strangers_see_nothing(client, headers):
     assert client.post("/api/notes", json={"to_name": "Test A"}, headers=accountant).status_code == 403
     for path in ("/api/tasks", "/api/notes", "/api/tasks/scoreboard?month=2026-12"):
         assert client.get(path).status_code == 401
+
+
+def test_note_subjects_are_the_shops_own_list(client, headers):
+    """#515: add, rename, reorder and archive; a note keeps an archived subject, also when handed on."""
+
+    def add(name):
+        return client.post("/api/note-subjects", json={"name": name}, headers=headers)
+
+    shipping = add(" TEST  Shipping ").json()
+    assert (shipping["name"], shipping["archived"]) == ("TEST Shipping", False)
+    show = add("TEST show prep").json()
+    assert add("test shipping").status_code == 400
+    client.put("/api/note-subjects/order", json={"ids": [show["id"], shipping["id"]]}, headers=headers)
+    assert [each["id"] for each in client.get("/api/note-subjects", headers=headers).json()] == [
+        show["id"],
+        shipping["id"],
+    ]
+
+    body = {"to_name": "Test B", "from_name": "Test A", "text": "TEST label", "subject_id": shipping["id"]}
+    note = client.post("/api/notes", json=body, headers=headers).json()
+    assert note["subject_id"] == shipping["id"]
+    other = client.post("/api/notes", json={"to_name": "Test A", "text": "TEST"}, headers=headers).json()
+    assert other["subject_id"] is None
+
+    archived = client.patch(f"/api/note-subjects/{shipping['id']}", json={"archived": True}, headers=headers)
+    assert archived.json()["archived"] is True
+    assert client.post("/api/notes", json=body, headers=headers).status_code == 400
+    picked = client.patch(f"/api/notes/{other['id']}", json={"subject_id": shipping["id"]}, headers=headers)
+    assert picked.status_code == 400
+    handed = client.post("/api/notes", json={**body, "to_name": "Test C", "handed_from": note["id"]}, headers=headers)
+    assert handed.json()["subject_id"] == shipping["id"]
+
+    cleared = client.patch(f"/api/notes/{note['id']}", json={"subject_id": None}, headers=headers)
+    assert cleared.json()["subject_id"] is None
+    partner = sign_in(client, "test-partner")
+    assert client.post("/api/note-subjects", json={"name": "TEST mine"}, headers=partner).status_code == 403

@@ -7,6 +7,8 @@ export function homeInitialState(_logic) {
     notes: [],
     /** The note that was just thrown away, for as long as it can be brought back. */
     thrownNote: null,
+    noteSubjects: [],
+    noteFilter: "all",
     /** The recap whose sticky note was clicked and who is watching it ({period, viewer}), until Performance has opened it. */
     recapToOpen: null,
   };

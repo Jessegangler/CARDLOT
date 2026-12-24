@@ -15,6 +15,7 @@ import { ComingUp } from "./ComingUp";
 import "./home.css";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { splitTeam, type HomeMember } from "./homeTeam";
+import { NoteFilters } from "./NoteFilters";
 import { PersonBoard } from "./PersonBoard";
 import { RecentSales } from "./RecentSales";
 import { SideDecor } from "./SideDecor";
@@ -67,6 +68,7 @@ export function HomeCompact({ v, size, members, recaps, parts }: HomeCompactProp
           </div>
         ) : null}
       </div>
+      <NoteFilters filters={v.noteFilters} />
       {mine ? board(mine) : null}
       <Part title={teamTitle} isPlain={!others.length}>
         <Problem error={scores.error} />
