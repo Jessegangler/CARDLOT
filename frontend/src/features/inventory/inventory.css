@@ -843,3 +843,42 @@ span[data-open-card]:hover {
   white-space: nowrap;
   cursor: pointer;
 }
+
+/* On a wide screen the card's pictures sit beside the details and stay in view while they scroll (#491). On a narrow
+   one they stay above the form. */
+@media (min-width: 1100px) {
+  .purchase-card.with-photos {
+    max-width: 1180px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    column-gap: 24px;
+    align-content: start;
+  }
+  .purchase-card.with-photos > * {
+    grid-column: 1;
+  }
+  .purchase-card.with-photos > .purchase-head {
+    grid-column: 1 / -1;
+  }
+  .purchase-card.with-photos > .card-pictures {
+    grid-column: 2;
+    grid-row: 2 / span 30;
+    align-self: start;
+    position: sticky;
+    top: 16px;
+    flex-direction: column;
+    margin-top: 16px;
+  }
+  .purchase-card.with-photos > .card-pictures img {
+    width: 100%;
+    height: auto;
+    max-height: 42vh;
+  }
+}
+
+/* A box the card's answers rule out (#483): dimmed, with a small red cross. */
+.not-applicable {
+  color: var(--danger);
+  font-size: 0.85em;
+  opacity: 0.8;
+}

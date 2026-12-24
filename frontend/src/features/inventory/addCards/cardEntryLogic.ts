@@ -174,7 +174,8 @@ export function applyReading(entry: CardEntry, pictures: CardPictures, reading: 
   const facts = { ...entry.facts };
   const filled: string[] = [];
   for (const { name, maxLength } of TEXT_FACT_FIELDS) {
-    if (name === "condition" || name === "notes") continue; // a scan doesn't say
+    // A scan doesn't say these.
+    if (name === "condition" || name === "notes" || name === "graded_answer" || name === "numbered_answer") continue;
     if (facts[name] !== "" && facts[name] !== last?.[name]) continue;
     facts[name] = reading[name].slice(0, maxLength);
     filled.push(name);
