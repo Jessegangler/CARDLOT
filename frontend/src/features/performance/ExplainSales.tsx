@@ -1,23 +1,24 @@
 // Explains any group of sales (#327), the same way everywhere: one line, against the period before, what is worth
 // knowing, the cards, a way to narrow it down, and the next questions. Escape or "Back" closes one step at a time.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useEscape } from "../../lib/useEscape";
-import { goTo } from "../../lib/goTo";
+import { cardLink } from "../inventory/cards/cardLink";
 import { BreakdownTable } from "./BreakdownTable";
-import { byGroup, byPrice } from "./breakdownLogic";
-import { sentence, sortedSales, worthKnowing, type SortKey } from "./explainLogic";
+import { byGroup, byPrice, inPriceBand } from "./breakdownLogic";
+import { byDays, daysBand, sentence, sortedSales, worthKnowing, type SortKey } from "./explainLogic";
 import type { Sale } from "./performanceApi";
 import { change, groupOf, money, total, type Split } from "./salesLogic";
 import "./explain.css";
 
-type Question = Split | "price";
+export type Question = Split | "price" | "days";
 
 const QUESTIONS: { key: Question; ask: string; first: string }[] = [
   { key: "channel", ask: "Where did these sell?", first: "Where" },
   { key: "lot", ask: "Which lot were they from?", first: "Lot" },
   { key: "sport", ask: "Which sport?", first: "Sport" },
   { key: "price", ask: "At what price?", first: "Sold for" },
+  { key: "days", ask: "How fast did these sell?", first: "Days to sell" },
 ];
 const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "price_cents", label: "Sold for" },
@@ -33,23 +34,36 @@ interface ExplainSalesProps {
   before?: { sales: Sale[]; label: string } | null;
   /** Every sale on the page, to say what is faster or slower than usual. */
   usual: Sale[];
+  /** Ticking sales to compare a group, as in a bar. Left out where there is nothing to compare them in. */
+  ticking?: Ticking;
+  /** The question to offer first, such as how fast cards sell at one place. */
+  askFirst?: Question;
+  /** The place's own list of the cards, in place of the table. */
+  list?: (sales: Sale[]) => ReactNode;
+  closeLabel?: string;
+  onClose: () => void;
+}
+
+interface Ticking {
   picked: number[];
   setPicked: (ids: number[]) => void;
   setHovered: (id: number | null) => void;
-  onClose: () => void;
 }
 
 type Narrowed = Partial<Record<Question, string>>;
 
-const rowsBy = (sales: Sale[], question: Question) =>
-  question === "price" ? byPrice(sales) : byGroup(sales, question);
+function rowsBy(sales: Sale[], question: Question) {
+  if (question === "price") return byPrice(sales);
+  return question === "days" ? byDays(sales) : byGroup(sales, question);
+}
 
 function inGroup(sale: Sale, question: Question, group: string): boolean {
-  return question === "price" ? byPrice([sale])[0]?.label === group : groupOf(sale, question) === group;
+  if (question === "price") return inPriceBand(sale, group);
+  return (question === "days" ? daysBand(sale) : groupOf(sale, question)) === group;
 }
 
 export function ExplainSales(props: ExplainSalesProps) {
-  const { sales, before = null, usual, picked, setPicked, setHovered, onClose } = props;
+  const { sales, before = null, usual, ticking, askFirst, list, closeLabel = "Close", onClose } = props;
   const [asked, setAsked] = useState<Question | null>(null);
   const [narrowed, setNarrowed] = useState<Narrowed>({});
   const [choosing, setChoosing] = useState(false);
@@ -69,16 +83,17 @@ export function ExplainSales(props: ExplainSalesProps) {
   const narrow = (question: Question, group: string) => {
     setNarrowed({ ...narrowed, [question]: group });
     setAsked(null);
-    setPicked([]);
+    ticking?.setPicked([]);
   };
-  const next = QUESTIONS.filter(({ key }) => !narrowed[key] && rowsBy(shown, key).length > 1).slice(0, 3);
+  const inTurn = [...QUESTIONS].sort((a, b) => Number(b.key === askFirst) - Number(a.key === askFirst));
+  const next = inTurn.filter(({ key }) => !narrowed[key] && rowsBy(shown, key).length > 1).slice(0, 3);
   const question = QUESTIONS.find(({ key }) => key === asked);
 
   return (
     <div className="explain">
       <div className="explain-head">
         <button className="btn2" onClick={back}>
-          ← {asked || picks.length ? "Back" : "Close"}
+          ← {asked || picks.length ? "Back" : closeLabel}
         </button>
         {picks.map(([key, group]) => (
           <b key={key}>{group}</b>
@@ -105,15 +120,10 @@ export function ExplainSales(props: ExplainSalesProps) {
             pick={(group) => narrow(question.key, group)}
           />
         </>
+      ) : list ? (
+        list(shown)
       ) : (
-        <CardsTable
-          sales={sortedSales(shown, sort)}
-          sort={sort}
-          setSort={setSort}
-          picked={picked}
-          setPicked={setPicked}
-          setHovered={setHovered}
-        />
+        <CardsTable sales={sortedSales(shown, sort)} sort={sort} setSort={setSort} ticking={ticking} />
       )}
       <div className="explain-next">
         {asked
@@ -143,7 +153,7 @@ export function ExplainSales(props: ExplainSalesProps) {
                 onChange={(e) => {
                   const { [key]: _, ...others } = narrowed;
                   setNarrowed(e.target.value ? { ...others, [key]: e.target.value } : others);
-                  setPicked([]);
+                  ticking?.setPicked([]);
                 }}
               >
                 <option value="">All</option>
@@ -163,14 +173,11 @@ interface CardsTableProps {
   sales: Sale[];
   sort: SortKey;
   setSort: (key: SortKey) => void;
-  picked: number[];
-  setPicked: (ids: number[]) => void;
-  setHovered: (id: number | null) => void;
+  ticking?: Ticking;
 }
 
 /** Ticking compares a group of sales in the bar; a card's name opens the card. */
-function CardsTable({ sales, sort, setSort, picked, setPicked, setHovered }: CardsTableProps) {
-  const tick = (id: number, on: boolean) => setPicked(on ? [...picked, id] : picked.filter((each) => each !== id));
+function CardsTable({ sales, sort, setSort, ticking }: CardsTableProps) {
   return (
     <div className="perf-table explain-cards">
       <table>
@@ -189,15 +196,17 @@ function CardsTable({ sales, sort, setSort, picked, setPicked, setHovered }: Car
         </thead>
         <tbody>
           {sales.map((sale) => (
-            <tr key={sale.card_id} onMouseEnter={() => setHovered(sale.card_id)} onMouseLeave={() => setHovered(null)}>
+            <tr
+              key={`${sale.card_id} ${sale.sold_date}`}
+              onMouseEnter={() => ticking?.setHovered(sale.card_id)}
+              onMouseLeave={() => ticking?.setHovered(null)}
+            >
               <td>
-                <input
-                  type="checkbox"
-                  aria-label={`Pick ${sale.description}`}
-                  checked={picked.includes(sale.card_id)}
-                  onChange={(e) => tick(sale.card_id, e.target.checked)}
-                />{" "}
-                <button className="perf-expand" onClick={() => goTo({ screen: "performance", card: sale.serial })}>
+                {ticking ? <TickBox sale={sale} ticking={ticking} /> : null}{" "}
+                <button
+                  className="perf-expand"
+                  {...cardLink({ id: sale.card_id, title: sale.description, sport: sale.sport })}
+                >
                   {sale.description}
                 </button>
               </td>
@@ -213,5 +222,18 @@ function CardsTable({ sales, sort, setSort, picked, setPicked, setHovered }: Car
         </tbody>
       </table>
     </div>
+  );
+}
+
+function TickBox({ sale, ticking: { picked, setPicked } }: { sale: Sale; ticking: Ticking }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={`Pick ${sale.description}`}
+      checked={picked.includes(sale.card_id)}
+      onChange={(e) =>
+        setPicked(e.target.checked ? [...picked, sale.card_id] : picked.filter((id) => id !== sale.card_id))
+      }
+    />
   );
 }
