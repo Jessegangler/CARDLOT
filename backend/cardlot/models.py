@@ -842,8 +842,8 @@ class JournalEntry(Base):
 
 
 class PurchaseForm(Base):
-    """The New Purchase form an entry was saved from (#524). ``client_id`` is made on the screen when the form opens, so
-    sending one twice books it once. ``contents`` is a fingerprint of what was on it."""
+    """The New Purchase, Bulk add or Trade form an entry was saved from (#524). ``client_id`` is made on the screen for
+    each form, so sending one twice books it once. ``contents`` is a fingerprint of what was on it."""
 
     __tablename__ = "purchase_forms"
 

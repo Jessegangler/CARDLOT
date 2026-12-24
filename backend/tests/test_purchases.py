@@ -314,3 +314,30 @@ def test_saving_again_after_the_purchase_was_reversed_says_so(client):
     again = client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers)
     assert again.status_code == 400
     assert "reversed" in again.json()["detail"]
+
+
+def test_saving_a_trade_again_after_a_lost_answer_books_it_once(client):
+    """#524 again, for trades. One card out of a stack, so nothing else would stop a second booking."""
+    headers = sign_in(client, "test-approver")
+    stack = {
+        "entry_date": str(DAY),
+        "reference": "Purchase from TEST vendor",
+        "cards": [{"description": "TEST stack", "price_cents": 900, "group_count": 3}],
+        "cards_total_cents": 900,
+        "payment": {"method": "bank"},
+    }
+    bought = client.post("/api/bookkeeping/events/purchase", json=stack, headers=headers).json()
+    trade = {
+        "client_id": "TEST-form-9",
+        "entry_date": str(DAY),
+        "reference": "Trade at TEST store",
+        "cards_out": [{"card_id": bought["cards"][0]["id"], "credit_cents": 500}],
+        "cards_in": [{"description": "TEST card in", "price_cents": 500}],
+        "to_reseller": True,
+    }
+
+    first = client.post("/api/bookkeeping/events/trade", json=trade, headers=headers)
+    assert first.status_code == 200, first.text
+    again = client.post("/api/bookkeeping/events/trade", json=trade, headers=headers)
+    assert again.json() == first.json()
+    assert [card["description"] for card in again.json()["cards"]] == ["TEST card in"]

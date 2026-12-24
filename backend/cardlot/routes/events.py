@@ -180,6 +180,12 @@ class TradeIn(EventIn):
     # A store or dealer that sells our cards on: no sales tax.
     to_reseller: bool = False
     store_id: int | None = None
+    # As on a purchase.
+    client_id: str | None = Field(default=None, min_length=8, max_length=60)
+
+    def fingerprint(self) -> str:
+        contents = self.model_dump_json(exclude={"client_id", "post_now"})
+        return hashlib.sha256(contents.encode()).hexdigest()
 
 
 class GradingIn(EventIn):
@@ -229,6 +235,12 @@ def _purchase_out(result: purchases.PurchaseResult) -> EventOut:
 @router.post("/trade")
 def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B1 D: our cards for theirs, with cash on top either way."""
+    if body.client_id:
+        earlier = purchase_forms.saved_before(session, user, body.client_id, body.fingerprint(), "trade")
+        if earlier:
+            went_out = {card.card_id for card in body.cards_out}
+            came_in = [CardOut.of(c) for c in earlier.cards if c.id not in went_out]
+            return EventOut(entry=entry_detail(earlier.entry), cards=came_in)
     result = purchases.record_trade(
         session,
         user,
@@ -243,6 +255,8 @@ def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
         store_id=body.store_id,
         post_now=body.post_now,
     )
+    if body.client_id:
+        purchase_forms.remember(session, body.client_id, body.fingerprint(), result.entry)
     session.commit()
     return EventOut(entry=entry_detail(result.entry), cards=[CardOut.of(c) for c in result.cards])
 
