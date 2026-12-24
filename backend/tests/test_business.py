@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import pytest
+from conftest import get_user
 from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import BusinessProfile
 from cardlot.services import business
-
-from .conftest import get_user
 
 DETAILS = {"legal_name": " Test  Cards LLC ", "address": "1 Test Street, Columbus, OH"}
 
