@@ -46,7 +46,7 @@ export function EmptyChartPanel({
           <ErrorNote text={fill.error} />
         </>
       ) : (
-        <p className="bkMuted">Jesse sets up the chart of accounts.</p>
+        <p className="bkMuted">The approver sets up the chart of accounts.</p>
       )}
     </div>
   );

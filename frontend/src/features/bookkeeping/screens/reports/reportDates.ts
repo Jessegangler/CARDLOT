@@ -1,5 +1,6 @@
-/** The quick dates and ready-made layouts of the report screens, as Xero offers them. The year starts January 1. */
+/** The quick dates and ready-made layouts of the report screens, as Xero offers them. A year is the business's own. */
 
+import { monthsIntoYear } from "../../../../lib/businessYear";
 import type { CompareBy } from "../../api";
 
 export interface DateRange {
@@ -15,13 +16,13 @@ export interface QuickRange {
 export const QUICK_RANGES: QuickRange[] = [
   { label: "This month", range: (today) => months(today, 0, 1) },
   { label: "This quarter", range: (today) => months(today, -(today.getMonth() % 3), 3) },
-  { label: "This year", range: (today) => months(today, -today.getMonth(), 12) },
+  { label: "This year", range: (today) => months(today, -intoYear(today), 12) },
   { label: "Last month", range: (today) => months(today, -1, 1) },
   { label: "Last quarter", range: (today) => months(today, -(today.getMonth() % 3) - 3, 3) },
-  { label: "Last year", range: (today) => months(today, -today.getMonth() - 12, 12) },
+  { label: "Last year", range: (today) => months(today, -intoYear(today) - 12, 12) },
   { label: "Month to date", range: (today) => ({ ...months(today, 0, 1), to: iso(today) }) },
   { label: "Quarter to date", range: (today) => ({ ...months(today, -(today.getMonth() % 3), 3), to: iso(today) }) },
-  { label: "Year to date", range: (today) => ({ ...months(today, -today.getMonth(), 12), to: iso(today) }) },
+  { label: "Year to date", range: (today) => ({ ...months(today, -intoYear(today), 12), to: iso(today) }) },
 ];
 
 export const YEAR_TO_DATE = "Year to date";
@@ -49,7 +50,7 @@ export const RANGE_LAYOUTS: ReadyLayout[] = [
   {
     label: "This year by month",
     range: "This month",
-    comparison: (today) => ({ periods: today.getMonth(), by: "month" }),
+    comparison: (today) => ({ periods: intoYear(today), by: "month" }),
   },
   { label: "Month to date comparison", range: "Month to date", comparison: () => ({ periods: 1, by: "month" }) },
   { label: "Year to date comparison", range: YEAR_TO_DATE, comparison: () => ({ periods: 1, by: "year" }) },
@@ -76,6 +77,8 @@ export function quickRangeName(range: DateRange, today: Date): string {
   });
   return found?.label ?? "";
 }
+
+const intoYear = (today: Date) => monthsIntoYear(iso(today));
 
 /** Whole months, starting `offset` months from this one. */
 function months(today: Date, offset: number, count: number): DateRange {

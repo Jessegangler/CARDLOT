@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
 from ..models import Document, User
-from ..services import document_expiry, documents
+from ..services import business, document_expiry, documents
 from ..services.document_expiry import Expiry
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -50,8 +50,7 @@ class DocumentOut(VersionOut):
     earlier_versions: list[VersionOut]
 
     @classmethod
-    def of(cls, document: Document) -> DocumentOut:
-        today = document_expiry.business_today()
+    def of(cls, document: Document, today: date) -> DocumentOut:
         return cls(
             **_shared_fields(document),
             deleted_by=_shown_name(document.deleted_by),
@@ -127,14 +126,15 @@ def list_documents(
     """The newest version of each, with the earlier ones under it. ``deleted`` lists the deleted ones instead."""
     found = documents.documents(session, user, folder=folder, search=search, deleted=deleted)
     return DocumentListOut(
-        folders=list(documents.folders_for(user)), documents=[DocumentOut.of(each) for each in found]
+        folders=list(documents.folders_for(user)),
+        documents=[DocumentOut.of(each, business.today(session)) for each in found],
     )
 
 
 @router.get("/expiring")
 def list_expiring(session: DbSession, user: CurrentUser) -> list[DocumentOut]:
     """Every paper with an expiration date, the first to run out first (#234)."""
-    return [DocumentOut.of(each) for each in document_expiry.papers_that_expire(session, user)]
+    return [DocumentOut.of(each, business.today(session)) for each in document_expiry.papers_that_expire(session, user)]
 
 
 @router.post("", status_code=201)
@@ -152,7 +152,7 @@ async def add_document(
     document = documents.save_document(session, user, folder, file.filename or "", data, request.app.state.files_dir)
     document_expiry.set_expiry(session, user, document.id, expiry)
     session.commit()
-    return DocumentOut.of(document)
+    return DocumentOut.of(document, business.today(session))
 
 
 @router.get("/{document_id}/file")
@@ -178,7 +178,7 @@ async def add_version(
     files_dir = request.app.state.files_dir
     document = documents.add_version(session, user, document_id, file.filename or "", data, files_dir)
     session.commit()
-    return DocumentOut.of(document)
+    return DocumentOut.of(document, business.today(session))
 
 
 @router.post("/{document_id}/renew", status_code=201)
@@ -198,7 +198,7 @@ async def renew_document(
         session, user, document_id, expires_on, cost_cents, file.filename or "", data, files_dir
     )
     session.commit()
-    return DocumentOut.of(document)
+    return DocumentOut.of(document, business.today(session))
 
 
 @router.put("/{document_id}/expiry")
@@ -206,7 +206,7 @@ def set_expiry(document_id: int, body: ExpiryIn, session: DbSession, user: Curre
     """Adds, changes or removes when it expires."""
     document = document_expiry.set_expiry(session, user, document_id, Expiry(**body.model_dump()))
     session.commit()
-    return DocumentOut.of(document)
+    return DocumentOut.of(document, business.today(session))
 
 
 @router.patch("/{document_id}")
@@ -218,18 +218,18 @@ def change_document(document_id: int, body: DocumentChange, session: DbSession, 
     if body.folder is not None:
         documents.move_document(session, user, document_id, body.folder)
     session.commit()
-    return DocumentOut.of(document)
+    return DocumentOut.of(document, business.today(session))
 
 
 @router.delete("/{document_id}")
 def delete_document(document_id: int, session: DbSession, user: CurrentUser) -> DocumentOut:
     document = documents.delete_document(session, user, document_id)
     session.commit()
-    return DocumentOut.of(document)
+    return DocumentOut.of(document, business.today(session))
 
 
 @router.post("/{document_id}/restore")
 def restore_document(document_id: int, session: DbSession, user: CurrentUser) -> DocumentOut:
     document = documents.restore_document(session, user, document_id)
     session.commit()
-    return DocumentOut.of(document)
+    return DocumentOut.of(document, business.today(session))

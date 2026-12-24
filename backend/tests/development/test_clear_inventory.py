@@ -2,6 +2,7 @@
 
 import csv
 import io
+import os
 from datetime import date, datetime
 
 import pytest
@@ -151,9 +152,9 @@ def test_without_a_backup_nothing_is_removed(client, headers):
 
 def test_it_works_from_a_windows_folder(tmp_path):
     """A colon and backslashes, as in C:\\Users: SQLAlchemy changes them when it writes the address out."""
-    app = create_app(
-        rf"sqlite:///{tmp_path}/C:\Users\TEST.db", sign_in_required=False, backups_dir=tmp_path / "backups"
-    )
+    # On Windows the folder has both already, and a second drive letter is not a path there.
+    name = "TEST.db" if os.name == "nt" else r"C:\Users\TEST.db"
+    app = create_app(f"sqlite:///{tmp_path / name}", sign_in_required=False, backups_dir=tmp_path / "backups")
     with session_scope(app.state.session_factory) as session:
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
         session.add(Card(serial="CL-000001", description="TEST"))

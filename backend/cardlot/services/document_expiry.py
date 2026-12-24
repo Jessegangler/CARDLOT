@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from calendar import monthrange
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
-from .. import audit, us_time
+from .. import audit
 from ..errors import BookkeepingError
 from ..models import Document, User
 from ..money import dollars
@@ -38,11 +38,6 @@ class Expiry:
     renews_every_months: int | None = None
     renewal_cost_cents: int | None = None
     renew_at: str = ""
-
-
-def business_today() -> date:
-    """The day on Michigan's clock, as the calendar and the to-dos count it."""
-    return us_time.local(us_time.EASTERN, datetime.now(UTC)).date()
 
 
 def days_left(document: Document, today: date) -> int | None:

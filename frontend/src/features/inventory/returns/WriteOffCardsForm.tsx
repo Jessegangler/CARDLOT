@@ -34,7 +34,7 @@ function savedMessage(done: WrittenOff, givenAway: boolean, canPost: boolean): s
     `${counted(done.cards.length)} ${givenAway ? "given away" : "written off"}: ${formatCents(done.cost_cents)}.`,
     done.left_out.length ? `Left out: ${done.left_out.join(", ")}.` : "",
     done.listed.length ? `Take these off eBay if they are still there: ${done.listed.join(", ")}.` : "",
-    canPost ? "" : "Jesse posts it.",
+    canPost ? "" : "The approver posts it.",
   ]
     .filter(Boolean)
     .join(" ");
