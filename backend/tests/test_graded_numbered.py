@@ -3,9 +3,11 @@
 from datetime import date
 
 import pytest
-from conftest import get_user
+from conftest import get_user, sign_in
 
+from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError
+from cardlot.models import Card
 from cardlot.services.cards import create_card
 
 
@@ -26,3 +28,17 @@ def test_a_card_cannot_hold_what_its_answers_rule_out(session):
         _new(session, graded_answer="Yes", condition="Mint")
     with pytest.raises(BookkeepingError, match="not numbered"):
         _new(session, numbered_answer="No", print_run="12/99")
+
+
+def test_bulk_edit_refuses_an_answer_that_one_card_contradicts(client):
+    headers = sign_in(client, "test-approver")
+    with session_scope(client.app.state.session_factory) as session:
+        ids = [_new(session).id, _new(session, print_run="12/99").id]
+
+    refused = client.patch(
+        "/api/inventory/cards/bulk", json={"card_ids": ids, "changes": {"numbered_answer": "No"}}, headers=headers
+    )
+
+    assert refused.status_code == 400 and "not numbered" in refused.text
+    with session_scope(client.app.state.session_factory) as session:
+        assert [session.get(Card, card_id).numbered_answer for card_id in ids] == ["", ""]

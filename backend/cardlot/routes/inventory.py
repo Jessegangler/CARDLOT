@@ -336,6 +336,7 @@ class BulkChanges(BaseModel):
     variation: str = Field(default="", max_length=80)
     card_number: str = Field(default="", max_length=20)
     graded_answer: Literal["", "Yes", "No"] = ""
+    numbered_answer: Literal["", "Yes", "No"] = ""
     grader: str = Field(default="", max_length=20)
     grade: str = Field(default="", max_length=10)
     condition: str = Field(default="", max_length=30)
