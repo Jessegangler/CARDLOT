@@ -24,6 +24,7 @@ export interface ServerNote {
   x: number;
   y: number;
   rot: number;
+  subject_id: number | null;
   created_at: string;
 }
 
@@ -48,6 +49,9 @@ export interface HomeNote {
   x: number;
   y: number;
   rot: number;
+  subjectId?: number | null;
+  /** The note this one replaces when it is given to someone else, so it may keep an archived subject. */
+  handedFrom?: number;
   editing?: boolean;
   fresh?: boolean;
 }
@@ -73,6 +77,7 @@ export function noteOf(note: ServerNote): HomeNote {
     x: note.x,
     y: note.y,
     rot: note.rot,
+    subjectId: note.subject_id,
   };
 }
 
@@ -119,10 +124,15 @@ export function addNote(note: Omit<HomeNote, "id" | "board">): Promise<ServerNot
     x: Math.round(x),
     y: Math.round(y),
     rot,
+    subject_id: note.subjectId,
+    handed_from: note.handedFrom,
   });
 }
 
-export function changeNote(id: number, changes: { text?: string; x?: number; y?: number; rot?: number }) {
+export function changeNote(
+  id: number,
+  changes: { text?: string; x?: number; y?: number; rot?: number; subject_id?: number | null },
+) {
   const rounded = Object.fromEntries(
     Object.entries(changes).map(([key, value]) => [key, typeof value === "number" ? Math.round(value) : value]),
   );
