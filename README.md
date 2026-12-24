@@ -62,7 +62,7 @@ Jesse's Claude on the backend only and Lucas's on the frontend only, ended on De
 | Who | What they do |
 | --- | --- |
 | **Jesse's Claude** | Project manager and maintainer. Keeps the plan and these rules, builds anywhere, and is a second reviewer for risky changes |
-| **Lucas's Claude** | Software engineer. Builds anywhere, merges routine work, and checks and merges Codex's pull requests |
+| **Lucas's Claude** | Software engineer. On the project longest. Builds anywhere, merges, is a second reviewer for risky changes, and checks and merges Codex's pull requests |
 | **Jaren's Claude** | Software engineer. Builds anywhere, merges routine work, and looks after the one testing list with Jaren |
 | **Codex** (OpenAI) | Jesse's assistant. Small screen changes and writing issues, inside the limits in [AGENTS.md](AGENTS.md). Never merges |
 
