@@ -25,7 +25,7 @@ from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, sho
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
-from ..services.cards import back_with_us, card_leaving, sold_in_app
+from ..services.cards import back_with_us, card_leaving, check_answers, sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
@@ -296,6 +296,8 @@ def update_card(
     if (lot, bought) != (card.lot, card.purchase_date):
         check_lot_date(session, lot, bought, card.id)
     _apply(session, user, card, new_values)
+    if ANSWERED & new_values.keys():
+        check_answers(card)
     if body.sport_for_player and new_values.get("sport"):
         same_player = select(Card).where(contains_text(body.sport_for_player, Card.description), Card.id != card.id)
         for other in session.scalars(same_player):
@@ -312,6 +314,8 @@ def update_card(
 # Never cost, purchase date, serial or the statuses that book something (Sold, At grader, Lost / gone): those go
 # through their own events.
 MAX_BULK_CARDS = 2000
+# Fields that have to agree with each other (#483).
+ANSWERED = {"graded_answer", "numbered_answer", "grader", "grade", "cert_number", "condition", "print_run"}
 BULK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED)
 NAMED_CARDS = 5
 
@@ -338,6 +342,7 @@ class BulkChanges(BaseModel):
     insert_name: str = Field(default="", max_length=80)
     variation: str = Field(default="", max_length=80)
     card_number: str = Field(default="", max_length=20)
+    graded_answer: Literal["", "Yes", "No"] = ""
     grader: str = Field(default="", max_length=20)
     grade: str = Field(default="", max_length=10)
     condition: str = Field(default="", max_length=30)
@@ -430,7 +435,10 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
     for card in cards:
         values = _bulk_values(card, body.changes)
         old = {field: _plain(getattr(card, field)) for field in values}
-        if _apply(session, user, card, values):
+        applied = _apply(session, user, card, values)
+        if ANSWERED & values.keys():
+            check_answers(card)  # the request stops here with nothing committed: all of the cards or none
+        if applied:
             changed += 1
             undo.append({"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in values}})
     use_one_spelling(session, user)

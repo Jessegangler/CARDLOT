@@ -29,7 +29,7 @@ import {
   type CardRecord,
   type EditableField,
 } from "./cardEditLogic";
-import { FLAG_FIELDS, TEXT_FACT_FIELDS } from "./cardFacts";
+import { FLAG_FIELDS, NOT_APPLICABLE, TEXT_FACT_FIELDS, notApplicable, type TextFact } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
@@ -149,7 +149,13 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
       className={flash.fields.includes(name) ? "card-field card-field-changed" : "card-field"}
     >
       <span className="lbl">{FIELD_LABELS[name]}</span>
-      {editing ? input : <span className="card-field-value">{display || "—"}</span>}
+      {TEXT_FACT_FIELDS.some((fact) => fact.name === name) && notApplicable(values, name as TextFact) ? (
+        <span className="card-field-value not-applicable">{NOT_APPLICABLE}</span>
+      ) : editing ? (
+        input
+      ) : (
+        <span className="card-field-value">{display || "—"}</span>
+      )}
     </label>
   );
   const set = (name: EditableField, value: string) => draft && setDraft({ ...draft, [name]: value });
