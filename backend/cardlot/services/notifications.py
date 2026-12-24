@@ -179,7 +179,7 @@ def ebay_payout_came_in(session: Session, payout_ref: str, net_cents: int, needs
     session.add(
         Notification(
             title=f"eBay payout {payout_ref} came in: {dollars(net_cents)}",
-            body=f"{body}Jesse: check it and approve it, under Bookkeeping › Payouts.",
+            body=f"{body}For the approver: check it and approve it, under Bookkeeping › Payouts.",
             screen="payouts",
             kind=EBAY_PAYOUT,
         )
