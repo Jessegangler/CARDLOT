@@ -413,6 +413,14 @@ def _teams() -> dict[str, tuple[str, str]]:
     return named
 
 
+def teams_by_sport() -> dict[str, list[dict[str, str]]]:
+    """Each sport's teams as the Team box offers them (#484), from the same file titles are read with."""
+    found: dict[str, list[dict[str, str]]] = {}
+    for row in _data_rows("teams.csv"):
+        found.setdefault(row["sport"], []).append({"team": row["team"], "nickname": row["nickname"] or ""})
+    return {sport: sorted(teams, key=lambda each: each["team"]) for sport, teams in found.items()}
+
+
 @lru_cache
 def _team_pattern() -> re.Pattern[str]:
     return re.compile(_any_of(_teams()), re.IGNORECASE)

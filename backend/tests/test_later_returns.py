@@ -3,12 +3,13 @@
 import csv
 import io
 import zipfile
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from conftest import get_user
+from sqlalchemy import select
 
-from cardlot.models import Channel, JournalEntry
+from cardlot.models import AuditLog, Channel, JournalEntry
 from cardlot.services import entry_undo, low_value_cards, periods, pile_sales, problems, purchases, sales, year_end
 from cardlot.services.accounts import PaymentMethod
 
@@ -99,6 +100,18 @@ def test_every_way_back_in_january_leaves_december_alone(session, approver, how)
     assert package(session, 2026) == december
     given_back = [row[7] for row in package(session, 2027)[REFUNDS][1:] if row[6] == "TEST card"]
     assert given_back == (["40.00"] if how in ("one of two", "lost") else ["40.00", "40.00"])
+
+
+def test_a_card_marked_lost_on_new_years_eve_belongs_to_the_old_year(session, approver):
+    sale = sell(session, approver)
+    sale.channel = Channel.EBAY
+    problems.return_received(
+        session, approver, sale_item_id=sale.items[0].id, condition_ok=False, entry_date=date(2026, 12, 31)
+    )
+    session.flush()
+    marked = session.scalars(select(AuditLog).where(AuditLog.action == "card.lost")).one()
+    marked.at = datetime(2027, 1, 1, 2, tzinfo=UTC)  # 9 PM on December 31 in Michigan
+    assert [row[0] for row in package(session, 2026)[REFUNDS][1:]] == ["2026-12-31"]
 
 
 def test_an_ebay_card_that_comes_back_in_january(session, approver):

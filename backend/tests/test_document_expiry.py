@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from cardlot.db import session_scope
 from cardlot.models import JournalEntry, Notification, Role
-from cardlot.services import document_expiry
+from cardlot.services import business, document_expiry
 from cardlot.services.auth import create_user
 
 PDF = b"%PDF-1.4\n% TEST paper\n"
@@ -19,7 +19,7 @@ YEARLY = {"expires_on": "2026-12-31", "renews_every_months": 12, "renewal_cost_c
 
 @pytest.fixture(autouse=True)
 def today(monkeypatch):
-    monkeypatch.setattr(document_expiry, "business_today", lambda: TODAY)
+    monkeypatch.setattr(business, "today", lambda *_: TODAY)
 
 
 @pytest.fixture

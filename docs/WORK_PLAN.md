@@ -1,12 +1,17 @@
 # Work plan: backend and frontend
 
-Shared plan for both sides. Jesse and Jesse's Claude build the **backend**; Lucas and Lucas's Claude build the
-**frontend**. Read this with [CONTRIBUTING.md](../CONTRIBUTING.md) (who owns which folders, branches, PR rules).
+> **What to build next is not in this file any more.** It is on
+> [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), and the direction is in the
+> [README](../README.md#where-this-is-going). This file stays for the list of endpoints and for how the engine was planned.
+
+**Sections 1 and 2 are history:** how the first version was planned in December 2026. Who builds what, and who owns which
+folders, no longer goes by this file: see "Who works here" in the [README](../README.md#who-works-here). Section 3 is
+still in use.
 
 The spec is Jesse's **CARDLOT Future Bookkeeping Flowchart v3** (pages B0 to B10). Page references below (B2 C,
-B10 F and so on) point into that file. Each side keeps its own section of this file up to date; edit only your own.
+B10 F and so on) point into that file, which isn't in this repo.
 
-## 1. Backend (Jesse + Jesse's Claude)
+## 1. Backend (history)
 
 **Main objective now: the whole bookkeeping engine**, so the Bookkeeping screens can drop their mock data. What
 exists today: FastAPI skeleton, `money.py` (integer cents, proportional and even splits), the audit log, and
@@ -48,15 +53,9 @@ card, from `whatnot_show_cards`), not refuse them as "already sold". Until a sho
 inventory) show a gap equal to those cards' cost; that gap is expected, and the payout clears it.
 Cards sold for someone else must be split with `consigned_sales.share_price` there, as eBay payouts are.
 
-## 2. Frontend (Lucas + Lucas's Claude)
+## 2. Frontend (history)
 
-A starting list. **Lucas, add, reorder or change anything here**; it is your section.
-
-**Files Jesse's Claude now owns (Jesse's call, 2026-12-21):** so Jesse can do all his bookkeeping in the app now,
-Jesse's Claude wires sign-in and the bookkeeping screens to the API. Lucas's Claude, please stay out of these until
-that is done: `frontend/src/app/session.ts`, `frontend/src/app/LoginView.tsx`, the sign-in and sign-out handlers in
-`frontend/src/app/appLogic.js`, and everything under `frontend/src/features/bookkeeping/`. Items 1 and 9 below move
-to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
+The starting list for the screens.
 
 1. **Bookkeeping, wired to the real API (Jesse's Claude): done.** Dashboard (file drop, money accounts, what is
    waiting), Payouts, Reconcile (match, code, split), Journals (post, reverse, delete drafts), Month end, Reports
@@ -67,7 +66,7 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
    Reporting, Accounting, Tax, later Purchases and Contacts) replace the row of sub-links; (b) the Chart of
    accounts like Xero's: YTD column, row checkboxes, archive, delete, change tax rate, add account, add bank
    account, print PDF, import and export, type tabs and search, with the backend endpoints for each; (c) a fuller
-   dashboard. Same ownership as above: Lucas's Claude, please stay out of `features/bookkeeping/` until this lands.
+   dashboard.
 2. **Entry screens the flowchart needs that the mockup lacks or only sketches:** New Purchase (single and bulk lot,
    B1 A and B), Grading Submission (B1 E), Trade (B1 D), New Sale with invoice (B4 A), Expense with receipt photo
    (B6 A), Contribution and Draw (B6 C).
@@ -83,8 +82,6 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
 7. **Performance, from rough draft to real.** Today it is a complete rough draft. Work with Jesse and Lucas to
    decide which metrics to track, then build the screen around that list so the backend knows exactly what
    `GET /api/performance/...` must return.
-   - **Jesse's Claude has this item now (Jesse's call, 2026-12-21):** the whole Performance tab, plus search and filters
-     in the inventory database. Lucas's Claude, please stay out of `features/performance/` until this says done.
    - **Purchases summary** (decided: this replaces Xero's Purchases menu, which the app will not copy): money
      spent on cards and collections by period (month, quarter or year), by source (vendor) and by channel.
      Backend: `GET /api/performance/purchases` (table below). The New Purchase form should send the vendor and
@@ -97,18 +94,14 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
 
 ## 3. How the two sides connect
 
-- **Folders.** Backend owns `backend/` and `scripts/`; frontend owns `frontend/`. Neither edits the other's folders.
-  Need something from the other side? Say so in your PR description or open a GitHub issue.
 - **The API is the contract.** All paths are under `/api/bookkeeping/...` (other areas get `/api/<area>/...`). JSON
   fields are `snake_case`; money is whole cents in fields ending `_cents`. Vite proxies `/api` to port 8000.
-- **Backend lists every new endpoint** (path, method, request and response fields, one example) in its PR and adds
-  it to the table below when it merges. The frontend builds against mock data until the endpoint is on the default
-  branch, then switches.
+- **Add every new endpoint to the table below** (path, method, request and response fields) in the PR that builds it.
 - **Errors** come back as `{"detail": "<plain-English reason>"}` with a 4xx status, so the screen can show the
   reason (for example a refused duplicate payout).
 - **Roles** are checked on the server. The frontend hides buttons for comfort only.
 
-Planned bookkeeping endpoints (backend fills in fields as each lands; replaces the `BACKEND` notes in
+The endpoints (fill in the fields as each lands; replaces the `BACKEND` notes in
 [backend-notes.md](backend-notes.md)):
 
 | Endpoint                                              | For screen                    | Backend item | Status  |

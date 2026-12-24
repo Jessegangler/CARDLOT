@@ -26,10 +26,9 @@ from fastapi import APIRouter, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from ..config import ORGANISATION_NAME
 from ..deps import CurrentUser, DbSession
 from ..models import Account
-from ..services import chart_admin, chart_files
+from ..services import business, chart_admin, chart_files
 from ..services.chart import TAX_EXEMPT, TAX_RATES
 
 router = APIRouter(prefix="/api/bookkeeping/accounts", tags=["chart of accounts"])
@@ -182,7 +181,7 @@ async def import_chart(file: UploadFile, session: DbSession, user: CurrentUser, 
 
 @router.get("/pdf", response_class=Response)
 def chart_pdf(session: DbSession, _user: CurrentUser) -> Response:
-    content = chart_files.chart_pdf(session, ORGANISATION_NAME, date.today())
+    content = chart_files.chart_pdf(session, business.report_name(session), date.today())
     return _download(content, PDF_MEDIA_TYPE, "chart-of-accounts.pdf")
 
 

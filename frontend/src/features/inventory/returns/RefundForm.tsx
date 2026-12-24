@@ -56,7 +56,9 @@ export function RefundForm({ sale, canPost, onSaved, onClose }: RefundFormProps)
     run(async () => {
       await postRefund(sale, refundCase, preview, date, canPost);
       const what = cancelled ? "Sale cancelled" : "Refund saved";
-      onSaved(`${what}: ${formatCents(preview.buyerGetsCents)} back to the buyer.${canPost ? "" : " Jesse posts it."}`);
+      onSaved(
+        `${what}: ${formatCents(preview.buyerGetsCents)} back to the buyer.${canPost ? "" : " The approver posts it."}`,
+      );
     });
 
   return (

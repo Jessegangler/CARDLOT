@@ -107,7 +107,9 @@ def change_password(session: Session, user: User, current: str, new: str, keep_t
     """Settings › Account: a new password, after the current one. Signs out this person's other sessions and keeps
     the one making the change (keep_token). A wrong current password is a plain error, not a sign-out."""
     if not user.password_hash:
-        raise BookkeepingError("This login has no password yet, so there is nothing to change. Jesse can set one.")
+        raise BookkeepingError(
+            "This login has no password yet, so there is nothing to change. The approver can set one."
+        )
     if not verify_password(current, user.password_hash):
         raise BookkeepingError("The current password is wrong.")
     if len(new) < MIN_PASSWORD_LENGTH:

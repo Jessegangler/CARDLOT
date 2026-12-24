@@ -16,10 +16,10 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import audit, us_time
+from .. import audit
 from ..errors import BookkeepingError
-from ..models import CalendarEvent, CardShow, User, WhatnotShow, utcnow
-from . import calendar_events, card_shows
+from ..models import CalendarEvent, CardShow, User, WhatnotShow
+from . import business, calendar_events, card_shows
 from .ledger import require_writer
 from .show_events import Event, EventState, EventType, all_events, state_of, state_of_stream
 
@@ -40,10 +40,6 @@ class OnCalendar:
     day: date
     state: EventState
     calendar_event_id: int | None
-
-
-def today() -> date:
-    return us_time.local(us_time.EASTERN, utcnow()).date()
 
 
 def on_calendar(session: Session) -> list[OnCalendar]:
@@ -161,7 +157,8 @@ def drop_plan(session: Session, user: User, show: CardShow) -> None:
 def events_with_calendar(session: Session) -> list[Event]:
     """Everything in Events, with what is only on the calendar so far among what is coming up."""
     listed = all_events(session)
-    first, last = today(), today() + LOOK_AHEAD
+    first = business.today(session)
+    last = first + LOOK_AHEAD
     taken = {(show.calendar_event_id, show.event_date) for show in session.scalars(select(CardShow))}
     stream_days = {event.date for event in listed if event.type == EventType.WHATNOT}
     coming = []
