@@ -35,6 +35,8 @@ export interface HomeTask {
   fromNote: boolean;
   due: string;
   isDone: boolean;
+  /** When it was crossed off. */
+  doneAt?: string;
   askDue?: boolean;
 }
 
@@ -60,6 +62,7 @@ export function taskOf(todo: ServerTodo): HomeTask {
     fromNote: todo.from_note,
     due: todo.due ?? "",
     isDone: todo.done_at !== null,
+    doneAt: todo.done_at ?? undefined,
   };
 }
 

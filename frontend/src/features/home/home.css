@@ -1200,3 +1200,475 @@
     animation: none;
   }
 }
+
+/* The team as tabs (TeamTabs.tsx): a small card each, all in sight, and the chosen person's board under them. */
+.team {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.team-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.team-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--line2);
+  border-top: 5px solid;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: 13px Inter;
+  text-align: left;
+  cursor: pointer;
+}
+.team-tab[aria-selected="true"] {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 2px var(--link);
+}
+.team-tab-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.team-tab-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.team-tab-late {
+  color: var(--danger);
+  font-weight: 700;
+}
+.team-tab-notes {
+  padding: 0 6px;
+  border-radius: 3px 3px 6px 3px;
+  background: #ffe066;
+  color: #3b2f00;
+  font-weight: 700;
+}
+.team-panel {
+  min-width: 0;
+  scroll-margin: 12px;
+}
+.score-bar {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+  margin-top: auto;
+}
+.score-bar > span {
+  flex: 1 1 0;
+  border-radius: 3px;
+}
+.score-good {
+  background: #1f9d55;
+}
+.score-late {
+  background: #f2b705;
+}
+.score-missed {
+  background: #d7263d;
+}
+/* One person on a desktop: the boxes that stand beside three boards go in a row under the one. */
+@media (min-width: 1040px) {
+  .home-work-solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-work-solo .home-work-side {
+    flex-direction: row;
+  }
+  .home-work-solo .keeping-up {
+    align-content: start;
+  }
+  .home-work-solo .week-reel-slide {
+    min-height: 110px;
+  }
+  .home-work-solo .home-box {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  /* Not at the bottom: your own board is at the top. */
+  .home-work-solo .trash-can,
+  .home-work-team .trash-can {
+    margin-top: 0;
+  }
+}
+
+/* Home on a phone or tablet (HomeCompact.tsx). Everything to press is at least 44px high. */
+.home-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 14px 0;
+  overflow: hidden;
+}
+.home-tablet {
+  gap: 18px;
+  padding: 20px 24px 0;
+}
+.home-hello {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.home-hello button {
+  min-height: 44px !important;
+}
+.home-hello-day {
+  color: var(--muted);
+  font-size: 13px;
+}
+.home-jump {
+  display: flex;
+  gap: 6px;
+}
+.home-jump button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--link);
+  font: 600 13px Inter;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.home-alerts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.home-alerts:empty {
+  display: none;
+}
+.home-alerts .events-wrap-up {
+  flex-wrap: nowrap;
+  padding: 6px 8px 8px 12px;
+  font-size: 14px;
+}
+.home-alerts .events-wrap-up > span {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.home-alerts .events-wrap-up .btn {
+  flex: 0 1 auto;
+  max-width: 45%;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.home-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.home-next .calendar-show {
+  margin: 0;
+}
+.home-compact .upnext {
+  flex: 1 1 200px;
+  width: auto;
+  margin-top: 0;
+  padding: 6px 12px 6px 8px;
+}
+.home-compact .upnext-emblem {
+  flex-basis: 48px;
+  height: 48px;
+}
+.home-compact .upnext-icon {
+  font-size: 20px;
+}
+.home-compact .upnext-tag {
+  font-size: 10px;
+}
+.home-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  scroll-margin: 10px;
+  outline: none;
+}
+.home-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.home-part-head .h2 {
+  font-size: 24px;
+}
+.home-link {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: 600 13px Inter;
+  cursor: pointer;
+}
+.home-compact :focus-visible,
+.team-tab:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* One person's board there (PersonBoard.tsx). */
+.person-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+  border-top: 5px solid;
+}
+.home-tablet .person-board {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.person-board-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 5px solid;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 14px;
+}
+.person-todos {
+  min-width: 0;
+  padding: 10px 14px 6px;
+}
+.person-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 32px;
+  margin-bottom: 4px;
+}
+.person-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font:
+    400 22px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.05em;
+  overflow-wrap: anywhere;
+}
+.person-title span {
+  color: var(--muted);
+  font: 600 12px Inter;
+  letter-spacing: 0;
+}
+.person-head .chip {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+.person-late {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.person-today {
+  background: #fdecd3;
+  color: #8a4b00;
+}
+.person-open {
+  background: var(--track);
+  color: var(--muted2);
+}
+.person-score {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--track);
+  color: var(--muted);
+  font-size: 12px;
+}
+.person-notes {
+  min-width: 0;
+  background: #f4ecd8;
+}
+.home-compact .todoNotesHead {
+  min-height: 48px;
+  padding: 2px 6px 2px 14px;
+  border: 0;
+}
+/* Drop a note here to throw it away. */
+.notes-trash {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1.5px dashed #b39a5c;
+  border-radius: 10px;
+  background: none;
+  color: #6b5200;
+  font: 700 12px Inter;
+  cursor: pointer;
+}
+.notes-trash.open {
+  border-color: #d7263d;
+  background: #fee2e2;
+  color: #991b1b;
+}
+/* You only read someone else's board. */
+.person-board-read .todoCheck {
+  opacity: 0.45;
+}
+.home-compact .todoRow {
+  min-height: 27px;
+  padding: 10px 0;
+}
+/* The box and "Edit" stay small to look at, with room around them for a finger. */
+.home-compact .todoCheck,
+.home-compact .todoEdit {
+  position: relative;
+}
+.home-compact .todoCheck::after,
+.home-compact .todoEdit::after {
+  content: "";
+  position: absolute;
+  inset: -14px;
+}
+.home-compact .todoEdit {
+  align-self: flex-start;
+}
+
+/* This week, as a list (WeekList.tsx). */
+.week-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 14px 8px;
+}
+.week-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.week-list-head .lbl {
+  margin: 0;
+}
+.week-list-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--track);
+  background: none;
+  color: var(--text);
+  font: 14px/1.35 Inter;
+  text-align: left;
+  cursor: pointer;
+}
+.week-list-what {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.week-list-when {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* The figures there: the same boxes, packed closer. */
+.home-compact .home-stat-row {
+  gap: 14px;
+}
+.home-phone .home-stat {
+  padding: 0 14px 12px;
+}
+.home-phone .home-box-head {
+  margin: 0 -14px 10px;
+  padding: 8px 14px 7px;
+  font-size: 20px;
+}
+.home-phone .home-ring {
+  width: 88px;
+  height: 88px;
+}
+.home-phone .home-stat-sub {
+  margin-top: 8px;
+}
+.home-compact .home-weeks {
+  height: 40px;
+}
+.home-compact .home-box-grow {
+  position: relative;
+}
+.home-compact .home-box-grow::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+/* What is there to look at comes last: two columns on a tablet, one on a phone. */
+.home-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.home-tablet .home-more {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+.home-tablet .home-more > :last-child {
+  grid-column: 1 / -1;
+}
+.home-phone .sabo-banner {
+  gap: 10px;
+  padding: 16px;
+}
+.home-phone .sabo-banner-talk {
+  padding: 12px;
+}
+/* One row of scenes along the bottom edge. */
+.home-compact .side-decor {
+  flex: none;
+  flex-direction: row;
+  height: 120px;
+  min-height: 0;
+  margin: 4px -14px 0;
+}
+.home-tablet .side-decor {
+  height: 200px;
+  margin: 4px -24px 0;
+}
+.home-compact .sports-scene {
+  flex: 1 0 30%;
+  width: auto;
+  height: 100%;
+  aspect-ratio: auto;
+}

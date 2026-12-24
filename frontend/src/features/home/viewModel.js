@@ -2,9 +2,10 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import { cardsFor } from "../../lib/goTo";
-import { PARTNER_COLORS } from "../../lib/partnerColors";
+import { serverTime } from "../../lib/serverTime";
 import { addDays, todayLocal } from "../performance/dateRange";
-import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, PARTNERS, taskOf } from "./todosApi";
+import { homeTeam } from "./homeTeam";
+import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, taskOf } from "./todosApi";
 
 /** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
 const NOTE_FORM_WIDTH = 236;
@@ -17,6 +18,11 @@ function failed(logic, what) {
     logic.loadHomeBoard();
   };
 }
+
+/** The name shown for someone; notes and to-dos are saved under their id. */
+const nameOf = (id) => homeTeam().find((person) => person.id === id)?.name ?? id;
+
+const isOnTeam = (id) => homeTeam().some((person) => person.id === id);
 
 /** A note or to-do already on the server has a number; one being made on the screen has a text id. */
 const saved = (id) => typeof id === "number";
@@ -110,12 +116,12 @@ export const homeMethods = {
     if (!this.pressedEmptyBoard) return;
     this.pressedEmptyBoard = false;
     const me = this.state.me;
-    if (!PARTNERS.includes(me)) {
+    if (!isOnTeam(me)) {
       this.say("Pick your name at the top of the page first.");
       return;
     }
     if (me !== owner) {
-      this.say("Write the note on your own board, then drag it to " + owner + "'s.");
+      this.say("Write the note on your own board, then drag it to " + nameOf(owner) + "'s.");
       return;
     }
     const board = e.currentTarget,
@@ -128,7 +134,7 @@ export const homeMethods = {
   },
 
   /** Puts a note you wrote on another partner's board. From then on it is theirs. Says why when it can't. */
-  giveNote(id, partner, x, y) {
+  giveNote(id, partner, x = 20 + Math.random() * 60, y = 16 + Math.random() * 40) {
     const s = this.state,
       note = s.notes.find((n) => n.id === id),
       text = note.text.trim();
@@ -137,7 +143,7 @@ export const homeMethods = {
       return false;
     }
     if (note.to !== s.me && note.to !== partner) {
-      this.say("This note is for " + note.to + ". Click it to change who it's for.");
+      this.say("This note is for " + nameOf(note.to) + ". Click it to change who it's for.");
       return false;
     }
     if (!text) {
@@ -164,7 +170,7 @@ export const homeMethods = {
         this.setState({ notes: this.state.notes.filter((n) => n.id !== given.id).concat([note]) });
         failed(this, "The note was not given.")(error);
       });
-    this.say("Sticky note left for " + partner + ".");
+    this.say("Sticky note left for " + nameOf(partner) + ".");
     return true;
   },
 
@@ -173,7 +179,7 @@ export const homeMethods = {
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target && e.target.closest("textarea, button")) return;
     if (this.state.me !== owner) {
-      this.say("Only " + owner + " can use " + owner + "'s sticky notes.");
+      this.say("Only " + nameOf(owner) + " can use " + nameOf(owner) + "'s sticky notes.");
       return;
     }
     e.preventDefault();
@@ -248,7 +254,7 @@ export const homeMethods = {
       if (todo && todo.getAttribute("data-todo") === owner) {
         if (note.to !== owner) {
           putBack();
-          this.say("This note is for " + note.to + ". Drag it to " + note.to + "'s board.");
+          this.say("This note is for " + nameOf(note.to) + ". Drag it to " + nameOf(note.to) + "'s board.");
           return;
         }
         if (!note.text.trim()) {
@@ -272,7 +278,7 @@ export const homeMethods = {
             return saved(id) ? deleteNote(id) : undefined;
           })
           .catch(failed(this, "The to-do was not saved."));
-        this.say("Moved to " + owner + "'s to-do. Everyone can see it's being worked on.");
+        this.say("Moved to " + nameOf(owner) + "'s to-do. Everyone can see it's being worked on.");
         return;
       }
       if (todo) {
@@ -318,24 +324,24 @@ export const homeMethods = {
     // Trying the app as another partner is for testing. With real sign-in, you are only ever yourself. signInOn is null
     // until the server has answered.
     const canSwitchPartner = s.signInOn === false;
-    const nobodyPicked = !PARTNERS.includes(s.me);
+    const nobodyPicked = !isOnTeam(s.me);
     return {
       goTo: (link) => this.goToLink(link),
       refreshTodos: () => this.loadHomeBoard(),
       cardSerial: s.cardSerial || "",
       closeCardSerial: () => this.setState({ cardSerial: "" }),
       trashBump: s.trashBump || 0,
-      meBtns: (canSwitchPartner ? PARTNERS : []).map((n) => ({
-        name: n,
+      meBtns: (canSwitchPartner ? homeTeam() : []).map(({ id: n, name, color }) => ({
+        name,
         on: s.me === n ? "true" : "false",
         go: () => this.setState({ me: n, tryingAs: n }),
         style:
           "border-radius: 999px; padding: 4px 12px; font: 700 12px Inter; cursor: pointer; min-height: 32px; " +
           (s.me === n
-            ? `border: 2px solid ${PARTNER_COLORS[n]}; background: ${PARTNER_COLORS[n]}; color: #fff; box-shadow: 0 0 12px ${PARTNER_COLORS[n]}`
+            ? `border: 2px solid ${color}; background: ${color}; color: #fff; box-shadow: 0 0 12px ${color}`
             : "border: 2px solid var(--ink); background: var(--card); color: var(--ink)"),
       })),
-      members: PARTNERS.map((who) => {
+      members: homeTeam().map(({ id: who, name, color }) => {
         const today = todayLocal(),
           MS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         const setTask = (tid, o) => {
@@ -343,13 +349,17 @@ export const homeMethods = {
           tasks[who] = tasks[who].map((t) => (t.id === tid ? Object.assign({}, t, o) : t));
           this.setState({ tasks });
         };
-        const tasks = s.tasks[who].map((t) => {
+        const tasks = (s.tasks[who] ?? []).map((t) => {
           const od = t.due && t.due < today && !t.isDone,
             td = t.due === today;
           const dd = t.due ? MS[+t.due.slice(5, 7) - 1] + " " + +t.due.slice(8, 10) : "";
           return {
+            id: t.id,
             text: t.text,
-            from: t.from || "",
+            overdue: od,
+            dueToday: td && !t.isDone,
+            doneToday: !!t.isDone && (!t.doneAt || todayLocal(serverTime(t.doneAt)) === today),
+            from: nameOf(t.from || ""),
             fromNote: !!t.fromNote,
             askDue: !!t.askDue,
             hasDue: !!t.due && !t.askDue,
@@ -368,7 +378,7 @@ export const homeMethods = {
               "; color: #fff",
             canEdit: s.me === who && !t.askDue && !t.isDone,
             edit: () => setTask(t.id, { askDue: true }),
-            formTitle: t.fromNote ? "New from " + t.from + "'s sticky note" : "Edit task",
+            formTitle: t.fromNote ? "New from " + nameOf(t.from) + "'s sticky note" : "Edit task",
             textStyle: t.isDone
               ? "text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #d7263d; color: #9aa3b8; transition: color .3s"
               : "",
@@ -399,12 +409,12 @@ export const homeMethods = {
             },
             done: () => {
               if (s.me !== who) {
-                this.say("Only " + who + " can cross off " + who + "'s tasks.");
+                this.say("Only " + name + " can cross off " + name + "'s tasks.");
                 return;
               }
-              setTask(t.id, { isDone: !t.isDone });
+              setTask(t.id, { isDone: !t.isDone, doneAt: t.isDone ? undefined : new Date().toISOString() });
               if (saved(t.id)) changeTodo(t.id, { done: !t.isDone }).catch(failed(this, "It was not saved."));
-              if (!t.isDone) this.say(who + " crossed off: " + t.text);
+              if (!t.isDone) this.say(name + " crossed off: " + t.text);
             },
           };
         });
@@ -417,16 +427,18 @@ export const homeMethods = {
             return {
               id: n.id,
               text: n.text,
-              byline: n.to === who ? "— " + n.from : "For " + n.to + " · not given yet",
+              byline: n.to === who ? "— " + nameOf(n.from) : "For " + nameOf(n.to) + " · not given yet",
               editing: !!n.editing,
-              forChoices: [who].concat(PARTNERS.filter((name) => name !== who)).map((name) => ({
-                name,
-                label: name === who ? "Me" : name,
-                on: n.to === name,
-                pick: () => this.setNote(n.id, { to: name }),
-              })),
-              giveTo: n.to === who ? "" : n.to,
-              give: () => this.giveNote(n.id, n.to, 20 + Math.random() * 60, 16 + Math.random() * 40),
+              forChoices: [...homeTeam()]
+                .sort((one, other) => Number(other.id === who) - Number(one.id === who))
+                .map((person) => ({
+                  id: person.id,
+                  label: person.id === who ? "Me" : person.name,
+                  on: n.to === person.id,
+                  pick: () => this.setNote(n.id, { to: person.id }),
+                })),
+              giveTo: n.to === who ? "" : nameOf(n.to),
+              give: () => this.giveNote(n.id, n.to),
               cls: (n.fresh ? "dayPop" : "") + (s.me === who ? "" : " stickyLocked"),
               style:
                 // Never past the right edge: boards are narrower on a small screen than where the note was placed.
@@ -449,8 +461,10 @@ export const homeMethods = {
             };
           });
         return {
-          name: who,
-          color: PARTNER_COLORS[who],
+          id: who,
+          name,
+          color,
+          isYou: s.me === who,
           youTag: s.me === who ? "(you)" : "",
           count: tasks.filter((t) => !t.isDone).length,
           tasks,
@@ -460,7 +474,7 @@ export const homeMethods = {
               ? "Click your board to write a note"
               : (notes.length ? notes.length + (notes.length === 1 ? " note · " : " notes · ") : "") +
                 "🔒 only " +
-                who +
+                name +
                 " can use this",
           pressBoard: (e) => this.pressBoard(e),
           clickBoard: (e) => this.clickBoard(e, who),
@@ -468,7 +482,7 @@ export const homeMethods = {
           dropHint:
             s.me === who
               ? "Drag a sticky note up here to take it on."
-              : "Only " + who + " can move notes into this list.",
+              : "Only " + name + " can move notes into this list.",
           // While testing, nobody is picked at first: whoever clicks a recap note is then taken to be its owner.
           canOpenRecap: s.me === who || (canSwitchPartner && nobodyPicked),
         };
