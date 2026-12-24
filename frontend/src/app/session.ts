@@ -3,6 +3,7 @@
  * The token is kept by apiClient for the browser tab; the server ends sessions after 12 hours.
  */
 
+import { loadBusiness } from "../features/settings/businessApi";
 import { deleteJson, getAuthToken, getJson, onceServerIsUp, postJson, putForm, setAuthToken } from "../lib/apiClient";
 
 export type Role = "approver" | "partner" | "accountant";
@@ -55,6 +56,12 @@ export async function signIn(username: string, password: string): Promise<Signed
     password,
   });
   setAuthToken(token);
+  return withBusinessYear(user);
+}
+
+/** Screens work out "this year" as they open, so the business year is read before the first one does. */
+async function withBusinessYear(user: SignedInUser): Promise<SignedInUser> {
+  await loadBusiness().catch(() => null); // Without an answer the year starts in January.
   return user;
 }
 
@@ -75,7 +82,7 @@ export async function signOut(): Promise<void> {
 export async function restoreSession(): Promise<SignedInUser | null> {
   if (!getAuthToken()) return autoSignIn();
   try {
-    return await getJson<SignedInUser>("/api/auth/me");
+    return await withBusinessYear(await getJson<SignedInUser>("/api/auth/me"));
   } catch {
     setAuthToken(null);
     return autoSignIn();
@@ -87,7 +94,7 @@ async function autoSignIn(): Promise<SignedInUser | null> {
     // Only the server knows if sign-in is on, so wait for it.
     const { token, user } = await onceServerIsUp(() => postJson<SignInResponse>("/api/auth/auto-sign-in", {}));
     setAuthToken(token);
-    return user;
+    return await withBusinessYear(user);
   } catch {
     return null;
   }

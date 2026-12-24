@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..models import Account, AccountKind
 from . import accounts as acct
+from . import business
 from .reports import CREDIT_NATURE_KINDS, PROFIT_AND_LOSS_KINDS, RETAINED_EARNINGS, net_by_account, net_profit_cents
 
 MAX_COMPARED_PERIODS = 12
@@ -124,12 +125,12 @@ def profit_and_loss(
 
 
 def balance_sheet(session: Session, as_of: date, compare: int = 0, by: CompareBy = CompareBy.MONTH) -> Statement:
-    """Assets, then liabilities and equity. Equity holds this year's profit so far, and Retained Earnings holds the
+    """Assets, then liabilities and equity. Equity holds this business year's profit so far; Retained Earnings holds the
     profit of earlier years that was not split yet, as Xero works them out."""
     days = [_months_before(as_of, back) for back in _steps_back(as_of, compare, by)]
     accounts = _accounts(session)
     totals = [_balances_with_profit(session, accounts, day) for day in days]
-    columns = [Column(_day_label(day), date(day.year, 1, 1), day) for day in days]
+    columns = [Column(_day_label(day), business.year_start(session, day), day) for day in days]
     statement = Statement(StatementKey.BALANCE_SHEET, "Balance Sheet", f"As of {_full_day_label(as_of)}", columns)
 
     def add(title: str, belongs: Callable[[Account], bool]) -> tuple[int, ...]:
@@ -161,7 +162,7 @@ def balance_sheet(session: Session, as_of: date, compare: int = 0, by: CompareBy
     add("Non-current Liabilities", lambda account: account.xero_type == NON_CURRENT_LIABILITY_TYPE)
     liabilities = add_kind_total("Total Liabilities", AccountKind.LIABILITY)
 
-    current_year = tuple(net_profit_cents(session, date(day.year, 1, 1), day) for day in days)
+    current_year = tuple(net_profit_cents(session, business.year_start(session, day), day) for day in days)
     equity = _amounts_of(accounts, totals, lambda account: account.kind == AccountKind.CAPITAL)
     _add_heading(statement, "Equity", level=1)
     _add_accounts(statement, accounts, totals, lambda account: account.kind == AccountKind.CAPITAL, level=2)
@@ -177,15 +178,15 @@ def balance_sheet(session: Session, as_of: date, compare: int = 0, by: CompareBy
 
 
 def trial_balance(session: Session, as_of: date, compare: int = 0, by: CompareBy = CompareBy.MONTH) -> Statement:
-    """Every account's balance as a debit or a credit. Income and expense accounts start again each January 1; the
-    profit of earlier years sits in Retained Earnings. Both sides must come to the same total."""
+    """Every account's balance as a debit or a credit. Income and expense accounts start again each business year;
+    the profit of earlier years sits in Retained Earnings. Both sides must come to the same total."""
     days = [_months_before(as_of, back) for back in _steps_back(as_of, compare, by)]
     accounts = _accounts(session)
     balances = [_year_to_date_balances(session, accounts, day) for day in days]
     columns = []
     for index, day in enumerate(days):
         prefix = f"{_day_label(day)} " if index else ""
-        year_start = date(day.year, 1, 1)
+        year_start = business.year_start(session, day)
         columns += [Column(f"{prefix}{side}", year_start, day) for side in ("Debit", "Credit")]
     statement = Statement(StatementKey.TRIAL_BALANCE, "Trial Balance", f"As of {_full_day_label(as_of)}", columns)
     for account in accounts.values():
@@ -222,7 +223,7 @@ def _balances_with_profit(session: Session, accounts: dict[int, Account], day: d
 def _year_to_date_balances(session: Session, accounts: dict[int, Account], day: date) -> dict[int, int]:
     """Debits minus credits per account, as a trial balance shows them."""
     all_time = net_by_account(session, None, day)
-    this_year = net_by_account(session, date(day.year, 1, 1), day)
+    this_year = net_by_account(session, business.year_start(session, day), day)
     balances = {
         id_: this_year.get(id_, 0) if accounts[id_].kind in PROFIT_AND_LOSS_KINDS else amount
         for id_, amount in all_time.items()
@@ -235,7 +236,7 @@ def _year_to_date_balances(session: Session, accounts: dict[int, Account], day: 
 
 
 def _profit_before_year_of(session: Session, day: date) -> int:
-    return net_profit_cents(session, None, date(day.year - 1, 12, 31))
+    return net_profit_cents(session, None, business.year_start(session, day) - timedelta(days=1))
 
 
 def _is_other_income(account: Account) -> bool:

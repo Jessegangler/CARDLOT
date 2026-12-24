@@ -321,6 +321,7 @@ export const homeMethods = {
     const nobodyPicked = !PARTNERS.includes(s.me);
     return {
       goTo: (link) => this.goToLink(link),
+      refreshTodos: () => this.loadHomeBoard(),
       cardSerial: s.cardSerial || "",
       closeCardSerial: () => this.setState({ cardSerial: "" }),
       trashBump: s.trashBump || 0,

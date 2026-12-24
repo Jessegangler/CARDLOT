@@ -43,8 +43,9 @@ class ZipBackup:
     files: int
 
 
-def make_zip(plan: BackupPlan) -> ZipBackup:
-    """Make the ZIP in the backups folder, check it, and keep the newest three."""
+def make_zip(plan: BackupPlan, keep: Path | None = None) -> ZipBackup:
+    """Make the ZIP in the backups folder, check it, and keep the newest three. ``keep`` is a backup about to be
+    restored: it stays however old it is."""
     database = sqlite_path(plan.db_url)
     made_at = datetime.now(UTC)
     target = plan.backups_dir / f"{ZIP_PREFIX}{made_at.astimezone():{ZIP_STAMP}}.zip"
@@ -84,7 +85,7 @@ def make_zip(plan: BackupPlan) -> ZipBackup:
         except OSError:
             pass  # the folder itself is what failed
         raise BookkeepingError(f"The backup file was not made: {error}") from error
-    _keep_newest(plan.backups_dir)
+    _keep_newest(plan.backups_dir, keep)
     return ZipBackup(target, target.stat().st_size, contents.cards, contents.journal_entries, len(files))
 
 
@@ -182,6 +183,7 @@ def _files(files_dir: Path | None) -> list[tuple[Path, str]]:
     )
 
 
-def _keep_newest(folder: Path) -> None:
+def _keep_newest(folder: Path, keep: Path | None = None) -> None:
     for old in zips(folder)[ZIPS_KEPT:]:
-        old.unlink(missing_ok=True)
+        if keep is None or old.resolve() != keep.resolve():
+            old.unlink(missing_ok=True)

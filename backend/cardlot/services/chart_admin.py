@@ -22,7 +22,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Account, FeedLine, JournalLine, MatchRule, User
 from . import accounts as acct
-from . import expenses, partners, reports
+from . import business, expenses, partners, reports
 from .chart import KIND_BY_XERO_TYPE, TAX_EXEMPT, TAX_RATES, XERO_BANK_TYPE, add_recommended_accounts, recommended_chart
 from .consigned_sales import ADDED_WHEN_NEEDED
 from .ledger import require_approver
@@ -111,12 +111,12 @@ def is_used_by_posting_rules(account: Account) -> bool:
 
 
 def ytd_by_account(session: Session, today: date) -> dict[int, int]:
-    """Booked amount per account from January 1 to today, positive in the account's normal direction.
+    """Booked amount per account since the business year began, positive in the account's normal direction.
 
     Income, liability and equity accounts count credits as positive; the rest count debits, as Xero's YTD does.
     """
     kind_by_id = {account_id: kind for account_id, kind in session.execute(select(Account.id, Account.kind))}
-    net = reports.net_by_account(session, date(today.year, 1, 1), today)
+    net = reports.net_by_account(session, business.year_start(session, today), today)
     return {
         account_id: -amount if kind_by_id[account_id] in reports.CREDIT_NATURE_KINDS else amount
         for account_id, amount in net.items()
