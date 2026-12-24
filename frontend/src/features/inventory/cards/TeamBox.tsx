@@ -13,9 +13,11 @@ interface Props {
   maxLength?: number;
   /** The sport was just changed: ask for the team to be looked at. */
   review?: boolean;
+  /** Said in place of "Choose a sport first." */
+  noSport?: string;
 }
 
-export function TeamBox({ sport, value, onChange, ariaLabel, maxLength, review }: Props) {
+export function TeamBox({ sport, value, onChange, ariaLabel, maxLength, review, noSport }: Props) {
   const list = useId();
   const { data } = useLoad(loadTeams);
   const teams = data?.[sport] ?? [];
@@ -24,7 +26,7 @@ export function TeamBox({ sport, value, onChange, ariaLabel, maxLength, review }
   const unlisted =
     typed && teams.length > 0 && !teams.some((each) => each.team.toLowerCase().includes(typed)) && !misfit;
   let note = "";
-  if (!sport) note = "Choose a sport first.";
+  if (!sport) note = noSport ?? "Choose a sport first.";
   else if (misfit) note = `That isn't a ${sport} team. Pick another or clear it.`;
   else if (unlisted) note = `No ${sport} team by that name. It will be saved as typed.`;
   else if (review) note = "The sport changed. Check the team.";

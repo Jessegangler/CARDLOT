@@ -2,6 +2,7 @@
 // All the cards change or none; the server names any card it refuses. Undo is offered right after saving.
 
 import { useId, useState, type FormEvent } from "react";
+import { useLoad } from "../../bookkeeping/useLoad";
 import {
   BULK_TEXTS,
   EMPTY_FORM,
@@ -17,6 +18,8 @@ import { SPORTS } from "./cardEditLogic";
 import { cardLink } from "./cardLink";
 import { FLAG_FIELDS } from "./cardFacts";
 import { LiveOnEbayWarning } from "./LiveOnEbayWarning";
+import { TeamBox } from "./TeamBox";
+import { loadTeams, wrongSport } from "./teams";
 import { bulkEdit, type BulkResult, type CardRow, type FilterChoices } from "./cardsApi";
 
 /** How many cards the check shows old and new values for. */
@@ -42,6 +45,10 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
   };
   const set = (field: Exclude<keyof BulkForm, "texts" | "flags">) => (value: string) => update({ [field]: value });
   const replacing = checking ? writtenOver(cards, checking) : [];
+  const teams = useLoad(loadTeams);
+  // The sport the Team box lists: the one being set, or the one every picked card has already (#484).
+  const sports = new Set(cards.map((card) => card.sport));
+  const teamSport = form.sport || (sports.size === 1 ? [...sports][0] : "");
   const count = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
 
   /** The first Enter: read the form and show what will change, or why it can't. */
@@ -59,6 +66,19 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
         .join(", ");
       const more = wontChange.length > 5 ? ` and ${wontChange.length - 5} more` : "";
       setProblem(`These can't change, so nothing will: ${named}${more}. Unselect them first.`);
+      return;
+    }
+    const { sport, team } = made.changes;
+    const misfits =
+      sport || team
+        ? cards.filter((card) => wrongSport(teams.data, sport || (card.sport ?? ""), team || (card.team ?? "")))
+        : [];
+    if (misfits.length) {
+      const some = misfits.slice(0, 5).map((card) => card.serial);
+      const others = misfits.length > 5 ? ` and ${misfits.length - 5} more` : "";
+      setProblem(
+        `The team doesn't fit the sport on ${some.join(", ")}${others}. Pick a team for them, or unselect them.`,
+      );
       return;
     }
     setChecking(made.changes);
@@ -159,6 +179,21 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
         {BULK_TEXTS.map(({ name, label, suggest, choices: options }) => {
           const value = form.texts[name] ?? "";
           const change = (text: string) => update({ texts: { ...form.texts, [name]: text } });
+          if (name === "team") {
+            return (
+              <label key={name}>
+                <span className="lbl">{label}</span>
+                <TeamBox
+                  sport={teamSport}
+                  value={value}
+                  maxLength={60}
+                  ariaLabel={label}
+                  noSport={sports.size > 1 ? "Pick one sport above, or cards of one sport." : undefined}
+                  onChange={change}
+                />
+              </label>
+            );
+          }
           return options ? (
             <Pick
               key={name}
