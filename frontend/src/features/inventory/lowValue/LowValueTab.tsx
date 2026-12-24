@@ -228,7 +228,9 @@ function History({ moves, onChange, onUndone }: HistoryProps) {
                 <td className="memo">{move.move_date}</td>
                 <td className="low-value-move">
                   {describeMove(move)}
-                  {move.entry_status === "draft" ? <span className="chip low-value-draft">Draft for Jesse</span> : null}
+                  {move.entry_status === "draft" ? (
+                    <span className="chip low-value-draft">Draft for the approver</span>
+                  ) : null}
                 </td>
                 <td className="amount">{signedCards(move.cards)}</td>
                 <td className="amount">{formatCents(Math.abs(move.cost_cents))}</td>

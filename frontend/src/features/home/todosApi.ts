@@ -95,8 +95,15 @@ export interface TodoChanges {
   owner?: string;
 }
 
-export function addTodo(owner: string, text: string, fromName = "", fromNote = false): Promise<ServerTodo> {
-  return postJson<ServerTodo>("/api/tasks", { owner, text, from_name: fromName, from_note: fromNote });
+/** `due` is yyyy-mm-dd; without one the to-do has no finish-by date yet. */
+export function addTodo(
+  owner: string,
+  text: string,
+  fromName = "",
+  fromNote = false,
+  due?: string,
+): Promise<ServerTodo> {
+  return postJson<ServerTodo>("/api/tasks", { owner, text, due, from_name: fromName, from_note: fromNote });
 }
 
 export function changeTodo(id: number, changes: TodoChanges): Promise<ServerTodo> {

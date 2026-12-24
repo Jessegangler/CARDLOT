@@ -20,7 +20,7 @@ export interface Account {
   bank_account_number: string;
   is_bank: boolean;
   active: boolean;
-  /** Booked from January 1 to today, positive in the account's normal direction. */
+  /** Booked since the business year began, positive in the account's normal direction. */
   ytd_cents: number;
   /** False when anything is booked to it or the posting rules use it: archive it instead. */
   can_delete: boolean;

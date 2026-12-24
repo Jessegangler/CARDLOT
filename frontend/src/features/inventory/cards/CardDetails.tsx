@@ -29,10 +29,12 @@ import {
   type CardRecord,
   type EditableField,
 } from "./cardEditLogic";
-import { FLAG_FIELDS, TEXT_FACT_FIELDS } from "./cardFacts";
+import { FLAG_FIELDS, NOT_APPLICABLE, TEXT_FACT_FIELDS, notApplicable, type TextFact } from "./cardFacts";
 import { flyBack, growFrom, type Spot } from "./cardMotion";
 import { CardMoney } from "./CardMoney";
 import { CardPictures } from "./CardPictures";
+import { TeamBox } from "./TeamBox";
+import { loadTeams, wrongSport } from "./teams";
 import { EbayListing } from "./EbayListing";
 import { SeeOnEbay } from "./SeeOnEbay";
 import { SoldOnEbay } from "./SoldOnEbay";
@@ -67,6 +69,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
   const [draft, setDraft] = useState<CardDraft | null>(null);
   const [flash, setFlash] = useState<{ fields: EditableField[]; run: number }>({ fields: [], run: 0 });
   const [player, setPlayer] = useState("");
+  const teams = useLoad(loadTeams);
   const [pickingSport, setPickingSport] = useState(false);
   const sportPicker = useClickAway(pickingSport, () => setPickingSport(false));
   const [busy, setBusy] = useState(false);
@@ -104,7 +107,12 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
   };
   const editing = draft !== null;
   const values = draft ?? draftOf(card);
+  // Only when one of the two is being changed: an old pair doesn't stop an unrelated edit.
+  const sportChanged = draft !== null && draft.sport !== card.sport;
+  const teamMisfit =
+    draft !== null && (sportChanged || draft.team !== card.team) && wrongSport(teams.data, draft.sport, draft.team);
   const problems = draft ? draftProblems(draft) : [];
+  if (teamMisfit) problems.push(`The team isn't a ${draft.sport} team. Pick another or clear it.`);
 
   const unlock = () => {
     setDraft(draftOf(card));
@@ -141,7 +149,13 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
       className={flash.fields.includes(name) ? "card-field card-field-changed" : "card-field"}
     >
       <span className="lbl">{FIELD_LABELS[name]}</span>
-      {editing ? input : <span className="card-field-value">{display || "—"}</span>}
+      {TEXT_FACT_FIELDS.some((fact) => fact.name === name) && notApplicable(values, name as TextFact) ? (
+        <span className="card-field-value not-applicable">{NOT_APPLICABLE}</span>
+      ) : editing ? (
+        input
+      ) : (
+        <span className="card-field-value">{display || "—"}</span>
+      )}
     </label>
   );
   const set = (name: EditableField, value: string) => draft && setDraft({ ...draft, [name]: value });
@@ -166,7 +180,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
 
   return (
     <div className="purchase-overlay" ref={overlayRef} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="card purchase-card" ref={cardRef}>
+      <div className={card.photos.length ? "card purchase-card with-photos" : "card purchase-card"} ref={cardRef}>
         <div className="purchase-head">
           <div>
             <div className="card-table-serial">{card.serial}</div>
@@ -249,6 +263,17 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             ),
             card.sport ? `${sportIcon(card.sport)} ${card.sport}` : "",
           )}
+          {field(
+            "team",
+            <TeamBox
+              sport={values.sport}
+              value={values.team}
+              maxLength={60}
+              review={sportChanged}
+              onChange={(team) => set("team", team)}
+            />,
+            card.team,
+          )}
           {newSport && newSport !== MULTI_SPORT ? (
             <div className="card-field">
               <PlayerBox label="Player (all their cards get this sport)" value={player} onChange={setPlayer} />
@@ -263,7 +288,9 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             card.listed_price_cents === null ? "" : formatCents(card.listed_price_cents),
           )}
           {field("assigned_to", pick("assigned_to", ASSIGNED_TO), card.assigned_to)}
-          {TEXT_FACT_FIELDS.map((fact) => field(fact.name, factInput(fact), values[fact.name]))}
+          {TEXT_FACT_FIELDS.filter((fact) => fact.name !== "team").map((fact) =>
+            field(fact.name, factInput(fact), values[fact.name]),
+          )}
           {FLAG_FIELDS.map(({ name }) => field(name, pick(name, [YES]), values[name]))}
           <div className="card-field">
             <span className="lbl">Total cost (changes only through bookkeeping)</span>

@@ -1,7 +1,7 @@
 """Figures for the bookkeeping dashboard (B11), like the widgets on Xero's business overview.
 
 - Cash in and out: money into and out of the money accounts (bank, PayPal, Venmo, cash) per month.
-- Profit and loss: income, costs and net profit for this month and the year to date.
+- Profit and loss: income, costs and net profit for this month and the business year to date.
 - Sales by channel: this year's income split by where it was sold (eBay, Whatnot, direct, in person).
 - Account watchlist: the accounts Jesse checks most, with this month and the year to date.
 - Reconcile tasks: every money account and how many statement lines it still needs reconciled (Xero's Tasks card).
@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Account, AccountKind, Channel, FeedLine, FeedLineStatus, JournalEntry, JournalLine
 from . import accounts as acct
+from . import business
 from .chart import XERO_BANK_TYPE
 from .reports import BOOKED_STATUSES, CREDIT_NATURE_KINDS, net_by_account
 
@@ -93,7 +94,7 @@ class Dashboard:
 
 def dashboard(session: Session, today: date) -> Dashboard:
     month_start = today.replace(day=1)
-    year_start = date(today.year, 1, 1)
+    year_start = business.year_start(session, today)
     kinds = {account_id: kind for account_id, kind in session.execute(select(Account.id, Account.kind))}
     month_net = net_by_account(session, month_start, today)
     year_net = net_by_account(session, year_start, today)

@@ -70,7 +70,7 @@ export type SortKey =
   | "days_in_stock"
   | "location"
   | "times_shown"
-  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">
+  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes" | "graded_answer" | "numbered_answer">
   | FlagFact;
 
 export interface Sort {
@@ -80,7 +80,11 @@ export interface Sort {
 
 /** Filters that take several values: any one may match, and "" means the cards where it isn't filled in. */
 export type ListFilter =
-  "sport" | "lot" | "assigned_to" | "location" | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes">;
+  | "sport"
+  | "lot"
+  | "assigned_to"
+  | "location"
+  | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes" | "graded_answer" | "numbered_answer">;
 /** Yes, no, or null for any. "numbered" is a card with a print run, such as /299. */
 export type FlagFilter = FlagFact | "numbered";
 

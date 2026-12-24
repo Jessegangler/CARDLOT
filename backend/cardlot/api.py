@@ -36,6 +36,7 @@ from .routes import (
     backups,
     bank_connections,
     bookkeeping,
+    business,
     calendar,
     card_scans,
     card_shows,
@@ -175,6 +176,7 @@ def create_app(
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(users.router)
+    app.include_router(business.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
