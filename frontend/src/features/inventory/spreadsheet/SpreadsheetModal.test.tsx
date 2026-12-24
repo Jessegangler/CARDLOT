@@ -14,13 +14,22 @@ const IMPORTED: SheetImport = {
   cost_cents: 1500,
   sold_cards: 0,
   rows_left_out: 1,
+  rows_already_in: 0,
   undone_at: null,
   can_undo: true,
   why_not: "",
 };
 
+const NONE = { cards: 0, cost_cents: 0 };
+
 function preview(costCents: number, field: string | null): Preview {
-  const column = { sureness: "guess" as const, why: "TEST reason.", samples: ["7.50"], chosen_by_person: false };
+  const column = {
+    sureness: "guess" as const,
+    why: "TEST reason.",
+    samples: ["7.50"],
+    chosen_by_person: false,
+    as_last_time: false,
+  };
   return {
     file_name: "TEST.csv",
     already_in: "",
@@ -38,6 +47,8 @@ function preview(costCents: number, field: string | null): Preview {
       },
     ],
     totals: { cards: 2, cost_cents: costCents, purchase_fees_cents: 0, sold: 0, listed: 0, problem_rows: 1 },
+    again: { in_file: { cards: 2, cost_cents: costCents }, sure: NONE, left_out: NONE, doubts: [] },
+    seen: `TEST ${costCents}`,
     cards: [],
     problems: [{ sheet: "TEST", row: 4, reason: "TEST problem.", values: { Card: "TEST c" } }],
     more_problems: 0,
@@ -88,7 +99,7 @@ describe("Bring in a spreadsheet", () => {
     fireEvent.click(yep());
     await screen.findByText("2 cards are in");
     const form = saves()[0].form!;
-    expect([form.get("cards"), form.get("cost_cents")]).toEqual(["2", "1500"]);
+    expect([form.get("cards"), form.get("cost_cents"), form.get("seen")]).toEqual(["2", "1500", "TEST 1500"]);
     expect(JSON.parse(String(form.get("corrections")))).toEqual([{ sheet: "TEST", column: 1, field: "cost_cents" }]);
     expect(v.inventoryChanged).toHaveBeenCalledOnce();
   });
@@ -104,6 +115,33 @@ describe("Bring in a spreadsheet", () => {
     await new Promise((done) => setTimeout(done));
     expect(screen.getByText("$15.00")).toBeVisible();
     expect(money()).toHaveValue("cost_cents");
+  });
+
+  it("asks about a card that may be in already, and leaves it out until someone says otherwise", async () => {
+    const asked = (bringIn: boolean): Preview => {
+      const row = { sheet: "TEST", row: 3, title: "TEST b", cost_cents: 500, bring_in: bringIn };
+      const card = { serial: "CL-000009", card_title: "TEST other", card_cost_cents: 100 };
+      const one = { cards: 1, cost_cents: 500 };
+      const doubt = {
+        ...one,
+        kind: "other_card" as const,
+        rows: 1,
+        bring_in: false,
+        first_rows: [{ ...row, ...card }],
+      };
+      const again = { in_file: { cards: 2, cost_cents: 1500 }, sure: NONE, left_out: bringIn ? NONE : one };
+      return { ...preview(bringIn ? 1500 : 1000, "cost_cents"), again: { ...again, doubts: [doubt] } };
+    };
+    const { saves } = await openWithFile(asked(false), asked(true));
+    expect(screen.getByText("1 may be in, 1 is new.")).toBeVisible();
+    expect(screen.getByText(/Left out, because they are in or may be: 1 for \$5\.00/)).toBeVisible();
+    expect(screen.getByLabelText("Already in")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("Bring in too"));
+    await screen.findByText("$15.00");
+    fireEvent.click(yep());
+    await screen.findByText("2 cards are in");
+    const rows = JSON.parse(String(saves()[0].form!.get("bring_in_rows")));
+    expect(rows).toEqual([{ sheet: "TEST", row: 3, bring_in: true }]);
   });
 
   it("undoes the import after one more click", async () => {

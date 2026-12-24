@@ -23,6 +23,9 @@ export function SheetColumns({ sheet, title, fields, choices, onChange }: SheetC
     <section>
       <h3 className="lbl">{title}</h3>
       {sheet.recognised_as ? <p className="sheet-note">This looks like {sheet.recognised_as}.</p> : null}
+      {sheet.columns.some((column) => column.as_last_time) ? (
+        <p className="sheet-note">You brought in a sheet with these columns before, so they are read as last time.</p>
+      ) : null}
       <table className="sheet-columns">
         <thead>
           <tr>

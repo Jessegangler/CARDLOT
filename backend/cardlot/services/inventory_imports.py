@@ -1,12 +1,14 @@
 """Bringing in anyone's spreadsheet of cards, and undoing it (#433).
 
 The file is read again when it is saved, with the same choices as the preview, and is saved only when it still gives
-the totals the person said yes to. All of it goes in, or nothing. It books nothing: the starting balance is #432.
+what the person said yes to. All of it goes in, or nothing. Cards that are in already are left out and never changed.
+It books nothing: the starting balance is #432.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -24,9 +26,11 @@ from ..imports.any_sheet.fields import FIELD_BY_KEY
 from ..models import Card, CardStatus, InventoryImport, User, as_utc, utcnow
 from ..money import Cents, dollars
 from ..us_time import EASTERN, local
+from . import cards_already_in
 from .card_names import name_key, use_spellings_in_use
 from .card_traces import fingerprint_of_new, what_happened
 from .cards import next_serials
+from .cards_already_in import Asked, Doubt
 from .ledger import require_approver
 
 IMPORTS_SHOWN = 10
@@ -43,6 +47,13 @@ class Choices:
     corrections: Mapping[str, Mapping[int, str | None]] = field(default_factory=dict)  # sheet -> column -> field
     day_first: bool | None = None
     leave_out: frozenset[tuple[str, int]] = frozenset()  # (sheet, row)
+    # Cards that may be in already, and come in all the same: a whole kind of doubt, or one (sheet, row).
+    bring_in_doubts: frozenset[Doubt] = frozenset()
+    bring_in_rows: Mapping[tuple[str, int], bool] = field(default_factory=dict)
+
+    def brings_in(self, asked: Asked) -> bool:
+        row = (asked.draft.sheet, asked.draft.row)
+        return self.bring_in_rows.get(row, asked.doubt in self.bring_in_doubts)
 
 
 @dataclass(frozen=True)
@@ -51,16 +62,53 @@ class RecentImport:
     why_not: str  # why it can't be undone, or "" when it can
 
 
-def read(session: Session, data: bytes, file_name: str, choices: Choices) -> reader.FilePreview:
+@dataclass(frozen=True)
+class Reading:
+    file: reader.FilePreview  # every card in the file
+    again: cards_already_in.Found
+    cards: list[CardDraft]  # the ones that come in
+
+    @property
+    def seen(self) -> str:
+        """Changes when anything about what comes in or stays out does: the save must find what the person saw."""
+        cards = [vars(card) for card in self.cards]
+        sure = [(draft.sheet, draft.row, card.serial) for draft, card in self.again.sure]
+        asked = [(each.draft.sheet, each.draft.row, each.doubt, each.card.serial) for each in self.again.asked]
+        return hashlib.sha256(json.dumps([cards, sure, asked], default=str).encode()).hexdigest()
+
+
+def read(session: Session, data: bytes, file_name: str, choices: Choices) -> Reading:
     """The cards as they would be saved, except for what only their titles say. Saves nothing."""
-    found = reader.read_file(data, file_name, choices.sheets, choices.corrections, choices.day_first)
+    return _compare(session, _read_file(session, data, file_name, choices), choices)
+
+
+def _read_file(session: Session, data: bytes, file_name: str, choices: Choices) -> reader.FilePreview:
+    layouts = _saved_layouts(session)
+    found = reader.read_file(data, file_name, choices.sheets, choices.corrections, choices.day_first, layouts)
     for sheet in found.sheets:
         result = sheet.result
         result.cards = [card for card in result.cards if (card.sheet, card.row) not in choices.leave_out]
         result.problems = [row for row in result.problems if (row.sheet, row.row) not in choices.leave_out]
-    found.warnings.extend(_keep_lots_to_one_date(session, found.cards))
-    found.warnings.extend(_hold_what_sellers_have(found.cards))
     return found
+
+
+def _saved_layouts(session: Session) -> list[reader.SavedLayout]:
+    saved = select(InventoryImport.id, InventoryImport.layouts).where(
+        InventoryImport.undone_at.is_(None), InventoryImport.layouts.is_not(None)
+    )
+    rows = session.execute(saved.order_by(InventoryImport.id.desc()))
+    return [reader.SavedLayout(import_id, **layout) for import_id, layouts in rows for layout in layouts]
+
+
+def _compare(session: Session, found: reader.FilePreview, choices: Choices) -> Reading:
+    """With the cards that are in now."""
+    found.warnings.extend(_keep_lots_to_one_date(session, found.cards))
+    again = cards_already_in.find(session, found.cards)
+    stay_out = {id(draft) for draft, _card in again.sure}
+    stay_out |= {id(asked.draft) for asked in again.asked if not choices.brings_in(asked)}
+    cards = [card for card in found.cards if id(card) not in stay_out]
+    found.warnings.extend(_hold_what_sellers_have(cards))
+    return Reading(found, again, cards)
 
 
 def total_cards(cards: Sequence[CardDraft]) -> int:
@@ -97,10 +145,16 @@ def save(
     *,
     seen_cards: int,
     seen_cost_cents: Cents,
+    seen: str,
 ) -> InventoryImport:
     require_approver(user, "bring in an inventory")
-    found = read(session, data, file_name, choices)
-    drafts = found.cards
+    found = _read_file(session, data, file_name, choices)
+    # From here no other save can add cards, take the same serials, or bring in the same file.
+    start_transaction(session)
+    if refused := already_in(session, data):
+        raise ImportRefused(f"{refused} Nothing was saved.")
+    reading = _compare(session, found, choices)
+    drafts = reading.cards
     if not drafts:
         raise ImportRefused("There are no cards left to bring in. Nothing was saved.")
     count, cost_cents = total_cards(drafts), total_cost_cents(drafts)
@@ -109,14 +163,14 @@ def save(
             f"The file now gives {_cards(count)} for {dollars(cost_cents)}, not the {_cards(seen_cards)} for "
             f"{dollars(seen_cost_cents)} you saw. Look at it once more. Nothing was saved."
         )
+    if reading.seen != seen:
+        raise ImportRefused(
+            "Your cards, or how this file is read, changed since you looked. Look at it once more. Nothing was saved."
+        )
     cards = [_new_card(draft) for draft in drafts]
     use_spellings_in_use(session, cards)
     for card in cards:
         card.import_fingerprint = fingerprint_of_new(card)
-    # From here no other save can take the same serials, or bring in the same file.
-    start_transaction(session)
-    if refused := already_in(session, data):
-        raise ImportRefused(f"{refused} Nothing was saved.")
     problems = sum(len(sheet.result.problems) for sheet in found.sheets)
     made = InventoryImport(
         created_by=user,
@@ -127,12 +181,16 @@ def save(
             "corrections": {sheet: dict(columns) for sheet, columns in choices.corrections.items()},
             "day_first": choices.day_first,
             "leave_out": sorted(map(list, choices.leave_out)),
+            "bring_in_doubts": sorted(choices.bring_in_doubts),
+            "bring_in_rows": [[*row, comes_in] for row, comes_in in sorted(choices.bring_in_rows.items())],
         },
         cards=count,
         rows=len(cards),
         cost_cents=cost_cents,
         sold_cards=sum(draft.cards for draft in drafts if draft.is_sold),
         rows_left_out=len(choices.leave_out) + problems,
+        rows_already_in=len(found.cards) - len(drafts),
+        layouts=reader.layouts_of(found.sheets),
     )
     session.add(made)
     session.flush()

@@ -31,11 +31,16 @@ def upload(text, name="TEST.csv"):
     return {"file": (name, text.encode(), "text/csv")}
 
 
+def look_at(client, headers, text, **choices):
+    data = {key: json.dumps(value) for key, value in choices.items()}
+    return client.post(PREVIEWS, headers=headers, files=upload(text), data=data).json()
+
+
 def bring_in(client, headers, text=SHEET, seen=None, **choices):
     data = {key: json.dumps(value) for key, value in choices.items()}
-    if seen is None:
-        totals = client.post(PREVIEWS, headers=headers, files=upload(text), data=data).json()["totals"]
-        seen = {"cards": totals["cards"], "cost_cents": totals["cost_cents"]}
+    preview = look_at(client, headers, text, **choices)
+    totals = seen or {key: preview["totals"][key] for key in ("cards", "cost_cents")}
+    seen = {"seen": preview["seen"]} | totals
     return client.post(IMPORTS, headers=headers, files=upload(text), data=data | seen)
 
 
@@ -163,9 +168,10 @@ def test_only_the_approver_saves_and_undoes(client, headers):
     made = bring_in(client, headers).json()
     accountant = sign_in(client, "test-accountant")
     other = "Card,Paid\nTEST other,1\n"
-    assert bring_in(client, accountant, other, seen={"cards": 1, "cost_cents": 100}).status_code == 403
+    yes = {"cards": 1, "cost_cents": 100, "seen": "TEST"}
+    assert client.post(IMPORTS, headers=accountant, files=upload(other), data=yes).status_code == 403
     assert client.post(f"{IMPORTS}/{made['id']}/undo", headers=accountant).status_code == 403
-    assert client.post(IMPORTS, files=upload(other), data={"cards": 1, "cost_cents": 100}).status_code == 401
+    assert client.post(IMPORTS, files=upload(other), data=yes).status_code == 401
 
 
 def test_ten_thousand_rows(client, headers):

@@ -29,6 +29,12 @@ export function ResultStep({ made, problems, onUndone, onAnother, onSeeCards }: 
           {count(made.rows_left_out, "row was", "rows were")} left out. <DownloadProblems problems={problems} />
         </p>
       ) : null}
+      {made.rows_already_in ? (
+        <p>
+          {count(made.rows_already_in, "row was", "rows were")} left out because the card is in already, or may be.
+          Those cards stayed as they were.
+        </p>
+      ) : null}
       <div className="purchase-actions">
         <UndoImport row={made} onUndone={() => onUndone(made)} />
         <button className="btn2" onClick={onAnother}>

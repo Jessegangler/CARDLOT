@@ -11,7 +11,7 @@ from ...errors import ImportRefused
 from .drafts import CardDraft, ProblemRow, SheetCards, read_cards
 from .fields import COST_FIELDS, NAME_FIELDS
 from .files import RawSheet, read_sheets
-from .matching import SheetMatch, match_columns, settle_price_per_card
+from .matching import Layout, SheetMatch, match_columns, settle_price_per_card
 from .tables import Table, find_table, share_of_cards
 
 SOLD_SHEET_NAME = re.compile(r"(?<!not )(?<!for )\b(?:sold|sales)\b", re.IGNORECASE)
@@ -31,6 +31,16 @@ class SheetKind(StrEnum):
     INVENTORY = "inventory"
     SOLD = "sold"
     NOT_INVENTORY = "not_inventory"
+
+
+@dataclass(frozen=True)
+class SavedLayout:
+    """The columns of one sheet as they were when it was saved."""
+
+    import_id: int
+    sheet: str
+    is_sold_sheet: bool
+    fields: Layout
 
 
 @dataclass(frozen=True)
@@ -64,15 +74,19 @@ def read_file(
     chosen_sheets: Sequence[str] | None = None,
     corrections: Mapping[str, Mapping[int, str | None]] | None = None,
     day_first: bool | None = None,
+    saved_layouts: Sequence[SavedLayout] = (),
 ) -> FilePreview:
     """``corrections`` are a person's own column choices: sheet name -> column -> field. ``chosen_sheets`` are read even
-    when they don't look like an inventory. Without a choice, every visible sheet that looks like one is read."""
+    when they don't look like an inventory. Without a choice, every visible sheet that looks like one is read.
+    ``saved_layouts`` are those of the sheets saved before, the latest first."""
     raw_sheets = read_sheets(data, file_name)
     corrections = corrections or {}
     unknown = ({*(chosen_sheets or ()), *corrections}) - {sheet.name for sheet in raw_sheets}
     if unknown:
         raise ImportRefused(f"{file_name} has no sheet called {', '.join(sorted(unknown))}.")
-    sheets = [_read_sheet(raw, chosen_sheets, corrections.get(raw.name, {}), day_first) for raw in raw_sheets]
+    sheets = [
+        _read_sheet(raw, chosen_sheets, corrections.get(raw.name, {}), day_first, saved_layouts) for raw in raw_sheets
+    ]
     if not any(sheet.result.cards or sheet.result.problems for sheet in sheets):
         raise ImportRefused(
             f"We couldn't find any cards in {file_name}. We look for a list with one card per row, such as a column "
@@ -82,16 +96,21 @@ def read_file(
 
 
 def _read_sheet(
-    raw: RawSheet, chosen: Sequence[str] | None, corrections: Mapping[int, str | None], day_first: bool | None
+    raw: RawSheet,
+    chosen: Sequence[str] | None,
+    corrections: Mapping[int, str | None],
+    day_first: bool | None,
+    saved_layouts: Sequence[SavedLayout],
 ) -> SheetPreview:
     table = find_table(raw.rows)
     if table is None or not table.rows:
         return SheetPreview(raw.name, SheetKind.NOT_INVENTORY, False, "It has no list of cards.")
     is_sold_sheet = bool(SOLD_SHEET_NAME.search(raw.name))
-    match = settle_price_per_card(match_columns(table, is_sold_sheet, corrections), table)
+    last_time = _layout_last_time(raw.name, table, is_sold_sheet, saved_layouts)
+    match = settle_price_per_card(match_columns(table, is_sold_sheet, corrections, last_time), table)
     is_picked = chosen is not None and raw.name in chosen
     has_names = any(key in match.index_of for key in NAME_FIELDS)
-    if not has_names or not (is_picked or corrections or _is_about_cards(table, match)):
+    if not has_names or not (is_picked or corrections or last_time or _is_about_cards(table, match)):
         reason = "It doesn't look like a list of cards."
         return SheetPreview(raw.name, SheetKind.NOT_INVENTORY, False, reason, table, match)
     kind = SheetKind.SOLD if is_sold_sheet else SheetKind.INVENTORY
@@ -101,6 +120,39 @@ def _read_sheet(
         return SheetPreview(raw.name, kind, False, "It is hidden in the file.", table, match)
     result = read_cards(raw.name, table, match, is_sold_sheet, day_first)
     return SheetPreview(raw.name, kind, True, "", table, match, result)
+
+
+def layouts_of(sheets: Sequence[SheetPreview]) -> list[dict]:
+    """What to remember of the sheets that were read: only their headings and the fields. A sheet without headings has
+    nothing to be known by."""
+    return [
+        {
+            "sheet": sheet.name,
+            "is_sold_sheet": sheet.kind == SheetKind.SOLD,
+            "fields": {column.heading: column.field for column in sheet.match.columns},
+        }
+        for sheet in sheets
+        if sheet.is_read and sheet.match and sheet.table and sheet.table.heading_row is not None
+    ]
+
+
+def _layout_last_time(
+    name: str, table: Table, is_sold_sheet: bool, saved_layouts: Sequence[SavedLayout]
+) -> Layout | None:
+    """The layout of the latest import that had a sheet with exactly these headings. It is taken whole, never put
+    together from several. When that import read two such sheets in different ways, the name of the sheet decides."""
+    if table.heading_row is None:
+        return None
+    same = [
+        layout
+        for layout in saved_layouts
+        if layout.is_sold_sheet == is_sold_sheet and set(layout.fields) == set(table.headings)
+    ]
+    latest = [layout for layout in same if layout.import_id == same[0].import_id]
+    named = next((layout.fields for layout in latest if layout.sheet == name), None)
+    if named is None and latest and all(layout.fields == latest[0].fields for layout in latest):
+        return latest[0].fields
+    return named
 
 
 def _is_about_cards(table: Table, match: SheetMatch) -> bool:
