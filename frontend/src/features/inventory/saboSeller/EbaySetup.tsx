@@ -41,12 +41,12 @@ export function EbaySetup({ status, onChanged }: EbaySetupProps) {
 export function SignIn({ onDone }: { onDone: () => void }) {
   const [address, setAddress] = useState("");
   const { busy, error, run } = useAction();
-  const open = (withoutCancelling: boolean) =>
-    run(async () => window.open((await startEbaySignIn(withoutCancelling)).url, "_blank", "noopener"));
+  const open = (without?: "claims" | "cancelling") =>
+    run(async () => window.open((await startEbaySignIn(without)).url, "_blank", "noopener"));
   return (
     <>
       <b>Connect eBay, once, so I can list cards.</b>
-      <button className="btn2" disabled={busy} onClick={() => open(false)}>
+      <button className="btn2" disabled={busy} onClick={() => open()}>
         1. Sign in on eBay ↗
       </button>
       <label>
@@ -63,7 +63,10 @@ export function SignIn({ onDone }: { onDone: () => void }) {
       {error ? (
         <>
           <div role="alert">{error}</div>
-          <button className="btn2" disabled={busy} onClick={() => open(true)}>
+          <button className="btn2" disabled={busy} onClick={() => open("claims")}>
+            Sign in without lost-mail claims ↗
+          </button>
+          <button className="btn2" disabled={busy} onClick={() => open("cancelling")}>
             Sign in without cancelling orders ↗
           </button>
         </>
