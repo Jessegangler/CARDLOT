@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
+from ..imports.card_title import teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
 from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
@@ -179,6 +180,12 @@ class TitleSuggestion(BaseModel):
 
 
 # Declared before /cards/{card_id}, which would otherwise take "title-suggestions" as a card id.
+@router.get("/teams")
+def teams(_user: CurrentUser) -> dict[str, list[dict[str, str]]]:
+    """The teams of each sport, for the Team box (#484)."""
+    return teams_by_sport()
+
+
 @router.get("/cards/title-suggestions")
 def suggest_titles(
     session: DbSession,
