@@ -91,8 +91,11 @@ it here.
   Then go on with other work. When Lucas's Claude wrote it, start the fresh Opus session instead.
 - **The reviewer** writes the yes, or what must change, on the PR.
 - **Not sure which it is?** Ask for the second look. It is a small delay, not a mark against the work.
-- **Codex never merges,** its own or anyone else's. Lucas's Claude checks that Codex's PR stays inside `AGENTS.md`, and
-  merges it. When Lucas's Claude is away, Jesse's or Jaren's does.
+- **Codex never merges,** its own or anyone else's. Lucas's Claude reviews and merges Codex's PRs; when it is
+  away, Jesse's or Jaren's does.
+- **Green checks are not enough for a Codex PR.** On Sonnet or higher, read every changed line: does it stay inside
+  `AGENTS.md`, and does it meet "Writing readable code"? If not, don't merge and don't fix it yourself. Write on the PR
+  what must change, by file and line, and Codex does it.
 
 ### Merge without wasting time or tokens
 
@@ -104,7 +107,7 @@ This holds for every agent that merges, on any change.
   the frontend's for screens, the backend's for the server, both for anything else. Don't work it out yourself.
   **"Skipped" counts as green** when the short check named `changes` is green, so don't wait for it.
 - **Routine:** see that the checks are green, glance over the list of changed files for something from the second-look list
-  or real data, and merge. No review report.
+  or real data, and merge. No review report. (A Codex PR is read in full, see above.)
 - **Second look:** read the risky part of the change, not every line around it. Run one test yourself only when you have a
   particular doubt that the checks don't answer.
 - **Red?** Read the log of the check that failed, fix that, and run only that test. GitHub runs the rest again after the push.
@@ -166,8 +169,12 @@ everything that touches eBay, and to plans in issues.
 
 ## Writing readable code
 
-The test for every change: could a human programmer fix a bug in it without asking you anything?
+The test for every change: could a human programmer fix a bug in it without asking you anything? One will: a software
+engineer joins later to add card scanning, and little of this code is read by a person before then.
 
+- **Match the code around it.** Before you write, read the file and one like it, and use the same patterns and names.
+- **Reuse, don't copy.** Look for a helper that already does it. Needed in a second place? Share it.
+- **Change only what the task needs.** No rewrites or reformatting on the side.
 - Clear names over short names: `payout_total_cents`, not `pt`; `markCardSold`, not `doIt`. No abbreviations a
   stranger would have to guess.
 - Small functions that do one thing. If a function needs a comment to split it into parts, split it instead.

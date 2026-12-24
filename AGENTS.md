@@ -128,6 +128,11 @@ Checked: clicked through the steps above in a practice copy with made-up data, a
   the default branch, `claude/restructure-app`, say in it that it is for Lucas's Claude to check and merge, and stop.
 - **One task, one branch, one small pull request.** Name the branch `codex/<short-topic>`, cut from the latest default
   branch. First check the open issues and pull requests, in case a Claude is already on it.
+- **Write code a new engineer can follow.** "Writing readable code" in CONTRIBUTING.md is the bar. Read the file and one
+  like it first, use the same patterns and names, reuse what is there, and keep it small. Copied code, leftovers and code
+  you can't explain get sent back.
+- **Read your own diff line by line before you open the pull request,** and fix what falls short. A Claude reads every
+  line too. When it sends something back, fix it on the same branch.
 - **Before you open it,** run `git diff --name-only origin/claude/restructure-app...` and take out every file that isn't
   under "What you may change".
 - **Test lightly:** GitHub runs the full checks on your pull request, so don't run them all yourself. Do only
