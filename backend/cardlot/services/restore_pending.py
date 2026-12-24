@@ -22,11 +22,11 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, us_time
+from .. import audit
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
 from ..models import CardShow, Notification, RestoreNote, ShowStatus, User, WhatnotShow, utcnow
-from . import backup_zip, calendar_events, restore, restored_cards, todos
+from . import backup_zip, business, calendar_events, restore, restored_cards, todos
 from .backups import BackupPlan, sqlite_path
 
 PENDING = "restore-pending.json"
@@ -196,7 +196,7 @@ def _say_nothing_old(session: Session) -> None:
     now = datetime.now(UTC)
     newest = session.scalar(select(func.max(Notification.id))) or 0
     calendar_events.announce_reminders(session, now)
-    todos.announce_overdue(session, us_time.local(us_time.EASTERN, now).date())
+    todos.announce_overdue(session, business.today(session, now))
     session.execute(delete(Notification).where(Notification.id > newest))
 
 

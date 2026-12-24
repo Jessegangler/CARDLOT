@@ -6,7 +6,17 @@ import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
 import { BusinessLogo } from "./BusinessLogo";
 
-const BOXES: [keyof Business, string, number][] = [
+const ZONES = [
+  ["eastern", "Eastern"],
+  ["central", "Central"],
+  ["mountain", "Mountain"],
+  ["arizona", "Arizona (no daylight time)"],
+  ["pacific", "Pacific"],
+  ["alaska", "Alaska"],
+  ["hawaii", "Hawaii"],
+];
+
+const BOXES: ["legal_name" | "display_name" | "address" | "phone" | "email", string, number][] = [
   ["legal_name", "Legal name (printed on reports)", 120],
   ["display_name", "Name to show (printed on invoices)", 120],
   ["address", "Address", 255],
@@ -106,6 +116,23 @@ function BusinessForm(props: {
             </label>
           </p>
         ))}
+        <p>
+          <label>
+            <b>Time zone (decides what day it is for reminders and due dates)</b>
+            <br />
+            <select
+              value={details.time_zone || "eastern"}
+              disabled={!props.isApprover}
+              onChange={(event) => setDetails({ ...details, time_zone: event.target.value })}
+            >
+              {ZONES.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </p>
         <div className="set-about">
           {props.isApprover
             ? "Changing a name affects reports and invoices made from now on. The books stay as they are."

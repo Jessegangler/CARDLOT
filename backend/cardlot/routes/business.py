@@ -18,6 +18,7 @@ class BusinessIn(BaseModel):
     address: str = Field(default="", max_length=255)
     phone: str = Field(default="", max_length=40)
     email: str = Field(default="", max_length=120)
+    time_zone: str = Field(default="", max_length=20)
 
 
 class BusinessOut(BusinessIn):

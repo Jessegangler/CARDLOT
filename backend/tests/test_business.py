@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from datetime import UTC, date, datetime
 
 import pytest
 from conftest import get_user
@@ -58,3 +59,15 @@ def test_a_logo_is_kept_small_and_only_the_approver_changes_it(session, tmp_path
 
     with Image.open(business_logo.logo_path(session, tmp_path)) as saved:
         assert saved.size == (600, 300)
+
+
+def test_the_day_is_counted_on_the_business_own_clock(session):
+    approver = get_user(session, "test-approver")
+    late = datetime(2026, 7, 2, 5, 30, tzinfo=UTC)  # 1:30 AM Eastern, still July 1 in Arizona
+    assert business.today(session, late) == date(2026, 7, 2)
+    with pytest.raises(BookkeepingError):
+        business.save(session, approver, DETAILS | {"time_zone": "TEST nowhere"})
+
+    business.save(session, approver, DETAILS | {"time_zone": "arizona"})
+
+    assert business.today(session, late) == date(2026, 7, 1)
