@@ -91,11 +91,12 @@ it here.
   Then go on with other work. When Lucas's Claude wrote it, start the fresh Opus session instead.
 - **The reviewer** writes the yes, or what must change, on the PR.
 - **Not sure which it is?** Ask for the second look. It is a small delay, not a mark against the work.
-- **Codex never merges,** its own or anyone else's. Lucas's Claude reviews and merges Codex's PRs; when it is
-  away, Jesse's or Jaren's does.
+- **Codex never merges,** its own or anyone else's. Any Claude may merge Codex's PRs, for Jesse, Lucas or Jaren.
 - **Green checks are not enough for a Codex PR.** On Sonnet or higher, read every changed line: does it stay inside
-  `AGENTS.md`, and does it meet "Writing readable code"? If not, don't merge and don't fix it yourself. Write on the PR
-  what must change, by file and line, and Codex does it.
+  `AGENTS.md`, and does it meet "Writing readable code"? **Fix what falls short yourself,** on
+  Codex's branch, say on the PR what you changed, and merge once the checks are green again (Jesse, December 24).
+  Outside its allowed list, or nearly a rewrite? Don't patch it: close it, say why, and put the job in an issue for the
+  Claude whose area it is. A fix to something risky still needs a second look.
 
 ### Merge without wasting time or tokens
 

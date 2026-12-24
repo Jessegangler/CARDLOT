@@ -125,14 +125,14 @@ Checked: clicked through the steps above in a practice copy with made-up data, a
 - Read [CLAUDE.md](CLAUDE.md), then [CONTRIBUTING.md](CONTRIBUTING.md), before your first change. Where they say
   "Claude", they mean you too, but this file wins where it is stricter.
 - **Never merge,** not your own pull request and not anyone else's, also when the checks are green. Open a pull request into
-  the default branch, `claude/restructure-app`, say in it that it is for Lucas's Claude to check and merge, and stop.
+  the default branch, `claude/restructure-app`, say in it that it is for a Claude to check and merge, and stop.
 - **One task, one branch, one small pull request.** Name the branch `codex/<short-topic>`, cut from the latest default
   branch. First check the open issues and pull requests, in case a Claude is already on it.
 - **Write code a new engineer can follow.** "Writing readable code" in CONTRIBUTING.md is the bar. Read the file and one
-  like it first, use the same patterns and names, reuse what is there, and keep it small. Copied code, leftovers and code
-  you can't explain get sent back.
-- **Read your own diff line by line before you open the pull request,** and fix what falls short. A Claude reads every
-  line too. When it sends something back, fix it on the same branch.
+  like it first, use the same patterns and names, reuse what is there, and keep it small. Leave no copied code, no
+  leftovers, and nothing you can't explain.
+- **Read your own diff line by line before you open the pull request,** and fix what falls short. The Claude who
+  merges it reads every line too, and may fix it on your branch: get its changes before you push there again.
 - **Before you open it,** run `git diff --name-only origin/claude/restructure-app...` and take out every file that isn't
   under "What you may change".
 - **Test lightly:** GitHub runs the full checks on your pull request, so don't run them all yourself. Do only
