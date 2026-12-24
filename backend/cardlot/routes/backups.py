@@ -13,9 +13,9 @@ from pydantic import BaseModel
 
 from .. import audit
 from ..backup_schedule import back_up_now, copy_to_second_folder_now
-from ..deps import CurrentUser, DbSession
+from ..deps import CurrentUser, DbSession, on_this_pc
 from ..errors import BookkeepingError, NotFound
-from ..services import backup_places, backup_zip, backups, restore_check, restore_pending
+from ..services import backup_places, backup_zip, backups, restore_check, restore_pending, restored_cards
 from ..services.backups import BackupPlan
 from ..services.ledger import require_approver
 
@@ -219,25 +219,27 @@ def check_listed(name: str, plan: ApproversPlan) -> dict:
 
 # Restoring from the screen (#263), step 2: the swap itself happens at the next start (services/restore_pending.py).
 
-# "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.
-LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
-
-
-def _on_this_pc(request: Request) -> None:
-    host = request.client.host if request.client else ""
-    if host not in LOCAL_HOSTS:
-        raise BookkeepingError("Restoring is only done on the PC that runs CARDLOT.")
-
 
 class RestoreIn(BaseModel):
     name: str = ""  # a backup in the list, or empty for the file dropped last
     confirm: str = ""
 
 
+class RestoredCardOut(BaseModel):
+    """One card to settle: ``what`` happened to it after the backup, in words."""
+
+    id: int
+    serial: str
+    description: str
+    what: str
+
+
 class RestoreStatusOut(BaseModel):
     pending: str | None  # the backup that goes back at the next start
     last: dict | None  # what the last restore did: ok, backup, saved_first, reason, at
     ebay_on_hold: bool
+    compared: bool = True  # False when there were no newer books here to compare with, as on a new PC
+    cards: list[RestoredCardOut] = []  # to settle before the hold is lifted
 
 
 def _backup_named(plan: BackupPlan, name: str) -> Path:
@@ -258,7 +260,7 @@ def ask_to_restore(
     body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
 ) -> RestoreStatusOut:
     """Saves today first, then restores at the next start. Type RESTORE: an OK button is not enough."""
-    _on_this_pc(request)
+    on_this_pc(request, "Restoring")
     restore_pending.ask(session, plan, user, _backup_named(plan, body.name), body.confirm)
     session.commit()
     return restore_status(plan, session)
@@ -269,11 +271,11 @@ def undo_restore(
     body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
 ) -> RestoreStatusOut:
     """Puts back the books saved just before the last restore, the same way."""
-    _on_this_pc(request)
+    on_this_pc(request, "Restoring")
     last = restore_pending.last_done(plan)
     if not last or not last.get("ok") or not last.get("saved_first"):
         raise BookkeepingError("There is no restore to undo.")
-    restore_pending.ask(session, plan, user, Path(last["saved_first"]), body.confirm)
+    restore_pending.ask(session, plan, user, Path(last["saved_first"]), body.confirm, undo=True)
     session.commit()
     return restore_status(plan, session)
 
@@ -287,12 +289,25 @@ def cancel_restore(plan: ApproversPlan, session: DbSession) -> RestoreStatusOut:
 
 @router.get("/restore")
 def restore_status(plan: ApproversPlan, session: DbSession) -> RestoreStatusOut:
-    asked = restore_pending.pending(plan)
+    asked, note = restore_pending.pending(plan), restore_pending.latest_note(session)
     return RestoreStatusOut(
         pending=Path(asked.backup).name if asked else None,
         last=restore_pending.last_done(plan),
         ebay_on_hold=restore_pending.ebay_on_hold(session),
+        compared=note is None or note.compared,
+        cards=[
+            RestoredCardOut(id=row.id, serial=row.serial, description=row.description, what=row.what)
+            for row in restored_cards.open_cards(session)
+        ],
     )
+
+
+@router.post("/restore/cards/{row_id}/settle")
+def settle_card(row_id: int, plan: ApproversPlan, session: DbSession, user: CurrentUser) -> RestoreStatusOut:
+    """One card from the list was checked, and the books are right or will be put right."""
+    restored_cards.settle(session, user, row_id)
+    session.commit()
+    return restore_status(plan, session)
 
 
 @router.delete("/restore/ebay-hold")

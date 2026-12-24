@@ -3,7 +3,12 @@
 import type { ViewProps } from "../../app/types";
 import { CompanyPapers } from "./documents/CompanyPapers";
 
-export function DocumentsTab({ v }: ViewProps) {
+interface DocumentsTabProps extends ViewProps {
+  startSearch: string;
+  changed: () => void;
+}
+
+export function DocumentsTab({ v, startSearch, changed }: DocumentsTabProps) {
   return (
     <div className="card" style={{ display: "grid", gap: "14px" }}>
       <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
@@ -15,7 +20,7 @@ export function DocumentsTab({ v }: ViewProps) {
           Partner money
         </button>
       </div>
-      <CompanyPapers canChange={v.role !== "accountant"} />
+      <CompanyPapers canChange={v.role !== "accountant"} startSearch={startSearch} changed={changed} />
     </div>
   );
 }

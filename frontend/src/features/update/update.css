@@ -1,0 +1,40 @@
+/* "Update CARDLOT" (#257): the note on every page, the button, and the cover while it runs. */
+.update-note {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+}
+.update-note summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.update-note-failed {
+  border-bottom: 2px solid var(--danger);
+}
+.update-message {
+  white-space: pre-line;
+}
+.update-button {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: 640px;
+}
+.update-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.update-box {
+  max-width: 460px;
+  padding: 24px;
+}

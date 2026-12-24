@@ -12,26 +12,29 @@ the highest serial ever used (``serial_floor``), because eBay knows serials as C
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, us_time
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
-from ..models import CardShow, RestoreNote, ShowStatus, User, WhatnotShow, utcnow
-from . import backup_zip, restore
+from ..models import CardShow, Notification, RestoreNote, ShowStatus, User, WhatnotShow, utcnow
+from . import backup_zip, calendar_events, restore, restored_cards, todos
 from .backups import BackupPlan, sqlite_path
 
 PENDING = "restore-pending.json"
 DONE = "restore-done.json"
 CONFIRM_WORD = "RESTORE"
 SERIAL_PREFIX = "CL-"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,7 @@ class Asked:
     asked_by: str
     asked_at: str
     serial_floor: str
+    undo: bool = False  # putting back the books from just before the last restore
 
 
 def _highest_serial(database: Path) -> str:
@@ -74,7 +78,7 @@ def busy_with(session: Session) -> str:
     return ""
 
 
-def ask(session: Session, plan: BackupPlan, user: User, backup: Path, confirm: str) -> Asked:
+def ask(session: Session, plan: BackupPlan, user: User, backup: Path, confirm: str, undo: bool = False) -> Asked:
     """Save today as a checked ZIP, then leave the note that restores ``backup`` at the next start."""
     if confirm.strip() != CONFIRM_WORD:
         raise BookkeepingError(f"Type {CONFIRM_WORD} to restore. Nothing was changed.")
@@ -93,6 +97,7 @@ def ask(session: Session, plan: BackupPlan, user: User, backup: Path, confirm: s
         asked_by=user.username,
         asked_at=datetime.now(UTC).isoformat(timespec="seconds"),
         serial_floor=_highest_serial(sqlite_path(plan.db_url)),
+        undo=undo,
     )
     (plan.backups_dir / PENDING).write_text(json.dumps(asdict(asked)), encoding="utf-8")
     (plan.backups_dir / DONE).unlink(missing_ok=True)
@@ -138,22 +143,61 @@ def at_start(plan: BackupPlan | None) -> None:
     (plan.backups_dir / DONE).write_text(json.dumps(done), encoding="utf-8")
 
 
+def restore_from_command_line(plan: BackupPlan, backup: Path) -> restore.Restored:
+    """Restore with CARDLOT closed (``manage restore``), with the same eBay hold, serial floor and list of cards as a
+    restore from the screen."""
+    floor = _highest_serial(sqlite_path(plan.db_url))
+    try:
+        saved = str(backup_zip.make_zip(plan).path)
+    except Exception:  # noqa: BLE001 (books too damaged to back up are a reason to restore, not to stop)
+        saved = ""
+    restored = restore.restore(plan, backup)
+    asked = Asked(
+        backup=str(backup),
+        # Without a ZIP there is nothing to compare with, and the screen then asks to check the cards by hand.
+        saved_first=saved or str(restored.saved_first or ""),
+        asked_by="command line",
+        asked_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        serial_floor=floor,
+    )
+    _note(plan, asked)
+    return restored
+
+
 def _note(plan: BackupPlan, asked: Asked) -> None:
     engine = make_engine(plan.db_url)
     try:
         init_db(engine)  # an older backup gets the newest columns
         with session_scope(make_session_factory(engine)) as session:
             floor = max(asked.serial_floor, _highest_serial(sqlite_path(plan.db_url)))
-            session.add(
-                RestoreNote(
-                    backup_name=Path(asked.backup).name,
-                    saved_first=asked.saved_first,
-                    asked_by=asked.asked_by,
-                    serial_floor=floor,
-                )
+            note = RestoreNote(
+                backup_name=Path(asked.backup).name,
+                saved_first=asked.saved_first,
+                asked_by=asked.asked_by,
+                serial_floor=floor,
             )
+            session.add(note)
+            session.flush()
+            _say_nothing_old(session)
+        # On its own: the books are back already, and a list that can't be made must not look like a failed restore.
+        # Then the note says nothing was compared, and the screen asks to check by hand.
+        try:
+            with session_scope(make_session_factory(engine)) as session:
+                restored_cards.compare(session, latest_note(session), Path(asked.saved_first), undo=asked.undo)
+        except Exception:
+            logger.exception("The cards could not be compared with the books from before the restore.")
     finally:
         engine.dispose()
+
+
+def _say_nothing_old(session: Session) -> None:
+    """Reminders and overdue to-dos from between the backup and now were said already, so they are marked as said
+    without ringing again."""
+    now = datetime.now(UTC)
+    newest = session.scalar(select(func.max(Notification.id))) or 0
+    calendar_events.announce_reminders(session, now)
+    todos.announce_overdue(session, us_time.local(us_time.EASTERN, now).date())
+    session.execute(delete(Notification).where(Notification.id > newest))
 
 
 def latest_note(session: Session) -> RestoreNote | None:
@@ -179,6 +223,9 @@ def lift_ebay_hold(session: Session, user: User) -> None:
     note = latest_note(session)
     if note is None or not note.ebay_hold:
         raise BookkeepingError("Nothing towards eBay is on hold.")
+    left = len(restored_cards.open_cards(session))
+    if left:
+        raise BookkeepingError(f"{left} {'card' if left == 1 else 'cards'} on the list still to settle first.")
     note.ebay_hold, note.hold_lifted_at, note.hold_lifted_by = False, utcnow(), user.username
     audit.log(session, user, "backup.ebay_hold_lifted", "backups", "", note.backup_name)
     session.flush()

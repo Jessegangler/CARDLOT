@@ -70,6 +70,8 @@ class Watch:
     bell: bool = False
     # Rings in its own way rather than once per finding: "sat too long" once per purchase, its cheap cards on Mondays.
     rings_itself: bool = False
+    # The cards it means, for a watch about cards: its button opens exactly those in Inventory (#264).
+    cards: Callable[[Session, date, int | None], list[Card]] | None = None
     # Can't be switched off, and says more than a count: ``tell`` gives its line (#231, step 5).
     always_on: bool = False
     tell: Callable[[Session], str] | None = None
@@ -83,18 +85,23 @@ def _cards(cards: list[Card]) -> int:
     return sum(card.group_count for card in cards)
 
 
+def _many(cards: Callable[[Session, date, int | None], list[Card]]) -> Callable[[Session, date, int | None], int]:
+    """The count of a watch about cards, counting each card in a group."""
+    return lambda session, today, number: _cards(cards(session, today, number))
+
+
 def _in_status(session: Session, status: CardStatus) -> list[Card]:
     return list(session.scalars(select(Card).where(Card.status == status)))
 
 
-def _listed_too_long(session: Session, today: date, days: int | None) -> int:
+def _listed_too_long(session: Session, today: date, days: int | None) -> list[Card]:
     before = today - timedelta(days=days or 30)
     listed = _in_status(session, CardStatus.LISTED)
-    return _cards([card for card in listed if card.listed_date and card.listed_date <= before])
+    return [card for card in listed if card.listed_date and card.listed_date <= before]
 
 
-def _listed_without_price(session: Session, _today: date, _number: int | None) -> int:
-    return _cards([card for card in _in_status(session, CardStatus.LISTED) if card.listed_price_cents is None])
+def _listed_without_price(session: Session, _today: date, _number: int | None) -> list[Card]:
+    return [card for card in _in_status(session, CardStatus.LISTED) if card.listed_price_cents is None]
 
 
 def number_of(session: Session, key: str) -> int:
@@ -126,24 +133,27 @@ def _cheap_cards_sat_too_long(session: Session, today: date, dollars: int | None
     return sum(purchase.cards for purchase in _sat_too_long(session, today, cheap=True, dollars=dollars))
 
 
-def _hold_unassigned(session: Session, _today: date, _number: int | None) -> int:
-    return _cards([card for card in _in_status(session, CardStatus.HOLD) if not card.assigned_to])
+def _cards_of(session: Session, purchases: list) -> list[Card]:
+    ids = [card_id for purchase in purchases for card_id in purchase.card_ids]
+    return list(session.scalars(select(Card).where(Card.id.in_(ids))))
 
 
-def _hold_worth_selling(session: Session, today: date, percent: int | None) -> int:
+def _hold_unassigned(session: Session, _today: date, _number: int | None) -> list[Card]:
+    return [card for card in _in_status(session, CardStatus.HOLD) if not card.assigned_to]
+
+
+def _hold_worth_selling(session: Session, today: date, percent: int | None) -> list[Card]:
     """Cards on Hold that we sold the same card for, away from eBay, at least this percent over what we paid (#265).
     Never asks eBay, and never goes by a price read on eBay."""
     over = 1 + (percent or 0) / 100
     hold = [card for card in _in_status(session, CardStatus.HOLD) if not card.is_someone_elses]
     worth = check_prices(session, None, hold, today).checks if hold else []
     by_id = {card.id: card for card in hold}
-    return _cards(
-        [
-            by_id[check.card_id]
-            for check in worth
-            if check.market_cents and check.market_cents >= by_id[check.card_id].cost_cents * over
-        ]
-    )
+    return [
+        by_id[check.card_id]
+        for check in worth
+        if check.market_cents and check.market_cents >= by_id[check.card_id].cost_cents * over
+    ]
 
 
 def _listed_and_worth(session: Session, today: date) -> list[tuple[Card, int | None]]:
@@ -153,27 +163,23 @@ def _listed_and_worth(session: Session, today: date) -> list[tuple[Card, int | N
     return [(card, worth.get(card.id)) for card in listed] if listed else []
 
 
-def _listed_too_low(session: Session, today: date, percent: int | None) -> int:
+def _listed_too_low(session: Session, today: date, percent: int | None) -> list[Card]:
     """Asking this percent or more under what the card is worth. With nothing to go by, no opinion."""
     under = 1 - (percent or 15) / 100
-    return _cards(
-        [
-            card
-            for card, worth in _listed_and_worth(session, today)
-            if worth and card.listed_price_cents is not None and card.listed_price_cents <= worth * under
-        ]
-    )
+    return [
+        card
+        for card, worth in _listed_and_worth(session, today)
+        if worth and card.listed_price_cents is not None and card.listed_price_cents <= worth * under
+    ]
 
 
-def _listed_too_high(session: Session, today: date, percent: int | None) -> int:
+def _listed_too_high(session: Session, today: date, percent: int | None) -> list[Card]:
     over = 1 + (percent or 25) / 100
-    return _cards(
-        [
-            card
-            for card, worth in _listed_and_worth(session, today)
-            if worth and card.listed_price_cents is not None and card.listed_price_cents >= worth * over
-        ]
-    )
+    return [
+        card
+        for card, worth in _listed_and_worth(session, today)
+        if worth and card.listed_price_cents is not None and card.listed_price_cents >= worth * over
+    ]
 
 
 def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
@@ -189,11 +195,9 @@ def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
     return len(nearly) + len(just)
 
 
-def _missing_purchase_facts(session: Session, _today: date, _number: int | None) -> int:
+def _missing_purchase_facts(session: Session, _today: date, _number: int | None) -> list[Card]:
     stock = session.scalars(select(Card).where(Card.status.in_(IN_STOCK_STATUSES)))
-    return _cards(
-        [card for card in stock if not card.is_someone_elses and (card.purchase_date is None or not card.lot)]
-    )
+    return [card for card in stock if not card.is_someone_elses and (card.purchase_date is None or not card.lot)]
 
 
 def _bank_lines_waiting(session: Session, today: date, days: int | None) -> int:
@@ -259,7 +263,10 @@ def _still_to_ship(session: Session, today: date, days: int | None) -> int:
 
 def _ebay_stopped(session: Session, _today: date, _number: int | None) -> int:
     """The cards that could sell twice while CARDLOT can't end eBay listings; 1 when none are listed."""
-    return max(1, len(ebay_health.cards_at_risk(session))) if ebay_health.problem_now(session) else 0
+    problem = ebay_health.problem_now(session)
+    if problem is None:
+        return 0
+    return 1 if problem.kind == ebay_health.PAYOUTS else max(1, len(ebay_health.cards_at_risk(session)))
 
 
 def _ebay_words(session: Session) -> str:
@@ -281,6 +288,7 @@ AT_GRADER = {"screen": "inventory", "tab": "grading"}
 EBAY_STOPPED = "ebay_stopped"
 SABO_OPERATIONS = {"screen": "sabo", "tab": "ops"}
 SAT_TOO_LONG = {"screen": "sabo", "tab": "sell"}  # the list of the cards meant, on Sabo's Sell tab
+PRICES = {"screen": "sabo", "tab": "sell"}  # each with its price, what it's worth and where that comes from
 
 WATCHES: list[Watch] = [
     Watch(
@@ -288,20 +296,22 @@ WATCHES: list[Watch] = [
         "sales",
         "Listings that have sat a long time",
         lambda n, days: f"{_plural(n, 'listing has', 'listings have')} sat {days} days or more",
-        _listed_too_long,
+        _many(_listed_too_long),
         INVENTORY,
         "Inventory: each card's listed date",
         number=30,
         number_words="days",
+        cards=_listed_too_long,
     ),
     Watch(
         "listed_without_price",
         "sales",
         "Listed cards with no asking price",
         lambda n, _: f"{_plural(n, 'listed card has', 'listed cards have')} no price",
-        _listed_without_price,
+        _many(_listed_without_price),
         INVENTORY,
         "Inventory: listed cards' asking price",
+        cards=_listed_without_price,
     ),
     Watch(
         "sat_too_long",
@@ -314,6 +324,7 @@ WATCHES: list[Watch] = [
         number=365,
         number_words="days",
         rings_itself=True,
+        cards=lambda session, today, days: _cards_of(session, _sat_too_long(session, today, cheap=False, days=days)),
     ),
     Watch(
         "sat_too_long_cheap",
@@ -329,15 +340,19 @@ WATCHES: list[Watch] = [
         number_words="dollars",
         number_range=(1, 1000),
         rings_itself=True,
+        cards=lambda session, today, dollars: _cards_of(
+            session, _sat_too_long(session, today, cheap=True, dollars=dollars)
+        ),
     ),
     Watch(
         "hold_unassigned",
         "sales",
         "Cards on Hold that nobody is assigned to",
         lambda n, _: f"{_plural(n, 'card on Hold has', 'cards on Hold have')} nobody assigned",
-        _hold_unassigned,
+        _many(_hold_unassigned),
         INVENTORY,
         "Inventory: Hold cards' Assigned to",
+        cards=_hold_unassigned,
     ),
     Watch(
         "hold_worth_selling",
@@ -347,36 +362,39 @@ WATCHES: list[Watch] = [
             f"{_plural(n, 'card on Hold looks', 'cards on Hold look')} worth selling: "
             f"we sold the same card for {percent}% or more over cost"
         ),
-        _hold_worth_selling,
-        {"screen": "sabo", "tab": "sell"},
+        _many(_hold_worth_selling),
+        INVENTORY,
         "Our own sales on Whatnot, by DM and in person in the last 180 days. eBay's prices are never used",
         number=20,
         number_words="% over cost",
         number_range=(0, 1000),
+        cards=_hold_worth_selling,
     ),
     Watch(
         "listed_too_low",
         "sales",
         "Listed cards that look priced too low",
         lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too low",
-        _listed_too_low,
-        INVENTORY,
+        _many(_listed_too_low),
+        PRICES,
         "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
         number=15,
         number_words="% under",
         number_range=(1, 90),
+        cards=_listed_too_low,
     ),
     Watch(
         "listed_too_high",
         "sales",
         "Listed cards that look priced too high",
         lambda n, pct: f"{_plural(n, 'listed card looks', 'listed cards look')} priced {pct}% or more too high",
-        _listed_too_high,
-        INVENTORY,
+        _many(_listed_too_high),
+        PRICES,
         "Asking price against our own sales of the same card away from eBay, last 180 days. Sabo never changes a price",
         number=25,
         number_words="% over",
         number_range=(1, 500),
+        cards=_listed_too_high,
     ),
     Watch(
         "lots_paid_back",
@@ -395,9 +413,10 @@ WATCHES: list[Watch] = [
         "acquisitions",
         "Cards in stock with no purchase date or no lot",
         lambda n, _: f"{_plural(n, 'card is', 'cards are')} missing a purchase date or a lot",
-        _missing_purchase_facts,
+        _many(_missing_purchase_facts),
         INVENTORY,
         "Inventory: each card's purchase date and lot",
+        cards=_missing_purchase_facts,
     ),
     Watch(
         "bank_lines_waiting",
@@ -552,6 +571,25 @@ WATCHES: list[Watch] = [
     ),
 ]
 BY_KEY = {watch.key: watch for watch in WATCHES}
+
+
+def link_of(watch: Watch) -> dict[str, str]:
+    """Where its button goes. In Inventory, to exactly the cards it means."""
+    return {**watch.link, "watch": watch.key} if watch.cards and watch.link == INVENTORY else watch.link
+
+
+def card_ids(session: Session, key: str, today: date, bought: date | None = None, lot: str | None = None) -> list[int]:
+    """The cards one watch means now, with its number as the business set it. ``bought`` and ``lot``: only those of
+    one purchase."""
+    watch = BY_KEY.get(key)
+    if watch is None or watch.cards is None:
+        raise NotFound(f"Sabo has no watch about cards called {key!r}.")
+    found = watch.cards(session, today, None if watch.number is None else number_of(session, key))
+    return [
+        card.id
+        for card in found
+        if (bought is None or card.purchase_date == bought) and (lot is None or card.lot == lot)
+    ]
 
 
 def _ordinal(day: int) -> str:
@@ -737,14 +775,18 @@ def _notice(state: WatchState, count: int) -> Notification:
     return Notification(
         title=f"Sabo: {watch.say(count, state.number)}",
         body=f"Sabo found this on its check ({watch.source}). Change what Sabo watches on Sabo's page.",
-        screen=notice_screen(watch.link),
+        screen=notice_screen(link_of(watch)),
         kind=f"sabo_{watch.job}",
     )
 
 
 def notice_screen(link: dict[str, str]) -> str:
-    """Where the notice opens, in the one word notifications keep: a Bookkeeping screen, "inventory" or "sabo"."""
-    return link.get("books") or link["screen"]
+    """Where the notice opens, in the one word notifications keep: a Bookkeeping screen, "inventory" or "sabo". With
+    the page after a colon where it matters: "inventory:<watch>" for exactly its cards, "sabo:sell" for the list."""
+    if "books" in link:
+        return link["books"]
+    page = link.get("watch") or (link.get("tab") if link["screen"] == "sabo" else None)
+    return f"{link['screen']}:{page}" if page else link["screen"]
 
 
 def suggestions(session: Session, today: date) -> list[Found]:
@@ -769,7 +811,10 @@ def suggestions(session: Session, today: date) -> list[Found]:
 
 def can_put_off(session: Session, watch: Watch) -> bool:
     """ "Not now" isn't for the eBay watch while cards could sell twice."""
-    return not watch.always_on or not ebay_health.cards_at_risk(session)
+    if not watch.always_on:
+        return True
+    problem = ebay_health.problem_now(session)
+    return problem is None or problem.kind == ebay_health.PAYOUTS or not ebay_health.cards_at_risk(session)
 
 
 def look_at_ebay_watch(session: Session) -> None:

@@ -76,10 +76,10 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
           onOpen={() => openTab("ops")}
           today={{
             works: "part",
-            text: "The run sheet, shipping, files and mileage work. Planning and deadlines aren't hooked up yet.",
+            text: "Show to-dos, deadlines, the run sheet, shipping, files and mileage work.",
           }}
         >
-          Watches what still has to ship. Will plan show days and keep deadlines. Company files and the mileage log are
+          Drafts show to-dos, lists deadlines and watches what still has to ship. Company files and the mileage log are
           there too.
         </Job>
       </div>

@@ -464,6 +464,10 @@ class EbayHealth(Base):
     failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     kind: Mapped[str] = mapped_column(String(20), default="")
     reason: Mapped[str] = mapped_column(String(255), default="")
+    # Payouts are fetched about once an hour (#229), with a permission of their own.
+    payouts_came_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payouts_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # What the notice under the bell is about, so the same problem doesn't ring twice.
     said_kind: Mapped[str] = mapped_column(String(20), default="")
     said_row: Mapped[int] = mapped_column(Integer, default=0)
@@ -891,6 +895,13 @@ class Document(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     replaces_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True, unique=True)
+    # Papers that run out (#234); the rules are in services/document_expiry.py.
+    expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    renews_every_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renewal_cost_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renew_at: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # The latest reminder given for this date, in days before it (60, 30, 7 or 0). None: none yet.
+    reminded_days_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
     deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id])
@@ -1133,7 +1144,7 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text, default="")
     # The bookkeeping screen it opens, on this account: "reconcile" or "bank-accounts". Or "backups", in Settings,
-    # which has no account.
+    # which has no account. "inventory:<watch>" is the cards one of Sabo's watches means, "sabo:sell" a page of Sabo's.
     screen: Mapped[str] = mapped_column(String(40))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
     # What sort of news it is, for each person's notification settings: see KINDS in services/notifications.py.
@@ -1275,6 +1286,8 @@ class WaitingSale(Base):
     payment_method: Mapped[str] = mapped_column(String(20), default="paypal")
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     cards: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    # Low-value cards sold by count: [{"count", "price_cents", "description"}]. None on sales saved before this.
+    from_pile: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -1391,6 +1404,26 @@ class RestoreNote(Base):
     ebay_hold: Mapped[bool] = mapped_column(Boolean, default=True)
     hold_lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     hold_lifted_by: Mapped[str] = mapped_column(String(80), default="")
+    # Whether the cards were compared with the books from just before. Not on a new PC, which had none.
+    compared: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
+
+class RestoredCard(Base):
+    """A card that was sold, listed, added or otherwise changed after the backup that a restore put back (#263). The
+    card in hand is as it was before the restore, not as the books say now, so someone settles each one."""
+
+    __tablename__ = "restored_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("restore_notes.id"))
+    # None for a card added since: it isn't in these books, and its serial is never used again.
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    serial: Mapped[str] = mapped_column(String(20))
+    description: Mapped[str] = mapped_column(String(255), default="")
+    was_status: Mapped[CardStatus] = mapped_column(Enum(CardStatus))
+    what: Mapped[str] = mapped_column(String(255), default="")  # what happened to it, in words
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_by: Mapped[str] = mapped_column(String(80), default="")
 
 
 class SaboWatchSetting(Base):

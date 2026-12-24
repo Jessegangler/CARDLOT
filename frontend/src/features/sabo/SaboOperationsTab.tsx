@@ -1,13 +1,13 @@
-// Sabo's Operations: the run sheet for a show comes from inventory. Show plans and deadlines wait for tables.
-/* BACKEND (show day planner): can be built now. The trigger is a calendar event of type 'show' within 24
-   hours. The draft is to-dos per role (Lucas run sheet and cash box, Jaren ships, Jesse deposits cash and checks the
-   mileage leg) and a floor and ask price per Hold card. Added with one click, never on its own. */
-/* BACKEND (deadlines): calendar events of type tax, renew and dead, plus the month-end lock and the year-end package.
-   Each adds its checklist as to-dos for its owner. Michigan sales tax due date: confirm with Treasury when building. */
+// Sabo's Operations: show to-dos and deadlines from the calendar, the run sheet from inventory, and what still has to ship.
+/* BACKEND (show day planner): still open is a floor and ask price per Hold card for a show. It can't come from
+   eBay's data without eBay's written consent. */
+/* BACKEND (deadlines): calendar and paper dates show (Deadlines.tsx). Left: the oldest ended month that isn't locked
+   needs a read of the locked months, and the year-end package has no date of its own. */
 
 import { useState, type ReactNode } from "react";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { NotConnected } from "../../lib/NotConnected";
+import { Deadlines } from "./Deadlines";
 import { useLoad } from "../bookkeeping/useLoad";
 import { costLabel } from "../inventory/cards/cardTableLogic";
 import { loadCards } from "../inventory/cards/cardsApi";
@@ -17,6 +17,7 @@ import { ShippingWatch } from "./ShippingWatch";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { EbayConnection } from "./EbayConnection";
 import { ListAgain } from "./ListAgain";
+import { ShowDayTodos } from "./ShowDayTodos";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 
 const ROWS_PER_STEP = 25;
@@ -25,9 +26,11 @@ interface Props {
   openOperations: (tab: "miles" | "docs") => void;
   /** The accountant only looks. */
   canChange: boolean;
+  /** Home reads the to-dos at sign-in, so it has to be told to read them again. */
+  refreshTodos: () => void;
 }
 
-export function SaboOperationsTab({ openOperations, canChange }: Props) {
+export function SaboOperationsTab({ openOperations, canChange, refreshTodos }: Props) {
   return (
     <>
       <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
@@ -37,7 +40,7 @@ export function SaboOperationsTab({ openOperations, canChange }: Props) {
         <ListAgain />
       </Section>
       <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">
-        <NotConnected kind="build" what="Each show's to-dos will be drafted here." plan={150} />
+        <ShowDayTodos canChange={canChange} onTodosAdded={refreshTodos} />
         <NotConnected
           kind="build"
           what="The asking and lowest price per card for a show will be drafted here."
@@ -48,8 +51,8 @@ export function SaboOperationsTab({ openOperations, canChange }: Props) {
       <Section title="Shipping watch" about="Sold cards that still have to go in the mail, oldest first.">
         <ShippingWatch canChange={canChange} />
       </Section>
-      <Section title="Deadlines" about="Sales tax, month end, year end and renewals, with a checklist for each.">
-        <NotConnected kind="build" what="Deadlines from the calendar will show here." plan={150} />
+      <Section title="Deadlines" about="Tax, renewals and other dates from the calendar, with a checklist for each.">
+        <Deadlines canChange={canChange} onTodosAdded={refreshTodos} />
       </Section>
       <Section title="Files and mileage" about="Company files and the mileage log live in Operations.">
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>

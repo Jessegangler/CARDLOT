@@ -1,5 +1,5 @@
 // Opens a page from anywhere, even a component that has no view model: it asks the app (useAppLogic listens) to
-// follow a link in the same shape History and notifications use: { screen, tab?, books?, ops?, sabo? }.
+// follow a link in the same shape History and notifications use: { screen, tab?, books?, ops?, sabo?, watch? }.
 
 export type AppLink = Record<string, unknown> & { screen: string };
 
@@ -11,3 +11,10 @@ export function goTo(link: AppLink): void {
 
 /** Bookkeeping › Accounting › Chart of accounts. */
 export const CHART_OF_ACCOUNTS: AppLink = { screen: "bookkeeping", books: { tab: "coa", focus: null } };
+
+/** What the card table starts with when a link opens it: the cards one of Sabo's watches means (#264), or everything
+ * as this person left it. */
+export function cardsFor(link: Record<string, unknown>) {
+  const { watch, bought, lot, words } = link;
+  return watch ? { text: "", only: { watch, bought, lot, words }, at: Date.now() } : null;
+}

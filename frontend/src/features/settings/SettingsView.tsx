@@ -55,7 +55,7 @@ export function SettingsView({ v }: ViewProps) {
       ) : null}
       {tab === "users" ? <UsersTab isApprover={isApprover} say={say} /> : null}
 
-      {tab === "backups" ? <CardlotVersion /> : null}
+      {tab === "backups" ? <CardlotVersion canUpdate={v.role !== "accountant"} /> : null}
       {tab === "backups" ? <BackupsTab say={say} /> : null}
       {tab === "connections" ? <ConnectionsTab /> : null}
       {/* DEVELOPMENT TOOLS */}

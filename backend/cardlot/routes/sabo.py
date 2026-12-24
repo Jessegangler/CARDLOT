@@ -26,6 +26,7 @@ from ..services import (
     ebay_health,
     ebay_listing,
     ebay_orders,
+    listed_prices,
     price_check,
     sabo_watches,
     sat_too_long,
@@ -285,6 +286,12 @@ def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLon
     ]
 
 
+@router.get("/listed-prices")
+def listed_cards_to_look_at(session: DbSession, _user: CurrentUser) -> listed_prices.ListedPrices:
+    """Listed cards that look priced too low or too high, and those with no sale of ours to compare with (#265)."""
+    return listed_prices.listed_prices(session, date.today())
+
+
 class StillLiveOut(BaseModel):
     id: int
     card_id: int
@@ -412,6 +419,7 @@ class EbayHealthOut(BaseModel):
 
     connected: bool
     last_checked_at: datetime | None
+    payouts_checked_at: datetime | None  # when eBay last answered about payouts (#229)
     problem: EbayProblemOut | None
     sign_in_helps: bool  # connecting eBay again is the fix
     at_risk: list[LiveCardOut]
@@ -425,12 +433,13 @@ def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) ->
     return EbayHealthOut(
         connected=ebay is not None and ebay_account.connection(session, ebay) is not None,
         last_checked_at=ebay_health.last_looked(session),
+        payouts_checked_at=ebay_health.payouts_last_came(session),
         problem=EbayProblemOut(kind=problem.kind, since=problem.since, title=problem.title, body=problem.body)
         if problem
         else None,
         sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
         at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
-        if problem and problem.kind != ebay_health.LISTING  # those are on the "Still live on eBay" list
+        if problem and problem.kind not in (ebay_health.LISTING, ebay_health.PAYOUTS)
         else [],
     )
 

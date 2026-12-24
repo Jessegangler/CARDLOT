@@ -57,7 +57,10 @@ API, every time, and restart it. Everyone then needs a login from step 2.
 empty inventory" is now in **Settings › Development**. Follow `backend/cardlot/development/README.md`. Until then
 the server refuses it whenever sign-in is on.
 
-**Updating CARDLOT on a Windows PC (#257):** double-click `scripts\update-cardlot.bat`, with the practice copy closed.
+**Updating CARDLOT on a Windows PC (#257):** click **Update CARDLOT**, on the "newer version" note, in **Settings ›
+Backups** or in **Settings › Development**, with the practice copy closed. The page says which step it is on and comes
+back by itself. It works only on the PC itself, when CARDLOT was opened with `start-cardlot.bat`, and not during a card
+show or a Whatnot show. If CARDLOT won't open, `scripts\update-cardlot.bat` does the same with a double-click.
 It checks (right branch, no local changes, GitHub reachable, disk space), asks once, saves a checked backup, closes
 CARDLOT, moves to the newest `claude/restructure-app` with `git merge --ff-only`, installs only when
 `backend/pyproject.toml` or `frontend/package-lock.json` changed, and opens CARDLOT again. If a step fails, it puts back
@@ -145,10 +148,12 @@ pretend transactions land in the books like real ones.
 
 ### Sabo and eBay (optional)
 
-Sabo's selling assistant (Inventory, bottom of the left menu) compares cards with eBay and lists them there.
+Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBay.
 
 1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
-   keys on after you subscribe to its account deletion notices or apply for the exemption, under Application Keys.
+   keys on after you subscribe to its account deletion notices, under Application Keys. **Don't apply for the exemption:**
+   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. The address eBay asks for is
+   issue #462, so wait for that one.
 2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
    (RuName).
 3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
@@ -167,16 +172,16 @@ and messages stay by hand until the keyset has them. If only cancelling orders (
 twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
 cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
 
-Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
-Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
+Sabo suggests a price only from our own sales of the same card away from eBay, in the last 180 days. Nothing from eBay
+is used for advice, because eBay's rules don't allow it (#265). "See this card on eBay" opens eBay's own search for a
+person to look at.
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
 ### Outside analytics (optional)
 
-Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, the home
-page shows an example marked "example" in its place. CARDLOT only reads them, and each one works
-without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
+Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, a "Not
+connected yet" note stands in its place. CARDLOT only reads them, and each one works without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
 
 - **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
 - **YouTube**: in the [Google Cloud console](https://console.cloud.google.com), make a project, turn on the YouTube
@@ -246,6 +251,15 @@ folder inside the repo or the data folder.
 
 ### Restoring a backup
 
+In **Settings › Backups**, under **Restore a backup**, drop a `CARDLOT-backup` ZIP or pick a backup from the list. It
+shows what is in it and what would be lost. Type RESTORE, then close both CARDLOT windows and start CARDLOT again: the
+restore happens at that start. Today is saved first, and **Undo** puts it back.
+
+Afterwards nothing goes to eBay until the cards sold, listed or added since the backup are settled, on the list in the
+same place. The bank feed catches up by itself.
+
+**When CARDLOT won't open**, restore with the command instead:
+
 1. Close CARDLOT: both windows, backend and frontend.
 2. Pick the backup in `$CARDLOT_DATA_DIR/backups/`. The date and time in its name are UTC. On a new computer, use the
    second folder instead: it holds the same files. A `CARDLOT-backup` ZIP works too, and has everything in one file.
@@ -264,7 +278,8 @@ folder inside the repo or the data folder.
    .venv\Scripts\python -m cardlot.manage restore "%CARDLOT_DATA_DIR%\backups\<the backup file>"
    ```
 
-4. Start CARDLOT and compare the trial balance and the number of cards with what you expect.
+4. Start CARDLOT and compare the trial balance and the number of cards with what you expect. As after a restore from
+   the screen, nothing goes to eBay until Jesse lifts the hold in Settings › Backups.
 
 It refuses while CARDLOT is running, and changes nothing when the backup is damaged. The books as they were are saved
 first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore that one to go back. Uploaded files that
