@@ -70,7 +70,7 @@ TIME_TO_SHOW_IT = timedelta(minutes=30)
 PROBLEM_LENGTH = DoubleSale.cancel_problem.type.length
 HTTP_SERVER_ERROR = 500
 NOT_ALLOWED = (
-    "eBay hasn't allowed CARDLOT to cancel orders yet. Cancel this one on eBay's page. For next time, Jesse connects "
+    "eBay hasn't allowed CARDLOT to cancel orders yet. Cancel this one on eBay's page. For next time, the approver connects "
     "eBay again."
 )
 NO_ANSWER = "eBay didn't answer, so the order may or may not be cancelled. Look at it on eBay before you try again."

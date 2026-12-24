@@ -214,7 +214,7 @@ def check_ebay_allowed(session: Session) -> None:
     nothing until someone has caught up with eBay's orders and listings and lifted the hold."""
     if ebay_on_hold(session):
         raise BookkeepingError(
-            "Catching up with eBay after a restore: nothing goes to eBay until Jesse has checked the cards sold, "
+            "Catching up with eBay after a restore: nothing goes to eBay until the approver has checked the cards sold, "
             "listed or added since the backup and lifted the hold in Settings › Backups."
         )
 

@@ -116,7 +116,7 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
   if (!isApprover) {
     return (
       <Card title="Import a file" flow="B10 D">
-        <p className="bkMuted">Jesse imports past data.</p>
+        <p className="bkMuted">The approver imports past data.</p>
       </Card>
     );
   }

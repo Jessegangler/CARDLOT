@@ -114,7 +114,7 @@ function ReturnButtons({
       await postReturn(item.id, isBack, todayLocal(), canPost);
       onSaved(
         isBack
-          ? `${item.serial} is back in stock, on Hold.${canPost ? "" : " Jesse posts its cost."}`
+          ? `${item.serial} is back in stock, on Hold.${canPost ? "" : " The approver posts its cost."}`
           : `${item.serial} is marked Lost / gone.`,
       );
     });

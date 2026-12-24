@@ -125,7 +125,7 @@ export function LoginView({ v }: ViewProps) {
             </button>
           </form>
           <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
-            Forgot your password? Jesse resets it in Users and roles.
+            Forgot your password? The approver resets it in Users and roles.
           </div>
           <div
             style={{
