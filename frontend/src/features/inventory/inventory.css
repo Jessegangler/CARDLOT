@@ -290,6 +290,11 @@
   margin: 14px 0;
   background: var(--card);
 }
+.sale-invoice .business-logo img {
+  max-width: 220px;
+  max-height: 90px;
+  margin-bottom: 6px;
+}
 .sale-invoice-head {
   display: flex;
   justify-content: space-between;

@@ -3,7 +3,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { loadBusiness, saveBusiness, type Business } from "./businessApi";
+import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
+import { BusinessLogo } from "./BusinessLogo";
 
 const BOXES: [keyof Business, string, number][] = [
   ["legal_name", "Legal name (printed on reports)", 120],
@@ -18,7 +19,58 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
   if (!business.data) {
     return <section className="card set-card">{business.error || "Loading your business details…"}</section>;
   }
-  return <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />;
+  return (
+    <>
+      <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
+      <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+    </>
+  );
+}
+
+function LogoCard(props: {
+  name: string | undefined;
+  isApprover: boolean;
+  say: (text: string) => void;
+  reload: () => void;
+}) {
+  const change = useAction();
+  const run = (action: () => Promise<unknown>, said: string) =>
+    change.run(async () => {
+      await action();
+      props.say(said);
+    }, props.reload);
+
+  return (
+    <section className="card set-card">
+      <b>Logo (printed on invoices)</b>
+      <BusinessLogo name={props.name} />
+      {props.isApprover ? (
+        <p>
+          <input
+            type="file"
+            aria-label="Choose a logo"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={change.busy}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void run(() => saveLogo(file), "Logo saved.");
+              event.target.value = "";
+            }}
+          />
+          {props.name ? (
+            <button className="btn2" disabled={change.busy} onClick={() => void run(removeLogo, "Logo removed.")}>
+              Remove logo
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {change.error ? (
+        <div role="alert" className="set-error">
+          {change.error}
+        </div>
+      ) : null}
+    </section>
+  );
 }
 
 function BusinessForm(props: {

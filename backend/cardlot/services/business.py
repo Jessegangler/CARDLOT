@@ -17,7 +17,7 @@ ROW_ID = 1
 
 def profile(session: Session) -> BusinessProfile:
     """The saved details, or an empty set that is not saved."""
-    return session.get(BusinessProfile, ROW_ID) or BusinessProfile(id=ROW_ID, **dict.fromkeys(FIELDS, ""))
+    return session.get(BusinessProfile, ROW_ID) or BusinessProfile(id=ROW_ID, logo_name="", **dict.fromkeys(FIELDS, ""))
 
 
 def report_name(session: Session) -> str:
