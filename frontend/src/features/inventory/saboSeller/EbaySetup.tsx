@@ -64,6 +64,9 @@ export function SignIn({ onDone }: { onDone: () => void }) {
       {error ? (
         <>
           <div role="alert">{error}</div>
+          <button className="btn2" disabled={busy} onClick={() => open("without_claims")}>
+            Sign in without lost-mail claims ↗
+          </button>
           <button className="btn2" disabled={busy} onClick={() => open("without_cancelling")}>
             Sign in without cancelling orders ↗
           </button>
