@@ -1,11 +1,25 @@
 # CARDLOT workflow manager
 
-The internal app for CARDLOT LLC: home and calendar, inventory, performance, bookkeeping, Sabo (the AI helper),
+CARDLOT runs a small card business: home and calendar, inventory, performance, bookkeeping, Sabo (the AI helper),
 operations and notifications.
 
-Right now the **frontend is a faithful port of the clickable mockup**: every screen looks and behaves like the
-mockup, but all data is mock data. The **backend** is a FastAPI skeleton; the real bookkeeping engine is the next
-step and will replace the Bookkeeping mock data first.
+## Where this is going
+
+Jesse, December 23: CARDLOT started as our own software, and it still is. From now on it is also **a product that other
+small card businesses can subscribe to**. Build every change for both:
+
+- **Ours keeps working.** Our figures, screens and history don't change unless an issue says so.
+- **Nothing new is written only for us.** Our names, our state and its tax, three owners with equal shares, our bank's
+  file layout: where businesses differ, it is a setting with a sensible start. Ours is one of the choices.
+- **It has to make sense to a stranger.** People who have never seen CARDLOT, and aren't technical, will use it.
+
+It comes in two parts, in this order:
+
+1. [Beta 1](https://github.com/Jessegangler/CARDLOT/milestone/3): works for our own business.
+2. [Beta 2](https://github.com/Jessegangler/CARDLOT/milestone/2): works for a business we sell it to.
+
+[Issue #427](https://github.com/Jessegangler/CARDLOT/issues/427) has the whole plan, and
+[issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), what everyone does next.
 
 ## Layout
 
@@ -89,8 +103,8 @@ hashed, so there is no secret key to set.
 
 ## Rules for this repo
 
-How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). What each side is building now is in
-[docs/WORK_PLAN.md](docs/WORK_PLAN.md). The data and money rules:
+How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). What to do next is on
+[issue #465](https://github.com/Jessegangler/CARDLOT/issues/465). The data and money rules:
 
 - **No real data in git.** Never commit real account, card, payout, order or ID numbers, buyer names, bank lines
   or exports. Fixtures and mock data are synthetic (IDs start with `MOCK-` or `TEST-`). The `data/` folder is
@@ -123,14 +137,3 @@ together.
 5. **The flowcharts are the spec.** Business rules come from Jesse's flowcharts (CARDLOT Future App Blueprint, pages
    B0 to B11). If a screen and the flowchart disagree, ask Jesse rather than guessing.
 6. **Never commit real data.** Use the synthetic `MOCK-`/`TEST-` data only.
-
-Your first job: the bookkeeping screens are moving first from mock data to the real API, so start by converting
-`frontend/src/features/bookkeeping/viewModel.js` to TypeScript.
-
-## Next step
-
-Bookkeeping works end to end: ledger, posting rules, eBay payouts, bank reconcile, month-end close, reports, sales
-tax, year end, the Xero history import and backups, with every bookkeeping screen on the API.
-[docs/GO_LIVE.md](docs/GO_LIVE.md) walks through going live. Still to come: PDF/xlsx export, the nightly problems
-job, the Whatnot import (after its first real files), and PayPal and Venmo statements on first use. Plaid and the
-eBay API come later, when they are connected.

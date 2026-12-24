@@ -1,5 +1,7 @@
 # CARDLOT: read this first
 
+- **CARDLOT is our own software and a product for other small card businesses.** Build for both: ours keeps working, and
+  nothing new is written only for us ("Where this is going" in [README.md](README.md)).
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) for every change.
 - **What to work on next:** the issue with your owner label and `next up`. Never start one that is `blocked`, and never
   build the part it waits for. GitHub keeps the labels, not you ("Picking your next job" in CONTRIBUTING.md).
