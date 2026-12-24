@@ -13,6 +13,7 @@ import {
   notApplicable,
   type TextFactField,
 } from "../cards/cardFacts";
+import { TeamBox } from "../cards/TeamBox";
 import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import "./addCards.css";
 import {
@@ -259,6 +260,14 @@ function TextFactBox({ entry, name, change, field }: Props & { field: TextFactFi
     <Box label={field.label} unsure={entry.unsure.includes(field.name)}>
       {notApplicable(entry.facts, field.name) ? (
         <span className="not-applicable">{NOT_APPLICABLE}</span>
+      ) : field.name === "team" ? (
+        <TeamBox
+          sport={entry.sport}
+          value={value}
+          maxLength={field.maxLength}
+          ariaLabel={box["aria-label"]}
+          onChange={(team) => change((card) => changeFact(card, field.name, team))}
+        />
       ) : field.choices ? (
         <select {...box}>
           {/* A scan can name a grader that is not in the list. */}
