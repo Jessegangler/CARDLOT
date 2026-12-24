@@ -10,6 +10,8 @@ export interface Business {
   email: string;
   /** A key of ZONES in backend/cardlot/us_time.py; "" counts as Eastern. */
   time_zone?: string;
+  /** Letters in front of card numbers; "" counts as CL. */
+  serial_prefix?: string;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
 }

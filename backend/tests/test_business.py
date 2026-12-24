@@ -14,6 +14,7 @@ from cardlot.db import init_db, make_engine
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import BusinessProfile
 from cardlot.services import business, business_logo
+from cardlot.services.cards import create_card, next_serial
 
 DETAILS = {"legal_name": " Test  Cards LLC ", "address": "1 Test Street, Columbus, OH"}
 
@@ -71,3 +72,18 @@ def test_the_day_is_counted_on_the_business_own_clock(session):
     business.save(session, approver, DETAILS | {"time_zone": "arizona"})
 
     assert business.today(session, late) == date(2026, 7, 1)
+
+
+def test_card_numbers_start_with_the_business_own_letters_until_there_are_cards(session):
+    approver = get_user(session, "test-approver")
+    assert next_serial(session) == "CL-000001"
+    with pytest.raises(BookkeepingError):
+        business.save(session, approver, DETAILS | {"serial_prefix": "A1"})
+
+    business.save(session, approver, DETAILS | {"serial_prefix": "tc"})
+    card = create_card(session, description="TEST card", cost_cents=100, purchase_date=date(2026, 7, 1))
+
+    assert card.serial == "TC-000001"
+    with pytest.raises(BookkeepingError):
+        business.save(session, approver, DETAILS | {"serial_prefix": ""})
+    business.save(session, approver, DETAILS | {"serial_prefix": "TC"})

@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit, us_time
 from ..errors import BookkeepingError
-from ..models import BusinessProfile, User, utcnow
+from ..models import BusinessProfile, Card, User, utcnow
 from .ledger import require_approver
 
-FIELDS = ("legal_name", "display_name", "address", "phone", "email", "time_zone")
+FIELDS = ("legal_name", "display_name", "address", "phone", "email", "time_zone", "serial_prefix")
 # Shown until the owner has typed a name.
 NO_NAME = "Your business"
 ROW_ID = 1
+DEFAULT_SERIAL_PREFIX = "CL"
+SERIAL_PREFIX_PATTERN = re.compile(r"[A-Z]{1,5}")
 
 
 def profile(session: Session) -> BusinessProfile:
@@ -36,6 +40,11 @@ def today(session: Session, now: datetime | None = None) -> date:
     return us_time.local(clock(session), now or utcnow()).date()
 
 
+def serial_prefix(session: Session) -> str:
+    """What every card number starts with, dash included: "CL-"."""
+    return f"{profile(session).serial_prefix or DEFAULT_SERIAL_PREFIX}-"
+
+
 def save(session: Session, user: User | None, details: dict[str, str]) -> BusinessProfile:
     require_approver(user, "change the business details")
     cleaned = {key: " ".join(details.get(key, "").split()) for key in FIELDS}
@@ -45,6 +54,13 @@ def save(session: Session, user: User | None, details: dict[str, str]) -> Busine
     if cleaned["time_zone"] and cleaned["time_zone"] not in us_time.ZONES:
         raise BookkeepingError("Pick a time zone from the list.")
     row = profile(session)
+    prefix = cleaned["serial_prefix"].upper() or DEFAULT_SERIAL_PREFIX
+    if not SERIAL_PREFIX_PATTERN.fullmatch(prefix):
+        raise BookkeepingError("Card numbers can start with 1 to 5 letters.")
+    was = row.serial_prefix or DEFAULT_SERIAL_PREFIX
+    if prefix != was and session.scalar(select(Card.id).limit(1)) is not None:
+        raise BookkeepingError(f"Cards are already numbered {was}-, so this can't change.")
+    cleaned["serial_prefix"] = prefix if prefix != DEFAULT_SERIAL_PREFIX else ""
     changed = [key.replace("_", " ") for key in FIELDS if getattr(row, key) != cleaned[key]]
     for key, value in cleaned.items():
         setattr(row, key, value)

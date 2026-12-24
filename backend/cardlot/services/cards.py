@@ -10,23 +10,21 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, utcnow
-from . import ebay_ending
+from . import business, ebay_ending
 
-SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
 GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
 SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
 def next_serial(session: Session) -> str:
-    """Inventory serials run CL-000001, CL-000002, ... (backend notes, Inventory)."""
-    highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{SERIAL_PREFIX}%")))
-    # After a restore, never a serial again that was used before it (#263): eBay knows serials as Custom Labels.
+    """Inventory serials run CL-000001, CL-000002, ..., with the business's own letters (#428)."""
+    prefix = business.serial_prefix(session)
+    highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{prefix}%")))
+    # After a restore, never a number again that was used before it (#263): eBay knows serials as Custom Labels.
     floor = session.scalar(select(func.max(RestoreNote.serial_floor)))
-    if floor and (highest is None or floor > highest):
-        highest = floor
-    number = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
-    return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
+    used = [int(serial.rsplit("-", 1)[-1]) for serial in (highest, floor) if serial]
+    return f"{prefix}{max(used, default=0) + 1:0{SERIAL_DIGITS}d}"
 
 
 def create_card(

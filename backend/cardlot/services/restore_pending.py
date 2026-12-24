@@ -32,7 +32,6 @@ from .backups import BackupPlan, sqlite_path
 PENDING = "restore-pending.json"
 DONE = "restore-done.json"
 CONFIRM_WORD = "RESTORE"
-SERIAL_PREFIX = "CL-"
 
 logger = logging.getLogger(__name__)
 
@@ -53,15 +52,16 @@ def _highest_serial(database: Path) -> str:
         return ""
     try:
         with closing(sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)) as books:
+            # Ordered by the number, whatever letters this business puts in front of it.
             found = books.execute(
-                "SELECT max(serial) FROM cards WHERE serial LIKE ?", (f"{SERIAL_PREFIX}%",)
-            ).fetchone()[0]
+                "SELECT serial FROM cards WHERE serial LIKE '%-______' ORDER BY substr(serial, -6) DESC LIMIT 1"
+            ).fetchone()
             floor = ""
             if _has_notes(books):
                 floor = books.execute("SELECT max(serial_floor) FROM restore_notes").fetchone()[0]
     except sqlite3.Error:
         return ""
-    return max(found or "", floor or "")
+    return max(found[0] if found else "", floor or "")
 
 
 def _has_notes(books: sqlite3.Connection) -> bool:
