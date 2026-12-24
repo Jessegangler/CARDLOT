@@ -433,6 +433,10 @@
 .card-field-value {
   font-size: 15px;
 }
+/* Words from someone's own spreadsheet, such as a long link. */
+.card-extra-field {
+  overflow-wrap: anywhere;
+}
 /* A changed field glows gold, then fades back, so it can be checked. */
 .card-field-changed {
   animation: card-field-gold 3.5s ease-out;

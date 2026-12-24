@@ -27,6 +27,7 @@ const DATES = [
 export function CardFilterPanel({ filters, choices, change }: CardFilterPanelProps) {
   const set = (changed: Partial<CardFilters>) => change({ ...filters, ...changed });
   const offered = choices ?? NO_CHOICES;
+  const extras = [...new Set([...(offered.extra_fields ?? []), ...(filters.extra_field ? [filters.extra_field] : [])])];
   const toggleSport = (sport: string) =>
     set({
       sport: filters.sport.includes(sport) ? filters.sport.filter((each) => each !== sport) : [...filters.sport, sport],
@@ -101,6 +102,30 @@ export function CardFilterPanel({ filters, choices, change }: CardFilterPanelPro
             ))}
           </Range>
         ))}
+        {extras.length || filters.extra_contains ? (
+          <Range label="Extra field from a spreadsheet">
+            <select
+              className="in"
+              aria-label="Extra field"
+              value={filters.extra_field ?? ""}
+              onChange={(e) => set({ extra_field: e.target.value || null })}
+            >
+              <option value="">Any of them</option>
+              {extras.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <input
+              className="in"
+              aria-label="Extra field contains"
+              placeholder="Contains"
+              value={filters.extra_contains ?? ""}
+              onChange={(e) => set({ extra_contains: e.target.value || null })}
+            />
+          </Range>
+        ) : null}
       </div>
     </div>
   );

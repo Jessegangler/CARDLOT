@@ -26,6 +26,7 @@ const CHOICES = {
   players: ["", "Test Alpha"],
 };
 
+let choices: object = CHOICES;
 let requested: URLSearchParams[] = [];
 /** What the server has for this person's setup; null makes loading it fail. */
 let settings: object | null = {};
@@ -40,6 +41,7 @@ const latest = () => requested[requested.length - 1];
 describe("card table", () => {
   beforeEach(async () => {
     requested = [];
+    choices = CHOICES;
     settings = {};
     saved = [];
     vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
@@ -47,7 +49,7 @@ describe("card table", () => {
         if (init.method === "PUT") saved.push(JSON.parse(String(init.body)));
         return new Response(JSON.stringify(settings ?? {}), { status: settings ? 200 : 500 });
       }
-      if (path.endsWith("/filter-choices")) return new Response(JSON.stringify(CHOICES));
+      if (path.endsWith("/filter-choices")) return new Response(JSON.stringify(choices));
       if (path.includes("/title-suggestions")) return new Response("[]");
       if (path.endsWith("/contents")) return new Response(JSON.stringify({ cards: 1, sold_in_app: 0 }));
       requested.push(new URL(path, "http://test").searchParams);
@@ -92,6 +94,22 @@ describe("card table", () => {
     await waitFor(() => expect(latest().has("cost_min_cents")).toBe(false));
     expect(latest().has("sport")).toBe(false);
     expect(screen.getByLabelText("Lowest cost")).toHaveValue("");
+  });
+
+  it("filters on an extra field, and only offers it when cards have one", async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    await screen.findByRole("button", { name: "Hockey" });
+    expect(screen.queryByLabelText("Extra field")).toBeNull();
+    cleanup();
+    choices = { ...CHOICES, extra_fields: ["Mood"] };
+    render(<CardTable onImported={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Filters/ }));
+    fireEvent.change(await screen.findByLabelText("Extra field"), { target: { value: "Mood" } });
+    fireEvent.change(screen.getByLabelText("Extra field contains"), { target: { value: "sunny" } });
+    await waitFor(() => expect(latest().get("extra_contains")).toBe("sunny"));
+    expect(latest().get("extra_field")).toBe("Mood");
+    fireEvent.click(screen.getByRole("button", { name: "Take off Extra field has sunny" }));
+    await waitFor(() => expect(latest().has("extra_contains")).toBe(false));
   });
 
   it("opens with this person's filters and columns, but a search from the top bar covers every card", async () => {
