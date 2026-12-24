@@ -108,6 +108,23 @@
   outline: 3px dashed #c9a227;
   outline-offset: -6px;
 }
+/* Room for the note being written: with subjects to pick it is taller than the board. */
+.board:has([aria-label="Subject"]) {
+  min-height: 360px;
+}
+.noteSubject {
+  font: 700 10px Inter;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.noteFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font: 700 11px Inter;
+  margin-bottom: 8px;
+}
 .noteText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1512,6 +1529,24 @@
 .person-notes {
   min-width: 0;
   background: #f4ecd8;
+}
+/* However many subjects there are, they take one line. */
+.home-compact .noteFilters {
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  padding: 2px;
+  overflow-x: auto;
+  font-size: 13px;
+}
+.home-compact .noteFilters > * {
+  flex: none;
+}
+.home-compact .noteFilters .noteButton {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
 }
 .home-compact .todoNotesHead {
   min-height: 48px;

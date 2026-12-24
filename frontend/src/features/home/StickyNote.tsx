@@ -33,6 +33,21 @@ export function StickyNote({ note }: { note: Item }) {
               </button>
             ))}
           </div>
+          {note.subjectChoices.length ? (
+            <div className="noteFor" role="group" aria-label="Subject">
+              {note.subjectChoices.map((choice: Item) => (
+                <button
+                  key={choice.name}
+                  className="noteButton"
+                  aria-pressed={choice.on}
+                  onMouseDown={keepWriting}
+                  onClick={choice.pick}
+                >
+                  {choice.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <textarea
             ref={text}
             autoFocus
@@ -51,6 +66,7 @@ export function StickyNote({ note }: { note: Item }) {
         </>
       ) : (
         <>
+          {note.subject ? <div className="noteSubject">{note.subject}</div> : null}
           <div className="noteText">{note.text}</div>
           {giveButton}
         </>
