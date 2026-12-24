@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date
 
+from ...errors import ImportRefused
 from ...models import Card, CardStatus
 from ...money import Cents, MoneyError, dollars, split_proportional
 from ..card_title import GRADE, GRADERS, OTHER_GRADER, read_card_title
-from .fields import FIELD_BY_KEY, NAME_FIELDS, Holds
+from .fields import COST_FIELDS, FIELD_BY_KEY, NAME_FIELDS, Holds
 from .matching import CERT, EBAY_NUMBER, LEAVE_OUT, SheetMatch
 from .statuses import is_a_place, read_channel, read_status, says_yes
 from .tables import Row, Table
@@ -39,6 +41,24 @@ ROWS_NAMED_IN_A_WARNING = 5
 LOTS_NAMED_IN_WARNINGS = 5
 # A row with one cell, among rows with at least this many, is a section heading and not a card.
 CELLS_OF_A_FULL_ROW = 3
+# What a person hears when what they typed still can't be read. A price and a count have their own words.
+STILL_WRONG = {
+    "status": "is not a status we know. Try listed, sold or on hold.",
+    "sold_channel": "is not a place of sale we know. Try eBay, Whatnot or card show.",
+    "grade": "is not a grade from 1 to 10.",
+    "ebay_item_id": "is not an eBay item number. It has 12 digits.",
+    "cert_number": "is not a certificate number. It has 5 to 12 digits.",
+}
+# What a person typed over the cells of one sheet: row -> column -> their words.
+TypedCells = Mapping[int, Mapping[int, str]]
+
+
+class WrongCell(ValueError):
+    """Why a row can't become a card, and the fields where that can be put right."""
+
+    def __init__(self, reason: str, *keys: str) -> None:
+        super().__init__(reason)
+        self.keys = keys
 
 
 @dataclass
@@ -68,22 +88,29 @@ class ProblemRow:
     row: int
     reason: str
     values: dict[str, str]  # the whole row, to fix it on the screen
+    columns: list[int]  # the ones to put right
 
 
 @dataclass
 class SheetCards:
     cards: list[CardDraft] = field(default_factory=list)
     problems: list[ProblemRow] = field(default_factory=list)
+    left_blank: list[ProblemRow] = field(default_factory=list)  # cards that come in without what a cell says
     warnings: list[str] = field(default_factory=list)
     rows_skipped: list[int] = field(default_factory=list)  # totals, and notes under the table
     asks_day_first: bool = False  # nothing in the sheet settles whether 3/4/2026 is March 4 or April 3
 
 
 def read_cards(
-    sheet: str, table: Table, match: SheetMatch, is_sold_sheet: bool, day_first: bool | None = None
+    sheet: str,
+    table: Table,
+    match: SheetMatch,
+    is_sold_sheet: bool,
+    day_first: bool | None = None,
+    typed: TypedCells | None = None,
 ) -> SheetCards:
     """``day_first`` is a person's answer to which number of 3/4/2026 is the day."""
-    return _SheetReader(sheet, table, match, is_sold_sheet, day_first).read()
+    return _SheetReader(sheet, table, match, is_sold_sheet, day_first, typed or {}).read()
 
 
 def fill_in_from_title(draft: CardDraft) -> None:
@@ -100,7 +127,13 @@ def fill_in_from_title(draft: CardDraft) -> None:
 
 class _SheetReader:
     def __init__(
-        self, sheet: str, table: Table, match: SheetMatch, is_sold_sheet: bool, day_first: bool | None
+        self,
+        sheet: str,
+        table: Table,
+        match: SheetMatch,
+        is_sold_sheet: bool,
+        day_first: bool | None,
+        typed: TypedCells,
     ) -> None:
         self.sheet = sheet
         self.table = table
@@ -112,11 +145,15 @@ class _SheetReader:
             self.every_row_is = CardStatus.SOLD
         self.result = SheetCards()
         self.lots_split: list[str] = []
-        self.rejected: dict[int, str] = {}  # row -> why, found out after the row was read
+        self.rejected: dict[int, WrongCell] = {}  # row -> why, found out after the row was read
         # What was left blank, and in which rows, for one warning each.
         self.slips: dict[str, list[int]] = defaultdict(list)
+        self.blank_cells: dict[int, dict[str, str]] = defaultdict(dict)  # row -> field -> what is wrong with it
         self.day_first = self._day_first(day_first)
         self.minus_means_paid = {key for key in PRICES_THAT_MATTER & set(self.places) if self._always_minus(key)}
+        # Only now: how the sheet writes its dates and prices is for the sheet itself to say.
+        self.typed = typed
+        self.table = self._with_typed_cells(table)
 
     def read(self) -> SheetCards:
         self._fill_in_lot_names()
@@ -128,10 +165,14 @@ class _SheetReader:
                 continue
             try:
                 if full_rows and len(row.filled) == 1:
-                    raise ValueError("Only one cell is filled in. Is it a heading, or a card with its details missing?")
+                    raise WrongCell(
+                        "Only one cell is filled in. Is it a heading, or a card with its details missing?",
+                        *NAME_FIELDS,
+                        *COST_FIELDS,
+                    )
                 self.result.cards.append(self._card(row))
             except ValueError as reason:
-                self._problem(row, str(reason))
+                self._problem(row, reason)
         self._share_lot_prices()
         self._take_out_rejected()
         self._warn()
@@ -156,7 +197,7 @@ class _SheetReader:
         self._read_grade(draft, row)
         details["description"] = details.get("description") or _title_from(details)
         if not details["description"]:
-            raise ValueError("This row has no card title or player.")
+            raise WrongCell("This row has no card title or player.", *NAME_FIELDS)
         for key in ("listed_price_cents", "sheet_sold_price_cents", "sheet_sold_net_cents"):
             if key in self.places:
                 details[key] = self._money(draft, row, key)
@@ -169,9 +210,9 @@ class _SheetReader:
         try:
             count = read_count(self._cell(row, "group_count"))
         except ValueError:
-            raise ValueError(f"{self._quoted(row, 'group_count')} is not a number of cards.") from None
+            raise WrongCell(f"{self._quoted(row, 'group_count')} is not a number of cards.", "group_count") from None
         if count == 0:
-            raise ValueError("The number of cards is 0.")
+            raise WrongCell("The number of cards is 0.", "group_count")
         return count or 1
 
     def _read_cost(self, draft: CardDraft, row: Row, count: int) -> None:
@@ -185,7 +226,8 @@ class _SheetReader:
         if price is None and total is not None:
             price = total - (fees or 0)
             if price < 0:
-                raise ValueError("The shipping and fees are more than the total paid.")
+                on_top_of = ("purchase_shipping_cents", "purchase_tax_cents", "purchase_fees_cents")
+                raise WrongCell("The shipping and fees are more than the total paid.", "total_cost_cents", *on_top_of)
         elif total is not None and price is not None:
             if total >= price:
                 fees = total - price
@@ -202,7 +244,7 @@ class _SheetReader:
             return amount
         if key in self.minus_means_paid:
             return -amount
-        raise ValueError(f"{self._quoted(row, key)} is below zero.")
+        raise WrongCell(f"{self._quoted(row, key)} is below zero.", key)
 
     def _read_status(self, draft: CardDraft, row: Row) -> None:
         details = draft.details
@@ -220,6 +262,11 @@ class _SheetReader:
             self._keep(draft, row, "sold_channel", "a place of sale we don't know, kept as an extra field")
         was_sold = bool(details.get("sheet_sold_date") or details.get("sheet_sold_price_cents"))
         if status in (CardStatus.HOLD, CardStatus.LISTED) and was_sold:
+            if self._is_typed(row, "status"):
+                sale = ("sheet_sold_date", "sheet_sold_price_cents")
+                raise WrongCell(
+                    "It has a sale, so it can't still be here. Type sold, or clear the sale.", "status", *sale
+                )
             self._slip(row, "it has a sale but its status says it is still here. It is counted as sold")
             status = None
         if status is None:
@@ -270,7 +317,7 @@ class _SheetReader:
             return read_money(self._cell(row, key))
         except MoneyError:
             if key in PRICES_THAT_MATTER:
-                raise ValueError(f"{self._quoted(row, key)} is not a price.") from None
+                raise WrongCell(f"{self._quoted(row, key)} is not a price.", key) from None
             self._keep(draft, row, key, "a price that can't be read, left blank")
             return None
 
@@ -299,14 +346,42 @@ class _SheetReader:
 
     def _keep(self, draft: CardDraft, row: Row, key: str, slip: str = "") -> None:
         """Nothing is lost: what the field can't hold stays on the card in their words."""
+        if slip and self._is_typed(row, key):
+            raise WrongCell(f"{self._quoted(row, key)} {_still_wrong(key)}", key)
         heading = self.table.headings[self.places[key]]
         draft.extras[heading] = text_of(self._cell(row, key))
         if slip:
-            self._slip(row, f'"{heading}" has {slip}' if slip.startswith("a ") else f'"{heading}": {slip}')
+            what = f'"{heading}" has {slip}' if slip.startswith("a ") else f'"{heading}": {slip}'
+            self._slip(row, what)
+            self.blank_cells[row.number][key] = what
+
+    # What a person typed
+
+    def _with_typed_cells(self, table: Table) -> Table:
+        missing = set(self.typed) - {row.number for row in table.rows}
+        if missing:
+            raise ImportRefused(f'There is no row {min(missing)} on "{self.sheet}".')
+        rows = [
+            self._with_typed(row, self.typed[row.number]) if row.number in self.typed else row for row in table.rows
+        ]
+        return replace(table, rows=rows)
+
+    def _with_typed(self, row: Row, words: Mapping[int, str]) -> Row:
+        cells = [*row.cells, *[None] * (len(self.table.headings) - len(row.cells))]
+        for column, text in words.items():
+            if not 0 <= column < len(self.table.headings):
+                raise ImportRefused(f'There is no column {column + 1} on "{self.sheet}".')
+            cells[column] = text
+        return Row(row.number, cells)
+
+    def _is_typed(self, row: Row, key: str) -> bool:
+        return self.places.get(key) in self.typed.get(row.number, {})
 
     # The whole sheet
 
     def _is_totals(self, row: Row, is_last: bool) -> bool:
+        if row.number in self.typed:
+            return False  # a person says it is a card
         words = [cell for cell in row.cells if isinstance(cell, str) and any(char.isalpha() for char in cell)]
         if any(TOTALS.fullmatch(word.strip()) for word in words[:1]):
             return True
@@ -332,14 +407,24 @@ class _SheetReader:
         """Lines such as "12 record(s) downloaded": one cell, and not where the card's name goes."""
         notes = set()
         for row in reversed(self.table.rows):
-            if len(row.filled) != 1 or any(not is_blank(self._cell(row, key)) for key in NAME_FIELDS):
+            if (
+                row.number in self.typed
+                or len(row.filled) != 1
+                or any(not is_blank(self._cell(row, key)) for key in NAME_FIELDS)
+            ):
                 break
             notes.add(row.number)
         return notes
 
-    def _problem(self, row: Row, reason: str) -> None:
+    def _problem(self, row: Row, reason: ValueError) -> None:
+        keys = reason.keys if isinstance(reason, WrongCell) else ()
+        self.result.problems.append(self._to_look_at(row, str(reason), keys))
+
+    def _to_look_at(self, row: Row, reason: str, keys: Iterable[str]) -> ProblemRow:
         values = {self.table.headings[i]: text_of(row[i]) for i in row.filled if i not in self.left_out}
-        self.result.problems.append(ProblemRow(self.sheet, row.number, reason, values))
+        return ProblemRow(
+            self.sheet, row.number, reason, values, [self.places[key] for key in keys if key in self.places]
+        )
 
     def _always_minus(self, key: str) -> bool:
         """Some sheets write money that went out as (12.00) in every row."""
@@ -408,10 +493,11 @@ class _SheetReader:
                     if draft.lot_price_cents is not None and draft.cards > 1:
                         draft.details["cost_cents"], draft.has_price = draft.lot_price_cents, True  # the row is the lot
                     elif draft.lot_price_cents is not None:
-                        self._reject(draft, "It has a price for a whole lot, but no lot name.")
+                        self._reject(draft, "It has a price for a whole lot, but no lot name.", "lot", *COST_FIELDS)
             elif len(prices) > 1:
                 for draft in drafts:
-                    self._reject(draft, f"Its lot has more than one price: {_listed(prices)}.")
+                    reason = f"Its lot has more than one price: {_listed(prices)}."
+                    self._reject(draft, reason, "lot_price_cents", "lot")
             elif without_price:
                 self._share(prices.pop(), drafts, without_price)
 
@@ -420,14 +506,16 @@ class _SheetReader:
         left = lot_price - sum(int(draft.details["cost_cents"]) for draft in drafts if draft.has_price)
         if left < 0:
             for draft in without_price:
-                self._reject(draft, "The other cards of its lot already cost more than the whole lot.")
+                reason = "The other cards of its lot already cost more than the whole lot."
+                self._reject(draft, reason, "lot_price_cents", "cost_cents", "cost_each_cents")
             return
         shares = split_proportional(left, [draft.cards for draft in without_price])
         for draft, share in zip(without_price, shares, strict=True):
             draft.details["cost_cents"] = share
             draft.has_price = draft.price_is_share_of_lot = True
         cards = sum(draft.cards for draft in without_price)
-        self.lots_split.append(f'{dollars(left)} for the lot "{lot}" was split evenly over its {cards} cards.')
+        if cards > 1:
+            self.lots_split.append(f'{dollars(left)} for the lot "{lot}" was split evenly over its {cards} cards.')
 
     def _take_out_rejected(self) -> None:
         self.result.cards = [draft for draft in self.result.cards if draft.row not in self.rejected]
@@ -435,8 +523,8 @@ class _SheetReader:
             if row.number in self.rejected:
                 self._problem(row, self.rejected[row.number])
 
-    def _reject(self, draft: CardDraft, reason: str) -> None:
-        self.rejected[draft.row] = reason
+    def _reject(self, draft: CardDraft, reason: str, *keys: str) -> None:
+        self.rejected[draft.row] = WrongCell(reason, *keys)
 
     def _slip(self, row: Row, what: str) -> None:
         self.slips[what].append(row.number)
@@ -451,6 +539,11 @@ class _SheetReader:
             rows = [number for number in numbers if number in ready]
             if rows:
                 self.result.warnings.append(f"{_rows(rows)}: {what}.")
+        self.result.left_blank = [
+            self._to_look_at(row, f"{'. '.join(wrong.values())}.", wrong)
+            for row in self.table.rows
+            if row.number in ready and (wrong := self.blank_cells.get(row.number))
+        ]
         without_price = [draft.row for draft in self.result.cards if not draft.has_price]
         if without_price:
             self.result.warnings.append(f"{_rows(without_price)}: no price paid, so it counts as $0.")
@@ -461,6 +554,13 @@ def _rows(numbers: list[int]) -> str:
     shown = ", ".join(map(str, numbers[:ROWS_NAMED_IN_A_WARNING]))
     more = len(numbers) - ROWS_NAMED_IN_A_WARNING
     return f"Row{'s' if len(numbers) > 1 else ''} {shown}{f' and {more} more' if more > 0 else ''}"
+
+
+def _still_wrong(key: str) -> str:
+    holds = FIELD_BY_KEY[key].holds
+    if holds == Holds.DATE:
+        return "is not a date. Write it like 3/25/2026."
+    return STILL_WRONG.get(key, "is not a price." if holds == Holds.MONEY else "does not fit here.")
 
 
 def _listed(amounts: set[Cents]) -> str:

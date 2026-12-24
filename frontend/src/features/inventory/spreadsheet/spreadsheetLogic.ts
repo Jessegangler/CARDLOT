@@ -4,12 +4,25 @@ import { toCsv } from "../cards/cardsCsv";
 import { formatCents } from "../purchase/purchaseLogic";
 import type { AskedRow, Doubt, DoubtKind, DraftCard, Preview, ProblemRow, Sheet } from "./spreadsheetApi";
 
+export interface RowPlace {
+  sheet: string;
+  row: number;
+}
+
+export interface TypedCell extends RowPlace {
+  column: number;
+  value: string;
+}
+
 export interface Choices {
   /** The sheets to read. Null: every sheet that looks like an inventory. */
   sheets: string[] | null;
   corrections: { sheet: string; column: number; field: string | null }[];
   /** Is 3/4/2026 April 3? Null: not asked, or not answered. */
   dayFirst: boolean | null;
+  /** What a person typed in place of a cell. */
+  typed: TypedCell[];
+  leaveOut: RowPlace[];
   /** Rows that may be in already, and come in all the same: a whole kind of doubt, or an answer for one row. */
   bringIn: { doubts: DoubtKind[]; rows: { sheet: string; row: number; bring_in: boolean }[] };
 }
@@ -18,6 +31,8 @@ export const NO_CHOICES: Choices = {
   sheets: null,
   corrections: [],
   dayFirst: null,
+  typed: [],
+  leaveOut: [],
   bringIn: { doubts: [], rows: [] },
 };
 
@@ -37,8 +52,32 @@ export function toggleSheet(choices: Choices, sheets: Sheet[], name: string): Ch
   return { ...choices, sheets: read.includes(name) ? read.filter((each) => each !== name) : [...read, name] };
 }
 
-const isRow = (one: { sheet: string; row: number }) => (other: { sheet: string; row: number }) =>
-  one.sheet === other.sheet && one.row === other.row;
+export const isRow = (one: RowPlace) => (other: RowPlace) => one.sheet === other.sheet && one.row === other.row;
+
+/** Values for some cells of one row, by column. What was typed in its other cells stays. */
+export function typeInRow(choices: Choices, { sheet, row }: RowPlace, cells: Record<number, string>): Choices {
+  const kept = choices.typed.filter((cell) => !(isRow({ sheet, row })(cell) && cell.column in cells));
+  const typed = Object.entries(cells).map(([column, value]) => ({ sheet, row, column: Number(column), value }));
+  return { ...choices, typed: [...kept, ...typed] };
+}
+
+export function leaveOutRow(choices: Choices, { sheet, row }: RowPlace): Choices {
+  const others = putRowBack(choices, { sheet, row });
+  return { ...others, leaveOut: [...others.leaveOut, { sheet, row }] };
+}
+
+/** The row as it is in the file. */
+export function putRowBack(choices: Choices, place: RowPlace): Choices {
+  const isOther = (row: RowPlace) => !isRow(place)(row);
+  return { ...choices, typed: choices.typed.filter(isOther), leaveOut: choices.leaveOut.filter(isOther) };
+}
+
+/** The rows a person changed or left out, each once, in the order of the file. Not the ones that still need a look. */
+export function settledRows({ typed, leaveOut }: Choices, problems: ProblemRow[]): RowPlace[] {
+  const rows = [...typed, ...leaveOut].filter((place) => !problems.some(isRow(place)));
+  const once = rows.filter((place, index) => rows.findIndex(isRow(place)) === index);
+  return once.sort((one, other) => one.sheet.localeCompare(other.sheet) || one.row - other.row);
+}
 
 /** One answer for every row of a kind. It replaces the answers for its rows. */
 export function answerDoubt(choices: Choices, doubt: Doubt, bringIn: boolean): Choices {

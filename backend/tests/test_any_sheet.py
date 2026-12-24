@@ -247,3 +247,34 @@ def test_who_bought_a_card_is_not_where_it_was_bought():
     )
     assert fields(found)["Who bought it"] is None
     assert fields(found)["Our #"] == "own_number"
+
+
+def test_a_typed_value_that_is_still_wrong_says_so():
+    text = "Card,Paid,Bought,Status,Sold for\nTEST A,ten,3/25/2026,here,\nTEST B,5,sometime,listed,\n"
+
+    def typing(**cells):
+        columns = {"card": 0, "paid": 1, "bought": 2, "status": 3, "sold": 4}
+        found = read_csv(text, typed={"TEST": {2: {columns[name]: value for name, value in cells.items()}}})
+        return figures(found), [(problem.reason, problem.columns) for problem in found.problems]
+
+    assert typing(paid="10") == ((2, 1500, 0, []), [])
+    assert typing(paid="") == ((2, 500, 0, []), [])  # taken away on purpose: no price
+    assert typing(paid="elf")[1] == [('"elf" in the column "Paid" is not a price.', [1])]
+    # In the file these only leave the field blank. A person who types one hears about it.
+    assert "is not a date" in typing(paid="10", bought="soon")[1][0][0]
+    assert "is not a status we know" in typing(paid="10", status="hmm")[1][0][0]
+    assert "It has a sale" in typing(paid="10", status="on hold", sold="20")[1][0][0]
+    # Never dropped as a row of totals.
+    assert typing(card="Total", paid="10")[0] == (2, 1500, 0, [])
+
+    blank = read_csv(text).left_blank
+    assert [(row.row, row.columns) for row in blank] == [(3, [2])] and "date that can't be read" in blank[0].reason
+    with pytest.raises(ImportRefused, match="no row 9"):
+        read_csv(text, typed={"TEST": {9: {0: "TEST"}}})
+
+
+def test_a_typed_value_does_not_change_how_the_others_are_read():
+    text = "Card,Paid,Bought\nTEST A,-5,3/4/2026\nTEST B,-?,3/5/2026\n"
+    found = read_csv(text, typed={"TEST": {3: {1: "7", 2: "25/4/2026"}}})
+    assert [card.details["purchase_date"] for card in found.cards] == [date(2026, 3, 4), date(2026, 4, 25)]
+    assert figures(found) == (2, 1200, 0, [])
