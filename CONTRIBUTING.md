@@ -87,8 +87,11 @@ becomes a second reviewer when Jesse adds it here.
 
 This holds for every agent that merges, on any change.
 
-- **GitHub's checks are the full test run.** They run both sides on every pull request, by themselves
-  (`.github/workflows/checks.yml`). **Green? Don't run the tests again,** not on your computer and not "to be sure".
+- **GitHub's checks are the full test run.** They start by themselves on every pull request. **Green? Don't run
+  the tests again,** not on your computer and not "to be sure".
+- **GitHub picks the checks from the files that changed** (`.github/workflows/checks.yml`): none for notes only (`.md`),
+  the frontend's for screens, the backend's for the server, both for anything else. Don't work it out yourself.
+  **"Skipped" counts as green** when the short check named `changes` is green, so don't wait for it.
 - **Routine:** see that the checks are green, glance over the list of changed files for something from the second-look list
   or real data, and merge. No review report.
 - **Second look:** read the risky part of the change, not every line around it. Run one test yourself only when you have a
@@ -204,8 +207,8 @@ The test for every change: could a human programmer fix a bug in it without aski
 
 Jesse, December 22: keep testing light, to save tokens and time. This wins over anything in an issue that asks for more.
 
-GitHub runs the full checks on every pull request, so don't run them all yourself as well. Running checks is a job for
-Haiku or Sonnet: ask the person you work for before using Opus.
+GitHub runs the checks a change needs on every pull request, so don't run them all yourself as well.
+Running checks is a job for Haiku or Sonnet: ask the person you work for before using Opus.
 
 | Your change | Run this, once, when it is done |
 | --- | --- |
