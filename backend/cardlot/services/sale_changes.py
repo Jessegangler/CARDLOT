@@ -17,6 +17,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
+from .. import us_time
 from ..models import (
     AuditLog,
     EntrySource,
@@ -28,6 +29,7 @@ from ..models import (
     SaleItem,
     SaleItemOutcome,
     SalePileItem,
+    as_utc,
 )
 from . import accounts as acct
 from .problems import OWN_SALE_CHANNELS, pile_cost
@@ -121,7 +123,8 @@ def _closed_without_entry(session: Session) -> dict[tuple[int, int], date]:
     for logged in session.scalars(select(AuditLog).where(AuditLog.action == "card.lost")):
         named = NAMES_A_SALE.match(logged.detail)
         if named:
-            days[int(named[1]), int(logged.object_id)] = logged.at.date()
+            marked = us_time.local(us_time.EASTERN, as_utc(logged.at))  # the books go by Michigan's day
+            days[int(named[1]), int(logged.object_id)] = marked.date()
     return days
 
 

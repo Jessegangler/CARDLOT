@@ -77,6 +77,44 @@ def test_restore_asked_on_screen_is_done_at_the_next_start_and_can_be_undone(cli
     assert client.get("/api/backups/restore", headers=sign_in(client, "test-approver")).json()["cards"] == []
 
 
+def test_saving_today_first_never_deletes_the_backup_picked_to_restore(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    for _ in range(3):  # three backup files are kept: the oldest is next to go
+        client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+        assert client.post("/api/backups", headers=headers).status_code == 200
+    oldest = client.get("/api/backups", headers=headers).json()["zips"][-1]["name"]
+
+    asked = client.post("/api/backups/restore", json={"name": oldest, "confirm": "RESTORE"}, headers=headers)
+    assert asked.status_code == 200, asked.text
+
+    client = restart(client, tmp_path)
+    status = client.get("/api/backups/restore", headers=sign_in(client, "test-approver")).json()
+    assert status["last"]["ok"] is True, status["last"]["reason"]
+    assert cards(client) == ["CL-000001"]
+
+
+def test_work_done_after_pressing_restore_is_saved_listed_and_can_be_undone(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+    client.post("/api/backups", headers=headers)
+    backup = client.get("/api/backups", headers=headers).json()["zips"][0]["name"]
+    client.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=headers)
+    # CARDLOT stays open until someone closes it, so work goes on.
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+
+    client = restart(client, tmp_path)
+    headers = sign_in(client, "test-approver")
+    status = client.get("/api/backups/restore", headers=headers).json()
+    assert cards(client) == ["CL-000001"], status
+    assert [card["serial"] for card in status["cards"]] == ["CL-000002"]
+    with client.app.state.session_factory() as session:
+        assert next_serial(session) == "CL-000003"
+
+    client.post("/api/backups/restore/undo", json={"confirm": "RESTORE"}, headers=headers)
+    client = restart(client, tmp_path)
+    assert cards(client) == ["CL-000001", "CL-000002"]
+
+
 def set_status(client, status):
     with client.app.state.session_factory() as session:
         session.query(Card).one().status = status
