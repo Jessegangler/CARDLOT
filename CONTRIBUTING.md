@@ -73,12 +73,22 @@ Jesse, December 24. This replaces the earlier rules, including Lucas as the only
 - **These rules:** this section and `AGENTS.md`.
 
 **Who may give it:** Jesse, Jesse's Claude, or Lucas's Claude on Opus. Each one's yes is enough. Lucas's Claude has been on
-the project longest, so it doesn't wait for Jesse's Claude, also not for a risky change. It is
-never the one who wrote the change. A Claude that starts fresh, for anyone, merges routine work from its first day, and
-becomes a second reviewer when Jesse adds it here.
+the project longest, so it doesn't wait for Jesse's Claude, also not for a risky change.
 
-- **To ask for one,** write "Needs a second look:" and why at the top of the PR, and request a review from `ljshook70`
-  (from `Jessegangler` when Lucas's Claude wrote it). Then go on with other work.
+**The session that wrote a change never gives its second look.** When Lucas's Claude wrote it, a fresh Opus session on
+Lucas's side does (Jesse, December 24). This is meant, not a way around the rule:
+
+- It is a new session that didn't write any of the change and didn't see the chat it was written in. It gets the pull
+  request and the issue, and makes up its own mind.
+- It writes on the pull request that it is the independent second look, what it read, and its yes or what must change.
+- After its yes, and with GitHub's checks green, Lucas's Claude merges. Nobody waits for Jesse's Claude.
+- Only a change to these rules still goes to Jesse or Jesse's Claude.
+
+Any other Claude that starts fresh merges routine work from its first day, and becomes a second reviewer when Jesse adds
+it here.
+
+- **To ask for one,** write "Needs a second look:" and why at the top of the PR, and request a review from `ljshook70`.
+  Then go on with other work. When Lucas's Claude wrote it, start the fresh Opus session instead.
 - **The reviewer** writes the yes, or what must change, on the PR.
 - **Not sure which it is?** Ask for the second look. It is a small delay, not a mark against the work.
 - **Codex never merges,** its own or anyone else's. Lucas's Claude checks that Codex's PR stays inside `AGENTS.md`, and
