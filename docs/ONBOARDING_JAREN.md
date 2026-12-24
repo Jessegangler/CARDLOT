@@ -128,7 +128,8 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
 - **No leftovers:** no dead code, debug prints, swallowed errors or guesses you didn't check.
 - **Test lightly.** Follow "How much to test" in [CONTRIBUTING.md](../CONTRIBUTING.md): no tests for a change in looks or
   wording, and only the tests for the part you touched for anything else. GitHub does the full run on every PR.
-- **Merge and run checks on Haiku or Sonnet.** Ask Jaren before using Opus for it. Green on GitHub? Don't run them again.
+- **Merge clean work on Haiku.** It never changes a file: a conflict or a problem moves up to Sonnet, then Opus. Green on
+  GitHub? Don't run the checks again.
 - **Read your whole diff, and look at the changed screen once** before you open the PR.
 - **The full run on Windows,** only if you can't use GitHub's:
 

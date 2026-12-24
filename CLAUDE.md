@@ -6,7 +6,8 @@
   stands, who works here and how to pick a job. Know whether you work for Jesse, Lucas or Jaren; if you don't, ask.
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) for every change. You build on both sides, server and screens.
 - **Merging:** merge your own routine work once GitHub's checks are green. Risky changes need a second look first. Don't
-  run the tests again to merge, and use Haiku or Sonnet for it ("Who merges" in CONTRIBUTING.md). Codex never merges.
+  run the tests again to merge. Haiku does clean merges and never changes a file; a conflict or problem moves up to Sonnet,
+  then Opus ("Who merges" in CONTRIBUTING.md). Codex never merges.
 - **What to work on next:** the issue with your owner label and `next up`. Never start one that is `blocked`, and never
   build the part it waits for. GitHub keeps the labels, not you ("Picking your next job" in CONTRIBUTING.md).
 - Anything that touches eBay, even a plan: read "eBay: don't get the account banned" in CONTRIBUTING.md first.
