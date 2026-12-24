@@ -55,12 +55,7 @@ export function BookkeepingView({ v }: ViewProps) {
         <button className="xBack" onClick={v.goHome}>
           ‹ CARDLOT
         </button>
-        <TopMenu
-          organisation={organisation}
-          current={tab}
-          go={go}
-          onSignOut={v.signInOn ? v.goLogin : undefined}
-        />
+        <TopMenu organisation={organisation} current={tab} go={go} onSignOut={v.signInOn ? v.goLogin : undefined} />
         <span style={{ flex: "1" }}></span>
         <button className="xBack" onClick={v.openPartnerMoney}>
           Partner money
