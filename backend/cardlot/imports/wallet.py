@@ -19,6 +19,8 @@ from .common import clean, csv_rows
 # A statement can have title lines above its header.
 HEADER_WITHIN_ROWS = 60
 VENMO_EMPTY = "(None)"
+# The two lines one row becomes, as the last part of their ``dedup_key``.
+GROSS, FEE = "gross", "fee"
 
 
 class LineRole(enum.StrEnum):
