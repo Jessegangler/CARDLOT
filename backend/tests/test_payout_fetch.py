@@ -7,6 +7,7 @@ from conftest import get_user, lines_by_account
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
+from cardlot import us_time
 from cardlot.ebay import NOT_APPROVED, EbayError
 from cardlot.errors import ImportRefused
 from cardlot.models import (
@@ -117,7 +118,17 @@ def test_a_fetched_payout_books_the_same_entries_as_its_file_and_only_once(sessi
     again = payout_fetch.fetch_payouts(session, ebay, approver, None)
     assert (again.added, again.already_booked) == ([], 1)
     with pytest.raises(ImportRefused, match="already booked"):
-        ebay_payouts.import_ebay_file(session, approver, payout_fetch.as_file(ebay, "t", ebay.payouts("t", None)[0]))
+        ebay_payouts.import_ebay_file(
+            session, approver, payout_fetch.as_file(ebay, "t", ebay.payouts("t", None)[0], us_time.EASTERN)
+        )
+
+
+def test_a_payout_is_dated_by_the_business_own_clock():
+    ebay = FakeEbay()
+    # Just past midnight on New Year's in the East, still the old year in the West.
+    sent = {"payoutId": "TEST-PAYOUT-1", "payoutDate": "2027-01-01T06:00:00.000Z", "amount": amount("41.03")}
+    assert b"Jan 01, 2027" in payout_fetch.as_file(ebay, "t", sent, us_time.EASTERN)
+    assert b"Dec 31, 2026" in payout_fetch.as_file(ebay, "t", sent, us_time.ZONES["pacific"])
 
 
 def test_a_fee_cardlot_does_not_know_waits_for_jesse(session, approver):

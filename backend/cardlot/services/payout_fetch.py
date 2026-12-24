@@ -28,7 +28,7 @@ from ..errors import BookkeepingError
 from ..imports import ebay_payout
 from ..models import Channel, Payout, User
 from ..money import fmt, to_cents
-from . import ebay_account, ebay_health, ebay_payouts, notifications, uploads
+from . import business, ebay_account, ebay_health, ebay_payouts, notifications, uploads
 from .ledger import require_writer
 
 DAYS_BACK = 45
@@ -137,13 +137,14 @@ def _fetch(
     booked = set(session.scalars(select(Payout.payout_ref).where(Payout.channel == Channel.EBAY)))
     found = Fetched()
     files: list[tuple[str, bytes]] = []
+    clock = business.clock(session)
     for payout in sorted(sent, key=lambda p: p["payoutDate"]):
         ref = payout["payoutId"]
         if ref in booked:
             found.already_booked += 1
             continue
         try:
-            files.append((ref, as_file(ebay, token, payout)))
+            files.append((ref, as_file(ebay, token, payout, clock)))
         except BookkeepingError as problem:
             if by_itself and _ebay_is_away(problem):
                 raise
@@ -166,12 +167,12 @@ def _ebay_is_away(problem: Exception) -> bool:
     return problem.code in (CONNECTION_FAILED, SLOW_DOWN, SIGN_IN_AGAIN) or problem.status >= HTTP_SERVER_ERROR
 
 
-def as_file(ebay: EbayClient, token: str, payout: dict[str, Any]) -> bytes:
-    """One payout as the CSV eBay's Seller Hub would give."""
-    ref, sent_on = payout["payoutId"], _day(payout["payoutDate"])
+def as_file(ebay: EbayClient, token: str, payout: dict[str, Any], clock: int) -> bytes:
+    """One payout as the CSV eBay's Seller Hub would give, its days on the business's own ``clock``."""
+    ref, sent_on = payout["payoutId"], _day(payout["payoutDate"], clock)
     rows: list[dict[str, str]] = []
     for transaction in ebay.payout_transactions(token, ref):
-        rows += _rows(ebay, token, transaction)
+        rows += _rows(ebay, token, transaction, clock)
     for row in rows:
         row["payout_date"], row["payout_id"] = sent_on, ref
     columns = list(ebay_payout.DEFAULT_MAP)
@@ -186,12 +187,12 @@ def as_file(ebay: EbayClient, token: str, payout: dict[str, Any]) -> bytes:
     return out.getvalue().encode()
 
 
-def _rows(ebay: EbayClient, token: str, transaction: dict[str, Any]) -> list[dict[str, str]]:
+def _rows(ebay: EbayClient, token: str, transaction: dict[str, Any], clock: int) -> list[dict[str, str]]:
     kind = transaction.get("transactionType", "")
     sign = -1 if transaction.get("bookingEntry") == "DEBIT" else 1
     net = sign * _cents(transaction.get("amount"))
     common = {
-        "date": _day(transaction.get("transactionDate", "")),
+        "date": _day(transaction.get("transactionDate", ""), clock),
         "type": TYPE_NAMES.get(kind, kind or "Unknown"),
         "order_number": transaction.get("orderId", ""),
         "description": transaction.get("transactionMemo") or transaction.get("feeType", ""),
@@ -271,8 +272,8 @@ def _money(cents: int) -> str:
     return fmt(cents).replace(",", "")
 
 
-def _day(moment: str) -> str:
+def _day(moment: str, clock: int) -> str:
     if not moment:
         return "--"
     when = datetime.fromisoformat(moment.replace("Z", "+00:00"))
-    return f"{us_time.local(us_time.EASTERN, when):%b %d, %Y}"
+    return f"{us_time.local(clock, when):%b %d, %Y}"
