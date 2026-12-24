@@ -29,6 +29,20 @@ def next_serial(session: Session) -> str:
     return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
 
 
+def check_answers(card: Card) -> None:
+    """A card can't say it isn't graded or numbered and also hold those details (#483). Nothing is cleared for the
+    person: they say which is right."""
+    wrong = ""
+    if card.graded_answer == "No" and (card.grader or card.grade or card.cert_number):
+        wrong = "is marked not graded, but has a grading company, grade or cert number"
+    elif card.graded_answer == "Yes" and card.condition:
+        wrong = "is marked graded, but has a condition for a card that isn't"
+    elif card.numbered_answer == "No" and card.print_run:
+        wrong = "is marked not numbered, but has a print run"
+    if wrong:
+        raise BookkeepingError(f"{card.serial or card.description} {wrong}. Clear one or the other. Nothing was saved.")
+
+
 def create_card(
     session: Session,
     description: str,
@@ -51,6 +65,7 @@ def create_card(
         status=CardStatus.LISTED if details.get("listed_date") else CardStatus.HOLD,
         **details,
     )
+    check_answers(card)
     session.add(card)
     session.flush()
     return card
