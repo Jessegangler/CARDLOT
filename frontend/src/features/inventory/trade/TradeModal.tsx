@@ -306,7 +306,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
 
         {atShow?.hideCosts ? null : (
           <>
-            <div className="lbl">{canPost ? "What the app will post" : "What Jesse will be asked to post"}</div>
+            <div className="lbl">{canPost ? "What the app will post" : "What the approver will be asked to post"}</div>
             <table className="purchase-lines">
               <tbody>
                 {preview.lines.map((line, index) => (

@@ -198,3 +198,9 @@
 .set-restore-check {
   margin-top: 10px;
 }
+
+.business-logo img {
+  max-width: 220px;
+  max-height: 90px;
+  margin: 6px 0;
+}

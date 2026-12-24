@@ -9,6 +9,7 @@
  * - Exports: the chart, this year's reports as CSV, and the year-end package for the accountant.
  */
 
+import { businessYear, yearStart } from "../../../lib/businessYear";
 import { useState, type ReactNode } from "react";
 import { booksApi, type StatementKey, type UploadKind, type UploadResult } from "../api";
 import { todayIso } from "../format";
@@ -88,9 +89,8 @@ export function ImportsExportsScreen({ isApprover, go }: ScreenProps) {
 }
 
 function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImported: () => void }) {
-  const year = todayIso().slice(0, 4);
   const [kind, setKind] = useState<ImportChoice>("xero_journal_report");
-  const [dateFrom, setDateFrom] = useState(`${year}-01-01`);
+  const [dateFrom, setDateFrom] = useState(() => yearStart(businessYear(todayIso())));
   const [dateTo, setDateTo] = useState(todayIso());
   const [accountName, setAccountName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -116,7 +116,7 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
   if (!isApprover) {
     return (
       <Card title="Import a file" flow="B10 D">
-        <p className="bkMuted">Jesse imports past data.</p>
+        <p className="bkMuted">The approver imports past data.</p>
       </Card>
     );
   }
@@ -199,9 +199,9 @@ function Step({ title, found, noun, children }: { title: string; found: number; 
 
 function Exports() {
   const today = todayIso();
-  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [year, setYear] = useState(() => businessYear(today));
   const download = useAction();
-  const thisYear = { date_from: `${today.slice(0, 4)}-01-01`, date_to: today };
+  const thisYear = { date_from: yearStart(businessYear(today)), date_to: today };
   return (
     <Card title="Exports" flow="B8 C">
       <div className="bkSteps">

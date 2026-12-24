@@ -56,7 +56,7 @@ export const inventoryMethods = {
           saveGrading: (count, grader, total) => {
             this.setState({ gradingOpen: false, cardsAdded: this.state.cardsAdded + 1 });
             const cards = `${count} card${count === 1 ? "" : "s"}`;
-            this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for Jesse.`);
+            this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for the approver.`);
           },
           showSale: s.saleOpen,
           /** With the cards ticked in the table, they are filled in already (#272). */
@@ -68,7 +68,7 @@ export const inventoryMethods = {
             this.say(
               s.role === "approver"
                 ? `Sale to ${buyer} posted: ${total}.`
-                : `Sale to ${buyer} saved as a draft: ${total}. Jesse posts it.`,
+                : `Sale to ${buyer} saved as a draft: ${total}. The approver posts it.`,
             );
           },
           showTrade: s.tradeOpen,
@@ -80,7 +80,7 @@ export const inventoryMethods = {
               [
                 posted
                   ? `Trade posted: ${outCount} out, ${inCount} in.`
-                  : `Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`,
+                  : `Trade saved as a draft: ${outCount} out, ${inCount} in. The approver posts it.`,
                 note,
               ]
                 .filter(Boolean)
@@ -96,7 +96,7 @@ export const inventoryMethods = {
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
             const note = warnings.length ? " " + warnings.join(" ") : "";
             this.say(
-              `Purchase saved as a draft: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}. Jesse posts it.${note}`,
+              `Purchase saved as a draft: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}. The approver posts it.${note}`,
             );
           },
           showShowCash: s.showCashOpen,
@@ -104,7 +104,7 @@ export const inventoryMethods = {
           closeShowCash: () => this.setState({ showCashOpen: false }),
           saveShowCash: (what, amount) => {
             this.setState({ showCashOpen: false });
-            this.say(`${what} saved as a draft: ${amount}. Jesse posts it.`);
+            this.say(`${what} saved as a draft: ${amount}. The approver posts it.`);
           },
           sayShowCash: (message) => this.say(message),
           bDate: b.date,

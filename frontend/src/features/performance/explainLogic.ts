@@ -1,6 +1,7 @@
 /** What a group of sales says about itself (#327): one line, what is worth knowing, and why a figure moved. It says what
  * happened, never what to charge. The figures are the ones the page already works out. Pure functions, whole cents. */
 
+import { breakdownRow, type BreakdownRow } from "./breakdownLogic";
 import type { Sale } from "./performanceApi";
 import { costNotKnown, salesParts } from "./salesParts";
 import { groupOf, metricOf, money, saleValue, total, type ChartMetric, type Split } from "./salesLogic";
@@ -80,6 +81,32 @@ function speedLine(sales: Sale[], usual: Sale[]): string {
   const word = days <= usually * MUCH_FASTER ? "faster" : days >= usually * MUCH_SLOWER ? "slower" : "";
   if (!word) return "";
   return `These sold much ${word} than usual: ${daysWord(days)} on average, against ${daysWord(usually)} (from ${here.length} and ${all.length} sales).`;
+}
+
+const DAYS_BANDS = [
+  { label: "Within a week", upTo: 7 },
+  { label: "8 to 30 days", upTo: 30 },
+  { label: "31 to 90 days", upTo: 90 },
+  { label: "More than 90 days", upTo: Infinity },
+];
+const NO_DAYS = "Purchase date not known";
+
+/** How long a card took to sell, in words. */
+export function daysBand(sale: Sale): string {
+  const days = sale.days_to_sell;
+  return days === null ? NO_DAYS : (DAYS_BANDS.find((band) => days <= band.upTo)?.label ?? NO_DAYS);
+}
+
+/** One row per length of time, the fastest first. */
+export function byDays(sales: Sale[]): BreakdownRow[] {
+  return [...DAYS_BANDS.map((band) => band.label), NO_DAYS]
+    .map((label) =>
+      breakdownRow(
+        label,
+        sales.filter((sale) => daysBand(sale) === label),
+      ),
+    )
+    .filter((row) => row.cards > 0);
 }
 
 export type SortKey = "price_cents" | "cost_cents" | "fees" | "profit_cents" | "days_to_sell";

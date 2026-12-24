@@ -3,7 +3,6 @@
 
 import { RestoreArea } from "./RestoreArea";
 import { useState } from "react";
-import { serverTime } from "../../lib/serverTime";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import {
   backUpNow,
@@ -15,6 +14,8 @@ import {
   type Backup,
   type BackupList,
 } from "./backupsApi";
+import { serverTime } from "../../lib/serverTime";
+import { when } from "./backupTimes";
 
 const BYTES_PER_MB = 1024 * 1024;
 /** Where CARDLOT itself runs. One spot, so the online version (#81) changes one word. */
@@ -22,15 +23,6 @@ const HOME_PLACE = "this PC";
 /** Kept only in one browser, on purpose (#262): everything else is on the server, so in every backup. */
 const NOT_IN_A_BACKUP_YET = "No backup can hold a card show sale that's typed but not saved yet: save it first.";
 
-const when = (stamp: string) =>
-  serverTime(stamp).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 const madeAt = (backup: Backup) => when(backup.made_at);
 
 /** The second place in words: "Google Drive", "OneDrive", "Drive E:", or the folder itself. */
