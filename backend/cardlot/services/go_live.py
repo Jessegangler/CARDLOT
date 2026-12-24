@@ -37,7 +37,7 @@ from ..models import (
     User,
 )
 from . import accounts as acct
-from . import ledger, low_value_cards, reports
+from . import business, ledger, low_value_cards, reports
 from .card_names import use_one_spelling
 from .cards import next_serial, sold_in_app
 
@@ -170,12 +170,13 @@ def import_inventory_sheet(session: Session, user: User | None, rows: list[list[
         return _fill_in_from_sheet(session, user, sheet_cards)
     sold = {card.serial: card for card in session.scalars(select(Card))}
     added = 0
+    prefix = business.serial_prefix(session)
     for number, sheet_card in enumerate(sheet_cards, start=1):
-        serial = _sheet_serial(number)
+        serial = _sheet_serial(prefix, number)
         if serial in sold:
             if sold[serial].description == sheet_card.description:
                 continue  # this card is here already, sold in the app
-            serial = max(next_serial(session), _sheet_serial(len(sheet_cards) + 1))
+            serial = max(next_serial(session), _sheet_serial(prefix, len(sheet_cards) + 1))
         added += 1
         session.add(
             Card(
@@ -199,8 +200,9 @@ def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventor
     """
     cards = {card.serial: card for card in session.scalars(select(Card))}
     matched = updated = 0
+    prefix = business.serial_prefix(session)
     for number, sheet_card in enumerate(sheet_cards, start=1):
-        card = cards.get(_sheet_serial(number))
+        card = cards.get(_sheet_serial(prefix, number))
         if card is None or card.description != sheet_card.description:
             continue
         matched += 1
@@ -253,8 +255,8 @@ def _details(sheet_card: inventory_sheet.SheetCard) -> dict[str, object]:
     }
 
 
-def _sheet_serial(number: int) -> str:
-    return f"CL-{number:06d}"
+def _sheet_serial(prefix: str, number: int) -> str:
+    return f"{prefix}{number:06d}"
 
 
 def _sale_history(card: inventory_sheet.SheetCard) -> dict[str, object]:

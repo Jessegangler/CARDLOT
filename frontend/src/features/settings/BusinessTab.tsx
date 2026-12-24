@@ -16,12 +16,13 @@ const ZONES = [
   ["hawaii", "Hawaii"],
 ];
 
-const BOXES: ["legal_name" | "display_name" | "address" | "phone" | "email", string, number][] = [
+const BOXES: ["legal_name" | "display_name" | "address" | "phone" | "email" | "serial_prefix", string, number][] = [
   ["legal_name", "Legal name (printed on reports)", 120],
   ["display_name", "Name to show (printed on invoices)", 120],
   ["address", "Address", 255],
   ["phone", "Phone", 40],
   ["email", "Email", 120],
+  ["serial_prefix", "Card numbers start with (CL unless you change it, fixed once you have cards)", 5],
 ];
 
 export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (text: string) => void }) {
@@ -108,7 +109,7 @@ function BusinessForm(props: {
               <b>{label}</b>
               <br />
               <input
-                value={details[key]}
+                value={details[key] ?? ""}
                 maxLength={longest}
                 disabled={!props.isApprover}
                 onChange={(event) => setDetails({ ...details, [key]: event.target.value })}

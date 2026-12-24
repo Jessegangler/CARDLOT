@@ -1161,6 +1161,7 @@ class BusinessProfile(Base):
     phone: Mapped[str] = mapped_column(String(40), default="", server_default="")
     email: Mapped[str] = mapped_column(String(120), default="", server_default="")
     time_zone: Mapped[str] = mapped_column(String(20), default="", server_default="")  # a key of us_time.ZONES
+    serial_prefix: Mapped[str] = mapped_column(String(5), default="", server_default="")  # "" means CL
     logo_name: Mapped[str] = mapped_column(String(80), default="", server_default="")  # the file, or "" for none
 
 
