@@ -25,7 +25,7 @@ interface FormProps {
 }
 
 const typed = (cents: number) => (cents / 100).toFixed(2);
-const draftNote = (postNow: boolean) => (postNow ? "" : " Draft for Jesse.");
+const draftNote = (postNow: boolean) => (postNow ? "" : " Draft for the approver.");
 
 export function SoldForm({ deal, card, today, postNow, saved, close }: FormProps & CardOfDeal) {
   const [price, setPrice] = useState("");
