@@ -16,6 +16,21 @@ const ZONES = [
   ["hawaii", "Hawaii"],
 ];
 
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 const BOXES: ["legal_name" | "display_name" | "address" | "phone" | "email" | "serial_prefix", string, number][] = [
   ["legal_name", "Legal name (printed on reports)", 120],
   ["display_name", "Name to show (printed on invoices)", 120],
@@ -133,6 +148,26 @@ function BusinessForm(props: {
               ))}
             </select>
           </label>
+        </p>
+        <p>
+          <label>
+            <b>First month of the business year (statements, profit split and year-end package follow it)</b>
+            <br />
+            <select
+              value={details.first_month || 1}
+              disabled={!props.isApprover || Boolean(props.saved.first_month_fixed_because)}
+              onChange={(event) => setDetails({ ...details, first_month: Number(event.target.value) })}
+            >
+              {MONTHS.map((month, index) => (
+                <option key={month} value={index + 1}>
+                  {month}
+                </option>
+              ))}
+            </select>
+          </label>
+          {props.saved.first_month_fixed_because ? (
+            <span className="set-about"> {props.saved.first_month_fixed_because}</span>
+          ) : null}
         </p>
         <div className="set-about">
           {props.isApprover
