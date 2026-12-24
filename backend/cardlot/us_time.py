@@ -6,8 +6,29 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta, timezone
 
+
+class NoDaylight(int):
+    """A zone that keeps its standard time all year."""
+
+
 EASTERN = -5  # hours from UTC in standard time
+CENTRAL = -6
+MOUNTAIN = -7
 PACIFIC = -8
+ALASKA = -9
+ARIZONA = NoDaylight(-7)
+HAWAII = NoDaylight(-10)
+
+# The zones a business can pick (#428), by the name that is saved.
+ZONES: dict[str, int] = {
+    "eastern": EASTERN,
+    "central": CENTRAL,
+    "mountain": MOUNTAIN,
+    "arizona": ARIZONA,
+    "pacific": PACIFIC,
+    "alaska": ALASKA,
+    "hawaii": HAWAII,
+}
 
 
 def _sunday(year: int, month: int, nth: int) -> date:
@@ -26,7 +47,8 @@ def _is_daylight(local_standard: datetime) -> bool:
 def zone(standard_hours: int, when: datetime) -> timezone:
     """The fixed offset that zone has at the moment ``when`` (any aware datetime)."""
     standard = when.astimezone(UTC).replace(tzinfo=None) + timedelta(hours=standard_hours)
-    return timezone(timedelta(hours=standard_hours + (1 if _is_daylight(standard) else 0)))
+    daylight = not isinstance(standard_hours, NoDaylight) and _is_daylight(standard)
+    return timezone(timedelta(hours=standard_hours + (1 if daylight else 0)))
 
 
 def local(standard_hours: int, when: datetime) -> datetime:
@@ -37,5 +59,5 @@ def local(standard_hours: int, when: datetime) -> datetime:
 def at(standard_hours: int, day: date, clock: time) -> datetime:
     """That wall-clock time on that day in that zone, as an aware datetime."""
     naive = datetime.combine(day, clock)
-    daylight = _is_daylight(naive)
+    daylight = not isinstance(standard_hours, NoDaylight) and _is_daylight(naive)
     return naive.replace(tzinfo=timezone(timedelta(hours=standard_hours + (1 if daylight else 0))))

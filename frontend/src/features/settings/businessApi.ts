@@ -8,6 +8,8 @@ export interface Business {
   address: string;
   phone: string;
   email: string;
+  /** A key of ZONES in backend/cardlot/us_time.py; "" counts as Eastern. */
+  time_zone?: string;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
 }

@@ -12,9 +12,10 @@ from datetime import date
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .. import audit, us_time
+from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import Notification, StickyNote, Todo, User, as_utc, utcnow
+from . import business
 from .ledger import require_writer
 from .notifications import STICKY_NOTE, TODO_OVERDUE
 
@@ -249,6 +250,6 @@ def scoreboard(session: Session, month: str, today: date) -> list[Score]:
         if todo.done_at is None:
             row[3] += todo.due < today
             continue
-        done = us_time.local(us_time.EASTERN, as_utc(todo.done_at)).date()  # an evening in Michigan is not tomorrow
+        done = business.today(session, as_utc(todo.done_at))  # an evening at home is not tomorrow
         row[0 if done < todo.due else 1 if done == todo.due else 2] += 1
     return [Score(owner, *row) for owner, row in sorted(counts.items())]
