@@ -22,8 +22,9 @@ def next_serial(session: Session) -> str:
     prefix = business.serial_prefix(session)
     highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{prefix}%")))
     # After a restore, never a number again that was used before it (#263): eBay knows serials as Custom Labels.
-    floor = session.scalar(select(func.max(RestoreNote.serial_floor)))
-    used = [int(serial.rsplit("-", 1)[-1]) for serial in (highest, floor) if serial]
+    floors = session.scalars(select(RestoreNote.serial_floor)).all()
+    # Numbers are compared, not text: a floor saved under other letters still counts.
+    used = [int(serial.rsplit("-", 1)[-1]) for serial in (highest, *floors) if serial]
     return f"{prefix}{max(used, default=0) + 1:0{SERIAL_DIGITS}d}"
 
 
