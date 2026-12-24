@@ -43,7 +43,8 @@ export function findCashAccounts(accounts: AccountRow[]): CashAccounts {
   const bank = accounts.find((account) => account.is_bank && account.name === BUSINESS_BANK_NAME);
   const cash = accounts.find((account) => account.code === CASH_ON_HAND_CODE);
   if (accounts.length === 0) throw new ApiError(CHART_NOT_SET_UP, 0);
-  if (!bank || !cash) throw new ApiError("The bank or cash-on-hand account is missing from the books. Tell Jesse.", 0);
+  if (!bank || !cash)
+    throw new ApiError("The bank or cash-on-hand account is missing from the books. Tell the approver.", 0);
   return { bankId: bank.id, cashOnHandId: cash.id };
 }
 

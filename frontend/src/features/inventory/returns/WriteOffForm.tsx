@@ -36,7 +36,7 @@ export function WriteOffForm({ canPost, onSaved, onClose }: WriteOffFormProps) {
     run(async () => {
       if (!card) return;
       await postWriteOff(card.id, reason.trim(), date, canPost);
-      onSaved(`${card.serial} written off: ${formatCents(cost)}.${canPost ? "" : " Jesse posts it."}`);
+      onSaved(`${card.serial} written off: ${formatCents(cost)}.${canPost ? "" : " The approver posts it."}`);
     });
 
   return (

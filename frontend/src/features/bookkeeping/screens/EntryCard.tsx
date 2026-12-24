@@ -96,7 +96,7 @@ export function EntryCard({
                   </button>
                 </>
               ) : null}
-              {e.status === "draft" && !isApprover ? <span className="bkMuted">Jesse posts drafts.</span> : null}
+              {e.status === "draft" && !isApprover ? <span className="bkMuted">The approver posts drafts.</span> : null}
             </div>
           </>
         ) : null}

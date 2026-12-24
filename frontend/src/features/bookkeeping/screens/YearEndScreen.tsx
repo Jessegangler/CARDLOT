@@ -116,7 +116,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
               Split the {year} profit
             </button>
           ) : (
-            <div className="bkMuted">Jesse runs the split.</div>
+            <div className="bkMuted">The approver runs the split.</div>
           )}
           {splitDone ? <div className="bkOk">{splitDone}</div> : null}
           <ErrorNote text={yearAction.error} />
