@@ -153,9 +153,7 @@ export function SalesChart(props: SalesChartProps) {
               sales={openSales}
               before={barBefore ? { sales: salesBetween(sales, barBefore), label: `the ${unit} before` } : null}
               usual={sales}
-              picked={picked}
-              setPicked={setPicked}
-              setHovered={setHovered}
+              ticking={{ picked, setPicked, setHovered }}
               onClose={() => toggleBar(open)}
             />
           ) : (

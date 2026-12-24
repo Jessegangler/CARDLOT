@@ -1,0 +1,31 @@
+# Keeps the issue list true by itself (Jesse, December 23): when an issue closes, "blocked" comes off the ones that
+# waited for it, "next up" moves on, and the lists on START HERE (#465) are written again. No person or AI does this.
+name: Issue order
+on:
+  issues:
+    types: [opened, closed, reopened, assigned, unassigned, labeled, unlabeled, edited]
+  schedule:
+    - cron: "17 * * * *" # GitHub sends no event when only a "blocked by" link changes
+  workflow_dispatch:
+  push:
+    branches: [claude/restructure-app]
+    paths: [.github/scripts/issue_order.py, .github/workflows/issue-order.yml]
+
+permissions:
+  contents: read
+  issues: write
+
+# One at a time. A newer run replaces one that is still waiting, because every run looks at all issues.
+concurrency:
+  group: issue-order
+
+jobs:
+  order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover .github/scripts
+      - run: python3 .github/scripts/issue_order.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
