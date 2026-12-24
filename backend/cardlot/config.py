@@ -40,9 +40,6 @@ from .ebay import EbayClient
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 
-# The business name shown at the top of the bookkeeping screens and on printed reports.
-ORGANISATION_NAME = "JLJCARDLOT LLC"
-
 REPO_DIR = Path(__file__).resolve().parents[2]
 
 

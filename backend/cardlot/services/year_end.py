@@ -20,7 +20,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -41,7 +41,7 @@ from ..models import (
     SalePileItem,
 )
 from ..money import fmt, split_even
-from . import dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
+from . import business, dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
 from .sale_changes import SaleChange, SalesOnDay, sale_changes
@@ -104,10 +104,15 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
     first, last = date(year, 1, 1), date(year, 12, 31)
     summary = tax_summary(session, year)
     changes = sale_changes(session)
+    name = business.report_name(session)
+
+    def printed(statement: statements.Statement) -> Table:
+        return grid_table(replace(statement_grid(statement), organisation=name))
+
     tables = {
-        "profit-and-loss.csv": grid_table(statement_grid(statements.profit_and_loss(session, first, last))),
-        "balance-sheet.csv": grid_table(statement_grid(statements.balance_sheet(session, last))),
-        "trial-balance.csv": grid_table(statement_grid(statements.trial_balance(session, last))),
+        "profit-and-loss.csv": printed(statements.profit_and_loss(session, first, last)),
+        "balance-sheet.csv": printed(statements.balance_sheet(session, last)),
+        "trial-balance.csv": printed(statements.trial_balance(session, last)),
         "general-ledger.csv": _general_ledger(session, first, last),
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last, SalesOnDay(changes, last)),
         "refunds-and-returns.csv": _refunds_and_returns([c for c in changes if first <= c.day <= last]),
