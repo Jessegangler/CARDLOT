@@ -18,6 +18,7 @@ from .common import clean, csv_rows
 
 # A statement can have title lines above its header.
 HEADER_WITHIN_ROWS = 60
+VENMO_EMPTY = "(None)"
 
 
 class LineRole(enum.StrEnum):
@@ -61,11 +62,12 @@ class SheetRow:
     values: dict[str, str]
 
     def text(self, column: str) -> str:
-        return clean(self.values.get(column))
+        value = clean(self.values.get(column))
+        return "" if value == VENMO_EMPTY else value
 
     def cents(self, column: str) -> int:
         try:
-            return to_cents(self.text(column))
+            return to_cents(self.text(column).removeprefix("+"))  # Venmo writes "+ $1,000.00"
         except MoneyError as error:
             raise self.refuse(f"'{self.text(column)}' in {column} is not an amount") from error
 

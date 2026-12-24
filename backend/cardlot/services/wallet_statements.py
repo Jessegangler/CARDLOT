@@ -1,4 +1,4 @@
-"""Bring a PayPal statement into Reconcile (#145).
+"""Bring a PayPal or Venmo statement into Reconcile (#145).
 
 A payment comes in as two lines, what the buyer paid and the fee that was kept: the first matches the sale, the second
 goes to the fee account. Both carry the transaction ID in their ``dedup_key``, so no import ever adds them twice.
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import ImportRefused
-from ..imports import paypal
+from ..imports import paypal, venmo
 from ..imports.wallet import LineRole, WalletRow, WalletStatement
 from ..models import FeedLine, User
 from ..money import dollars
@@ -23,9 +23,9 @@ from . import accounts as acct
 from . import ledger
 from .feeds import LIVE_FEED_KEY_PREFIX
 
-READERS: dict[str, Callable[[str], WalletStatement]] = {acct.PAYPAL: paypal.parse}
+READERS: dict[str, Callable[[str], WalletStatement]] = {acct.PAYPAL: paypal.parse, acct.VENMO: venmo.parse}
 GROSS, FEE = "gross", "fee"
-DESCRIPTION_MAX_LENGTH = 255
+DESCRIPTION_MAX_LENGTH = FLAG_MAX_LENGTH = 255
 
 
 @dataclass
@@ -98,7 +98,7 @@ def _lines(account_id: int, account_name: str, row: WalletRow, file_name: str) -
                 dedup_key=line_key(account_id, row.transaction_id, part),
                 file_name=file_name,
                 role=role.value,
-                flag=row.flag,
+                flag=row.flag[:FLAG_MAX_LENGTH],
             )
 
 
