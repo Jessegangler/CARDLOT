@@ -6,27 +6,23 @@ import pytest
 from conftest import get_user, sign_in
 from sqlalchemy.orm import Session
 
-from cardlot.db import OUR_SHOW_JOB_OWNERS, init_db, make_engine
+from cardlot.db import init_db, make_engine
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import BusinessProfile, ShowJob
+from cardlot.models import ShowJob
 from cardlot.services import show_jobs
 from cardlot.services.show_jobs import FIRST_JOBS, JobInput
 
 
-def test_our_books_keep_who_did_each_job_and_a_new_shop_has_nobody_yet(tmp_path):
+def test_every_shop_starts_with_the_usual_jobs_and_nobody_chosen(tmp_path):
     engine = make_engine(f"sqlite:///{tmp_path / 'books.db'}")
     init_db(engine)
+    ShowJob.__table__.drop(engine)  # the books as an older CARDLOT left them
+
+    init_db(engine)
+
     with Session(engine) as session:
         assert [(each.job, each.due_after) for each in show_jobs.jobs(session)] == FIRST_JOBS
         assert {each.owner for each in show_jobs.jobs(session)} == {""}
-    # The books as an older CARDLOT left them.
-    ShowJob.__table__.drop(engine)
-    BusinessProfile.__table__.drop(engine)
-
-    init_db(engine)
-
-    with Session(engine) as session:
-        assert [each.owner for each in show_jobs.jobs(session)] == OUR_SHOW_JOB_OWNERS
         for each in show_jobs.jobs(session):
             session.delete(each)
         session.commit()

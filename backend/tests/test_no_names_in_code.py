@@ -30,8 +30,7 @@ ALLOWED: dict[str, dict[str, int]] = {
         "jaren": 1,
         "sposato": 1,
     },
-    # Also who did each show job in our books: moved here from showDayLogic.ts (#517).
-    "backend/cardlot/db.py": {"jljcardlot": 1, "cardlot llc": 1, "jesse": 2, "lucas": 2, "jaren": 1},
+    "backend/cardlot/db.py": {"jljcardlot": 1, "cardlot llc": 1},
     # The business bank account is still found by its name (#428, waits for #485 and #486).
     "backend/cardlot/services/accounts.py": {"jljcardlot": 1, "jesse": 4, "lucas": 4, "jaren": 4},  # also the partners
     f"{SCREENS}/inventory/showCash/showCashApi.ts": {"jljcardlot": 1},
