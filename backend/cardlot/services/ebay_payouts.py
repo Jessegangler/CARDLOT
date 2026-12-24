@@ -63,7 +63,7 @@ REVIEW_SEVERAL = (
 )
 REVIEW_NO_CARD = "No card with this Custom Label or Item ID: pick the card."
 REVIEW_PURCHASE = "eBay purchase paid from eBay funds: record it as a purchase (B1). Held in 9000."
-REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for Jesse."
+REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for the approver."
 REVIEW_RESIDUAL = "Line parts do not add up to its net amount: {cents} cents held in 9000."
 
 

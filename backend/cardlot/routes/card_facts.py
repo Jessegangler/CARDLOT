@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -25,6 +27,8 @@ class CardFacts(BaseModel):
     is_relic: bool = False
     is_color_match: bool = False
     is_number_match: bool = False
+    graded_answer: Literal["", "Yes", "No"] = ""
+    numbered_answer: Literal["", "Yes", "No"] = ""
     grader: str = Field(default="", max_length=20)
     grade: str = Field(default="", max_length=10)
     cert_number: str = Field(default="", max_length=30)

@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from conftest import sign_in
 
-from cardlot.services import calendar_shows
+from cardlot.services import business
 
 EVENTS, SHOWS = "/api/calendar/events", "/api/card-shows"
 TODAY = date(2027, 1, 4)  # a Monday
@@ -16,7 +16,7 @@ WEEKLY = SHOW | {"repeat": "weekly", "weekdays": [6]}
 
 @pytest.fixture
 def headers(client, monkeypatch):
-    monkeypatch.setattr(calendar_shows, "today", lambda: TODAY)
+    monkeypatch.setattr(business, "today", lambda *_: TODAY)
     return sign_in(client, "test-approver")
 
 

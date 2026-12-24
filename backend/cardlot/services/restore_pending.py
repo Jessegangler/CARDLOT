@@ -23,17 +23,16 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, us_time
+from .. import audit
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
 from ..models import CardShow, Notification, RestoreNote, ShowStatus, User, WhatnotShow, utcnow
-from . import backup_zip, calendar_events, restore, restored_cards, todos
+from . import backup_zip, business, calendar_events, restore, restored_cards, todos
 from .backups import BackupPlan, sqlite_path
 
 PENDING = "restore-pending.json"
 DONE = "restore-done.json"
 CONFIRM_WORD = "RESTORE"
-SERIAL_PREFIX = "CL-"
 
 logger = logging.getLogger(__name__)
 
@@ -54,15 +53,24 @@ def _highest_serial(database: Path) -> str:
         return ""
     try:
         with closing(sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)) as books:
+            # Ordered by the number, whatever letters this business puts in front of it.
             found = books.execute(
-                "SELECT max(serial) FROM cards WHERE serial LIKE ?", (f"{SERIAL_PREFIX}%",)
-            ).fetchone()[0]
+                "SELECT serial FROM cards WHERE serial LIKE '%-______' ORDER BY substr(serial, -6) DESC LIMIT 1"
+            ).fetchone()
             floor = ""
             if _has_notes(books):
-                floor = books.execute("SELECT max(serial_floor) FROM restore_notes").fetchone()[0]
+                row = books.execute(
+                    "SELECT serial_floor FROM restore_notes ORDER BY substr(serial_floor, -6) DESC LIMIT 1"
+                ).fetchone()
+                floor = row[0] if row else ""
     except sqlite3.Error:
         return ""
-    return max(found or "", floor or "")
+    return _higher(found[0] if found else "", floor or "")
+
+
+def _higher(first: str, second: str) -> str:
+    """The serial with the higher number, whatever its letters."""
+    return max(first, second, key=lambda serial: serial[-6:])
 
 
 def _has_notes(books: sqlite3.Connection) -> bool:
@@ -182,7 +190,7 @@ def _note(plan: BackupPlan, asked: Asked) -> None:
     try:
         init_db(engine)  # an older backup gets the newest columns
         with session_scope(make_session_factory(engine)) as session:
-            floor = max(asked.serial_floor, _highest_serial(sqlite_path(plan.db_url)))
+            floor = _higher(asked.serial_floor, _highest_serial(sqlite_path(plan.db_url)))
             note = RestoreNote(
                 backup_name=Path(asked.backup).name,
                 saved_first=asked.saved_first,
@@ -209,7 +217,7 @@ def _say_nothing_old(session: Session) -> None:
     now = datetime.now(UTC)
     newest = session.scalar(select(func.max(Notification.id))) or 0
     calendar_events.announce_reminders(session, now)
-    todos.announce_overdue(session, us_time.local(us_time.EASTERN, now).date())
+    todos.announce_overdue(session, business.today(session, now))
     session.execute(delete(Notification).where(Notification.id > newest))
 
 
@@ -227,8 +235,8 @@ def check_ebay_allowed(session: Session) -> None:
     nothing until someone has caught up with eBay's orders and listings and lifted the hold."""
     if ebay_on_hold(session):
         raise BookkeepingError(
-            "Catching up with eBay after a restore: nothing goes to eBay until Jesse has checked the cards sold, "
-            "listed or added since the backup and lifted the hold in Settings › Backups."
+            "Catching up with eBay after a restore: nothing goes to eBay until the approver has checked the cards "
+            "sold, listed or added since the backup and lifted the hold in Settings › Backups."
         )
 
 

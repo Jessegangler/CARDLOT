@@ -62,7 +62,9 @@ def month_key(day: date) -> str:
 def require_open_period(session: Session, day: date) -> None:
     """B8 A: a locked month cannot change. Only Jesse can unlock it, with a reason."""
     if session.scalars(select(PeriodLock).where(PeriodLock.month == month_key(day))).first():
-        raise BookkeepingError(f"{month_key(day)} is locked. Date the entry in an open month, or ask Jesse to unlock.")
+        raise BookkeepingError(
+            f"{month_key(day)} is locked. Date the entry in an open month, or ask the approver to unlock."
+        )
 
 
 def require_writer(user: User | None, action: str) -> None:

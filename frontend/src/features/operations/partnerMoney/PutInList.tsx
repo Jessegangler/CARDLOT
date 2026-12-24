@@ -46,7 +46,7 @@ export function PutInList({ isApprover }: { isApprover: boolean }) {
                   <td className="memo">{row.entry_date}</td>
                   <td>
                     {PARTNER_LABELS[row.partner]}
-                    {row.status === "draft" ? <span className="chip">Draft for Jesse</span> : null}
+                    {row.status === "draft" ? <span className="chip">Draft for the approver</span> : null}
                   </td>
                   <td>
                     {typeLabel(row.contribution_type)}: {row.how_valued}

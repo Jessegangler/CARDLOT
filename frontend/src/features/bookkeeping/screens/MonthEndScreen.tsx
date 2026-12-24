@@ -94,7 +94,7 @@ export function MonthEndScreen({ isApprover, go }: ScreenProps) {
             </div>
           </div>
         ) : (
-          <div className="bkMuted">Jesse locks and unlocks months.</div>
+          <div className="bkMuted">The approver locks and unlocks months.</div>
         )}
         {result ? <div className="bkOk">{result}</div> : null}
         <ErrorNote text={action.error} />

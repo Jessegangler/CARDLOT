@@ -142,6 +142,12 @@ def search_url(card: Card, facts: CardFacts, *, sold: bool) -> str:
     return f"https://www.ebay.com/sch/i.html?{urllib.parse.urlencode(query)}"
 
 
+def ebay_pages(card: Card) -> tuple[str, str]:
+    """eBay's own search for this card: the ones for sale now, and the sold ones."""
+    facts = price_facts(card)
+    return search_url(card, facts, sold=False), search_url(card, facts, sold=True)
+
+
 def _newest_match(card: Card, sales: list[CompletedSale]) -> OwnSale | None:
     facts = price_facts(card)
     if not facts.clear_enough:

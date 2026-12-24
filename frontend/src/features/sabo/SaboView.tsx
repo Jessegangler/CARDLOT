@@ -6,6 +6,7 @@ import type { ViewProps } from "../../app/types";
 import { SaboSeller } from "../inventory/saboSeller/SaboSeller";
 import { BuyCheckTab } from "./BuyCheckTab";
 import { ClosingSoonTab } from "./ClosingSoonTab";
+import { ListedPrices } from "./ListedPrices";
 import { SaboOperationsTab } from "./SaboOperationsTab";
 import { SaboOverviewTab } from "./SaboOverviewTab";
 import { SaboWatchesTab } from "./SaboWatchesTab";
@@ -75,12 +76,23 @@ export function SaboView({ v }: ViewProps) {
             <SatTooLong />
             <Seasons canChange={canChange} />
           </section>
+          <section className="sbSec" aria-label="Prices to look at" style={{ marginBottom: "10px" }}>
+            <h2 className="h2" style={{ margin: "0", fontSize: "26px" }}>
+              Prices to look at
+            </h2>
+            <div className="sbWhat">
+              Listed cards against what we sold the same card for ourselves, away from eBay, in the last 180 days.
+            </div>
+            <ListedPrices />
+          </section>
           <SaboSeller />
         </>
       ) : null}
       {tab === "deals" ? <ClosingSoonTab /> : null}
       {tab === "buy" ? <BuyCheckTab /> : null}
-      {tab === "ops" ? <SaboOperationsTab openOperations={v.goOps} /> : null}
+      {tab === "ops" ? (
+        <SaboOperationsTab openOperations={v.goOps} canChange={canChange} refreshTodos={v.refreshTodos} />
+      ) : null}
       {tab === "wn" ? <WhatnotTab /> : null}
       {tab === "watches" ? <SaboWatchesTab goTo={v.goTo} canChange={canChange} /> : null}
     </main>
