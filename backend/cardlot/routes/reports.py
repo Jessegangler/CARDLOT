@@ -10,9 +10,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
-from ..services import ledger_reports, report_files, statements
+from ..services import business, ledger_reports, report_files, statements
 from ..services.report_files import FileFormat
 from ..services.statements import CompareBy
 from .bookkeeping import EntryOut, entry_detail
@@ -33,7 +34,7 @@ def profit_and_loss(
     format: ReportFormat = "json",
 ) -> dict | Response:
     """``compare`` puts that many earlier periods beside this one, each a month, quarter or year (``by``) before."""
-    return _respond(statements.profit_and_loss(session, date_from, date_to, compare, by), format)
+    return _respond(session, statements.profit_and_loss(session, date_from, date_to, compare, by), format)
 
 
 @router.get("/balance-sheet", response_model=None)
@@ -45,7 +46,7 @@ def balance_sheet(
     by: CompareBy = CompareBy.MONTH,
     format: ReportFormat = "json",
 ) -> dict | Response:
-    return _respond(statements.balance_sheet(session, as_of, compare, by), format)
+    return _respond(session, statements.balance_sheet(session, as_of, compare, by), format)
 
 
 @router.get("/trial-balance", response_model=None)
@@ -57,7 +58,7 @@ def trial_balance(
     by: CompareBy = CompareBy.MONTH,
     format: ReportFormat = "json",
 ) -> dict | Response:
-    return _respond(statements.trial_balance(session, as_of, compare, by), format)
+    return _respond(session, statements.trial_balance(session, as_of, compare, by), format)
 
 
 @router.get("/account-transactions", response_model=None)
@@ -82,7 +83,7 @@ def account_transactions(
             }
             for activity in activities
         ]
-    return _file(report_files.activity_grid(activities, date_from, date_to), "account-transactions", format)
+    return _file(session, report_files.activity_grid(activities, date_from, date_to), "account-transactions", format)
 
 
 class DailyBalanceOut(BaseModel):
@@ -111,7 +112,7 @@ def journal_report(
     """Every booked entry of any kind with its debits and credits, newest first."""
     journals = ledger_reports.journals(session, date_from, date_to)
     if format != "json":
-        return _file(report_files.journal_grid(journals, date_from, date_to), "journal-report", format)
+        return _file(session, report_files.journal_grid(journals, date_from, date_to), "journal-report", format)
     names = ledger_reports.usernames(session)
     return [
         ReportedJournalOut(
@@ -123,13 +124,14 @@ def journal_report(
     ]
 
 
-def _respond(statement: statements.Statement, format: ReportFormat) -> dict | Response:
+def _respond(session: Session, statement: statements.Statement, format: ReportFormat) -> dict | Response:
     if format == "json":
         return asdict(statement)
-    return _file(report_files.statement_grid(statement), statement.key.value, format)
+    return _file(session, report_files.statement_grid(statement), statement.key.value, format)
 
 
-def _file(grid: report_files.Grid, name: str, file_format: FileFormat) -> Response:
+def _file(session: Session, grid: report_files.Grid, name: str, file_format: FileFormat) -> Response:
+    grid.organisation = business.report_name(session)
     return Response(
         content=report_files.write(grid, file_format),
         media_type=report_files.MEDIA_TYPES[file_format],

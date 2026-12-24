@@ -13,6 +13,7 @@ from sqlalchemy.schema import CreateTable
 
 from .models import (
     Base,
+    BusinessProfile,
     CardShowSale,
     EntrySource,
     JournalEntry,
@@ -42,12 +43,19 @@ def make_engine(url: str) -> Engine:
     return engine
 
 
+# Our own books, from before the name could be typed: they keep printing what they printed. The one place in the
+# code that may hold these names.
+OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC"}
+
+
 def init_db(engine: Engine) -> None:
     """Create every table that does not exist yet, and add new columns to tables that do.
 
     Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
     """
     had_pile_items = inspect(engine).has_table(SalePileItem.__tablename__)
+    had_books = inspect(engine).has_table(JournalEntry.__tablename__)
+    had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
     Base.metadata.create_all(engine)
     added = _add_missing_columns(engine)
     if "sabo_findings.rang_at" in added:
@@ -56,6 +64,8 @@ def init_db(engine: Engine) -> None:
     if not had_pile_items:
         _fill_pile_items(engine)
     _start_shipping_watch(engine)
+    if had_books and not had_business:
+        _fill_our_business(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
 
 
@@ -124,6 +134,13 @@ def _fill_pile_items(engine: Engine) -> None:
                             returned=line.count if undone else 0,
                         )
                     )
+        session.commit()
+
+
+def _fill_our_business(engine: Engine) -> None:
+    """A CARDLOT that had books before the business had a settings page is ours (#428): it keeps our names."""
+    with Session(engine) as session:
+        session.add(BusinessProfile(**OUR_NAMES))
         session.commit()
 
 

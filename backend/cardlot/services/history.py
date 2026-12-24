@@ -182,6 +182,7 @@ WORDINGS = {
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "ebay.auto_end": Wording(SYSTEM, 'Switched "End a listing by itself when its card is sold somewhere else":'),
+    "business.save": Wording(SYSTEM, "Changed the business details:"),
     "user.create": Wording(SYSTEM, "Added the user"),
     "backups.second_folder": Wording(SYSTEM, "Changed where the second copy of the backups goes:"),
     "mileage.leg_add": Wording("Mileage", "Logged a drive:"),

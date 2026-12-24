@@ -189,6 +189,9 @@ class Card(Base):
     # The parallel's colour is the team's, and the number stamped on the card is the player's jersey number.
     is_color_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_number_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # "Yes", "No" or "" for not known: tells a box that doesn't apply from one nobody filled in (#483).
+    graded_answer: Mapped[str] = mapped_column(String(3), default="", server_default="")
+    numbered_answer: Mapped[str] = mapped_column(String(3), default="", server_default="")
     grader: Mapped[str] = mapped_column(String(20), default="", server_default="")
     grade: Mapped[str] = mapped_column(String(10), default="", server_default="")
     cert_number: Mapped[str] = mapped_column(String(30), default="", server_default="")
@@ -1162,6 +1165,19 @@ class NotificationSetting(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     kind: Mapped[str] = mapped_column(String(40), primary_key=True)
     shown: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class BusinessProfile(Base):
+    """Who this CARDLOT belongs to (#428): the names and contact details it prints. One row; none until saved."""
+
+    __tablename__ = "business_profile"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    legal_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    display_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    address: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    phone: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    email: Mapped[str] = mapped_column(String(120), default="", server_default="")
 
 
 class ViewSettings(Base):

@@ -115,7 +115,7 @@ describe("our profit and the fee (#272)", () => {
   });
 
   it("never puts the cost or the profit on the invoice", () => {
-    const text = invoiceText(one(), buildSalePreview(one()), "paypal");
+    const text = invoiceText(one(), buildSalePreview(one()), "paypal", "TEST Cards");
     expect(text).toContain("TEST card: $50.00\nTotal: $50.00");
     expect(text).not.toMatch(/cost|profit|fee/i);
   });

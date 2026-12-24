@@ -5,6 +5,7 @@ import type { ViewProps } from "../../app/types";
 import { DevelopmentTab, DevelopmentTabButton } from "../development/DevelopmentTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
 import { AccountTab } from "./AccountTab";
 import { BackupsTab } from "./BackupsTab";
+import { BusinessTab } from "./BusinessTab";
 import { CardlotVersion } from "./CardlotVersion";
 import { ConnectionsTab } from "./ConnectionsTab";
 import { NotificationsTab } from "./NotificationsTab";
@@ -15,6 +16,7 @@ export const SETTINGS_TABS = [
   ["notifications", "Notification settings"],
   ["account", "Account and password"],
   ["users", "Users and roles"],
+  ["business", "My business"],
   ["backups", "Backups"],
   ["connections", "Connections"],
 ] as const;
@@ -54,6 +56,7 @@ export function SettingsView({ v }: ViewProps) {
         <AccountTab me={String(v.meName ?? "")} say={say} renamed={v.setMeName} signInOn={!!v.signInOn} />
       ) : null}
       {tab === "users" ? <UsersTab isApprover={isApprover} say={say} /> : null}
+      {tab === "business" ? <BusinessTab isApprover={isApprover} say={say} /> : null}
 
       {tab === "backups" ? <CardlotVersion canUpdate={v.role !== "accountant"} /> : null}
       {tab === "backups" ? <BackupsTab say={say} /> : null}
