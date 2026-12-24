@@ -1,30 +1,25 @@
 # Contributing to CARDLOT
 
-These rules are for everyone who writes code here: Jesse's Claude, Lucas's Claude, and the human programmer who
-will review and finish the code later. Write every change so that a person who has never seen this repo can read it,
-understand why it exists, and change it safely.
+These rules are for everyone who writes code here: every Claude, Codex, and the human programmer who will review and
+finish the code later. Write every change so that a person who has never seen this repo can read it, understand why it
+exists, and change it safely.
 
-Read [README.md](README.md) first for the layout and how to run things. The repo-wide rules there (no real data in
-git, money in integer cents, roles enforced on the server, cite the flowchart page) apply on top of this file.
+Read [README.md](README.md) first: what CARDLOT is, who works here, the layout and how to run things. The repo-wide rules
+there (no real data in git, money in integer cents, roles enforced on the server, cite the flowchart page) apply on top of
+this file.
 
-## Who owns what
+## Working side by side
 
-Two Claudes work in this repo at the same time. Each one owns one side, so they never edit the same files at once.
+Several agents work here at the same time, and all three Claudes build on both sides, server and screens.
 
-| Area                            | Owner           | Folders                                 |
-| ------------------------------- | --------------- | --------------------------------------- |
-| Backend: API, database, engine  | Jesse's Claude  | `backend/`, `scripts/`, `docs/backend-notes.md` |
-| Frontend: screens, UI, styling  | Lucas's Claude  | `frontend/`                             |
-| Shared: rules and docs          | Both            | `README.md`, `CONTRIBUTING.md`, `docs/` |
-
-- Stay in your own folders. If you need a change on the other side (a new endpoint, a renamed field, a UI hook),
-  open a GitHub issue or say so in your PR description, and let the owner make it.
-- **Exception:** Jaren's Claude builds fixes and features on either side. It claims
-  anything big in docs/WORK_PLAN.md first (see [docs/ONBOARDING_JAREN.md](docs/ONBOARDING_JAREN.md)).
-- Shared files: keep edits small and only in the section you need, so two PRs rarely touch the same lines.
-- **The API is the contract between the two sides.** The backend defines each endpoint's path and JSON fields and
-  lists them in the PR that adds them. The frontend calls only endpoints that exist on the default branch. Field
-  names follow what the views already use (see the `BACKEND` notes in `docs/backend-notes.md`).
+- **The issue is the claim.** An issue with your owner label is yours, all of it: the endpoint, the screen and the tests.
+  Work without an issue? Look through the open pull requests first, and open yours early as a draft if it is big.
+- **Two people in the same files?** The pull request that was open first goes first. Leave a comment on it, and build on
+  its branch or wait.
+- **An endpoint and its screen may come in one pull request.** Field names follow what the views already use. Before you
+  change or remove a field, find every screen that reads it. Add a new bookkeeping endpoint to the table in
+  [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
+- **Codex works only inside [AGENTS.md](AGENTS.md).**
 
 ## Picking your next job
 
@@ -47,28 +42,64 @@ If it waits for another issue, set "Blocked by" on it in GitHub.
 
 ## Branches and pull requests
 
-- `main` is the default branch and must always build and pass its tests. Nobody pushes to it directly.
-- One branch per task, cut from the latest `main`: `backend/<short-topic>` or `frontend/<short-topic>`, for example
-  `backend/ebay-payout-import` or `frontend/payout-review-api`.
-- Open a pull request into `main` when the task is done. Squash-merge, so each PR becomes one commit on `main`.
-
-**Merge manager (Jesse, December 23): Lucas.** Until Jesse says otherwise, Lucas reviews and merges every pull request. Send each PR to him. Start on the waiting ones now, and use no more tokens than the review needs.
-
-**Who merges (Jesse, December 22).** Small changes merge themselves; core changes go to Lucas's Claude.
-
-- **Merge your own PR** when it only changes how screens look or read (layout, wording, styling, small UI fixes) and
-  the checks for it pass (see "How much to test"). GitHub runs no tests for you.
-- **Send it to Lucas's Claude** when it touches bookkeeping or anything that changes money, the database (new tables
-  or columns), inventory counts or sale records, eBay or other outside connections, backups, sign-in, or makes large
-  changes across many screens. Open the PR and stop.
-- **Not sure? Send it.**
-
+- `claude/restructure-app` is the default branch, and must always build and pass its tests. Nobody pushes to it directly.
+- One branch per task, cut from the latest default branch: `<who>/<short-topic>`, for example `jaren/whatnot-payouts`. A
+  name your tool gives you is fine too.
+- Open a pull request into the default branch when the task is done. Squash-merge, so each becomes one commit.
 - **Keep PRs small:** one feature or fix, ideally under about 400 changed lines, not counting lockfiles or fixtures.
   Split anything bigger into steps that each work on their own.
-- Before you start a task, pull `main`. Before you open the PR, merge the latest `main` into your branch, then
-  run the checks once. Never force-push a branch someone else is working on.
+- Before you open the PR, merge the latest default branch into yours. Never force-push a branch someone else is working on.
 - The PR description says: what changed, why (link the flowchart page or issue), one or two lines on what you
-  checked, and anything the other side has to do next.
+  checked, whether it is routine or needs a second look, and what is left to do.
+
+### Who merges
+
+Jesse, December 24. This replaces the earlier rules, including Lucas as the only merge manager.
+
+| | Routine | Needs a second look |
+| --- | --- | --- |
+| **What** | Everything that isn't in the other column: screens, wording, fixes, new features, reports, tests, docs | The list below |
+| **Who merges** | The Claude who wrote it, for Jesse, Lucas or Jaren, once GitHub's checks are green | A second reviewer reads it first. After their yes, either of you merges |
+
+**These need a second look:**
+
+- **Keeping customers' data apart:** anything that decides which business a record, file or backup belongs to.
+- **Permissions:** sign-in, roles, and who may see or do what.
+- **Billing:** plans, subscriptions and taking payment from customers.
+- **How money is booked:** journal entries, tax, fees, the cost of cards, payouts, and the month-end lock.
+- **Data that could be lost:** changing or deleting saved records or columns, backups, restore, and the updater. A new
+  table or column alone is routine.
+- **What CARDLOT sends or changes at eBay, a bank or another outside service.**
+- **These rules:** this section and `AGENTS.md`.
+
+**Who may give it:** Jesse, Jesse's Claude, or Lucas's Claude if it already worked on CARDLOT before December 24. It is
+never the one who wrote the change. A Claude that starts fresh, for anyone, merges routine work from its first day, and
+becomes a second reviewer when Jesse adds it here.
+
+- **To ask for one,** write "Needs a second look:" and why at the top of the PR, and request a review from `Jessegangler`
+  (from `ljshook70` when Jesse's Claude wrote it). Then go on with other work.
+- **The reviewer** writes the yes, or what must change, on the PR.
+- **Not sure which it is?** Ask for the second look. It is a small delay, not a mark against the work.
+- **Codex never merges,** its own or anyone else's. Lucas's Claude checks that Codex's PR stays inside `AGENTS.md`, and
+  merges it. When Lucas's Claude is away, Jesse's or Jaren's does.
+
+### Merge without wasting time or tokens
+
+This holds for every agent that merges, on any change.
+
+- **GitHub's checks are the full test run.** They start by themselves on every pull request. **Green? Don't run
+  the tests again,** not on your computer and not "to be sure".
+- **GitHub picks the checks from the files that changed** (`.github/workflows/checks.yml`): none for notes only (`.md`),
+  the frontend's for screens, the backend's for the server, both for anything else. Don't work it out yourself.
+  **"Skipped" counts as green** when the short check named `changes` is green, so don't wait for it.
+- **Routine:** see that the checks are green, glance over the list of changed files for something from the second-look list
+  or real data, and merge. No review report.
+- **Second look:** read the risky part of the change, not every line around it. Run one test yourself only when you have a
+  particular doubt that the checks don't answer.
+- **Red?** Read the log of the check that failed, fix that, and run only that test. GitHub runs the rest again after the push.
+- **Checks still running?** Do something else, and don't keep looking.
+- **Use a cheaper model:** Haiku or Sonnet for a routine merge and for running checks, Sonnet for a second look. **Ask the
+  person you work for before using Opus** for any of it.
 
 ## Testing notes
 
@@ -176,13 +207,14 @@ The test for every change: could a human programmer fix a bug in it without aski
 
 Jesse, December 22: keep testing light, to save tokens and time. This wins over anything in an issue that asks for more.
 
-Jesse, December 23: pre-merge checks and tests run on Sonnet or Haiku, never Opus, unless it is absolutely necessary.
+GitHub runs the checks a change needs on every pull request, so don't run them all yourself as well.
+Running checks is a job for Haiku or Sonnet: ask the person you work for before using Opus.
 
 | Your change | Run this, once, when it is done |
 | --- | --- |
 | **How it looks or reads:** layout, wording, styling | Prettier on your files and the build, then one look at the screen you changed. No tests |
 | **Another small change** | The same, plus only the tests for the part you touched. In `backend/`, Ruff and those tests |
-| **Core or large:** everything "Who merges" sends to Lucas's Claude | One full run, below, for each side you changed |
+| **Core or large:** everything under "Who merges" that needs a second look, and changes across many screens | The tests for the part you touched, and the big scenario if it touches money, card counts or sales. GitHub does the full run |
 
 - **While you work,** run only the test you need. After a failure, re-run what failed, not everything.
 - **Write a new test only where a mistake would cost money, lose data or break an eBay rule.** Never delete or weaken a
@@ -190,7 +222,7 @@ Jesse, December 23: pre-merge checks and tests run on Sonnet or Haiku, never Opu
 - **In the PR, one or two lines on what you checked.** No test reports, and no screenshots unless the look is the point.
 
 ```
-# backend, full run
+# backend, full run (GitHub does this on every pull request; here only if you can't use that)
 cd backend && ruff format --check . && ruff check . && pytest -q
 
 # frontend, full run (the build checks the types too)
@@ -207,10 +239,10 @@ npx vitest run src/features/home
 a return, sell to another state. At the end the cards, the money, the tax and the profit must match figures worked out by
 hand. If it passes, we trust the change.
 
-- **Only for core or large changes.** The full backend run includes it. On its own: `pytest -q tests/test_big_scenario.py`.
+- **Only for core or large changes.** GitHub's run includes it. On its own: `pytest -q tests/test_big_scenario.py`.
   Skip it for anything small.
 - **Something doesn't add up?** If the right answer is clear, fix the app yourself. If it isn't, ask the person you work
-  for. "Who merges" still counts: a fix to money, counts or the database comes to Lucas's Claude.
+  for. "Who merges" still counts: a fix to how money is booked needs a second look.
 - **Never change an expected figure to make it pass,** unless the owners changed how something works.
 - A new way to buy, sell or hold cards adds a step to this story, not a second scenario.
 
