@@ -47,9 +47,6 @@ def make_engine(url: str) -> Engine:
 # code that may hold these names.
 OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC"}
 
-# Who did each show job in our own books while the list was fixed in the code (#517), in the order of FIRST_JOBS.
-OUR_SHOW_JOB_OWNERS = ["Lucas", "Lucas", "Jaren", "Jesse", "Jesse"]
-
 
 def init_db(engine: Engine) -> None:
     """Create every table that does not exist yet, and add new columns to tables that do.
@@ -154,14 +151,11 @@ def _fill_our_business(engine: Engine) -> None:
 
 
 def _fill_show_jobs(engine: Engine) -> None:
-    """Every shop starts with the usual jobs and picks who does them. Our own books keep who did them."""
+    """Every shop starts with the usual jobs and picks who does them."""
     from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
 
     with Session(engine) as session:
-        ours = select(BusinessProfile).where(BusinessProfile.legal_name == OUR_NAMES["legal_name"])
-        owners = OUR_SHOW_JOB_OWNERS if session.scalars(ours).first() else [""] * len(FIRST_JOBS)
-        for (job, due_after), owner in zip(FIRST_JOBS, owners, strict=True):
-            session.add(ShowJob(job=job, due_after=due_after, owner=owner))
+        session.add_all(ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS)
         session.commit()
 
 
