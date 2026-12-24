@@ -870,3 +870,10 @@ span[data-open-card]:hover {
     max-height: 42vh;
   }
 }
+
+/* A box the card's answers rule out (#483): dimmed, with a small red cross. */
+.not-applicable {
+  color: var(--danger);
+  font-size: 0.85em;
+  opacity: 0.8;
+}
