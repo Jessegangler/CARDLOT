@@ -14,6 +14,7 @@ import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { todayLocal } from "../../performance/dateRange";
 import { newLotFor } from "../purchase/purchaseApi";
+import { newClientId } from "../showMode/showModeLogic";
 import {
   countCards,
   formatCents,
@@ -74,6 +75,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   useEscapeToClose(close);
   const before = atShow?.start;
   const changing = atShow?.changing;
+  const [clientId] = useState(newClientId);
   const [store, setStore] = useState(before?.vendor ?? "");
   const [date, setDate] = useState(todayLocal);
   const [cardsOut, setCardsOut] = useState<TradedCardInput[]>(before?.trade.cardsOut ?? []);
@@ -103,7 +105,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
     setServerError(null);
     try {
       if (atShow) return await atShow.save(store, trade);
-      const form = { ...trade, entryDate: date, reference: `Trade at ${store.trim()}` };
+      const form = { ...trade, clientId, entryDate: date, reference: `Trade at ${store.trim()}` };
       const lot = await newLotFor(store, countCards(cardsIn));
       const saved = await postTrade(buildTradeRequest(form, canPost));
       let note = lot ? `The new cards are in the lot ${lot}.` : "";

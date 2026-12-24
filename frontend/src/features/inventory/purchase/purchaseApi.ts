@@ -57,7 +57,6 @@ export interface PurchaseResponse {
 }
 
 export interface PurchaseForm extends PurchaseInput {
-  /** Left out by a form that can still be saved twice, such as Bulk add. */
   clientId?: string;
   entryDate: string;
   /** Free-text label for the entry, e.g. the vendor name. */

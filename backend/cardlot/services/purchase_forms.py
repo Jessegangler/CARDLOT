@@ -1,5 +1,5 @@
-"""Saving the same New Purchase form twice books it once (#524). When the answer to a save gets lost, the screen can't
-know it worked, so the same form comes again."""
+"""Saving the same New Purchase, Bulk add or Trade form twice books it once (#524). When the answer to a save gets
+lost, the screen can't know it worked, so the same form comes again."""
 
 from __future__ import annotations
 
@@ -13,9 +13,12 @@ from .ledger import require_writer
 from .purchases import PurchaseResult
 
 
-def saved_before(session: Session, user: User | None, client_id: str, contents: str) -> PurchaseResult | None:
-    """The purchase this form already made, or None. A second save waits here until the first one is finished."""
-    require_writer(user, "record purchases")
+def saved_before(
+    session: Session, user: User | None, client_id: str, contents: str, what: str = "purchase"
+) -> PurchaseResult | None:
+    """The purchase or trade this form already made, or None. A second save waits here until the first is finished.
+    Its cards are every card on the entry, so a trade's include the ones that went out."""
+    require_writer(user, f"record {what}s")
     start_transaction(session)
     form = session.scalars(select(PurchaseForm).where(PurchaseForm.client_id == client_id)).first()
     if form is None:
@@ -23,13 +26,13 @@ def saved_before(session: Session, user: User | None, client_id: str, contents: 
     if form.entry.reversed_by_entry_id is not None:
         # Reversing it was somebody's choice, so it isn't booked again without them knowing.
         raise BookkeepingError(
-            "This purchase was already saved and then reversed in the books, so it wasn't saved again. To buy these "
-            "cards back into the books, close this window and enter the purchase again."
+            f"This {what} was already saved and then reversed in the books, so it wasn't saved again. Check that "
+            "nobody has entered it again. If it still belongs in the books, start a new form."
         )
     if form.contents != contents:
         raise BookkeepingError(
-            "This purchase was already saved, before your last changes. Close this window, find its cards in the "
-            "inventory, and change them there."
+            f"This {what} was already saved, before your last changes, so it wasn't saved again. Find its cards in "
+            "the inventory and change them there."
         )
     card_ids = [line.card_id for line in form.entry.lines if line.card_id is not None]
     cards = session.scalars(select(Card).where(Card.id.in_(card_ids)).order_by(Card.id)).all()
