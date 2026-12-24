@@ -16,7 +16,7 @@ import {
 } from "./bulkEditLogic";
 import { SPORTS } from "./cardEditLogic";
 import { cardLink } from "./cardLink";
-import { FLAG_FIELDS } from "./cardFacts";
+import { FLAG_FIELDS, NOT_APPLICABLE, notApplicable } from "./cardFacts";
 import { LiveOnEbayWarning } from "./LiveOnEbayWarning";
 import { TeamBox } from "./TeamBox";
 import { loadTeams, wrongSport } from "./teams";
@@ -178,6 +178,19 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
         />
         {BULK_TEXTS.map(({ name, label, suggest, choices: options }) => {
           const value = form.texts[name] ?? "";
+          // Ruled out for every picked card, by the answer being set or the one each card has (#483).
+          const answer = form.texts.graded_answer;
+          const ruledOut = cards.every((card) =>
+            notApplicable({ ...card, ...(answer ? { graded_answer: answer } : {}), [name]: value }, name),
+          );
+          if (ruledOut) {
+            return (
+              <span key={name}>
+                <span className="lbl">{label}</span>
+                <span className="not-applicable">{NOT_APPLICABLE}</span>
+              </span>
+            );
+          }
           const change = (text: string) => update({ texts: { ...form.texts, [name]: text } });
           if (name === "team") {
             return (
