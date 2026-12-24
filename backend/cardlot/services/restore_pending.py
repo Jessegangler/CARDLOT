@@ -160,7 +160,7 @@ def _saved_again(plan: BackupPlan, asked: Asked) -> Asked:
     if not database.exists():
         return asked
     saved = backup_zip.make_zip(plan, keep=Path(asked.backup))
-    floor = max(asked.serial_floor, _highest_serial(database))
+    floor = _higher(asked.serial_floor, _highest_serial(database))
     return replace(asked, saved_first=str(saved.path), serial_floor=floor)
 
 
