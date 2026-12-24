@@ -66,7 +66,7 @@ export function BookkeepingView({ v }: ViewProps) {
         </button>
         <span style={{ fontSize: "12px", color: "#c9d4e2" }}>
           {v.meName}
-          {isApprover ? " · you approve and lock" : " · you can look, upload and start drafts. Jesse approves."}
+          {isApprover ? " · you approve and lock" : " · you can look, upload and start drafts. The approver approves."}
         </span>
       </nav>
       <main

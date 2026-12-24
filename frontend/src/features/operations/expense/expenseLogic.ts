@@ -52,7 +52,7 @@ export const CATEGORIES: { value: ExpenseCategory; label: string; account: strin
   { value: "paypal_fees", label: "PayPal fees", account: "8201 PayPal Fees" },
   { value: "bank_fees", label: "Bank fees", account: "6030 Bank Fees" },
   { value: "charity", label: "Charity", account: "8000 Charitable Contributions" },
-  { value: "unknown", label: "Not sure (Jesse sorts it)", account: "9000 Clearing" },
+  { value: "unknown", label: "Not sure (the approver sorts it)", account: "9000 Clearing" },
 ];
 
 export interface ExpenseInput {
@@ -87,7 +87,7 @@ export function buildExpensePreview(input: ExpenseInput): ExpensePreview {
   if (input.payment === "partner_personal" && input.personalChoice === null) {
     problems.push("A partner paid personally: pick pay back or add to capital.");
   }
-  if (input.category === "unknown") warnings.push("Goes to 9000 Clearing. Jesse picks the right account.");
+  if (input.category === "unknown") warnings.push("Goes to 9000 Clearing. The approver picks the right account.");
   if (!input.hasReceipt) warnings.push("No receipt photo. Add one if you have it.");
 
   const amountCents = amount ?? 0;

@@ -57,7 +57,7 @@ export function CompareWithXero({ isApprover }: { isApprover: boolean }) {
           {result ? <Result result={result} /> : null}
         </>
       ) : (
-        <p className="bkMuted">Jesse compares the books with Xero.</p>
+        <p className="bkMuted">The approver compares the books with Xero.</p>
       )}
     </Card>
   );

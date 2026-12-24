@@ -53,11 +53,11 @@ KEYS_GONE = "KEYS_GONE"
 REASON_LENGTH = EbayHealth.reason.type.length
 
 FIXES = {
-    SIGN_IN: "Jesse: connect eBay again.",
-    KEYS: "Jesse: check CARDLOT's eBay keys on the server, then connect eBay again.",
-    PERMISSION: "Jesse: add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
+    SIGN_IN: "The approver needs to connect eBay again.",
+    KEYS: "The approver needs to check CARDLOT's eBay keys on the server, then connect eBay again.",
+    PERMISSION: "The approver needs to add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
     NO_ANSWER: "Check the internet connection. CARDLOT keeps trying.",
-    REFUSED: "CARDLOT keeps trying. If it stays like this, Jesse: connect eBay again.",
+    REFUSED: "CARDLOT keeps trying. If it stays like this, the approver needs to connect eBay again.",
 }
 
 # Set to make the regular check look right away: a listed card just left, or Jesse just connected eBay.
