@@ -42,12 +42,30 @@ don't put the code in a branch, a draft or the chat. Instead:
 If a job is partly off-limits, do only the allowed part, and write an issue for the rest. If you can't tell, treat it as
 off-limits. Only a change to this file that Lucas has merged lifts a limit.
 
+## Which issue to take
+
+When Jesse says "work off the list" or "do everything on GitHub", that means **your list only**: the open issues with the
+label `codex`, in the order under "Codex" on [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465).
+
+1. Start with the one that is also labelled `next up`, then go down your list.
+2. **Skip every issue that is `blocked` or `needs Jesse`. Never build, write or fake the part it waits for,** not even a
+   small piece to get going. Someone else is on it. This holds when Jesse asks for the whole list, too.
+3. **An issue without the `codex` label isn't yours,** even if it looks easy.
+4. **When the result is a comment, close the issue once it's posted.** When it is a pull request, write "Closes #123" in
+   it: merging closes the issue.
+5. **Never change labels, or the lists on #465.** GitHub does that by itself.
+6. At the end, tell Jesse in plain words: what you finished, what you skipped, and what each skipped one waits for.
+   Nothing left that you can do is a good answer.
+
+An issue never lifts a limit from "Off-limits".
+
 ## How to write an issue
 
 Use this format for every issue, also when you found the problem yourself. The Claude who picks it up can't see your
 chat, so the issue has to say everything.
 
 - **First check it isn't there already,** in the open and the closed issues.
+- **Assign it** to `ljshook70` (Lucas) or `Jspot113` (Jaren), whose Claude it is for. It then gets its labels by itself.
 - **One problem per issue.** The title says what goes wrong, or what to build, in plain words.
 - **Never one block of text.** Keep the headings and short bullets. Leave out a line that doesn't fit.
 - **Name the screen, and the file if you found it.** You may read all the code. If you only suspect the cause, say so.

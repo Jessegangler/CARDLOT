@@ -151,7 +151,9 @@ pretend transactions land in the books like real ones.
 Sabo's selling assistant (Inventory, bottom of the left menu) compares cards with eBay and lists them there.
 
 1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
-   keys on after you subscribe to its account deletion notices or apply for the exemption, under Application Keys.
+   keys on after you subscribe to its account deletion notices, under Application Keys. **Don't apply for the exemption:**
+   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. The address eBay asks for is
+   issue #462, so wait for that one.
 2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
    (RuName).
 3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
