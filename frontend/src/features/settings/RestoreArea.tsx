@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { ApiError } from "../../lib/apiClient";
 import { useLoad } from "../bookkeeping/useLoad";
+import { when } from "./backupTimes";
 import {
   askToRestore,
   cancelRestore,
@@ -33,6 +34,8 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
   const status = useLoad(loadRestoreStatus);
   const [chosen, setChosen] = useState<{ name: string; checked: Checked } | null>(null);
   const [typed, setTyped] = useState("");
+  // Undo has a box of its own: the one for a picked backup is only there while one is picked.
+  const [undoTyped, setUndoTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -83,11 +86,22 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
           {now.last.ok && now.last.saved_first ? (
             <span>
               {" "}
-              To undo it, type RESTORE below and press Undo.{" "}
+              To undo it, type RESTORE and press Undo.{" "}
+              <input
+                className="in"
+                aria-label="Type RESTORE to undo"
+                value={undoTyped}
+                onChange={(e) => setUndoTyped(e.target.value)}
+              />{" "}
               <button
                 className="btn2"
-                disabled={busy || typed.trim() !== "RESTORE"}
-                onClick={() => run(() => undoRestore(typed))}
+                disabled={busy || undoTyped.trim() !== "RESTORE"}
+                onClick={() =>
+                  run(async () => {
+                    await undoRestore(undoTyped);
+                    setUndoTyped("");
+                  })
+                }
               >
                 Undo
               </button>
@@ -145,7 +159,7 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
             <tbody>
               <tr>
                 <td>Made</td>
-                <td>{chosen.checked.backup.made_at ?? "—"}</td>
+                <td>{chosen.checked.backup.made_at ? when(chosen.checked.backup.made_at) : "—"}</td>
                 <td />
               </tr>
               {COUNTED.map(([key, words]) => (
