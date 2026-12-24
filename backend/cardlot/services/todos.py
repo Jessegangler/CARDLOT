@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import Notification, StickyNote, Todo, User, as_utc, utcnow
-from . import business
+from . import business, note_subjects
 from .ledger import require_writer
 from .notifications import STICKY_NOTE, TODO_OVERDUE
 
@@ -127,9 +127,16 @@ def add_note(
     y: int,
     rot: int,
     signed_in: bool = False,
+    subject_id: int | None = None,
+    handed_from: int | None = None,
 ) -> StickyNote:
     """Anyone can leave anyone a note. With real sign-in it is from the signed-in partner, whatever the request says."""
     require_writer(user, "write sticky notes")
+    if subject_id is not None:
+        # A note handed on keeps its subject, also one archived since.
+        old = session.get(StickyNote, handed_from) if handed_from is not None else None
+        if old is None or old.subject_id != subject_id:
+            note_subjects.pickable(session, subject_id)
     note = StickyNote(
         to_name=_name(to_name, "who the note is for"),
         from_name=_signed_name(user) if signed_in else from_name.strip(),
@@ -137,6 +144,7 @@ def add_note(
         x=_place(x),
         y=_place(y),
         rot=max(-15, min(15, rot)),
+        subject_id=subject_id,
         created_by_id=user.id,
     )
     session.add(note)
@@ -196,7 +204,7 @@ def announce_overdue(session: Session, today: date) -> int:
 
 
 def change_note(session: Session, user: User, note_id: int, changes: dict, signed_in: bool = False) -> StickyNote:
-    """``changes`` may hold text, and x, y and rot for where it sits."""
+    """``changes`` may hold text, subject_id, and x, y and rot for where it sits."""
     require_writer(user, "change sticky notes")
     note = _note(session, note_id)
     if signed_in:
@@ -204,6 +212,11 @@ def change_note(session: Session, user: User, note_id: int, changes: dict, signe
     if "text" in changes:
         note.text = str(changes["text"]).strip()
         audit.log(session, user, "note.change", "sticky_note", note.id, f"for {note.to_name}: {note.text}")
+    if "subject_id" in changes and changes["subject_id"] != note.subject_id:
+        subject = None if changes["subject_id"] is None else note_subjects.pickable(session, changes["subject_id"])
+        note.subject_id = subject.id if subject else None
+        said = subject.name if subject else "no subject"
+        audit.log(session, user, "note.change", "sticky_note", note.id, f"for {note.to_name}: {said}")
     if "x" in changes:
         note.x = _place(int(changes["x"]))
     if "y" in changes:
