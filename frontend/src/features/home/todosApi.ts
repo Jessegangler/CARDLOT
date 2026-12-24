@@ -38,6 +38,8 @@ export interface HomeTask {
   /** When it was crossed off. */
   doneAt?: string;
   askDue?: boolean;
+  /** For one just made from a note: what it is called on the screen, also after it has its number. */
+  key?: string;
 }
 
 export interface HomeNote {
@@ -50,8 +52,15 @@ export interface HomeNote {
   x: number;
   y: number;
   rot: number;
+  /** Being written in, by who wrote it. */
   editing?: boolean;
+  /** Someone else's note, opened to read and use. */
+  open?: boolean;
   fresh?: boolean;
+  /** Being saved for the first time. */
+  saving?: boolean;
+  /** The words last sent to the server, while the note is written in. */
+  kept?: string;
 }
 
 export function taskOf(todo: ServerTodo): HomeTask {

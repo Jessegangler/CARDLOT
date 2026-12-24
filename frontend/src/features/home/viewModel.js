@@ -9,12 +9,15 @@ import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, taskOf
 
 /** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
 const NOTE_FORM_WIDTH = 236;
-const NOTE_FORM_HEIGHT = 170;
+const NOTE_FORM_HEIGHT = 230;
+/** How long a thrown away note can be brought back. Only then is it deleted on the server, so closing the page in
+ * between keeps it. */
+const UNDO_MS = 8000;
 
 /** Says what went wrong saving to the server; the board is loaded again so it shows what was really kept. */
 function failed(logic, what) {
   return (error) => {
-    logic.say((error instanceof Error ? error.message : "Something went wrong.") + " " + what);
+    logic.say(wordsOf(error) + " " + what);
     logic.loadHomeBoard();
   };
 }
@@ -24,6 +27,8 @@ const nameOf = (id) => homeTeam().find((person) => person.id === id)?.name ?? id
 
 const isOnTeam = (id) => homeTeam().some((person) => person.id === id);
 
+const wordsOf = (error) => (error instanceof Error ? error.message : "Something went wrong.");
+
 /** A note or to-do already on the server has a number; one being made on the screen has a text id. */
 const saved = (id) => typeof id === "number";
 
@@ -32,8 +37,18 @@ export const homeMethods = {
    * this screen, so they stay. */
   loadHomeBoard() {
     return loadBoard().then(
-      (board) =>
-        this.setState({ tasks: board.tasks, notes: board.notes.concat(this.state.notes.filter((n) => !saved(n.id))) }),
+      (board) => {
+        const { notes, thrownNote } = this.state;
+        // What is being written here is newer than what the server has.
+        const newest = (kept) => notes.find((n) => n.id === kept.id && n.editing) ?? kept;
+        this.setState({
+          tasks: board.tasks,
+          notes: board.notes
+            .filter((n) => n.id !== thrownNote?.id)
+            .map(newest)
+            .concat(notes.filter((n) => !saved(n.id))),
+        });
+      },
       (error) => this.say(error instanceof Error ? error.message : "The to-do lists could not be loaded."),
     );
   },
@@ -64,10 +79,29 @@ export const homeMethods = {
     return addNote(Object.assign({}, note, { to: note.board })).then((kept) => {
       // Given or thrown away while it was being saved: this copy is one too many.
       if (!this.state.notes.some((n) => n.id === note.id)) return deleteNote(kept.id);
-      this.setState({
-        notes: this.state.notes.map((n) => (n.id === note.id ? Object.assign({}, n, { id: kept.id }) : n)),
-      });
+      this.setNote(note.id, { id: kept.id, saving: undefined, kept: note.text });
+      // Changed and closed while it was being saved. One that is still open is saved when it closes.
+      if (!this.state.notes.some((n) => n.id === kept.id && n.editing)) this.saveNote(kept.id);
+      return undefined;
     });
+  },
+
+  /** Saves what a note says, if that changed. Can't it be saved? Then the note opens again with the words still in it. */
+  saveNote(id) {
+    const note = this.state.notes.find((n) => n.id === id),
+      text = note?.text.trim();
+    if (!text || text === note.kept || note.saving) return;
+    const notSaved = (error) => {
+      this.setNote(id, { editing: true, saving: undefined, kept: undefined });
+      this.say(wordsOf(error) + " The note was not saved.");
+    };
+    if (saved(id)) {
+      this.setNote(id, { kept: text });
+      changeNote(id, { text }).catch(notSaved);
+    } else {
+      this.setNote(id, { saving: true });
+      this.keepNote(Object.assign({}, note, { text })).catch(notSaved);
+    }
   },
 
   /** Done writing: an empty note goes away, any other is saved on your own board until you give it. */
@@ -81,12 +115,113 @@ export const homeMethods = {
       return;
     }
     this.setNote(id, { text, editing: false, fresh: false });
-    if (saved(id)) changeNote(id, { text }).catch(failed(this, "The note was not saved."));
-    else this.keepNote(Object.assign({}, note, { text })).catch(failed(this, "The note was not saved."));
+    this.saveNote(id);
+  },
+
+  /** Closes whatever note is open, and saves it. */
+  closeNotes() {
+    for (const note of this.state.notes) {
+      if (note.editing) this.finishNote(note.id);
+      else if (note.open) this.setNote(note.id, { open: false });
+    }
+  },
+
+  /** Opens a note on your own board: to write in when it is yours, and otherwise to read whole and use. */
+  openNote(id) {
+    const note = this.state.notes.find((n) => n.id === id);
+    if (!note || !this.mayUse(note.board) || note.editing) return;
+    this.closeNotes();
+    if (note.from === this.state.me) this.setNote(id, { editing: true, kept: saved(id) ? note.text : note.kept });
+    else this.setNote(id, { open: true });
+  },
+
+  /** Only the person whose board it is uses the notes on it. Says so to anyone else. The server checks it too. */
+  mayUse(owner) {
+    if (this.state.me === owner) return true;
+    this.say("Only " + nameOf(owner) + " can use " + nameOf(owner) + "'s sticky notes.");
+    return false;
+  },
+
+  /** Takes a note off your board, with a moment to change your mind. */
+  throwAwayNote(id) {
+    const note = this.state.notes.find((n) => n.id === id);
+    if (!note || !this.mayUse(note.board)) return;
+    this.deleteThrownNote(); // The one before this can't come back any more.
+    this.setState({
+      notes: this.state.notes.filter((n) => n.id !== id),
+      trashBump: (this.state.trashBump || 0) + 1,
+      thrownNote: note.text.trim() || saved(id) ? note : null,
+    });
+    this._thrownTimer = setTimeout(() => this.deleteThrownNote(), UNDO_MS);
+  },
+
+  /** The moment to change your mind is over. */
+  deleteThrownNote() {
+    clearTimeout(this._thrownTimer);
+    const note = this.state.thrownNote;
+    if (!note) return;
+    this.setState({ thrownNote: null });
+    if (saved(note.id)) deleteNote(note.id).catch(failed(this, "The note was not thrown away."));
+  },
+
+  bringBackNote() {
+    clearTimeout(this._thrownTimer);
+    const note = this.state.thrownNote;
+    if (!note) return;
+    const back = Object.assign({}, note, { editing: false, open: false, saving: undefined });
+    this.setState({ thrownNote: null, notes: this.state.notes.concat([back]) });
+    // It may have been thrown away before what was typed was saved.
+    if (note.editing || !saved(note.id)) this.saveNote(note.id);
+  },
+
+  /** Makes a note on your own board a to-do. The to-do is saved first and the note deleted after, so whichever fails,
+   * the words are still there. Gives back whether it could. */
+  takeNote(id) {
+    const note = this.state.notes.find((n) => n.id === id);
+    if (!note || !this.mayUse(note.board)) return false;
+    const owner = note.board,
+      text = note.text.trim();
+    if (note.to !== owner) {
+      this.say("This note is for " + nameOf(note.to) + ". Give it to " + nameOf(note.to) + " instead.");
+      return false;
+    }
+    if (!text) {
+      this.say("Write something on the note first.");
+      return false;
+    }
+    const key = "t" + Date.now();
+    const changeTasks = (change) =>
+      this.setState({ tasks: Object.assign({}, this.state.tasks, { [owner]: change(this.state.tasks[owner] ?? []) }) });
+    changeTasks((tasks) =>
+      tasks.concat([{ id: key, key, text, from: note.from, fromNote: true, due: "", askDue: true }]),
+    );
+    this.setState({ notes: this.state.notes.filter((n) => n.id !== id) });
+    addTodo(owner, text, note.from, true).then(
+      (todo) => {
+        // Its words or day may have been filled in before the server answered.
+        const typed = this.state.tasks[owner].find((t) => t.key === key);
+        const kept = Object.assign(taskOf(todo), typed, { id: todo.id });
+        changeTasks((tasks) => tasks.filter((t) => t.key !== key && t.id !== todo.id).concat([kept]));
+        if (typed && !typed.askDue)
+          changeTodo(todo.id, { text: typed.text, due: typed.due, done: !!typed.isDone }).catch(
+            failed(this, "The to-do was not saved."),
+          );
+        if (saved(id)) deleteNote(id).catch(failed(this, "The to-do is saved, but its note is still on your board."));
+      },
+      (error) => {
+        changeTasks((tasks) => tasks.filter((t) => t.key !== key));
+        const back = Object.assign({}, note, { open: false, saving: undefined });
+        this.setState({ notes: this.state.notes.filter((n) => n.id !== id).concat([back]) });
+        this.say(wordsOf(error) + " The note is still here.");
+      },
+    );
+    this.say("Moved to " + nameOf(owner) + "'s to-do. Everyone can see it's being worked on.");
+    return true;
   },
 
   /** A new note on your own board, at this spot. It is for you until you say otherwise. */
-  startNote(x, y) {
+  startNote(x = 20 + Math.random() * 60, y = 16 + Math.random() * 40) {
+    this.closeNotes();
     const me = this.state.me;
     this.setState({
       notes: this.state.notes.concat([
@@ -160,39 +295,51 @@ export const homeMethods = {
       y,
       editing: false,
       fresh: false,
+      saving: true,
     });
     // The partner it is for hears of it in their bell, from the server (#149).
     this.setState({ notes: s.notes.filter((n) => n.id !== id).concat([given]) });
-    this.keepNote(given)
-      .then(() => (saved(id) ? deleteNote(id) : undefined))
-      .catch((error) => {
+    this.keepNote(given).then(
+      () => {
+        if (saved(id)) deleteNote(id).catch(failed(this, "It is given, but your copy is still on your board."));
+      },
+      (error) => {
         // Not given after all: the note goes back to its writer's board, so nothing is lost.
-        this.setState({ notes: this.state.notes.filter((n) => n.id !== given.id).concat([note]) });
+        const back = Object.assign({}, note, { saving: undefined });
+        this.setState({ notes: this.state.notes.filter((n) => n.id !== given.id).concat([back]) });
         failed(this, "The note was not given.")(error);
-      });
+      },
+    );
     this.say("Sticky note left for " + nameOf(partner) + ".");
     return true;
   },
 
-  /** Drags a note. Only the partner whose board it is on can. A press without moving opens a note you wrote. */
+  /** Drags a note. Only the partner whose board it is on can. A press without moving opens it. On a phone or tablet the
+   * notes are in a row, without a place of their own: there only the grip drags (NoteCard.tsx). */
   dragNote(e, owner, id) {
     if (e.button !== undefined && e.button !== 0) return;
-    if (e.target && e.target.closest("textarea, button")) return;
-    if (this.state.me !== owner) {
-      this.say("Only " + nameOf(owner) + " can use " + nameOf(owner) + "'s sticky notes.");
-      return;
-    }
+    if (e.target && e.target.closest("textarea, button:not(.noteText)")) return;
+    if (!this.mayUse(owner)) return;
     e.preventDefault();
-    const el = e.currentTarget,
-      board = el.closest(".board");
+    const el = e.currentTarget.closest("[data-note]"),
+      board = el.closest("[data-board]");
     if (!board) return;
+    const isInRow = !board.classList.contains("board");
     const r = board.getBoundingClientRect(),
-      k = r.width / (board.offsetWidth || r.width) || 1;
-    const x0 = el.offsetLeft,
-      y0 = el.offsetTop,
-      sx = e.clientX,
+      k = isInRow ? 1 : r.width / (board.offsetWidth || r.width) || 1;
+    const place = el.getBoundingClientRect();
+    let x0 = isInRow ? place.left : el.offsetLeft,
+      y0 = isInRow ? place.top : el.offsetTop;
+    const sx = e.clientX,
       sy = e.clientY;
     let moved = false;
+    if (isInRow) {
+      Object.assign(el.style, { position: "fixed", width: place.width + "px", left: x0 + "px", top: y0 + "px" });
+      // The Night game theme blurs behind the card, and then "fixed" counts from the card and not from the screen.
+      const pinned = el.getBoundingClientRect();
+      x0 += place.left - pinned.left;
+      y0 += place.top - pinned.top;
+    }
     el.classList.add("lift");
     el.style.pointerEvents = "none";
     // While a note is dragged it may leave its board (to the to-do list or the trash can), so let it show outside.
@@ -219,19 +366,30 @@ export const homeMethods = {
       if (trashCan) trashCan.classList.toggle("open", !!(under && under.closest("[data-trash]")));
       lightUp(under);
     };
-    const up = (ev) => {
+    const letGo = () => {
       window.removeEventListener("pointermove", mv);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
       el.classList.remove("lift");
       el.style.pointerEvents = "";
       board.style.overflow = "";
       if (card) card.style.overflow = "";
       if (trashCan) trashCan.classList.remove("open");
       lightUp(null);
-      const putBack = () => {
-        el.style.left = x0 + "px";
-        el.style.top = y0 + "px";
-      };
+      if (isInRow) Object.assign(el.style, { position: "", width: "", left: "", top: "" });
+    };
+    const putBack = () => {
+      if (isInRow) return;
+      el.style.left = x0 + "px";
+      el.style.top = y0 + "px";
+    };
+    // The phone took over the finger, for example when a call comes in.
+    const cancel = () => {
+      letGo();
+      putBack();
+    };
+    const up = (ev) => {
+      letGo();
       const under = document.elementFromPoint(ev.clientX, ev.clientY);
       const todo = under && under.closest("[data-todo]"),
         tb = under && under.closest("[data-board]");
@@ -241,44 +399,16 @@ export const homeMethods = {
       const note = s.notes.find((n) => n.id === id);
       if (!note) return; // It got its number from the server during the drag, and is drawn again where it was.
       if (!moved) {
-        if (note.from === s.me && !note.editing) this.setNote(id, { editing: true });
+        this.openNote(id);
         return;
       }
       if (under && under.closest("[data-trash]")) {
         // The metal trash can: a note is thrown away when it's done.
-        this.setState({ notes: s.notes.filter((n) => n.id !== id), trashBump: (s.trashBump || 0) + 1 });
-        this.say("Thrown away. Done!");
-        if (saved(id)) deleteNote(id).catch(failed(this, "The note was not thrown away."));
+        this.throwAwayNote(id);
         return;
       }
       if (todo && todo.getAttribute("data-todo") === owner) {
-        if (note.to !== owner) {
-          putBack();
-          this.say("This note is for " + nameOf(note.to) + ". Drag it to " + nameOf(note.to) + "'s board.");
-          return;
-        }
-        if (!note.text.trim()) {
-          putBack();
-          this.say("Write something on the note first.");
-          return;
-        }
-        const tasks = Object.assign({}, s.tasks);
-        const tempId = "t" + Date.now();
-        tasks[owner] = tasks[owner].concat([
-          { id: tempId, text: note.text, from: note.from, fromNote: true, due: "", askDue: true },
-        ]);
-        this.setState({ tasks, notes: s.notes.filter((n) => n.id !== id) });
-        addTodo(owner, note.text, note.from, true)
-          .then((todo) => {
-            const now = Object.assign({}, this.state.tasks);
-            now[owner] = now[owner].map((t) =>
-              t.id === tempId ? Object.assign(taskOf(todo), { askDue: t.askDue }) : t,
-            );
-            this.setState({ tasks: now });
-            return saved(id) ? deleteNote(id) : undefined;
-          })
-          .catch(failed(this, "The to-do was not saved."));
-        this.say("Moved to " + nameOf(owner) + "'s to-do. Everyone can see it's being worked on.");
+        if (!this.takeNote(id)) putBack();
         return;
       }
       if (todo) {
@@ -286,7 +416,7 @@ export const homeMethods = {
         this.say("Drop the note on the sticky note board. Partners fill their own to-do list.");
         return;
       }
-      if (tb === board) {
+      if (tb === board && !isInRow) {
         el.style.left = nx + "px";
         el.style.top = ny + "px";
         this.setState({
@@ -299,7 +429,12 @@ export const homeMethods = {
           changeNote(id, { x: placed.x, y: placed.y, rot: placed.rot }).catch(failed(this, "The note was not moved."));
         return;
       }
-      if (tb) {
+      if (tb && tb !== board && !tb.classList.contains("board")) {
+        // Dropped on someone's card, or on a row of notes: there a note has no place to keep.
+        if (!this.giveNote(id, tb.getAttribute("data-board"))) putBack();
+        return;
+      }
+      if (tb && tb !== board) {
         const partner = tb.getAttribute("data-board"),
           left = r.left + (x0 * k + ev.clientX - sx) - tb.getBoundingClientRect().left,
           top = r.top + (y0 * k + ev.clientY - sy) - tb.getBoundingClientRect().top;
@@ -316,6 +451,7 @@ export const homeMethods = {
     };
     window.addEventListener("pointermove", mv);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   },
 
   /** Home: partner switcher, each partner's to-do list and sticky notes, highlights. */
@@ -355,6 +491,7 @@ export const homeMethods = {
           const dd = t.due ? MS[+t.due.slice(5, 7) - 1] + " " + +t.due.slice(8, 10) : "";
           return {
             id: t.id,
+            key: t.key,
             text: t.text,
             overdue: od,
             dueToday: td && !t.isDone,
@@ -422,13 +559,25 @@ export const homeMethods = {
           .filter((n) => n.board === who)
           .map((n) => {
             const L = n.text.length,
-              w = n.editing ? NOTE_FORM_WIDTH : Math.max(130, Math.min(240, 110 + L * 1.4)),
+              isActive = !!(n.editing || n.open),
+              w = isActive ? NOTE_FORM_WIDTH : Math.max(130, Math.min(240, 110 + L * 1.4)),
               fs = L < 50 ? 15 : L < 120 ? 13 : 11.5;
             return {
               id: n.id,
               text: n.text,
               byline: n.to === who ? "— " + nameOf(n.from) : "For " + nameOf(n.to) + " · not given yet",
               editing: !!n.editing,
+              isActive,
+              isMine: s.me === who,
+              isFromOther: n.from !== who,
+              fromName: nameOf(n.from),
+              fromColor: homeTeam().find((person) => person.id === n.from)?.color,
+              openIt: () => this.openNote(n.id),
+              save: () => this.saveNote(n.id),
+              close: () => this.closeNotes(),
+              // Not one that is still to be given to someone else.
+              takeOn: n.to === who ? () => this.takeNote(n.id) : null,
+              throwAway: () => this.throwAwayNote(n.id),
               forChoices: [...homeTeam()]
                 .sort((one, other) => Number(other.id === who) - Number(one.id === who))
                 .map((person) => ({
@@ -439,7 +588,7 @@ export const homeMethods = {
                 })),
               giveTo: n.to === who ? "" : nameOf(n.to),
               give: () => this.giveNote(n.id, n.to),
-              cls: (n.fresh ? "dayPop" : "") + (s.me === who ? "" : " stickyLocked"),
+              cls: (n.fresh ? "dayPop" : "") + (s.me === who ? "" : " stickyLocked") + (isActive ? " noteActive" : ""),
               style:
                 // Never past the right edge: boards are narrower on a small screen than where the note was placed.
                 "left: max(0px, min(" +
@@ -447,8 +596,9 @@ export const homeMethods = {
                 "px, 100% - " +
                 w +
                 "px)); top: " +
-                n.y +
-                "px; width: " +
+                // One that opens near the bottom moves up, so its buttons are on the board.
+                (isActive ? `max(0px, min(${n.y}px, 100% - var(--open-note)))` : n.y + "px") +
+                "; width: " +
                 w +
                 "px; font-size: " +
                 fs +
@@ -457,7 +607,6 @@ export const homeMethods = {
                 "deg); transform-origin: bottom right",
               down: (e) => this.dragNote(e, who, n.id),
               setText: (e) => this.setNote(n.id, { text: e.target.value }),
-              finish: () => this.finishNote(n.id),
             };
           });
         return {
@@ -478,7 +627,11 @@ export const homeMethods = {
                 " can use this",
           pressBoard: (e) => this.pressBoard(e),
           clickBoard: (e) => this.clickBoard(e, who),
-          boardCls: s.me === who ? "board boardMine" : "board",
+          boardCls:
+            (s.me === who ? "board boardMine" : "board") + (notes.some((n) => n.isActive) ? " boardWriting" : ""),
+          writeNote: () => this.startNote(),
+          sayHowToToss: () => this.say("Drag a note here, or press the note and then Throw away."),
+          bringBack: s.me === who && s.thrownNote?.board === who ? () => this.bringBackNote() : null,
           dropHint:
             s.me === who
               ? "Drag a sticky note up here to take it on."
