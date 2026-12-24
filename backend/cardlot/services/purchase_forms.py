@@ -23,16 +23,18 @@ def saved_before(
     form = session.scalars(select(PurchaseForm).where(PurchaseForm.client_id == client_id)).first()
     if form is None:
         return None
+    again = "start a new form" + (" (in Bulk add, press Discard batch first)" if what == "purchase" else "")
     if form.entry.reversed_by_entry_id is not None:
         # Reversing it was somebody's choice, so it isn't booked again without them knowing.
         raise BookkeepingError(
             f"This {what} was already saved and then reversed in the books, so it wasn't saved again. Check that "
-            "nobody has entered it again. If it still belongs in the books, start a new form."
+            f"nobody has entered it again. If it still belongs in the books, {again}."
         )
     if form.contents != contents:
         raise BookkeepingError(
-            f"This {what} was already saved, before your last changes, so it wasn't saved again. Find its cards in "
-            "the inventory and change them there."
+            f"This {what} was already saved, before your last changes, so it wasn't saved again. To correct an amount "
+            "or a card, delete its draft or reverse its entry in the books, then enter it again. If this is a "
+            f"different {what}, {again}."
         )
     card_ids = [line.card_id for line in form.entry.lines if line.card_id is not None]
     cards = session.scalars(select(Card).where(Card.id.in_(card_ids)).order_by(Card.id)).all()

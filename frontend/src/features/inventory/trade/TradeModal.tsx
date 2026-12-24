@@ -116,7 +116,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
             lot,
           );
       } catch {
-        // The trade itself is saved, so saving again would book it twice.
+        // The trade itself is saved: an error here would read as if it wasn't.
         note = `The new cards did not go in the ${lot} lot: set it in Card details.`;
       }
       v.saveTrade(cardsOut.length, cardsIn.length, canPost, note);
