@@ -53,6 +53,9 @@ class NoteIn(BaseModel):
     x: int = 30
     y: int = 24
     rot: int = 0
+    subject_id: int | None = None
+    # The note this one replaces when it is given to someone else.
+    handed_from: int | None = None
 
 
 class NoteChange(BaseModel):
@@ -62,6 +65,7 @@ class NoteChange(BaseModel):
     x: int | None = None
     y: int | None = None
     rot: int | None = None
+    subject_id: int | None = None
 
 
 class NoteOut(BaseModel):
@@ -72,6 +76,7 @@ class NoteOut(BaseModel):
     x: int
     y: int
     rot: int
+    subject_id: int | None
     created_at: datetime
 
     @classmethod
@@ -132,9 +137,7 @@ def list_notes(session: DbSession, _user: CurrentUser) -> list[NoteOut]:
 
 @router.post("/notes", status_code=201)
 def add_note(body: NoteIn, request: Request, session: DbSession, user: CurrentUser) -> NoteOut:
-    note = todos.add_note(
-        session, user, body.to_name, body.from_name, body.text, body.x, body.y, body.rot, _signed_in(request)
-    )
+    note = todos.add_note(session, user, signed_in=_signed_in(request), **body.model_dump())
     session.commit()
     return NoteOut.of(note)
 

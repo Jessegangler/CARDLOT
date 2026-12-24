@@ -1271,6 +1271,17 @@ class Todo(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class NoteSubject(Base):
+    """What a sticky note is about, such as "Shipping" (#515). The shop's own list, in ``position`` order."""
+
+    __tablename__ = "note_subjects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class StickyNote(Base):
     """A sticky note on Home's board (#149), from one partner to another, by name. ``x``, ``y`` and ``rot`` are where
     it sits on the board. Throwing it away sets ``deleted_at``."""
@@ -1281,6 +1292,7 @@ class StickyNote(Base):
     to_name: Mapped[str] = mapped_column(String(40), index=True)
     from_name: Mapped[str] = mapped_column(String(40), default="")
     text: Mapped[str] = mapped_column(String(500), default="")
+    subject_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # a NoteSubject, or none
     x: Mapped[int] = mapped_column(Integer, default=30)
     y: Mapped[int] = mapped_column(Integer, default=24)
     rot: Mapped[int] = mapped_column(Integer, default=0)
