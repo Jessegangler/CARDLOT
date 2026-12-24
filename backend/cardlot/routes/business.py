@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..deps import CurrentUser, DbSession
+from ..models import BusinessProfile
 from ..services import business, business_logo
 
 router = APIRouter(prefix="/api/business", tags=["business"])
@@ -20,24 +21,32 @@ class BusinessIn(BaseModel):
     email: str = Field(default="", max_length=120)
     time_zone: str = Field(default="", max_length=20)
     serial_prefix: str = Field(default="", max_length=5)
+    first_month: int = Field(default=0, ge=0, le=12)  # of the business year; 0 keeps the one saved
 
 
 class BusinessOut(BusinessIn):
     model_config = ConfigDict(from_attributes=True)
 
     logo_name: str = ""  # changes with every new logo; "" for none
+    first_month_fixed_because: str = ""  # why it can't change any more; "" while it can
+
+
+def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
+    out = BusinessOut.model_validate(row)
+    out.first_month_fixed_because = business.first_month_fixed_because(session)
+    return out
 
 
 @router.get("")
 def get_business(session: DbSession, _user: CurrentUser) -> BusinessOut:
-    return BusinessOut.model_validate(business.profile(session))
+    return _out(session, business.profile(session))
 
 
 @router.put("")
 def save_business(body: BusinessIn, session: DbSession, user: CurrentUser) -> BusinessOut:
     row = business.save(session, user, body.model_dump())
     session.commit()
-    return BusinessOut.model_validate(row)
+    return _out(session, row)
 
 
 @router.get("/logo")
@@ -50,11 +59,11 @@ async def save_logo(file: UploadFile, request: Request, session: DbSession, user
     data = await file.read(business_logo.MAX_LOGO_BYTES + 1)
     row = business_logo.save_logo(session, user, data, request.app.state.files_dir)
     session.commit()
-    return BusinessOut.model_validate(row)
+    return _out(session, row)
 
 
 @router.delete("/logo")
 def remove_logo(session: DbSession, user: CurrentUser) -> BusinessOut:
     row = business_logo.remove_logo(session, user)
     session.commit()
-    return BusinessOut.model_validate(row)
+    return _out(session, row)

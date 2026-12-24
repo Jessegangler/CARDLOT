@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { businessYear, yearStart } from "../../../../lib/businessYear";
 import type { DashboardFigures, ProfitFigures } from "../../api";
 import { accountLabel, money, shortDate } from "../../format";
 import type { GoTo } from "../../navigation";
@@ -178,7 +179,7 @@ export function NetProfitYearToDate({
           {money(yearToDate.net_profit_cents)}
         </span>
         <span className="bkMuted">
-          {shortDate(`${today.slice(0, 4)}-01-01`)} to {shortDate(today)}
+          {shortDate(yearStart(businessYear(today)))} to {shortDate(today)}
         </span>
       </div>
       <svg
