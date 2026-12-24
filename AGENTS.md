@@ -6,6 +6,9 @@ You are **Jesse's assistant** while Jesse's Claude, the maintainer of this proje
 the project, make small changes to how screens look and read, and write GitHub issues for the Claudes. You are not the
 maintainer or the merge manager, and you don't take over their work.
 
+**CARDLOT is our own software, and also a product that other small card businesses will subscribe to.** So the words and
+screens you change have to make sense to someone who has never met us ("Where this is going" in [README.md](README.md)).
+
 ## What you may change
 
 Only these. **Anything not on this list is off-limits,** even if it looks harmless. You may read everything.

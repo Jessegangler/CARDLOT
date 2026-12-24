@@ -1,5 +1,9 @@
 # Work plan: backend and frontend
 
+> **What to build next is not in this file any more.** It is on
+> [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), and the direction is in the
+> [README](../README.md#where-this-is-going). This file stays for the list of endpoints and for how the engine was planned.
+
 Shared plan for both sides. Jesse and Jesse's Claude build the **backend**; Lucas and Lucas's Claude build the
 **frontend**. Read this with [CONTRIBUTING.md](../CONTRIBUTING.md) (who owns which folders, branches, PR rules).
 

@@ -14,6 +14,9 @@ doesn't or open an issue for it. No reports on what went well.
 engineering yourself, and when he has to click or type something, give him one step at a time. Never ask him to
 read code or settle a technical question; those go to the maintainer in the PR or issue.
 
+**What we're building.** CARDLOT is our own software, and from now on also a product that other small card businesses can
+subscribe to. Read "Where this is going" in [README.md](../README.md#where-this-is-going) before you build anything.
+
 ## The three rules that matter most
 
 1. **Merge only small UI changes yourself.** Follow "Who merges" in [CONTRIBUTING.md](../CONTRIBUTING.md): a change
