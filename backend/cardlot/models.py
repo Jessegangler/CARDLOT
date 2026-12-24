@@ -189,6 +189,9 @@ class Card(Base):
     # The parallel's colour is the team's, and the number stamped on the card is the player's jersey number.
     is_color_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_number_match: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # "Yes", "No" or "" for not known: tells a box that doesn't apply from one nobody filled in (#483).
+    graded_answer: Mapped[str] = mapped_column(String(3), default="", server_default="")
+    numbered_answer: Mapped[str] = mapped_column(String(3), default="", server_default="")
     grader: Mapped[str] = mapped_column(String(20), default="", server_default="")
     grade: Mapped[str] = mapped_column(String(10), default="", server_default="")
     cert_number: Mapped[str] = mapped_column(String(30), default="", server_default="")

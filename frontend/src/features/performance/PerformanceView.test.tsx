@@ -219,6 +219,15 @@ describe("performance", () => {
     expect(screen.getByRole("columnheader", { name: "Total" })).toBeInTheDocument();
   });
 
+  it("explains one sale from Sales and profit, and closes again (#327)", async () => {
+    await open();
+    openPage("Sales and profit");
+    fireEvent.click(screen.getAllByRole("button", { name: /^Why\?/ })[0]);
+    expect(screen.getByRole("region", { name: "About this sale" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "About this sale" })).toBeNull());
+  });
+
   it("says on Channels which trades the table leaves out", async () => {
     sales = [...SALES, { ...SALES[0], card_id: 99, channel: "trade", sold_date: today }];
     await open();

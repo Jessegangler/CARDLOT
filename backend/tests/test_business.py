@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import BusinessProfile
+from cardlot.models import BusinessProfile, RestoreNote
 from cardlot.services import business, business_logo
 from cardlot.services.cards import create_card, next_serial
 
@@ -87,3 +87,10 @@ def test_card_numbers_start_with_the_business_own_letters_until_there_are_cards(
     with pytest.raises(BookkeepingError):
         business.save(session, approver, DETAILS | {"serial_prefix": ""})
     business.save(session, approver, DETAILS | {"serial_prefix": "TC"})
+
+
+def test_a_number_used_before_a_restore_is_not_used_again_under_new_letters(session):
+    for floor in ("CL-000040", "AB-000007"):
+        session.add(RestoreNote(backup_name="b.db", saved_first="", asked_by="Tester", serial_floor=floor))
+    session.flush()
+    assert next_serial(session) == "CL-000041"
