@@ -5,8 +5,9 @@ from datetime import date
 import pytest
 from conftest import get_user, lines_by_account, sign_in
 
+from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import CardStatus, Channel, Contact, EntryStatus
+from cardlot.models import Card, CardStatus, Channel, Contact, EntryStatus
 from cardlot.services import purchases
 from cardlot.services.accounts import Partner, PaymentMethod, PersonalPaymentChoice
 
@@ -253,3 +254,41 @@ def test_a_new_card_keeps_everything_the_form_asked(client):
 
     purchase["cards"][0]["year"] = "much too long for a year"
     assert client.post("/api/bookkeeping/events/purchase", json=purchase, headers=headers).status_code == 422
+
+
+def test_saving_again_after_a_lost_answer_books_the_purchase_once(client):
+    """#524: the purchase was saved but the answer got lost, so the screen sends the same one again."""
+    headers = sign_in(client, "test-approver")
+    purchase = {
+        "client_id": "TEST-form-1",
+        "entry_date": str(DAY),
+        "reference": "Purchase from TEST vendor",
+        "cards": [
+            {"description": "TEST card A", "price_cents": 300},
+            {"description": "TEST card B", "price_cents": 200},
+        ],
+        "cards_total_cents": 500,
+        "payment": {"method": "bank"},
+        "lot": "TEST vendor #1",
+    }
+
+    def cards_saved():
+        with session_scope(client.app.state.session_factory) as session:
+            return session.query(Card).count()
+
+    def send(**changes):
+        return client.post("/api/bookkeeping/events/purchase", json={**purchase, **changes}, headers=headers)
+
+    first = send().json()
+    # The second time, the screen has already numbered the next lot.
+    again = send(lot="TEST vendor #2").json()
+    assert again == first
+    assert cards_saved() == 2
+
+    changed = send(cards_total_cents=300, cards=purchase["cards"][:1])
+    assert changed.status_code == 400
+    assert "already saved" in changed.json()["detail"]
+
+    # A second form with the same things on it is a second purchase.
+    assert send(client_id="TEST-form-2", lot="").json()["entry"]["id"] != first["entry"]["id"]
+    assert cards_saved() == 4

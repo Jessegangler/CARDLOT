@@ -841,6 +841,20 @@ class JournalEntry(Base):
         return sum(line.credit_cents for line in self.lines)
 
 
+class PurchaseForm(Base):
+    """The New Purchase form an entry was saved from (#524). ``client_id`` is made on the screen when the form opens, so
+    sending one twice books it once. ``contents`` is a fingerprint of what was on it."""
+
+    __tablename__ = "purchase_forms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    contents: Mapped[str] = mapped_column(String(64))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+
+    entry: Mapped[JournalEntry] = relationship()
+
+
 class JournalLine(Base):
     """One side of an entry. Exactly one of debit_cents / credit_cents is above zero."""
 

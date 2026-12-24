@@ -28,6 +28,8 @@ export interface PurchaseRequestCard extends Partial<PurchaseCardDetails> {
 }
 
 export interface PurchaseRequest {
+  /** The form's own id. Saving again after a lost answer sends the same one, so nothing is booked twice (#524). */
+  client_id?: string;
   entry_date: string;
   reference: string;
   /** False: the entry waits as a Draft until Jesse posts it (only Jesse can post). */
@@ -50,11 +52,13 @@ export interface PurchaseRequest {
 
 export interface PurchaseResponse {
   entry: { id: number; status: string };
-  cards: { id: number; serial: string; description: string }[];
+  cards: { id: number; serial: string; description: string; lot?: string }[];
   warnings: string[];
 }
 
 export interface PurchaseForm extends PurchaseInput {
+  /** Left out by a form that can still be saved twice, such as Bulk add. */
+  clientId?: string;
   entryDate: string;
   /** Free-text label for the entry, e.g. the vendor name. */
   reference: string;
@@ -78,6 +82,7 @@ export function requestCard(card: PurchaseCardInput): PurchaseRequestCard {
 export function buildPurchaseRequest(form: PurchaseForm, postNow = false): PurchaseRequest {
   const isPartnerPaid = form.payment === "partner_personal";
   return {
+    client_id: form.clientId,
     entry_date: form.entryDate,
     reference: form.reference.trim(),
     post_now: postNow,
