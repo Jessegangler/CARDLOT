@@ -20,6 +20,7 @@ class TodoIn(BaseModel):
     due: date | None = None
     from_name: str = Field(default="", max_length=40)
     from_note: bool = False
+    made_for: str | None = Field(default=None, max_length=80)
 
 
 class TodoChange(BaseModel):
@@ -38,6 +39,7 @@ class TodoOut(BaseModel):
     due: date | None
     from_name: str
     from_note: bool
+    made_for: str | None
     done_at: datetime | None
     created_at: datetime
 
@@ -106,7 +108,7 @@ def scoreboard(month: str, session: DbSession, _user: CurrentUser) -> list[Score
 
 @router.post("/tasks", status_code=201)
 def add_todo(body: TodoIn, session: DbSession, user: CurrentUser) -> TodoOut:
-    todo = todos.add_todo(session, user, body.owner, body.text, body.due, body.from_name, body.from_note)
+    todo = todos.add_todo(session, user, **body.model_dump())
     session.commit()
     return TodoOut.of(todo)
 
