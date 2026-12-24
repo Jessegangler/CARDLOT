@@ -172,7 +172,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
 
   return (
     <div className="purchase-overlay" ref={overlayRef} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="card purchase-card" ref={cardRef}>
+      <div className={card.photos.length ? "card purchase-card with-photos" : "card purchase-card"} ref={cardRef}>
         <div className="purchase-head">
           <div>
             <div className="card-table-serial">{card.serial}</div>
