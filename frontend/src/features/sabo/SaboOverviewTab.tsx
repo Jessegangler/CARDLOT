@@ -58,15 +58,15 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
         </Job>
         <Job
           name="Bookkeeping"
-          who="Jesse approves"
+          who="The approver approves"
           color="#0e7c86"
           count={drafts.data?.length}
           countLabel={drafts.data?.length === 1 ? "payout to review" : "payouts to review"}
           action="Open payouts"
           onOpen={() => openBooks("payouts")}
-          today={{ works: "yes", text: "Payouts are filled in from the payout file, ready for Jesse." }}
+          today={{ works: "yes", text: "Payouts are filled in from the payout file, ready for the approver." }}
         >
-          Fills in payouts and their cost of goods from the payout file. Jesse checks and approves them.
+          Fills in payouts and their cost of goods from the payout file. The approver checks and approves them.
         </Job>
         <Job
           name="Operations"
@@ -85,8 +85,8 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
       <div className="card" style={{ display: "grid", gap: "10px" }}>
         <b>How Sabo works</b>
         <div style={{ fontSize: "13px", lineHeight: "1.6", color: "var(--muted2)" }}>
-          Sabo drafts, a partner decides. Nothing is listed, bought, posted or sent on its own. Only Jesse approves,
-          reverses and locks the books.
+          Sabo drafts, a partner decides. Nothing is listed, bought, posted or sent on its own. Only the approver
+          approves, reverses and locks the books.
         </div>
       </div>
     </>

@@ -223,7 +223,7 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
   if (input.payment === "partner_personal") {
     // The server refuses a partner payment without this choice, even for a draft.
     if (input.personalChoice === null) problems.push("A partner paid personally: pick pay back or add to capital.");
-    warnings.push("A partner paid personally. Flagged for Jesse.");
+    warnings.push("A partner paid personally. Flagged for the approver.");
   }
 
   const canSave = problems.length === 0;

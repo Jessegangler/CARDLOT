@@ -32,7 +32,7 @@ describe("buildPartnerMoneyPreview", () => {
 
   it("lets only Jesse record a draw, with the agreement note", () => {
     const draw = { ...base, kind: "draw" as const, partner: "jaren" as const, note: "All three agreed on the call" };
-    expect(buildPartnerMoneyPreview(draw).problems).toContain("Only Jesse can record a draw.");
+    expect(buildPartnerMoneyPreview(draw).problems).toContain("Only the approver can record a draw.");
     const approved = buildPartnerMoneyPreview({ ...draw, isApprover: true });
     expect(approved.canSave).toBe(true);
     expect(approved.lines[0].account).toBe("3220 Member Draws - Jaren");

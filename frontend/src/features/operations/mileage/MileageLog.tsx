@@ -237,7 +237,7 @@ export function MileageLog({ v }: ViewProps) {
         leg_ids: legIds,
       });
       await reload();
-      v.sayMileage?.(`Mileage for ${PARTNER_LABELS[group.driver]} saved as a draft. Jesse posts it.`);
+      v.sayMileage?.(`Mileage for ${PARTNER_LABELS[group.driver]} saved as a draft. The approver posts it.`);
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
     }
