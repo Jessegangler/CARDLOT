@@ -18,8 +18,8 @@ COUNT = re.compile(r"x?\s*(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.0+)?\s*(?:x|pcs?|card
 
 TIME = r"(?:[T,\s]+\d{1,2}:\d{2}.*)?$"
 YEAR_FIRST = re.compile(rf"(\d{{4}})[-/.](\d{{1,2}})[-/.](\d{{1,2}}){TIME}")
-YEAR_LAST = re.compile(rf"(\d{{1,2}})[-/.](\d{{1,2}})[-/.](\d{{4}}|\d{{2}}){TIME}")
 WEEKDAY = r"(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?"
+YEAR_LAST = re.compile(rf"{WEEKDAY}(\d{{1,2}})[-/.](\d{{1,2}})[-/.](\d{{4}}|\d{{2}}){TIME}", re.I)
 MONTH_NAMES = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 MONTH = rf"({'|'.join(MONTH_NAMES)})[a-z]*\.?"
 NAMED_MONTH_FIRST = re.compile(

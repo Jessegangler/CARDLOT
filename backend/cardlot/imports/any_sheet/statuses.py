@@ -8,7 +8,7 @@ from ...models import CardStatus, Channel
 
 # The first that fits. "Not listed" must be read before "listed".
 STATUS_WORDS = (
-    (CardStatus.HOLD, r"unsold|unlisted|not (?:yet )?(?:sold|listed)|to (?:be )?list|need(?:s)? list\w*"),
+    (CardStatus.HOLD, r"unsold|unlisted|not (?:yet )?(?:sold|listed|for sale)|to (?:be )?list|need(?:s)? list\w*"),
     (CardStatus.GIVEN_AWAY, r"given? away|giveaway|gift\w*|donated"),
     (CardStatus.LOST, r"lost|missing|stolen|destroyed"),
     (CardStatus.SOLD, r"sold|traded|shipped|delivered"),

@@ -3,7 +3,7 @@ description,Card title,words,card title; title; card description; card details; 
 player,Player,words,player; player name; players; athlete; subject; player or subject
 year,Year,text,year; card year; yr; season; year made
 manufacturer,Brand,words,brand; manufacturer; maker; company; card company; card brand
-set_name,Set,text,set; set name; card set; product set; set brand; brand set; release; series; expansion; expansion set; year set; set year
+set_name,Set,text,set; set name; card set; product set; set brand; brand set; release; series; expansion; expansion set; year set; set year; year and set; set and year
 insert_name,Insert,text,insert; insert name; insert set; subset
 card_number,Card number,text,card number; number on card; card no number; number; card id number
 variation,Parallel,text,parallel; variation; variant; parallel variation; variation parallel; color; colour; refractor; variance
@@ -17,7 +17,7 @@ condition,Condition,text,condition; card condition; cond
 group_count,How many,count,quantity; count; how many; number of cards; card count; pieces; pcs; copies; units; quantity on hand; available quantity; quantity owned; in stock; on hand; stock
 cost_cents,Price paid,money,purchase price; price paid; paid; cost; buy price; bought for; amount paid; card cost; cost price; buy cost; purchase cost; purchased for; acquisition cost; acquisition price; bought; purchase; purchase amount; spent; investment; cost basis; buy in; paid price; item cost; what paid; cost of goods; cogs; buy
 cost_each_cents,Price paid for each one,money,cost each; price each; paid each; cost per card; price per card; cost per item; unit cost; unit price; each; price per; cost per; per card; paid per card; cost ea; price ea; average cost paid; cost per unit; buy price each; purchase price each
-total_cost_cents,"Total paid, with shipping and fees",money,total cost; total paid; all in; all in cost; all in price; total price paid; price after fees; cost after fees; total purchase price; total spent; cost with shipping; cost incl shipping; cost including shipping; landed cost; total investment; cost shipped; total amount paid; net cost
+total_cost_cents,"Total paid, with shipping and fees",money,total cost; total paid; all in; all in cost; all in price; total price paid; price after fees; cost after fees; total purchase price; total spent; cost with shipping; cost incl shipping; cost including shipping; landed cost; total investment; cost shipped; total amount paid; net cost; purchase total
 purchase_shipping_cents,Shipping paid when buying,money,shipping paid; purchase shipping; inbound shipping; shipping in; buy shipping
 purchase_tax_cents,Tax paid when buying,money,tax paid; sales tax paid; purchase tax
 purchase_fees_cents,Fees paid when buying,money,purchase fees; buyer premium; buyers premium; buying fees; fees paid; shipping and tax; tax and shipping; shipping tax; premium; shipping tax fees; shipping and fees
