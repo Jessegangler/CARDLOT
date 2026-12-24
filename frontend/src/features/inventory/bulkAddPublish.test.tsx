@@ -5,13 +5,18 @@ import { setAuthToken } from "../../lib/apiClient";
 
 const USER = { id: 1, username: "test-approver", display_name: "", role: "approver" };
 const PURCHASE = "/api/bookkeeping/events/purchase";
-let sent: { cards: unknown[]; lot: string }[] = [];
+let sent: { cards: unknown[]; lot: string; client_id: string }[] = [];
+let loseAnswer = false;
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path === "/api/auth/auto-sign-in") return new Response(JSON.stringify({ token: "TEST-TOKEN", user: USER }));
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots: ["", "TEST show, Dec 14"] }));
   if (path === PURCHASE) {
     sent.push(JSON.parse(String(init?.body)));
+    if (loseAnswer) {
+      loseAnswer = false;
+      throw new TypeError("Failed to fetch");
+    }
     return new Response(JSON.stringify({ entry: { id: 1 }, cards: [{ serial: "CL-000001" }], warnings: [] }));
   }
   return new Response(JSON.stringify({ detail: "Not in this test." }), { status: 404 });
@@ -20,6 +25,7 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
 describe("publishing a bulk add", () => {
   beforeEach(() => {
     sent = [];
+    loseAnswer = false;
     setAuthToken(null);
     vi.stubGlobal("fetch", vi.fn(fakeServer));
   });
@@ -55,5 +61,37 @@ describe("publishing a bulk add", () => {
     expect(sent[0].cards[0]).toMatchObject({ description: "Sam Testman", player: "Sam Testman", sport: "Hockey" });
     expect(sent[0].lot).toBe("TEST show Purchase 2");
     expect(screen.getByText(/1 card added \(CL-000001\)/)).toBeInTheDocument();
+  });
+
+  it("sends the same id again after a lost answer, and a new one for the next batch (#529)", async () => {
+    render(<App />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Inventory" }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Inventory database" }));
+    const publish = () => fireEvent.click(screen.getByRole("button", { name: /^Publish/ }));
+    const fillIn = () => {
+      fireEvent.click(screen.getByRole("button", { name: "+ Add bulk inventory" }));
+      fireEvent.click(screen.getByRole("button", { name: "+ Add a card" }));
+      fireEvent.change(screen.getByLabelText("Card 1 player"), { target: { value: "Sam Testman" } });
+      fireEvent.change(screen.getByLabelText("Sport for all cards"), { target: { value: "Hockey" } });
+      fireEvent.change(screen.getByPlaceholderText("Who we bought from"), { target: { value: "TEST show" } });
+      fireEvent.change(screen.getByLabelText("Paid for the cards *"), { target: { value: "5" } });
+      fireEvent.change(screen.getByLabelText("Card 1 price"), { target: { value: "5" } });
+    };
+    const closed = () => expect(screen.queryByText(/BULK ADD/)).not.toBeInTheDocument();
+
+    fillIn();
+    loseAnswer = true;
+    publish();
+    await screen.findByText(/Could not reach the server/);
+    publish();
+    await waitFor(closed);
+    fillIn();
+    publish();
+    await waitFor(closed);
+
+    const [first, again, next] = sent.map((each) => each.client_id);
+    expect(first).toBeTruthy();
+    expect(again).toBe(first);
+    expect(next).not.toBe(first);
   });
 });
