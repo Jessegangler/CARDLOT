@@ -2,7 +2,7 @@
 // Home: per-partner to-do lists, sticky-note board, highlights.
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { NotConnected } from "../../lib/NotConnected";
@@ -32,7 +32,27 @@ import "../calendar/calendar.css";
 import { useOutsideNow } from "./useOutsideNow";
 import { WeekReel } from "./WeekReel";
 
+function BoardGroup({ member, compact, children }: { member: Item; compact: boolean; children: ReactNode }) {
+  if (!compact) return children;
+  const notes = member.notes?.length ?? 0;
+
+  return (
+    <details className="teamBoard">
+      <summary style={{ borderLeftColor: member.color }}>
+        {member.name} · {member.count} open · {notes}&nbsp;{notes === 1 ? "note" : "notes"}
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 export function HomeView({ v }: ViewProps) {
+  const members: Item[] = v.members ?? [];
+  const largeTeam = members.length > 4;
+  const ownBoard = members.find((member) => member.youTag);
+  const boards = largeTeam && ownBoard ? [ownBoard, ...members.filter((member) => member !== ownBoard)] : members;
+  const trash = <TrashCan bump={Number(v.trashBump ?? 0)} />;
+  const trashByBoard = members.length === 1 || (largeTeam && ownBoard !== undefined);
   const today = todayLocal();
   // The dates only change Total sales: listings are always now, and each impressions line names its own dates.
   const [range, setRange] = useState(() => firstRange(today));
@@ -124,12 +144,12 @@ export function HomeView({ v }: ViewProps) {
             }}
           >
             <div>
-              <h1 className="h2" style={{ fontSize: "28px" }}>
+              <h1 className="h2 homeGreeting" style={{ fontSize: "28px" }}>
                 {"Game day, "}
                 {v.meName}
               </h1>
               {(v.meBtns ?? []).length ? (
-                <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "6px", flexWrap: "wrap" }}>
+                <div className="homeNames">
                   <span className="lbl">Signed in as:</span>
                   {v.meBtns.map((u: Item, uIndex: number) => (
                     <Fragment key={uIndex}>
@@ -157,8 +177,8 @@ export function HomeView({ v }: ViewProps) {
           <Problem error={recaps.error} />
           <div className="home-work">
             <div className="todoGrid">
-              {(v.members ?? []).map((m: Item, mIndex: number) => (
-                <Fragment key={mIndex}>
+              {boards.map((m, index) => (
+                <BoardGroup key={m.name} member={m} compact={largeTeam && !m.youTag}>
                   <section className="card todoCard" style={{ borderTop: `5px solid ${m.color}` }}>
                     <div className="todoList" data-todo={m.name}>
                       <div
@@ -333,13 +353,14 @@ export function HomeView({ v }: ViewProps) {
                       ))}
                     </div>
                   </section>
-                </Fragment>
+                  {trashByBoard && index === 0 ? trash : null}
+                </BoardGroup>
               ))}
             </div>
             <div className="home-work-side">
               <KeepingUp goTo={v.goTo} />
               <WeekReel goTo={v.goTo} />
-              <TrashCan bump={Number(v.trashBump ?? 0)} />
+              {trashByBoard ? null : trash}
             </div>
           </div>
         </main>

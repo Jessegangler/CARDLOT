@@ -9,6 +9,39 @@
   font-weight: 800;
   cursor: pointer;
 }
+.homeGreeting,
+.homeNames,
+.todoCard,
+.keeping-up,
+.teamBoard {
+  overflow-wrap: anywhere;
+}
+.homeNames {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.homeNames button,
+.noteButton {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.teamBoard summary {
+  cursor: pointer;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 5px solid;
+  border-radius: 10px;
+  font:
+    700 14px Inter,
+    sans-serif;
+}
+.teamBoard[open] summary {
+  margin-bottom: 8px;
+}
 /* The to-do lists stack, one partner under the next; "Who's keeping up" and the trash can sit beside them. */
 .home-work {
   display: grid;
@@ -34,6 +67,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+}
+.todoGrid:has(.teamBoard),
+.todoGrid:has(> .trash-can) {
+  align-content: start;
+  gap: 10px;
+}
+.todoGrid > .trash-can {
+  justify-self: center;
 }
 /* Each partner's card: the to-do list on the left, their sticky notes on the right. */
 .todoCard {
@@ -128,6 +169,14 @@
 }
 .noteFor {
   margin-bottom: 6px;
+}
+/* Keep the editor in reach when the recipients would fill the board. */
+.noteFor:has(button:nth-of-type(5)) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.noteFor:has(button:nth-of-type(5)) button {
+  flex: none;
 }
 .noteButton {
   min-height: 28px;
