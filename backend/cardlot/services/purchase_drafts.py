@@ -27,12 +27,19 @@ def entry_made(session: Session, client_id: str) -> int | None:
     return session.scalars(select(PurchaseForm.entry_id).where(PurchaseForm.client_id == client_id)).first()
 
 
-def keep(session: Session, user: User, client_id: str, content: dict[str, Any]) -> PurchaseDraft:
+def keep(
+    session: Session, user: User, client_id: str, content: dict[str, Any], enter_again: bool = False
+) -> PurchaseDraft:
+    """``enter_again``: the person was warned that it was saved and its entry deleted, and wants it anyway."""
     require_writer(user, "keep an unfinished purchase")
     text = json.dumps(content)
     if len(text) > MAX_CONTENT_CHARS:
         raise BookkeepingError("This is too much for one purchase. Split it in two.")
     start_transaction(session)  # Two at the same moment: the second waits, and finds the first one's draft.
+    if (
+        entry_made(session, client_id) is not None
+    ):  # Whatever the row says: this can be the form's first autosave, late.
+        raise BookkeepingError("This purchase was already saved. Close it and press Add new inventory to see it.")
     draft = session.get(PurchaseDraft, user.id, populate_existing=True)
     if draft is None:
         draft = PurchaseDraft(user_id=user.id, client_id=client_id)
@@ -40,11 +47,13 @@ def keep(session: Session, user: User, client_id: str, content: dict[str, Any]) 
     elif draft.client_id == client_id:
         if not draft.content:
             raise BookkeepingError("This purchase was already saved or discarded, so it isn't kept any more.")
-        if entry_made(session, client_id) is not None:
-            raise BookkeepingError("This purchase was already saved. Close it and press Add new inventory to see it.")
+        if draft.was_saved and not enter_again:
+            raise BookkeepingError(
+                "This purchase was saved, and then its entry was deleted in the books. Close it and press Add new "
+                "inventory to choose what to do."
+            )
     elif draft.content:
         raise BookkeepingError("You have another unfinished purchase. Press Add new inventory to resume or discard it.")
-    # Kept again after its entry was deleted: the person chose to enter it again.
     draft.client_id, draft.content, draft.was_saved = client_id, text, False
     session.flush()
     return draft
