@@ -30,7 +30,15 @@ from .deps import check_permission
 from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
-from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied, TooManyTries
+from .errors import (
+    BookkeepingError,
+    ChangedMeanwhile,
+    NotFound,
+    NotSignedIn,
+    PasswordNeeded,
+    PermissionDenied,
+    TooManyTries,
+)
 from .leaked_passwords import is_leaked
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
@@ -118,6 +126,7 @@ HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (PermissionDenied, 403),
     (NotFound, 404),
     (ChangedMeanwhile, 409),
+    (PasswordNeeded, 428),
     (TooManyTries, 429),
     (BookkeepingError, 400),
 ]
