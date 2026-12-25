@@ -22,8 +22,8 @@ from ..permissions import READY_MADE, WORDS, Permission, known, out_of_reach, pe
 
 MAX_ROLE_NAME = 60
 # The server leaves cost, profit and bank figures out of what it sends to people who may not see them (visibility.py).
-# Should that ever fail, False stops anyone new from getting a role that relies on it.
-FIGURES_ARE_LEFT_OUT = True
+# False until test_hidden_figures.py proves it: nobody gets a role that relies on it before that.
+FIGURES_ARE_LEFT_OUT = False
 
 
 def is_available(permissions: frozenset[Permission]) -> bool:
