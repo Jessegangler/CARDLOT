@@ -18,7 +18,7 @@ from ..money import dollars
 from ..permissions import Permission, require
 from . import accounts as acct
 from . import low_value_cards, pile_sales, sales
-from .cards import SELLABLE_STATUSES
+from .cards import SELLABLE_STATUSES, check_lowest_price
 from .named_piles import check_pile
 from .pile_sales import PileCards
 
