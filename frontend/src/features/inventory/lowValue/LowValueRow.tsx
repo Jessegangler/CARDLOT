@@ -28,7 +28,7 @@ export function LowValueRow({ lot, changes, open }: LowValueRowProps) {
 
 async function pileText(): Promise<string> {
   const pile = await loadLowValueCards();
-  const named = pile.piles ?? [];
+  const named = (pile.piles ?? []).filter((each) => !each.consignment); // someone else's cards aren't our stock
   if (pile.moves.length === 0 && named.length === 0) return "None counted yet. Add them";
   const all = [pile, ...named];
   const cards = all.reduce((sum, each) => sum + each.cards, 0);

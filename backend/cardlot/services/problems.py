@@ -336,6 +336,9 @@ def _check_pile_refunds(sale: Sale, refunds: Sequence[PileRefund]) -> None:
             raise BookkeepingError(f"Only {item.count - item.returned:,} of {item.description} can still come back.")
         if not refund.amount_cents and not refund.cards_back:
             raise BookkeepingError(f"Say what was refunded on {item.description}, or how many cards came back.")
+        if item.consignment and not refund.amount_cents and item.refunded_cents < item.price_cents:
+            owner = item.consignment.contact.name
+            raise BookkeepingError(f"{item.description}: cards of {owner}. Save them with the money that goes back.")
 
 
 def _give_back(
@@ -350,7 +353,6 @@ def _give_back(
     cost along. The sale remembers what was given back, so nothing goes back twice."""
     items_by_id = {item.id: item for item in sale.items}
     pile_items_by_id = {item.id: item for item in sale.pile_items}
-    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     lines = [
         LineInput(
             account_id,
@@ -362,8 +364,9 @@ def _give_back(
         for account_id, cents in consigned_sales.take_back(session, items_by_id[r.sale_item_id], r.amount_cents)
     ]
     lines += [
-        LineInput(sales_id, debit_cents=r.amount_cents, description=_pile_words(pile_items_by_id[r.pile_item_id]))
+        LineInput(account_id, debit_cents=cents, description=_pile_words(pile_items_by_id[r.pile_item_id]))
         for r in pile_refunds
+        for account_id, cents in consigned_sales.take_back(session, pile_items_by_id[r.pile_item_id], r.amount_cents)
     ]
     refunded_price = sum(r.amount_cents for r in [*refunds, *pile_refunds])
     refunded_before = sum(item.refunded_cents for item in [*sale.items, *sale.pile_items])
@@ -376,6 +379,7 @@ def _give_back(
         lines += _pile_cost_back_lines(session, item, refund.cards_back)
         item.refunded_cents += refund.amount_cents
         item.returned += refund.cards_back
+        lines += consigned_sales.pile_refund_lines(session, item)
     sale.shipping_refunded_cents += shipping_cents
     lines += [
         LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), debit_cents=shipping_cents),

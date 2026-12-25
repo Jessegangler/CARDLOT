@@ -75,11 +75,13 @@ def _grading(session: Session) -> list[str]:
 
 def _consignment(session: Session) -> list[str]:
     cards = sum(consignments.is_open(row) for deal in consignments.all_consignments(session) for row in deal.cards)
+    cards += sum(low_value_cards.pool(session, pile_id=pile.id).cards for pile in consignments.their_piles(session))
     return _counted(cards, "card is on consignment", "cards are on consignment")
 
 
 def _low_value(session: Session) -> list[str]:
-    return _counted(low_value_cards.pool(session).cards, "low-value card is left", "low-value cards are left")
+    left = sum(pile.cards for pile in low_value_cards.each_pile(session).values())  # someone else's too
+    return _counted(left, "low-value card is left", "low-value cards are left")
 
 
 def _nothing(_session: Session) -> list[str]:

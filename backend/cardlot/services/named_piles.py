@@ -3,6 +3,9 @@
 They are the same low-value cards (services/low_value_cards.py), kept apart: each pile has its own count and cost, so
 its cards leave at its own average. A move without a pile belongs to the one that has no name, as before there were
 others. That one is what card shows and Whatnot sell from, and the only one that goes by lot.
+
+A pile can also belong to someone else. It came in with a consignment (services/consignments.py), has no cost and never
+counts as our stock. We only sell from it, by count, and owe its owner their part (services/consigned_sales.py).
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import LowValuePile, User
+from ..models import Consignment, LowValuePile, User
 from ..money import dollars
 from ..permissions import Permission, require
 from .card_names import name_key
@@ -34,11 +37,26 @@ def check_pile(session: Session, pile_id: int | None, lot: str = "") -> LowValue
     return pile
 
 
+def check_own_pile(session: Session, pile_id: int | None, lot: str = "") -> LowValuePile | None:
+    """The same, for what can only be done with cards of our own."""
+    pile = check_pile(session, pile_id, lot)
+    if pile is not None and pile.consignment is not None:
+        owner = pile.consignment.contact.name
+        raise BookkeepingError(f"The cards in {pile.name} belong to {owner}. We can only sell them or give them back.")
+    return pile
+
+
 def save_pile(
-    session: Session, user: User | None, name: str, asking_price_cents: int | None, pile_id: int | None = None
+    session: Session,
+    user: User | None,
+    name: str,
+    asking_price_cents: int | None,
+    pile_id: int | None = None,
+    deal: Consignment | None = None,
 ) -> LowValuePile:
-    """A new pile, or another name or asking price per card for one. Its cards and their cost stay as they are."""
-    require(user, "name piles", Permission.BUY)
+    """A new pile, or another name or asking price per card for one. Its cards and their cost stay as they are. ``deal``
+    is the consignment that a new pile of someone else's cards came in with."""
+    require(user, "name piles", Permission.BUY if deal is None else Permission.EDIT_CARDS)
     name = " ".join(name.split())
     if not name:
         raise BookkeepingError("Give the pile a name.")
@@ -50,6 +68,7 @@ def save_pile(
     if same is not None and same.id != pile_id:
         raise BookkeepingError(f'There is a pile called "{same.name}" already.')
     pile.name, pile.name_key, pile.asking_price_cents = name, key, asking_price_cents
+    pile.consignment = pile.consignment or deal
     session.add(pile)
     session.flush()
     asking = "no asking price" if asking_price_cents is None else f"{dollars(asking_price_cents)} a card"

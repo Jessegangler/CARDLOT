@@ -1,6 +1,7 @@
 /** The low-value cards kept by count: /api/inventory/low-value (backend/cardlot/routes/low_value_cards.py). */
 
 import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
+import type { CardConsignment } from "../cards/cardsApi";
 import type { PurchaseRequestCard } from "../purchase/purchaseApi";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { SalePayment } from "../sale/saleLogic";
@@ -9,7 +10,7 @@ const LOW_VALUE_PATH = "/api/inventory/low-value";
 
 export interface LowValueMove {
   id: number;
-  kind: "added" | "binder" | "card" | "giveaway" | "sold" | "returned" | "lost" | "counted";
+  kind: "added" | "binder" | "card" | "giveaway" | "sold" | "returned" | "lost" | "counted" | "went back";
   move_date: string;
   /** Below zero when the cards left. The same goes for the cost. */
   cards: number;
@@ -41,6 +42,8 @@ export interface NamedPile {
   asking_price_cents: number | null;
   cards: number;
   cost_cents: number;
+  /** The deal of someone else's cards. Null, or left out: they are ours. */
+  consignment?: CardConsignment | null;
 }
 
 /** Null, or left out: the cards in no named pile. */
@@ -173,6 +176,24 @@ export function writeOffLowValue(
 ): Promise<LowValueMove> {
   const body = { move_date: moveDate, cards, note, post_now: postNow, pile_id: pileId };
   return postJson<LowValueMove>(`${LOW_VALUE_PATH}/lost`, body);
+}
+
+/** Someone else's cards that we lost, and what we owe their owner for them. */
+export function loseTheirs(
+  pileId: number,
+  moveDate: string,
+  cards: number,
+  note: string,
+  owedCents: number,
+  postNow: boolean,
+): Promise<LowValueMove> {
+  const body = { pile_id: pileId, move_date: moveDate, cards, note, owed_cents: owedCents, post_now: postNow };
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/lost`, body);
+}
+
+/** Someone else's unsold cards went back to them. */
+export function giveTheirsBack(pileId: number, moveDate: string, cards: number): Promise<LowValueMove> {
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/back`, { pile_id: pileId, move_date: moveDate, cards });
 }
 
 /** What the pile should have held at the end of a day. */

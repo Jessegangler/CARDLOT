@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Card, CardStatus, Channel, JournalEntry, Sale
+from ..models import Card, CardStatus, Channel, JournalEntry, LowValuePile, Sale
 from ..services import accounts as acct
 from ..services import (
     expenses,
@@ -74,8 +74,8 @@ class CardConsignmentOut(BaseModel):
     fee_per_card_cents: int | None
 
     @classmethod
-    def of(cls, card: Card) -> CardConsignmentOut | None:
-        deal = card.consignment
+    def of(cls, cards: Card | LowValuePile) -> CardConsignmentOut | None:
+        deal = cards.consignment
         if deal is None:
             return None
         return cls(

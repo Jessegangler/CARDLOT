@@ -31,6 +31,7 @@ import {
 import { loadBusiness, NO_NAME } from "../../settings/businessApi";
 import { NewDealForm, TermsForm } from "./DealForm";
 import { LostForm, PaymentForm, SoldForm } from "./MoneyForms";
+import { TheirPileRow } from "./TheirPiles";
 
 const SIDES: { direction: Direction; label: string; none: string }[] = [
   { direction: "in", label: "Cards we sell for others", none: "We aren't selling anyone else's cards." },
@@ -245,6 +246,9 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
           </li>
         ))}
       </ul>
+      {(deal.piles ?? []).map((pile) => (
+        <TheirPileRow key={pile.id} pile={pile} owner={deal.name} today={today} postNow={postNow} saved={done} />
+      ))}
       {ticked.length ? (
         <button className="btn consign-back" disabled={back.busy} onClick={returnTicked}>
           {isIn ? `Give ${ticked.length} back` : `${ticked.length} came back`}

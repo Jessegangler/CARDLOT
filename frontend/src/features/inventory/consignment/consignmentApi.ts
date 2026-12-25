@@ -40,6 +40,21 @@ export interface ConsignedCard {
   sold: ConsignedSale[];
 }
 
+/** Their cards kept by count. The prices are after refunds, and `owner_cents` is the owner's part. */
+export interface TheirPile {
+  id: number;
+  name: string;
+  asking_price_cents: number | null;
+  left: number;
+  sold: number;
+  price_cents: number;
+  owner_cents: number;
+  given_back: number;
+  lost: number;
+  /** What we owe for the ones we lost. */
+  lost_owed_cents: number;
+}
+
 export interface Consignment extends Terms {
   id: number;
   direction: Direction;
@@ -47,6 +62,7 @@ export interface Consignment extends Terms {
   name: string;
   start_date: string;
   cards: ConsignedCard[];
+  piles?: TheirPile[];
 }
 
 export interface Balance {
@@ -86,8 +102,17 @@ export interface NewDeal extends Terms {
   start_date: string;
 }
 
-export const takeIn = (deal: NewDeal, cards: { description: string; lowest_price_cents: number | null }[]) =>
-  postJson<Changed>(`${PATH}/in`, { ...deal, cards });
+export interface NewPile {
+  name: string;
+  cards: number;
+  asking_price_cents: number | null;
+}
+
+export const takeIn = (
+  deal: NewDeal,
+  cards: { description: string; lowest_price_cents: number | null }[],
+  piles: NewPile[],
+) => postJson<Changed>(`${PATH}/in`, { ...deal, cards, piles });
 
 export const handOver = (deal: NewDeal, cards: { card_id: number; lowest_price_cents: number | null }[]) =>
   postJson<Changed>(`${PATH}/out`, { ...deal, cards });

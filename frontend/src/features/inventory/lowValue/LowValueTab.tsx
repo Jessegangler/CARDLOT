@@ -32,6 +32,7 @@ export function LowValueTab({ v }: ViewProps) {
   const pile = piles.find((each) => each.id === pileId) ?? null;
   const loadedLots = useLoad(async () => (can("see_cost") ? loadLots() : []));
   const lots = loadedLots.data ?? [];
+  const owner = pile?.consignment?.name ?? "";
   const [form, setForm] = useState<OpenForm>(null);
   const [changing, setChanging] = useState<LowValueMove | null>(null);
   const saved = (message: string) => {
@@ -83,13 +84,19 @@ export function LowValueTab({ v }: ViewProps) {
       {loaded.loading && !pool ? <div className="lbl">Loading…</div> : null}
       {pool ? (
         <>
-          <PoolFigures pool={pool} askingCents={pile?.asking_price_cents ?? null} />
+          {owner ? (
+            <div className="low-value-intro">
+              These belong to {owner}, so they have no cost and don&apos;t count as our stock. Sell them with “Sell to a
+              buyer”. Give some back, or say that some are lost, under Inventory › Consignment.
+            </div>
+          ) : null}
+          <PoolFigures pool={pool} askingCents={pile?.asking_price_cents ?? null} isOurs={!owner} />
           <SlowStock pool={pool} />
           {pool.moves.length === 0 && form === null ? <FirstSteps /> : null}
           <div className="low-value-buttons">
             <button
               className="btn2"
-              hidden={!can("edit_cards")}
+              hidden={Boolean(owner) || !can("edit_cards")}
               onClick={() => setForm("pull")}
               disabled={pool.cards === 0}
             >
@@ -97,7 +104,7 @@ export function LowValueTab({ v }: ViewProps) {
             </button>
             <button
               className="btn2"
-              hidden={!can("edit_cards")}
+              hidden={Boolean(owner) || !can("edit_cards")}
               onClick={() => setForm("binder")}
               disabled={pool.cards === 0}
             >
@@ -105,7 +112,7 @@ export function LowValueTab({ v }: ViewProps) {
             </button>
             <button
               className="btn2"
-              hidden={!can("bulk_change")}
+              hidden={Boolean(owner) || !can("bulk_change")}
               onClick={() => setForm("giveaway")}
               disabled={pool.cards === 0}
             >
@@ -113,7 +120,7 @@ export function LowValueTab({ v }: ViewProps) {
             </button>
             <button
               className="btn2"
-              hidden={!can("bulk_change")}
+              hidden={Boolean(owner) || !can("bulk_change")}
               onClick={() => setForm("lost")}
               disabled={pool.cards === 0}
             >
@@ -127,12 +134,17 @@ export function LowValueTab({ v }: ViewProps) {
             >
               I counted the pile
             </button>
-            <button className={pool.cards === 0 ? "btn" : "btn2"} hidden={!can("buy")} onClick={() => setForm("add")}>
+            <button
+              className={pool.cards === 0 ? "btn" : "btn2"}
+              hidden={!can(owner ? "edit_cards" : "buy")}
+              onClick={() => setForm("add")}
+            >
               Add cards
             </button>
           </div>
           {form === "add" ? (
             <AddCardsForm
+              owner={owner}
               pool={pool}
               lots={lots.map((lot) => lot.lot)}
               canPost={v.canPost}
@@ -147,7 +159,13 @@ export function LowValueTab({ v }: ViewProps) {
             <PullCardModal pool={pool} lots={lots} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
           {form === "count" ? (
-            <CountForm pileId={pool.pile_id} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
+            <CountForm
+              pileId={pool.pile_id}
+              owner={owner}
+              canPost={v.canPost}
+              onSaved={saved}
+              onClose={() => setForm(null)}
+            />
           ) : null}
           {form === "lost" ? (
             <LostForm pool={pool} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
@@ -160,6 +178,7 @@ export function LowValueTab({ v }: ViewProps) {
           <SoldPrices pool={pool} />
           {changing ? (
             <AddCardsForm
+              owner={owner}
               key={changing.id}
               pool={pool}
               added={changing}
@@ -197,11 +216,21 @@ function FirstSteps() {
   );
 }
 
-function PoolFigures({ pool, askingCents }: { pool: LowValueCards; askingCents: number | null }) {
+interface PoolFiguresProps {
+  pool: LowValueCards;
+  askingCents: number | null;
+  isOurs: boolean;
+}
+
+function PoolFigures({ pool, askingCents, isOurs }: PoolFiguresProps) {
   const figures = [
     { label: "Cards left", value: pool.cards.toLocaleString("en-US") },
-    { label: "Their total cost", value: formatCents(pool.cost_cents) },
-    { label: "Average cost per card", value: averageCost(pool) },
+    ...(isOurs
+      ? [
+          { label: "Their total cost", value: formatCents(pool.cost_cents) },
+          { label: "Average cost per card", value: averageCost(pool) },
+        ]
+      : []),
     ...(askingCents === null ? [] : [{ label: "Asking price per card", value: formatCents(askingCents) }]),
   ];
   return (

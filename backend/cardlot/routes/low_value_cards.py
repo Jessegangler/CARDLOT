@@ -13,7 +13,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import LowValueMove, LowValuePile
 from ..services import accounts as acct
 from ..services import business, lot_shares, low_value_cards, named_piles, pile_prices, sales
-from .events import NewCardIn, PaymentIn
+from .events import CardConsignmentOut, NewCardIn, PaymentIn
 
 router = APIRouter(prefix="/api/inventory/low-value", tags=["low-value cards"])
 
@@ -71,11 +71,19 @@ class PileOut(BaseModel):
     asking_price_cents: int | None
     cards: int
     cost_cents: int
+    # The deal of someone else's cards. null: they are ours.
+    consignment: CardConsignmentOut | None
 
     @classmethod
     def of(cls, session: Session, pile: LowValuePile) -> PileOut:
         left = low_value_cards.pool(session, pile_id=pile.id)
-        return cls(id=pile.id, name=pile.name, asking_price_cents=pile.asking_price_cents, **asdict(left))
+        return cls(
+            id=pile.id,
+            name=pile.name,
+            asking_price_cents=pile.asking_price_cents,
+            consignment=CardConsignmentOut.of(pile),
+            **asdict(left),
+        )
 
 
 class LowValueOut(BaseModel):
@@ -185,6 +193,17 @@ class LostIn(FromPile):
     cards: int
     note: str = Field(max_length=120)
     post_now: bool = False
+    # Only for someone else's cards: what we agreed to pay their owner for them.
+    owed_cents: int = 0
+
+
+class BackIn(BaseModel):
+    """Someone else's cards that went back to them."""
+
+    pile_id: int
+    move_date: date
+    cards: int
+    note: str = Field(default="", max_length=120)
 
 
 class ExpectedOut(BaseModel):
@@ -300,7 +319,16 @@ def write_off(body: LostIn, session: DbSession, user: CurrentUser) -> MoveOut:
         note=body.note,
         post_now=body.post_now,
         pile_id=body.pile_id,
+        owed_cents=body.owed_cents,
     )
+    session.commit()
+    return MoveOut.of(move)
+
+
+@router.post("/back", status_code=201)
+def give_back(body: BackIn, session: DbSession, user: CurrentUser) -> MoveOut:
+    """Unsold cards went back to their owner."""
+    move = low_value_cards.give_back(session, user, **body.model_dump())
     session.commit()
     return MoveOut.of(move)
 

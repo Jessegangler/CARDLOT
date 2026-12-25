@@ -13,7 +13,7 @@ import { ApiError } from "../../../lib/apiClient";
 import { LookOnly } from "../../../lib/LookOnly";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { can } from "../../../lib/whoIsIn";
-import { splitNote } from "../consignment/consignmentLogic";
+import { feeCents, splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
@@ -98,7 +98,11 @@ export function NewSaleModal({ v }: ViewProps) {
   const namedPile = namedPiles.find((each) => each.id === fromPile?.pileId) ?? null;
   const soldPile = namedPile ?? pile.data;
   const pileCount = Math.min(parseCards(fromPile?.count ?? "") ?? 0, soldPile?.cards ?? 0);
-  const pileCost = soldPile ? costOf(soldPile, pileCount) : 0;
+  const pilePrice = parseDollarsToCents(fromPile?.price ?? "") ?? 0;
+  const theirDeal = namedPile?.consignment ?? null;
+  const ourCost = soldPile ? costOf(soldPile, pileCount) : 0;
+  // Of what someone else's cards sell for, only our fee is ours.
+  const pileCost = theirDeal ? pilePrice - feeCents(theirDeal, pilePrice, pileCount) : ourCost;
   const profit = saleProfit(input, payment, fee, preview.totalCents, pileCost);
   const missing = (step: SaleStep) =>
     preview.missing[step].map((problem) => (
@@ -339,7 +343,14 @@ export function NewSaleModal({ v }: ViewProps) {
                 ))}
                 {fromPile ? (
                   <label className="purchase-card-row">
-                    <span className="purchase-card-name">All the low-value cards together</span>
+                    <span className="purchase-card-name">
+                      All the low-value cards together
+                      {theirDeal ? (
+                        <small className="sale-owner">
+                          {splitNote({ consignment: theirDeal, lowest_price_cents: null }, pilePrice, pileCount)}
+                        </small>
+                      ) : null}
+                    </span>
                     <input
                       className="in purchase-card-price"
                       value={fromPile.price}
