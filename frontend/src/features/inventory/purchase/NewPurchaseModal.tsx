@@ -111,7 +111,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     { ...boxes, vendor, cards: cardsToKeep, hadReceipt: Boolean(receipt) || lost.receipt },
     saving,
   );
-  const resume = ({ client_id, content }: FoundDraft) => {
+  const resume = ({ client_id, content, was_saved }: FoundDraft) => {
     const saved = { ...boxes, ...content } as typeof boxes & typeof content;
     const cards = resumedCards(saved.cards);
     setClientId(client_id); // The same one, so a purchase that was saved after all isn't booked twice.
@@ -128,7 +128,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     setSalesTaxPaid(saved.salesTaxPaid);
     setAcceptsCertificate(saved.acceptsCertificate);
     setLost({ receipt: saved.hadReceipt, pictures: cards.missing });
-    draft.settle();
+    draft.settle(was_saved);
   };
   const toPickAgain = entries.flatMap((entry, index) =>
     lost.pictures.includes(entry.id) && !entry.front ? [`the picture of card ${index + 1}`] : [],
@@ -206,7 +206,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
               ✕
             </button>
           </div>
-          <PurchaseDraftOffer draft={found} resume={() => resume(found)} gone={draft.settle} />
+          <PurchaseDraftOffer draft={found} resume={() => resume(found)} gone={() => draft.settle()} />
         </div>
       </div>
     );
@@ -381,7 +381,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
         ) : null}
         {draft.problem ? (
           <div role="alert" className="purchase-error">
-            What you typed is not kept yet, so don&apos;t close this page. {draft.problem}
+            What you typed is not kept yet. {draft.problem}
           </div>
         ) : draft.savedAt ? (
           <div className="lbl">

@@ -51,7 +51,11 @@ export function resumedCards(cards: KeptCard[]): { entries: CardEntry[]; missing
 
 export const dropDraft = (clientId: string) => deleteJson(`${PATH}/${clientId}`);
 
-const wordsOf = (error: unknown) => (error instanceof ApiError ? error.message : "Something went wrong.");
+/** A refusal (4xx) says itself what to do. Otherwise only this page has what was typed. */
+const wordsOf = (error: unknown) =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500
+    ? error.message
+    : `${error instanceof ApiError ? error.message : "Something went wrong."} Don't close this page.`;
 
 /** Keeps `content` on the server a moment after each change. `paused` while the purchase itself is being saved. */
 export function usePurchaseDraft(clientId: string, content: DraftContent, paused: boolean) {
@@ -65,6 +69,9 @@ export function usePurchaseDraft(clientId: string, content: DraftContent, paused
   const [failures, setFailures] = useState(0);
   /** What the server has. At first the empty form, which isn't worth keeping. */
   const kept = useRef(text);
+  /** The person was warned that its entry was deleted, and chose to enter it again. Said once: a later deletion asks
+   * again. */
+  const entersAgain = useRef(false);
   /** Saves what is typed, if it isn't yet. The last one is called when the form closes. */
   const keepNow = useRef(() => {});
 
@@ -83,8 +90,13 @@ export function usePurchaseDraft(clientId: string, content: DraftContent, paused
       // One after the other, so an older one never arrives last.
       sending = sending.then(async () => {
         try {
-          const answer = await putJson<{ saved_at: string }>(PATH, { client_id: clientId, content: JSON.parse(text) });
+          const answer = await putJson<{ saved_at: string }>(PATH, {
+            client_id: clientId,
+            content: JSON.parse(text),
+            enter_again: entersAgain.current,
+          });
           kept.current = text;
+          entersAgain.current = false;
           setSavedAt(answer.saved_at);
           setProblem("");
           setFailures(0);
@@ -104,7 +116,10 @@ export function usePurchaseDraft(clientId: string, content: DraftContent, paused
     savedAt,
     problem,
     /** The draft that was found is resumed, or gone. */
-    settle: () => setFound(null),
+    settle: (isEnteredAgain = false) => {
+      entersAgain.current = isEnteredAgain;
+      setFound(null);
+    },
     /** Everything is saved: the draft can go. */
     finish: async () => {
       keepNow.current = () => {};

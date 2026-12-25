@@ -11,13 +11,17 @@ let isDown: boolean;
 let receiptWorks: boolean;
 let bought: { client_id: string; cards: unknown[] }[];
 let receipts: string[];
+/** `enter_again` of each autosave. */
+let sentAgain: boolean[];
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   if (path.startsWith("/api/purchase-draft")) {
     if (init?.method === "PUT") {
       if (isDown) throw new TypeError("Failed to fetch");
-      kept = { ...JSON.parse(String(init.body)), saved_at: "2026-12-24T12:00:00Z", was_saved: false, entry_id: null };
+      const { enter_again, ...body } = JSON.parse(String(init.body));
+      sentAgain.push(enter_again);
+      kept = { ...body, saved_at: "2026-12-24T12:00:00Z", was_saved: false, entry_id: null };
     }
     if (init?.method === "DELETE") kept = null;
     return reply(kept);
@@ -60,7 +64,7 @@ async function typeAPurchase() {
 
 describe("an interrupted New Purchase", () => {
   beforeEach(() => {
-    [kept, isDown, receiptWorks, bought, receipts] = [null, false, true, [], []];
+    [kept, isDown, receiptWorks, bought, receipts, sentAgain] = [null, false, true, [], [], []];
     vi.stubGlobal("fetch", vi.fn(fakeServer));
   });
   afterEach(() => {
@@ -127,9 +131,14 @@ describe("an interrupted New Purchase", () => {
     kept = { client_id: FORM, content, saved_at: "2026-12-24T12:00:00Z", was_saved: true, entry_id: null };
     open();
     expect(await screen.findByText(/Check that nobody has\s+entered it again/)).toBeInTheDocument();
+    await new Promise((later) => setTimeout(later, 1200)); // Longer than an autosave waits.
+    expect(sentAgain).toEqual([]);
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Enter it again" }));
     expect(screen.getByLabelText("Vendor *")).toHaveValue("TEST show");
+    await waitFor(() => expect(sentAgain).toEqual([true]), { timeout: 3000 });
+    type("Vendor *", "TEST shop");
+    await waitFor(() => expect(sentAgain).toEqual([true, false]), { timeout: 3000 });
     expect(bought).toEqual([]);
   });
 
