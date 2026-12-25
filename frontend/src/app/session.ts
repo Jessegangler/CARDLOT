@@ -4,7 +4,9 @@
  */
 
 import { loadBusiness } from "../features/settings/businessApi";
-import { ApiError, deleteJson, getJson, isLost, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
+import { ApiError, deleteJson, getJson, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
+
+const NOT_SIGNED_IN = 401;
 
 export type Role = "approver" | "partner" | "accountant" | "manager" | "seller" | "lister" | "helper";
 
@@ -24,6 +26,8 @@ export interface SignedInUser {
 /** /api/auth/me also says whether sign-in is on (CARDLOT_SIGN_IN). While it is off there is no Log out. */
 export interface Me extends SignedInUser {
   sign_in_on: boolean;
+  /** They can do nothing until they set up the second step. */
+  second_step_missing?: boolean;
 }
 
 export const loadMe = () => getJson<Me>("/api/auth/me");
@@ -41,6 +45,15 @@ interface SignInResponse {
   user: SignedInUser;
 }
 
+/** The password was right, but there is a step to go: their code, or setting up the second step first (#438). */
+export type StepToGo = "code" | "setUp";
+
+interface PasswordAnswer {
+  user: SignedInUser | null;
+  code_needed?: boolean;
+  second_step_missing?: boolean;
+}
+
 /** Who the person is inside the app: the username with a capital first letter, e.g. "Jesse". It never changes, so
  * themes, to-dos, sticky notes and notifications are kept under it. Show displayName instead. */
 export function personKey(user: SignedInUser): string {
@@ -53,12 +66,15 @@ export function displayName(user: SignedInUser): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-export async function signIn(username: string, password: string): Promise<SignedInUser> {
-  const { user } = await postJson<SignInResponse>("/api/auth/sign-in", {
+/** ``code`` is the second step, for who has one: from their app, or a recovery code. */
+export async function signIn(username: string, password: string, code = ""): Promise<SignedInUser | StepToGo> {
+  const { user, second_step_missing } = await postJson<PasswordAnswer>("/api/auth/sign-in", {
     username: username.trim().toLowerCase(),
     password,
+    code,
   });
-  return withBusinessYear(user);
+  if (!user) return "code";
+  return second_step_missing ? "setUp" : withBusinessYear(user);
 }
 
 /** Screens work out "this year" as they open, so the business year is read before the first one does. */
@@ -68,13 +84,13 @@ async function withBusinessYear(user: SignedInUser): Promise<SignedInUser> {
 }
 
 /** Ends the session on the server, and drops the cookie. Only the server can do that, so without a connection this
- * throws: on a shared computer nobody may think they are signed out while they aren't. */
+ * throws, and after an error there too: on a shared computer nobody may think they are signed out while they aren't. */
 export async function signOut(): Promise<void> {
   try {
     await postJson("/api/auth/sign-out", {});
   } catch (problem) {
-    if (problem instanceof ApiError && isLost(problem.status)) throw problem;
-    // Anything else means the session had ended already.
+    if (!(problem instanceof ApiError && problem.status === NOT_SIGNED_IN)) throw problem;
+    // The session had ended already.
   }
 }
 
@@ -82,9 +98,10 @@ export async function signOut(): Promise<void> {
  * Who is signed in in this browser. When nobody is, the server signs the browser in by itself while sign-in is off
  * (CARDLOT_SIGN_IN on the server). Null means sign-in is on: show the sign-in screen.
  */
-export async function restoreSession(): Promise<SignedInUser | null> {
+export async function restoreSession(): Promise<SignedInUser | "setUp" | null> {
   try {
-    return await withBusinessYear(await onceServerIsUp(() => getJson<SignedInUser>("/api/auth/me")));
+    const me = await onceServerIsUp(loadMe);
+    return me.second_step_missing ? "setUp" : await withBusinessYear(me);
   } catch {
     return autoSignIn();
   }

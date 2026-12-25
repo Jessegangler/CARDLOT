@@ -1,7 +1,4 @@
-"""Sign-in: users, password hashes and session tokens. Standard library only.
-
-The second sign-in step (a code, flowchart B11 B) is still to come; this is the first step.
-"""
+"""Sign-in: users, password hashes and session tokens. Standard library only. The second step is in second_step.py."""
 
 from __future__ import annotations
 
@@ -98,16 +95,19 @@ def create_user(
     return user
 
 
-def sign_in(
-    session: Session, username: str, password: str, signed_in_from: SignedInFrom | None = None
-) -> tuple[str, User]:
-    """Check the password and return a new session token (shown once) and the user."""
+def check_password(session: Session, username: str, password: str) -> User:
+    """The first step of signing in. Nobody is signed in yet: the route asks for the second step, then ``begin``s."""
     user = session.scalars(select(User).where(User.username == username)).first()
     right = verify_password(password, user.password_hash if user and user.password_hash else _NOBODYS_HASH)
     if user is None or not right:
         raise NotSignedIn(WRONG_LOGIN_MESSAGE)
+    return user
+
+
+def begin(session: Session, user: User, signed_in_from: SignedInFrom | None = None) -> str:
+    """Signs in someone who passed every step. Answers their new session token, which is shown only once."""
     audit.log(session, user, "user.sign_in", "user", user.id)
-    return _start_session(session, user, signed_in_from), user
+    return _start_session(session, user, signed_in_from)
 
 
 def auto_sign_in(session: Session, signed_in_from: SignedInFrom | None = None) -> tuple[str, User]:

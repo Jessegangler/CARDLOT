@@ -11,7 +11,7 @@ def test_a_page_never_gets_to_see_the_session(client):
     answer = client.post("/api/auth/sign-in", json=SIGN_IN)
     cookie = answer.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "path=/api" in cookie
-    assert list(answer.json()) == ["user"] and answer.cookies["cardlot_session"] not in answer.text
+    assert answer.cookies["cardlot_session"] not in answer.text
 
     assert client.get(ME).json()["username"] == "test-approver"  # the browser sends it by itself
     client.post("/api/auth/sign-out")

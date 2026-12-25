@@ -53,7 +53,6 @@ export function AppView({ v }: ViewProps) {
         {v.showChrome ? <DoubleSaleAlert /> : null}
         {v.isHome ? <HomeView v={v} /> : null}
         {v.isCal ? <CalendarView v={v} /> : null}
-        {/* BACKEND (Login): the second step code (B11 B) isn't built yet. */}
         {v.isStarting ? <StartingView /> : null}
         {v.isLogin ? <LoginView v={v} /> : null}
         {v.isNotifs ? <NotificationsView v={v} /> : null}

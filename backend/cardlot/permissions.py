@@ -176,6 +176,11 @@ _ROUTES: dict[Permission, str] = {
         U /auth/email
         P /auth/sign-out-others
         G /auth/me
+        G /auth/second-step
+        P /auth/second-step/start
+        P /auth/second-step/confirm
+        P /auth/second-step/recovery-codes
+        P /auth/second-step/off
         G /users
         G /users/me/views/{view}
         U /users/me/views/{view}

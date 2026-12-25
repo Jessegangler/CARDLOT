@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from cardlot.api import create_app
 from cardlot.errors import BookkeepingError
-from cardlot.models import Card, CardStatus, RestoreNote
+from cardlot.models import Card, CardStatus, RestoreNote, SecondStep, User
 from cardlot.services.backups import back_up
 from cardlot.services.cards import next_serial
 from cardlot.services.restore_pending import restore_from_command_line
@@ -179,14 +179,16 @@ def test_a_browser_on_another_device_never_restores(client):
 
 
 def test_online_it_restores_from_any_browser_and_restarts_itself(client, tmp_path):
-    headers = sign_in(client, "test-approver")
+    headers, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
     backup, _data = newest_zip(client, headers)
+    with client.app.state.session_factory() as session:  # online both need the second step
+        session.add_all(SecondStep(user_id=user.id, secret="TEST") for user in session.query(User))
+        session.commit()
     restarts = []
     client.app.state.restart = lambda: restarts.append("restart")
     elsewhere = TestClient(client.app, base_url="https://cards.example.com", client=("203.0.113.5", 50000))
 
     wrong = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "yes"}, headers=headers)
-    accountant = sign_in(client, "test-accountant")
     refused = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=accountant)
     assert wrong.status_code == 400 and refused.status_code == 403
     assert restarts == []
