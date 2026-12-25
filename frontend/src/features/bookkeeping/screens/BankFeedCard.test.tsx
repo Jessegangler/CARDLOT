@@ -67,6 +67,27 @@ describe("Live bank feed", () => {
     expect(onNewLines).toHaveBeenCalled();
   });
 
+  it("puts the empty page away while the password is asked for, and opens a new one after it", async () => {
+    serverHas("production");
+    let typed = () => {};
+    vi.spyOn(booksApi, "startBankLink").mockImplementation((_account, _date, beforeAsking) => {
+      beforeAsking();
+      return new Promise((answer) => {
+        typed = () => answer({ link_token: "TEST-link", url: "https://bank.test/after" });
+      });
+    });
+    await show();
+    fireEvent.click(button("Connect bank account")!);
+    fireEvent.click(button("Go to the bank's page")!);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(bankPage.close).toHaveBeenCalledTimes(1);
+    expect(window.open).toHaveBeenCalledTimes(1);
+    typed();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(window.open).toHaveBeenCalledTimes(2);
+    expect(bankPage.location.href).toBe("https://bank.test/after");
+  });
+
   it("says so when the bank's page was closed early, and stops asking", async () => {
     serverHas("production");
     const finish = vi.spyOn(booksApi, "finishBankLink").mockRejectedValue(new Error("Nothing was connected."));
