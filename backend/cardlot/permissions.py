@@ -95,6 +95,7 @@ _ROUTES: dict[Permission, str] = {
         G /names/suggestions
     """,
     Permission.SEE_CARDS: """
+        G /sabo/shipping
         G /sales/waiting
         G /sales/waiting/cards
         G /sales/waiting/without-fee
@@ -172,6 +173,8 @@ _ROUTES: dict[Permission, str] = {
         U /sabo/cards/{card_id}/photos/{side}
     """,
     Permission.SELL: """
+        P /sabo/shipping/{kind}/{row_id}/shipped
+        D /sabo/shipping/{kind}/{row_id}/shipped
         P /sales/waiting
         U /sales/waiting/{sale_id}
         P /sales/waiting/{sale_id}/paid
