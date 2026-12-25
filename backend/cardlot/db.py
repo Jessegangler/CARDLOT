@@ -45,7 +45,7 @@ def make_engine(url: str) -> Engine:
 
 # Our own books, from before the name could be typed: they keep printing what they printed. The one place in the
 # code that may hold these names.
-OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC"}
+OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC", "state": "MI"}
 
 
 def init_db(engine: Engine) -> None:
@@ -69,6 +69,8 @@ def init_db(engine: Engine) -> None:
         _remember_goals(engine)
     if had_books and not had_business:
         _fill_our_business(engine)
+    elif "business_profile.state" in added:
+        _fill_our_state(engine)
     if not had_show_jobs:
         _fill_show_jobs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
@@ -148,6 +150,13 @@ def _fill_our_business(engine: Engine) -> None:
     with Session(engine) as session:
         session.add(BusinessProfile(**OUR_NAMES))
         session.commit()
+
+
+def _fill_our_state(engine: Engine) -> None:
+    """Our own details were filled in before there was a state. Another business picks its own."""
+    ours = BusinessProfile.legal_name == OUR_NAMES["legal_name"]
+    with engine.begin() as connection:
+        connection.execute(update(BusinessProfile).where(ours).values(state=OUR_NAMES["state"]))
 
 
 def _fill_show_jobs(engine: Engine) -> None:
