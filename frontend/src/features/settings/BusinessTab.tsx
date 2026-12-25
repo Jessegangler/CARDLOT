@@ -3,14 +3,42 @@
 
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { loadBusiness, saveBusiness, type Business } from "./businessApi";
+import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
+import { BusinessLogo } from "./BusinessLogo";
+import { NoteSubjects } from "./NoteSubjects";
 
-const BOXES: [keyof Business, string, number][] = [
+const ZONES = [
+  ["eastern", "Eastern"],
+  ["central", "Central"],
+  ["mountain", "Mountain"],
+  ["arizona", "Arizona (no daylight time)"],
+  ["pacific", "Pacific"],
+  ["alaska", "Alaska"],
+  ["hawaii", "Hawaii"],
+];
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+const BOXES: ["legal_name" | "display_name" | "address" | "phone" | "email" | "serial_prefix", string, number][] = [
   ["legal_name", "Legal name (printed on reports)", 120],
   ["display_name", "Name to show (printed on invoices)", 120],
   ["address", "Address", 255],
   ["phone", "Phone", 40],
   ["email", "Email", 120],
+  ["serial_prefix", "Card numbers start with (CL unless you change it, fixed once you have cards)", 5],
 ];
 
 export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (text: string) => void }) {
@@ -18,7 +46,59 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
   if (!business.data) {
     return <section className="card set-card">{business.error || "Loading your business details…"}</section>;
   }
-  return <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />;
+  return (
+    <>
+      <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
+      <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      <NoteSubjects isApprover={isApprover} />
+    </>
+  );
+}
+
+function LogoCard(props: {
+  name: string | undefined;
+  isApprover: boolean;
+  say: (text: string) => void;
+  reload: () => void;
+}) {
+  const change = useAction();
+  const run = (action: () => Promise<unknown>, said: string) =>
+    change.run(async () => {
+      await action();
+      props.say(said);
+    }, props.reload);
+
+  return (
+    <section className="card set-card">
+      <b>Logo (printed on invoices)</b>
+      <BusinessLogo name={props.name} />
+      {props.isApprover ? (
+        <p>
+          <input
+            type="file"
+            aria-label="Choose a logo"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={change.busy}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void run(() => saveLogo(file), "Logo saved.");
+              event.target.value = "";
+            }}
+          />
+          {props.name ? (
+            <button className="btn2" disabled={change.busy} onClick={() => void run(removeLogo, "Logo removed.")}>
+              Remove logo
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {change.error ? (
+        <div role="alert" className="set-error">
+          {change.error}
+        </div>
+      ) : null}
+    </section>
+  );
 }
 
 function BusinessForm(props: {
@@ -46,7 +126,7 @@ function BusinessForm(props: {
               <b>{label}</b>
               <br />
               <input
-                value={details[key]}
+                value={details[key] ?? ""}
                 maxLength={longest}
                 disabled={!props.isApprover}
                 onChange={(event) => setDetails({ ...details, [key]: event.target.value })}
@@ -54,6 +134,43 @@ function BusinessForm(props: {
             </label>
           </p>
         ))}
+        <p>
+          <label>
+            <b>Time zone (decides what day it is for reminders and due dates)</b>
+            <br />
+            <select
+              value={details.time_zone || "eastern"}
+              disabled={!props.isApprover}
+              onChange={(event) => setDetails({ ...details, time_zone: event.target.value })}
+            >
+              {ZONES.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </p>
+        <p>
+          <label>
+            <b>First month of the business year (statements, profit split and year-end package follow it)</b>
+            <br />
+            <select
+              value={details.first_month || 1}
+              disabled={!props.isApprover || Boolean(props.saved.first_month_fixed_because)}
+              onChange={(event) => setDetails({ ...details, first_month: Number(event.target.value) })}
+            >
+              {MONTHS.map((month, index) => (
+                <option key={month} value={index + 1}>
+                  {month}
+                </option>
+              ))}
+            </select>
+          </label>
+          {props.saved.first_month_fixed_because ? (
+            <span className="set-about"> {props.saved.first_month_fixed_because}</span>
+          ) : null}
+        </p>
         <div className="set-about">
           {props.isApprover
             ? "Changing a name affects reports and invoices made from now on. The books stay as they are."

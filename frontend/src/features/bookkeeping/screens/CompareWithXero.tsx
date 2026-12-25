@@ -4,6 +4,7 @@
  */
 
 import { Fragment, useState } from "react";
+import { businessYear, yearStart } from "../../../lib/businessYear";
 import { booksApi, type AccountComparison, type ComparedEntry, type XeroComparison } from "../api";
 import { accountingAmount, accountLabel, lastMonthEndIso, shortDate } from "../format";
 import { Card, ErrorNote } from "../ui";
@@ -13,7 +14,7 @@ const COLUMNS = 7;
 
 export function CompareWithXero({ isApprover }: { isApprover: boolean }) {
   const [dateTo, setDateTo] = useState(lastMonthEndIso);
-  const [dateFrom, setDateFrom] = useState(() => `${lastMonthEndIso().slice(0, 4)}-01-01`);
+  const [dateFrom, setDateFrom] = useState(() => yearStart(businessYear(lastMonthEndIso())));
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<XeroComparison | null>(null);
   const comparing = useAction();

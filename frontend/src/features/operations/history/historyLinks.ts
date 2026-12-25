@@ -66,6 +66,6 @@ export function areaInfo(area: string): AreaInfo {
 export function linkFor(area: string, text: string, cardShowId?: number | null): AppLink {
   if (cardShowId) return { screen: "events", events: { tab: "shows", showId: cardShowId } };
   const base = areaInfo(area).link;
-  const serial = /\bCL-\d{6}\b/.exec(text)?.[0];
+  const serial = /\b[A-Z]{1,5}-\d{6}\b/.exec(text)?.[0];
   return serial && base.tab === "db" ? { ...base, card: serial } : base;
 }

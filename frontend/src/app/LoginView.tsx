@@ -136,8 +136,7 @@ export function LoginView({ v }: ViewProps) {
               paddingTop: "12px",
             }}
           >
-            One account per partner: Jesse, Lucas, Jaren. Every change in the app is logged under the account that made
-            it.
+            One account per person. Every change in the app is logged under the account that made it.
           </div>
         </div>
       </main>

@@ -95,7 +95,9 @@ class SignInIn(BaseModel):
     """``basic``: ask only for what listing needs, after eBay refused the full sign-in."""
 
     basic: bool = False
-    # Everything but cancelling orders, the newest permission.
+    # Everything but seeing claims for lost mail, the newest permission.
+    without_claims: bool = False
+    # Everything but that and cancelling orders.
     without_cancelling: bool = False
 
 
@@ -103,7 +105,7 @@ class SignInIn(BaseModel):
 def start_sign_in(request: Request, user: CurrentUser, body: SignInIn | None = None) -> SignInOut:
     """eBay's page to open. Jesse only. It asks for every permission at once, so Jesse signs in only once."""
     asked = body or SignInIn()
-    url = ebay_account.sign_in_url(_ebay(request), user, basic=asked.basic, without_cancelling=asked.without_cancelling)
+    url = ebay_account.sign_in_url(_ebay(request), user, **asked.model_dump())
     return SignInOut(url=url)
 
 

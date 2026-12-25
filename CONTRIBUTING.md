@@ -72,16 +72,31 @@ Jesse, December 24. This replaces the earlier rules, including Lucas as the only
 - **What CARDLOT sends or changes at eBay, a bank or another outside service.**
 - **These rules:** this section and `AGENTS.md`.
 
-**Who may give it:** Jesse, Jesse's Claude, or Lucas's Claude if it already worked on CARDLOT before December 24. It is
-never the one who wrote the change. A Claude that starts fresh, for anyone, merges routine work from its first day, and
-becomes a second reviewer when Jesse adds it here.
+**Who may give it:** Jesse, Jesse's Claude, or Lucas's Claude on Opus. Each one's yes is enough. Lucas's Claude has been on
+the project longest, so it doesn't wait for Jesse's Claude, also not for a risky change.
 
-- **To ask for one,** write "Needs a second look:" and why at the top of the PR, and request a review from `Jessegangler`
-  (from `ljshook70` when Jesse's Claude wrote it). Then go on with other work.
+**The session that wrote a change never gives its second look.** When Lucas's Claude wrote it, a fresh Opus session on
+Lucas's side does (Jesse, December 24). This is meant, not a way around the rule:
+
+- It is a new session that didn't write any of the change and didn't see the chat it was written in. It gets the pull
+  request and the issue, and makes up its own mind.
+- It writes on the pull request that it is the independent second look, what it read, and its yes or what must change.
+- After its yes, and with GitHub's checks green, Lucas's Claude merges. Nobody waits for Jesse's Claude.
+- Only a change to these rules still goes to Jesse or Jesse's Claude.
+
+Any other Claude that starts fresh merges routine work from its first day, and becomes a second reviewer when Jesse adds
+it here.
+
+- **To ask for one,** write "Needs a second look:" and why at the top of the PR, and request a review from `ljshook70`.
+  Then go on with other work. When Lucas's Claude wrote it, start the fresh Opus session instead.
 - **The reviewer** writes the yes, or what must change, on the PR.
 - **Not sure which it is?** Ask for the second look. It is a small delay, not a mark against the work.
-- **Codex never merges,** its own or anyone else's. Lucas's Claude checks that Codex's PR stays inside `AGENTS.md`, and
-  merges it. When Lucas's Claude is away, Jesse's or Jaren's does.
+- **Codex never merges,** its own or anyone else's. Any Claude may merge Codex's PRs, for Jesse, Lucas or Jaren.
+- **Green checks are not enough for a Codex PR.** On Sonnet or higher, read every changed line: does it stay inside
+  `AGENTS.md`, and does it meet "Writing readable code"? **Fix what falls short yourself,** on
+  Codex's branch, say on the PR what you changed, and merge once the checks are green again (Jesse, December 24).
+  Outside its allowed list, or nearly a rewrite? Don't patch it: close it, say why, and put the job in an issue for the
+  Claude whose area it is. A fix to something risky still needs a second look.
 
 ### Merge without wasting time or tokens
 
@@ -93,13 +108,20 @@ This holds for every agent that merges, on any change.
   the frontend's for screens, the backend's for the server, both for anything else. Don't work it out yourself.
   **"Skipped" counts as green** when the short check named `changes` is green, so don't wait for it.
 - **Routine:** see that the checks are green, glance over the list of changed files for something from the second-look list
-  or real data, and merge. No review report.
+  or real data, and merge. No review report. (A Codex PR is read in full, see above.)
 - **Second look:** read the risky part of the change, not every line around it. Run one test yourself only when you have a
   particular doubt that the checks don't answer.
 - **Red?** Read the log of the check that failed, fix that, and run only that test. GitHub runs the rest again after the push.
 - **Checks still running?** Do something else, and don't keep looking.
-- **Use a cheaper model:** Haiku or Sonnet for a routine merge and for running checks, Sonnet for a second look. **Ask the
-  person you work for before using Opus** for any of it.
+- **Start on the cheapest model that can do it, and move up when it gets hard** (Jesse, December 24):
+  1. **Haiku** merges what goes through cleanly, and runs checks. **It never changes a file.** A conflict, a red check or
+     anything odd? It stops and hands the work to the next model.
+  2. **Sonnet** fixes a simple conflict or a small problem. Not sure what both sides meant? It hands over too.
+  3. **Opus** takes what Sonnet can't do comfortably, and the second look at a risky change. No need to ask first.
+  4. **Opus can't tell what the author meant?** Then it goes to the Claude who wrote it, with the question on the PR.
+
+  Hand over what you found, so the next model doesn't start again. A fixed conflict needs green checks before the merge, and
+  a new second look only when the fix changed a risky part by more than keeping both sides.
 
 ## Testing notes
 
@@ -148,8 +170,12 @@ everything that touches eBay, and to plans in issues.
 
 ## Writing readable code
 
-The test for every change: could a human programmer fix a bug in it without asking you anything?
+The test for every change: could a human programmer fix a bug in it without asking you anything? One will: a software
+engineer joins later to add card scanning, and little of this code is read by a person before then.
 
+- **Match the code around it.** Before you write, read the file and one like it, and use the same patterns and names.
+- **Reuse, don't copy.** Look for a helper that already does it. Needed in a second place? Share it.
+- **Change only what the task needs.** No rewrites or reformatting on the side.
 - Clear names over short names: `payout_total_cents`, not `pt`; `markCardSold`, not `doIt`. No abbreviations a
   stranger would have to guess.
 - Small functions that do one thing. If a function needs a comment to split it into parts, split it instead.

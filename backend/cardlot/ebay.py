@@ -42,6 +42,7 @@ SCOPE_ORDERS_CHANGE = "https://api.ebay.com/oauth/api_scope/sell.fulfillment"
 SCOPE_PAYOUTS = "https://api.ebay.com/oauth/api_scope/sell.finances"  # payouts and fees (#229)
 SCOPE_MESSAGES = "https://api.ebay.com/oauth/api_scope/commerce.message"  # a note to the buyer (#231)
 SCOPE_CANCEL = "https://api.ebay.com/oauth/api_scope/sell.cancellation"  # cancel an order (#231, step 4)
+SCOPE_CLAIMS = "https://api.ebay.com/oauth/api_scope/sell.inquiry.read"  # see "item not received" (#318)
 # What listing needs. If eBay refuses a sign-in over a permission our keys don't have, this is offered instead.
 BASIC_SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
 # Everything the seller agrees to when signing in. Each token then asks only for what it needs, so a sign-in from
@@ -53,9 +54,11 @@ SIGN_IN_SCOPES = (
     SCOPE_PAYOUTS,
     SCOPE_MESSAGES,
     SCOPE_CANCEL,
+    SCOPE_CLAIMS,
 )
-# For keys without the newest permission: orders and payouts must not have to wait for it.
-SIGN_IN_WITHOUT_CANCELLING = tuple(scope for scope in SIGN_IN_SCOPES if scope != SCOPE_CANCEL)
+# For keys without the newest permissions: orders and payouts must not have to wait for them.
+SIGN_IN_WITHOUT_CLAIMS = tuple(scope for scope in SIGN_IN_SCOPES if scope != SCOPE_CLAIMS)
+SIGN_IN_WITHOUT_CANCELLING = tuple(scope for scope in SIGN_IN_WITHOUT_CLAIMS if scope != SCOPE_CANCEL)
 
 # eBay's Cancellation API is GraphQL: https://developer.ebay.com/develop/api/spec/sell_cancellation.graphqls. The
 # answer is one of several types, and eBay may add more. Nothing about the buyer is asked for.

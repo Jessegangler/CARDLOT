@@ -1,5 +1,6 @@
 /** Month end (B8 A): the app runs the close checks; Jesse locks the month when every blocking check passes. */
 
+import { monthsIntoYear } from "../../../lib/businessYear";
 import { useState } from "react";
 import { booksApi } from "../api";
 import { lastMonthKey } from "../format";
@@ -98,9 +99,10 @@ export function MonthEndScreen({ isApprover, go }: ScreenProps) {
         )}
         {result ? <div className="bkOk">{result}</div> : null}
         <ErrorNote text={action.error} />
-        {month.endsWith("-12") ? (
+        {monthsIntoYear(month) === 11 ? (
           <p className="bkMuted">
-            December is the last close of the year. Once it is locked, finish with{" "}
+            {new Date(`${month}-15`).toLocaleString("en-US", { month: "long" })} is the last close of the year. Once it
+            is locked, finish with{" "}
             <button className="acctLink" onClick={() => go("year")}>
               Tax time
             </button>

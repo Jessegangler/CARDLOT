@@ -32,7 +32,7 @@ from ..models import (
     WhatnotShowCard,
     utcnow,
 )
-from . import token_cipher
+from . import business, token_cipher
 from .notifications import EBAY_LISTING_NOT_ENDED
 
 WAIT_FOR_EBAY = timedelta(minutes=15)
@@ -171,10 +171,12 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
     if row is not None and row.failing_since is not None:
         since = _aware(row.failing_since)
         if row.kind in NEEDS_JESSE or now - since >= WAIT_FOR_EBAY:
-            return Problem(row.kind, since, f"Sabo can't end eBay listings since {_clock(since)}", _body(session, row))
+            return Problem(
+                row.kind, since, f"Sabo can't end eBay listings since {_clock(session, since)}", _body(session, row)
+            )
     stuck = _stuck(session)
     if not stuck:
-        return _payouts_problem(row, now)
+        return _payouts_problem(session, row, now)
     since = min(_aware(each.end_failing_since or each.left_at) for each in stuck)
     title = (
         f"{stuck[0].card.serial} may still be for sale on eBay"
@@ -183,14 +185,14 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
     )
     reasons = " ".join(dict.fromkeys(each.end_problem for each in stuck))
     body = (
-        f"Since {_clock(since)}, CARDLOT couldn't end the eBay listing of "
+        f"Since {_clock(session, since)}, CARDLOT couldn't end the eBay listing of "
         f"{', '.join(each.card.serial for each in stuck)}. {reasons} "
         "End it on eBay (More actions, End listing), or try again from Sabo's Operations tab."
     )
     return Problem(LISTING, since, title, body, max(each.id for each in stuck))
 
 
-def _payouts_problem(row: EbayHealth | None, now: datetime) -> Problem | None:
+def _payouts_problem(session: Session, row: EbayHealth | None, now: datetime) -> Problem | None:
     """Only payouts don't come in: the listings and orders are fine."""
     if row is None or row.payouts_failing_since is None:
         return None
@@ -198,7 +200,7 @@ def _payouts_problem(row: EbayHealth | None, now: datetime) -> Problem | None:
     if now - since < WAIT_FOR_PAYOUTS:
         return None
     body = f"{row.payouts_reason} CARDLOT keeps trying. Until then, {BY_FILE}."
-    return Problem(PAYOUTS, since, f"eBay payouts aren't coming in since {_clock(since)}", body)
+    return Problem(PAYOUTS, since, f"eBay payouts aren't coming in since {_clock(session, since)}", body)
 
 
 def _body(session: Session, row: EbayHealth) -> str:
@@ -211,10 +213,11 @@ def _body(session: Session, row: EbayHealth) -> str:
     return f"{row.reason} {risk} {FIXES[row.kind]} Until then, end listings by hand, and {BY_FILE}."
 
 
-def _clock(when: datetime) -> str:
-    here = us_time.local(us_time.EASTERN, when)
+def _clock(session: Session, when: datetime) -> str:
+    zone = business.clock(session)
+    here = us_time.local(zone, when)
     clock = here.strftime("%I:%M %p").lstrip("0")
-    is_today = here.date() == us_time.local(us_time.EASTERN, utcnow()).date()
+    is_today = here.date() == us_time.local(zone, utcnow()).date()
     return clock if is_today else f"{here:%B} {here.day}, {clock}"
 
 

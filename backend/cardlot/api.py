@@ -55,6 +55,7 @@ from .routes import (
     low_value_cards,
     mileage,
     names,
+    note_subjects,
     notifications,
     payouts,
     performance,
@@ -67,6 +68,7 @@ from .routes import (
     search,
     setup,
     show_events,
+    show_jobs,
     tasks,
     todos,
     updates,
@@ -185,6 +187,8 @@ def create_app(
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
     app.include_router(todos.router)
+    app.include_router(note_subjects.router)
+    app.include_router(show_jobs.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)

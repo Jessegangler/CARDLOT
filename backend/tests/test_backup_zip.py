@@ -147,15 +147,17 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
     with engine.connect() as connection:
         connection.exec_driver_sql("PRAGMA foreign_keys=OFF")  # some tables point at each other
         for table in Base.metadata.tables.values():
-            row = {column.name: sample(column) for column in table.columns}
-            # A new database already has the shipping watch's one row: this takes its place.
-            connection.execute(table.insert().prefix_with("OR REPLACE").values(row))
+            connection.execute(table.delete())  # some start with rows in them, such as the show jobs
+            connection.execute(table.insert().values({column.name: sample(column) for column in table.columns}))
         connection.commit()
     engine.dispose()
     before = rows_of_every_table(old_pc.db_url)
     assert all(before.values())
 
     new_pc = BackupPlan(f"sqlite:///{tmp_path / 'new.db'}", tmp_path / "new files", tmp_path / "new backups")
+    fresh_install = make_engine(new_pc.db_url)
+    init_db(fresh_install)  # started once already, so those tables have their first rows here too
+    fresh_install.dispose()
     restore(new_pc, backup_zip.make_zip(old_pc).path)
     after = rows_of_every_table(new_pc.db_url)
     assert after.pop(AuthToken.__tablename__) == []
@@ -166,6 +168,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
 
 # Which code writes files, and where to. What people add must be under files_dir, or no backup has it.
 WRITES_FILES = {
+    "services/business_logo.py": "files_dir",
     "services/card_photos.py": "files_dir",
     "services/documents.py": "files_dir",
     "services/profile_pictures.py": "files_dir",

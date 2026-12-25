@@ -39,7 +39,7 @@ export function SaboOperationsTab({ openOperations, canChange, refreshTodos }: P
         <StillLiveOnEbay />
         <ListAgain />
       </Section>
-      <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards Lucas brings to the table.">
+      <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards to bring to the table.">
         <ShowDayTodos canChange={canChange} onTodosAdded={refreshTodos} />
         <NotConnected
           kind="build"
