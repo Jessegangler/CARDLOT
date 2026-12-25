@@ -12,7 +12,10 @@ from sqlalchemy.orm import Session
 
 from ..models import Card, CardStatus
 from .price_check import PriceCheck, check_prices
-from .sabo_watches import card_ids
+from .sabo_watches import is_too_high, is_too_low, number_of
+
+# The rest is only counted: nobody reads thousands of rows, and sending them all is slow (#480).
+NOTHING_TO_COMPARE_SHOWN = 25
 
 
 @dataclass(frozen=True)
@@ -32,7 +35,8 @@ class ListedPrice:
 class ListedPrices:
     too_low: list[ListedPrice]
     too_high: list[ListedPrice]
-    nothing_to_compare: list[ListedPrice]  # the most expensive first
+    nothing_to_compare: list[ListedPrice]  # the most expensive ones first, at most NOTHING_TO_COMPARE_SHOWN
+    nothing_to_compare_count: int  # all of them
 
 
 def listed_prices(session: Session, today: date) -> ListedPrices:
@@ -43,15 +47,16 @@ def listed_prices(session: Session, today: date) -> ListedPrices:
         if not card.is_someone_elses
     ]
     if not listed:
-        return ListedPrices([], [], [])
+        return ListedPrices([], [], [], 0)
     checks = {check.card_id: check for check in check_prices(session, None, listed, today).checks}
-    rows = {card.id: _row(card, checks[card.id]) for card in listed}
-    low, high = (set(card_ids(session, watch, today)) for watch in ("listed_too_low", "listed_too_high"))
-    unknown = [row for row in rows.values() if row.worth_cents is None]
+    rows = [_row(card, checks[card.id]) for card in listed]
+    low, high = (number_of(session, watch) for watch in ("listed_too_low", "listed_too_high"))
+    unknown = [row for row in rows if row.worth_cents is None]
     return ListedPrices(
-        [row for row in rows.values() if row.id in low],
-        [row for row in rows.values() if row.id in high],
-        sorted(unknown, key=lambda row: -(row.price_cents or 0)),
+        [row for row in rows if is_too_low(row.price_cents, row.worth_cents, low)],
+        [row for row in rows if is_too_high(row.price_cents, row.worth_cents, high)],
+        sorted(unknown, key=lambda row: -(row.price_cents or 0))[:NOTHING_TO_COMPARE_SHOWN],
+        len(unknown),
     )
 
 

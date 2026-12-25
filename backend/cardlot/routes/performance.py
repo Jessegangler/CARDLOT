@@ -43,7 +43,7 @@ def sales_list(session: DbSession, _user: CurrentUser, date_from: date, date_to:
     ``unknown`` for a sale that came in with the inventory sheet, and ``net_cents`` is the price when the fees are not
     known."""
     _check_range(date_from, date_to)
-    return [asdict(sale) for sale in completed_sales(session, date_from, date_to)]
+    return [vars(sale) for sale in completed_sales(session, date_from, date_to)]
 
 
 @router.get("/expenses")
@@ -113,7 +113,7 @@ def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
 @router.get("/lots")
 def get_lots(session: DbSession, _user: CurrentUser) -> list[dict]:
     """Every lot's money back against its cost. See services/lots.py for the fields."""
-    return [asdict(lot) for lot in lot_figures(session)]
+    return [vars(lot) for lot in lot_figures(session)]
 
 
 class SheetChannel(BaseModel):
