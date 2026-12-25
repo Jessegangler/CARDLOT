@@ -3,6 +3,7 @@
 import { STATUS_LABELS } from "../cards/cardTableLogic";
 import { formatCents } from "../purchase/purchaseLogic";
 import { AlreadyIn } from "./AlreadyIn";
+import { Boxes } from "./Boxes";
 import { ProblemRows } from "./ProblemRows";
 import { SheetColumns } from "./SheetColumns";
 import type { DraftCard, Preview } from "./spreadsheetApi";
@@ -96,6 +97,8 @@ export function CheckStep(props: CheckStepProps) {
       ))}
 
       {preview.already_in ? null : <AlreadyIn again={again} choices={choices} onChange={onChange} />}
+
+      {preview.already_in ? null : <Boxes preview={preview} choices={choices} onChange={onChange} />}
 
       {preview.cards.length ? (
         <section>

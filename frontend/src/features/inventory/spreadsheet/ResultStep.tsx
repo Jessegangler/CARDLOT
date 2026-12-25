@@ -26,6 +26,9 @@ export function ResultStep({ made, problems, onUndone, onRenamed, onAnother, onS
         From {made.file_name}, for {formatCents(made.cost_cents)} in total
         {made.sold_cards ? `. ${count(made.sold_cards, "of them was", "of them were")} already sold` : ""}.
       </p>
+      {made.pile_cards ? (
+        <p>{count(made.pile_cards, "of them is", "of them are")} in piles, under Inventory › Low-value cards.</p>
+      ) : null}
       <ImportName row={made} onRenamed={onRenamed} />
       {made.rows_left_out ? (
         <p>

@@ -56,7 +56,8 @@ def save_pile(
 ) -> LowValuePile:
     """A new pile, or another name or asking price per card for one. Its cards and their cost stay as they are. ``deal``
     is the consignment that a new pile of someone else's cards came in with."""
-    require(user, "name piles", Permission.BUY if deal is None else Permission.EDIT_CARDS)
+    needed = (Permission.BUY, Permission.IMPORT_CARDS) if deal is None else (Permission.EDIT_CARDS,)
+    require(user, "name piles", *needed)
     name = " ".join(name.split())
     if not name:
         raise BookkeepingError("Give the pile a name.")

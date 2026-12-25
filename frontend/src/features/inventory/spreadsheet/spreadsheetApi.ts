@@ -90,6 +90,21 @@ export interface Doubt extends SomeCards {
   first_rows: AskedRow[];
 }
 
+export type Becomes = "cards" | "pile" | "out";
+
+/** A row with many cards: a group of the same card, or a box of cheap cards kept by count (#481). */
+export interface Box {
+  sheet: string;
+  row: number;
+  name: string;
+  cards: number;
+  cost_cents: number;
+  asking_price_cents: number | null;
+  becomes: Becomes;
+  /** How many our pile with the same name has. Null: there is none. */
+  cards_in_pile: number | null;
+}
+
 export interface Preview {
   file_name: string;
   /** Why this same file can't be saved again, or "". */
@@ -107,6 +122,9 @@ export interface Preview {
   };
   /** The cards of the file that are in already. `left_out` are the sure ones, and the asked ones that stay out. */
   again: { in_file: SomeCards; sure: SomeCards; left_out: SomeCards; doubts: Doubt[] };
+  /** Left out when no row has many cards. */
+  boxes?: Box[];
+  more_boxes?: number;
   /** To send back with the save: it is refused when something about these cards changed since. */
   seen: string;
   cards: DraftCard[];
@@ -127,6 +145,8 @@ export interface SheetImport {
   name: string;
   cards: number;
   cost_cents: number;
+  /** Of `cards`, the ones that went in low-value piles. */
+  pile_cards?: number;
   sold_cards: number;
   rows_left_out: number;
   rows_already_in: number;
@@ -146,6 +166,7 @@ function formOf(file: File, choices: Choices): FormData {
   const { doubts, rows } = choices.bringIn;
   if (doubts.length) form.append("bring_in_doubts", JSON.stringify(doubts));
   if (rows.length) form.append("bring_in_rows", JSON.stringify(rows));
+  if (choices.boxes.length) form.append("boxes", JSON.stringify(choices.boxes));
   return form;
 }
 

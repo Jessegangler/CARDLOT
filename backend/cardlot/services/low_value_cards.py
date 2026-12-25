@@ -169,7 +169,8 @@ def add_cards(
     from: their cost counts as part of it."""
     pile = check_pile(session, pile_id, lot)
     is_theirs = pile is not None and pile.consignment is not None
-    require(user, "add low-value cards", Permission.EDIT_CARDS if is_theirs else Permission.BUY)
+    needed = (Permission.EDIT_CARDS,) if is_theirs else (Permission.BUY, Permission.IMPORT_CARDS)
+    require(user, "add low-value cards", *needed)
     _require_no_cost(pile, cost_cents, payment)
     if cards < 1:
         raise BookkeepingError("Say how many cards there are.")
@@ -560,15 +561,17 @@ def came_back(
     session: Session,
     user: User | None,
     *,
-    entry: JournalEntry,
+    day: date,
+    entry: JournalEntry | None,
     cards: int,
     cost_cents: int,
     note: str = "",
     pile_id: int | None = None,
 ) -> LowValueMove:
-    """Cards a buyer sent back, at what they cost when they were sold. ``entry`` is the refund's, which books it."""
+    """Cards a buyer sent back, at what they cost when they were sold. ``entry`` is the refund's, which books it.
+    None: nothing to book."""
     kind = LowValueMoveKind.RETURNED
-    return _record(session, user, kind, entry.entry_date, cards, cost_cents, note, entry=entry, pile_id=pile_id)
+    return _record(session, user, kind, day, cards, cost_cents, note, entry=entry, pile_id=pile_id)
 
 
 def undo(session: Session, user: User | None, move_id: int, today: date) -> None:

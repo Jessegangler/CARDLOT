@@ -318,6 +318,8 @@ class InventoryImport(Base):
     cards: Mapped[int] = mapped_column(Integer)
     rows: Mapped[int] = mapped_column(Integer)
     cost_cents: Mapped[int] = mapped_column(Integer)
+    # Of ``cards``, the ones that went in piles kept by count (services/import_piles.py).
+    pile_cards: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     sold_cards: Mapped[int] = mapped_column(Integer)
     rows_left_out: Mapped[int] = mapped_column(Integer)
     # Rows whose card was in before, or looked like one that was.
@@ -891,6 +893,10 @@ class LowValuePile(Base):
     asking_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)  # for one card
     # Someone else's cards that we sell for a fee: the deal they came in with. They have no cost, and aren't our stock.
     consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
+    # The spreadsheet that made this pile. One that got more cards from a spreadsheet isn't marked.
+    inventory_import_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_imports.id"), nullable=True)
+    # What the import saved, to see whether a person changed it since.
+    import_fingerprint: Mapped[str] = mapped_column(String(64), default="", server_default="")
 
     consignment: Mapped[Consignment | None] = relationship(back_populates="piles")
 
@@ -917,6 +923,14 @@ class LowValueMove(Base):
     pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
     # Someone else's cards that we lost: what we owe their owner for them. The entry books it.
     owed_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The spreadsheet they came in with, to take them out again with it (services/import_piles.py).
+    inventory_import_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_imports.id"), nullable=True)
+    # What the import saved, to see whether a person changed it since.
+    import_fingerprint: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    # Cards of a sale that came back after their money did, so without an entry (services/problems.py).
+    sale_pile_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sale_pile_items.id", ondelete="CASCADE"), nullable=True
+    )
     # The binder these cards became, or the card that was logged on its own.
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
     show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)

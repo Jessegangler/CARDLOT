@@ -39,6 +39,7 @@ NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
 # Where the price of a refunded card comes out of: our sales, or for someone else's card its owner and our fee.
 PRICE_ACCOUNTS = {acct.SALE_OF_GOODS, acct.OWED_TO_CONSIGNORS, acct.CONSIGNMENT_FEES_EARNED}
 CLOSED_WITHOUT_ENTRY = "Did not come back"
+BACK_WITHOUT_ENTRY = "Came back"
 NOT_EXPLAINED = "No entry"
 
 
@@ -143,6 +144,9 @@ def _changes_of(
     cards_left = {item: item.returned for item in sale.pile_items}
     shipping_left = sale.shipping_refunded_cents
     explained = set()
+    for item, move in _back_without_entry(session, sale):
+        cards_left[item] -= move.cards
+        yield SaleChange(move.move_date, BACK_WITHOUT_ENTRY, sale, item, cards_back=move.cards)
     for entry in entries:
         shipping = min(shipping_left, _debits(entry.lines, {acct.EBAY_SHIPPING_INCOME}))
         if shipping:
@@ -183,6 +187,13 @@ def _changes_of(
             yield SaleChange(day, what, sale, item, price_left[item], 0, cards_left[item], cost)
     if shipping_left:
         yield SaleChange(day, what, sale, None, shipping_cents=shipping_left)
+
+
+def _back_without_entry(session: Session, sale: Sale) -> Iterator[tuple[SalePileItem, LowValueMove]]:
+    """Low-value cards that came back after their money was given back, which books nothing."""
+    for item in sale.pile_items:
+        for move in session.scalars(select(LowValueMove).where(LowValueMove.sale_pile_item_id == item.id)):
+            yield item, move
 
 
 def _pile_changes(

@@ -482,8 +482,9 @@ def cancel_sale(sale_id: int, body: CancelIn, session: DbSession, user: CurrentU
 
 
 @router.post("/sales/{sale_id}/refund")
-def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentUser) -> EventOut:
-    """B5: refund (card back or not), lost in the mail, chargeback (with dispute_fee_cents), partial refund."""
+def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentUser) -> EventOut | None:
+    """B5: refund (card back or not), lost in the mail, chargeback (with dispute_fee_cents), partial refund.
+    Returns null when nothing is booked: someone else's low-value cards came back after a part of their money did."""
     entry = problems.refund_sale(
         session,
         user,
@@ -498,7 +499,7 @@ def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentU
         post_now=body.post_now,
     )
     session.commit()
-    return EventOut(entry=entry_detail(entry))
+    return EventOut(entry=entry_detail(entry)) if entry else None
 
 
 @router.post("/sale-items/{sale_item_id}/return-received")
