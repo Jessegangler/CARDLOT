@@ -11,6 +11,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -70,11 +71,21 @@ def sign_in(session: Session, username: str, password: str) -> tuple[str, User]:
 def auto_sign_in(session: Session) -> tuple[str, User]:
     """While sign-in is off (config CARDLOT_SIGN_IN): a session without a password, as the first approver.
     The route decides whether this is allowed; the audit log records every use."""
-    user = session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
+    user = _first_approver(session)
     if user is None:
-        user = _create_default_user(session)
+        try:
+            user = _create_default_user(session)
+        except IntegrityError:  # two browser requests at the very first start: the other one just made this user
+            session.rollback()
+            user = _first_approver(session)
+            if user is None:
+                raise
     audit.log(session, user, "user.auto_sign_in", "user", user.id, "sign-in is off (CARDLOT_SIGN_IN)")
     return _start_session(session, user), user
+
+
+def _first_approver(session: Session) -> User | None:
+    return session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
 
 
 def _create_default_user(session: Session) -> User:

@@ -8,6 +8,7 @@ from cardlot.api import create_app
 from cardlot.config import load_settings
 from cardlot.db import session_scope
 from cardlot.models import AuditLog, Role
+from cardlot.services import auth
 from cardlot.services.auth import DEFAULT_USERNAME, create_user
 
 TEST_PASSWORD = "test-password-123"
@@ -55,6 +56,15 @@ def test_creates_one_user_without_a_password_when_there_is_no_approver(tmp_path)
     assert users[0]["role"] == "approver"
     refused = client.post("/api/auth/sign-in", json={"username": DEFAULT_USERNAME, "password": ""})
     assert refused.status_code == 401
+
+
+def test_two_requests_at_the_very_first_start_both_get_in(tmp_path, monkeypatch):
+    client = local_client(create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", False))
+    assert client.post("/api/auth/auto-sign-in").status_code == 200
+    # The second request looks before the first one has saved the user, then looks again.
+    looks = iter([lambda session: None, auth._first_approver])
+    monkeypatch.setattr(auth, "_first_approver", lambda session: next(looks)(session))
+    assert client.post("/api/auth/auto-sign-in").json()["user"]["username"] == DEFAULT_USERNAME
 
 
 def test_signs_this_computer_in_and_records_it(tmp_path):
