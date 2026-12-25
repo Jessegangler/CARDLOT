@@ -97,8 +97,24 @@ def test_a_saved_draft_still_says_so_after_its_entry_was_deleted(client, mine):
     found = client.get(URL, headers=mine).json()
     assert (found["was_saved"], found["entry_id"]) == (True, None)
 
-    client.put(URL, json={"client_id": FORM, "content": {"cards": CARDS}}, headers=mine)  # entered again on purpose
+    again = {"client_id": FORM, "content": {"cards": CARDS}}
+    assert client.put(URL, json=again, headers=mine).status_code == 400  # an autosave from a form still open somewhere
+    assert client.get(URL, headers=mine).json()["was_saved"] is True
+    assert client.put(URL, json={**again, "enter_again": True}, headers=mine).status_code == 200
     assert client.get(URL, headers=mine).json()["was_saved"] is False
+
+
+@pytest.mark.parametrize("had_an_earlier_form", [False, True])
+def test_a_first_autosave_that_arrives_after_the_save_is_refused(client, mine, had_an_earlier_form):
+    if had_an_earlier_form:  # its row is still there, empty
+        client.put(URL, json={"client_id": "test-form-0000", "content": {"vendor": "TEST"}}, headers=mine)
+        client.delete(f"{URL}/test-form-0000", headers=mine)
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=mine)
+
+    for enter_again in (False, True):
+        body = {"client_id": FORM, "content": {"cards": CARDS}, "enter_again": enter_again}
+        assert client.put(URL, json=body, headers=mine).status_code == 400
+    assert client.get(URL, headers=mine).json() is None
 
 
 def test_first_saves_at_the_same_moment_all_work(tmp_path):
