@@ -14,7 +14,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from .. import us_time
@@ -82,18 +82,19 @@ def sale_changes(session: Session) -> list[SaleChange]:
     undone = _undone_sales(session)
     closed = _closed_without_entry(session)
     changes = []
-    for sale in session.scalars(select(Sale).order_by(Sale.id)):
-        if _is_untouched(sale):
-            continue
+    for sale in session.scalars(_touched_sales()):
         changes += _changes_of(session, sale, entries[sale.id], undone.get(sale.id), closed)
     return sorted(changes, key=lambda change: change.day)
 
 
-def _is_untouched(sale: Sale) -> bool:
+def _touched_sales() -> Select[tuple[Sale]]:
+    """The sales something was given back on, oldest first. The database picks them: most sales have nothing."""
+    items = select(SaleItem.sale_id).where(or_(SaleItem.outcome != SaleItemOutcome.SOLD, SaleItem.refunded_cents != 0))
+    pile_items = select(SalePileItem.sale_id).where(or_(SalePileItem.refunded_cents != 0, SalePileItem.returned != 0))
     return (
-        not sale.shipping_refunded_cents
-        and all(item.outcome == SaleItemOutcome.SOLD and not item.refunded_cents for item in sale.items)
-        and not any(item.refunded_cents or item.returned for item in sale.pile_items)
+        select(Sale)
+        .where(or_(Sale.shipping_refunded_cents != 0, Sale.id.in_(items), Sale.id.in_(pile_items)))
+        .order_by(Sale.id)
     )
 
 

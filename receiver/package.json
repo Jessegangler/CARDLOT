@@ -1,0 +1,20 @@
+{
+  "name": "cardlot-ebay-notices",
+  "description": "Receives eBay's account deletion notices and keeps them until CARDLOT picks them up",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "PICK_UP_PASSWORD": {
+        "description": "The same password as EBAY_NOTICES_PASSWORD in CARDLOT: 32 characters or more. Not your eBay password."
+      }
+    }
+  }
+}

@@ -557,15 +557,24 @@ def _payout_named_in(session: Session, line: FeedLine) -> Payout | None:
 def _same_amount_entries(session: Session, line: FeedLine) -> list[JournalEntry]:
     """The nearest date first. A transfer the other account's statement confirmed may be a few days further away."""
     window = wallet_matching.TRANSFER_WINDOW
-    candidates = session.scalars(
-        select(JournalEntry)
-        .join(JournalLine)
+    amounts = {line.amount_cents}
+    half = wallet_matching.other_half(session, line)
+    if half is not None:  # one entry can cover a payment and its fee together (half_in_same_entry)
+        amounts.add(line.amount_cents + half.amount_cents)
+    # The database picks out the few entries with the right amount: a busy account has hundreds in these two weeks.
+    right_amount = (
+        select(JournalLine.entry_id)
+        .join(JournalEntry)
         .where(
             JournalLine.account_id == line.account_id,
             JournalEntry.status.in_(BOOKED_STATUSES),
             JournalEntry.entry_date.between(line.line_date - window, line.line_date + window),
         )
-        .distinct()
+        .group_by(JournalLine.entry_id)
+        .having(func.sum(JournalLine.debit_cents - JournalLine.credit_cents).in_(amounts))
+    )
+    candidates = session.scalars(
+        select(JournalEntry).where(JournalEntry.id.in_(right_amount)).order_by(JournalEntry.id)
     ).all()
     matching = [
         entry

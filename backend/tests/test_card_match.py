@@ -16,7 +16,7 @@ OURS = "2025 Topps Chrome - Sam Testman #139 Refractor /150 (RC)"
     ],
 )
 def test_the_same_card_in_other_words(their_title):
-    assert same_card(read_title(OURS), their_title)
+    assert same_card(read_title(OURS), read_title(their_title))
 
 
 @pytest.mark.parametrize(
@@ -34,7 +34,7 @@ def test_the_same_card_in_other_words(their_title):
     ],
 )
 def test_other_cards_are_refused(their_title):
-    assert not same_card(read_title(OURS), their_title)
+    assert not same_card(read_title(OURS), read_title(their_title))
 
 
 @pytest.mark.parametrize("written", ["PSA10 2024 TEST Sam", "2024 TEST Sam PSA 10", "2024 TEST Sam (psa-10)"])

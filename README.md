@@ -41,13 +41,14 @@ It comes in two parts, in this order:
 [Issue #427](https://github.com/Jessegangler/CARDLOT/issues/427) has the whole plan, and
 [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), what everyone does next.
 
-### Where it stands (December 24, 2026)
+### Where it stands (December 25, 2026)
 
 - **It works on one computer, for one business.** Inventory, sales, card shows, the whole bookkeeping engine and its
   screens, reports, backups and the eBay connection are built. It isn't online yet.
-- **The deadline is January 1:** our own books move out of Xero into CARDLOT
-  ([#92](https://github.com/Jessegangler/CARDLOT/issues/92)). Issues labelled `1 now` come before everything else.
-- **Still being tested with made-up data,** so the sign-in screen is switched off. It comes on at go-live.
+- **There is no deadline.** The job is software that works, not our own move out of Xero, and no issue waits for an owner's
+  bookkeeping or set-up (Jesse, December 25). Issues labelled `1 now` come before everything else.
+- **The business doesn't rely on it yet.** What is in Jesse's CARDLOT is test data, and the sign-in screen is switched off.
+  It comes on when CARDLOT is used for real.
 - **Not built yet:** more than one business, the owner's own permissions per person, and subscriptions. They are in Beta 2
   or later.
 
@@ -94,8 +95,11 @@ backend/                  Python 3.11+, FastAPI, SQLAlchemy 2 (SQLite by default
   cardlot/imports/        readers for eBay, bank, Xero and inventory files
   cardlot/                config, money (integer cents), models (the tables), db, audit log
   tests/                  pytest, made-up data only
-scripts/                  start, update and practice-copy scripts for Windows
+receiver/                 always-online mailbox for eBay's account deletion notices (a Cloudflare Worker, #462)
+scripts/                  start, update and practice-copy scripts for Windows, and measure_speed.py: how fast each page's
+                          data loads with many made-up cards and sales
 docs/GO_LIVE.md           how the business uses CARDLOT: set-up, weekly and monthly work, backups
+docs/EBAY_CLOSED_ACCOUNTS.md  what CARDLOT deletes when someone closes their eBay account, and what stays
 docs/WORK_PLAN.md         the list of API endpoints, and how the engine was planned
 docs/backend-notes.md     every BACKEND note from the views: what still needs a server. Made by scripts/backend_notes.py
 ```
