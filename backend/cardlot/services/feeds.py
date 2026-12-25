@@ -567,10 +567,17 @@ def _is_matchable(session: Session, entry: JournalEntry) -> bool:
     """Posted entries, and Xero history entries no feed line has matched yet: bank lines from before go-live
     confirm journals that came over from Xero (B10 D)."""
     if entry.status == EntryStatus.POSTED:
-        return True
+        return not _is_voided(session, entry)
     if entry.source != EntrySource.XERO_HISTORY:
         return False
     return session.scalar(select(func.count(FeedMatch.id)).where(FeedMatch.entry_id == entry.id)) == 0
+
+
+def _is_voided(session: Session, entry: JournalEntry) -> bool:
+    """Taken back on its own date, or the mirror image that did so: together they never happened, so no bank line is
+    about either. A reversal on another date can be money that really came back, so both still match."""
+    other_id = entry.reversed_by_entry_id or entry.reverses_entry_id
+    return other_id is not None and session.get(JournalEntry, other_id).entry_date == entry.entry_date
 
 
 def _amount_on_account(entry: JournalEntry, account_id: int) -> int:
