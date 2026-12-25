@@ -144,12 +144,18 @@ export async function fetchBlob(path: string): Promise<Blob> {
   return (await request(path, { method: "GET" })).blob();
 }
 
-/** Downloads a file (CSV report, year-end zip) with the token, and hands it to the browser to save. */
-export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+/** A file from the server under the name the server gives it. */
+export async function fetchFile(path: string, fallbackName: string): Promise<File> {
   const response = await request(path, { method: "GET" });
   const disposition = response.headers.get("Content-Disposition") ?? "";
   const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
-  saveFile(await response.blob(), name);
+  return new File([await response.blob()], name);
+}
+
+/** Downloads a file (CSV report, year-end zip) with the token, and hands it to the browser to save. */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const file = await fetchFile(path, fallbackName);
+  saveFile(file, file.name);
 }
 
 /** Hands a file to the browser to save. */

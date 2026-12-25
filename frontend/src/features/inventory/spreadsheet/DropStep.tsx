@@ -1,12 +1,12 @@
 // The first step of "Bring in a spreadsheet": drop the file, or undo one that was brought in before.
 
-import { useRef, useState, type DragEvent } from "react";
 import { serverTime } from "../../../lib/serverTime";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { formatCents } from "../purchase/purchaseLogic";
 import { ImportName } from "./ImportName";
 import { loadImports, type SheetImport } from "./spreadsheetApi";
 import { count } from "./spreadsheetLogic";
+import { SpreadsheetDrop } from "./SpreadsheetDrop";
 import { UndoImport } from "./UndoImport";
 
 interface DropStepProps {
@@ -18,56 +18,11 @@ interface DropStepProps {
 }
 
 export function DropStep({ isReading, error, onFile, onUndone, onRenamed }: DropStepProps) {
-  const [over, setOver] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
   const imports = useLoad(loadImports);
-
-  const send = (file: File | undefined) => {
-    if (file && !isReading) onFile(file);
-  };
-  const hover = (event: DragEvent) => {
-    event.preventDefault(); // without this the browser opens the file instead
-    setOver(true);
-  };
 
   return (
     <>
-      <div
-        className={over ? "sheet-drop over" : "sheet-drop"}
-        aria-busy={isReading}
-        onDragEnter={hover}
-        onDragOver={hover}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          send(event.dataTransfer.files[0]);
-        }}
-      >
-        <h3 className="h2">{isReading ? "Reading your cards…" : "Drop your spreadsheet here"}</h3>
-        <p>
-          Excel (.xlsx) or CSV, the way it is. Any columns, in any order. You see your cards before anything is saved.
-        </p>
-        <button className="btn" disabled={isReading} onClick={() => picker.current?.click()}>
-          Choose the file
-        </button>
-        <input
-          ref={picker}
-          type="file"
-          accept=".xlsx,.csv,.tsv,.txt"
-          hidden
-          aria-label="Your spreadsheet"
-          onChange={(event) => {
-            send(event.target.files?.[0]);
-            event.target.value = ""; // so the same file can be chosen again after an error
-          }}
-        />
-        {error ? (
-          <div role="alert" className="purchase-error">
-            {error}
-          </div>
-        ) : null}
-      </div>
+      <SpreadsheetDrop isReading={isReading} error={error} onFile={onFile} />
       {imports.error ? <div className="purchase-error">{imports.error}</div> : null}
       {imports.data?.length ? (
         <section>

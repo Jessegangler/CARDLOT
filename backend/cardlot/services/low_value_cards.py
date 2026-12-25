@@ -15,6 +15,9 @@ is part of 1290 like any other stock. Cards leave it by count, each at the pool'
 The pool is the sum of its moves, so every change stays on record. A move goes with its entry: once the entry is
 deleted or reversed, the cards are back where they were.
 
+The pool can be in several piles (services/named_piles.py), each with its own count, cost and average. Without a
+``pile_id`` every function here is about the cards in no named pile.
+
 Part of the pool can be marked as from a lot, which lets the lot cost what was paid for it (services/lot_shares.py).
 """
 
@@ -54,6 +57,7 @@ from .cards import create_card, sold_in_app
 from .ledger import LineInput
 from .lot_shares import standing
 from .lots import lot_date
+from .named_piles import check_pile
 from .purchases import NewCard, Payment, create_new_card
 from .replace_entry import replace_entry, take_back
 
@@ -93,13 +97,25 @@ def moves(session: Session) -> list[LowValueMove]:
     return list(session.scalars(standing(select(LowValueMove)).order_by(*order)))
 
 
-def pool(session: Session, as_of: date | None = None) -> Pool:
-    """What is in the pool now, or at the end of ``as_of``."""
+def pool(session: Session, as_of: date | None = None, *, pile_id: int | None = None) -> Pool:
+    """What is in one pile now, or at the end of ``as_of``."""
     query = standing(select(func.sum(LowValueMove.cards), func.sum(LowValueMove.cost_cents)))
+    query = query.where(LowValueMove.pile_id == pile_id)
     if as_of is not None:
         query = query.where(LowValueMove.move_date <= as_of)
     cards, cost_cents = session.execute(query).one()
     return Pool(cards or 0, cost_cents or 0)
+
+
+def all_piles(session: Session) -> Pool:
+    """Every low-value card, whatever pile it is in."""
+    left = _each_pile(session)
+    return Pool(sum(pile.cards for pile in left), sum(pile.cost_cents for pile in left))
+
+
+def _each_pile(session: Session) -> list[Pool]:
+    sums = select(func.sum(LowValueMove.cards), func.sum(LowValueMove.cost_cents))
+    return [Pool(*figures) for figures in session.execute(standing(sums).group_by(LowValueMove.pile_id))]
 
 
 def given_away(session: Session, date_from: date, date_to: date) -> Pool:
@@ -114,7 +130,7 @@ def given_away(session: Session, date_from: date, date_to: date) -> Pool:
 
 def unsold_cost_cents(session: Session) -> int:
     """The cost of everything in stock, the pool included: what 1290 should be."""
-    return _unsold_cards_cost(session) + pool(session).cost_cents
+    return _unsold_cards_cost(session) + all_piles(session).cost_cents
 
 
 def compare_with_books(session: Session, today: date) -> BooksComparison:
@@ -124,7 +140,7 @@ def compare_with_books(session: Session, today: date) -> BooksComparison:
     return BooksComparison(
         inventory_account_cents=0 if inventory_id is None else booked.get(inventory_id, 0),
         cards_cost_cents=_unsold_cards_cost(session),
-        pool_cost_cents=pool(session).cost_cents,
+        pool_cost_cents=all_piles(session).cost_cents,
     )
 
 
@@ -140,11 +156,13 @@ def add_cards(
     reference: str = "",
     post_now: bool = False,
     lot: str = "",
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Put cards in the pool. ``payment`` is how a new purchase was paid, which books it. None means the cost is
     already in 1290 (the Xero history), so booking it again would count it twice. ``lot`` is the one all of them came
     from: their cost counts as part of it."""
     require(user, "add low-value cards", Permission.BUY)
+    check_pile(session, pile_id, lot)
     if cards < 1:
         raise BookkeepingError("Say how many cards there are.")
     if cost_cents < 0:
@@ -167,7 +185,16 @@ def add_cards(
             post_now=post_now,
         )
     return _record(
-        session, user, LowValueMoveKind.ADDED, move_date, cards, cost_cents, note, entry=entry, lot=lot.strip()
+        session,
+        user,
+        LowValueMoveKind.ADDED,
+        move_date,
+        cards,
+        cost_cents,
+        note,
+        entry=entry,
+        lot=lot.strip(),
+        pile_id=pile_id,
     )
 
 
@@ -191,6 +218,7 @@ def change_added(
     move = next((each for each in moves(session) if each.id == move_id), None)
     if move is None or move.kind != LowValueMoveKind.ADDED:
         raise NotFound("Those cards were undone already, or were not added here.")
+    check_pile(session, move.pile_id, lot)
     entry = move.entry
     if entry is not None and session.scalar(select(CardShowBuy.id).where(CardShowBuy.entry_id == entry.id)):
         raise BookkeepingError("These cards were bought at an event. Change that buy in Events.")
@@ -253,6 +281,7 @@ def make_binder(
     description: str,
     lot: str = "",
     show_id: int | None = None,
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Take cards out to sell together, as one card in the inventory with their share of the cost. With a ``lot``, the
     binder belongs to it, so what it sells for counts as money back. Leave it empty for cards from several lots.
@@ -260,8 +289,9 @@ def make_binder(
     require(user, "make binders", Permission.EDIT_CARDS, Permission.SELL)
     if not description.strip():
         raise BookkeepingError("Give the binder a name.")
+    check_pile(session, pile_id, lot)
     ledger.require_open_period(session, move_date)
-    cost_cents = _cost_to_take(session, cards)
+    cost_cents = _cost_to_take(session, cards, pile_id)
     lot = lot.strip()
     if lot:
         lot_shares.check_can_take(session, lot, cards, cost_cents)
@@ -279,24 +309,33 @@ def make_binder(
         card=binder,
         show_id=show_id,
         lot=lot,
+        pile_id=pile_id,
     )
 
 
 def pull_out(
-    session: Session, user: User | None, card: NewCard, *, move_date: date, lot: str = "", bought_on: date | None = None
+    session: Session,
+    user: User | None,
+    card: NewCard,
+    *,
+    move_date: date,
+    lot: str = "",
+    bought_on: date | None = None,
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Log one card from the pool on its own, at ``card.price_cents``, which comes out of the pool and out of what is
     left of ``lot``. Nothing is booked: the cost stays in 1290. ``bought_on`` is for a lot whose date nobody knows."""
     require(user, "log cards", Permission.EDIT_CARDS)
+    check_pile(session, pile_id, lot)
     ledger.require_open_period(session, move_date)
     if card.group_count != 1:
         raise BookkeepingError("Pull cards out one at a time.")
     if not card.description.strip():
         raise BookkeepingError("Give the card a title.")
-    cost_cents, lot, left = card.price_cents, lot.strip(), pool(session)
+    cost_cents, lot, left = card.price_cents, lot.strip(), pool(session, pile_id=pile_id)
     if cost_cents < 0:
         raise BookkeepingError("The cost can't be negative.")
-    _cost_to_take(session, 1)
+    _cost_to_take(session, 1, pile_id)
     if cost_cents > left.cost_cents:
         raise BookkeepingError(f"Only {dollars(left.cost_cents)} is left in the low-value pile.")
     if left.cards == 1 and cost_cents != left.cost_cents:
@@ -305,12 +344,14 @@ def pull_out(
         lot_shares.check_can_take(session, lot, 1, cost_cents)
         known = lot_date(session, lot)
         bought_on = known.day if known.has_dates else bought_on
-    elif cost_cents > (unclaimed := max(lot_shares.unclaimed_cost_cents(session), 0)):
+    elif pile_id is None and cost_cents > (unclaimed := max(lot_shares.unclaimed_cost_cents(session), 0)):
         raise BookkeepingError(f"Only {dollars(unclaimed)} of the pile isn't from a lot. Pick the lot it came from.")
     created = create_new_card(session, card, bought_on)
     created.lot = lot
     use_one_spelling(session, user)
-    return _record(session, user, LowValueMoveKind.CARD, move_date, -1, -cost_cents, card=created, lot=lot)
+    return _record(
+        session, user, LowValueMoveKind.CARD, move_date, -1, -cost_cents, card=created, lot=lot, pile_id=pile_id
+    )
 
 
 def give_away(
@@ -322,10 +363,11 @@ def give_away(
     note: str = "",
     show_id: int | None = None,
     post_now: bool = False,
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Cards given to viewers or buyers as marketing: debit 6000 Advertising, credit 1290 with their cost."""
     require(user, "record giveaways", Permission.BULK_CHANGE, Permission.SELL)
-    cost_cents = _cost_to_take(session, cards)
+    cost_cents = _cost_to_take(session, cards, pile_id)
     entry = None
     if cost_cents:
         entry = _book_cost(
@@ -343,30 +385,53 @@ def give_away(
     else:
         ledger.require_open_period(session, move_date)
     return _record(
-        session, user, LowValueMoveKind.GIVEAWAY, move_date, -cards, -cost_cents, note, entry=entry, show_id=show_id
+        session,
+        user,
+        LowValueMoveKind.GIVEAWAY,
+        move_date,
+        -cards,
+        -cost_cents,
+        note,
+        entry=entry,
+        show_id=show_id,
+        pile_id=pile_id,
     )
 
 
 def write_off(
-    session: Session, user: User | None, *, move_date: date, cards: int, note: str, post_now: bool = False
+    session: Session,
+    user: User | None,
+    *,
+    move_date: date,
+    cards: int,
+    note: str,
+    post_now: bool = False,
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Cards that were lost, damaged or thrown away: debit 5000, credit 1290 with their cost. A lot they came from keeps
     its cost, because it says what was paid."""
     require(user, "write off low-value cards", Permission.BULK_CHANGE)
     if not note.strip():
         raise BookkeepingError("Say what happened, in a few words.")
-    return _book_lost(session, user, move_date, cards, _cost_to_take(session, cards), note, post_now)
+    return _book_lost(session, user, move_date, cards, _cost_to_take(session, cards, pile_id), note, post_now, pile_id)
 
 
 def recount(
-    session: Session, user: User | None, *, count_date: date, counted: int, are_gone: bool, post_now: bool = False
+    session: Session,
+    user: User | None,
+    *,
+    count_date: date,
+    counted: int,
+    are_gone: bool,
+    post_now: bool = False,
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Somebody counted the pile. With ``are_gone`` the missing cards are written off. Without it the old number was
     only a guess: the count changes, the cost stays, and nothing is booked. More cards than expected never add cost."""
     require(user, "count the low-value cards", Permission.BULK_CHANGE)
     if counted < 0:
         raise BookkeepingError("The count can't be negative.")
-    expected = pool(session, count_date)
+    expected = pool(session, count_date, pile_id=pile_id)
     missing = expected.cards - counted
     if not missing:
         raise BookkeepingError(f"That is what CARDLOT expected: {counted:,}. There is nothing to change.")
@@ -374,18 +439,25 @@ def recount(
     if are_gone:
         if missing < 0:
             raise BookkeepingError("There are more cards than expected, so none are gone.")
-        move = _book_lost(session, user, count_date, missing, expected.cost_of(missing), note, post_now)
+        move = _book_lost(session, user, count_date, missing, expected.cost_of(missing), note, post_now, pile_id)
     else:
         if not counted and expected.cost_cents:
             raise BookkeepingError("An empty pile can't have a cost. Choose that the cards are gone.")
         ledger.require_open_period(session, count_date)
-        move = _record(session, user, LowValueMoveKind.COUNTED, count_date, -missing, 0, note)
+        move = _record(session, user, LowValueMoveKind.COUNTED, count_date, -missing, 0, note, pile_id=pile_id)
     require_possible_pool(session)
     return move
 
 
 def _book_lost(
-    session: Session, user: User | None, move_date: date, cards: int, cost_cents: int, note: str, post_now: bool
+    session: Session,
+    user: User | None,
+    move_date: date,
+    cards: int,
+    cost_cents: int,
+    note: str,
+    post_now: bool,
+    pile_id: int | None,
 ) -> LowValueMove:
     entry = None
     if cost_cents:
@@ -402,22 +474,39 @@ def _book_lost(
         )
     else:
         ledger.require_open_period(session, move_date)
-    return _record(session, user, LowValueMoveKind.LOST, move_date, -cards, -cost_cents, note, entry=entry)
+    return _record(
+        session, user, LowValueMoveKind.LOST, move_date, -cards, -cost_cents, note, entry=entry, pile_id=pile_id
+    )
 
 
 def sold_by_count(
-    session: Session, user: User | None, *, entry: JournalEntry, cards: int, cost_cents: int, note: str = ""
+    session: Session,
+    user: User | None,
+    *,
+    entry: JournalEntry,
+    cards: int,
+    cost_cents: int,
+    note: str = "",
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Cards sold straight from the pile. ``entry`` is the sale's, which books their cost, so they come back with it."""
     kind = LowValueMoveKind.SOLD
-    return _record(session, user, kind, entry.entry_date, -cards, -cost_cents, note, entry=entry)
+    return _record(session, user, kind, entry.entry_date, -cards, -cost_cents, note, entry=entry, pile_id=pile_id)
 
 
 def came_back(
-    session: Session, user: User | None, *, entry: JournalEntry, cards: int, cost_cents: int, note: str = ""
+    session: Session,
+    user: User | None,
+    *,
+    entry: JournalEntry,
+    cards: int,
+    cost_cents: int,
+    note: str = "",
+    pile_id: int | None = None,
 ) -> LowValueMove:
     """Cards a buyer sent back, at what they cost when they were sold. ``entry`` is the refund's, which books it."""
-    return _record(session, user, LowValueMoveKind.RETURNED, entry.entry_date, cards, cost_cents, note, entry=entry)
+    kind = LowValueMoveKind.RETURNED
+    return _record(session, user, kind, entry.entry_date, cards, cost_cents, note, entry=entry, pile_id=pile_id)
 
 
 def undo(session: Session, user: User | None, move_id: int, today: date) -> None:
@@ -432,7 +521,7 @@ def undo(session: Session, user: User | None, move_id: int, today: date) -> None
         )
     if move.kind == LowValueMoveKind.RETURNED:
         raise BookkeepingError("These cards came back with a refund, which has no undo.")
-    left = pool(session)
+    left = pool(session, pile_id=move.pile_id)
     _require_possible(Pool(left.cards - move.cards, left.cost_cents - move.cost_cents))
     lot_shares.require_covered(session, leaving=move)
     detail = f"{move.kind.value}, {move.cards} cards, {move.cost_cents} cents"
@@ -454,7 +543,8 @@ def undo(session: Session, user: User | None, move_id: int, today: date) -> None
 
 def require_possible_pool(session: Session) -> None:
     """Call after taking out cards that were added: others may have left the pile since."""
-    _require_possible(pool(session))
+    for left in _each_pile(session):
+        _require_possible(left)
     lot_shares.require_covered(session)
 
 
@@ -468,8 +558,8 @@ def _unsold_cards_cost(session: Session) -> int:
     return int(session.scalar(cost))
 
 
-def _cost_to_take(session: Session, cards: int) -> int:
-    left = pool(session)
+def _cost_to_take(session: Session, cards: int, pile_id: int | None) -> int:
+    left = pool(session, pile_id=pile_id)
     if cards < 1:
         raise BookkeepingError("Say how many cards to take out.")
     if cards > left.cards:
@@ -522,6 +612,7 @@ def _record(
     card: Card | None = None,
     show_id: int | None = None,
     lot: str = "",
+    pile_id: int | None = None,
 ) -> LowValueMove:
     move = LowValueMove(
         kind=kind,
@@ -533,6 +624,7 @@ def _record(
         card_id=card.id if card else None,
         show_id=show_id,
         lot=lot,
+        pile_id=pile_id,
     )
     session.add(move)
     session.flush()

@@ -361,6 +361,8 @@ _ROUTES: dict[Permission, str] = {
         P /consignments/payments
         U /inventory/low-value/moves/{move_id}
         P /inventory/low-value/add
+        P /inventory/low-value/piles
+        U /inventory/low-value/piles/{pile_id}
         U /purchase-draft
         P /card-shows/{show_id}/buys
         U /card-shows/{show_id}/buys/{client_id}
@@ -386,6 +388,7 @@ _ROUTES: dict[Permission, str] = {
         G /bookkeeping/sales
         G /bookkeeping/tasks
         G /bookkeeping/setup
+        G /bookkeeping/starting-balances
         G /bookkeeping/entries
         G /bookkeeping/entries/{entry_id}
         G /bookkeeping/journals
@@ -572,6 +575,9 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/accounts/delete
         P /bookkeeping/accounts/tax-rate
         P /bookkeeping/accounts/import
+        P /bookkeeping/starting-balances
+        P /bookkeeping/starting-balances/preview
+        P /bookkeeping/starting-balances/undo
         P /bookkeeping/rules
         U /bookkeeping/rules/{rule_id}
         D /bookkeeping/rules/{rule_id}

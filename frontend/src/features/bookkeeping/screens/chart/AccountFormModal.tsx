@@ -20,7 +20,7 @@ export function AccountFormModal({
   onSaved,
 }: {
   mode: AccountFormMode;
-  options: AccountOptions;
+  options: Pick<AccountOptions, "tax_rates" | "account_types">;
   onClose: () => void;
   onSaved: () => void;
 }) {
