@@ -41,11 +41,14 @@ from .models import (
     ShowJob,
 )
 
+# How long one change waits for another to be saved. An import of thousands of cards takes a while.
+SAVE_WAIT_SECONDS = 30
+
 
 def make_engine(url: str) -> Engine:
     kwargs = {}
     if url.startswith("sqlite"):
-        kwargs["connect_args"] = {"check_same_thread": False}
+        kwargs["connect_args"] = {"check_same_thread": False, "timeout": SAVE_WAIT_SECONDS}
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 
