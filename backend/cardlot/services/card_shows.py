@@ -215,7 +215,7 @@ def set_tax_place(session: Session, user: User | None, show: CardShow, state: st
         raise BookkeepingError("Something was sold or traded at this show already, so its sales tax can't change.")
     state, place = state.strip().upper(), " ".join(place.split())
     if not sales_tax.has_place(session, state, place):
-        raise BookkeepingError("Pick a place from the list in Settings, under Sales tax.")
+        raise BookkeepingError("Pick a place from the list in Settings, under My business.")
     show.tax_state, show.tax_place = state, place
     audit.log(session, user, "card_show.tax_place", "card_show", show.id, f"{show.name}: {place or state or 'home'}")
     session.flush()

@@ -418,7 +418,7 @@ _ROUTES: dict[Permission, str] = {
         G /bookkeeping/bank-connections
         G /bookkeeping/bank-connections/{connection_id}/bank-accounts
         G /bookkeeping/periods/{month}/close-checks
-        G /bookkeeping/tax-quarters/{quarter}
+        G /bookkeeping/sales-tax/{state}/{period}
         G /bookkeeping/year-end/{year}/summary
         G /bookkeeping/reports/profit-and-loss
         G /bookkeeping/reports/balance-sheet
@@ -471,7 +471,7 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/feed-lines/approve-matched
         P /bookkeeping/periods/{month}/lock
         P /bookkeeping/periods/{month}/unlock
-        P /bookkeeping/tax-quarters/{quarter}/payment
+        P /bookkeeping/sales-tax/{state}/{period}/payment
         P /bookkeeping/year-end/{year}/profit-split
     """,
     Permission.LOG_OWN: """

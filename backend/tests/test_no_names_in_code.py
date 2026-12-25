@@ -35,11 +35,7 @@ ALLOWED: dict[str, dict[str, int]] = {
     "backend/cardlot/services/accounts.py": {"jljcardlot": 1, "jesse": 4, "lucas": 4, "jaren": 4},  # also the partners
     # Michigan and its sales tax (the state, #428, and sales tax, #431).
     "backend/cardlot/services/chart.py": {"michigan": 1},
-    "backend/cardlot/services/periods.py": {"michigan": 6, **EACH},  # also the profit split between the partners
-    "backend/cardlot/services/purchases.py": {"michigan": 1},
-    "backend/cardlot/services/year_end.py": {"michigan": 3},
-    f"{SCREENS}/bookkeeping/navigation.ts": {"michigan": 1},
-    f"{SCREENS}/bookkeeping/screens/SalesTaxScreen.tsx": {"michigan": 2},
+    "backend/cardlot/services/periods.py": EACH,  # the profit split between the partners
     f"{SCREENS}/inventory/lowValue/PullCardModal.tsx": {"mi": 2, "michigan": 1},
     f"{SCREENS}/inventory/returns/RefundForm.tsx": {"michigan": 1},
     f"{SCREENS}/inventory/sale/NewSaleModal.tsx": {"mi": 2, "michigan": 1},

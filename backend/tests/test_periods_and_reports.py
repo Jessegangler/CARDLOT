@@ -21,6 +21,7 @@ from cardlot.services import (
     receipts,
     reports,
     sales,
+    sales_tax_returns,
     statements,
     year_end,
 )
@@ -167,24 +168,26 @@ def test_lock_is_approver_only(session):
 def test_sales_tax_quarter_and_payment(session, approver):
     sell_a_card(session, approver, "MI")
     sell_a_card(session, approver, "OH")
-    quarter = periods.sales_tax_quarter(session, "2026-Q4")
-    assert (quarter.michigan_taxable_cents, quarter.out_of_state_cents, quarter.tax_collected_cents) == (
+    quarter = sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4")
+    assert (quarter.taxable_cents, quarter.other_states_cents, quarter.tax_collected_cents) == (
         4000,
         4000,
         240,
     )
     assert quarter.shipping_left_out_cents == 1000 and quarter.tax_owed_cents == 240
-    periods.pay_sales_tax(session, approver, entry_date=date(2027, 1, 20), quarter="2026-Q4", amount_cents=240)
-    assert periods.sales_tax_quarter(session, "2026-Q4").tax_collected_cents == 240
+    sales_tax_returns.pay_sales_tax(
+        session, approver, entry_date=date(2027, 1, 20), state="MI", period="2026-Q4", amount_cents=240
+    )
+    assert sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4").tax_collected_cents == 240
     with pytest.raises(BookkeepingError, match="quarter"):
-        periods.sales_tax_quarter(session, "2026-Q5")
+        sales_tax_returns.sales_tax_return(session, "MI", "2026-Q5")
 
 
 def test_a_cancelled_sale_is_not_taxable(session, approver):
     sale = sell_a_card(session, approver)
     problems.cancel_sale(session, approver, sale_id=sale.id, entry_date=date(2026, 12, 11), post_now=True)
-    quarter = periods.sales_tax_quarter(session, "2026-Q4")
-    assert (quarter.michigan_taxable_cents, quarter.shipping_left_out_cents, quarter.tax_collected_cents) == (0, 0, 0)
+    quarter = sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4")
+    assert (quarter.taxable_cents, quarter.shipping_left_out_cents, quarter.tax_collected_cents) == (0, 0, 0)
 
 
 def test_a_years_profit_is_split_once_unless_reversed(session, approver, books):
@@ -295,7 +298,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
         "cost-of-goods-by-card.csv",
         "refunds-and-returns.csv",
         "unsold-inventory.csv",
-        "sales-tax-by-quarter.csv",
+        "sales-tax.csv",
         "READ-ME-FIRST.txt",
         "partner-shares.csv",
         "platform-sales.csv",
@@ -309,9 +312,9 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
     assert unsold[0] == ["Unsold inventory on 2026-12-31"] and unsold[-1] == ["", "Total", "", "22.00"]
     ledger = list(csv.reader(io.StringIO(package.read("general-ledger.csv").decode())))
     assert sum(1 for row in ledger[1:] if row[2] == "TEST sale") >= 2
-    quarters = list(csv.reader(io.StringIO(package.read("sales-tax-by-quarter.csv").decode())))
-    assert [row[0] for row in quarters[1:]] == ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
-    assert quarters[4][1] == "40.00"
+    quarters = list(csv.reader(io.StringIO(package.read("sales-tax.csv").decode())))
+    assert [row[1] for row in quarters[1:]] == ["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
+    assert quarters[4][0] == "MI" and quarters[4][2] == "40.00"
     shares = list(csv.reader(io.StringIO(package.read("partner-shares.csv").decode())))
     assert [row[0] for row in shares[1:]] == ["Jesse", "Lucas", "Jaren", "Total"]
     cover = package.read("READ-ME-FIRST.txt").decode()

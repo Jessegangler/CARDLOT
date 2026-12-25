@@ -72,7 +72,7 @@ def test_resale_certificate_vendor_warns_on_tax(session):
     session.add(vendor)
     session.flush()
     result = buy(session, [purchases.NewCard("TEST card", 1000)], 1000, sales_tax_cents=60, vendor_id=vendor.id)
-    assert any("3372" in warning for warning in result.warnings)
+    assert any("resale certificate" in warning for warning in result.warnings)
 
 
 def test_partner_cannot_post_now(session):

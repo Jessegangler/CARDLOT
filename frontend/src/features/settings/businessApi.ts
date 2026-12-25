@@ -2,6 +2,7 @@
 
 import { setFirstMonth } from "../../lib/businessYear";
 import { setFeaturesOff } from "../../lib/features";
+import { setCollectsSalesTax } from "../../lib/salesTax";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
 
 export interface Business {
@@ -29,6 +30,8 @@ export interface Business {
   logo_name?: string;
   /** What the business doesn't use (#492). */
   features_off?: string[];
+  /** False: it collects no sales tax anywhere, so no screen mentions it (#431). */
+  collects_sales_tax?: boolean;
 }
 
 /** Shown until the owner has typed a name. */
@@ -38,6 +41,7 @@ export const NO_NAME = "Your business";
 function keep(business: Business): Business {
   setFirstMonth(business.first_month);
   setFeaturesOff(business.features_off);
+  setCollectsSalesTax(business.collects_sales_tax);
   return business;
 }
 

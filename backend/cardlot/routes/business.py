@@ -44,6 +44,7 @@ class BusinessOut(BusinessIn):
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
+    collects_sales_tax: bool = False  # false: no screen mentions sales tax (#431)
 
 
 class HomeLink(BaseModel):
@@ -120,6 +121,7 @@ def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
     out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
     out.bank_fixed_because = business.bank_fixed_because(session)
     out.features_off = features.turned_off(session)
+    out.collects_sales_tax = bool(sales_tax.states(session))
     return out
 
 

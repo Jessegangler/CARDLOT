@@ -472,10 +472,12 @@ export interface ReportedJournal extends Entry {
   posted_by: string;
 }
 
-export interface TaxQuarter {
-  quarter: string;
-  michigan_taxable_cents: number;
-  out_of_state_cents: number;
+/** One state and one filing period: "2026-12", "2026-Q4" or "2026". */
+export interface SalesTaxReturn {
+  state: string;
+  period: string;
+  taxable_cents: number;
+  other_states_cents: number;
   shipping_left_out_cents: number;
   tax_collected_cents: number;
   tax_owed_cents: number;
@@ -725,9 +727,12 @@ export const booksApi = {
   unlockMonth: (month: string, reason: string) =>
     postJson<{ month: string; status: string }>(`${BOOKS}/periods/${month}/unlock`, { reason }),
 
-  taxQuarter: (quarter: string) => getJson<TaxQuarter>(`${BOOKS}/tax-quarters/${quarter}`),
-  payTax: (quarter: string, entryDate: string, amountCents: number) =>
-    postJson<Entry>(`${BOOKS}/tax-quarters/${quarter}/payment`, { entry_date: entryDate, amount_cents: amountCents }),
+  salesTaxReturn: (state: string, period: string) => getJson<SalesTaxReturn>(`${BOOKS}/sales-tax/${state}/${period}`),
+  payTax: (state: string, period: string, entryDate: string, amountCents: number) =>
+    postJson<Entry>(`${BOOKS}/sales-tax/${state}/${period}/payment`, {
+      entry_date: entryDate,
+      amount_cents: amountCents,
+    }),
 
   statement: (key: StatementKey, asked: StatementQuery) =>
     getJson<Statement>(`${BOOKS}/reports/${key}${query({ ...asked })}`),

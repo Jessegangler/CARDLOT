@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { collectsSalesTax } from "../../lib/salesTax";
 import { MENUS, menuOf, ORGANISATION_MENU, type BooksTab, type GoTo, type MenuItem } from "./navigation";
 
 /** One clickable line in a dropdown. */
@@ -47,13 +48,15 @@ export function TopMenu({
 
   /** Menu items open a screen, and close the dropdown first. */
   const toItems = (items: MenuItem[]): DropdownItem[] =>
-    items.map((item) => ({
-      label: item.label,
-      onSelect: () => {
-        setOpenLabel(null);
-        go(item.tab, item.focus);
-      },
-    }));
+    items
+      .filter((item) => item.tab !== "sales-tax" || collectsSalesTax())
+      .map((item) => ({
+        label: item.label,
+        onSelect: () => {
+          setOpenLabel(null);
+          go(item.tab, item.focus);
+        },
+      }));
   const toggle = (label: string) => () => setOpenLabel(label === openLabel ? null : label);
 
   // While sign-in is off (no onSignOut) the browser signs itself straight back in, so there is nothing to sign out of.

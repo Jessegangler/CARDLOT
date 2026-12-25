@@ -21,12 +21,12 @@ from cardlot.models import (
 from cardlot.services import (
     entry_undo,
     low_value_cards,
-    periods,
     pile_sales,
     problems,
     purchases,
     sale_lookup,
     sales,
+    sales_tax_returns,
 )
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.low_value_cards import Pool
@@ -92,7 +92,7 @@ def inventory_gap(session):
 
 
 def taxable(session):
-    return periods.sales_tax_quarter(session, "2026-Q4").michigan_taxable_cents
+    return sales_tax_returns.sales_tax_return(session, "MI", "2026-Q4").taxable_cents
 
 
 def test_refunding_a_card_leaves_the_tax_on_the_pile_cards_of_the_same_sale(session, approver, pile, star):

@@ -9,7 +9,7 @@ The year is the business year; "Dec 31" below means its last day.
 * cost-of-goods-by-card.csv: each card sold in the year with its price, cost and profit;
 * refunds-and-returns.csv: what was given back or came back in the year, with its date, also for older sales;
 * unsold-inventory.csv: cards in stock on Dec 31, at cost;
-* sales-tax-by-quarter.csv: the Michigan return figures for Q1 to Q4;
+* sales-tax.csv: the figures of each state and filing period, where the business collects sales tax;
 * partner-shares.csv: the year's net profit and each partner's third, for the 1065 and the K-1s;
 * platform-sales.csv: eBay and Whatnot income in the books, to check against their 1099-Ks;
 * receipts/: every receipt kept with an entry dated in the year;
@@ -22,7 +22,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import astuple, dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -43,14 +43,24 @@ from ..models import (
     SalePileItem,
 )
 from ..money import fmt, split_even
-from . import business, dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
+from . import (
+    business,
+    dashboard,
+    low_value_cards,
+    periods,
+    problems,
+    reports,
+    sales_tax,
+    sales_tax_returns,
+    statements,
+    stock_on_date,
+)
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
 from .sale_changes import SaleChange, SalesOnDay, sale_changes
 from .uploads import UPLOADS_FOLDER
 
-QUARTERS = ("Q1", "Q2", "Q3", "Q4")
-QUARTER_END_MONTHS = (3, 6, 9, 12)
+SALES_TAX_FILE = "sales-tax.csv"
 COVER_SHEET = "READ-ME-FIRST.txt"
 # What each file in the package is for, in the order the cover sheet lists them.
 FILE_GUIDE = {
@@ -61,7 +71,7 @@ FILE_GUIDE = {
     "cost-of-goods-by-card.csv": "Each card sold: price, cost and profit.",
     "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
     "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
-    "sales-tax-by-quarter.csv": "Michigan sales tax figures, Q1 to Q4.",
+    SALES_TAX_FILE: "Sales tax figures for each state and filing period.",
     "partner-shares.csv": "Net profit and each partner's third (1065 and K-1s).",
     "platform-sales.csv": "eBay and Whatnot income, to check against their 1099-Ks.",
     "receipts/": "Receipts kept with the year's entries, named <entry>-<receipt>-<name>.",
@@ -120,12 +130,13 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last, SalesOnDay(changes, last)),
         "refunds-and-returns.csv": _refunds_and_returns([c for c in changes if first <= c.day <= last]),
         "unsold-inventory.csv": _unsold_inventory(session, last),
-        "sales-tax-by-quarter.csv": _sales_tax_by_quarter(session, first, last),
+        **_sales_tax(session, first, last, changes),
         **_tax_summary_tables(summary),
     }
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
-        package.writestr(COVER_SHEET, _cover_sheet(summary, first, last))
+        home_tax = sales_tax.home_rule(session, last)
+        package.writestr(COVER_SHEET, _cover_sheet(summary, first, last, home_tax, SALES_TAX_FILE in tables))
         for name, table in tables.items():
             package.writestr(name, csv_text(table))
         for upload in _uploads_of_year(session, files_dir, first, last):
@@ -287,28 +298,25 @@ def _unsold_inventory(session: Session, last: date) -> Table:
     return table
 
 
-def _sales_tax_by_quarter(session: Session, first: date, last: date) -> Table:
-    """The four calendar quarters that end within the business year: sales tax doesn't follow the business year."""
-    table = [["Quarter", "Michigan taxable", "Out of state", "Shipping left out", "Tax collected", "Tax owed at end"]]
-    ending = [
-        (year, quarter)
-        for year in (first.year, last.year)
-        for quarter, month in zip(QUARTERS, QUARTER_END_MONTHS, strict=True)
-        if (first.year, first.month) <= (year, month) <= (last.year, last.month)
+def _sales_tax(session: Session, first: date, last: date, changes: Sequence[SaleChange]) -> dict[str, Table]:
+    """One list per state, by how often it is filed. No file for a business that collects no sales tax."""
+    table = [
+        [
+            "State",
+            "Period",
+            "Taxable",
+            "Not taxed by this state",
+            "Shipping left out",
+            "Tax collected",
+            "Tax owed at end",
+        ]
     ]
-    for year, quarter in dict.fromkeys(ending):
-        figures = periods.sales_tax_quarter(session, f"{year}-{quarter}")
-        table.append(
-            [
-                figures.quarter,
-                fmt(figures.michigan_taxable_cents),
-                fmt(figures.out_of_state_cents),
-                fmt(figures.shipping_left_out_cents),
-                fmt(figures.tax_collected_cents),
-                fmt(figures.tax_owed_cents),
-            ]
-        )
-    return table
+    for tax in sales_tax.states(session):
+        for period in sales_tax_returns.periods_ending_between(tax.files, first, last):
+            figures = sales_tax_returns.sales_tax_return(session, tax.state, period, changes)
+            state, name, *cents = astuple(figures)
+            table.append([state, name, *map(fmt, cents)])
+    return {SALES_TAX_FILE: table} if len(table) > 1 else {}
 
 
 def _uploads_of_year(session: Session, files_dir: Path | None, first: date, last: date) -> list[Path]:
@@ -356,7 +364,7 @@ def _receipts_of_year(session: Session, files_dir: Path | None, first: date, las
     return found
 
 
-def _cover_sheet(summary: TaxSummary, first: date, last: date) -> str:
+def _cover_sheet(summary: TaxSummary, first: date, last: date, home_tax: sales_tax.TaxRule, has_sales_tax: bool) -> str:
     """Key totals first, then one line per file, so the accountant knows where to look before opening anything."""
     lines = [
         f"CARDLOT tax-time package, {summary.year}",
@@ -371,10 +379,14 @@ def _cover_sheet(summary: TaxSummary, first: date, last: date) -> str:
         f"  {PLATFORMS[channel]} income (1099-K check): {fmt(cents)}"
         for channel, cents in summary.platform_sales.items()
     ]
-    lines += _giveaway_lines(summary.giveaways)
+    lines += _giveaway_lines(summary.giveaways, home_tax)
     lines += ["", "Files (CSV files open in Excel)"]
     last_day = f"{last:%b} {last.day}"
-    lines += [f"  {name:<28} {purpose.format(last=last_day)}" for name, purpose in FILE_GUIDE.items()]
+    lines += [
+        f"  {name:<28} {purpose.format(last=last_day)}"
+        for name, purpose in FILE_GUIDE.items()
+        if name != SALES_TAX_FILE or has_sales_tax
+    ]
     return "\r\n".join(lines) + "\r\n"
 
 
@@ -388,15 +400,15 @@ def _business_year_lines(first: date, last: date) -> list[str]:
     ]
 
 
-def _giveaway_lines(giveaways: low_value_cards.Pool) -> list[str]:
-    """Giving stock away can owe Michigan use tax on its purchase price (Mich. Admin. Code R 205.112). The app cannot
-    know whether tax was paid when the cards were bought, so it asks the accountant instead of booking anything."""
-    if not giveaways.cards:
+def _giveaway_lines(giveaways: low_value_cards.Pool, home_tax: sales_tax.TaxRule) -> list[str]:
+    """Giving stock away can owe use tax on its purchase price, where there is a sales tax. The app cannot know
+    whether tax was paid when the cards were bought, so it asks the accountant instead of booking anything."""
+    if not giveaways.cards or not home_tax.percent:
         return []
     return [
         "",
         "For the accountant to confirm",
         f"  {giveaways.cards:,} cards were given away as marketing. Their cost, {fmt(giveaways.cost_cents)},",
         "  is in 6000 Advertising and not in 5000 Cost of Goods Sold.",
-        "  Is Michigan use tax (6% of that cost) due on them? None is booked.",
+        f"  Is {home_tax.state} use tax ({home_tax.percent.normalize():f}% of that cost) due on them? None is booked.",
     ]

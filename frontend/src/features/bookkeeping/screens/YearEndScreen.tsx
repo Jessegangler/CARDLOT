@@ -5,6 +5,7 @@
  */
 
 import { useState } from "react";
+import { collectsSalesTax } from "../../../lib/salesTax";
 import { businessYear, getFirstMonth, yearEnd, yearStart } from "../../../lib/businessYear";
 import { booksApi } from "../api";
 import { money, shortDate, todayIso } from "../format";
@@ -54,9 +55,9 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         <Card title="Package for the accountant" flow="B8 C">
           <p className="bkMuted">
             One zip that opens with a one-page cover sheet of key totals and what each file is for, then the P&amp;L,
-            balance sheet, trial balance, general ledger, cost of goods by card, refunds and returns, unsold inventory,
-            sales tax by quarter, partner shares, platform sales, receipts and the original statements. Every table is a
-            CSV that opens in Excel.
+            balance sheet, trial balance, general ledger, cost of goods by card, refunds and returns, unsold inventory,{" "}
+            {collectsSalesTax() ? "sales tax for each state, " : ""}partner shares, platform sales, receipts and the
+            original statements. Every table is a CSV that opens in Excel.
           </p>
           <button
             className="btn"
