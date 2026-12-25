@@ -90,6 +90,37 @@ describe("picking a sport in Card details", () => {
   });
 });
 
+describe("the graded and numbered answers in Card details (#483)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+  const box = (label: string) => screen.getByText(label, { selector: ".lbl" }).parentElement;
+
+  it("marks only what a card can't have, also after reopening", async () => {
+    vi.mocked(loadCard).mockResolvedValue({ ...card, graded_answer: "No", numbered_answer: "No", card_number: "220" });
+    render(<CardDetails cardId={7} onClose={vi.fn()} onSaved={vi.fn()} spotOf={() => null} />);
+    await screen.findByText("CL-000007");
+    for (const label of ["Graded by", "Grade", "Cert number", "Numbered"]) {
+      expect(box(label)).toHaveTextContent("Not applicable");
+    }
+    expect(box("Card number")).toHaveTextContent("220");
+    expect(box("Condition (not graded)")).toHaveTextContent("—");
+  });
+
+  it("won't save an answer that contradicts a saved detail, and closing saves nothing", async () => {
+    vi.mocked(loadCard).mockResolvedValue({ ...card, print_run: "12/99" });
+    render(<CardDetails cardId={7} onClose={vi.fn()} onSaved={vi.fn()} spotOf={() => null} />);
+    fireEvent.click(await screen.findByText(/Edit/));
+    fireEvent.change(screen.getByLabelText("Serial numbered?"), { target: { value: "No" } });
+    expect(screen.getByRole("alert")).toHaveTextContent('"Numbered" is filled in');
+    expect(screen.getByText(/Lock and save/)).toBeDisabled();
+    expect(screen.getByLabelText("Numbered")).toHaveValue("12/99");
+    fireEvent.click(screen.getByLabelText("Close"));
+    expect(saveCard).not.toHaveBeenCalled();
+  });
+});
+
 describe("the card's pictures in Card details", () => {
   afterEach(() => {
     cleanup();

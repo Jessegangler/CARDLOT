@@ -9,6 +9,7 @@ import {
   BLANK_FACTS,
   FLAG_FIELDS,
   TEXT_FACT_FIELDS,
+  contradicting,
   titleFromFacts,
   type CardFacts,
   type FlagFact,
@@ -114,6 +115,9 @@ export function entryProblems(entry: CardEntry): string[] {
   if (!parseDollarsToCents(entry.price)) problems.push("price");
   if (count === null) problems.push("how many (a whole number)");
   if (parseDollarsToCents(entry.listedPrice) === null) problems.push("listed price (a dollar amount)");
+  for (const { name, label } of TEXT_FACT_FIELDS) {
+    if (contradicting(entry.facts).includes(name)) problems.push(`"${label}" cleared, or another answer`);
+  }
   return problems;
 }
 

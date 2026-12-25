@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  UNKNOWN,
   changesFrom,
+  conflicts,
   describe as say,
   EMPTY_FORM,
   idsBetween,
@@ -103,6 +105,24 @@ describe("the edit bar", () => {
     const changes = { location: "Box 3", price_change_percent: -10 };
     expect(say(changes)).toBe("price down 10%, location to Box 3");
     expect(preview(card(1), changes)).toEqual(["price $20.00 → $18.00", "location Box 1 → Box 3"]);
+  });
+
+  it("finds what contradicts the graded and numbered answers in the whole selection (#483)", () => {
+    const graded = [1, 2, 3, 4].map((id) => card(id, { graded_answer: "Yes", grader: "PSA", grade: "9" }));
+    const cards = [...graded, card(5, { graded_answer: "No", print_run: "12/99" })];
+    expect(conflicts(cards, { grade: "10" })).toEqual([{ serial: "CL-000005", details: "Grade 10", canClear: false }]);
+    expect(conflicts(cards, { numbered_answer: "No" })).toEqual([
+      { serial: "CL-000005", details: "Numbered 12/99", canClear: true },
+    ]);
+    expect(conflicts(cards, { condition: "Mint" })).toHaveLength(4);
+    expect(conflicts(cards, { location: "Box 3" })).toEqual([]);
+  });
+
+  it("keeps an unknown answer apart from one that is left alone", () => {
+    const made = changesFrom({ ...EMPTY_FORM, texts: { graded_answer: UNKNOWN, numbered_answer: "" } });
+    expect(made).toEqual({ changes: { graded_answer: "" } });
+    expect(say({ graded_answer: "" })).toBe("graded? to Unknown");
+    expect(writtenOver([card(1, { graded_answer: "Yes" })], { graded_answer: "" })).toEqual(["graded? on 1 card"]);
   });
 
   it("leaves the keys alone while typing", () => {

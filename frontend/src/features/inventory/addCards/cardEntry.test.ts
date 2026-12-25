@@ -45,6 +45,17 @@ describe("a card on the add-inventory forms", () => {
     expect(entryProblems({ ...group, title: "Sam", count: "x", listedPrice: "ten" })).toHaveLength(3);
   });
 
+  it("won't save a grade on a card that isn't graded, and keeps each card's own answers (#483)", () => {
+    const ready = { ...newEntry(), title: "TEST", sport: "Hockey", price: "5" };
+    const player = changeFact(ready, "player", "Sam Testman");
+    const plain = changeFact(changeFact(player, "graded_answer", "No"), "numbered_answer", "No");
+    const graded = changeFact(changeFact(player, "graded_answer", "Yes"), "grade", "10");
+    expect([entryProblems(plain), entryProblems(graded)]).toEqual([[], []]);
+    expect(entryProblems(changeFact(plain, "grade", "10"))).toEqual(['"Grade" cleared, or another answer']);
+    expect(purchaseCard(plain).details).toMatchObject({ graded_answer: "No", numbered_answer: "No", grade: "" });
+    expect(purchaseCard(graded).details).toMatchObject({ graded_answer: "Yes", numbered_answer: "", grade: "10" });
+  });
+
   it("sends every answer, with a blank listed price as none", () => {
     const entry = { ...newEntry(), title: "TEST", location: "Binder 2", listedDate: "2026-12-05" };
     expect(purchaseCard(changeFact(entry, "year", "2025")).details).toMatchObject({

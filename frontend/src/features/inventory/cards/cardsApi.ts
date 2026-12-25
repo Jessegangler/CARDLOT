@@ -286,9 +286,11 @@ export interface BulkResult {
   ebay_price_problems?: string[];
 }
 
-/** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147). */
-export function bulkEdit(cardIds: number[], changes: BulkChanges): Promise<BulkResult> {
-  return patchJson<BulkResult>("/api/inventory/cards/bulk", { card_ids: cardIds, changes });
+/** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147).
+ * `clearRuledOut` also clears what a new graded or numbered answer rules out, once a person agreed (#483). */
+export function bulkEdit(cardIds: number[], changes: BulkChanges, clearRuledOut = false): Promise<BulkResult> {
+  const body = { card_ids: cardIds, changes, ...(clearRuledOut ? { clear_ruled_out: true } : {}) };
+  return patchJson<BulkResult>("/api/inventory/cards/bulk", body);
 }
 
 /** Puts back each card's own old values; refused, with nothing changed, if any card was changed since. */

@@ -25,7 +25,7 @@ from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, sho
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
-from ..services.cards import back_with_us, card_leaving, check_answers, sold_in_app
+from ..services.cards import back_with_us, card_leaving, check_answers, ruled_out_by, sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
@@ -361,6 +361,8 @@ class BulkChanges(BaseModel):
 class BulkEdit(BaseModel):
     card_ids: list[int] = Field(min_length=1, max_length=MAX_BULK_CARDS)
     changes: BulkChanges
+    # A person agreed that details the new graded or numbered answer rules out go, such as 12/99 (#483).
+    clear_ruled_out: bool = False
 
 
 class BulkResult(BaseModel):
@@ -387,8 +389,12 @@ def _named(cards: list[Card]) -> str:
     return names + (f" and {len(cards) - NAMED_CARDS} more" if len(cards) > NAMED_CARDS else "")
 
 
-def _bulk_values(card: Card, changes: BulkChanges) -> dict[str, object]:
+def _bulk_values(card: Card, changes: BulkChanges, clear_ruled_out: bool) -> dict[str, object]:
     values = changes.model_dump(exclude_unset=True, exclude={"price_change_percent", "status"})
+    if clear_ruled_out:
+        # Only what the card has, so undo knows it. A value sent along is never dropped: ``check_answers`` refuses it.
+        cleared = [field for field in ruled_out_by(values) if getattr(card, field) and field not in values]
+        values |= dict.fromkeys(cleared, "")
     if changes.status is not None:
         values["status"] = CardStatus(changes.status)
     if changes.price_change_percent is not None:
@@ -438,7 +444,7 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
     prices_before = [(card, card.listed_price_cents) for card in cards]
     undo, changed = [], 0
     for card in cards:
-        values = _bulk_values(card, body.changes)
+        values = _bulk_values(card, body.changes, body.clear_ruled_out)
         old = {field: _plain(getattr(card, field)) for field in values}
         applied = _apply(session, user, card, values)
         if ANSWERED & values.keys():
@@ -460,7 +466,7 @@ def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: Curren
     """Put back each card's own old values from a bulk edit. Refuses, and changes nothing, if any of those cards
     was changed since (its value is no longer what the bulk edit saved)."""
     require_writer(user, "edit cards")
-    allowed = set(BulkChanges.model_fields) - {"price_change_percent"}
+    allowed = set(BulkChanges.model_fields) - {"price_change_percent"} | {"cert_number", "print_run"}
     cards = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_([i.id for i in body.items])))}
     moved = []
     for item in body.items:
