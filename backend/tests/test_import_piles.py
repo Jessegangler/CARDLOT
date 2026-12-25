@@ -1,8 +1,19 @@
 """A row such as "Dollar box, 400 cards" comes in as a pile kept by count (#481). Every file here is made up."""
 
+from datetime import date
+
 import pytest
-from conftest import sign_in
+from conftest import get_user, sign_in
+from sqlalchemy import select
 from test_inventory_imports import IMPORTS, bring_in, look_at, saved_cards, whole_database
+from test_made_up_businesses import inventory_path
+
+from cardlot.db import session_scope
+from cardlot.models import LowValuePile
+from cardlot.services import consignments, low_value_cards, pile_sales
+from cardlot.services.accounts import PaymentMethod
+from cardlot.services.consignments import IN, NewPile, Terms
+from cardlot.services.pile_sales import PileCards
 
 PILE = "/api/inventory/low-value"
 SHEET = """Card,Paid,Qty,Price,Status
@@ -106,3 +117,77 @@ def test_what_is_seen_changes_when_the_pile_does(client, headers):
 def test_a_sold_row_is_never_a_pile(client, headers):
     sold = "Card,Paid,Qty,Status\nTEST Dollar box,120.00,400,sold\nTEST single,25.00,1,\n"
     assert look_at(client, headers, sold, boxes=BOTH[:1])["boxes"] == []
+
+
+def bring_in_business(client, headers, folder, name, ours):
+    """Their own sheet, with the rows named in ``ours`` as piles and every other big row left out."""
+    text = inventory_path(name, folder).read_text(encoding="utf-8-sig")
+    asked = look_at(client, headers, text)["boxes"]
+    answers = [{key: box[key] for key in ("sheet", "row")} for box in asked]
+    for answer, box in zip(answers, asked, strict=True):
+        answer["becomes"] = "pile" if box["name"] in ours else "out"
+    made = bring_in(client, headers, text, boxes=answers)
+    assert made.status_code == 200, made.text
+    return made.json()
+
+
+def sell(session, name, cards, price_cents):
+    pile_id = session.scalar(select(LowValuePile.id).where(LowValuePile.name == name))
+    pile_sales.record_direct_sale(
+        session,
+        get_user(session, "test-approver"),
+        entry_date=date(2026, 11, 28),
+        reference="TEST sale",
+        cards=[],
+        from_pile=[PileCards(cards, price_cents, pile_id=pile_id)],
+        payment_method=PaymentMethod.ZELLE,
+        buyer_state="OH",
+        post_now=True,
+    )
+
+
+def test_the_texas_boxes_come_in_as_piles_and_sell_at_their_cost(client, headers, tmp_path):
+    """By hand: $36 for 120, $40 for 200 and $90 for 60. S1, S3 and S4 of their month cost $9, $9 and $18."""
+    names = ("dollar box - football rookies", "dollar box - baseball", "five dollar box")
+    made = bring_in_business(client, headers, tmp_path, "texas_couple", names)
+    assert (made["cards"], made["cost_cents"], made["pile_cards"]) == (388, 78250, 380)
+    with session_scope(client.app.state.session_factory) as session:
+        for name, cards, price_cents in zip(names, (30, 45, 12), (3000, 4500, 6000), strict=True):
+            sell(session, name, cards, price_cents)
+    left = {name: pile[:2] for name, pile in piles(client, headers).items()}
+    assert left == {names[0]: (90, 2700), names[1]: (155, 3100), names[2]: (48, 7200)}
+
+
+def test_the_florida_piles_sell_and_owe_the_consignors_what_was_worked_out_by_hand(client, headers, tmp_path):
+    """The pile sales of their month: S1 for DUNE, S4 and S5 for KELP, S8 for SHORE, S2 and S7 from the house's own."""
+    made = bring_in_business(client, headers, tmp_path, "florida_consignment", ("quarter box", "dollar box"))
+    assert made["pile_cards"] == 1400
+    theirs = {
+        "DUNE": {"1991 Score baseball commons": 2400},
+        "KELP": {"basketball base commons": 3200, "football inserts": 640},
+        "SHORE": {"Pokémon bulk - commons & uncommons": 1800},
+    }
+    with session_scope(client.app.state.session_factory) as session:
+        for owner, boxes_of in theirs.items():
+            consignments.take_in(
+                session,
+                get_user(session, "test-approver"),
+                owner=owner,
+                reach="",
+                start_date=date(2026, 11, 1),
+                terms=Terms(due_date=None, fee_basis_points=3000, fee_per_card_cents=None),
+                cards=[],
+                piles=[NewPile(name, cards, asking_price_cents=None) for name, cards in boxes_of.items()],
+            )
+        sell(session, "1991 Score baseball commons", 300, 3000)
+        sell(session, "quarter box", 100, 2500)
+        sell(session, "basketball base commons", 400, 6000)
+        sell(session, "football inserts", 40, 3005)
+        sell(session, "dollar box", 60, 6000)
+        sell(session, "Pokémon bulk - commons & uncommons", 250, 2500)
+        owed = consignments.balances(session, IN)
+        by_owner = {session.get(consignments.Contact, key).name: cents for key, cents in owed.items()}
+        assert by_owner == {"DUNE": 2100, "KELP": 6303, "SHORE": 1750}
+        assert low_value_cards.all_piles(session).cards == 1240
+    ours = {name: pile[:2] for name, pile in piles(client, headers).items() if name in ("quarter box", "dollar box")}
+    assert ours == {"quarter box": (900, 4500), "dollar box": (340, 6800)}

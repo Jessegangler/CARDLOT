@@ -25,7 +25,8 @@ export function Boxes({ preview, choices, onChange }: BoxesProps) {
         pile: you sell from it by count.
       </p>
       <p className="sheet-note">
-        A pile keeps its name, count, cost and asking price per card. Other columns of that row are not kept.
+        A pile keeps its name, count, cost and asking price per card. Other columns of that row are not kept. A box that
+        belongs to someone else: leave it out here, and take it in under Inventory › Consignment.
       </p>
       <ul className="sheet-list">
         {boxes.map((box) => (
@@ -60,7 +61,7 @@ function BoxAnswer({ box, onChange }: { box: Box; onChange: (becomes: Becomes) =
   const answers: { becomes: Becomes; label: string }[] = [
     { becomes: "cards", label: "The same card" },
     { becomes: "pile", label: box.cards_in_pile === null ? "A pile" : "Add to that pile" },
-    ...(box.cards_in_pile ? [{ becomes: "out" as const, label: "Already in" }] : []),
+    { becomes: "out", label: box.cards_in_pile ? "Already in" : "Leave out" },
   ];
   return (
     <span className="sheet-in-or-not" role="radiogroup" aria-label={name}>

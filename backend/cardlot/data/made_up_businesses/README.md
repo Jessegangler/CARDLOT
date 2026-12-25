@@ -34,6 +34,10 @@ Don't tidy the inventory files or statements to suit a reader. Their mess is the
 a column, and the undo leaves the database as it was. `test_six_sheets.py` checks this. The month, the books, tax and
 the owners' shares are not run through CARDLOT yet: that is the full check at the end of #442.
 
+**Their boxes of cheap cards (#481):** the Texas and Florida boxes come in as piles, and selling from them gives the
+count, cost and money owed to the consignors that is worked out below. `test_import_piles.py` checks this. A consignor's
+pile is left out of the sheet and taken in under Inventory, Consignment.
+
 **The mixed shop (`new_york_big`) is not fully covered.** A third of its cards are Pokémon, and a sports card that works
 says nothing about those:
 
