@@ -1,10 +1,14 @@
-// Settings › Users and roles: every real login, and picking someone's role. The server checks every change too, and keeps
+// Settings › Users and roles: every real login, picking someone's role, fine-tuning it for one person (FineTune.tsx) and
+// the business's own roles (OwnRoles.tsx). The server checks every change too, and keeps
 // at least one approver (backend/cardlot/services/roles.py).
 
+import { useState } from "react";
 import { can, hasAll } from "../../lib/whoIsIn";
 import type { Role } from "../../app/session";
 import { Avatar } from "../../lib/Avatar";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
+import { FineTune } from "./FineTune";
+import { OwnRoles } from "./OwnRoles";
 import { changeRole, loadRoles, loadUsers, ROLE_NAMES, type Login } from "./usersApi";
 
 const ABOUT: Record<Role, string> = {
@@ -35,6 +39,7 @@ export function UsersTab({ me, say }: { me: number; say: (text: string) => void 
   const users = useLoad(loadUsers);
   const roles = useLoad(async () => (mayChange ? loadRoles() : null));
   const save = useAction();
+  const [fineTuning, setFineTuning] = useState<Login | null>(null);
 
   if (!users.data) {
     return <section className="card set-card">{users.error || "Loading the logins…"}</section>;
@@ -50,68 +55,99 @@ export function UsersTab({ me, say }: { me: number; say: (text: string) => void 
         `${shownName(login)} is now ${/^[aeiou]/i.test(name) ? "an" : "a"} ${value in ROLE_NAMES ? name.toLowerCase() : name}.`,
       );
     }, users.reload);
+  const reloadBoth = () => {
+    users.reload();
+    roles.reload();
+  };
   const described = roles.data?.ready_made.map(({ role }) => role) ?? FIRST_ROLES;
   const isLater = (role: Role) => choices.some(({ value, available }) => value === role && !available);
 
   return (
-    <section className="card set-card">
-      {users.data.map((login) => (
-        <div key={login.id} className="set-row">
-          <div className="set-user">
-            <Avatar name={shownName(login)} url={login.picture_url} className="set-avatar" />
-            <div>
-              <b>{shownName(login)}</b>
-              <div className="set-about">Signs in as {login.username}</div>
+    <>
+      <section className="card set-card">
+        {users.data.map((login) => (
+          <div key={login.id} className="set-row">
+            <div className="set-user">
+              <Avatar name={shownName(login)} url={login.picture_url} className="set-avatar" />
+              <div>
+                <b>{shownName(login)}</b>
+                <div className="set-about">Signs in as {login.username}</div>
+              </div>
+            </div>
+            <div className="set-row-buttons">
+              {roles.data && login.id !== me && login.role !== "approver" ? (
+                <button
+                  className="btn2"
+                  aria-label={`Fine-tune what ${shownName(login)} can do`}
+                  onClick={() => setFineTuning(login)}
+                >
+                  Fine-tune
+                </button>
+              ) : null}
+              <select
+                className="in set-select"
+                value={valueOf(login)}
+                disabled={!roles.data || save.busy || login.id === me}
+                title={mayChange && login.id === me ? "Nobody can change their own role." : undefined}
+                aria-label={`${shownName(login)}'s role`}
+                onChange={(e) => {
+                  const picked = choices.find(({ value }) => value === e.target.value);
+                  if (picked) void pick(login, picked);
+                }}
+              >
+                {choices.length ? (
+                  choices.map((choice) => (
+                    <option
+                      key={choice.value}
+                      value={choice.value}
+                      disabled={!choice.available || !hasAll(choice.permissions)}
+                    >
+                      {choice.name}
+                      {choice.available ? "" : " (not available yet)"}
+                    </option>
+                  ))
+                ) : (
+                  <option value={valueOf(login)}>{login.business_role ?? ROLE_NAMES[login.role]}</option>
+                )}
+              </select>
             </div>
           </div>
-          <select
-            className="in set-select"
-            value={valueOf(login)}
-            disabled={!roles.data || save.busy || login.id === me}
-            title={mayChange && login.id === me ? "Nobody can change their own role." : undefined}
-            aria-label={`${shownName(login)}'s role`}
-            onChange={(e) => {
-              const picked = choices.find(({ value }) => value === e.target.value);
-              if (picked) void pick(login, picked);
-            }}
-          >
-            {choices.length ? (
-              choices.map((choice) => (
-                <option
-                  key={choice.value}
-                  value={choice.value}
-                  disabled={!choice.available || !hasAll(choice.permissions)}
-                >
-                  {choice.name}
-                  {choice.available ? "" : " (not available yet)"}
-                </option>
-              ))
-            ) : (
-              <option value={valueOf(login)}>{login.business_role ?? ROLE_NAMES[login.role]}</option>
-            )}
-          </select>
-        </div>
-      ))}
-      {save.error || roles.error ? (
-        <div role="alert" className="set-error">
-          {save.error || roles.error}
-        </div>
-      ) : null}
-      <ul className="set-roles">
-        {described.map((role) => (
-          <li key={role}>
-            {ROLE_NAMES[role]}: {ABOUT[role]}
-            {isLater(role) ? <b> · Not available yet</b> : null}
-          </li>
         ))}
-      </ul>
-      {described.some(isLater) ? (
-        <div className="set-about">
-          A role that is not available yet can&apos;t be given: CARDLOT doesn&apos;t hide what cards cost, profit and
-          bank figures from anyone so far, and these roles may not see all of them.
-        </div>
+        {save.error || roles.error ? (
+          <div role="alert" className="set-error">
+            {save.error || roles.error}
+          </div>
+        ) : null}
+        <ul className="set-roles">
+          {described.map((role) => (
+            <li key={role}>
+              {ROLE_NAMES[role]}: {ABOUT[role]}
+              {isLater(role) ? <b> · Not available yet</b> : null}
+            </li>
+          ))}
+        </ul>
+        {described.some(isLater) ? (
+          <div className="set-about">
+            A role that is not available yet can&apos;t be given: CARDLOT doesn&apos;t hide what cards cost, profit and
+            bank figures from anyone so far, and these roles may not see all of them.
+          </div>
+        ) : null}
+        {mayChange ? null : <div className="set-about">Only the approver can change roles.</div>}
+      </section>
+      {roles.data ? <OwnRoles roles={roles.data} say={say} reload={reloadBoth} /> : null}
+      {roles.data && fineTuning ? (
+        <FineTune
+          login={fineTuning}
+          name={shownName(fineTuning)}
+          roles={roles.data}
+          saved={(text) => {
+            setFineTuning(null);
+            say(text);
+            reloadBoth();
+          }}
+          close={() => setFineTuning(null)}
+        />
       ) : null}
-      {mayChange ? null : <div className="set-about">Only the approver can change roles.</div>}
-    </section>
+    </>
   );
 }
