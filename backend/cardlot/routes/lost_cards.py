@@ -6,7 +6,7 @@ from dataclasses import asdict
 from datetime import date
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import LostCardClaim
@@ -23,12 +23,13 @@ def get_lost_cards(session: DbSession, _user: CurrentUser) -> list[dict]:
 class LostInMail(BaseModel):
     serial: str
     shipped_on: date
+    owner: str = Field(default="", max_length=40)
 
 
 @router.post("")
 def post_lost_card(body: LostInMail, session: DbSession, user: CurrentUser) -> dict:
     """A sold card got lost on its way to the buyer: ``{serial}``."""
-    card = lost_cards.mark_lost(session, user, body.serial, body.shipped_on)
+    card = lost_cards.mark_lost(session, user, body.serial, body.shipped_on, body.owner)
     session.commit()
     return {"serial": card.serial}
 
@@ -36,11 +37,12 @@ def post_lost_card(body: LostInMail, session: DbSession, user: CurrentUser) -> d
 class ClaimChange(BaseModel):
     claim: LostCardClaim | None = None
     shipped_on: date | None = None
+    owner: str | None = Field(default=None, max_length=40)
 
 
 @router.patch("/{card_id}")
 def patch_claim(card_id: int, body: ClaimChange, session: DbSession, user: CurrentUser) -> dict:
-    lost_cards.update_claim(session, user, card_id, claim=body.claim, shipped_on=body.shipped_on)
+    lost_cards.update_claim(session, user, card_id, claim=body.claim, shipped_on=body.shipped_on, owner=body.owner)
     session.commit()
     return {"saved": True}
 

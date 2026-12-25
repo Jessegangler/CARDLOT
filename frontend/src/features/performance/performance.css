@@ -745,32 +745,34 @@
 .perf-detail td {
   background: var(--soft);
 }
-.perf-group-cards {
-  list-style: none;
-  margin: 0;
-  padding: 4px 0;
-  display: grid;
-  gap: 4px;
-}
-.perf-group-cards li {
-  display: grid;
-  grid-template-columns: 1fr 90px 80px 80px;
-  gap: 10px;
-  font-size: 13px;
-  text-align: left;
-}
-.perf-group-cards li > :nth-child(n + 3) {
-  text-align: right;
-}
 .perf-more {
   margin-top: 8px;
 }
 /* A sale that opens its card (inventory/cards/cardLink.ts). */
 div.perf-sale[data-open-card]:hover,
-.perf-listed[data-open-card]:hover,
-.perf-group-cards li[data-open-card]:hover {
+.perf-listed[data-open-card]:hover {
   background: var(--hover);
 }
 .perf-sale b[data-open-card]:hover {
   text-decoration: underline;
+}
+
+/* Avoidable costs and lessons learned (AvoidableCosts.tsx) */
+.perf-notes .perf-sale-card {
+  flex: 1;
+}
+.perf-notes .perf-sale-card b {
+  white-space: normal;
+}
+.perf-notes .chip {
+  flex: none;
+}
+.perf-notes > .lbl {
+  margin-bottom: 8px;
+}
+.perf-scroll {
+  max-height: 260px;
+  margin-top: 8px;
+  padding-right: 8px;
+  overflow-y: auto;
 }

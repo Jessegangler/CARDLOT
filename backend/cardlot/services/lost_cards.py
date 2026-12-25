@@ -30,6 +30,7 @@ class LostCardRow:
     description: str
     # The rest is None for a card that was lost before claims were tracked.
     claim: LostCardClaim | None
+    owner: str | None
     shipped_on: date | None
     claim_from: date | None
     claim_by: date | None
@@ -53,6 +54,7 @@ def _row(card: Card, tracked: LostCard | None) -> LostCardRow:
         serial=card.serial,
         description=card.description,
         claim=tracked.claim if tracked else None,
+        owner=tracked.owner if tracked else None,
         shipped_on=tracked.shipped_on if tracked else None,
         claim_from=tracked.shipped_on + CLAIM_AFTER if tracked else None,
         claim_by=tracked.shipped_on + CLAIM_WITHIN if tracked else None,
@@ -60,8 +62,9 @@ def _row(card: Card, tracked: LostCard | None) -> LostCardRow:
     )
 
 
-def mark_lost(session: Session, user: User, serial: str, shipped_on: date) -> Card:
-    """A card from the inventory sheet got lost on its way to the buyer. A sale in the app has its own button."""
+def mark_lost(session: Session, user: User, serial: str, shipped_on: date, owner: str = "") -> Card:
+    """A card from the inventory sheet got lost on its way to the buyer. A sale in the app has its own button.
+    ``owner`` files the claim."""
     require_writer(user, "mark cards lost")
     card = session.scalars(select(Card).where(Card.serial == serial.strip().upper())).first()
     if card is None:
@@ -75,13 +78,14 @@ def mark_lost(session: Session, user: User, serial: str, shipped_on: date) -> Ca
     if shipped_on > date.today():
         raise BookkeepingError("The day it shipped can't be in the future.")
     card.status = CardStatus.LOST
-    track_claim(session, card, shipped_on)
+    track_claim(session, card, shipped_on, owner)
     audit.log(session, user, "card.lost", "card", card.id, f"{card.serial}, shipped {shipped_on}")
     return card
 
 
-def track_claim(session: Session, card: Card, shipped_on: date) -> None:
-    session.merge(LostCard(card_id=card.id, shipped_on=shipped_on, claim=LostCardClaim.TO_FILE, came_back_on=None))
+def track_claim(session: Session, card: Card, shipped_on: date, owner: str = "") -> None:
+    claim = LostCardClaim.TO_FILE
+    session.merge(LostCard(card_id=card.id, shipped_on=shipped_on, claim=claim, owner=owner, came_back_on=None))
 
 
 def update_claim(
@@ -91,6 +95,7 @@ def update_claim(
     *,
     claim: LostCardClaim | None = None,
     shipped_on: date | None = None,
+    owner: str | None = None,
 ) -> None:
     require_writer(user, "update claims")
     tracked = session.get(LostCard, card_id)
@@ -100,6 +105,8 @@ def update_claim(
         tracked.claim = claim
     if shipped_on:
         tracked.shipped_on = shipped_on
+    if owner is not None:
+        tracked.owner = owner
     said = f"{tracked.card.serial}, {tracked.claim.value}, shipped {tracked.shipped_on}"
     audit.log(session, user, "card.claim", "card", card_id, said)
 

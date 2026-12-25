@@ -39,15 +39,17 @@ def sold_card() -> Card:
 def test_a_card_lost_in_the_mail_gets_a_claim_to_file(session, approver):
     session.add_all([sold_card(), sheet_card("CL-000002", CardStatus.LOST)])
     session.flush()
-    mark_lost(session, approver, " cl-000001 ", SHIPPED)
+    mark_lost(session, approver, " cl-000001 ", SHIPPED, "TEST partner")
     tracked, older = lost_cards(session)
-    assert (tracked.serial, tracked.claim) == ("CL-000001", LostCardClaim.TO_FILE)
+    assert (tracked.serial, tracked.claim, tracked.owner) == ("CL-000001", LostCardClaim.TO_FILE, "TEST partner")
     assert (tracked.claim_from, tracked.claim_by) == (date(2026, 2, 9), date(2026, 4, 10))
     # Lost before claims were tracked: listed, so that it can come back, but with nothing to file.
     assert (older.serial, older.claim, older.claim_by) == ("CL-000002", None, None)
 
     update_claim(session, approver, tracked.card_id, claim=LostCardClaim.FILED, shipped_on=date(2026, 1, 12))
     assert lost_cards(session)[0].claim_from == date(2026, 2, 11)
+    update_claim(session, approver, tracked.card_id, owner="")
+    assert lost_cards(session)[0].owner == ""
 
 
 def test_only_a_sold_card_can_get_lost_on_its_way(session, approver):

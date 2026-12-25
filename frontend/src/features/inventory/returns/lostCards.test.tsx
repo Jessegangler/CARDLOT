@@ -11,6 +11,7 @@ const LOST: LostCard = {
   serial: "CL-000005",
   description: "TEST lost card",
   claim: "to_file",
+  owner: "Test partner",
   shipped_on: "2026-11-01",
   claim_from: "2026-12-01",
   claim_by: "2027-01-30",
@@ -67,7 +68,7 @@ describe("lost cards on the screen", () => {
 
   it("puts a card back only after asking", async () => {
     const onSaved = vi.fn();
-    render(<LostCards onSaved={onSaved} />);
+    render(<LostCards me="" onSaved={onSaved} />);
     fireEvent.click((await screen.findAllByRole("button", { name: "This card was returned" }))[1]);
     expect(sent).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Yes, we have it" }));
@@ -76,7 +77,7 @@ describe("lost cards on the screen", () => {
   });
 
   it("records a card lost in the mail, and a filed claim", async () => {
-    render(<LostCards onSaved={vi.fn()} />);
+    render(<LostCards me="" onSaved={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "I filed the claim" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     fireEvent.click(screen.getByRole("button", { name: "A card got lost in the mail" }));
@@ -87,15 +88,17 @@ describe("lost cards on the screen", () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent.map((one) => one.body)).toEqual([
       { claim: "filed" },
-      { serial: "cl-000007", shipped_on: "2026-12-10" },
+      { serial: "cl-000007", shipped_on: "2026-12-10", owner: "" },
     ]);
   });
 
-  it("puts up a sticky note only for a claim to file, and opens the lost cards from it", async () => {
+  it("puts up a sticky note only for a claim to file, and opens the lost cards from it", () => {
     const opened = vi.fn();
     window.addEventListener(GO_EVENT, opened);
-    render(<ClaimNotes canOpen />);
-    const note = await screen.findByRole("button");
+    render(<ClaimNotes lost={[LOST, OLD]} person="Someone else" canOpen />);
+    expect(screen.queryByRole("button")).toBeNull();
+    render(<ClaimNotes lost={[LOST, OLD]} person="Test partner" canOpen />);
+    const note = screen.getByRole("button");
     expect(note).toHaveTextContent("TEST lost card");
     expect(note).toHaveTextContent("File it now, by Jan 30");
     fireEvent.click(note);

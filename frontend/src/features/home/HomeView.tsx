@@ -9,12 +9,14 @@ import { NotConnected } from "../../lib/NotConnected";
 import { css } from "../../lib/css";
 import { ShowsToWrapUp } from "../events/ShowsToWrapUp";
 import { ShowsWithoutDrive } from "../operations/mileage/ShowsWithoutDrive";
+import { useLoad } from "../bookkeeping/useLoad";
+import { loadLostCards } from "../inventory/returns/lostCardsApi";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
-import { CLAIMS_PARTNER, ClaimNotes } from "./ClaimNotes";
+import { ClaimNotes } from "./ClaimNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { KeepingUp } from "./KeepingUp";
 import { OutsideImpressions } from "./OutsideImpressions";
@@ -42,6 +44,7 @@ export function HomeView({ v }: ViewProps) {
   const unconnected = notConnected(outside);
   const highlights = [...(own.data ? ownHighlights(own.data, today) : []), ...outsideHighlights(outside)];
   const recaps = useRecapNotes();
+  const lost = useLoad(loadLostCards);
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
@@ -158,6 +161,16 @@ export function HomeView({ v }: ViewProps) {
           <Problem error={recaps.error} />
           <div className="home-work">
             <div className="todoGrid">
+              {v.noteFilters?.length ? (
+                <div className="noteFilters" role="group" aria-label="Show sticky notes">
+                  <span>Sticky notes:</span>
+                  {v.noteFilters.map((filter: Item) => (
+                    <button key={filter.name} className="noteButton" aria-pressed={filter.on} onClick={filter.pick}>
+                      {filter.name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {(v.members ?? []).map((m: Item, mIndex: number) => (
                 <Fragment key={mIndex}>
                   <section className="card todoCard" style={{ borderTop: `5px solid ${m.color}` }}>
@@ -323,7 +336,7 @@ export function HomeView({ v }: ViewProps) {
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteHint}</span>
                     </div>
                     <div className="board-top">
-                      {m.name === CLAIMS_PARTNER ? <ClaimNotes canOpen={m.canOpenRecap} /> : null}
+                      <ClaimNotes lost={lost.data ?? []} person={m.name} canOpen={m.canOpenRecap} />
                       <RecapNotes
                         recaps={recaps}
                         person={m.name}

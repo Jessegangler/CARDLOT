@@ -57,7 +57,7 @@ export function ReturnsTab({ v }: ViewProps) {
       </div>
       {writingOff ? <WriteOffForm canPost={canPost} onSaved={saved} onClose={() => setWritingOff(false)} /> : null}
 
-      <LostCards onSaved={saved} />
+      <LostCards me={v.me} onSaved={saved} />
 
       <section className="card" aria-label="Waiting to come back">
         <div className="lbl">Refunded, waiting for the card</div>

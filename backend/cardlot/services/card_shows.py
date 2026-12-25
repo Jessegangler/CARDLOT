@@ -631,7 +631,7 @@ def _list_again(session: Session, cards: list[Card]) -> None:
 def _undo_entry(session: Session, user: User | None, entry: JournalEntry, show: CardShow) -> None:
     """A posted entry is reversed, a draft is deleted."""
     if entry.status == EntryStatus.DRAFT:
-        entry_undo.delete_draft(session, user, entry)
+        entry_undo.delete_draft(session, user, entry, at_show=True)
     else:
         entry_undo.reverse_entry(session, user, entry, show.show_date, at_show=True)
 

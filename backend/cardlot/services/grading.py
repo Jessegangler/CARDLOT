@@ -158,6 +158,7 @@ def receive(session: Session, user: User | None, returned: list[ReturnedCard], r
         if grade or cert_number:
             card.grade, card.cert_number = grade or card.grade, cert_number or card.cert_number
             card.grader = sent.submission.grader if sent else card.grader
+            card.graded_answer, card.condition = "Yes", ""
         card.status = CardStatus.HOLD
         words = f"back from {sent.submission.grader if sent else 'the grader'}{f', grade {grade}' if grade else ''}"
         audit.log(session, user, "card.graded", "card", card.id, f"{card.serial}: {words}")

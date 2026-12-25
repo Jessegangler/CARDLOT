@@ -67,7 +67,9 @@ export function ShowCashModal({ v }: ViewProps) {
         post_now: false,
       });
       setCountSaved(true);
-      v.sayShowCash(close.differenceCents === 0 ? "Count saved. Cash matches." : "Count saved as a draft for Jesse.");
+      v.sayShowCash(
+        close.differenceCents === 0 ? "Count saved. Cash matches." : "Count saved as a draft for the approver.",
+      );
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
     }

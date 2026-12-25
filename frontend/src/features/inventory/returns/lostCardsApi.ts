@@ -12,6 +12,8 @@ export interface LostCard {
   serial: string;
   description: string;
   claim: Claim | null;
+  /** Who files it. "" puts the note on everyone's board. */
+  owner: string | null;
   shipped_on: string | null;
   claim_from: string | null;
   claim_by: string | null;
@@ -23,11 +25,14 @@ export function loadLostCards(): Promise<LostCard[]> {
   return getJson<LostCard[]>(PATH);
 }
 
-export function postLostInMail(serial: string, shippedOn: string): Promise<{ serial: string }> {
-  return postJson(PATH, { serial, shipped_on: shippedOn });
+export function postLostInMail(serial: string, shippedOn: string, owner: string): Promise<{ serial: string }> {
+  return postJson(PATH, { serial, shipped_on: shippedOn, owner });
 }
 
-export function saveClaim(cardId: number, change: { claim?: Claim; shipped_on?: string }): Promise<unknown> {
+export function saveClaim(
+  cardId: number,
+  change: { claim?: Claim; shipped_on?: string; owner?: string },
+): Promise<unknown> {
   return patchJson(`${PATH}/${cardId}`, change);
 }
 

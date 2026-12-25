@@ -259,7 +259,7 @@ function goalsSlide(period: Period, sales: Sale[], goals: Goals): RecapSlide {
     return {
       ...slide,
       headline: "A clean slate",
-      text: `There is no goal for a ${period.length} yet. Set one on the Goals page and the next recap will cheer for it.`,
+      text: `No goal was saved for that ${period.length}. Set one on the Goals page and the next recap will cheer for it.`,
     };
   }
   if (reached === results.length) {

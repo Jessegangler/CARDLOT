@@ -1,7 +1,8 @@
 // What clicking rows in the Channels table opens: two or more channels are measured side by side, and each one lists its
-// cards. Clicking a measure sorts the cards by it.
+// cards. Clicking a measure sorts the cards by it. One channel alone is explained as a bar on Overview is (#327).
 
 import type { Ref } from "react";
+import { ExplainSales } from "../ExplainSales";
 import type { Sale } from "../performanceApi";
 import { money, total } from "../salesLogic";
 import { ChannelName } from "./ChannelLegend";
@@ -29,27 +30,44 @@ interface Props {
 }
 
 export function PickedChannels({ channels, sales, earlier, beforeLabel, clear, order, sortBy, ref }: Props) {
+  const [only, ...others] = channels;
+  const onlySales = others.length ? [] : salesOn(sales, only);
+  if (onlySales.length) {
+    return (
+      <section ref={ref} className="card fadeIn" aria-label="Picked channels">
+        <ChannelName channel={only} />
+        <ExplainSales
+          key={only}
+          sales={onlySales}
+          before={beforeLabel ? { sales: salesOn(earlier, only), label: beforeLabel } : null}
+          usual={sales}
+          askFirst="days"
+          list={(shown) => (
+            <>
+              <OrderChips order={order} sortBy={sortBy} />
+              <SoldCards sales={shown} order={order} />
+            </>
+          )}
+          closeLabel="Show all channels"
+          onClose={clear}
+        />
+      </section>
+    );
+  }
   return (
     <section ref={ref} className="card fadeIn" aria-label="Picked channels">
       <div className="perf-card-head">
-        <div className="lbl">{channels.length > 1 ? "Side by side" : "A closer look"}</div>
+        <div className="lbl">{others.length ? "Side by side" : "A closer look"}</div>
         <button className="btn2" onClick={clear}>
           Show all channels
         </button>
       </div>
-      {channels.length > 1 ? <SideBySide channels={channels} sales={sales} order={order} sortBy={sortBy} /> : null}
-      <div className="perf-splits channel-orders" role="group" aria-label="Sort the cards by">
-        {CARD_ORDERS.map(({ key, label }) => (
-          <button
-            key={key}
-            className={key === order ? "chip perf-split on" : "chip perf-split"}
-            aria-pressed={key === order}
-            onClick={() => sortBy(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {others.length ? (
+        <>
+          <SideBySide channels={channels} sales={sales} order={order} sortBy={sortBy} />
+          <OrderChips order={order} sortBy={sortBy} />
+        </>
+      ) : null}
       <div className="channel-lists">
         {channels.map((channel) => (
           <ChannelCards
@@ -63,6 +81,23 @@ export function PickedChannels({ channels, sales, earlier, beforeLabel, clear, o
         ))}
       </div>
     </section>
+  );
+}
+
+function OrderChips({ order, sortBy }: Pick<Props, "order" | "sortBy">) {
+  return (
+    <div className="perf-splits channel-orders" role="group" aria-label="Sort the cards by">
+      {CARD_ORDERS.map(({ key, label }) => (
+        <button
+          key={key}
+          className={key === order ? "chip perf-split on" : "chip perf-split"}
+          aria-pressed={key === order}
+          onClick={() => sortBy(key)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 

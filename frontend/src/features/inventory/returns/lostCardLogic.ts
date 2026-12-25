@@ -19,7 +19,7 @@ export function claimDue(card: LostCard, today: string): ClaimDue | null {
 
 export function claimStatus(card: LostCard, today: string): string {
   if (card.came_back_on) {
-    return `Back since ${dayLabel(card.came_back_on)}. Jesse still has to put its cost back in the books`;
+    return `Back since ${dayLabel(card.came_back_on)}. Its cost still has to go back in the books`;
   }
   if (card.claim === "filed") return "Claim filed, waiting for the money";
   if (card.claim === "paid") return "Claim paid";

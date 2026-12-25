@@ -3,6 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { PARTNERS } from "../../home/todosApi";
 import { todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
 import { Field, FormCard } from "../lowValue/FormCard";
@@ -17,7 +18,12 @@ interface LostCardsProps {
   onSaved: (message: string) => void;
 }
 
-export function LostCards({ onSaved }: LostCardsProps) {
+interface LostCardsTabProps extends LostCardsProps {
+  /** The partner who is signed in. Claims of cards they mark lost are theirs to file, unless they pick someone else. */
+  me: string;
+}
+
+export function LostCards({ me, onSaved }: LostCardsTabProps) {
   const [adding, setAdding] = useState(false);
   const lost = useLoad(loadLostCards);
   useCardSaved(lost.reload);
@@ -28,7 +34,7 @@ export function LostCards({ onSaved }: LostCardsProps) {
   };
   return (
     <>
-      {adding ? <LostInMailForm onSaved={saved} onClose={() => setAdding(false)} /> : null}
+      {adding ? <LostInMailForm me={me} onSaved={saved} onClose={() => setAdding(false)} /> : null}
       <section className="card" aria-label="Lost cards">
         <div className="returns-sale-head">
           <span className="lbl">Lost cards</span>
@@ -57,14 +63,17 @@ export function LostCards({ onSaved }: LostCardsProps) {
   );
 }
 
-function LostInMailForm({ onSaved, onClose }: LostCardsProps & { onClose: () => void }) {
+function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose: () => void }) {
+  const [owner, setOwner] = useState(PARTNERS.some((name) => name === me) ? me : "");
   const [serial, setSerial] = useState("");
   const [shippedOn, setShippedOn] = useState("");
   const { busy, error, run } = useAction();
   const save = () =>
     run(async () => {
-      const card = await postLostInMail(serial, shippedOn);
-      onSaved(`${card.serial} is marked Lost. A note to file the claim is on Jaren's board.`);
+      const card = await postLostInMail(serial, shippedOn, owner);
+      onSaved(
+        `${card.serial} is marked Lost. A note to file the claim is on ${owner ? `${owner}'s` : "everyone's"} board.`,
+      );
     });
   return (
     <FormCard
@@ -78,6 +87,10 @@ function LostInMailForm({ onSaved, onClose }: LostCardsProps & { onClose: () => 
       <div className="purchase-grid">
         <Field label="Serial *" value={serial} onChange={setSerial} placeholder="CL-000412" />
         <Field label="Day it shipped *" type="date" value={shippedOn} onChange={setShippedOn} />
+        <label>
+          <span className="lbl">Who files the claim</span>
+          <OwnerSelect owner={owner} change={setOwner} />
+        </label>
       </div>
     </FormCard>
   );
@@ -107,7 +120,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       setAsking(false);
       onSaved(
         status === "lost"
-          ? `${card.serial} is noted as back. Jesse still has to put its cost back in the books.`
+          ? `${card.serial} is noted as back. Its cost still has to go back in the books.`
           : `${card.serial} is back in stock, ${status === "listed" ? "Listed" : "on Hold"}.`,
       );
     });
@@ -144,6 +157,13 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
                 }}
               />
             </label>
+            <label className="returns-shipped">
+              <span className="lbl">Who files it</span>
+              <OwnerSelect
+                owner={card.owner ?? ""}
+                change={(owner) => run(() => saveClaim(card.card_id, { owner }), onClaimSaved)}
+              />
+            </label>
           </>
         ) : null}
         {card.claim === "filed" && !card.came_back_on ? (
@@ -166,6 +186,18 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       ) : null}
       <Problem text={error} />
     </div>
+  );
+}
+
+/** The reminder goes on this partner's board on Home. */
+function OwnerSelect({ owner, change }: { owner: string; change: (owner: string) => void }) {
+  return (
+    <select className="in" value={owner} onChange={(e) => change(e.target.value)}>
+      <option value="">Everyone</option>
+      {PARTNERS.map((name) => (
+        <option key={name}>{name}</option>
+      ))}
+    </select>
   );
 }
 

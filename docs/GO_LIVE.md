@@ -92,9 +92,10 @@ books: it can come in first, last, or on its own. Do the others in this order.
    **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
    total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
    has no room for it. Do this before you book a journal for the difference.
-3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for. Only the
-   business bank's layout is known so far: PayPal and Venmo statements are refused. In **Reconcile**, lines that agree with a Xero
+3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for, and
+   refuses a file whose layout belongs to another one. In **Reconcile**, lines that agree with a Xero
    journal show it as the suggestion: click "OK every suggested match", then code anything left.
+4. **PayPal statements**, the same way. See [PayPal statements](#paypal-statements).
 
 eBay payout files that Xero already booked are refused with "already in the Xero history". That is expected.
 
@@ -125,6 +126,20 @@ To stop it, close its two black windows. To start over, delete `CARDLOT-practice
    - or "Split", for one line that covers several accounts, such as eBay charging a refund to the bank.
 4. **Journals**: post the drafts that Lucas and Jaren started.
 
+### PayPal statements
+
+1. In PayPal's business account: **Activity › Download** (or **Reports › Activity download**).
+2. Transaction type **All transactions**, the dates, format **CSV**. Then **Create report**, and download it when it is
+   ready. Not "Completed payments": without the other rows the balances don't follow, and CARDLOT refuses the file.
+3. Under **Customize report fields**, keep Date, Type, Status, Currency, Gross, Fee, Net, Transaction ID, Reference Txn
+   ID, Balance and **Balance Impact**. CARDLOT says which column is missing.
+4. In CARDLOT: **Imports and exports**, choose the statement and the account PayPal.
+
+A payment comes in as two lines: what the buyer paid, which matches the sale, and PayPal's fee, for 8201. Dates may
+overlap with an earlier file: nothing comes in twice. Pending and declined rows stay out until a later file has them as
+completed. A line marked "Check first" says why it needs a look; "OK every suggested match" leaves it alone.
+**Compare the first real file with PayPal's own page before booking its lines:** the layout was worked out without one.
+
 ### Live bank feed (optional)
 
 With a Plaid account the bank's lines arrive by themselves, so bank statement CSVs are only a backup.
@@ -148,10 +163,12 @@ pretend transactions land in the books like real ones.
 
 ### Sabo and eBay (optional)
 
-Sabo's selling assistant (Inventory, bottom of the left menu) compares cards with eBay and lists them there.
+Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBay.
 
 1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
-   keys on after you subscribe to its account deletion notices or apply for the exemption, under Application Keys.
+   keys on after you subscribe to its account deletion notices, under Application Keys. **Don't apply for the exemption:**
+   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. The address eBay asks for is
+   issue #462, so wait for that one.
 2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
    (RuName).
 3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
@@ -163,23 +180,25 @@ Sabo's selling assistant (Inventory, bottom of the left menu) compares cards wit
 The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
 policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and changing
 orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`), messaging buyers
-(`commerce.message`) and cancelling orders (`sell.cancellation`). Check under Application Keys, "OAuth Scopes", that the
-keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or sign in with listing only (the server takes `{"basic": true}`
-on `POST /api/sabo/ebay/sign-in`; its button comes with the inventory screen work): listing works, and orders, payouts
-and messages stay by hand until the keyset has them. If only cancelling orders (`sell.cancellation`, for a card that sold
+(`commerce.message`), cancelling orders (`sell.cancellation`) and seeing "item not received" claims
+(`sell.inquiry.read`, #318). Check under Application Keys, "OAuth Scopes", that the
+keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or use "Sign in for
+listing only" under the refusal: listing works, and orders, payouts and messages stay by hand until the keyset has them.
+If only the claims permission (`sell.inquiry.read`) is missing, use "Sign in without lost-mail claims" under the
+refusal. If only cancelling orders (`sell.cancellation`, for a card that sold
 twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
 cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
 
-Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
-Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
+Sabo suggests a price only from our own sales of the same card away from eBay, in the last 180 days. Nothing from eBay
+is used for advice, because eBay's rules don't allow it (#265). "See this card on eBay" opens eBay's own search for a
+person to look at.
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
 ### Outside analytics (optional)
 
-Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, the home
-page shows an example marked "example" in its place. CARDLOT only reads them, and each one works
-without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
+Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, a "Not
+connected yet" note stands in its place. CARDLOT only reads them, and each one works without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
 
 - **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
 - **YouTube**: in the [Google Cloud console](https://console.cloud.google.com), make a project, turn on the YouTube

@@ -13,6 +13,7 @@
 // The card boxes and scanning are in ../addCards. Card pictures are saved after the purchase, like the receipt.
 // The receipt (optional) goes after the purchase, to the new entry's id. If only the receipt fails, the purchase is
 // kept (saving again would book it twice) and the message says so.
+// What is typed is kept on the server as a draft until everything is saved (purchaseDraft.ts, #518).
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
 
 import { useState } from "react";
@@ -27,6 +28,7 @@ import { savePictures } from "../addCards/cardScanApi";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadCard, type CardRow } from "../cards/cardsApi";
 import { loadRequiredDetails } from "../saboSeller/saboSellerApi";
+import { newClientId } from "../showMode/showModeLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
@@ -41,6 +43,9 @@ import {
   type PersonalPaymentChoice,
   type PurchaseChannel,
 } from "./purchaseLogic";
+import { serverTime } from "../../../lib/serverTime";
+import { keptCard, resumedCards, usePurchaseDraft, type FoundDraft } from "./purchaseDraft";
+import { PurchaseDraftOffer } from "./PurchaseDraftOffer";
 import { resellProblems } from "./resellLogic";
 
 const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
@@ -68,6 +73,7 @@ async function loadNewCards(cards: { id: number }[], warnings: string[]): Promis
 
 export function NewPurchaseModal({ v }: ViewProps) {
   useEscapeToClose(v.closePurchase);
+  const [clientId, setClientId] = useState(newClientId);
   const [purchaseType, setPurchaseType] = useState<PurchaseType>("cards");
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
@@ -83,6 +89,51 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const [receipt, setReceipt] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  /** Files a resumed draft had: the receipt, and the ids of the cards with a picture. */
+  const [lost, setLost] = useState<{ receipt: boolean; pictures: string[] }>({ receipt: false, pictures: [] });
+
+  /** The boxes that are kept as they are. */
+  const boxes = {
+    purchaseType,
+    date,
+    payment,
+    partner,
+    personalChoice,
+    channel,
+    receiptCardTotal,
+    shippingPaid,
+    salesTaxPaid,
+    acceptsCertificate,
+  };
+  const cardsToKeep = entries.map((entry) => keptCard(entry, lost.pictures));
+  const draft = usePurchaseDraft(
+    clientId,
+    { ...boxes, vendor, cards: cardsToKeep, hadReceipt: Boolean(receipt) || lost.receipt },
+    saving,
+  );
+  const resume = ({ client_id, content, was_saved }: FoundDraft) => {
+    const saved = { ...boxes, ...content } as typeof boxes & typeof content;
+    const cards = resumedCards(saved.cards);
+    setClientId(client_id); // The same one, so a purchase that was saved after all isn't booked twice.
+    setPurchaseType(saved.purchaseType);
+    setVendor(saved.vendor);
+    setDate(saved.date);
+    setPayment(PAYMENT_ORDER.includes(saved.payment) ? saved.payment : "bank");
+    setPartner(PARTNER_ORDER.includes(saved.partner) ? saved.partner : partner);
+    setPersonalChoice(saved.personalChoice);
+    setChannel(saved.channel in PURCHASE_CHANNELS ? saved.channel : "none");
+    setEntries(cards.entries);
+    setReceiptCardTotal(saved.receiptCardTotal);
+    setShippingPaid(saved.shippingPaid);
+    setSalesTaxPaid(saved.salesTaxPaid);
+    setAcceptsCertificate(saved.acceptsCertificate);
+    setLost({ receipt: saved.hadReceipt, pictures: cards.missing });
+    draft.settle(was_saved);
+  };
+  const toPickAgain = entries.flatMap((entry, index) =>
+    lost.pictures.includes(entry.id) && !entry.front ? [`the picture of card ${index + 1}`] : [],
+  );
+  if (lost.receipt && !receipt) toPickAgain.unshift("the receipt");
 
   const form = {
     cards: entries.map(purchaseCard),
@@ -117,7 +168,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
       const lot = await newLotFor(vendor, countCards(form.cards));
       const response = await postPurchase(
         buildPurchaseRequest(
-          { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot, channel },
+          { ...form, clientId, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot, channel },
           v.role === "approver",
         ),
       );
@@ -130,15 +181,36 @@ export function NewPurchaseModal({ v }: ViewProps) {
         }
       }
       const warnings = [...response.warnings, ...(await savePictures(entries, response.cards))];
-      if (receiptProblem) warnings.push(`The receipt did not save: ${receiptProblem}`);
+      if (receiptProblem)
+        warnings.push(`The receipt did not save: ${receiptProblem} Press Add new inventory to send it again.`);
+      else await draft.finish();
+      // Saved the first time after all? Then the cards are in the lot from that time.
+      const savedLot = response.cards[0]?.lot ?? lot;
       const resellCards = thenResell ? await loadNewCards(response.cards, warnings) : [];
-      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, lot, resellCards);
+      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, savedLot, resellCards);
     } catch (error) {
       // Keep the screen open so nothing typed is lost. The server's own words say what to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
       setSaving(false);
     }
   };
+
+  const { found } = draft;
+  if (found) {
+    return (
+      <div className="purchase-overlay">
+        <div className="card purchase-card">
+          <div className="purchase-head">
+            <h2 className="h2">Buy cards</h2>
+            <button className="btn2" onClick={v.closePurchase} aria-label="Close">
+              ✕
+            </button>
+          </div>
+          <PurchaseDraftOffer draft={found} resume={() => resume(found)} gone={() => draft.settle()} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="purchase-overlay">
@@ -302,9 +374,24 @@ export function NewPurchaseModal({ v }: ViewProps) {
           </div>
         ) : null}
 
+        {toPickAgain.length ? (
+          <div className="purchase-warning">
+            Files are not kept with an unfinished purchase. Pick again: {toPickAgain.join(", ")}.
+          </div>
+        ) : null}
+        {draft.problem ? (
+          <div role="alert" className="purchase-error">
+            What you typed is not kept yet. {draft.problem}
+          </div>
+        ) : draft.savedAt ? (
+          <div className="lbl">
+            Kept on the server at {serverTime(draft.savedAt).toLocaleTimeString()}. You can close this and go on later.
+          </div>
+        ) : null}
+
         <div className="purchase-actions">
           <button className="btn2" onClick={v.closePurchase}>
-            Cancel
+            Close
           </button>
           <button className="btn" disabled={cannotSave} onClick={() => save(false)}>
             {saving ? "Saving…" : "Save purchase"}

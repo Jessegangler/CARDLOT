@@ -17,6 +17,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
+from .. import us_time
 from ..models import (
     AuditLog,
     EntrySource,
@@ -28,8 +29,10 @@ from ..models import (
     SaleItem,
     SaleItemOutcome,
     SalePileItem,
+    as_utc,
 )
 from . import accounts as acct
+from . import business
 from .problems import OWN_SALE_CHANNELS, pile_cost
 
 NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
@@ -118,10 +121,12 @@ def _undone_sales(session: Session) -> dict[int, JournalEntry]:
 def _closed_without_entry(session: Session) -> dict[tuple[int, int], date]:
     """(sale, card) of the returns that were marked as never come back, with the day it was marked."""
     days = {}
+    clock = business.clock(session)
     for logged in session.scalars(select(AuditLog).where(AuditLog.action == "card.lost")):
         named = NAMES_A_SALE.match(logged.detail)
         if named:
-            days[int(named[1]), int(logged.object_id)] = logged.at.date()
+            marked = us_time.local(clock, as_utc(logged.at))  # the day on the business's own clock
+            days[int(named[1]), int(logged.object_id)] = marked.date()
     return days
 
 
