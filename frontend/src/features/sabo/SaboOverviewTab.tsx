@@ -2,6 +2,7 @@
 // label saying plainly what works today (issue 199). Sales takes its label from the eBay connection, so it changes
 // by itself.
 
+import { uses } from "../../lib/features";
 import type { ReactNode } from "react";
 import { can } from "../../lib/whoIsIn";
 import { booksApi } from "../bookkeeping/api";
@@ -34,29 +35,33 @@ export function SaboOverviewTab({ openTab, openBooks, goTo }: Props) {
         </div>
       ) : null}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
-        <Job
-          name="Sales"
-          who="Listing · eBay"
-          color="#d7263d"
-          count={hold.data?.total}
-          countLabel={hold.data?.total === 1 ? "card on Hold" : "cards on Hold"}
-          action="Check prices"
-          onOpen={() => openTab("sell")}
-          today={salesToday(ebay.data, ebay.error)}
-        >
-          Checks cards on Hold against our own sales away from eBay and says which are worth selling. You list each one
-          with a click.
-        </Job>
-        <Job
-          name="Acquisitions"
-          who="Buying"
-          color="#1f4fd1"
-          action="See what's coming"
-          onOpen={() => openTab("deals")}
-          today={{ works: "no", text: "Finding auctions and the buy check wait for #153." }}
-        >
-          Will find eBay auctions ending soon, and check asking prices at the table: buy, counter or pass.
-        </Job>
+        {uses("ebay") ? (
+          <>
+            <Job
+              name="Sales"
+              who="Listing · eBay"
+              color="#d7263d"
+              count={hold.data?.total}
+              countLabel={hold.data?.total === 1 ? "card on Hold" : "cards on Hold"}
+              action="Check prices"
+              onOpen={() => openTab("sell")}
+              today={salesToday(ebay.data, ebay.error)}
+            >
+              Checks cards on Hold against our own sales away from eBay and says which are worth selling. You list each
+              one with a click.
+            </Job>
+            <Job
+              name="Acquisitions"
+              who="Buying"
+              color="#1f4fd1"
+              action="See what's coming"
+              onOpen={() => openTab("deals")}
+              today={{ works: "no", text: "Finding auctions and the buy check wait for #153." }}
+            >
+              Will find eBay auctions ending soon, and check asking prices at the table: buy, counter or pass.
+            </Job>
+          </>
+        ) : null}
         {seesBooks ? (
           <Job
             name="Bookkeeping"

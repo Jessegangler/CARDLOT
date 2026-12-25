@@ -2,6 +2,7 @@
 // Inventory hub (flowchart page 7).
 // The view only renders; every value and handler comes from the view model (v).
 
+import { uses } from "../../lib/features";
 import { PageMenu } from "../../lib/PageMenu";
 import { can } from "../../lib/whoIsIn";
 import type { ViewProps } from "../../app/types";
@@ -21,7 +22,7 @@ export function InventoryView({ v }: ViewProps) {
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1" }}>
         <PageMenu title="Inventory hub" pages={v.side ?? []} open={v.inventoryPage} goTo={v.openInventoryPage}>
-          {can("see_cost") ? <SaboSellerButton /> : null}
+          {uses("ebay") && can("see_cost") ? <SaboSellerButton /> : null}
         </PageMenu>
         <main className="page-main" style={{ flex: "999 1 560px" }}>
           {v.tDash ? <InventoryDashboard v={v} /> : null}

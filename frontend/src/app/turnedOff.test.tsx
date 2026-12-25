@@ -48,10 +48,13 @@ afterEach(() => {
   window.location.hash = "";
 });
 
+/** Without a page of its own: only boxes. */
+const NO_PAGE = ["youtube"];
+
 it("takes pages away for every switch, and gives the same ones back", () => {
   const all = everyPage();
   expect(FEATURES.length).toBeGreaterThan(0);
-  for (const key of FEATURES) {
+  for (const key of FEATURES.filter((each) => !NO_PAGE.includes(each))) {
     setFeaturesOff([key]);
     expect(everyPage().length, key).toBeLessThan(all.length);
   }
@@ -91,4 +94,23 @@ it("says what is still open before it turns something off", async () => {
   // Nothing is open here, so it asks nothing.
   fireEvent.click(screen.getByRole("switch", { name: "grading" }));
   await waitFor(() => expect(off).toEqual(["grading"]));
+});
+
+it("shows no word about eBay, Whatnot, card shows or YouTube on any page once they are off", async () => {
+  off = ["ebay", "whatnot", "in_person", "youtube"];
+  render(<App />);
+  await screen.findByText(/game day/i);
+  const names = /ebay|whatnot|card shows?|streams?\b|youtube/i;
+  const found: string[] = [];
+  const pages = everyPage().filter((page) => !page.startsWith("bookkeeping/") && page !== "settings/business");
+  for (const page of ["", "calendar", ...pages]) {
+    await act(async () => {
+      window.history.pushState(null, "", `#/${page}`);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    const said = document.body.textContent?.match(names);
+    if (said)
+      found.push(`${page}: …${document.body.textContent!.slice(Math.max(0, said.index! - 40), said.index! + 40)}…`);
+  }
+  expect(found).toEqual([]);
 });

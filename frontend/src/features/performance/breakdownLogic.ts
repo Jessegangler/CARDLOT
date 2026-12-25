@@ -1,5 +1,6 @@
 /** Tables of sales: by period, by price and by channel, and the way from sales down to profit. Whole cents. */
 
+import { usesChannel } from "../../lib/features";
 import { PRICE_GROUPS } from "../../lib/priceGroups";
 import type { Bucket } from "./dateRange";
 import type { ExpenseRow, Sale } from "./performanceApi";
@@ -71,13 +72,14 @@ export function byGroup(sales: Sale[], split: Split): BreakdownRow[] {
 /** The three places the business sells. */
 export const SELLING_CHANNELS = ["ebay", "whatnot", "in_person"];
 
-/** One row per selling channel, also before its first sale. Trades are not a selling channel, so they are left out. */
+/** One row per selling channel the business uses, also before its first sale, and per channel with sales. Trades are not a selling channel, so they are left out. */
 export function byChannel(sales: Sale[]): BreakdownRow[] {
   const rows = byGroup(
     sales.filter((sale) => sale.channel !== "trade"),
     "channel",
   );
-  const withoutSales = SELLING_CHANNELS.map((channel) => CHANNEL_LABELS[channel])
+  const withoutSales = SELLING_CHANNELS.filter(usesChannel)
+    .map((channel) => CHANNEL_LABELS[channel])
     .filter((label) => !rows.some((row) => row.label === label))
     .map((label) => breakdownRow(label, []));
   return [...rows, ...withoutSales];

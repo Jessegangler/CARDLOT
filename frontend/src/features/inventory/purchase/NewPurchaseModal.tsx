@@ -16,6 +16,7 @@
 // What is typed is kept on the server as a draft until everything is saved (purchaseDraft.ts, #518).
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
 
+import { uses } from "../../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
@@ -36,6 +37,7 @@ import {
   PARTNER_LABELS,
   PAYMENT_LABELS,
   PURCHASE_CHANNELS,
+  purchaseChannels,
   buildPurchasePreview,
   countCards,
   formatCents,
@@ -245,7 +247,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
           <label>
             <span className="lbl">Bought through</span>
             <select className="in" value={channel} onChange={(e) => setChannel(e.target.value as PurchaseChannel)}>
-              {Object.entries(PURCHASE_CHANNELS).map(([value, label]) => (
+              {purchaseChannels(channel).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -399,6 +401,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
           </button>
           <button
             className="btn"
+            hidden={!uses("ebay")}
             disabled={cannotSave || missingToResell.length > 0}
             onClick={() => save(true)}
             title="Saves the purchase, then opens the new cards ready to list on eBay"
@@ -406,7 +409,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
             Save and resell
           </button>
         </div>
-        {missingToResell.length ? (
+        {uses("ebay") && missingToResell.length ? (
           <div className="lbl purchase-hint">
             To resell on eBay, still needed:
             {missingToResell.map((problem) => (

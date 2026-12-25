@@ -1,5 +1,6 @@
 /** Turns the inventory summary into the tiles, rows and bars the dashboard shows. Pure functions. */
 
+import { uses } from "../../../lib/features";
 import { formatCents } from "../purchase/purchaseLogic";
 import type { InventorySummary } from "./summaryApi";
 
@@ -62,14 +63,16 @@ export function tiles(summary: InventorySummary): Tile[] {
   ];
 }
 
+const SOLD_ON_WHATNOT = "Sold on Whatnot, waiting for payout";
+
 /** `tab` is the Inventory page that shows them. */
 export function attentionRows({ attention }: InventorySummary): { label: string; count: number; tab: string }[] {
   return [
     { label: "Listed over 30 days, not sold", count: attention.listed_too_long, tab: "db" },
     { label: "On Hold with no Assigned to", count: attention.hold_unassigned, tab: "db" },
     { label: "At grader now", count: attention.at_grader, tab: "grading" },
-    { label: "Sold on Whatnot, waiting for payout", count: attention.whatnot_awaiting_payout, tab: "db" },
-  ];
+    { label: SOLD_ON_WHATNOT, count: attention.whatnot_awaiting_payout, tab: "db" },
+  ].filter(({ label, count }) => count || label !== SOLD_ON_WHATNOT || uses("whatnot"));
 }
 
 export function ageBars({ stock_by_age: ages }: InventorySummary): { label: string; cards: number; height: string }[] {
