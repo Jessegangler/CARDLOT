@@ -102,7 +102,7 @@ def transfer_account_id(session: Session, line: FeedLine) -> int | None:
     PayPal or Venmo transfer that isn't booked yet."""
     if line.role == LineRole.TRANSFER:
         return acct.find_account_id(session, acct.BUSINESS_BANK)
-    if line.account.name != acct.BUSINESS_BANK:
+    if line.account_id != acct.find_account_id(session, acct.BUSINESS_BANK):
         return None
     sides = session.scalars(
         select(FeedLine).where(

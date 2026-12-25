@@ -9,6 +9,7 @@ import {
   BLANK_FACTS,
   FLAG_FIELDS,
   TEXT_FACT_FIELDS,
+  contradicting,
   titleFromFacts,
   type CardFacts,
   type FlagFact,
@@ -49,6 +50,8 @@ export interface CardEntry {
   reading: CardReading | null;
   /** Fields the scan was not sure about and nobody has touched since. */
   unsure: string[];
+  /** The sport changed under a team: someone has to pick another, clear it or keep it before saving (#484). */
+  teamToCheck: boolean;
 }
 
 /** What a whole batch has in common. New cards start with it. */
@@ -74,6 +77,7 @@ export function newEntry(shared: SharedFields = NOTHING_SHARED): CardEntry {
     scanError: "",
     reading: null,
     unsure: [],
+    teamToCheck: false,
   };
 }
 
@@ -88,11 +92,17 @@ export function changeTitle(entry: CardEntry, title: string): CardEntry {
 }
 
 export function changeFact(entry: CardEntry, name: TextFact | FlagFact, value: string | boolean): CardEntry {
-  return { ...entry, facts: { ...entry.facts, [name]: value }, unsure: without(entry.unsure, name) };
+  const teamToCheck = name === "team" ? false : entry.teamToCheck;
+  return { ...entry, facts: { ...entry.facts, [name]: value }, unsure: without(entry.unsure, name), teamToCheck };
 }
 
 export function changeSport(entry: CardEntry, sport: string): CardEntry {
-  return { ...entry, sport, unsure: without(entry.unsure, "sport") };
+  const teamToCheck = entry.teamToCheck || (sport !== entry.sport && entry.facts.team !== "");
+  return { ...entry, sport, unsure: without(entry.unsure, "sport"), teamToCheck };
+}
+
+export function keepTeam(entry: CardEntry): CardEntry {
+  return { ...entry, teamToCheck: false };
 }
 
 function without(names: string[], name: string): string[] {
@@ -111,9 +121,13 @@ export function entryProblems(entry: CardEntry): string[] {
   if (!entryTitle(entry)) problems.push("title");
   if (!isCardGroup(entry) && !entry.facts.player.trim()) problems.push("player");
   if (!entry.sport) problems.push("sport");
+  if (entry.teamToCheck) problems.push("team checked for the new sport");
   if (!parseDollarsToCents(entry.price)) problems.push("price");
   if (count === null) problems.push("how many (a whole number)");
   if (parseDollarsToCents(entry.listedPrice) === null) problems.push("listed price (a dollar amount)");
+  for (const { name, label } of TEXT_FACT_FIELDS) {
+    if (contradicting(entry.facts).includes(name)) problems.push(`"${label}" cleared, or another answer`);
+  }
   return problems;
 }
 
@@ -191,7 +205,11 @@ export function applyReading(entry: CardEntry, pictures: CardPictures, reading: 
     filled.push("sport");
   }
   const unsure = reading.unsure.filter((name) => filled.includes(name));
-  return { ...entry, facts, sport, unsure, reading, scan: "read" };
+  // A team from the scan goes with the sport it read. One that was typed goes with the sport that was there.
+  const sportMoved = filled.includes("team")
+    ? reading.sport !== "" && sport !== reading.sport
+    : entry.teamToCheck || sport !== entry.sport;
+  return { ...entry, facts, sport, unsure, reading, scan: "read", teamToCheck: facts.team !== "" && sportMoved };
 }
 
 /** A slow answer about a picture that has been replaced since is out of date. */
