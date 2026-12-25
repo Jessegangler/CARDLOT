@@ -20,7 +20,8 @@ import {
   type PersonalPaymentChoice,
 } from "../purchase/purchaseLogic";
 import { buildGradingRequest, postGrading } from "./gradingApi";
-import { GRADERS, buildGradingPreview, type Grader, type GradingCard } from "./gradingLogic";
+import { GraderField } from "./GraderField";
+import { buildGradingPreview, type GradingCard } from "./gradingLogic";
 
 const PAYMENT_ORDER: PaymentMethod[] = ["bank", "paypal", "venmo", "zelle", "partner_personal"];
 const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
@@ -31,7 +32,7 @@ function messageOf(error: unknown): string {
 
 export function GradingModal({ v }: ViewProps) {
   useEscapeToClose(v.closeGrading);
-  const [grader, setGrader] = useState<Grader>("PSA");
+  const [grader, setGrader] = useState("PSA");
   const [date, setDate] = useState(todayLocal);
   const [cards, setCards] = useState<GradingCard[]>([]);
   const [expectedReturn, setExpectedReturn] = useState("");
@@ -98,14 +99,7 @@ export function GradingModal({ v }: ViewProps) {
         <LiveOnEbayWarning cardIds={cards.map((card) => card.cardId)} />
 
         <div className="purchase-grid">
-          <label>
-            <span className="lbl">Grader *</span>
-            <select className="in" value={grader} onChange={(e) => setGrader(e.target.value as Grader)}>
-              {GRADERS.map((each) => (
-                <option key={each}>{each}</option>
-              ))}
-            </select>
-          </label>
+          <GraderField label="Grader *" value={grader} onChange={setGrader} />
           <label>
             <span className="lbl">Date sent *</span>
             <input className="in" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -195,7 +189,7 @@ export function GradingModal({ v }: ViewProps) {
           <button className="btn2" onClick={v.closeGrading}>
             Cancel
           </button>
-          <button className="btn" disabled={!preview.canSave || busy} onClick={send}>
+          <button className="btn" disabled={!preview.canSave || !grader.trim() || busy} onClick={send}>
             {busy ? "Saving…" : "Send to grader"}
           </button>
         </div>
