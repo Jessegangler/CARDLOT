@@ -276,6 +276,8 @@ export interface PayoutLine {
   fees_cents: Record<string, number>;
   net_cents: number;
   card: Card | null;
+  cards_sold: number;
+  serials: string[];
   match_method: string | null;
   net_after_fees_cents: number | null;
   profit_cents: number | null;
@@ -769,6 +771,9 @@ export const booksApi = {
     getJson<Card[]>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/suggestions`),
   matchPayoutLine: (payoutId: number, lineId: number, cardId: number) =>
     postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { card_id: cardId }),
+  /** A lot: every card it had, and how many of one that is a group. */
+  matchPayoutLot: (payoutId: number, lineId: number, cards: { card_id: number; count: number }[]) =>
+    postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { cards }),
   payoutsFromEbay: () => postJson<FetchedPayouts>(`${BOOKS}/payouts/from-ebay`, {}),
   approvePayout: (id: number) => postJson<Payout>(`${BOOKS}/payouts/${id}/approve`, {}),
 
@@ -788,8 +793,12 @@ export const booksApi = {
     postJson<{ confirmed: number }>(`${BOOKS}/feed-lines/approve-matched${query({ account_id: accountId })}`, {}),
 
   bankConnections: () => getJson<BankFeeds>(`${BOOKS}/bank-connections`),
-  startBankLink: (accountId: number, startDate: string) =>
-    postJson<BankLink>(`${BOOKS}/bank-connections/link`, { account_id: accountId, start_date: startDate || null }),
+  startBankLink: (accountId: number, startDate: string, beforeAsking: () => void) =>
+    postJson<BankLink>(
+      `${BOOKS}/bank-connections/link`,
+      { account_id: accountId, start_date: startDate || null },
+      beforeAsking,
+    ),
   finishBankLink: (accountId: number, linkToken: string, startDate: string) =>
     postJson<{ connection: BankConnection | null }>(`${BOOKS}/bank-connections/finish`, {
       account_id: accountId,

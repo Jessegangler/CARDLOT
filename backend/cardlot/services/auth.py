@@ -9,18 +9,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotSignedIn
 from ..leaked_passwords import is_leaked
-from ..models import AuthToken, PasswordLink, Role, User, as_utc
+from ..models import AuthToken, KnownDevice, PasswordLink, Role, User, as_utc
 from ..permissions import READY_MADE
 from .roles import check_figures
 
 SESSION_LENGTH = timedelta(hours=12)
+PASSWORD_COUNTS_FOR = timedelta(minutes=10)  # then the next risky thing asks for it again
+DEVICE_KEPT_FOR = timedelta(days=400)  # as long as a browser keeps a cookie
 PASSWORD_HASH_NAME = "sha256"
 PASSWORD_ITERATIONS = 600_000
 SALT_BYTES = 16
@@ -30,6 +32,7 @@ MIN_PASSWORD_LENGTH = 15
 DEFAULT_USERNAME = "cardlot"
 DEFAULT_DISPLAY_NAME = "CARDLOT"
 WRONG_LOGIN_MESSAGE = "Wrong username or password."
+SWITCHED_OFF_MESSAGE = "This login is switched off. Ask whoever runs CARDLOT in your business."
 
 # Says whether a new password is known from a break-in. Tests give their own, so they never go online.
 LeakedCheck = Callable[[str], bool]
@@ -101,6 +104,8 @@ def check_password(session: Session, username: str, password: str) -> User:
     right = verify_password(password, user.password_hash if user and user.password_hash else _NOBODYS_HASH)
     if user is None or not right:
         raise NotSignedIn(WRONG_LOGIN_MESSAGE)
+    if user.switched_off_at:  # said only to who knows the password, so it doesn't tell which logins exist
+        raise NotSignedIn(SWITCHED_OFF_MESSAGE)
     return user
 
 
@@ -127,7 +132,8 @@ def auto_sign_in(session: Session, signed_in_from: SignedInFrom | None = None) -
 
 
 def _first_approver(session: Session) -> User | None:
-    return session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
+    approvers = select(User).where(User.role == Role.APPROVER, User.switched_off_at.is_(None))
+    return session.scalars(approvers.order_by(User.id)).first()
 
 
 def _create_default_user(session: Session) -> User:
@@ -143,13 +149,18 @@ def _create_default_user(session: Session) -> User:
 MAX_DISPLAY_NAME = 60
 
 
-def rename(session: Session, user: User, display_name: str) -> User:
-    """Settings › Account: the name the app shows for this person. Written to the audit log."""
+def clean_name(display_name: str) -> str:
     name = " ".join(display_name.split())
     if not name:
         raise BookkeepingError("Please enter a name.")
     if len(name) > MAX_DISPLAY_NAME:
         raise BookkeepingError(f"Names can be at most {MAX_DISPLAY_NAME} characters.")
+    return name
+
+
+def rename(session: Session, user: User, display_name: str) -> User:
+    """Settings › Account: the name the app shows for this person. Written to the audit log."""
+    name = clean_name(display_name)
     if name != user.display_name:
         audit.log(session, user, "user.rename", "user", user.id, f"{user.display_name or user.username} -> {name}")
         user.display_name = name
@@ -188,6 +199,12 @@ def set_password(session: Session, user: User, new: str) -> None:
     audit.log(session, user, "user.password_new", "user", user.id, f"signed out {ended} session(s)")
 
 
+def shut_out(session: Session, user: User) -> None:
+    """For a login that is switched off: every session ends, and a link for a new password stops working."""
+    session.execute(delete(AuthToken).where(AuthToken.user_id == user.id))
+    session.execute(delete(PasswordLink).where(PasswordLink.user_id == user.id))
+
+
 def open_sessions(session: Session, user: User) -> list[AuthToken]:
     """Where this person is signed in now, the newest first."""
     return list(
@@ -224,7 +241,38 @@ def user_for_token(session: Session, token: str) -> User:
     found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).first()
     if found is None or as_utc(found.expires_at) < datetime.now(UTC):
         raise NotSignedIn("Please sign in again.")
-    return session.get(User, found.user_id)
+    user = session.get(User, found.user_id)
+    if user.switched_off_at:
+        raise NotSignedIn(SWITCHED_OFF_MESSAGE)
+    return user
+
+
+def password_typed(session: Session, token: str) -> None:
+    session.execute(
+        update(AuthToken).where(AuthToken.token_hash == _hash_token(token)).values(password_at=datetime.now(UTC))
+    )
+
+
+def typed_password_lately(session: Session, token: str) -> bool:
+    """At sign-in, or since, in this browser."""
+    found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).one()
+    typed_at = found.password_at or found.started_at
+    return typed_at is not None and as_utc(typed_at) > datetime.now(UTC) - PASSWORD_COUNTS_FOR
+
+
+def remember_device(session: Session, user: User, device: str | None) -> tuple[str, bool]:
+    """``device`` is what the browser's cookie holds. Answers what it should hold from now on, and whether this person
+    should hear of a new device. Not of their very first one: there is nothing to compare it with."""
+    now = datetime.now(UTC)
+    session.execute(delete(KnownDevice).where(KnownDevice.seen_at < now - DEVICE_KEPT_FOR))
+    known = session.scalars(select(KnownDevice).where(KnownDevice.user_id == user.id)).all()
+    device = device or secrets.token_urlsafe(TOKEN_BYTES)
+    for found in known:
+        if found.token_hash == _hash_token(device):
+            found.seen_at = now
+            return device, False
+    session.add(KnownDevice(user_id=user.id, token_hash=_hash_token(device), seen_at=now))
+    return device, bool(known)
 
 
 def sign_out(session: Session, token: str) -> None:

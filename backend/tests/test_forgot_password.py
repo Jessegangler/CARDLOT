@@ -54,7 +54,7 @@ def test_the_link_sets_a_new_password_once_and_signs_out_everywhere(client, mail
     signed_in, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
     # Whatever address the browser claims to visit, the link goes to our own.
     client.post("/api/auth/forgot-password", json={"email": EMAIL.upper()}, headers={"Host": "evil.example.com"})
-    assert mailer.sent[0][0] == EMAIL and f"https://cards.example.com{PAGE}" in mailer.sent[0][1]
+    assert (EMAIL, True) in [(to, f"https://cards.example.com{PAGE}" in text) for to, text in mailer.sent]
     token = mailer.newest_token()
 
     assert pick(client, token, "too short").status_code == 400  # and the link still works

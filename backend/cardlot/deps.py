@@ -9,14 +9,15 @@ from fastapi import Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from .db import start_transaction
-from .errors import BookkeepingError, NotSignedIn, PermissionDenied
+from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
 from .services import second_step
-from .services.auth import user_for_token
+from .services.auth import DEVICE_KEPT_FOR, typed_password_lately, user_for_token
 
 BEARER_PREFIX = "Bearer "
 COOKIE_PATH = "/api"
+DEVICE = "_device"  # after the session cookie's name
 # What browsers put in Sec-Fetch-Site. Older ones, and http pages away from this computer, leave it out.
 OWN_PAGE, TYPED_ADDRESS = "same-origin", "none"
 ONLY_READS = "GET"
@@ -27,14 +28,15 @@ TO_SET_UP_SECOND_STEP = {
     "/api/auth/second-step/start",
     "/api/auth/second-step/confirm",
 }
-# These wait for eBay or the bank, or save through a connection of their own (backups, updates), and signing in saves
-# in steps. They must not keep everyone else from saving meanwhile.
+# These wait for eBay or the bank, only read, or save through a connection of their own (backups, updates), and signing
+# in saves in steps. They must not keep everyone else from saving meanwhile.
 SAVES_IN_ITS_OWN_TIME = (
     "/api/auth/",
     "/api/backups",
     "/api/update",
     "/api/bookkeeping/bank-connections",
     "/api/bookkeeping/payouts/from-ebay",
+    "/api/person-data/find",
     "/api/sabo/cards/{card_id}/sold-on-ebay",
     "/api/sabo/double-sales/",
     "/api/sabo/ebay/",
@@ -43,6 +45,32 @@ SAVES_IN_ITS_OWN_TIME = (
     "/api/sabo/price-checks",
     "/api/sabo/still-live/",
 )
+
+
+# Too much to lose to a browser that was left open, so these ask for the password again (#438): connecting a bank or
+# a shop, who gets in and what they may do, and taking everything out or putting it back.
+ASKS_PASSWORD_AGAIN = {
+    ("POST", "/api/bookkeeping/bank-connections/link"),
+    ("POST", "/api/sabo/ebay/sign-in"),
+    ("POST", "/api/roles"),
+    ("PUT", "/api/roles/{role_id}"),
+    ("DELETE", "/api/roles/{role_id}"),
+    ("PATCH", "/api/users/{user_id}"),
+    ("PUT", "/api/users/{user_id}/permissions"),
+    ("POST", "/api/people/invitations"),
+    ("POST", "/api/people/invitations/{invitation_id}/send-again"),
+    ("POST", "/api/people/{user_id}/switch-off"),
+    ("POST", "/api/people/{user_id}/switch-on"),
+    ("POST", "/api/people/{user_id}/hand-over"),
+    ("POST", "/api/download-everything"),
+    ("GET", "/api/download-everything/{name}"),
+    ("POST", "/api/person-data/delete"),
+    ("GET", "/api/backups/{name}/download"),
+    ("GET", "/api/backups/zips/{name}/download"),
+    ("PUT", "/api/backups/second-folder"),
+    ("POST", "/api/backups/restore"),
+    ("POST", "/api/backups/restore/undo"),
+}
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -70,6 +98,23 @@ def keep_signed_in(request: Request, response: Response, token: str) -> None:
     secure = is_online(request)  # online it is https only; a PC at home has no https
     response.set_cookie(
         session_cookie(request), token, path=COOKIE_PATH, httponly=True, samesite="strict", secure=secure
+    )
+
+
+def device_of(request: Request) -> str | None:
+    return request.cookies.get(session_cookie(request) + DEVICE)
+
+
+def keep_device(request: Request, response: Response, device: str) -> None:
+    """Lets the next sign-in see that it is the same browser. It opens nothing by itself, and stays after Log out."""
+    response.set_cookie(
+        session_cookie(request) + DEVICE,
+        device,
+        max_age=int(DEVICE_KEPT_FOR.total_seconds()),
+        path=COOKIE_PATH,
+        httponly=True,
+        samesite="strict",
+        secure=is_online(request),
     )
 
 
@@ -122,10 +167,14 @@ def check_permission(request: Request, session: DbSession) -> None:
     if needed is None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
-        user = current_user(session, session_token(request))
+        token = session_token(request)
+        user = current_user(session, token)
         if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
             raise PermissionDenied("Set up the second step at sign-in first.")
         require(user, WORDS.get(needed, "do this"), needed)
+        asks = request.app.state.sign_in_required and (request.method, route.path) in ASKS_PASSWORD_AGAIN
+        if asks and not typed_password_lately(session, token):
+            raise PasswordNeeded("Type your password again first.")
         if request.method != ONLY_READS and not route.path.startswith(SAVES_IN_ITS_OWN_TIME):
             start_transaction(session)
 

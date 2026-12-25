@@ -164,8 +164,12 @@ _ROUTES: dict[Permission, str] = {
         P /auth/sign-out
         P /auth/forgot-password
         P /auth/new-password
+        P /auth/invitation
+        P /auth/accept-invitation
         G /version
         G /health
+        G /papers
+        G /papers/{key}
     """,
     Permission.OWN: """
         D /purchase-draft/{client_id}
@@ -181,6 +185,8 @@ _ROUTES: dict[Permission, str] = {
         P /auth/second-step/confirm
         P /auth/second-step/recovery-codes
         P /auth/second-step/off
+        P /auth/password-again
+        G /papers/to-agree
         G /users
         G /users/me/views/{view}
         U /users/me/views/{view}
@@ -511,6 +517,13 @@ _ROUTES: dict[Permission, str] = {
         G /users/{user_id}/permissions
         U /users/{user_id}/permissions
         A /users/{user_id}
+        G /people
+        P /people/invitations
+        P /people/invitations/{invitation_id}/send-again
+        D /people/invitations/{invitation_id}
+        P /people/{user_id}/switch-off
+        P /people/{user_id}/switch-on
+        P /people/{user_id}/hand-over
     """,
     Permission.BUSINESS: """
         P /note-subjects
@@ -527,6 +540,8 @@ _ROUTES: dict[Permission, str] = {
         U /sabo/ebay-auto-end
     """,
     Permission.ACCOUNT: """
+        P /papers/agree
+        G /papers/agreements
         G /backups/{name}/download
         G /backups/zips/{name}/download
         G /backups
@@ -544,6 +559,8 @@ _ROUTES: dict[Permission, str] = {
         G /download-everything
         P /download-everything
         G /download-everything/{name}
+        P /person-data/find
+        P /person-data/delete
         G /beta-testing
         P /beta-testing/clear
         G /beta-testing/dummy-files/{name}/download

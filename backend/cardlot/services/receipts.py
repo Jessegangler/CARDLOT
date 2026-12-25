@@ -16,6 +16,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import JournalEntry, Receipt, User
 from ..permissions import Permission, require
+from .kept_files import kept_file
 
 RECEIPTS_FOLDER = "receipts"
 MAX_RECEIPT_BYTES = 15 * 1024 * 1024
@@ -85,7 +86,7 @@ def count_by_entry(session: Session) -> dict[int, int]:
 
 
 def receipt_path(receipt: Receipt, files_dir: Path | None) -> Path:
-    path = files_dir / RECEIPTS_FOLDER / receipt.stored_name if files_dir else None
-    if path is None or not path.is_file():
+    path = kept_file(files_dir, RECEIPTS_FOLDER, receipt.stored_name)
+    if path is None:
         raise NotFound(f"The file for receipt {receipt.id} is missing.")
     return path

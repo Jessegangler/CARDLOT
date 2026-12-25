@@ -15,7 +15,7 @@ from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String
 import cardlot
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import AuditLog, AuthToken, Base, Card, PasswordLink, Role, SignInTry, User
+from cardlot.models import AuditLog, AuthToken, Base, Card, Invitation, PasswordLink, Role, SignInTry, User
 from cardlot.services import backup_zip
 from cardlot.services.backups import BackupPlan
 from cardlot.services.restore import restore
@@ -161,7 +161,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
     fresh_install.dispose()
     restore(new_pc, backup_zip.make_zip(old_pc).path)
     after = rows_of_every_table(new_pc.db_url)
-    for left_out in (AuthToken, PasswordLink, SignInTry):
+    for left_out in (AuthToken, PasswordLink, Invitation, SignInTry):
         assert after.pop(left_out.__tablename__) == []
         del before[left_out.__tablename__]
     del after[AuditLog.__tablename__][1:]  # the restore itself is noted there
@@ -174,6 +174,7 @@ WRITES_FILES = {
     "services/card_photos.py": "files_dir",
     "services/closed_ebay_accounts.py": "files_dir",
     "services/documents.py": "files_dir",
+    "services/person_data.py": "files_dir",
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",
     "services/uploads.py": "files_dir",
@@ -186,13 +187,16 @@ WRITES_FILES = {
     "services/update_steps.py": "how far an update got",
     "services/update_note.py": "what the page says about an update (#257)",
     "data/made_up_businesses/new_york_big/inventory.py": "a dummy file, made in a temporary folder (#475)",
+    "whole_files.py": "how the two below are written",
+    "sign_in_keys.py": "the key for the saved sign-ins, in no backup on purpose (#584)",
+    "ebay_limits.py": "how often eBay was asked today, which a restore must not turn back (#584)",
     "practice_copy.py": "the mark that says a folder is the practice copy",
 }
 
 
 def test_no_new_kind_of_file_is_kept_where_the_backup_does_not_look():
     code = Path(cardlot.__file__).parent
-    writing = re.compile(r"""\.write_(bytes|text)\(|open\(\s*["'][wax]|shutil\.(copy|move)""")
+    writing = re.compile(r"""\.write_(bytes|text)\(|open\(\s*["'][wax]|shutil\.(copy|move)|write_whole\(""")
     found = {
         path.relative_to(code).as_posix()
         for path in code.rglob("*.py")

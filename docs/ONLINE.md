@@ -24,7 +24,16 @@ server, and the rest of the user accounts (#438).
    Put in your own web address and time zone. CARDLOT takes "today" from the time zone. Did it stop halfway? Solve what
    it says and run it again: it leaves data and settings that are there alone.
 4. **Make the first login:** `cardlot-manage add-user <username> approver --name "<Name>"`. It asks for the password.
-5. Open the web address and sign in.
+5. **Right after, open the web address and sign in** with an authenticator app at hand. CARDLOT asks an owner to set it up at
+   once, and until then the password alone is enough for anyone who has it.
+
+## Invite the others
+
+**Settings › Users and roles › Invite someone.** They get a link that works once, for 7 days, and pick their own username
+and password. Until email is set up (see below), CARDLOT shows you the link to send yourself. Make a second approver
+early: without one, nobody can help when the only approver can't get in.
+
+After putting a backup back, look at that page again: someone you switched off since the backup is on again.
 
 ## A forgotten password
 
@@ -43,7 +52,14 @@ someone in without the phone. Someone who lost both needs `cardlot-manage second
 really them, because the password alone then works until they set up the app again.
 
 The key that reads the apps' secrets is `/var/lib/cardlot/second-step.key`, and it is in no backup on purpose. After a
-restore on another server everyone uses a recovery code once and sets up the app again.
+restore on another server everyone needs two recovery codes: one to sign in, and one to set up the app again under
+**Settings › Account › Move to a new phone**.
+
+## The key for the eBay and bank sign-ins
+
+It is `/var/lib/cardlot-key/sign-ins.key`, outside the data folder and in no backup of CARDLOT's on purpose. After a
+restore on another server, connect eBay and the bank again. If someone may have seen the key, run
+`cardlot-manage new-sign-in-key` and then `systemctl restart cardlot`: nobody has to connect anything again.
 
 ## Update it
 
@@ -63,6 +79,7 @@ opens again by itself, and everyone signs in again. Doesn't CARDLOT open at all?
 | What | Where |
 | --- | --- |
 | Database, uploads and the daily backups | `/var/lib/cardlot` |
+| CARDLOT's own key for the eBay and bank sign-ins | `/var/lib/cardlot-key` |
 | Settings and keys. Never in the repo or a chat | `/etc/cardlot/settings.env`, then `systemctl restart cardlot` |
 | The code. CARDLOT can't change it | `/opt/cardlot` |
 | What went wrong | `journalctl -u cardlot -n 50` for CARDLOT, `journalctl -u caddy -n 50` for the web address |
@@ -72,6 +89,6 @@ opens again by itself, and everyone signs in again. Doesn't CARDLOT open at all?
 
 - `CARDLOT_ONLINE=on`: CARDLOT refuses to start with sign-in switched off.
 - Only Caddy is on the internet, always with HTTPS. CARDLOT itself listens only inside the server, as a user that can
-  write in its data folder and nowhere else.
+  write in its data folder and the folder of its key, and nowhere else.
 - Caddy passes on each visitor's own address. The limit on wrong passwords counts per address, so another web server or
   service in front of it has to do the same, or everybody shares one limit.

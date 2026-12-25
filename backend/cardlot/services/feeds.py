@@ -7,6 +7,7 @@ Every match marks the entries Reconciled (B0 entry status).
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -76,15 +77,16 @@ def import_bank_file(
     account_id = acct.account_id(session, account_name)
     rows = bank_csv.parse(data)
     known = set(session.scalars(select(FeedLine.dedup_key).where(FeedLine.account_id == account_id)))
-    without_number = known - {row.dedup_key(account_id) for row in rows if not row.check_number}
+    keys = {row.dedup_key(account_id) for row in rows if not row.check_number}
+    without_number = known - keys - {key_without_words(key) for key in keys}
     added = []
     for row in rows:
         key = row.dedup_key(account_id)
-        if key in known:
+        if _known_as(key, known):
             continue
         known.add(key)
-        old_key = row.key_without_check(account_id)
-        if row.check_number and old_key in without_number:
+        old_key = _known_as(row.key_without_check(account_id), without_number)
+        if row.check_number and old_key:
             without_number.remove(old_key)
             _add_check_number(session, old_key, row)
             continue
@@ -113,8 +115,24 @@ def _add_check_number(session: Session, old_key: str, row: bank_csv.BankRow) -> 
     """A check imported before its number was read (#373). It stands for one check only, so the other checks that were
     taken for the same one can still come in from the same file."""
     line = session.scalars(select(FeedLine).where(FeedLine.dedup_key == old_key)).one()
-    line.dedup_key = row.dedup_key(line.account_id)
+    new_key = row.dedup_key(line.account_id)
+    if old_key != row.key_without_check(line.account_id):  # its words hold a name that was deleted
+        line.dedup_key = key_without_words(new_key)
+        return
+    line.dedup_key = new_key
     line.description = row.words()
+
+
+def key_without_words(key: str) -> str:
+    """The key of a line whose words held the name of a person we deleted (services/person_data.py). It can't be read,
+    but the same statement, imported again, still knows the line."""
+    account_id = key.partition("|")[0]
+    return f"{account_id}|deleted {hashlib.sha256(key.encode()).hexdigest()}"
+
+
+def _known_as(key: str, known: set[str]) -> str:
+    """How ``known`` has this key: as it is, or without its words. "" when it isn't there."""
+    return next((each for each in (key, key_without_words(key)) if each in known), "")
 
 
 def unclaimed_twin(

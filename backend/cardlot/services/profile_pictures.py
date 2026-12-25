@@ -14,6 +14,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import User
 from .card_photos import MAX_PHOTO_BYTES, web_picture
+from .kept_files import kept_file
 
 PICTURES_FOLDER = "profile-pictures"
 SIDE = 256
@@ -49,8 +50,8 @@ def remove_picture(session: Session, user: User) -> User:
 
 
 def picture_path(user: User, files_dir: Path | None) -> Path:
-    path = files_dir / PICTURES_FOLDER / user.picture_name if files_dir and user.picture_name else None
-    if path is None or not path.is_file():
+    path = kept_file(files_dir, PICTURES_FOLDER, user.picture_name)
+    if path is None:
         raise NotFound(f"{user.display_name or user.username} has no picture.")
     return path
 
