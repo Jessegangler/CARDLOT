@@ -78,6 +78,10 @@ def _undo_cards(session: Session, entry: JournalEntry) -> None:
 
 def _undo_sales(session: Session, entry: JournalEntry) -> None:
     for sale in _sales_of(session, entry):
+        if sale.fee_entry_id is not None:
+            raise BookkeepingError(
+                f"The fee of '{entry.reference}' was added later, in 'Fee on sale {sale.id}'. Undo that entry first."
+            )
         if (
             sale.shipping_refunded_cents
             or any(item.outcome != SaleItemOutcome.SOLD or item.refunded_cents for item in sale.items)

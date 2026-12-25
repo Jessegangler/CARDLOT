@@ -220,3 +220,33 @@ def test_the_screens_delete_button_takes_the_cards_too(client):
     entry_id = bought["entry"]["id"]
     assert client.delete(f"/api/bookkeeping/entries/{entry_id}", headers=headers).status_code == 200
     assert client.get("/api/inventory/cards", headers=headers).json() == []
+
+
+@pytest.mark.parametrize("posted", [True, False])
+def test_a_sale_is_not_undone_while_the_fee_added_later_stays_in_the_books(session, approver, buy, posted):
+    def undo(entry):
+        if posted:
+            entry_undo.reverse_entry(session, approver, entry, DAY)
+        else:
+            entry_undo.delete_draft(session, approver, entry)
+
+    card = buy().cards[0]
+    sale = sales.record_direct_sale(
+        session,
+        approver,
+        entry_date=DAY,
+        reference="TEST direct",
+        cards=[sales.SoldCard(card.id, 5000)],
+        payment_method=PaymentMethod.PAYPAL,
+        buyer_state="OH",
+        post_now=posted,
+    )
+    sale_entry = session.get(JournalEntry, sale.entry_id)
+    fee_entry = sales.add_fee(session, approver, sale, 200, DAY, post_now=posted)
+    session.commit()
+    with pytest.raises(BookkeepingError, match="Undo that entry first"):
+        undo(sale_entry)
+    session.rollback()
+    undo(fee_entry)
+    undo(sale_entry)
+    assert card.status == CardStatus.HOLD
