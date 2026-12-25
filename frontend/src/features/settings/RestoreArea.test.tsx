@@ -31,4 +31,16 @@ describe("Restore a backup", () => {
     fireEvent.click(undo);
     await waitFor(() => expect(posted).toEqual(["/api/backups/restore/undo"]));
   });
+
+  it("online, says CARDLOT restarts by itself instead of asking to close its windows (#81)", async () => {
+    const asked = { pending: "test.zip", restarts_itself: true, last: null, ebay_on_hold: false, cards: [] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(asked))),
+    );
+    render(<RestoreArea zips={[]} />);
+
+    expect(await screen.findByText(/Putting test.zip back/)).toBeInTheDocument();
+    expect(screen.queryByText(/Close both CARDLOT windows/)).toBeNull();
+  });
 });

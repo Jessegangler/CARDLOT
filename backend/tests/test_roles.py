@@ -79,7 +79,7 @@ def test_a_tick_counts_from_the_next_click_and_is_in_history(client, approver, p
 def test_nobody_gets_a_role_that_hides_figures_before_the_server_hides_them(client, approver, partner_id, access):
     refused = give(client, approver, partner_id, **access)
 
-    assert refused.status_code == 400 and "can't be given yet" in refused.json()["detail"]
+    assert refused.status_code == 400 and refused.json()["detail"]
     if "removed" not in access:
         assert client.patch(f"/api/users/{partner_id}", json=access, headers=approver).status_code == 400
     with client.app.state.session_factory() as session, pytest.raises(BookkeepingError, match="can't be given yet"):

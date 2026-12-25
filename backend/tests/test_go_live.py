@@ -12,7 +12,7 @@ from cardlot.config import Settings
 from cardlot.errors import BookkeepingError, ImportRefused
 from cardlot.imports.spreadsheet import xlsx_rows
 from cardlot.manage import backup_database
-from cardlot.models import Account, CardStatus, Channel, EntryStatus
+from cardlot.models import Account, AccountKind, CardStatus, Channel, EntryStatus
 from cardlot.services import ebay_payouts, feeds, go_live, ledger, reports, statements
 from cardlot.services.completed_sales import latest_sale
 from cardlot.services.uploads import import_upload
@@ -95,6 +95,28 @@ def test_xero_history_waits_for_a_chart_of_accounts(session, approver):
     session.flush()
     with pytest.raises(ImportRefused, match="chart of accounts is empty"):
         go_live.import_xero_journals(session, approver, journal_report(PAYOUT_JOURNAL))
+
+
+def test_a_deleted_account_gets_its_kind_from_the_chart_or_is_asked(session, approver):
+    """Another business's chart can use 6xx for assets, so the first digit alone says nothing (#589)."""
+    session.query(Account).delete()
+    session.add_all(
+        Account(code=code, name=name, kind=kind)
+        for code, name, kind in [
+            ("610", "TEST Receivables", AccountKind.ASSET),
+            ("630", "TEST Inventory", AccountKind.ASSET),
+            ("800", "TEST Payables", AccountKind.LIABILITY),
+            ("880", "TEST Draws", AccountKind.CAPITAL),
+        ]
+    )
+    session.flush()
+    lines = [("631", "TEST Old stock", 25.0, 0), ("800", "TEST Payables", 0, 25.0)]
+    go_live.import_xero_journals(session, approver, journal_report((1, "Start", datetime(2026, 1, 5), lines)))
+    assert session.query(Account).filter_by(code="631").one().kind == AccountKind.ASSET
+
+    lines = [("850", "TEST Old loan", 0, 25.0), ("630", "TEST Inventory", 25.0, 0)]
+    with pytest.raises(ImportRefused, match="850 TEST Old loan.*can't tell what kind"):
+        go_live.import_xero_journals(session, approver, journal_report((2, "Loan", datetime(2026, 1, 6), lines)))
 
 
 def test_xero_history_is_read_only(session, approver):

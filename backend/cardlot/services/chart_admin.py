@@ -28,6 +28,7 @@ from .chart import KIND_BY_XERO_TYPE, TAX_EXEMPT, TAX_RATES, XERO_BANK_TYPE, add
 from .consigned_sales import ADDED_WHEN_NEEDED
 
 ACCOUNT_TYPES = tuple(KIND_BY_XERO_TYPE)
+LONGEST_TAX_RATE = Account.tax_rate.type.length
 
 
 @dataclass(frozen=True)
@@ -142,10 +143,17 @@ def accounts_with_activity(session: Session) -> set[int]:
     return used
 
 
-def create_account(session: Session, user: User, data: AccountInput) -> Account:
+def tax_rates(session: Session) -> list[str]:
+    """The rates to pick from: ours, and any other the chart brought along from another program."""
+    in_chart = session.scalars(select(Account.tax_rate).where(Account.tax_rate != "").distinct())
+    return [*TAX_RATES, *sorted(set(in_chart) - set(TAX_RATES))]
+
+
+def create_account(session: Session, user: User, data: AccountInput, *, any_tax_rate: bool = False) -> Account:
+    """``any_tax_rate``: from another program's chart, whose rate names are kept as they are."""
     require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
     data = _cleaned(data)
-    _check_input(session, data, existing=None)
+    _check_input(session, data, existing=None, any_tax_rate=any_tax_rate)
     account = Account(
         code=data.code,
         name=data.name,
@@ -162,11 +170,14 @@ def create_account(session: Session, user: User, data: AccountInput) -> Account:
     return account
 
 
-def update_account(session: Session, user: User, account_id: int, data: AccountInput) -> Account:
+def update_account(
+    session: Session, user: User, account_id: int, data: AccountInput, *, any_tax_rate: bool = False
+) -> Account:
+    """``any_tax_rate`` as in ``create_account``."""
     require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
     account = _load(session, account_id)
     data = _cleaned(data)
-    _check_input(session, data, existing=account)
+    _check_input(session, data, existing=account, any_tax_rate=any_tax_rate)
     if is_used_by_posting_rules(account) and (data.code, data.name) != (account.code, account.name):
         raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
     chosen = acct.chosen_bank(session)
@@ -231,7 +242,7 @@ def delete_accounts(session: Session, user: User, account_ids: list[int]) -> int
 
 def set_tax_rate(session: Session, user: User, account_ids: list[int], tax_rate: str) -> list[Account]:
     require(user, "change tax rates", Permission.SET_UP_BOOKS)
-    _check_tax_rate(tax_rate)
+    _check_tax_rate(session, tax_rate)
     chosen = _load_many(session, account_ids)
     for account in chosen:
         account.tax_rate = tax_rate
@@ -251,14 +262,17 @@ def _cleaned(data: AccountInput) -> AccountInput:
     )
 
 
-def _check_input(session: Session, data: AccountInput, existing: Account | None) -> None:
+def _check_input(session: Session, data: AccountInput, existing: Account | None, any_tax_rate: bool) -> None:
     if not data.name:
         raise BookkeepingError("Give the account a name.")
     if data.xero_type not in KIND_BY_XERO_TYPE:
         raise BookkeepingError(f"Unknown account type '{data.xero_type}'.")
     if data.code is None and data.xero_type != XERO_BANK_TYPE:
         raise BookkeepingError("Give the account a code. Only bank accounts can go without one.")
-    _check_tax_rate(data.tax_rate)
+    if not any_tax_rate:
+        _check_tax_rate(session, data.tax_rate)
+    elif len(data.tax_rate) > LONGEST_TAX_RATE:
+        raise BookkeepingError(f"The tax rate's name is longer than {LONGEST_TAX_RATE} letters: '{data.tax_rate}'.")
     others = select(func.count()).select_from(Account)
     if existing is not None:
         others = others.where(Account.id != existing.id)
@@ -268,9 +282,10 @@ def _check_input(session: Session, data: AccountInput, existing: Account | None)
         raise BookkeepingError(f"Code {data.code} is already used by another account.")
 
 
-def _check_tax_rate(tax_rate: str) -> None:
-    if tax_rate not in TAX_RATES:
-        raise BookkeepingError(f"Unknown tax rate '{tax_rate}'. Pick one of: {', '.join(TAX_RATES)}.")
+def _check_tax_rate(session: Session, tax_rate: str) -> None:
+    known = tax_rates(session)
+    if tax_rate not in known:
+        raise BookkeepingError(f"Unknown tax rate '{tax_rate}'. Pick one of: {', '.join(known)}.")
 
 
 def _refuse_posting_rule_accounts(chosen: list[Account], what: str) -> None:

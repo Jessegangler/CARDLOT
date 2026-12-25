@@ -93,3 +93,21 @@
     grid-column: 1 / -1;
   }
 }
+.consign-pile {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--track);
+  font-size: 14px;
+}
+.consign-pile-line {
+  grid-template-columns: minmax(0, 1fr) 110px 130px auto;
+}
+@media (max-width: 600px) {
+  .consign-pile-line {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .consign-pile-line > :first-child {
+    grid-column: 1 / -1;
+  }
+}

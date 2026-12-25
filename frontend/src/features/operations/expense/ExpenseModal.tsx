@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -83,7 +84,7 @@ export function ExpenseModal({ v }: ViewProps) {
   };
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="New expense">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">New expense</h2>
@@ -226,6 +227,6 @@ export function ExpenseModal({ v }: ViewProps) {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

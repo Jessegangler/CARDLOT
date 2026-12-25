@@ -1,6 +1,7 @@
 // Lot tracker: each lot's money back against its cost (7e). The table is shared with Performance.
 // Clicking a lot highlights it, and clicking it again takes the highlight off. The buttons work on the highlighted lots.
 
+import { uses } from "../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
 import { can } from "../../lib/whoIsIn";
@@ -61,7 +62,7 @@ export function LotTracker({ v }: ViewProps) {
             Open these cards
           </button>
           <button
-            hidden={!can("buy")}
+            hidden={!can("buy") || !uses("low_value")}
             className="btn2"
             disabled={lots.length !== 1}
             title="For a lot whose cards are not all logged: the rest are low-value cards"

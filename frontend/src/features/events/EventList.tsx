@@ -1,5 +1,6 @@
 // The events: on now, coming up and done, with "New event", and the shows that still have to be wrapped up.
 
+import { uses } from "../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
 import { can } from "../../lib/whoIsIn";
@@ -90,7 +91,7 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
       <div className="sales-tab-head">
         <h1 className="h2">{onlyShows ? "Card shows" : "Events"}</h1>
         {adding || !can("sell") ? null : (
-          <button className="btn" onClick={() => setAdding(true)}>
+          <button className="btn" onClick={() => (uses("in_person") ? setAdding(true) : v.openWhatnot())}>
             New event
           </button>
         )}
@@ -102,7 +103,7 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
             onSave={async (plan) => v.openEvents("shows", (await planShow(clientId, plan)).id)}
             onCancel={() => setAdding(false)}
           />
-          <div className="lbl events-or">
+          <div className="lbl events-or" hidden={!uses("whatnot")}>
             A Whatnot stream instead?{" "}
             <button className="btn2" onClick={v.openWhatnot}>
               Plan a stream

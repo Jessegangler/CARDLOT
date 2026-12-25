@@ -5,10 +5,13 @@ import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import { formatCents } from "../purchase/purchaseLogic";
 import { Field, FormCard } from "./FormCard";
-import { loadExpected, saveCount } from "./lowValueApi";
+import { loadExpected, saveCount, type PileId } from "./lowValueApi";
 import { checkCount } from "./lowValueLogic";
 
 interface Props {
+  pileId?: PileId;
+  /** Whose cards they are. "" is ours. */
+  owner?: string;
   canPost: boolean;
   onSaved: (message: string) => void;
   onClose: () => void;
@@ -16,25 +19,25 @@ interface Props {
 
 const number = (cards: number) => cards.toLocaleString("en-US");
 
-export function CountForm({ canPost, onSaved, onClose }: Props) {
+export function CountForm({ pileId, owner = "", canPost, onSaved, onClose }: Props) {
   const [typed, setTyped] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [answer, setAnswer] = useState<"gone" | "guess" | null>(null);
-  const expected = useLoad(async () => (date ? loadExpected(date) : null), date);
+  const expected = useLoad(async () => (date ? loadExpected(date, pileId) : null), date);
   const { busy, error, run } = useAction();
   const { counted, missing, costCents } = checkCount(expected.data ?? { cards: 0, cost_cents: 0 }, typed);
   const known = expected.data !== null && counted !== null;
   const allGone = counted === 0 && costCents > 0;
   // With nothing left, or more than expected, there is only one thing it can be.
   const areGone = allGone || (missing > 0 && answer === "gone");
-  const answered = missing < 0 || allGone || answer !== null;
+  const answered = Boolean(owner) || missing < 0 || allGone || answer !== null;
   const save = () =>
     run(async () => {
-      await saveCount(date, counted!, areGone, canPost);
+      await saveCount(date, counted!, areGone, canPost, pileId);
       onSaved(
         areGone
           ? `Counted ${number(counted!)}. ${number(missing)} cards written off: ${formatCents(costCents)}.`
-          : `The pile has ${number(counted!)} cards now. Its cost stays the same.`,
+          : `The pile has ${number(counted!)} cards now.${owner ? "" : " Its cost stays the same."}`,
       );
     });
   return (
@@ -61,7 +64,13 @@ export function CountForm({ canPost, onSaved, onClose }: Props) {
           </b>
         </div>
       ) : null}
-      {known && missing > 0 ? (
+      {known && missing > 0 && owner ? (
+        <div className="low-value-intro">
+          Save this only when the old number was a guess. Were some lost? Then say so under Inventory › Consignment,
+          with what we owe {owner} for them.
+        </div>
+      ) : null}
+      {known && missing > 0 && !owner ? (
         <fieldset className="low-value-answers">
           <legend className="lbl">What happened to them?</legend>
           <label>
@@ -76,7 +85,7 @@ export function CountForm({ canPost, onSaved, onClose }: Props) {
           )}
         </fieldset>
       ) : null}
-      {known && missing < 0 ? (
+      {known && missing < 0 && !owner ? (
         <div className="low-value-intro">Only the count changes. The total cost stays, and nothing is booked.</div>
       ) : null}
     </FormCard>

@@ -17,7 +17,7 @@ from ..models import Card, CardStatus, Channel, SaleItem, ShowStatus, WhatnotSho
 from .completed_sales import CompletedSale, completed_sales
 from .grading import cards_out, open_submissions
 from .lots import GONE_OUTCOMES, IN_STOCK_STATUSES, LotFigures, lot_figures
-from .low_value_cards import Pool, pool
+from .low_value_cards import Pool, all_piles
 
 RECENT_SALES_DAYS = 90
 SLOW_LISTING_DAYS = 30
@@ -118,7 +118,7 @@ def inventory_summary(session: Session, today: date) -> InventorySummary:
     month_start = today.replace(day=1)  # always within the recent sales
     recent_sales = completed_sales(session, today - timedelta(days=RECENT_SALES_DAYS), today)
     own_sales = [sale for sale in recent_sales if not sale.consigned]
-    low_value = pool(session)
+    low_value = all_piles(session)
     return InventorySummary(
         cards_in_stock=in_stock,
         cost_in_stock_cents=cost_cents + low_value.cost_cents,

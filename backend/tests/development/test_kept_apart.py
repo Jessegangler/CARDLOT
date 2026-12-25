@@ -1,4 +1,4 @@
-"""DEVELOPMENT TOOLS (#258): nothing outside the development folders may use them, except the lines marked
+"""DEVELOPMENT TOOLS (#258, #475: the Beta testing page of the practice copy): nothing outside the development folders may use them, except the lines marked
 "DEVELOPMENT TOOLS", so deleting the folders and those lines leaves CARDLOT whole."""
 
 import re
@@ -46,4 +46,4 @@ def test_the_marked_lines_are_few():
         and "development" not in path.parts
         and MARK in path.read_text(encoding="utf-8")
     ]
-    assert sorted(path.name for path in marked) == ["SettingsView.tsx", "api.py"]
+    assert sorted(path.name for path in marked) == ["SettingsView.tsx", "api.py", "pageAddress.ts"]

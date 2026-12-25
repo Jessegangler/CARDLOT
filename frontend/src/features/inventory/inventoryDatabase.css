@@ -563,7 +563,7 @@
   }
   .inv-db .card-table tbody .card-table-title {
     order: -1;
-    flex: 1 1 calc(100% - 50px);
+    flex: 1 1 calc(100% - 60px);
   }
   .inv-db .card-table tbody .card-table-tick {
     order: -2;
@@ -580,5 +580,48 @@
   .inv-db *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+/* Room for a finger. */
+@media (max-width: 619px), (pointer: coarse) {
+  .inv-db .inv-add button,
+  .inv-filter-button,
+  .inv-quiet,
+  .inv-tab,
+  .inv-db .inv-search .in,
+  .inv-db .card-table-keys,
+  .inv-columns-row button {
+    min-height: 44px;
+  }
+  .inv-db .inv-search .in {
+    font-size: 16px;
+  }
+  .inv-columns-row button {
+    min-width: 44px;
+  }
+  .inv-keys {
+    display: none;
+  }
+  .inv-db .card-table tbody .card-table-tick {
+    width: 44px;
+  }
+  .card-table-tick label {
+    display: grid;
+    place-content: center;
+    min-height: 44px;
+  }
+  .card-table-ebay {
+    min-height: 44px;
+    margin-left: 0;
+    padding: 2px 14px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 619px) {
+  .inv-tabs {
+    flex-wrap: nowrap;
+  }
+  .inv-tab {
+    padding: 0 14px;
   }
 }

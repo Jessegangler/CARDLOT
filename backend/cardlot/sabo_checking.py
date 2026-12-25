@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -22,8 +22,8 @@ def keep_watching(session_factory: sessionmaker[Session], stop: threading.Event)
     while not stop.is_set():
         try:
             with session_scope(session_factory) as session:
-                sabo_watches.run_checks(session, date.today())
-                achievements.announce(session, date.today())
+                sabo_watches.run_checks(session, business.today(session))
+                achievements.announce(session, business.today(session))
         except Exception:
             logger.exception("Sabo's check failed; trying again in %s seconds.", CHECK_EVERY_SECONDS)
         stop.wait(CHECK_EVERY_SECONDS)

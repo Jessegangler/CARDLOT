@@ -2,6 +2,7 @@
 // and the sales that fees ate come from the records, over all time; the partners can add their own to both. Each cost
 // adds its lesson by itself (costLessons.ts).
 
+import { uses } from "../../lib/features";
 import { useState, type FormEvent } from "react";
 import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -110,7 +111,7 @@ function Lessons({ learned, notes, changed }: BoxProps & { learned: LearnedFromC
       {notes.map((note) => (
         <Note key={note.id} note={note} changed={changed} />
       ))}
-      {MAILING_LESSONS.map((lesson) => (
+      {MAILING_LESSONS.filter(({ from }) => from !== "eBay rule" || uses("ebay")).map((lesson) => (
         <div key={lesson.title} className="perf-listed">
           <span className="perf-sale-card">
             <b>{lesson.title}</b>

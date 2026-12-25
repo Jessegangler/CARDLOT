@@ -29,7 +29,11 @@ function books(accountId: number): Reconcile {
 describe("BankAccountsScreen", () => {
   beforeEach(() => {
     vi.spyOn(booksApi, "accounts").mockResolvedValue(ACCOUNTS);
-    vi.spyOn(booksApi, "accountOptions").mockResolvedValue({ account_types: ["Bank"], tax_rates: [] });
+    vi.spyOn(booksApi, "accountOptions").mockResolvedValue({
+      account_types: ["Bank"],
+      kind_by_type: {},
+      tax_rates: [],
+    });
     vi.spyOn(booksApi, "reconcile").mockImplementation((id) => Promise.resolve(books(id)));
     vi.spyOn(booksApi, "dailyBalances").mockResolvedValue(BALANCES);
     vi.spyOn(booksApi, "bankConnections").mockResolvedValue({ environment: "", connections: [] });

@@ -2,6 +2,7 @@
    the inventory database's navy and on Inventory analytics' plain box, so it uses the theme's colours. */
 .card-filter-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .inv-search .card-filter-panel {
@@ -115,6 +116,9 @@
   content: "▾";
   color: var(--muted);
 }
+.inv-picker-button span {
+  flex: none;
+}
 .inv-picker-button b {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -175,6 +179,7 @@
 }
 .card-filter-ranges > div {
   flex: 1 1 150px;
+  min-width: 0;
 }
 .card-filter-ranges > div:has([type="date"]) {
   flex-basis: 260px;
@@ -226,5 +231,13 @@
 @media (prefers-reduced-motion: reduce) {
   .card-filter-ball span {
     transition: none;
+  }
+}
+@media (max-width: 619px), (pointer: coarse) {
+  .inv-picker-button,
+  .inv-pop-list label,
+  .card-filter-patch,
+  .card-filter-range .in {
+    min-height: 44px;
   }
 }

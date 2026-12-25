@@ -11,6 +11,7 @@ const IMPORTED: SheetImport = {
   created_at: "2026-12-23T12:00:00Z",
   created_by: "TEST",
   file_name: "TEST.csv",
+  name: "TEST",
   cards: 2,
   cost_cents: 1500,
   sold_cards: 0,
@@ -145,6 +146,24 @@ describe("Bring in a spreadsheet", () => {
     await screen.findByText("2 cards are in");
     const rows = JSON.parse(String(saves()[0].form!.get("bring_in_rows")));
     expect(rows).toEqual([{ sheet: "TEST", row: 3, bring_in: true }]);
+  });
+
+  it("asks whether a row with many cards is a pile, and saves the answer", async () => {
+    const box = { sheet: "TEST", row: 2, name: "TEST Dollar box", cards: 400, cost_cents: 1500 };
+    const read = (becomes: "cards" | "pile"): Preview => ({
+      ...preview(1500, "cost_cents"),
+      boxes: [{ ...box, asking_price_cents: 100, becomes, cards_in_pile: null }],
+    });
+    const { saves } = await openWithFile(read("cards"), read("pile"));
+    expect(screen.getByText("400 cards for $15.00 · asking $1.00 each")).toBeVisible();
+    expect(screen.getByLabelText("The same card")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("A pile"));
+    await waitFor(() => expect(yep()).toBeEnabled());
+    expect(screen.getByLabelText("A pile")).toBeChecked();
+    fireEvent.click(yep());
+    await screen.findByText("2 cards are in");
+    const boxes = JSON.parse(String(saves()[0].form!.get("boxes")));
+    expect(boxes).toEqual([{ sheet: "TEST", row: 2, becomes: "pile" }]);
   });
 
   it("saves what was typed in a row, and takes it back with Undo", async () => {

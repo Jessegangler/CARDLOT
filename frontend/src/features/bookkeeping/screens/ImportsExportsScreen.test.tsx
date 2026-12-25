@@ -11,6 +11,17 @@ describe("Imports and exports", () => {
       cards: 0,
       statement_lines: 0,
     });
+    vi.spyOn(booksApi, "startingBalances").mockResolvedValue({
+      balance_date: null,
+      lines: [],
+      why_not: "The books already have entries.",
+      cards_cost_cents: 0,
+      inventory_difference_cents: null,
+      cards_account_id: null,
+      on_the_way_account_id: null,
+      sales_tax_account_id: null,
+    });
+    vi.spyOn(booksApi, "accountOptions").mockResolvedValue({ account_types: [], kind_by_type: {}, tax_rates: [] });
     vi.spyOn(booksApi, "accounts").mockResolvedValue([
       { id: 1, name: "Test Bank", is_bank: true, active: true },
       { id: 2, name: "Sales", is_bank: false, active: true },

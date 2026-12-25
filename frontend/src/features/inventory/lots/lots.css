@@ -140,3 +140,8 @@
   text-align: left;
   cursor: pointer;
 }
+@media (max-height: 620px) {
+  .lot-actions {
+    position: static;
+  }
+}

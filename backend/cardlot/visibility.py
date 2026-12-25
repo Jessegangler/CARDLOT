@@ -10,7 +10,7 @@ and the books gets every answer untouched. For anyone else:
 * a file is refused, unless its route is named.
 
 What the filter can't know is done where it is worked out: which searches, notices and Sabo's lines a person gets, which
-filters they may use, and how one price is split over several cards. Words that people type ("paid forty for this") stay.
+filters they may use, and how one price is split over several cards. Words that people type ("paid forty") stay.
 """
 
 from __future__ import annotations
@@ -47,11 +47,13 @@ _FIELDS: dict[Permission, str] = {
         consignments.ConsignmentOut: fee_basis_points fee_per_card_cents
         consignments.PaymentOut: amount_cents
         consignments.SoldOut: price_cents refunded_cents fee_cents owner_cents
+        consignments.TheirPileOut: price_cents owner_cents lost_owed_cents
         events.CardConsignmentOut: fee_basis_points fee_per_card_cents
         events.CardOut: cost_cents purchase_fees_cents extra_fields
         events.WrittenOffOut: cost_cents
         grading.SentCardOut: added_cents
         import_previews.AskedRowOut: cost_cents card_cost_cents
+        import_previews.BoxOut: cost_cents
         import_previews.DoubtOut: cost_cents
         import_previews.ImportOut: cost_cents
         import_previews.SomeCardsOut: cost_cents
@@ -65,6 +67,7 @@ _FIELDS: dict[Permission, str] = {
         low_value_cards.LowValueOut: cost_cents no_lot_cents
         low_value_cards.MonthSoldOut: price_cents
         low_value_cards.MoveOut: cost_cents
+        low_value_cards.PileOut: cost_cents
         low_value_cards.Pool: cost_cents
         purchase_drafts.DraftOut: content
         sabo.SatTooLongOut: cheap
@@ -84,6 +87,7 @@ _FIELDS: dict[Permission, str] = {
         bookkeeping.EntrySummaryOut: reversed_by_entry_id
         bookkeeping.EntryOut: lines
         business.BusinessOut: bank_account_id bank_choices bank_fixed_because
+        card_shows.ShowOut: entry_id
         card_shows.ShowResultsOut: cash money_to_arrive table_fee waiting_entries
         grading.SubmissionOut: entry
         grading.UndescribedOut: entry
@@ -102,14 +106,17 @@ _FIELDS: dict[Permission, str] = {
         card_shows.SaleOut: total_cents tax_cents
         card_shows.ShowOut: start_cash_cents
         card_shows.ShowResultsOut: people cards_without_cost
+        auth.SecondStepOut: codes_left
         consignments.ConsignedCardOut: listed_price_cents lowest_price_cents
+        consignments.TheirPileOut: asking_price_cents left sold given_back lost
         events.CardOut: group_count listed_price_cents seen_sold_price_cents lowest_price_cents times_shown description
         events.SaleOut: tax_cents
         grading.SubmissionOut: returned
         import_previews.DoubtOut: rows cards
-        import_previews.ImportOut: cards rows sold_cards rows_left_out rows_already_in
+        import_previews.BoxOut: row cards asking_price_cents cards_in_pile
+        import_previews.ImportOut: pile_cards cards rows sold_cards rows_left_out rows_already_in
         import_previews.AskedRowOut: row
-        import_previews.PreviewOut: more_cards more_problems more_left_blank
+        import_previews.PreviewOut: more_boxes more_cards more_problems more_left_blank
         import_previews.SheetOut: heading_row rows_skipped cards
         import_previews.SomeCardsOut: rows cards
         import_previews.TotalsOut: cards rows sold listed problem_rows
@@ -134,6 +141,7 @@ _FIELDS: dict[Permission, str] = {
         low_value_cards.LowValueOut: cards
         low_value_cards.MonthSoldOut: cards
         low_value_cards.MoveOut: cards
+        low_value_cards.PileOut: asking_price_cents cards
         low_value_cards.Pool: cards
         mileage.LegOut: miles parking_cents tolls_cents
         receipts.ReceiptOut: size_bytes
@@ -182,7 +190,6 @@ WHOLE = {
     ("POST", "/api/inventory/lost-cards"),
     ("PATCH", "/api/inventory/lost-cards/{card_id}"),
     ("POST", "/api/inventory/lost-cards/{card_id}/came-back"),
-    ("POST", "/api/inventory/clear"),
     ("GET", "/api/sabo/ebay/listing-choices"),  # names of eBay policies
     ("GET", "/api/sabo/cards/{card_id}/listing-preview"),  # what goes on eBay for everyone to see
     ("PUT", "/api/sabo/cards/{card_id}/seen-sold"),  # the price they typed
@@ -207,6 +214,12 @@ WHOLE = {
 SENT_AS = {
     ("GET", "/api/inventory/summary"): InventorySummary,
     ("GET", "/api/inventory/cards/filter-choices"): FilterChoices,
+}
+# The headers of our own that say something about the figures. Another one is left out until it is named here.
+HEADERS = {
+    b"x-total-count": Permission.OPEN,
+    b"x-total-cards": Permission.OPEN,
+    b"x-total-cost-cents": Permission.SEE_COST,
 }
 # Files without a figure in them.
 OPEN_FILES = {
@@ -378,13 +391,19 @@ class HiddenFigures:
             await self.app(scope, receive, send)
             return
         state = scope.setdefault("state", {})
-        if _header(scope["headers"], b"content-type").startswith(b"application/json"):
-            messages = await _whole_body(receive)
-            if _has_hidden(b"".join(each.get("body", b"") for each in messages)):
-                await _send_json(send, 400, {"detail": f"An amount here is hidden from you ({HIDDEN}). Type it again."})
-                return
-            receive = _again(messages, receive)
-        await self.app(scope, receive, _Answer(scope["method"], state, send))
+        if not scope["path"].startswith("/api/"):  # the framework's own pages about the routes, without any data
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+
+        async def receive_and_look() -> Message:
+            message = await receive()
+            body.extend(message.get("body", b""))
+            state["sent_a_hidden_amount"] = _has_hidden(bytes(body))
+            return message
+
+        is_json = _header(scope["headers"], b"content-type").startswith(b"application/json")
+        await self.app(scope, receive_and_look if is_json else receive, _Answer(scope["method"], state, send))
 
 
 class _Answer:
@@ -429,7 +448,7 @@ class _Answer:
             raw = json.dumps(seen_by(json.loads(raw), self._key(), route.response_model, may)).encode()
         elif raw:
             raw = b"{}"  # no route that check_permission knows
-        headers = [each for each in self.start["headers"] if each[0].lower() != b"content-length"]
+        headers = [(name, value) for name, value in self.start["headers"] if _may_send(name.lower(), may)]
         headers.append((b"content-length", str(len(raw)).encode()))
         await self.send({**self.start, "headers": headers})
         await self.send({"type": "http.response.body", "body": raw})
@@ -439,25 +458,16 @@ def _header(headers: typing.Iterable[tuple[bytes, bytes]], name: bytes) -> bytes
     return next((value for key, value in headers if key.lower() == name), b"")
 
 
+def _may_send(header: bytes, may: frozenset[Permission]) -> bool:
+    if header == b"content-length":
+        return False  # it gets a new one
+    needed = HEADERS.get(header)
+    return not header.startswith(b"x-") or needed is Permission.OPEN or needed in may
+
+
 def _has_hidden(body: bytes) -> bool:
-    """A text saved with an amount taken out of it would lose that amount for everyone."""
+    """deps.py refuses that: a text saved with an amount taken out of it would lose that amount for everyone."""
     return HIDDEN.encode() in body or json.dumps(HIDDEN)[1:-1].encode() in body
-
-
-async def _whole_body(receive: Receive) -> list[Message]:
-    messages = [await receive()]
-    while messages[-1]["type"] == "http.request" and messages[-1].get("more_body"):
-        messages.append(await receive())
-    return messages
-
-
-def _again(messages: list[Message], receive: Receive) -> Receive:
-    left = list(messages)
-
-    async def next_message() -> Message:
-        return left.pop(0) if left else await receive()
-
-    return next_message
 
 
 async def _send_json(send: Send, status: int, content: dict) -> None:

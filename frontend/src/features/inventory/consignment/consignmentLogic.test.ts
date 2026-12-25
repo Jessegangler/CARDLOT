@@ -103,6 +103,28 @@ it("writes a statement the owner can check", () => {
   expect(text).toMatch(/Still to be paid to you: \$50\.00$/);
 });
 
+it("counts a fee per card for every card of a pile, and puts piles on the statement", () => {
+  const perCard = { fee_basis_points: null, fee_per_card_cents: 25 };
+  expect([feeCents(perCard, 400, 10), feeCents(perCard, 200, 10)]).toEqual([250, 200]);
+  const pile = {
+    id: 5,
+    name: "TEST box",
+    asking_price_cents: null,
+    left: 175,
+    sold: 20,
+    price_cents: 1001,
+    owner_cents: 801,
+    given_back: 0,
+    lost: 5,
+    lost_owed_cents: 300,
+  };
+  const [person] = peopleOf({ ...page, consignments: [{ ...page.consignments[0], cards: [], piles: [pile] }] }, "in");
+  const text = statementText(person, "2026-12-10", "TEST Cards");
+  expect(text).toContain("TEST box: 20 cards sold for $10.01, our fee $2.00, yours $8.01");
+  expect(text).toContain("TEST box: 5 cards lost with us, yours $3.00");
+  expect(text).toContain("Still for sale\nTEST box: 175 cards");
+});
+
 it("says which way the money goes, also when too much was paid", () => {
   expect(balanceLabel("in", 5000)).toBe("We owe them $50.00");
   expect(balanceLabel("in", -5000)).toBe("They owe us $50.00");

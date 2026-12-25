@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "../../app/App";
-import { setAuthToken } from "../../lib/apiClient";
 
 const TEST_USER = { id: 1, username: "test-approver", display_name: "", role: "approver" };
 
 /** A stand-in server with the sign-in screen off. Bulk add itself doesn't call the server. */
 function fakeServer(input: RequestInfo | URL): Promise<Response> {
   const signedIn = String(input) === "/api/auth/auto-sign-in";
-  const body = signedIn ? { token: "TEST-TOKEN", user: TEST_USER } : { detail: "Not in this test." };
+  const body = signedIn ? { user: TEST_USER } : { detail: "Not in this test." };
   return Promise.resolve(
     new Response(JSON.stringify(body), {
       status: signedIn ? 200 : 404,
@@ -32,7 +31,6 @@ async function openBulkAddWithNewRow() {
 
 describe("BulkAddModal", () => {
   beforeEach(() => {
-    setAuthToken(null);
     vi.stubGlobal("fetch", vi.fn(fakeServer));
   });
   afterEach(() => {

@@ -21,6 +21,7 @@ from ..models import (
     JournalEntry,
     Sale,
     SaleItem,
+    SalePileItem,
 )
 from ..money import split_proportional
 from . import accounts as acct
@@ -32,10 +33,10 @@ BASIS_POINTS = 10_000
 ADDED_WHEN_NEEDED = frozenset({acct.OWED_TO_CONSIGNORS, acct.CONSIGNMENT_FEES_EARNED})
 
 
-def fee_cents(deal: Consignment, price_cents: int) -> int:
+def fee_cents(deal: Consignment, price_cents: int, cards: int = 1) -> int:
     """What the one who sells keeps, never more than the price."""
     if deal.fee_per_card_cents is not None:
-        return min(deal.fee_per_card_cents, price_cents)
+        return min(deal.fee_per_card_cents * cards, price_cents)
     share = Decimal(price_cents) * (deal.fee_basis_points or 0) / BASIS_POINTS
     return int(share.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
@@ -44,6 +45,20 @@ def account_id(session: Session, code: str) -> int:
     if code in ADDED_WHEN_NEEDED and acct.find_account_id(session, code) is None:
         add_recommended_accounts(session, only=frozenset({code}))
     return acct.account_id(session, code)
+
+
+def is_theirs(item: SaleItem | SalePileItem) -> bool:
+    if isinstance(item, SalePileItem):
+        return item.consignment_id is not None
+    return item.card.is_someone_elses
+
+
+def share_pile_price(item: SalePileItem, deal: Consignment | None) -> None:
+    """The same as ``share_price``, for cards sold by count from a pile. Without a deal they are ours."""
+    if deal is None:
+        return
+    item.consignment_id = deal.id
+    item.owner_share_cents = item.owner_cents = item.price_cents - fee_cents(deal, item.price_cents, item.count)
 
 
 def share_price(item: SaleItem) -> None:
@@ -55,9 +70,9 @@ def share_price(item: SaleItem) -> None:
     item.owner_share_cents = item.owner_cents = item.price_cents - fee_cents(deal, item.price_cents)
 
 
-def price_split(session: Session, item: SaleItem) -> list[tuple[str, int]]:
+def price_split(session: Session, item: SaleItem | SalePileItem) -> list[tuple[str, int]]:
     """The account codes the price of a sold card belongs to, and how much of it each gets."""
-    if not item.card.is_someone_elses:
+    if not is_theirs(item):
         return [(acct.SALE_OF_GOODS, item.price_cents)]
     for code in ADDED_WHEN_NEEDED:
         account_id(session, code)
@@ -67,13 +82,13 @@ def price_split(session: Session, item: SaleItem) -> list[tuple[str, int]]:
     ]
 
 
-def price_parts(session: Session, item: SaleItem) -> list[tuple[int, int]]:
+def price_parts(session: Session, item: SaleItem | SalePileItem) -> list[tuple[int, int]]:
     return [(account_id(session, code), cents) for code, cents in price_split(session, item)]
 
 
-def take_back(session: Session, item: SaleItem, refund_cents: int) -> list[tuple[int, int]]:
+def take_back(session: Session, item: SaleItem | SalePileItem, refund_cents: int) -> list[tuple[int, int]]:
     """Where a refund comes from. The owner and our fee each give back their share of it."""
-    if not item.card.is_someone_elses:
+    if not is_theirs(item):
         return [(acct.account_id(session, acct.SALE_OF_GOODS), refund_cents)]
     # The difference of two running totals, so that several refunds never round past the owner's part.
     from_owner = _owner_part(item, item.refunded_cents + refund_cents) - _owner_part(item, item.refunded_cents)
@@ -84,7 +99,7 @@ def take_back(session: Session, item: SaleItem, refund_cents: int) -> list[tuple
     ]
 
 
-def _owner_part(item: SaleItem, refunded_cents: int) -> int:
+def _owner_part(item: SaleItem | SalePileItem, refunded_cents: int) -> int:
     part, _kept = split_proportional(item.owner_share_cents, [refunded_cents, item.price_cents - refunded_cents])
     return part
 
@@ -100,6 +115,23 @@ def owner_still_gets_lines(session: Session, item: SaleItem) -> list[LineInput]:
     return [
         LineInput(acct.account_id(session, acct.COST_OF_GOODS_SOLD), debit_cents=missing, description=words),
         LineInput(account_id(session, acct.OWED_TO_CONSIGNORS), credit_cents=missing, description=words),
+    ]
+
+
+def pile_refund_lines(session: Session, item: SalePileItem) -> list[LineInput]:
+    """The same for cards sold by count, after a refund and the cards that came back are on the item. Once the buyer has
+    all their money back, we still owe the owner their part of the cards that aren't back. When those come back later,
+    that ends too."""
+    if not is_theirs(item) or item.refunded_cents < item.price_cents:
+        return []
+    owed = item.owner_share_cents * (item.count - item.returned) // item.count
+    more, item.owner_cents = owed - item.owner_cents, owed
+    words = f"Owed for cards that did not come back: {item.description}"[:255]
+    cost_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
+    owed_id = account_id(session, acct.OWED_TO_CONSIGNORS)
+    return [
+        LineInput(cost_id, debit_cents=max(more, 0), credit_cents=max(-more, 0), description=words),
+        LineInput(owed_id, debit_cents=max(-more, 0), credit_cents=max(more, 0), description=words),
     ]
 
 

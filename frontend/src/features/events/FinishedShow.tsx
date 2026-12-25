@@ -1,6 +1,7 @@
 // A finished card show (#273). First its stats: what it made, then everything that happened, still open to changes. The
 // next page is the bookkeeping, with the final OK. The figures are added up each time, so they follow every correction.
 
+import { uses } from "../../lib/features";
 import { useState, type ReactNode } from "react";
 import { cardLink } from "../inventory/cards/cardLink";
 import type { ViewProps } from "../../app/types";
@@ -76,7 +77,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
           </button>
         </div>
       ) : null}
-      {can("see_mileage") ? <LogTheDrive show={show} /> : null}
+      {uses("mileage") && can("see_mileage") ? <LogTheDrive show={show} /> : null}
       <RunningList v={v} show={show} update={update} hideCosts={false} />
       {made?.can_open_again ? (
         <div className="show-mode-row show-mode-between">

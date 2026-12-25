@@ -7,7 +7,6 @@ can be planned in one place. Regenerate with `python3 scripts/backend_notes.py` 
 ## app
 
 - `src/app/AppView.tsx`: BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14.
-- `src/app/AppView.tsx`: BACKEND (Login): the second step code (B11 B) isn't built yet.
 
 ## sabo
 

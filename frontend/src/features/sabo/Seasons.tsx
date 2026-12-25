@@ -47,26 +47,28 @@ function SeasonTable({ canChange }: { canChange: boolean }) {
           {save.error}
         </div>
       ) : null}
-      <table className="sbTable">
-        <thead>
-          <tr>
-            <th>Sport</th>
-            <th>Starts</th>
-            <th>Ends</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {seasons.data.map((season) => (
-            <SeasonRow
-              key={JSON.stringify(season)}
-              season={season}
-              locked={!canChange || save.busy}
-              save={(changed) => save.run(() => saveSeason(changed), seasons.reload)}
-            />
-          ))}
-        </tbody>
-      </table>
+      <div className="wide-table">
+        <table className="sbTable">
+          <thead>
+            <tr>
+              <th>Sport</th>
+              <th>Starts</th>
+              <th>Ends</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {seasons.data.map((season) => (
+              <SeasonRow
+                key={JSON.stringify(season)}
+                season={season}
+                locked={!canChange || save.busy}
+                save={(changed) => save.run(() => saveSeason(changed), seasons.reload)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

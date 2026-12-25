@@ -1,6 +1,7 @@
 // Events (#273): every card show and Whatnot stream, and the page of one card show.
 
 import type { ViewProps } from "../../app/types";
+import { inMenu } from "../../lib/access";
 import { PageMenu } from "../../lib/PageMenu";
 import { WhatnotStreamTab } from "../inventory/whatnot/WhatnotStreamTab";
 import { CardShowPage } from "./CardShowPage";
@@ -34,7 +35,7 @@ export function EventsView({ v }: ViewProps) {
   }
   return (
     <div className="events">
-      <PageMenu title="Events" pages={TABS} open={tab} goTo={v.openEvents} />
+      <PageMenu title="Events" pages={TABS.filter(({ key }) => inMenu("events", key))} open={tab} goTo={v.openEvents} />
       <main className="page-main events-main">
         {tab === "whatnot" ? (
           <>

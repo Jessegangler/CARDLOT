@@ -55,7 +55,7 @@ def test_too_many_wrong_passwords_have_to_wait_and_longer_each_time(client, quic
     assert wrong_tries(client, FREE_TRIES_PER_LOGIN_AND_ADDRESS) == [401] * FREE_TRIES_PER_LOGIN_AND_ADDRESS
     refused = try_password(client, TEST_PASSWORD)
     assert refused.status_code == 429  # also the right one, or guessing would go on
-    assert refused.json()["detail"] == "Too many wrong passwords. Wait 1 minute, then try again."
+    assert refused.json()["detail"] == "Too many wrong tries. Wait 1 minute, then try again."
 
     let_time_pass(client, timedelta(minutes=1))
     assert wrong_tries(client, 1) == [401]

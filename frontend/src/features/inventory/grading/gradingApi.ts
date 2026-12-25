@@ -6,7 +6,7 @@
 
 import { getJson, postJson, putJson } from "../../../lib/apiClient";
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
-import type { Grader, GradingInput } from "./gradingLogic";
+import type { GradingInput } from "./gradingLogic";
 
 const EVENTS = "/api/bookkeeping/events";
 const AT_GRADER = "/api/inventory/grading";
@@ -27,7 +27,7 @@ export interface GradingRequest {
 export function buildGradingRequest(
   input: GradingInput,
   entryDate: string,
-  grader: Grader,
+  grader: string,
   expectedReturn: string,
 ): GradingRequest {
   const isPartnerPaid = input.payment === "partner_personal";

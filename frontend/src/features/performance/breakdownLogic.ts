@@ -1,5 +1,7 @@
 /** Tables of sales: by period, by price and by channel, and the way from sales down to profit. Whole cents. */
 
+import { usesChannel } from "../../lib/features";
+import { PRICE_GROUPS } from "../../lib/priceGroups";
 import type { Bucket } from "./dateRange";
 import type { ExpenseRow, Sale } from "./performanceApi";
 import { CHANNEL_LABELS } from "./purchases/purchasesLogic";
@@ -39,23 +41,17 @@ export function byPeriod(sales: Sale[], bars: Bucket[]): BreakdownRow[] {
     .reverse();
 }
 
-export const PRICE_BANDS = [
-  { label: "Under $5", below: 500 },
-  { label: "$5 to $20", below: 2000 },
-  { label: "$20 to $70", below: 7000 },
-  { label: "$70 and up", below: Infinity },
-];
-
 /** Whether a card sold at a price in the band with this label. */
 export function inPriceBand(sale: Sale, label: string): boolean {
-  const index = PRICE_BANDS.findIndex((band) => band.label === label);
+  const index = PRICE_GROUPS.findIndex((group) => group.label === label);
   if (index < 0) return false;
-  const from = index === 0 ? -Infinity : PRICE_BANDS[index - 1].below;
-  return sale.price_cents >= from && sale.price_cents < PRICE_BANDS[index].below;
+  // The first group takes anything below its top, a price under zero too.
+  const from = index === 0 ? -Infinity : PRICE_GROUPS[index].from;
+  return sale.price_cents >= from && sale.price_cents < PRICE_GROUPS[index].to;
 }
 
 export function byPrice(sales: Sale[]): BreakdownRow[] {
-  return PRICE_BANDS.map(({ label }) =>
+  return PRICE_GROUPS.map(({ label }) =>
     breakdownRow(
       label,
       sales.filter((sale) => inPriceBand(sale, label)),
@@ -76,13 +72,14 @@ export function byGroup(sales: Sale[], split: Split): BreakdownRow[] {
 /** The three places the business sells. */
 export const SELLING_CHANNELS = ["ebay", "whatnot", "in_person"];
 
-/** One row per selling channel, also before its first sale. Trades are not a selling channel, so they are left out. */
+/** One row per selling channel the business uses, also before its first sale, and per channel with sales. Trades are not a selling channel, so they are left out. */
 export function byChannel(sales: Sale[]): BreakdownRow[] {
   const rows = byGroup(
     sales.filter((sale) => sale.channel !== "trade"),
     "channel",
   );
-  const withoutSales = SELLING_CHANNELS.map((channel) => CHANNEL_LABELS[channel])
+  const withoutSales = SELLING_CHANNELS.filter(usesChannel)
+    .map((channel) => CHANNEL_LABELS[channel])
     .filter((label) => !rows.some((row) => row.label === label))
     .map((label) => breakdownRow(label, []));
   return [...rows, ...withoutSales];

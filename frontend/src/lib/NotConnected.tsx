@@ -6,6 +6,7 @@
 
 import { mayFollow } from "./access";
 import { CONNECT, CONNECTIONS_TAB, type Connection } from "./connections";
+import { usesChannel } from "./features";
 import { goTo } from "./goTo";
 import type { KeyboardEvent } from "react";
 import "./notConnected.css";
@@ -36,6 +37,9 @@ function follow(props: NotConnectedProps): void {
 }
 
 export function NotConnected(props: NotConnectedProps) {
+  // Nothing to connect for what the business doesn't use (#492).
+  const needs = props.kind === "connect" ? props.needs.filter(usesChannel) : [];
+  if (props.kind === "connect" && needs.length === 0) return null;
   const go = () => follow(props);
   // A note, and inside it one link that is the whole message.
   const clickable = {
@@ -65,7 +69,7 @@ export function NotConnected(props: NotConnectedProps) {
     <div className="not-connected" role="note">
       <div {...(mayFollow(CONNECTIONS_TAB) ? clickable : {})}>
         <b>Not connected yet.</b> {props.what}
-        {props.needs.map((need) => (
+        {needs.map((need) => (
           <span key={need} className="not-connected-how">
             {" "}
             <b>To connect it:</b> {CONNECT[need].how}.

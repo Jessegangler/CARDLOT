@@ -3,6 +3,8 @@
  * every call; this only decides what to show. Set at sign-in (app/appLogic.js), before any page opens.
  */
 
+import { uses } from "./features";
+
 /** The permissions in backend/cardlot/permissions.py that a screen asks about. */
 export type Permission =
   | "see_team"
@@ -42,7 +44,7 @@ export function setPermissions(permissions: readonly string[] | undefined): void
 export const can = (permission: Permission): boolean => allowed === null || allowed.has(permission);
 
 /** Selling on eBay with Sabo's help. Sabo's price check still says what a card cost, so it takes that too (#582). */
-export const canSellOnEbay = (): boolean => can("list_on_ebay") && can("see_cost");
+export const canSellOnEbay = (): boolean => uses("ebay") && can("list_on_ebay") && can("see_cost");
 
 /** Whether they may give a role with these permissions: never one that may do more than they may. */
 export const hasAll = (permissions: readonly string[]): boolean =>

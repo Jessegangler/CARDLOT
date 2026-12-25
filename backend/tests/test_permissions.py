@@ -64,6 +64,9 @@ APPROVER_ONLY = """
     PUT /business
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/home-links
+    GET /business/features
+    PUT /business/features/{key}
     POST /bookkeeping/accounts/recommended
     POST /bookkeeping/accounts
     PUT /bookkeeping/accounts/{account_id}
@@ -72,6 +75,9 @@ APPROVER_ONLY = """
     POST /bookkeeping/accounts/delete
     POST /bookkeeping/accounts/tax-rate
     POST /bookkeeping/accounts/import
+    POST /bookkeeping/starting-balances
+    POST /bookkeeping/starting-balances/preview
+    POST /bookkeeping/starting-balances/undo
     POST /note-subjects
     PUT /note-subjects/order
     PATCH /note-subjects/{subject_id}
@@ -114,9 +120,15 @@ APPROVER_ONLY = """
     GET /backups/restore
     POST /backups/restore/cards/{row_id}/settle
     DELETE /backups/restore/ebay-hold
+    GET /download-everything
+    POST /download-everything
+    GET /download-everything/{name}
     POST /inventory/imports
+    PATCH /inventory/imports/{import_id}
     POST /inventory/imports/{import_id}/undo
-    POST /inventory/clear
+    GET /beta-testing
+    GET /beta-testing/dummy-files/{name}/download
+    POST /beta-testing/clear
     POST /sabo/ebay/sign-in
     POST /sabo/ebay/finish
     PUT /sabo/ebay/listing-settings
@@ -134,6 +146,11 @@ APPROVER_ONLY = """
 FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
+    PUT /auth/email
+    POST /auth/second-step/start
+    POST /auth/second-step/confirm
+    POST /auth/second-step/recovery-codes
+    POST /auth/second-step/off
     PUT /users/me/views/{view}
     PATCH /users/me
     PUT /users/me/picture
@@ -210,7 +227,9 @@ def test_every_route_lets_in_exactly_who_the_table_says(tmp_path, role):
             continue
         answer = client.request(method, re.sub(r"\{\w+\}", "999", path), headers=headers)
         assert answer.status_code != 401, (method, path)
-        if (answer.status_code != 403) != MAY[role, permission]:
+        # Beta testing is for the practice copy, so here it refuses everyone (tests/development/).
+        let_in = MAY[role, permission] and not path.startswith("/api/beta-testing")
+        if (answer.status_code != 403) != let_in:
             wrong.append((method, path, permission.value, answer.status_code))
     assert not wrong
 

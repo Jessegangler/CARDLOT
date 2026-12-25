@@ -15,7 +15,8 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-ROOT = Path(__file__).parent / "made_up_businesses"
+# In the app's own data, because Settings › Beta testing loads the same files (#475).
+ROOT = Path(__file__).parents[1] / "cardlot" / "data" / "made_up_businesses"
 BUSINESSES = sorted(path.name for path in ROOT.iterdir() if (path / "about.json").exists())
 
 

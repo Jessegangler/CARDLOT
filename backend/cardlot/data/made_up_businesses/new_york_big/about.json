@@ -1,0 +1,21 @@
+{
+  "about_the_file": "A big file: baseball and Pokémon mixed, with the day before the month in its dates.",
+  "business": "TEST Borough Stack Cards LLC",
+  "state": "NY",
+  "type": "partnership",
+  "month": "2026-06",
+  "year_ends": "06-30",
+  "owners": [{"name": "Indigo TEST", "percent": 55}, {"name": "Jett TEST", "percent": 45}],
+  "people": [
+    {"name": "Indigo TEST", "role": "Owner"}, {"name": "Jett TEST", "role": "Owner"},
+    {"name": "Kit TEST", "role": "Lister", "kind": "contractor"},
+    {"name": "Lux TEST", "role": "Lister", "kind": "contractor"},
+    {"name": "Quill TEST", "role": "Accountant"}
+  ],
+  "sells_on": ["own website", "eBay", "Whatnot"],
+  "sales_tax": {
+    "as_typed": "8.2 on website orders (made-up test setting), added on top, shipping too. eBay and Whatnot collect theirs. Quarterly.",
+    "places": [{"name": "Website", "rate_percent": "8.2", "price_includes_tax": false, "taxes_shipping": true, "files": "quarterly"}]
+  },
+  "accounts": [{"name": "TEST Savings and Trust business 000000000", "kind": "bank", "opening_cents": 1200000}]
+}

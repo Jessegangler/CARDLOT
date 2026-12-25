@@ -118,8 +118,8 @@ export function saveSheetChannel(cardIds: number[], channel: string): Promise<{ 
   return putJson<{ changed: number }>("/api/performance/sheet-channel", { card_ids: cardIds, channel });
 }
 
-export type GoalMetric = "sales" | "profit" | "cards";
-/** What to reach every month: cents, or cards. null is no goal. */
+export type GoalMetric = "sales" | "profit" | "cards" | "days";
+/** What to reach every month: cents, cards, or for days to sell the most an average may be. null is no goal. */
 export type Goals = Record<GoalMetric, number | null>;
 
 /** How often a goal is meant: every month (the default), quarter or year (#262). */

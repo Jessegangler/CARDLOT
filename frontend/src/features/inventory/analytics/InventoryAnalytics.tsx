@@ -1,6 +1,7 @@
 // Inventory analytics (7d): where the money in stock sits, how old it is, and what sells. Worked out from the cards and
 // sales on record, for the cards that match the filters. What the sheet does not hold is named at the bottom.
 
+import { uses } from "../../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useLoad } from "../../bookkeeping/useLoad";
@@ -18,6 +19,7 @@ import { loadCards, loadFilterChoices, type CardFilters, type CardRow } from "..
 import "../inventory.css";
 import {
   NOT_IN_THE_SHEET,
+  NO_MARKET_VALUE,
   NO_SPORTS,
   PACE_DAYS,
   askingPrices,
@@ -227,9 +229,11 @@ function Analytics({ cards, sales, withoutSale, openBooks, openLots }: Analytics
       ) : null}
       <section className="card">
         <div className="lbl">What needs more information</div>
-        {(hasSports ? NOT_IN_THE_SHEET : [NO_SPORTS, ...NOT_IN_THE_SHEET]).map((missing) => (
-          <MissingNote key={missing.short} missing={missing} openBooks={openBooks} />
-        ))}
+        {[...(hasSports ? [] : [NO_SPORTS]), ...(uses("ebay") ? [NO_MARKET_VALUE] : []), ...NOT_IN_THE_SHEET].map(
+          (missing) => (
+            <MissingNote key={missing.short} missing={missing} openBooks={openBooks} />
+          ),
+        )}
       </section>
     </>
   );

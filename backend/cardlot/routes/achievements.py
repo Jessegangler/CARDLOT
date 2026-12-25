@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import Achievement
-from ..services import achievements
+from ..services import achievements, business
 
 router = APIRouter(prefix="/api/achievements", tags=["achievements"])
 
@@ -60,7 +58,7 @@ def steps(_user: CurrentUser) -> dict[str, str]:
 @router.get("/progress")
 def progress(session: DbSession, _user: CurrentUser) -> list[ProgressOut]:
     """Each partner's count toward each achievement this day, week or month."""
-    return [ProgressOut(**vars(each)) for each in achievements.progress(session, date.today())]
+    return [ProgressOut(**vars(each)) for each in achievements.progress(session, business.today(session))]
 
 
 @router.post("", status_code=201)

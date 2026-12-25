@@ -41,3 +41,5 @@ Cards that were Listed go back to Hold, because their listings went with the acc
   deletes the sign-in and listing numbers again if a backup brought them back, and cleans old payout files.
 - **An older backup still holds them until it is cleared out:** daily ones for 14 days, month-end ones for 12 months and
   the newest three ZIPs. The sign-in in them is encrypted, and doesn't work once eBay closed the account.
+- **A file made with "Download everything"** has the item numbers on the cards, never the sign-in. CARDLOT deletes it after
+  a week. A copy somebody downloaded is theirs to delete.

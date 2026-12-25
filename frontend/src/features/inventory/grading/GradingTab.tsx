@@ -20,7 +20,8 @@ import {
   type Submission,
   type SubmissionDetails,
 } from "./gradingApi";
-import { GRADERS, countDays, daysBetween, dueNote, graderIn } from "./gradingLogic";
+import { GraderField } from "./GraderField";
+import { countDays, daysBetween, dueNote, graderIn } from "./gradingLogic";
 
 const countCards = (count: number) => `${count} card${count === 1 ? "" : "s"}`;
 
@@ -207,18 +208,10 @@ function DetailsForm({ start, save, saved, close }: DetailsFormProps) {
     event.preventDefault();
     void run(() => save({ grader, sent_date: sent, expected_return: due || null }), saved);
   };
-  const graders = GRADERS.some((each) => each === grader) ? GRADERS : [grader, ...GRADERS];
   return (
     <form className="grading-form" onSubmit={submit}>
       <div className="purchase-grid">
-        <label>
-          <span className="lbl">Grader</span>
-          <select className="in" value={grader} onChange={(e) => setGrader(e.target.value)}>
-            {graders.map((each) => (
-              <option key={each}>{each}</option>
-            ))}
-          </select>
-        </label>
+        <GraderField label="Grader" value={grader} onChange={setGrader} />
         <label>
           <span className="lbl">Date sent</span>
           <input className="in" type="date" required value={sent} onChange={(e) => setSent(e.target.value)} />

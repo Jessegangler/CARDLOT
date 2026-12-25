@@ -3,6 +3,7 @@
 // eBay's figures have a box of their own, "From eBay", away from the others: eBay's agreement forbids showing how
 // eBay does next to another service (#275). No total, order or chart mixes them.
 
+import { usesChannel } from "../../lib/features";
 import { NotConnected } from "../../lib/NotConnected";
 import { MissingNote, type OpenBooks } from "./MissingNote";
 import type { Missing } from "./missingData";
@@ -13,26 +14,31 @@ const EBAY = OUTSIDE_SOURCES.filter((source) => source.key === "ebay");
 const OTHERS = OUTSIDE_SOURCES.filter((source) => source.key !== "ebay");
 
 export function OutsideAnalytics({ openBooks }: { openBooks: OpenBooks }) {
+  const others = OTHERS.filter((source) => usesChannel(source.key));
   return (
     <>
-      <section className="card perf-outside" aria-label="From eBay">
-        <div className="lbl">From eBay</div>
-        <div className="perf-note">eBay's figures are read about every 6 hours, to stay within eBay's limits.</div>
-        <div className="perf-outside-tiles">
-          {EBAY.map((source) => (
-            <SourceBoxes key={source.key} source={source} openBooks={openBooks} />
-          ))}
-        </div>
-      </section>
-      <section className="card perf-outside" aria-label="Outside analytics">
-        <div className="lbl">Outside analytics</div>
-        <div className="perf-note">Updates by itself, about every 15 minutes.</div>
-        <div className="perf-outside-tiles">
-          {OTHERS.map((source) => (
-            <SourceBoxes key={source.key} source={source} openBooks={openBooks} />
-          ))}
-        </div>
-      </section>
+      {usesChannel("ebay") ? (
+        <section className="card perf-outside" aria-label="From eBay">
+          <div className="lbl">From eBay</div>
+          <div className="perf-note">eBay's figures are read about every 6 hours, to stay within eBay's limits.</div>
+          <div className="perf-outside-tiles">
+            {EBAY.map((source) => (
+              <SourceBoxes key={source.key} source={source} openBooks={openBooks} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {others.length ? (
+        <section className="card perf-outside" aria-label="Outside analytics">
+          <div className="lbl">Outside analytics</div>
+          <div className="perf-note">Updates by itself, about every 15 minutes.</div>
+          <div className="perf-outside-tiles">
+            {others.map((source) => (
+              <SourceBoxes key={source.key} source={source} openBooks={openBooks} />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }

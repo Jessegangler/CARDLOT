@@ -177,3 +177,9 @@
     border-bottom: 1px solid var(--line);
   }
 }
+@media (max-width: 619px), (pointer: coarse) {
+  .date-range-panel button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

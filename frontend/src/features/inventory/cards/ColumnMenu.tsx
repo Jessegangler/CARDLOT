@@ -1,6 +1,7 @@
 // The "Columns" button of the card table: turn columns on or off, and drag them into order. The arrows do the same
 // from the keyboard and on a phone. The table's headings can be dragged too (CardTable.tsx).
 
+import { uses } from "../../../lib/features";
 import { useState } from "react";
 import { useClickAway } from "../../../lib/useClickAway";
 import "./cardFilters.css";
@@ -23,7 +24,9 @@ export function ColumnMenu({ shown, change }: ColumnMenuProps) {
   const [open, setOpen] = useState(false);
   const [dragged, setDragged] = useState<ColumnKey | null>(null);
   const menu = useClickAway(open, () => setOpen(false));
-  const hidden = COLUMNS.filter((column) => !shown.includes(column.key));
+  const hidden = COLUMNS.filter(
+    (column) => !shown.includes(column.key) && (column.key !== "times_shown" || uses("whatnot")),
+  );
   return (
     <span className="inv-columns" ref={menu}>
       <button className="card-table-keys" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -31,7 +34,7 @@ export function ColumnMenu({ shown, change }: ColumnMenuProps) {
       </button>
       {open ? (
         <div className="inv-pop inv-columns-menu" role="group" aria-label="Columns">
-          <div className="lbl">Drag to reorder</div>
+          <div className="lbl">Drag or use the arrows to reorder</div>
           {columnsFor(shown).map((column, place) => (
             <div
               key={column.key}

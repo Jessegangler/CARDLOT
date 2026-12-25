@@ -4,6 +4,7 @@
 // the form. The rules live in mileageLogic.ts. The legs are kept on the server and shared by all three partners
 // (/api/mileage/legs, #76); legs kept in this browser before that are brought over once.
 
+import { uses } from "../../../lib/features";
 import { useCallback, useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError, postJson } from "../../../lib/apiClient";
@@ -36,7 +37,10 @@ import {
 } from "./mileageLogic";
 
 const STORAGE_KEY = "cardlot_mileage_legs";
-const CATEGORIES = ["Card show", "Card shop", "Post office", "Supplies", "Other"];
+const CARD_SHOW = "Card show";
+const CATEGORIES = [CARD_SHOW, "Card shop", "Post office", "Supplies", "Other"];
+/** What a new drive can be for (#492). */
+const categories = () => CATEGORIES.filter((category) => category !== CARD_SHOW || uses("in_person"));
 
 /** Legs kept in this browser before the log was on the server (#76), to bring over once. */
 function legsKeptHere(): Leg[] {
@@ -91,7 +95,7 @@ function blankDraft(driver: PartnerName): LegDraft {
   return {
     date: todayLocal(),
     driver,
-    category: "Card show",
+    category: categories()[0],
     event: "",
     from: MEETING_PLACE,
     to: "",
@@ -327,7 +331,7 @@ export function MileageLog({ v }: ViewProps) {
           <label>
             <span className="lbl">Trip for</span>
             <select className="in" value={draft.category} onChange={(e) => change("category", e.target.value)}>
-              {CATEGORIES.map((category) => (
+              {categories().map((category) => (
                 <option key={category}>{category}</option>
               ))}
             </select>

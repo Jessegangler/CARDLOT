@@ -4,8 +4,8 @@ One small server runs CARDLOT and holds its database, files and backups. People 
 address and sign in ([#81](https://github.com/Jessegangler/CARDLOT/issues/81)). `scripts/server/` has everything the
 server needs. One server is one business.
 
-**Not ready for real data yet.** Still to come: the Update and Restore buttons for a server (they only work on a Windows
-PC today), a second copy of the backups away from the server, and the rest of the user accounts (#438).
+**Not ready for real data yet.** Still to come: a try on a real server, a second copy of the backups away from the
+server, and the rest of the user accounts (#438).
 
 ## Set it up
 
@@ -25,6 +25,38 @@ PC today), a second copy of the backups away from the server, and the rest of th
    it says and run it again: it leaves data and settings that are there alone.
 4. **Make the first login:** `cardlot-manage add-user <username> approver --name "<Name>"`. It asks for the password.
 5. Open the web address and sign in.
+
+## A forgotten password
+
+`cardlot-manage password-link <username>` prints a link to pick a new password. It works once, for an hour. Give it only
+to that person.
+
+To let people ask for the link themselves, get an account at a mail service that speaks SMTP and add its details to the
+settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASSWORD` and `CARDLOT_MAIL_FROM`. Check that
+`CARDLOT_ADDRESS` is your web address there too: the link starts with it. Everyone then fills in their own email address
+in **Settings › Account**. Until this is set, no email is sent.
+
+## A lost phone
+
+Signing in takes a code from an authenticator app too, for owners and anyone who sees the bank. A recovery code gets
+someone in without the phone. Someone who lost both needs `cardlot-manage second-step-off <username>`: make sure it is
+really them, because the password alone then works until they set up the app again.
+
+The key that reads the apps' secrets is `/var/lib/cardlot/second-step.key`, and it is in no backup on purpose. After a
+restore on another server everyone uses a recovery code once and sets up the app again.
+
+## Update it
+
+`cardlot-update`, as root. It shows what changed and asks once, saves a checked backup, closes CARDLOT, updates it and
+opens it again. If anything fails, the version from before comes back, with its books. Was it cut off halfway? Run it
+again: it keeps the new version if that had opened, and goes back if not. CARDLOT stays closed while it is half done.
+People can't use CARDLOT for those minutes, so not during a show or an import.
+
+## Put a backup back
+
+**Settings › Backups › Restore**, from any browser, for the approver only. It saves today first. CARDLOT then closes and
+opens again by itself, and everyone signs in again. Doesn't CARDLOT open at all? On the server: `systemctl stop cardlot`,
+`cardlot-manage restore <file>`, `systemctl start cardlot`. The backups are in `/var/lib/cardlot/backups`.
 
 ## What is where
 

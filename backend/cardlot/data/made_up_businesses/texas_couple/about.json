@@ -1,0 +1,20 @@
+{
+  "about_the_file": "A box list with piles of cheap cards, price stickers, and title and total rows.",
+  "business": "TEST Porch Light Card Co",
+  "state": "TX",
+  "type": "partnership (married couple)",
+  "month": "2026-11",
+  "year_ends": "12-31",
+  "owners": [{"name": "Hank TEST", "percent": 60}, {"name": "Wren TEST", "percent": 40}],
+  "people": [{"name": "Hank TEST", "role": "Owner"}, {"name": "Wren TEST", "role": "Owner"}],
+  "sells_on": ["card shows"],
+  "books_so_far": "never kept any",
+  "sales_tax": {
+    "as_typed": "7.75 at the shows (made-up test setting). The sticker price is what they pay, tax is in it. We file every quarter.",
+    "places": [{"name": "Shows", "rate_percent": "7.75", "price_includes_tax": true, "taxes_shipping": false, "files": "quarterly"}]
+  },
+  "accounts": [
+    {"name": "Cash App $TESTPorchLight", "kind": "payment app", "opening_cents": 21540},
+    {"name": "Cash box", "kind": "cash", "opening_cents": 60000}
+  ]
+}

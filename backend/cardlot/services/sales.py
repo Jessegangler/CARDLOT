@@ -13,7 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Channel, EntrySource, JournalEntry, Sale, SaleItem, SalePileItem, User
+from ..models import Channel, Consignment, EntrySource, JournalEntry, Sale, SaleItem, SalePileItem, User
 from ..money import split_proportional
 from ..permissions import Permission, require
 from . import accounts as acct
@@ -60,6 +60,7 @@ class SoldFromPile:
     description: str
     price_cents: int
     cost_cents: int
+    deal: Consignment | None = None  # someone else's cards: how the price is shared
 
 
 @dataclass(frozen=True)
@@ -301,22 +302,24 @@ def _sold_card_lines(session: Session, user: User | None, sale: Sale, cards: lis
 
 def _pile_lines(session: Session, sale: Sale, from_pile: Sequence[SoldFromPile]) -> list[LineInput]:
     """The same for low-value cards sold by count. What leaves the pile itself is saved by the caller."""
-    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     cogs_id = acct.account_id(session, acct.COST_OF_GOODS_SOLD)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = []
     for sold in from_pile:
-        sale.pile_items.append(
-            SalePileItem(
-                description=sold.description,
-                count=sold.count,
-                price_cents=sold.price_cents,
-                cost_cents=sold.cost_cents,
-            )
+        item = SalePileItem(
+            description=sold.description,
+            count=sold.count,
+            price_cents=sold.price_cents,
+            cost_cents=sold.cost_cents,
         )
+        consigned_sales.share_pile_price(item, sold.deal)
+        sale.pile_items.append(item)
         description = f"{sold.count:,} x {sold.description}"
         lines += [
-            LineInput(sales_id, credit_cents=sold.price_cents, description=description),
+            *(
+                LineInput(account_id, credit_cents=cents, description=description)
+                for account_id, cents in consigned_sales.price_parts(session, item)
+            ),
             LineInput(cogs_id, debit_cents=sold.cost_cents, description=description),
             LineInput(inventory_id, credit_cents=sold.cost_cents, description=description),
         ]

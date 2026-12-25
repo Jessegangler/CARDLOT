@@ -1,6 +1,7 @@
 """The dashboard's Tasks card: add a task, see it listed, tick it off; the accountant only reads."""
 
 import pytest
+from conftest import session_of
 from fastapi.testclient import TestClient
 
 from cardlot.api import create_app
@@ -23,7 +24,7 @@ def client(tmp_path):
 
 def headers_for(client, username):
     response = client.post("/api/auth/sign-in", json={"username": username, "password": TEST_PASSWORD})
-    return {"Authorization": f"Bearer {response.json()['token']}"}
+    return session_of(client, response)
 
 
 def test_add_list_and_tick_off(client):

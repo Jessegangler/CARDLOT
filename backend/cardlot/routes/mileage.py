@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import MileageLeg
 from ..services import accounts as acct
-from ..services import card_shows, mileage_legs, show_drives
+from ..services import business, card_shows, mileage_legs, show_drives
 
 router = APIRouter(prefix="/api/mileage", tags=["mileage"])
 
@@ -82,7 +82,7 @@ def list_legs(
     session: DbSession, _user: CurrentUser, year: Annotated[int | None, Query(ge=2000, le=2100)] = None
 ) -> list[LegOut]:
     """Every partner's legs in the year (this year when left out): the log is shared."""
-    legs = mileage_legs.legs_in_year(session, year or date.today().year)
+    legs = mileage_legs.legs_in_year(session, year or business.today(session).year)
     return [LegOut.of(leg, mileage_legs.is_paid(session, leg)) for leg in legs]
 
 

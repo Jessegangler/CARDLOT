@@ -1,5 +1,5 @@
 /**
- * Grading rules (flowchart B1 E: send cards to PSA, Beckett or SGC). Each card's cost goes up by the fee plus an
+ * Grading rules (flowchart B1 E: send cards to PSA, Beckett, SGC, CGC or another grader). Each card's cost goes up by the fee plus an
  * even share of shipping and insurance (leftover cents to the first card, as the server's `split_even` does).
  * The total is credited to what paid. Pure functions in whole cents.
  */
@@ -12,8 +12,10 @@ import {
   type PersonalPaymentChoice,
 } from "../purchase/purchaseLogic";
 
-export type Grader = "PSA" | "Beckett" | "SGC";
-export const GRADERS: Grader[] = ["PSA", "Beckett", "SGC"];
+/** The graders offered by name. Any other one can be typed in (GraderField.tsx). */
+export const GRADERS = ["PSA", "Beckett", "SGC", "CGC"];
+/** As long as the server takes a grader's name. */
+export const GRADER_NAME_LENGTH = 20;
 
 export interface GradingCard {
   cardId: number;
@@ -59,7 +61,7 @@ export function dueNote(expectedReturn: string | null, today: string): { text: s
 export const countDays = (days: number) => `${days} day${days === 1 ? "" : "s"}`;
 
 /** The grader an old entry's words name ("Grading: PSA"), to start its details with. */
-export function graderIn(reference: string): Grader {
+export function graderIn(reference: string): string {
   return GRADERS.find((grader) => reference.toLowerCase().includes(grader.toLowerCase())) ?? "PSA";
 }
 

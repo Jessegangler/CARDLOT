@@ -2,20 +2,29 @@
 // Bulk add: draft batch with a price-sum check (7c), published as one purchase (POST /api/bookkeeping/events/purchase).
 // The view only renders; every value and handler comes from the view model (v).
 
+import { useRef } from "react";
 import type { ViewProps } from "../../app/types";
 import { useEscape } from "../../lib/useEscape";
+import { useKeepFocus } from "../../lib/useKeepFocus";
 import "./inventory.css";
 import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
-import { PARTNER_LABELS, PAYMENT_LABELS, PURCHASE_CHANNELS } from "./purchase/purchaseLogic";
+import { PARTNER_LABELS, PAYMENT_LABELS, purchaseChannels } from "./purchase/purchaseLogic";
 import { NameBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
   // Closing keeps the draft batch, so Escape is safe here even with cards typed in.
   useEscape(true, v.closeBulk);
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box);
   return (
     <>
       <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add bulk inventory"
+        tabIndex={-1}
         style={{
           position: "fixed",
           inset: "0",
@@ -71,8 +80,9 @@ export function BulkAddModal({ v }: ViewProps) {
                 color: "#fff",
                 border: "1px solid rgba(255,255,255,.35)",
                 borderRadius: "8px",
-                width: "40px",
-                height: "40px",
+                flex: "none",
+                width: "44px",
+                height: "44px",
                 font: "700 18px Inter",
                 cursor: "pointer",
               }}
@@ -117,7 +127,7 @@ export function BulkAddModal({ v }: ViewProps) {
                 <label>
                   <span className="lbl">Bought through</span>
                   <select className="in" value={v.bChannel} onChange={v.bSetChannel}>
-                    {Object.entries(PURCHASE_CHANNELS).map(([value, label]) => (
+                    {purchaseChannels(v.bChannel).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
                       </option>

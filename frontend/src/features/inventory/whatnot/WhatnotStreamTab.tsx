@@ -2,6 +2,7 @@
 // Each mark is saved on the server as it is made, and the page looks for others' marks every few seconds, so a refresh
 // or a second person's screen shows the same place. Marks are only notes: "Save results" is what changes the cards.
 
+import { uses } from "../../../lib/features";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
@@ -164,7 +165,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
               </p>
             </section>
           )}
-          {canSell ? (
+          {canSell && uses("low_value") ? (
             <PileSale
               busy={busy}
               sold={marked.length}

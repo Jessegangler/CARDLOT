@@ -59,8 +59,8 @@ KINDS = {
     "sabo_bookkeeping": "Sabo: bookkeeping",
     "sabo_operations": "Sabo: operations",
 }
-# Who gets each kind (#582): one notice is written for everyone, so a person who may not see what is in it doesn't get it.
-# One that isn't here is only for who may see everything.
+# Who gets each kind (#582): a notice is written once for everyone, so whoever may not see what is in it doesn't get it.
+# A kind that isn't here is only for who may see everything.
 WHO_GETS = {
     BANK_LINES: Permission.SEE_BOOKS,
     BANK_FEED_STOPPED: Permission.SEE_BOOKS,

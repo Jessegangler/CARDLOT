@@ -97,11 +97,10 @@ def test_the_endpoint_needs_a_sign_in_and_leaves_out_the_automatic_one(tmp_path)
     app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", sign_in_required=False)
     client = TestClient(app, client=("127.0.0.1", 50000), headers={"Host": "localhost:5173"})
     assert client.get("/api/audit-log").status_code == 401
-    token = client.post("/api/auth/auto-sign-in").json()["token"]
+    client.post("/api/auth/auto-sign-in")
     with session_scope(app.state.session_factory) as session:
         audit.log(session, None, "task.add", "task", 1, "TEST task")
-    headers = {"Authorization": f"Bearer {token}"}
-    page = client.get("/api/audit-log", params={"since": "2026-01-01T00:00:00-05:00"}, headers=headers).json()
+    page = client.get("/api/audit-log", params={"since": "2026-01-01T00:00:00-05:00"}).json()
     assert page["events"][0]["text"] == "Added the task TEST task"
     assert not any("sign in" in event["text"].lower() for event in page["events"])
-    assert client.get("/api/audit-log", params={"limit": 0}, headers=headers).status_code == 422
+    assert client.get("/api/audit-log", params={"limit": 0}).status_code == 422

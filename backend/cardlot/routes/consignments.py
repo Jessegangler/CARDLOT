@@ -5,14 +5,16 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
-from ..models import Card, CardStatus, Consignment, ConsignmentCard, ConsignmentDirection, SaleItem
+from ..models import Card, CardStatus, Consignment, ConsignmentCard, ConsignmentDirection, LowValuePile, SaleItem
 from ..services import accounts as acct
 from ..services import consignments
 from .bookkeeping import EntryOut, entry_detail
@@ -74,6 +76,27 @@ class ConsignedCardOut(BaseModel):
         )
 
 
+class TheirPileOut(BaseModel):
+    """Their cards kept by count. ``price_cents`` is what they sold for after refunds, ``owner_cents`` the owner's part
+    of it. ``lost_owed_cents`` is what we owe for the ones we lost."""
+
+    id: int
+    name: str
+    asking_price_cents: int | None
+    left: int
+    sold: int
+    price_cents: int
+    owner_cents: int
+    given_back: int
+    lost: int
+    lost_owed_cents: int
+
+    @classmethod
+    def of(cls, session: Session, pile: LowValuePile) -> TheirPileOut:
+        so_far = asdict(consignments.pile_so_far(session, pile))
+        return cls(id=pile.id, name=pile.name, asking_price_cents=pile.asking_price_cents, **so_far)
+
+
 def _state(row: ConsignmentCard, items: list[SaleItem]) -> Literal["open", "sold", "waiting", "back", "lost"]:
     if consignments.is_open(row):
         return "open"
@@ -96,9 +119,10 @@ class ConsignmentOut(BaseModel):
     fee_per_card_cents: int | None
     notes: str
     cards: list[ConsignedCardOut]
+    piles: list[TheirPileOut]
 
     @classmethod
-    def of(cls, deal: Consignment, items: dict[tuple[int, int], list[SaleItem]]) -> ConsignmentOut:
+    def of(cls, session: Session, deal: Consignment, items: dict[tuple[int, int], list[SaleItem]]) -> ConsignmentOut:
         return cls(
             id=deal.id,
             direction=deal.direction,
@@ -111,6 +135,7 @@ class ConsignmentOut(BaseModel):
             fee_per_card_cents=deal.fee_per_card_cents,
             notes=deal.notes,
             cards=[ConsignedCardOut.of(row, items.get((deal.id, row.card_id), [])) for row in deal.cards],
+            piles=[TheirPileOut.of(session, pile) for pile in deal.piles],
         )
 
 
@@ -159,8 +184,17 @@ class ConsignedCardIn(CardFacts):
     lowest_price_cents: int | None = Field(default=None, ge=0)
 
 
+class NewPileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    cards: int = Field(gt=0)
+    asking_price_cents: int | None = Field(default=None, gt=0)
+
+
 class TakeInIn(DealIn):
-    cards: list[ConsignedCardIn] = Field(min_length=1)
+    """At least one card or one pile."""
+
+    cards: list[ConsignedCardIn] = []
+    piles: list[NewPileIn] = []
 
 
 class HandedOverIn(BaseModel):
@@ -214,7 +248,7 @@ class PayIn(BaseModel):
 def list_consignments(session: DbSession, _user: CurrentUser) -> ConsignmentsOut:
     items = consignments.sale_items(session)
     return ConsignmentsOut(
-        consignments=[ConsignmentOut.of(deal, items) for deal in consignments.all_consignments(session)],
+        consignments=[ConsignmentOut.of(session, deal, items) for deal in consignments.all_consignments(session)],
         balances=[
             BalanceOut(contact_id=contact_id, direction=direction, open_cents=cents)
             for direction in ConsignmentDirection
@@ -245,6 +279,7 @@ def take_in(body: TakeInIn, session: DbSession, user: CurrentUser) -> ChangedOut
             )
             for card in body.cards
         ],
+        piles=[consignments.NewPile(**pile.model_dump()) for pile in body.piles],
     )
     return _saved(session, deal)
 
@@ -315,4 +350,6 @@ def sold(consignment_id: int, body: SoldBySellerIn, session: DbSession, user: Cu
 def _saved(session: DbSession, deal: Consignment, listed: list[Card] | None = None) -> ChangedOut:
     serials = [card.serial for card in listed or []]
     session.commit()
-    return ChangedOut(consignment=ConsignmentOut.of(deal, consignments.sale_items(session)), maybe_on_ebay=serials)
+    return ChangedOut(
+        consignment=ConsignmentOut.of(session, deal, consignments.sale_items(session)), maybe_on_ebay=serials
+    )

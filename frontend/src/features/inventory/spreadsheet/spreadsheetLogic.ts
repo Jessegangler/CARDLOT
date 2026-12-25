@@ -2,7 +2,7 @@
 
 import { toCsv } from "../cards/cardsCsv";
 import { formatCents } from "../purchase/purchaseLogic";
-import type { AskedRow, Doubt, DoubtKind, DraftCard, Preview, ProblemRow, Sheet } from "./spreadsheetApi";
+import type { AskedRow, Becomes, Doubt, DoubtKind, DraftCard, Preview, ProblemRow, Sheet } from "./spreadsheetApi";
 
 export interface RowPlace {
   sheet: string;
@@ -25,6 +25,8 @@ export interface Choices {
   leaveOut: RowPlace[];
   /** Rows that may be in already, and come in all the same: a whole kind of doubt, or an answer for one row. */
   bringIn: { doubts: DoubtKind[]; rows: { sheet: string; row: number; bring_in: boolean }[] };
+  /** What rows with many cards become. Without an answer the server decides. */
+  boxes: { sheet: string; row: number; becomes: Becomes }[];
 }
 
 export const NO_CHOICES: Choices = {
@@ -34,6 +36,7 @@ export const NO_CHOICES: Choices = {
   typed: [],
   leaveOut: [],
   bringIn: { doubts: [], rows: [] },
+  boxes: [],
 };
 
 export const LEAVE_OUT = "leave_out";
@@ -90,6 +93,11 @@ export function answerRow(choices: Choices, { sheet, row }: AskedRow, bringIn: b
   const answer = { sheet, row, bring_in: bringIn };
   const others = choices.bringIn.rows.filter((each) => !isRow(answer)(each));
   return { ...choices, bringIn: { ...choices.bringIn, rows: [...others, answer] } };
+}
+
+export function answerBox(choices: Choices, { sheet, row }: RowPlace, becomes: Becomes): Choices {
+  const others = choices.boxes.filter((each) => !isRow({ sheet, row })(each));
+  return { ...choices, boxes: [...others, { sheet, row, becomes }] };
 }
 
 export const count = (number: number, one: string, many = `${one}s`) =>

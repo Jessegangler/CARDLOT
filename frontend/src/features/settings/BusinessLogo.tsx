@@ -1,4 +1,4 @@
-// The business's logo (#428), shown from memory: an <img> cannot send the sign-in token itself.
+// The business's logo (#428), shown from memory.
 
 import { BlobPicture } from "../../lib/BlobPicture";
 import { useLoad } from "../bookkeeping/useLoad";

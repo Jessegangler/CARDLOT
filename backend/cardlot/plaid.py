@@ -10,7 +10,7 @@ import json
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from .errors import BookkeepingError
@@ -68,7 +68,7 @@ class PlaidClient:
         if access_token:
             body["access_token"] = access_token
         else:
-            days_back = (date.today() - since).days + 1
+            days_back = (datetime.now(UTC).date() - since).days + 1  # never behind the business's own day in the US
             body["products"] = ["transactions"]
             body["transactions"] = {"days_requested": min(max(days_back, 1), MAX_HISTORY_DAYS)}
             body["account_filters"] = {"depository": {"account_subtypes": ["checking", "savings"]}}

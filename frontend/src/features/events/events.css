@@ -141,9 +141,6 @@ button.events-row:hover {
   max-width: 1000px;
 }
 @media (max-width: 600px) {
-  .events-main {
-    padding: 14px;
-  }
   .events-row {
     grid-template-columns: 1fr;
     gap: 2px;
@@ -159,4 +156,9 @@ button.events-row:hover {
   background: #b45309;
   color: #fff;
   font-weight: 700;
+}
+@media (max-width: 619px), (pointer: coarse) {
+  .show-mode .events-filter .in {
+    font-size: 16px;
+  }
 }

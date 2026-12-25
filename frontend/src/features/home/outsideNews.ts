@@ -1,5 +1,6 @@
 /** The home page's lines about eBay, Whatnot and YouTube, written from their real figures. Pure functions. */
 
+import { usesChannel } from "../../lib/features";
 import type { OutsideFigures, OutsideSourceKey } from "../performance/performanceApi";
 
 /** null while a service is still loading or could not be asked. */
@@ -23,7 +24,9 @@ const count = (value: number) => value.toLocaleString("en-US");
 /** The services nobody has connected yet, ready for a NotConnected note (each says where to connect it); null
  * when all are. */
 export function notConnected(now: OutsideNow): { names: string; needs: OutsideSourceKey[] } | null {
-  const needs = (Object.keys(NAMES) as OutsideSourceKey[]).filter((source) => now[source]?.state === "not_connected");
+  const needs = (Object.keys(NAMES) as OutsideSourceKey[]).filter(
+    (source) => usesChannel(source) && now[source]?.state === "not_connected",
+  );
   if (needs.length === 0) return null;
   return { names: inWords(needs.map((source) => NAMES[source])), needs };
 }

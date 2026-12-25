@@ -30,7 +30,7 @@ from ..plaid import (
     PlaidClient,
     PlaidError,
 )
-from . import feeds, notifications, token_cipher
+from . import business, feeds, notifications, token_cipher
 
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
 DESCRIPTION_MAX_LENGTH = 255
@@ -75,7 +75,7 @@ def default_start_date(session: Session, account_id: int) -> date:
     """The last statement line's day (more can have landed later that day; ones already in are recognised), or the
     first of this month."""
     latest = session.scalar(select(func.max(FeedLine.line_date)).where(FeedLine.account_id == account_id))
-    return latest or date.today().replace(day=1)
+    return latest or business.today(session).replace(day=1)
 
 
 def start_link(
@@ -247,7 +247,7 @@ def sync(session: Session, plaid: PlaidClient, connection: BankConnection) -> li
         connection.cursor = changes.cursor
         connection.error_code = connection.error_message = ""
         connection.last_synced_at = utcnow()
-        _save_balance(connection, bank_account)
+        _save_balance(session, connection, bank_account)
         _note_bank_not_read(connection, bank_read_at)
         _warn_if_stopped(session, connection)
         session.flush()
@@ -401,11 +401,11 @@ def _description(transaction: dict[str, Any]) -> str:
     return (transaction.get("original_description") or transaction["name"])[:DESCRIPTION_MAX_LENGTH]
 
 
-def _save_balance(connection: BankConnection, bank_account: dict[str, Any]) -> None:
+def _save_balance(session: Session, connection: BankConnection, bank_account: dict[str, Any]) -> None:
     current = bank_account["balances"].get("current")
     if current is not None:
         connection.balance_cents = to_cents(float(current))
-        connection.balance_date = date.today()
+        connection.balance_date = business.today(session)
 
 
 def _encrypt(plaid: PlaidClient, access_token: str) -> str:

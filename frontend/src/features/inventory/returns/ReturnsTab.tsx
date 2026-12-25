@@ -1,6 +1,7 @@
 // Returns and lost cards (flowchart B5): refund a sale, say when a refunded card is back, and write off a card that is
 // lost or damaged. The server's rules are in services/problems.py.
 
+import { uses } from "../../../lib/features";
 import { useState, type FormEvent } from "react";
 import type { ViewProps } from "../../../app/types";
 import { can } from "../../../lib/whoIsIn";
@@ -84,9 +85,11 @@ export function ReturnsTab({ v }: ViewProps) {
             Search
           </button>
         </form>
-        <div className="low-value-intro">
-          eBay refunds are booked by the payout file, so for an eBay sale you only say what became of the card.
-        </div>
+        {uses("ebay") ? (
+          <div className="low-value-intro">
+            eBay refunds are booked by the payout file, so for an eBay sale you only say what became of the card.
+          </div>
+        ) : null}
         <Problem text={found.error} />
         {found.data ? list(found.data, false) : null}
         {found.data?.length === 0 ? (

@@ -54,6 +54,8 @@ def how_it_goes(request: Request, user: CurrentUser) -> UpdateOut | None:
 def update_cardlot(request: Request, session: DbSession, user: CurrentUser) -> UpdateOut:
     """Check everything that can say no while CARDLOT is still open, then start the update."""
     require(user, "update CARDLOT", Permission.UPDATE)
+    if request.app.state.restart is not None:
+        raise BookkeepingError("An online CARDLOT is updated on its server, not from the browser.")
     on_this_pc(request, "Updating")
     if request.app.state.practice_copy:
         raise BookkeepingError("This is the practice copy. Close it, and update from CARDLOT itself.")

@@ -2,6 +2,7 @@
 // (cards/CardTable.tsx), whose search bar and box-divider tabs are the banner's lower half (inventoryDatabase.css).
 // The view only renders; every value and handler comes from the view model (v).
 
+import { uses } from "../../lib/features";
 import type { ReactNode } from "react";
 import type { ViewProps } from "../../app/types";
 import { can, type Permission } from "../../lib/whoIsIn";
@@ -83,7 +84,7 @@ export function InventoryDatabase({ v }: ViewProps) {
           </div>
         </div>
         <div className="inv-tools">
-          {can("sell") ? (
+          {!uses("direct") && !waiting ? null : can("sell") ? (
             <Tool icon="sell" needs="sell" onClick={v.openSale} hint="A DM sale, or one person outside a show">
               Sell to a buyer{waiting ? ` · ${waiting} waiting for payment` : ""}
             </Tool>
@@ -92,12 +93,16 @@ export function InventoryDatabase({ v }: ViewProps) {
               Unpaid sales{waiting ? ` · ${waiting} waiting for payment` : ""}
             </Tool>
           )}
-          <Tool icon="trade" needs="buy" onClick={v.openTrade} hint="Our cards for theirs">
-            Trade cards
-          </Tool>
-          <Tool icon="grading" needs="buy" onClick={v.openGrading} hint="Send cards out, mark them back">
-            Grading
-          </Tool>
+          {uses("trades") ? (
+            <Tool icon="trade" needs="buy" onClick={v.openTrade} hint="Our cards for theirs">
+              Trade cards
+            </Tool>
+          ) : null}
+          {uses("grading") ? (
+            <Tool icon="grading" needs="buy" onClick={v.openGrading} hint="Send cards out, mark them back">
+              Grading
+            </Tool>
+          ) : null}
         </div>
       </div>
       <CardTable
@@ -107,8 +112,8 @@ export function InventoryDatabase({ v }: ViewProps) {
         initialSearch={v.cardsSearch?.text ?? ""}
         initialOnly={v.cardsSearch?.only ?? null}
         canPost={v.canPost}
-        openLowValue={() => v.openInventory("low")}
-        onSell={can("sell") ? v.openSale : undefined}
+        openLowValue={uses("low_value") ? () => v.openInventory("low") : undefined}
+        onSell={uses("direct") && can("sell") ? v.openSale : undefined}
       />
     </div>
   );

@@ -1194,3 +1194,49 @@
   gap: 12px;
   padding: 4px 0;
 }
+
+/* Start your books (screens/starting/): the table needs the whole width */
+.startWide {
+  grid-column: 1 / -1;
+}
+.startScroll .in {
+  min-width: 200px;
+}
+.startScroll {
+  overflow-x: auto;
+}
+.startHeading {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+.startUnsure {
+  border-color: var(--danger);
+}
+.startSwap {
+  margin-left: 8px;
+}
+.startOwners {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.startSave {
+  margin-top: 12px;
+}
+.startList {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 10px 0;
+  padding: 8px 10px;
+}
+.startListRow {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px;
+  margin: 6px 0;
+}
+.startListRow .in {
+  width: 100%;
+  box-sizing: border-box;
+}

@@ -4,6 +4,7 @@
  * CARDLOT, a box to paste the finished listing's link.
  */
 
+import { uses } from "../../../lib/features";
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { can, canSellOnEbay } from "../../../lib/whoIsIn";
@@ -40,6 +41,7 @@ export function EbayListing({ card, onListed }: Props) {
       </div>
     );
   }
+  if (!uses("ebay")) return null;
   if ((card.status !== "hold" && card.status !== "listed") || !can("list_on_ebay")) return null;
   if (!open) {
     return (

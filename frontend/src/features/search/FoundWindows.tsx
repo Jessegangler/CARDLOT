@@ -1,6 +1,7 @@
 // What a search result opens over any page: the card window for a card or sale, and the entry for an entry or
 // receipt. Payouts and pages go to their own screens instead.
 
+import { Overlay } from "../../lib/Overlay";
 import { useEscape } from "../../lib/useEscape";
 import { CardDetails } from "../inventory/cards/CardDetails";
 import { EntryCard } from "../bookkeeping/screens/EntryCard";
@@ -19,8 +20,8 @@ export function FoundWindows({ cardId, entryId, isApprover, close }: FoundWindow
   }
   if (entryId === null) return null;
   return (
-    <div className="purchase-overlay" onClick={(event) => event.target === event.currentTarget && close()}>
-      <div className="card purchase-card" role="dialog" aria-label="Entry">
+    <Overlay label="Bookkeeping entry" onClickBeside={close}>
+      <div className="card purchase-card">
         <div className="purchase-head">
           <b>Bookkeeping entry</b>
           <button className="btn2" onClick={close}>
@@ -29,6 +30,6 @@ export function FoundWindows({ cardId, entryId, isApprover, close }: FoundWindow
         </div>
         <EntryCard entryId={entryId} isApprover={isApprover} onChanged={() => undefined} />
       </div>
-    </div>
+    </Overlay>
   );
 }

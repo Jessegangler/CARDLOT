@@ -130,11 +130,13 @@ def put_sheet_channel(body: SheetChannel, session: DbSession, user: CurrentUser)
 
 
 class Goals(BaseModel):
-    """What to reach every month, quarter or year: sales and profit in cents, and cards sold. null means no goal."""
+    """What to reach every month, quarter or year: sales and profit in cents, cards sold, and
+    the most days a card may take to sell. null means no goal."""
 
     sales: int | None = Field(default=None, gt=0)
     profit: int | None = Field(default=None, gt=0)
     cards: int | None = Field(default=None, gt=0)
+    days: int | None = Field(default=None, gt=0)
 
 
 @router.get("/goals")

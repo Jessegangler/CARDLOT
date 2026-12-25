@@ -39,7 +39,13 @@ export function NoteSubjects({ isApprover }: { isApprover: boolean }) {
       ))}
       {isApprover ? (
         <form onSubmit={add}>
-          <input aria-label="New subject" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />{" "}
+          <input
+            className="in set-select"
+            aria-label="New subject"
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+          />{" "}
           <button className="btn" disabled={change.busy || !name.trim()}>
             Add subject
           </button>
@@ -66,6 +72,7 @@ function SubjectRow(props: {
   return (
     <div className="set-row">
       <input
+        className="in"
         aria-label={`Name of ${subject.name}`}
         value={name}
         maxLength={40}

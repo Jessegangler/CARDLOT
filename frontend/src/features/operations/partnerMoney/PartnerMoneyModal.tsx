@@ -7,6 +7,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { CardEntryList } from "../../inventory/addCards/CardEntryList";
@@ -90,7 +91,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
   };
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="Partner money">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">Partner money</h2>
@@ -247,6 +248,6 @@ export function PartnerMoneyModal({ v }: ViewProps) {
         )}
         {kind === "contribution" ? <PutInList isApprover={isApprover} /> : null}
       </div>
-    </div>
+    </Overlay>
   );
 }

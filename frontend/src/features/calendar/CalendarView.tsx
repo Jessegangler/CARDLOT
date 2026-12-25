@@ -1,11 +1,13 @@
 // Rolling calendar: week, month, quarter and year views; add and change events, with repeats.
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useRef, type ReactNode, type RefCallback } from "react";
 import "./calendar.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { useClickAway } from "../../lib/useClickAway";
+import { useKeepFocus } from "../../lib/useKeepFocus";
+import { useScreenSize } from "../../lib/useScreenSize";
 import { can } from "../../lib/whoIsIn";
 import { CalendarShowButtons } from "./CalendarShowButtons";
 import { ReminderFields } from "./ReminderFields";
@@ -14,6 +16,7 @@ export function CalendarView({ v }: ViewProps) {
   // The open day and its Add event form close together. The form keeps what was typed for the next time it opens.
   const dayPanel = useClickAway(v.dayPanelOpen, v.closeDayPanel);
   // What was planned, started or finished in Events since.
+  const isPhone = useScreenSize() === "phone";
   const refresh = v.refreshCalendar;
   useEffect(() => refresh?.(), [refresh]);
   return (
@@ -121,6 +124,7 @@ export function CalendarView({ v }: ViewProps) {
             {(v.filters ?? []).map((f: Item, fIndex: number) => (
               <Fragment key={fIndex}>
                 <button
+                  className="cal-filter"
                   onClick={f.toggle}
                   aria-pressed={f.on}
                   style={{
@@ -131,7 +135,6 @@ export function CalendarView({ v }: ViewProps) {
                     padding: "6px 12px",
                     font: "700 12px Inter",
                     cursor: "pointer",
-                    minHeight: "36px",
                   }}
                 >
                   {f.label}
@@ -142,18 +145,7 @@ export function CalendarView({ v }: ViewProps) {
           <div style={{ position: "relative" }}>
             {v.vMonth ? (
               <>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
-                    gap: "8px",
-                    marginTop: "14px",
-                    font: "400 20px 'Bebas Neue', Impact, sans-serif",
-                    letterSpacing: ".08em",
-                    color: "var(--accent)",
-                    textAlign: "center",
-                  }}
-                >
+                <div className="cal-grid cal-day-names">
                   <div style={{ color: "#d7263d" }}>Sun</div>
                   <div>Mon</div>
                   <div>Tue</div>
@@ -162,38 +154,28 @@ export function CalendarView({ v }: ViewProps) {
                   <div>Fri</div>
                   <div style={{ color: "#d7263d" }}>Sat</div>
                 </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
-                    gap: "8px",
-                    marginTop: "6px",
-                  }}
-                >
+                <div className="cal-grid">
                   {(v.cells ?? []).map((d: Item, dIndex: number) => (
                     <Fragment key={dIndex}>
                       <div
-                        role="button"
-                        tabIndex={0}
+                        role={d.n ? "button" : undefined}
+                        tabIndex={d.n ? 0 : undefined}
                         onClick={d.pick}
                         onDoubleClick={d.dbl}
-                        aria-label={d.aria}
-                        style={css(d.style)}
+                        onKeyDown={(event) => {
+                          // Only the day itself: its panel has buttons of its own.
+                          if (event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
+                          event.preventDefault();
+                          d.pick();
+                        }}
+                        aria-label={d.aria || undefined}
+                        aria-pressed={d.n ? d.cls.includes("picked") : undefined}
+                        className={d.cls}
                       >
                         <span>{d.n}</span>
                         {(d.ev ?? []).map((e: Item, eIndex: number) => (
                           <Fragment key={eIndex}>
-                            <span
-                              style={{
-                                background: e.bg,
-                                color: e.fg,
-                                borderRadius: "5px",
-                                padding: "3px 6px",
-                                font: "700 11px Inter, sans-serif",
-                                lineHeight: "1.25",
-                                whiteSpace: "normal",
-                              }}
-                            >
+                            <span className="cal-event" style={{ background: e.bg, color: e.fg }}>
                               <span style={{ display: "block", fontWeight: "800" }}>{e.time}</span>
                               {e.short}
                               {e.hasShort ? (
@@ -216,13 +198,7 @@ export function CalendarView({ v }: ViewProps) {
                         ))}
                         {d.isOpen ? (
                           <>
-                            <div
-                              ref={dayPanel}
-                              className="dayPop dayPopBox"
-                              style={css(d.popStyle)}
-                              onClick={v.stop}
-                              onDoubleClick={v.stop}
-                            >
+                            <div ref={dayPanel} className={d.popCls} onClick={v.stop} onDoubleClick={v.stop}>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                 <span
                                   style={{
@@ -303,24 +279,18 @@ export function CalendarView({ v }: ViewProps) {
                   ))}
                 </div>
                 <div style={{ fontSize: "12px", color: "var(--muted)", marginTop: "10px" }}>
-                  Click a day to focus it. Double-click a day to open it and add an event. Click a 📝 Notes tag to read
-                  long notes.
+                  {isPhone
+                    ? "Tap a day. What is on it shows below."
+                    : "Click a day to focus it. Double-click a day to open it and add an event. Click a 📝 Notes tag to read long notes."}
                 </div>
               </>
             ) : null}
             {v.vWeek ? (
               <>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
-                    gap: "8px",
-                    marginTop: "14px",
-                  }}
-                >
+                <div className="cal-grid cal-week">
                   {(v.week ?? []).map((w: Item, wIndex: number) => (
                     <Fragment key={wIndex}>
-                      <button onClick={w.pick} onDoubleClick={w.dbl} style={css(w.style)}>
+                      <button onClick={w.pick} onDoubleClick={w.dbl} className={w.cls}>
                         <span
                           style={{
                             font: "400 18px 'Bebas Neue', Impact, sans-serif",
@@ -376,13 +346,7 @@ export function CalendarView({ v }: ViewProps) {
             ) : null}
             {v.showForm ? (
               <>
-                <div
-                  ref={dayPanel}
-                  className="formGrow fbox"
-                  role="dialog"
-                  aria-label={v.isEditing ? "Change event" : "Add event"}
-                  style={css(v.formStyle)}
-                >
+                <EventWindow part={dayPanel} className={v.formCls} label={v.isEditing ? "Change event" : "Add event"}>
                   <div
                     className={v.shineCls}
                     style={{
@@ -423,8 +387,8 @@ export function CalendarView({ v }: ViewProps) {
                         color: "#fff",
                         border: "1px solid rgba(255,255,255,.35)",
                         borderRadius: "8px",
-                        width: "40px",
-                        height: "40px",
+                        width: "44px",
+                        height: "44px",
                         font: "700 18px Inter",
                         cursor: "pointer",
                       }}
@@ -512,8 +476,8 @@ export function CalendarView({ v }: ViewProps) {
                                   onClick={b.toggle}
                                   aria-pressed={b.on}
                                   style={{
-                                    width: "40px",
-                                    height: "40px",
+                                    width: "44px",
+                                    height: "44px",
                                     borderRadius: "999px",
                                     border: "2px solid #1f4fd1",
                                     background: b.bg,
@@ -599,7 +563,7 @@ export function CalendarView({ v }: ViewProps) {
                       </button>
                     </div>
                   </div>
-                </div>
+                </EventWindow>
               </>
             ) : null}
           </div>
@@ -675,7 +639,7 @@ export function CalendarView({ v }: ViewProps) {
             </>
           ) : null}
         </section>
-        <aside style={{ flex: "1 1 340px", display: "flex", flexDirection: "column", gap: "18px" }}>
+        <aside className="cal-side">
           <section className="card">
             <div className="lbl">{v.selDayLabel}</div>
             {(v.selEvents ?? []).map((e: Item, eIndex: number) => (
@@ -748,7 +712,7 @@ export function CalendarView({ v }: ViewProps) {
               <div style={{ fontSize: "13px", color: "var(--muted)", marginTop: "2px" }}>
                 {"on "}
                 {v.formDateText}
-                {" · or double-click any day"}
+                {isPhone ? null : " · or double-click any day"}
               </div>
             </div>
             <button
@@ -762,5 +726,19 @@ export function CalendarView({ v }: ViewProps) {
         </aside>
       </main>
     </>
+  );
+}
+
+/** The window with the form. On a computer it lies beside the day, on a phone it fills the screen. */
+function EventWindow(props: { part: RefCallback<HTMLElement>; className: string; label: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box);
+  // It belongs to the opened day: a click in it doesn't close either.
+  const { part } = props;
+  useEffect(() => part(box.current), [part]);
+  return (
+    <div ref={box} className={props.className} role="dialog" aria-label={props.label} tabIndex={-1}>
+      {props.children}
+    </div>
   );
 }

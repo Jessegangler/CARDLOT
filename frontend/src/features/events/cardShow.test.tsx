@@ -381,6 +381,8 @@ it("keeps selling without a connection, and sends everything by itself when it i
   offline = true;
   press("Sold for $20.00");
   await screen.findByText(/No connection. 1 entry waiting to be sent/);
+  await add("trout", "TEST Trout"); // from the list kept in this page; never sold, so it isn't sent
+  press("Take out CL-000010");
   press("Buy");
   type("Card bought 1", "TEST star");
   type(PAY, "5");

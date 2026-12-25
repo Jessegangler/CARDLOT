@@ -17,9 +17,9 @@ def test_setup_status_counts_each_kind_of_data(tmp_path, monkeypatch):
     with session_scope(app.state.session_factory) as db:
         create_user(db, "test-approver", TEST_PASSWORD, Role.APPROVER)
     client = TestClient(app)
-    token = client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD}).json()
+    client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
 
-    status = client.get("/api/bookkeeping/setup", headers={"Authorization": f"Bearer {token['token']}"}).json()
+    status = client.get("/api/bookkeeping/setup").json()
 
     assert status == {"accounts": 0, "xero_history_entries": 0, "cards": 0, "statement_lines": 0}  # a new install
 
@@ -32,8 +32,7 @@ def test_new_install_fills_its_chart_from_the_recommended_one(tmp_path, monkeypa
     with session_scope(app.state.session_factory) as db:
         create_user(db, "test-approver", TEST_PASSWORD, Role.APPROVER)
     client = TestClient(app)
-    token = client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD}).json()
-    client.headers["Authorization"] = f"Bearer {token['token']}"
+    client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
     base = "/api/bookkeeping/accounts"
 
     assert "1290 Card Inventory" in client.get(f"{base}/posting-rule-check").json()["missing"]

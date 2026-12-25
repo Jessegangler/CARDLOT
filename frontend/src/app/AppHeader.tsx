@@ -4,7 +4,7 @@
 
 import { Fragment } from "react";
 import type { Item, ViewProps } from "./types";
-import { mayOpen } from "../lib/access";
+import { inMenu } from "../lib/access";
 import { SlidingRow } from "../lib/SlidingRow";
 import { useClickAway } from "../lib/useClickAway";
 import { useScreenSize } from "../lib/useScreenSize";
@@ -362,14 +362,14 @@ export function AppHeader({ v }: ViewProps) {
               <div className="lbl" style={{ padding: "6px 14px" }}>
                 Extra tools
               </div>
-              <button className="sp" hidden={!mayOpen("calendar")} onClick={v.goCal}>
+              <button className="sp" hidden={!inMenu("calendar")} onClick={v.goCal}>
                 Business calendar
               </button>
               <ThemePicker v={v} />
-              <button className="sp" hidden={!mayOpen("ops", "docs")} onClick={() => v.goOps("docs")}>
+              <button className="sp" hidden={!inMenu("ops", "docs")} onClick={() => v.goOps("docs")}>
                 Documents
               </button>
-              <button className="sp" hidden={!mayOpen("ops", "miles")} onClick={() => v.goOps("miles")}>
+              <button className="sp" hidden={!inMenu("ops", "miles")} onClick={() => v.goOps("miles")}>
                 Mileage log
               </button>
             </div>

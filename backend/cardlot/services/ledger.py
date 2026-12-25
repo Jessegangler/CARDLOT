@@ -70,6 +70,29 @@ def require_open_period(session: Session, day: date) -> None:
         )
 
 
+def starting_entry(session: Session) -> JournalEntry | None:
+    """The starting balances (#589), or None while there are none or once they are undone."""
+    return session.scalars(
+        select(JournalEntry).where(
+            JournalEntry.source == EntrySource.OPENING, JournalEntry.reversed_by_entry_id.is_(None)
+        )
+    ).first()
+
+
+def require_after_start(session: Session, day: date, source: EntrySource) -> None:
+    """What happened before the books started is in the starting balances already, so it would count twice. The
+    approver can still put them right with a manual journal, and split last year's profit on that year's last day."""
+    if source in (EntrySource.MANUAL, EntrySource.REVERSAL):
+        return
+    entry = starting_entry(session)
+    if entry is None or day > entry.entry_date or (day == entry.entry_date and source == EntrySource.PARTNER):
+        return
+    raise BookkeepingError(
+        f"The books start after {entry.entry_date:%B} {entry.entry_date.day}, {entry.entry_date.year}. What happened "
+        "up to that day is in the starting balances already, so it can't be booked again."
+    )
+
+
 def create_draft(
     session: Session,
     user: User | None,
@@ -85,6 +108,7 @@ def create_draft(
     if not reference.strip():
         raise BookkeepingError("Every entry needs a reference.")
     require_open_period(session, entry_date)
+    require_after_start(session, entry_date, source)
     _check_lines(session, lines)
     entry = JournalEntry(
         entry_date=entry_date,
@@ -119,6 +143,7 @@ def update_draft(
         raise BookkeepingError("Every entry needs a reference.")
     require_open_period(session, entry.entry_date)
     require_open_period(session, entry_date)
+    require_after_start(session, entry_date, entry.source)
     _check_lines(session, lines)
     entry.entry_date = entry_date
     entry.reference = reference.strip()

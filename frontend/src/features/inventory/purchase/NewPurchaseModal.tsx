@@ -16,8 +16,10 @@
 // What is typed is kept on the server as a draft until everything is saved (purchaseDraft.ts, #518).
 // BACKEND (B1 B): a partly entered lot (some cards held as "not yet entered" cost) has no endpoint yet.
 
+import { uses } from "../../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -35,6 +37,7 @@ import {
   PARTNER_LABELS,
   PAYMENT_LABELS,
   PURCHASE_CHANNELS,
+  purchaseChannels,
   buildPurchasePreview,
   countCards,
   formatCents,
@@ -198,7 +201,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const { found } = draft;
   if (found) {
     return (
-      <div className="purchase-overlay">
+      <Overlay label="Buy cards">
         <div className="card purchase-card">
           <div className="purchase-head">
             <h2 className="h2">Buy cards</h2>
@@ -208,12 +211,12 @@ export function NewPurchaseModal({ v }: ViewProps) {
           </div>
           <PurchaseDraftOffer draft={found} resume={() => resume(found)} gone={() => draft.settle()} />
         </div>
-      </div>
+      </Overlay>
     );
   }
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="Buy cards">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">{isBulk ? "Buy cards: a collection or bulk lot" : "Buy cards"}</h2>
@@ -244,7 +247,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
           <label>
             <span className="lbl">Bought through</span>
             <select className="in" value={channel} onChange={(e) => setChannel(e.target.value as PurchaseChannel)}>
-              {Object.entries(PURCHASE_CHANNELS).map(([value, label]) => (
+              {purchaseChannels(channel).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -398,6 +401,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
           </button>
           <button
             className="btn"
+            hidden={!uses("ebay")}
             disabled={cannotSave || missingToResell.length > 0}
             onClick={() => save(true)}
             title="Saves the purchase, then opens the new cards ready to list on eBay"
@@ -405,7 +409,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
             Save and resell
           </button>
         </div>
-        {missingToResell.length ? (
+        {uses("ebay") && missingToResell.length ? (
           <div className="lbl purchase-hint">
             To resell on eBay, still needed:
             {missingToResell.map((problem) => (
@@ -421,6 +425,6 @@ export function NewPurchaseModal({ v }: ViewProps) {
         {reading ? <div className="lbl purchase-hint">Still reading a card.</div> : null}
         {vendorMissing ? <div className="lbl purchase-hint">Pick a vendor to save.</div> : null}
       </div>
-    </div>
+    </Overlay>
   );
 }

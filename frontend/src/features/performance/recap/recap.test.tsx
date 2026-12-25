@@ -25,7 +25,7 @@ function Boards({ viewer = "Jaren" }: { viewer?: string }) {
     </>
   );
 }
-const NO_GOALS: Goals = { sales: null, profit: null, cards: null };
+const NO_GOALS: Goals = { sales: null, profit: null, cards: null, days: null };
 /** Three finished shows: one in the books, one from long ago, and one that waits for the final OK. */
 const show = (id: number, name: string, date: string) => ({ type: "card_show", id, name, date, state: "done" });
 const answers = {

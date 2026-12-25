@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { peekRow } from "../inventory/cards/CardPeek";
-import { mayFollow } from "../../lib/access";
+import { suggests } from "../../lib/access";
 import { can } from "../../lib/whoIsIn";
 import { getJson } from "../../lib/apiClient";
 import { useClickAway } from "../../lib/useClickAway";
@@ -81,7 +81,7 @@ export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
 
   const pages = matchingPages(
     text,
-    PAGES.filter((page) => mayFollow(page.link)),
+    PAGES.filter((page) => suggests(page.link)),
   );
   const current = text && result.query === text ? result : null;
   const searching = !!text && current === null;

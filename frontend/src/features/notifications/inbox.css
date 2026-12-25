@@ -1,0 +1,9 @@
+/* Notifications › Inbox (InboxTab.tsx). */
+.inbox-filter {
+  min-height: 32px;
+}
+@media (max-width: 619px), (pointer: coarse) {
+  .inbox-filter {
+    min-height: 44px;
+  }
+}

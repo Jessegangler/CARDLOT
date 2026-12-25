@@ -1,5 +1,4 @@
-"""DEVELOPMENT TOOLS (#258), removed before go-live (see README.md here): empty the inventory, so the sheet can be
-imported again.
+"""DEVELOPMENT TOOLS (#258): empty the inventory of the practice copy, so a sheet can be imported again.
 
 The books stay as they are. Cards sold in the app stay too, because their sales and payouts need them.
 """

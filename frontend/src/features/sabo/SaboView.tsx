@@ -1,8 +1,10 @@
 // S.A.B.O. AI: Sales, Acquisitions, Bookkeeping, Operations assistant.
 // RULE: Sabo drafts, a partner decides. Nothing is listed, bought, posted or sent without a click.
 
+import { uses } from "../../lib/features";
 import "./sabo.css";
 import type { ViewProps } from "../../app/types";
+import { inMenu } from "../../lib/access";
 import { SlidingRow } from "../../lib/SlidingRow";
 import { can } from "../../lib/whoIsIn";
 import { SaboSeller } from "../inventory/saboSeller/SaboSeller";
@@ -43,16 +45,18 @@ export function SaboView({ v }: ViewProps) {
         </div>
       </div>
       <SlidingRow className="tab-row" open={tab}>
-        {(Object.keys(TABS) as SaboTab[]).map((key) => (
-          <button
-            key={key}
-            className={key === tab ? "acctTab acctTabOn" : "acctTab"}
-            aria-current={key === tab ? "page" : undefined}
-            onClick={() => v.openSaboTab(key)}
-          >
-            {TABS[key]}
-          </button>
-        ))}
+        {(Object.keys(TABS) as SaboTab[])
+          .filter((key) => inMenu("sabo", key))
+          .map((key) => (
+            <button
+              key={key}
+              className={key === tab ? "acctTab acctTabOn" : "acctTab"}
+              aria-current={key === tab ? "page" : undefined}
+              onClick={() => v.openSaboTab(key)}
+            >
+              {key === "sell" && !uses("ebay") ? "Sat too long" : TABS[key]}
+            </button>
+          ))}
       </SlidingRow>
       {tab === "home" ? <SaboOverviewTab openTab={v.openSaboTab} openBooks={v.openBooks} goTo={v.goTo} /> : null}
       {tab === "sell" ? (
@@ -65,16 +69,20 @@ export function SaboView({ v }: ViewProps) {
             <SatTooLong />
             <Seasons canChange={can("goals")} />
           </section>
-          <section className="sbSec" aria-label="Prices to look at" style={{ marginBottom: "10px" }}>
-            <h2 className="h2" style={{ margin: "0", fontSize: "26px" }}>
-              Prices to look at
-            </h2>
-            <div className="sbWhat">
-              Listed cards against what we sold the same card for ourselves, away from eBay, in the last 180 days.
-            </div>
-            <ListedPrices />
-          </section>
-          {can("see_cost") ? <SaboSeller /> : null}
+          {uses("ebay") ? (
+            <>
+              <section className="sbSec" aria-label="Prices to look at" style={{ marginBottom: "10px" }}>
+                <h2 className="h2" style={{ margin: "0", fontSize: "26px" }}>
+                  Prices to look at
+                </h2>
+                <div className="sbWhat">
+                  Listed cards against what we sold the same card for ourselves, away from eBay, in the last 180 days.
+                </div>
+                <ListedPrices />
+              </section>
+              {can("see_cost") ? <SaboSeller /> : null}
+            </>
+          ) : null}
         </>
       ) : null}
       {tab === "deals" ? <ClosingSoonTab /> : null}
