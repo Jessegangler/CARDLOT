@@ -1131,10 +1131,15 @@ class EntrySource(enum.StrEnum):
     WRITE_OFF = "write_off"
     OPENING = "opening"
     XERO_HISTORY = "xero_history"
+    QUICKBOOKS_HISTORY = "quickbooks_history"
     MANUAL = "manual"
     CONSIGNMENT = "consignment"  # settling up with an owner or a seller, not the sale itself (#294)
     BANK = "bank"  # a statement line coded to an account in Reconcile (Xero's spend and receive money)
     REVERSAL = "reversal"
+
+
+# Entries that came over from another program. They are read-only.
+HISTORY_SOURCES = (EntrySource.XERO_HISTORY, EntrySource.QUICKBOOKS_HISTORY)
 
 
 class JournalEntry(Base):

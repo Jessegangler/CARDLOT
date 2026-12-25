@@ -1,6 +1,6 @@
 /** Working out the starting balances (#589): which side an amount is on, and whether both sides agree. */
 
-import type { Account, AccountKind, BalanceRow, StartLine } from "../../api";
+import type { Account, AccountChoice, AccountKind, BalanceRow, StartLine } from "../../api";
 import { parseMoney } from "../../format";
 
 /** Accounts whose balance is normally a credit: what the business owes, the owners' money, and income. */
@@ -64,10 +64,16 @@ export function signedCents(row: Row, chart: Chart): number {
 }
 
 function lineOf(signed: number, target: Target, name: string, number = ""): StartLine {
-  const id = accountIdOf(target);
   return {
     debit_cents: Math.max(signed, 0),
     credit_cents: Math.max(-signed, 0),
+    ...choiceOf(target, name, number),
+  };
+}
+
+export function choiceOf(target: Target, name: string, number: string): AccountChoice {
+  const id = accountIdOf(target);
+  return {
     account_id: id,
     new_name: id === null ? name : "",
     new_type: newTypeOf(target),

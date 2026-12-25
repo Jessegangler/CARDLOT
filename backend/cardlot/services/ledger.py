@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import (
+    HISTORY_SOURCES,
     Account,
     Channel,
     EntrySource,
@@ -200,8 +201,10 @@ def reverse_entry(
         raise BookkeepingError(f"Entry {entry.id} is already reversed.")
     if entry.reverses_entry_id is not None:
         raise BookkeepingError(f"Entry {entry.id} is itself a reversal: make a new entry instead.")
-    if entry.source == EntrySource.XERO_HISTORY:
-        raise BookkeepingError(f"Entry {entry.id} is Xero history (read-only): fix it with a new entry instead.")
+    if entry.source in HISTORY_SOURCES:
+        raise BookkeepingError(
+            f"Entry {entry.id} came over from another program (read-only): fix it with a new entry instead."
+        )
     reversal = create_draft(
         session,
         user,

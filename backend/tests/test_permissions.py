@@ -81,6 +81,8 @@ APPROVER_ONLY = """
     POST /bookkeeping/starting-balances
     POST /bookkeeping/starting-balances/preview
     POST /bookkeeping/starting-balances/undo
+    POST /bookkeeping/quickbooks-history
+    POST /bookkeeping/quickbooks-history/preview
     POST /note-subjects
     PUT /note-subjects/order
     PATCH /note-subjects/{subject_id}

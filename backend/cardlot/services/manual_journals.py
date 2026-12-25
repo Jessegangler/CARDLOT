@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import AuditLog, EntrySource, EntryStatus, JournalEntry, Receipt, User
+from ..models import HISTORY_SOURCES, AuditLog, EntrySource, EntryStatus, JournalEntry, Receipt, User
 from ..permissions import Permission, require
 from . import ebay_payouts, entry_undo, ledger
 from .booking import book
@@ -249,8 +249,10 @@ def _read_xero_title(entry: JournalEntry) -> _XeroTitle | None:
 
 
 def _require_written_by_hand(entry: JournalEntry, done: str) -> None:
-    if entry.source == EntrySource.XERO_HISTORY:
-        raise BookkeepingError(f"This journal came over from Xero, so it can't be {done}. Copy it, or add a new one.")
+    if entry.source in HISTORY_SOURCES:
+        raise BookkeepingError(
+            f"This journal came over from another program, so it can't be {done}. Copy it, or add a new one."
+        )
     if entry.source != EntrySource.MANUAL:
         raise BookkeepingError(
             f"'{entry.reference}' was not written by hand, so it can't be {done} here. Fix it on the screen that "
