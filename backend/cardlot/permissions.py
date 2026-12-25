@@ -49,6 +49,8 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.OWN: """
         P /auth/change-password
+        G /auth/sessions
+        P /auth/sign-out-others
         G /auth/me
         G /users
         G /users/me/views/{view}

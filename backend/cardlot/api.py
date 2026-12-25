@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -26,7 +26,8 @@ from .db import init_db, make_engine, make_session_factory, session_scope
 from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
-from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied
+from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied, TooManyTries
+from .leaked_passwords import is_leaked
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .permissions import require_named_route
 from .plaid import PlaidClient
@@ -106,6 +107,7 @@ HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (PermissionDenied, 403),
     (NotFound, 404),
     (ChangedMeanwhile, 409),
+    (TooManyTries, 429),
     (BookkeepingError, 400),
 ]
 
@@ -126,6 +128,7 @@ def create_app(
     practice_copy: bool = False,
     second_backup_dir: Path | None = None,
     update_checker: UpdateChecker | None = None,
+    leaked_password_check: Callable[[str], bool] = is_leaked,
     notice_receiver: NoticeReceiver | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
@@ -139,6 +142,7 @@ def create_app(
     ``backups_dir`` is where the books are backed up by themselves while the server runs (only from SQLite), and
     ``second_backup_dir`` gets a copy of each backup.
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
+    ``leaked_password_check`` says whether a new password is known from a break-in (leaked_passwords.py).
     ``notice_receiver`` is where eBay's account deletion notices are picked up.
     ``practice_copy`` tells the browser to say "Practice copy" on every page."""
     backup_plan = None
@@ -201,6 +205,7 @@ def create_app(
     app.state.backup_plan = backup_plan
     app.state.sign_in_required = sign_in_required
     app.state.practice_copy = practice_copy
+    app.state.leaked_password_check = leaked_password_check
     app.state.plaid = plaid
     app.state.ebay = ebay
     app.state.notice_receiver = notice_receiver

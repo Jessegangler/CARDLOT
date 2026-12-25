@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -10,7 +11,8 @@ from pydantic import BaseModel
 from ..deps import CurrentUser, DbSession, bearer_token, from_this_pc
 from ..errors import NotFound
 from ..models import User
-from ..services import auth
+from ..services import auth, sign_in_tries
+from ..services.browser_names import name_of
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -54,9 +56,22 @@ class SignInResponse(BaseModel):
     user: UserOut
 
 
+def _address(request: Request) -> str:
+    """Behind the hosted version's proxy, uvicorn puts the visitor's own address here, not the proxy's."""
+    return request.client.host if request.client else ""
+
+
+def _signed_in_from(request: Request) -> auth.SignedInFrom:
+    return auth.SignedInFrom(browser=name_of(request.headers.get("user-agent", "")), address=_address(request))
+
+
 @router.post("/sign-in")
-def sign_in(body: SignInRequest, session: DbSession) -> SignInResponse:
-    token, user = auth.sign_in(session, body.username, body.password)
+def sign_in(body: SignInRequest, request: Request, session: DbSession) -> SignInResponse:
+    """Answers 429 when there were too many wrong passwords, with how long to wait."""
+    attempt = sign_in_tries.start(session, body.username, _address(request))
+    session.commit()
+    token, user = auth.sign_in(session, body.username, body.password, _signed_in_from(request))
+    attempt.worked = True
     session.commit()
     return SignInResponse(token=token, user=UserOut.of(user))
 
@@ -67,7 +82,7 @@ def auto_sign_in(request: Request, session: DbSession) -> SignInResponse:
     Answers 404 when sign-in is on or the request comes from another computer."""
     if request.app.state.sign_in_required or not from_this_pc(request):
         raise NotFound("Automatic sign-in is off.")
-    token, user = auth.auto_sign_in(session)
+    token, user = auth.auto_sign_in(session, _signed_in_from(request))
     session.commit()
     return SignInResponse(token=token, user=UserOut.of(user))
 
@@ -87,14 +102,61 @@ class ChangePasswordRequest(BaseModel):
 @router.post("/change-password")
 def change_password(
     body: ChangePasswordRequest,
+    request: Request,
     user: CurrentUser,
     session: DbSession,
     token: Annotated[str, Depends(bearer_token)],
 ) -> dict[str, bool]:
-    """Settings › Account. Needs the current password; signs out this person's other sessions."""
-    auth.change_password(session, user, body.current_password, body.new_password, keep_token=token)
+    """Settings › Account. Needs the current password; signs out this person's other sessions. Wrong tries wait as at
+    sign-in, so a browser left open can't be used to guess it."""
+    attempt = sign_in_tries.start(session, user.username, _address(request))
+    session.commit()
+    auth.check_current_password(user, body.current_password)
+    attempt.worked = True
+    session.commit()
+    auth.change_password(
+        session, user, body.current_password, body.new_password, token, request.app.state.leaked_password_check
+    )
     session.commit()
     return {"changed": True}
+
+
+class SessionOut(BaseModel):
+    """``this_one``: the browser that asks. The time, browser and address are null for a session from before they
+    were kept."""
+
+    id: int
+    browser: str | None
+    address: str | None
+    started_at: datetime | None
+    this_one: bool
+
+
+@router.get("/sessions")
+def list_sessions(
+    user: CurrentUser, session: DbSession, token: Annotated[str, Depends(bearer_token)]
+) -> list[SessionOut]:
+    """Settings › Account, "Where you're signed in": only your own."""
+    return [
+        SessionOut(
+            id=found.id,
+            browser=found.browser,
+            address=found.address,
+            started_at=found.started_at,
+            this_one=auth.is_session_of(found, token),
+        )
+        for found in auth.open_sessions(session, user)
+    ]
+
+
+@router.post("/sign-out-others")
+def sign_out_others(
+    user: CurrentUser, session: DbSession, token: Annotated[str, Depends(bearer_token)]
+) -> dict[str, int]:
+    """Signs you out everywhere but here. Works on their next click."""
+    ended = auth.sign_out_others(session, user, token)
+    session.commit()
+    return {"signed_out": ended}
 
 
 @router.get("/me")
