@@ -776,3 +776,30 @@ div.perf-sale[data-open-card]:hover,
 .perf-add-note .in.amount {
   flex: 0 1 120px;
 }
+/* On a phone the rows and names to press have room for a finger. */
+@media (max-width: 619px) {
+  .perf-expand,
+  .perf-lot-name,
+  .purchases-expand,
+  .kept-open,
+  .profit-result,
+  .channel-part,
+  .perf-main button:is(:not([class]), .dimmed, .date-range-option) {
+    min-height: 44px;
+  }
+  .perf-main th button,
+  .date-range button {
+    min-width: 44px;
+  }
+  /* The dates under the bars: every other one, so each can be read. */
+  .perf-bar:nth-child(even) .perf-bar-label {
+    visibility: hidden;
+  }
+  .perf-bar .perf-bar-label {
+    overflow: visible;
+  }
+  .tight .perf-bar-lost {
+    font-size: 9px;
+    overflow-wrap: normal;
+  }
+}

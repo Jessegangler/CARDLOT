@@ -346,3 +346,20 @@
   flex: 1;
   min-width: 0;
 }
+/* The amounts go under the card, so its name and date have the whole line. */
+@media (max-width: 619px) {
+  .profit-sale {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .profit-sale .perf-sale-card b {
+    white-space: normal;
+  }
+  .profit-sale .perf-sale-money {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    align-items: baseline;
+    text-align: left;
+  }
+}
