@@ -54,7 +54,7 @@ export function CalendarView({ v }: ViewProps) {
               }}
             >
               <div>
-                <div style={{ color: "#9fb4e8", font: "700 12px Inter", letterSpacing: ".14em" }}>CARDLOT SCHEDULE</div>
+                <div style={{ color: "#9fb4e8", font: "700 12px Inter", letterSpacing: ".14em" }}>Schedule</div>
                 <h1
                   style={{
                     margin: "0",

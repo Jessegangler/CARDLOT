@@ -55,7 +55,6 @@ ALLOWED: dict[str, dict[str, int]] = {
     # business type and owners (#429) and workers (#434).
     "frontend/src/app/LoginView.tsx": {"jesse": 1},  # the example in the Username box
     "frontend/src/lib/partnerColors.ts": EACH,
-    f"{SCREENS}/home/WeekReel.tsx": EACH,
     f"{SCREENS}/home/initialState.js": EACH,
     f"{SCREENS}/home/todosApi.ts": EACH,
     f"{SCREENS}/inventory/bulkAddLogic.ts": {"lucas": 1},

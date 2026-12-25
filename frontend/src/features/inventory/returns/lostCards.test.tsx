@@ -72,7 +72,11 @@ describe("lost cards on the screen", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: "This card was returned" }))[1]);
     expect(sent).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Yes, we have it" }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("CL-000006 is back in stock, Listed."));
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith(
+        expect.stringMatching(/^CL-000006 is back in stock, Listed\. If its sale is in the books/),
+      ),
+    );
     expect(sent).toEqual([{ method: "POST", path: "/api/inventory/lost-cards/6/came-back", body: {} }]);
   });
 

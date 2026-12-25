@@ -64,6 +64,12 @@ ACCOUNT_BY_PAYMENT_METHOD: dict[PaymentMethod, str] = {
     PaymentMethod.ZELLE: BUSINESS_BANK,
 }
 
+# B5 C: the fee account per way of being paid. Zelle, bank and cash charge no fee.
+FEE_ACCOUNT_BY_PAYMENT_METHOD = {
+    PaymentMethod.PAYPAL: PAYPAL_FEES,
+    PaymentMethod.VENMO: MERCHANT_FEES,
+}
+
 
 class Partner(enum.StrEnum):
     JESSE = "jesse"

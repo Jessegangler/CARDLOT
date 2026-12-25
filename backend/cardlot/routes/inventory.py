@@ -86,6 +86,8 @@ def _card_filters(
     purchased_to: date | None = None,
     listed_from: date | None = None,
     listed_to: date | None = None,
+    extra_field: str = "",
+    extra_contains: str = "",
 ) -> CardFilters:
     values = {
         "sport": sport,
@@ -124,6 +126,8 @@ def _card_filters(
         purchased_to=purchased_to,
         listed_from=listed_from,
         listed_to=listed_to,
+        extra_field=extra_field,
+        extra_contains=extra_contains,
     )
 
 
@@ -143,9 +147,9 @@ def list_cards(
 ) -> list[CardOut]:
     """The cards that match every filter. ``status`` and the filters typed ``Values`` can repeat
     (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
-    must be in the serial, description or lot, ignoring case. The ``X-Total-Count`` header holds how many cards
-    match in all, for "showing 100 of 562". ``watch`` leaves only the cards one of Sabo's watches means (#264), and
-    ``watch_bought`` with ``watch_lot`` only those from one purchase."""
+    must be in the serial, description, lot, player or an extra field, ignoring case. The ``X-Total-Count`` header
+    holds how many cards match in all, for "showing 100 of 562". ``watch`` leaves only the cards one of Sabo's watches
+    means (#264), and ``watch_bought`` with ``watch_lot`` only those from one purchase."""
     matching = matching_cards(filters)
     if watch:
         meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)

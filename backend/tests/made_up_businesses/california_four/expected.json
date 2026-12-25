@@ -1,0 +1,7 @@
+{
+  "inventory_file": {"cards": 14, "cost_cents": 114550, "already_sold": 2, "in_stock": 12},
+  "month": {"cards_bought": 51, "bought_cost_cents": 25000, "cards_sold": 28, "sales_cents": 169900, "shipping_charged_cents": 0, "commission_cents": 0, "cost_of_sold_cents": 117300, "fees_cents": 15430, "expenses_cents": 20453, "profit_cents": 16717, "sales_tax_cents": 3036},
+  "end_of_month": {"cards_left": 35, "cost_left_cents": 19850},
+  "owner_shares_cents": {"Arlo TEST": 6971, "Bexley TEST": 5015, "Cato TEST": 3343, "Dru TEST": 1388},
+  "statement": {"lines": 13, "money_in_cents": 157506, "money_out_cents": 45453, "closing_cents": 312053}
+}

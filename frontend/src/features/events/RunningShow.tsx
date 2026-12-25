@@ -17,7 +17,7 @@ import type { Update } from "./CardShowPage";
 import { isStarted, KINDS, type EntryKind } from "./entries";
 import { RunningList } from "./RunningList";
 import { UnbookedEntries } from "./UnbookedEntries";
-import { useEntries } from "./useEntries";
+import { useEntries, type Entries } from "./useEntries";
 
 type Panel = "sale" | "buy" | "close";
 const TABS: Record<EntryKind, string> = { sale: "Sell", buy: "Buy", trade: "Trade" };
@@ -60,12 +60,7 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
 
   return (
     <>
-      {offline ? (
-        <div role="alert" className="events-offline">
-          No connection. {waiting.length ? `${count(waiting.length, "entry", "entries")} waiting to be sent. ` : ""}
-          Keep going: it is kept on this device, and sent by itself when the connection is back.
-        </div>
-      ) : null}
+      <WhereEntriesAre entries={entries} offline={offline} />
       <TotalsBar show={show} />
 
       <div className="show-mode-side">
@@ -163,5 +158,33 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
         />
       ) : null}
     </>
+  );
+}
+
+/** Says where the entries are while they aren't on the server, and never promises more than that (#558). */
+function WhereEntriesAre({ entries, offline }: { entries: Entries; offline: boolean }) {
+  const { waiting, isKept, onlyHere, keepAgain } = entries;
+  if (!offline && isKept) return null;
+  if (isKept) {
+    return (
+      <div role="alert" className="events-offline">
+        No connection. {waiting.length ? `${count(waiting.length, "entry", "entries")} waiting to be sent. ` : ""}
+        Keep going: it is kept on this device, and sent by itself when the connection is back.
+      </div>
+    );
+  }
+  const only = onlyHere.length
+    ? `${count(onlyHere.length, "entry is", "entries are")} only on this screen.`
+    : "What you type now is only on this screen.";
+  return (
+    <div role="alert" className="events-offline">
+      {offline
+        ? `No connection, and this browser can't keep entries on this device. ${only} Don't close or reload this page: what waits is sent by itself when the connection is back.`
+        : "This browser can't keep entries on this device, so an entry is only safe once it is saved. Don't close or reload this page while one is being typed or saved."}{" "}
+      Its storage is blocked or full: allow this site to store data, or free up space.{" "}
+      <button className="btn2" onClick={keepAgain}>
+        Try to keep it here
+      </button>
+    </div>
   );
 }

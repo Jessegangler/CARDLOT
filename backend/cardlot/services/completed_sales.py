@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session, joinedload
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome, User
+from .accounts import FEE_ACCOUNT_BY_PAYMENT_METHOD
 from .ledger import require_writer
-from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
 from .trades import TradedOut, traded_out
 
 # The sheet does not say where a card sold (blueprint: 'Imported, unknown').

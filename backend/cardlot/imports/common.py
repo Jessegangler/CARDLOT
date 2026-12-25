@@ -21,8 +21,8 @@ def decode(data: bytes) -> str:
     raise ImportRefused("The file is not readable text.")  # pragma: no cover - latin-1 always decodes
 
 
-def csv_rows(text: str) -> list[list[str]]:
-    return [row for row in csv.reader(io.StringIO(text))]
+def csv_rows(text: str, delimiter: str = ",") -> list[list[str]]:
+    return [row for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
 
 
 def find_header(rows: list[list[str]], first_column: str, max_scan: int = 60) -> int:

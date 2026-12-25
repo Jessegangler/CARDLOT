@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, EntrySource, JournalEntry, JournalLine, LostCard, LostCardClaim, User
+from . import trades
 from .cards import load_card, sold_in_app
 from .ledger import require_writer
 
@@ -38,14 +39,15 @@ class LostCardRow:
 
 
 def lost_cards(session: Session) -> list[LostCardRow]:
-    """Every card marked Lost, the first claim to run out at the top and those without a claim last."""
+    """Every card marked Lost, the first claim to run out at the top and those without a claim last. Someone else's card
+    is Lost once it went back to its owner too, so it is only here when there is a claim for it."""
     found = session.execute(
         select(Card, LostCard)
         .outerjoin(LostCard, LostCard.card_id == Card.id)
         .where(Card.status == CardStatus.LOST)
         .order_by(LostCard.shipped_on.is_(None), LostCard.shipped_on, Card.id)
     )
-    return [_row(card, tracked) for card, tracked in found]
+    return [_row(card, tracked) for card, tracked in found if tracked or not card.is_someone_elses]
 
 
 def _row(card: Card, tracked: LostCard | None) -> LostCardRow:
@@ -69,6 +71,8 @@ def mark_lost(session: Session, user: User, serial: str, shipped_on: date, owner
     card = session.scalars(select(Card).where(Card.serial == serial.strip().upper())).first()
     if card is None:
         raise NotFound(f"There is no card {serial.strip()}.")
+    if trades.traded_out(session, card_id=card.id):
+        raise BookkeepingError(f"{card.serial} was traded away, so there is no buyer to claim for.")
     if _is_booked_as_gone(session, card):
         raise BookkeepingError(
             f"{card.serial} was sold in CARDLOT. Find its sale further down and press 'Damaged or never came back'."
@@ -120,6 +124,11 @@ def came_back(session: Session, user: User, card_id: int) -> Card:
     card = load_card(session, card_id)
     if card.status != CardStatus.LOST:
         raise BookkeepingError(f"{card.serial} is not marked Lost.")
+    if card.is_someone_elses:
+        owner = card.consignment.contact.name
+        raise BookkeepingError(
+            f"{card.serial} belongs to {owner}, so it can't go in our stock. See Inventory › Consignment."
+        )
     tracked = session.get(LostCard, card_id)
     today = date.today()
     if _is_booked_as_gone(session, card):
@@ -142,8 +151,12 @@ def _forget_sheet_sale(card: Card) -> str:
     it was, for the history."""
     if card.sheet_sold_date is None:
         return "no sale on record"
-    price = (card.sheet_sold_price_cents or 0) / 100
-    said = f"its sale of {card.sheet_sold_date} for ${price:.2f} no longer counts"
+    price, net = (
+        "unknown" if cents is None else f"${cents / 100:.2f}"
+        for cents in (card.sheet_sold_price_cents, card.sheet_sold_net_cents)
+    )
+    channel = card.sold_channel.value if card.sold_channel else "unknown"
+    said = f"its sale of {card.sheet_sold_date} no longer counts: price {price}, after fees {net}, channel {channel}"
     card.sold_channel = card.sheet_sold_date = card.sheet_sold_price_cents = card.sheet_sold_net_cents = None
     return said
 
@@ -155,4 +168,6 @@ def _is_booked_as_gone(session: Session, card: Card) -> bool:
         .where(JournalEntry.source == EntrySource.WRITE_OFF, JournalEntry.reversed_by_entry_id.is_(None))
     )
     either = Card.id.in_(sold_in_app()) | Card.id.in_(written_off.where(JournalLine.card_id.is_not(None)))
-    return session.scalar(select(Card.id).where(Card.id == card.id, either)) is not None
+    if session.scalar(select(Card.id).where(Card.id == card.id, either)) is not None:
+        return True
+    return bool(trades.traded_out(session, card_id=card.id))

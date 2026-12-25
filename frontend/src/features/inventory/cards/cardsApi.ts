@@ -1,7 +1,7 @@
 /**
  * The card list: GET /api/inventory/cards (backend/cardlot/routes/inventory.py). The server searches, filters and
  * sorts, so it covers every card. `status` repeats (?status=hold&status=listed); each word of `search` must be in the
- * serial, title or lot, ignoring case.
+ * serial, title, lot, player or an extra field, ignoring case.
  * The `X-Total-Count` header says how many cards match in all.
  */
 
@@ -51,6 +51,8 @@ export interface CardRow extends Partial<CardFacts> {
   waiting_for?: string;
   has_front_photo?: boolean;
   sold_on_ebay?: boolean;
+  /** Columns of someone's own spreadsheet that have no field here (#433): their heading and their words. */
+  extra_fields?: Record<string, string>;
 }
 
 /** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */
@@ -97,6 +99,10 @@ export type CardFilters = Record<ListFilter, string[]> &
     purchased_to: string | null;
     listed_from: string | null;
     listed_to: string | null;
+    /** The name of an extra field. Alone: the cards that have it. */
+    extra_field: string | null;
+    /** Words in that extra field, or in any when no name is picked. */
+    extra_contains: string | null;
   };
 
 /** Only the cards one of Sabo's watches means, or those of one purchase among them (#264). Never saved. */
@@ -134,6 +140,8 @@ export interface FilterChoices {
   variations: string[];
   graders: string[];
   grades: string[];
+  /** The names of the extra fields that cards have. */
+  extra_fields?: string[];
 }
 
 /** The most cards the server sends at once (MAX_CARDS_PER_PAGE in backend/cardlot/routes/inventory.py). */

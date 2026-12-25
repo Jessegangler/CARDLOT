@@ -114,3 +114,27 @@ describe("the card's pictures in Card details", () => {
     expect(loadPhoto).not.toHaveBeenCalled();
   });
 });
+
+describe("extra fields in Card details", () => {
+  afterEach(cleanup);
+
+  const shown = async (extra_fields?: Record<string, string>) => {
+    vi.mocked(loadCard).mockResolvedValue({ ...card, extra_fields });
+    const { container, unmount } = render(
+      <CardDetails cardId={7} onClose={vi.fn()} onSaved={vi.fn()} spotOf={() => null} />,
+    );
+    await screen.findByText("CL-000007");
+    const labels = [...container.querySelectorAll(".lbl")].map((label) => label.textContent);
+    const html = container.innerHTML;
+    unmount();
+    return { labels, html };
+  };
+
+  it("shows each under its own name, and a card without them looks as before", async () => {
+    const before = await shown();
+    expect((await shown({})).html).toBe(before.html);
+    const { labels, html } = await shown({ Mood: "sunny", "Bought from": "TEST Shop" });
+    expect(labels).toEqual([...before.labels, "Mood", "Bought from"]);
+    expect(html).toContain("TEST Shop");
+  });
+});

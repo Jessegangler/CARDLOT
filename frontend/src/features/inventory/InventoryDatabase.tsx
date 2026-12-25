@@ -67,6 +67,11 @@ export function InventoryDatabase({ v }: ViewProps) {
             <button className="inv-add-bulk" onClick={v.openBulk} title="Many cards from one purchase">
               + Add bulk inventory
             </button>
+            {v.role === "approver" ? (
+              <button className="inv-add-bulk" onClick={v.openSpreadsheet} title="Your cards from Excel or a CSV file">
+                Bring in a spreadsheet
+              </button>
+            ) : null}
           </div>
         </div>
         <div className="inv-tools">

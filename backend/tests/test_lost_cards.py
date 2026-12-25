@@ -5,12 +5,14 @@ from datetime import date, timedelta
 import pytest
 from conftest import get_user, sign_in
 from sqlalchemy import func, select
+from test_consignments import LATER, take_in
 from test_sale_lookup import ebay_sale
 
 from cardlot.db import session_scope
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import Card, CardStatus, Channel, JournalEntry, LostCardClaim
-from cardlot.services import problems
+from cardlot.models import AuditLog, Card, CardStatus, Channel, JournalEntry, LostCardClaim
+from cardlot.services import consignments, problems, purchases
+from cardlot.services.avoidable_costs import avoidable_costs
 from cardlot.services.completed_sales import completed_sales
 from cardlot.services.lost_cards import came_back, lost_cards, mark_lost, update_claim
 
@@ -71,6 +73,8 @@ def test_a_card_that_comes_back_can_be_sold_again(session, approver):
     came_back(session, approver, card.id)
     assert (card.status, card.cost_cents, card.sold_channel) == (CardStatus.LISTED, 500, None)
     assert lost_cards(session) == []
+    said = session.scalars(select(AuditLog.detail).where(AuditLog.action == "card.came_back")).one()
+    assert "2026-01-08" in said and "price $12.00, after fees $9.00, channel ebay" in said
     # Its next sale must not bring the one that fell through back to life.
     card.status = CardStatus.SOLD
     assert completed_sales(session, date.min, date.max) == []
@@ -109,6 +113,47 @@ def test_a_write_off_has_no_claim_and_stays_in_the_books(session, approver):
     assert lost_cards(session)[0].claim is None
     assert came_back(session, approver, card.id).status == CardStatus.LOST
     assert lost_cards(session)[0].claim == LostCardClaim.NOT_PAID
+
+
+def test_a_card_that_belongs_to_someone_else_never_goes_in_our_stock(session, approver):
+    deal = take_in(session, approver)
+    back, gone = (row.card for row in deal.cards)
+    consignments.give_back(session, approver, deal, [back.id], LATER)
+    consignments.lost(session, approver, deal, card_id=gone.id, owed_cents=4000, entry_date=LATER)
+    assert lost_cards(session) == avoidable_costs(session) == []
+    for card in (back, gone):
+        with pytest.raises(BookkeepingError, match="belongs to TEST Owner"):
+            came_back(session, approver, card.id)
+        assert card.status == CardStatus.LOST
+
+
+def test_a_card_we_traded_away_is_not_lost_in_the_mail(session, approver):
+    def bought(name):
+        return purchases.NewCard(name, 3000)
+
+    card = purchases.record_purchase(
+        session,
+        approver,
+        entry_date=SHIPPED,
+        reference="TEST stock",
+        cards=[bought("TEST ours")],
+        cards_total_cents=3000,
+        payment=purchases.Payment(purchases.acct.PaymentMethod.BANK),
+        lot="",
+    ).cards[0]
+    purchases.record_trade(
+        session,
+        approver,
+        entry_date=SHIPPED,
+        reference="TEST trade",
+        cards_out=[purchases.TradedCard(card.id, 3000)],
+        cards_in=[bought("TEST theirs")],
+    )
+    with pytest.raises(BookkeepingError, match="traded away"):
+        mark_lost(session, approver, card.serial, SHIPPED)
+    # However it got marked Lost, it stays Lost: its cost is on 5000.
+    card.status = CardStatus.LOST
+    assert came_back(session, approver, card.id).status == CardStatus.LOST
 
 
 def test_the_accountant_only_reads(session):

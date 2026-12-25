@@ -209,6 +209,11 @@ class Card(Base):
     consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
     # The lowest price its owner takes, or the lowest one the seller may take for ours.
     lowest_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Brought in with a spreadsheet (#433). ``extra_fields`` are the columns we have no place for, their heading and
+    # their words. ``import_fingerprint`` is what the card was then, so an undo can see that it was changed since.
+    inventory_import_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_imports.id"), nullable=True)
+    import_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    extra_fields: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     consignment: Mapped[Consignment | None] = relationship()
 
@@ -216,6 +221,34 @@ class Card(Base):
     def is_someone_elses(self) -> bool:
         """We only sell it for its owner: it has no cost and stays out of every figure about our own cards."""
         return self.consignment is not None and self.consignment.direction == ConsignmentDirection.IN
+
+
+class InventoryImport(Base):
+    """One spreadsheet of cards brought in (#433, services/inventory_imports.py). The file itself is never kept, only
+    its SHA-256, to know it again. The counts are what came in, whatever happened to the cards since."""
+
+    __tablename__ = "inventory_imports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    file_hash: Mapped[str] = mapped_column(String(64), index=True)
+    # What a person chose: the sheets, the columns they changed, the rows left out and which number is the day.
+    choices: Mapped[dict] = mapped_column(JSON, default=dict)
+    cards: Mapped[int] = mapped_column(Integer)
+    rows: Mapped[int] = mapped_column(Integer)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    sold_cards: Mapped[int] = mapped_column(Integer)
+    rows_left_out: Mapped[int] = mapped_column(Integer)
+    # Rows whose card was in before, or looked like one that was.
+    rows_already_in: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # For each sheet, its headings and the field each one became, to read the same layout the same way next time.
+    layouts: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    undone_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id])
 
 
 class ConsignmentDirection(enum.StrEnum):
@@ -328,6 +361,26 @@ class MonthlyGoal(Base):
 
     metric: Mapped[GoalMetric] = mapped_column(Enum(GoalMetric), primary_key=True)
     target: Mapped[int] = mapped_column(Integer)
+
+
+class ExpenseNoteKind(enum.StrEnum):
+    COST = "cost"  # money we could have kept
+    LESSON = "lesson"  # what we do differently because of it
+
+
+class ExpenseNote(Base):
+    """Something a partner wrote down on Performance, Fees and expenses. Never booked: it changes no figure."""
+
+    __tablename__ = "expense_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[ExpenseNoteKind] = mapped_column(Enum(ExpenseNoteKind))
+    text: Mapped[str] = mapped_column(String(300))
+    amount_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The written cost that a lesson answers.
+    about_id: Mapped[int | None] = mapped_column(ForeignKey("expense_notes.id"), nullable=True)
+    added_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class GoalPeriod(enum.StrEnum):

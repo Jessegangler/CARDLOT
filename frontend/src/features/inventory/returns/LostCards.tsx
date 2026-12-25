@@ -13,6 +13,9 @@ import { loadLostCards, postCameBack, postLostInMail, saveClaim, type Claim, typ
 const CLAIM_HELP =
   "https://www.ebay.com/help/selling/shipping-items/setting-shipping-options/ebay-standard-envelope?id=5308";
 
+/** A sale from before CARDLOT can be in the books through the Xero history, and nothing is booked here. */
+const CHECK_BOOKS = "If its sale is in the books, its cost still has to go back there.";
+
 interface LostCardsProps {
   /** Something about the inventory changed, with the words to tell it in. */
   onSaved: (message: string) => void;
@@ -121,7 +124,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       onSaved(
         status === "lost"
           ? `${card.serial} is noted as back. Its cost still has to go back in the books.`
-          : `${card.serial} is back in stock, ${status === "listed" ? "Listed" : "on Hold"}.`,
+          : `${card.serial} is back in stock, ${status === "listed" ? "Listed" : "on Hold"}. ${CHECK_BOOKS}`,
       );
     });
   return (
@@ -175,7 +178,9 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       </div>
       {asking ? (
         <div className="returns-confirm">
-          <span>Do we have {card.description || card.serial} again? It goes back in stock.</span>
+          <span>
+            Do we have {card.description || card.serial} again? It goes back in stock. {CHECK_BOOKS}
+          </span>
           <button className="btn" disabled={busy} onClick={putBack}>
             {busy ? "Saving…" : "Yes, we have it"}
           </button>

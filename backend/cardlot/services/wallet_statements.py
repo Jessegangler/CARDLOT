@@ -1,4 +1,4 @@
-"""Bring a PayPal statement into Reconcile (#145).
+"""Bring a PayPal or Venmo statement into Reconcile (#145).
 
 A payment comes in as two lines, what the buyer paid and the fee that was kept: the first matches the sale, the second
 goes to the fee account. Both carry the transaction ID in their ``dedup_key``, so no import ever adds them twice.
@@ -7,7 +7,7 @@ goes to the fee account. Both carry the transaction ID in their ``dedup_key``, s
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -15,17 +15,15 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import ImportRefused
-from ..imports import paypal
-from ..imports.wallet import LineRole, WalletRow, WalletStatement
+from ..imports import paypal, venmo
+from ..imports.wallet import FEE, GROSS, LineRole, WalletRow, WalletStatement
 from ..models import FeedLine, User
 from ..money import dollars
 from . import accounts as acct
-from . import ledger
+from . import business, ledger
 from .feeds import LIVE_FEED_KEY_PREFIX
 
-READERS: dict[str, Callable[[str], WalletStatement]] = {acct.PAYPAL: paypal.parse}
-GROSS, FEE = "gross", "fee"
-DESCRIPTION_MAX_LENGTH = 255
+DESCRIPTION_MAX_LENGTH = FLAG_MAX_LENGTH = 255
 
 
 @dataclass
@@ -48,7 +46,7 @@ class WalletImport:
 def import_file(session: Session, user: User | None, text: str, file_name: str, account_name: str) -> WalletImport:
     ledger.require_writer(user, "import statements")
     account_id = acct.account_id(session, account_name)
-    statement = READERS[account_name](text)
+    statement = venmo.parse(text, business.clock(session)) if account_name == acct.VENMO else paypal.parse(text)
     _refuse_beside_live_feed(session, account_id, account_name, statement)
     known = dict(
         session.execute(
@@ -98,7 +96,7 @@ def _lines(account_id: int, account_name: str, row: WalletRow, file_name: str) -
                 dedup_key=line_key(account_id, row.transaction_id, part),
                 file_name=file_name,
                 role=role.value,
-                flag=row.flag,
+                flag=row.flag[:FLAG_MAX_LENGTH],
             )
 
 

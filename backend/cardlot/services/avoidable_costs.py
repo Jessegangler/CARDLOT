@@ -1,5 +1,5 @@
-"""Money we could have kept, for Performance > Fees and expenses: cards that were lost, and sales whose fees and
-postage took most of the price. Reads only; nothing here is booked."""
+"""Money we could have kept, for Performance > Fees and expenses: cards that were lost, sales whose fees and postage
+took most of the price, and what the partners wrote down themselves. Reads only; nothing here is booked."""
 
 from __future__ import annotations
 
@@ -7,11 +7,14 @@ import enum
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from ..models import Card, CardStatus
+from .. import audit
+from ..errors import BookkeepingError, NotFound
+from ..models import Card, CardStatus, ExpenseNote, ExpenseNoteKind, User
 from .completed_sales import completed_sales
+from .ledger import require_writer
 
 # Fees and postage above this share of the price are listed. Ordinary fees are far below it.
 HIGH_FEES_PERCENT = 50
@@ -51,6 +54,7 @@ def _lost_cards(session: Session) -> list[AvoidableCost]:
             note=card.notes,
         )
         for card in session.scalars(select(Card).where(Card.status == CardStatus.LOST))
+        if not card.is_someone_elses  # Lost too once it went back to its owner
     ]
 
 
@@ -68,3 +72,40 @@ def _high_fee_sales(session: Session) -> list[AvoidableCost]:
         for sale in completed_sales(session, date.min, date.max)
         if sale.fees_known and 100 * (sale.price_cents - sale.net_cents) > HIGH_FEES_PERCENT * sale.price_cents
     ]
+
+
+def notes(session: Session) -> list[ExpenseNote]:
+    """What the partners wrote down, newest first."""
+    return list(session.scalars(select(ExpenseNote).order_by(ExpenseNote.id.desc())))
+
+
+def add_note(
+    session: Session,
+    user: User,
+    kind: ExpenseNoteKind,
+    text: str,
+    amount_cents: int | None = None,
+    about_id: int | None = None,
+) -> ExpenseNote:
+    """``about_id`` is the written cost that a lesson answers."""
+    require_writer(user, "add notes")
+    if not text.strip():
+        raise BookkeepingError("Write something first.")
+    if about_id is not None and session.get(ExpenseNote, about_id) is None:
+        raise NotFound("The cost that this lesson is about is gone.")
+    note = ExpenseNote(kind=kind, text=text.strip(), amount_cents=amount_cents, about_id=about_id, added_by_id=user.id)
+    session.add(note)
+    session.flush()
+    audit.log(session, user, "expense_note.add", "expense_note", note.id, note.text)
+    return note
+
+
+def delete_note(session: Session, user: User, note_id: int) -> None:
+    """A lesson stays when the cost it answers is deleted."""
+    require_writer(user, "delete notes")
+    note = session.get(ExpenseNote, note_id)
+    if note is None:
+        raise NotFound("That note is already gone.")
+    audit.log(session, user, "expense_note.delete", "expense_note", note.id, note.text)
+    session.execute(update(ExpenseNote).where(ExpenseNote.about_id == note_id).values(about_id=None))
+    session.delete(note)
