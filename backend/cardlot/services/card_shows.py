@@ -32,7 +32,7 @@ from ..models import (
     utcnow,
 )
 from ..money import split_proportional
-from ..permissions import Permission, require
+from ..permissions import Permission, may, require
 from . import ebay_ending, entry_undo, low_value_cards, notifications, sales, show_drives, show_posting, show_prices
 from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import back_with_us, card_leaving, load_sellable_card
@@ -250,12 +250,12 @@ def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, 
     _check_not_waiting(show, [cards[each.card_id] for each in sale.cards if each.card_id is not None])
     if any(each.count < 1 or (each.card_id is not None and each.count != 1) for each in sale.cards):
         raise BookkeepingError("Say how many cards there are.")
-    pile = low_value_cards.pool(session)
+    pile, by_cost = low_value_cards.pool(session), may(user, Permission.SEE_COST)
     parts = [
         show_prices.Part(
-            show_prices.pile_weight(pile, each.count)
+            show_prices.pile_weight(pile, each.count, by_cost=by_cost)
             if each.card_id is None
-            else show_prices.card_weight(cards[each.card_id]),
+            else show_prices.card_weight(cards[each.card_id], by_cost=by_cost),
             each.paid_cents,
         )
         for each in sale.cards

@@ -20,14 +20,14 @@ Part of the pool can be marked as from a lot, which lets the lot cost what was p
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, Figures, NotFound
+from ..errors import BookkeepingError, Figures, NotFound, PermissionDenied
 from ..models import (
     Card,
     CardPhoto,
@@ -45,7 +45,7 @@ from ..models import (
     WhatnotShowCard,
 )
 from ..money import dollars
-from ..permissions import Permission, require
+from ..permissions import Permission, may, require
 from . import accounts as acct
 from . import ledger, lot_shares, reports
 from .booking import book
@@ -286,8 +286,12 @@ def pull_out(
     session: Session, user: User | None, card: NewCard, *, move_date: date, lot: str = "", bought_on: date | None = None
 ) -> LowValueMove:
     """Log one card from the pool on its own, at ``card.price_cents``, which comes out of the pool and out of what is
-    left of ``lot``. Nothing is booked: the cost stays in 1290. ``bought_on`` is for a lot whose date nobody knows."""
+    left of ``lot``. Nothing is booked: the cost stays in 1290. ``bought_on`` is for a lot whose date nobody knows.
+    Someone who may not see costs can't type one either: the card then takes the average of the pool."""
     require(user, "log cards", Permission.EDIT_CARDS)
+    sees_cost = may(user, Permission.SEE_COST)
+    if card.price_cents and not sees_cost:
+        raise PermissionDenied("You can't say what a card cost. Leave it empty, and it gets the pile's average.")
     ledger.require_open_period(session, move_date)
     if card.group_count != 1:
         raise BookkeepingError("Pull cards out one at a time.")
@@ -296,7 +300,10 @@ def pull_out(
     cost_cents, lot, left = card.price_cents, lot.strip(), pool(session)
     if cost_cents < 0:
         raise BookkeepingError("The cost can't be negative.")
-    _cost_to_take(session, 1)
+    average = _cost_to_take(session, 1)
+    if not sees_cost:
+        cost_cents = average
+        card = replace(card, price_cents=average)
     if cost_cents > left.cost_cents:
         raise BookkeepingError(f"Only {dollars(left.cost_cents)} is left in the low-value pile.", Figures.COST)
     if left.cards == 1 and cost_cents != left.cost_cents:

@@ -9,11 +9,12 @@ import enum
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import ColumnElement, Float, Select, Text, case, cast, func, literal, or_, select, true
+from sqlalchemy import ColumnElement, Float, Select, Text, case, cast, false, func, literal, or_, select, true
 from sqlalchemy import column as named
 from sqlalchemy.orm import InstrumentedAttribute, Session
 from sqlalchemy.sql.selectable import TableValuedAlias
 
+from ..errors import PermissionDenied
 from ..models import Card, CardStatus
 from .cards import GONE_STATUSES
 from .text_search import contains_text
@@ -103,10 +104,24 @@ class FilterChoices:
     extra_fields: list[str]  # their names; none when no card has any
 
 
-def matching_cards(filters: CardFilters) -> Select[tuple[Card]]:
+def check_shows_no_cost(filters: CardFilters, sort: CardSort) -> None:
+    """For someone who may not see costs. Refused and not left out: cards would be shown as if they matched."""
+    by_cost = filters.cost_min_cents is not None or filters.cost_max_cents is not None or sort == CardSort.COST
+    if by_cost or filters.extra_field or filters.extra_contains.strip():
+        raise PermissionDenied(
+            "You can't search or sort by what a card cost, or by the extra columns of a spreadsheet."
+        )
+
+
+def matching_cards(filters: CardFilters, *, with_extra_fields: bool) -> Select[tuple[Card]]:
+    """``with_extra_fields``: look for the words of ``search`` there too. They can hold costs (#582), so not for someone
+    who may not see those."""
     # Each word may be anywhere, so "topps judge" finds "2025 Topps Heritage - Aaron Judge".
     conditions = [
-        or_(contains_text(word, Card.serial, Card.description, Card.lot, Card.player), _has_extra(contains=word))
+        or_(
+            contains_text(word, Card.serial, Card.description, Card.lot, Card.player),
+            _has_extra(contains=word) if with_extra_fields else false(),
+        )
         for word in filters.search.split()
     ]
     if filters.statuses:

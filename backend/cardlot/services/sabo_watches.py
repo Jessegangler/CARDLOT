@@ -40,7 +40,7 @@ from ..models import (
     WhatnotShow,
     utcnow,
 )
-from ..permissions import Permission, require
+from ..permissions import Permission, may, require
 from . import consignments, ebay_health, grading
 from .inventory_summary import IN_STOCK_STATUSES, attention
 from .lots import lot_figures
@@ -76,6 +76,9 @@ class Watch:
     # Can't be switched off, and says more than a count: ``tell`` gives its line (#231, step 5).
     always_on: bool = False
     tell: Callable[[Session], str] | None = None
+    # Who gets it (#582). SEE_COST also for one that only compares with a cost: its number can be moved to find that
+    # cost. Our newest sale of a card counts too, because a show may have split its price by cost.
+    needs: Permission = Permission.SEE_BOOKS
 
 
 def _plural(count: int, one: str, many: str) -> str:
@@ -306,6 +309,7 @@ WATCHES: list[Watch] = [
         number=30,
         number_words="days",
         cards=_listed_too_long,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "listed_without_price",
@@ -316,6 +320,7 @@ WATCHES: list[Watch] = [
         INVENTORY,
         "Inventory: listed cards' asking price",
         cards=_listed_without_price,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "sat_too_long",
@@ -329,6 +334,7 @@ WATCHES: list[Watch] = [
         number_words="days",
         rings_itself=True,
         cards=lambda session, today, days: _cards_of(session, _sat_too_long(session, today, cheap=False, days=days)),
+        needs=Permission.SEE_COST,
     ),
     Watch(
         "sat_too_long_cheap",
@@ -347,6 +353,7 @@ WATCHES: list[Watch] = [
         cards=lambda session, today, dollars: _cards_of(
             session, _sat_too_long(session, today, cheap=True, dollars=dollars)
         ),
+        needs=Permission.SEE_COST,
     ),
     Watch(
         "hold_unassigned",
@@ -357,6 +364,7 @@ WATCHES: list[Watch] = [
         INVENTORY,
         "Inventory: Hold cards' Assigned to",
         cards=_hold_unassigned,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "hold_worth_selling",
@@ -373,6 +381,7 @@ WATCHES: list[Watch] = [
         number_words="% over cost",
         number_range=(0, 1000),
         cards=_hold_worth_selling,
+        needs=Permission.SEE_COST,
     ),
     Watch(
         "listed_too_low",
@@ -386,6 +395,7 @@ WATCHES: list[Watch] = [
         number_words="% under",
         number_range=(1, 90),
         cards=_listed_too_low,
+        needs=Permission.SEE_COST,
     ),
     Watch(
         "listed_too_high",
@@ -399,6 +409,7 @@ WATCHES: list[Watch] = [
         number_words="% over",
         number_range=(1, 500),
         cards=_listed_too_high,
+        needs=Permission.SEE_COST,
     ),
     Watch(
         "lots_paid_back",
@@ -411,6 +422,7 @@ WATCHES: list[Watch] = [
         number=80,
         number_words="% paid back",
         number_range=(1, 100),
+        needs=Permission.SEE_COST,
     ),
     Watch(
         "missing_purchase_facts",
@@ -421,6 +433,7 @@ WATCHES: list[Watch] = [
         INVENTORY,
         "Inventory: each card's purchase date and lot",
         cards=_missing_purchase_facts,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "bank_lines_waiting",
@@ -479,6 +492,7 @@ WATCHES: list[Watch] = [
         WHATNOT,
         "Inventory: Whatnot shows and their results",
         bell=True,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "shows_coming_up",
@@ -493,6 +507,7 @@ WATCHES: list[Watch] = [
         number=1,
         number_words="days",
         bell=True,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "whatnot_awaiting_payout",
@@ -502,6 +517,7 @@ WATCHES: list[Watch] = [
         _whatnot_awaiting_payout,
         {"screen": "bookkeeping", "books": "payouts"},
         "Whatnot results, and the payouts brought in",
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "grading_due_soon",
@@ -514,6 +530,7 @@ WATCHES: list[Watch] = [
         number=7,
         number_words="days",
         bell=True,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "grading_late",
@@ -524,6 +541,7 @@ WATCHES: list[Watch] = [
         AT_GRADER,
         "Inventory › At grader: return dates that have passed",
         bell=True,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "consignments_late",
@@ -534,6 +552,7 @@ WATCHES: list[Watch] = [
         {"screen": "inventory", "tab": "consignment"},
         "Inventory › Consignment: the date each one ends",
         bell=True,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "still_live_on_ebay",
@@ -544,6 +563,7 @@ WATCHES: list[Watch] = [
         SABO_OPERATIONS,
         "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
         bell=True,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         "still_to_ship",
@@ -559,6 +579,7 @@ WATCHES: list[Watch] = [
         number=2,
         number_words="days",
         bell=True,
+        needs=Permission.SEE_CARDS,
     ),
     Watch(
         EBAY_STOPPED,
@@ -572,6 +593,7 @@ WATCHES: list[Watch] = [
         rings_itself=True,  # ebay_health.keep_notice, at once and not at the next hourly look
         always_on=True,
         tell=_ebay_words,
+        needs=Permission.SEE_CARDS,
     ),
 ]
 BY_KEY = {watch.key: watch for watch in WATCHES}
@@ -582,10 +604,18 @@ def link_of(watch: Watch) -> dict[str, str]:
     return {**watch.link, "watch": watch.key} if watch.cards and watch.link == INVENTORY else watch.link
 
 
-def card_ids(session: Session, key: str, today: date, bought: date | None = None, lot: str | None = None) -> list[int]:
+def watch_for(user: User, key: str) -> Watch | None:
+    """None too for a watch this person may not see, as if it didn't exist."""
+    watch = BY_KEY.get(key)
+    return watch if watch is not None and may(user, watch.needs) else None
+
+
+def card_ids(
+    session: Session, user: User, key: str, today: date, bought: date | None = None, lot: str | None = None
+) -> list[int]:
     """The cards one watch means now, with its number as the business set it. ``bought`` and ``lot``: only those of
     one purchase."""
-    watch = BY_KEY.get(key)
+    watch = watch_for(user, key)
     if watch is None or watch.cards is None:
         raise NotFound(f"Sabo has no watch about cards called {key!r}.")
     found = watch.cards(session, today, None if watch.number is None else number_of(session, key))
@@ -623,6 +653,11 @@ def watch_states(session: Session) -> list[WatchState]:
     return states
 
 
+def states_for(session: Session, user: User) -> list[WatchState]:
+    """The watches this person may see."""
+    return [state for state in watch_states(session) if may(user, state.watch.needs)]
+
+
 def change_watch(
     session: Session,
     user: User,
@@ -634,7 +669,7 @@ def change_watch(
 ) -> WatchState:
     """Any partner may change a watch; the accountant's login can't. Each change shows in History."""
     require(user, "change what Sabo watches", Permission.LIST_ON_EBAY)
-    watch = BY_KEY.get(key)
+    watch = watch_for(user, key)
     if watch is None:
         raise NotFound(f"Sabo has no watch called {key!r}.")
     if watch.always_on and (active is False or bell is False):
@@ -796,9 +831,9 @@ def notice_screen(link: dict[str, str]) -> str:
     return f"{link['screen']}:{page}" if page else link["screen"]
 
 
-def suggestions(session: Session, today: date) -> list[Found]:
+def suggestions(session: Session, user: User, today: date) -> list[Found]:
     """What Sabo found and is still true, newest first, leaving out what someone put off with "Not now"."""
-    states = {state.watch.key: state for state in watch_states(session)}
+    states = {state.watch.key: state for state in states_for(session, user)}
     rows = session.scalars(
         select(SaboFinding)
         .where(SaboFinding.resolved_at.is_(None))
@@ -851,7 +886,7 @@ def not_now(session: Session, user: User, finding_id: int, today: date) -> SaboF
     """Hide a line for a week. It comes back after that if it still applies."""
     require(user, "put off Sabo's suggestions", Permission.LIST_ON_EBAY)
     row = session.get(SaboFinding, finding_id)
-    if row is None or row.resolved_at is not None:
+    if row is None or row.resolved_at is not None or (row.watch in BY_KEY and watch_for(user, row.watch) is None):
         raise NotFound("That suggestion is already sorted out.")
     if row.watch in BY_KEY and not can_put_off(session, BY_KEY[row.watch]):
         raise BookkeepingError("This one can't be put off while cards could sell twice on eBay.")

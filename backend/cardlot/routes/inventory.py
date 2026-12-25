@@ -22,11 +22,11 @@ from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
-from ..permissions import Permission, require
-from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
+from ..permissions import Permission, may, require
+from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting, show_prices
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
-from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
+from ..services.card_search import CardFilters, CardSort, check_shows_no_cost, filter_choices, in_order, matching_cards
 from ..services.cards import back_with_us, card_leaving, check_answers, ruled_out_by, sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
@@ -136,7 +136,7 @@ def _card_filters(
 def list_cards(
     response: Response,
     session: DbSession,
-    _user: CurrentUser,
+    user: CurrentUser,
     filters: Annotated[CardFilters, Depends(_card_filters)],
     sort: CardSort = CardSort.SERIAL,
     descending: bool = False,
@@ -151,9 +151,12 @@ def list_cards(
     must be in the serial, description, lot, player or an extra field, ignoring case. The ``X-Total-Count`` header
     holds how many cards match in all, for "showing 100 of 562". ``watch`` leaves only the cards one of Sabo's watches
     means (#264), and ``watch_bought`` with ``watch_lot`` only those from one purchase."""
-    matching = matching_cards(filters)
+    sees_cost = may(user, Permission.SEE_COST)
+    if not sees_cost:
+        check_shows_no_cost(filters, sort)
+    matching = matching_cards(filters, with_extra_fields=sees_cost)
     if watch:
-        meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)
+        meant = sabo_watches.card_ids(session, user, watch, date.today(), watch_bought, watch_lot)
         matching = matching.where(one_of(Card.id, meant))
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
     page = in_order(matching, sort, descending).limit(limit).offset(offset)
@@ -247,10 +250,11 @@ class CardEdit(CardChanges):
 
 
 class CardSaleOut(BaseModel):
-    """``net_cents`` is the price after fees, or the price when ``fees_known`` is false."""
+    """``net_cents`` is the price after fees, or the price when ``fees_known`` is false. ``price_cents`` is only null for
+    someone who may not see costs, when the price was split by what the cards cost."""
 
     sold_date: date
-    price_cents: int
+    price_cents: int | None
     net_cents: int
     fees_known: bool
     profit_before_fees_cents: int
@@ -271,14 +275,20 @@ class CardDetailsOut(CardOut):
 
 
 @router.get("/cards/{card_id}")
-def get_card(card_id: int, session: DbSession, _user: CurrentUser) -> CardDetailsOut:
+def get_card(card_id: int, session: DbSession, user: CurrentUser) -> CardDetailsOut:
     """One card, for the card details screen."""
-    return _with_sale(session, _card(session, card_id))
+    return _with_sale(session, user, _card(session, card_id))
 
 
-def _with_sale(session: Session, card: Card) -> CardDetailsOut:
+def _with_sale(session: Session, user: User, card: Card) -> CardDetailsOut:
     sale = latest_sale(session, card)
     sale_out = CardSaleOut(**{name: getattr(sale, name) for name in CardSaleOut.model_fields}) if sale else None
+    if (
+        sale_out
+        and not may(user, Permission.SEE_COST)
+        and card.id in show_prices.cards_that_share_a_price(session, [card.id])
+    ):
+        sale_out.price_cents = None
     photos = [side for side in PhotoSide if side in photos_of(session, card.id)]
     [shown] = _with_shows(session, [CardOut.of(card)])
     for_sale, sold = price_check.ebay_pages(card)
@@ -314,7 +324,7 @@ def update_card(
     # Saved first: the new price stands in CARDLOT whatever eBay says.
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, [(card, price_before)])
     session.commit()
-    return _with_sale(session, card).model_copy(update={"ebay_price_problems": problems})
+    return _with_sale(session, user, card).model_copy(update={"ebay_price_problems": problems})
 
 
 # Bulk edit (issue 147): the fields a person keeps by hand, what is on the card, and Hold <-> Listed.

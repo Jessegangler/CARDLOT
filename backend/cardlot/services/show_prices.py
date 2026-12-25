@@ -10,8 +10,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
 from ..errors import BookkeepingError, Figures
-from ..models import Card
+from ..models import Card, CardShowSaleLine
 from ..money import dollars, split_even, split_proportional
 from .cards import cost_per_card_cents
 from .low_value_cards import Pool
@@ -19,6 +22,10 @@ from .sales import take_tax_out
 
 # A card worth up to the first amount counts as the second. Above the last one it counts as its own price.
 PRICE_RANGES = ((500, 300), (1500, 1000), (5000, 3000))
+
+# In cents, for a seller who may not see costs: a card that nobody gave a price, and one from the low-value pile.
+UNKNOWN_WORTH = 1000
+LOW_VALUE_WORTH = 100
 
 
 @dataclass(frozen=True)
@@ -29,14 +36,18 @@ class Part:
     paid_cents: int | None = None
 
 
-def card_weight(card: Card) -> int:
-    """By its asking price, or without one what it was last seen selling for, or its cost."""
-    worth = card.listed_price_cents or card.seen_sold_price_cents or cost_per_card_cents(card)
+def card_weight(card: Card, *, by_cost: bool) -> int:
+    """By its asking price, or without one what it was last seen selling for, or its cost. When the seller may not see
+    costs, a card without either counts as UNKNOWN_WORTH: the split would give its cost away (#582)."""
+    without = cost_per_card_cents(card) if by_cost else UNKNOWN_WORTH
+    worth = card.listed_price_cents or card.seen_sold_price_cents or without
     return next((weight for highest, weight in PRICE_RANGES if worth <= highest), worth)
 
 
-def pile_weight(pile: Pool, count: int) -> int:
-    """Low-value cards count for what they cost on average."""
+def pile_weight(pile: Pool, count: int, *, by_cost: bool) -> int:
+    """Low-value cards count for what they cost on average, or for the same reason as LOW_VALUE_WORTH each."""
+    if not by_cost:
+        return LOW_VALUE_WORTH * count
     return pile.cost_cents * count // pile.cards if pile.cards else 0
 
 
@@ -58,6 +69,22 @@ def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int
         raise BookkeepingError("Nothing is left for the other cards. Lower a price, or raise the total.")
     shares = iter(split_proportional(left, [part.weight for part in parts if part.paid_cents is None]))
     return [next(shares) if part.paid_cents is None else take_tax_out(part.paid_cents)[0] for part in parts], tax
+
+
+def cards_that_share_a_price(session: Session, card_ids: Sequence[int]) -> set[int]:
+    """The cards sold at a show together with others for one price, which may have been split by what they cost."""
+    sharing = (
+        select(CardShowSaleLine.sale_id)
+        .where(CardShowSaleLine.paid_cents.is_(None))
+        .group_by(CardShowSaleLine.sale_id)
+        .having(func.count() > 1)
+    )
+    lines = select(CardShowSaleLine.card_id).where(
+        CardShowSaleLine.card_id.in_(card_ids),
+        CardShowSaleLine.paid_cents.is_(None),
+        CardShowSaleLine.sale_id.in_(sharing),
+    )
+    return set(session.scalars(lines))
 
 
 def split_buy(total_cents: int, prices: Sequence[int | None]) -> list[int]:

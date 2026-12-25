@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import audit
-from ..errors import BookkeepingError, Figures, NotFound
+from ..errors import BookkeepingError, Figures, NotFound, PermissionDenied
 from ..models import (
     Card,
     CardStatus,
@@ -37,7 +37,7 @@ from ..models import (
     WhatnotShowCard,
 )
 from ..money import dollars
-from ..permissions import Permission, require
+from ..permissions import Permission, may, require
 from . import accounts as acct
 from .booking import book
 from .card_names import same_name
@@ -128,8 +128,13 @@ def hand_over(
 
 
 def change(session: Session, user: User | None, deal: Consignment, *, reach: str, terms: Terms) -> None:
-    """A new end date, fee or note. The fee counts for sales from now on; what is already sold keeps its own."""
+    """A new end date, fee or note. The fee counts for sales from now on; what is already sold keeps its own.
+    Someone who may not see the fee doesn't send one, and it stays."""
     require(user, "change consignments", Permission.EDIT_CARDS)
+    if not may(user, Permission.SEE_COST):
+        if terms.fee_basis_points is not None or terms.fee_per_card_cents is not None:
+            raise PermissionDenied("You can't change the fee: you may not see it. Leave it out, and it stays as it is.")
+        terms = replace(terms, fee_basis_points=deal.fee_basis_points, fee_per_card_cents=deal.fee_per_card_cents)
     _check_terms(deal.start_date, terms)
     deal.contact.reach = reach.strip()
     _set_terms(deal, terms)

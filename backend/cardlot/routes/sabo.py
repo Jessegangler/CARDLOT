@@ -240,7 +240,7 @@ class SatCardOut(BaseModel):
     serial: str
     description: str
     status: str
-    price_cents: int
+    price_cents: int | None
     owned: str
     suggestion: str
 
@@ -271,13 +271,15 @@ def set_season(body: SeasonIO, session: DbSession, user: CurrentUser) -> list[Se
 
 
 @router.get("/sat-too-long")
-def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLongOut]:
+def cards_sat_too_long(session: DbSession, user: CurrentUser) -> list[SatTooLongOut]:
     """Purchases with cards that have sat unsold too long (#264), one per purchase, each with its cards and a
     suggestion for each. Uses the days and the cheap line as set on Sabo's watches. Sabo only points them out."""
     today = date.today()
     days = sabo_watches.number_of(session, "sat_too_long")
     dollars = sabo_watches.number_of(session, "sat_too_long_cheap")
-    found = sat_too_long.with_their_cards(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    found = sat_too_long.with_their_cards(
+        session, today, no_season_days=days, cheap_cents=dollars * 100, by_cost=may(user, Permission.SEE_COST)
+    )
     totals = sabo_watches.bought_together(session)
     return [
         SatTooLongOut(

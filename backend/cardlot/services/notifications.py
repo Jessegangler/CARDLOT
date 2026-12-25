@@ -12,7 +12,7 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, User
 from ..money import dollars
-from ..permissions import Permission, may
+from ..permissions import Permission, may, permissions_of, shows_figures
 
 LATEST_SHOWN = 50
 LINES_LISTED = 5
@@ -58,6 +58,31 @@ KINDS = {
     "sabo_acquisitions": "Sabo: acquisitions",
     "sabo_bookkeeping": "Sabo: bookkeeping",
     "sabo_operations": "Sabo: operations",
+}
+# Who gets each kind (#582): one notice is written for everyone, so a person who may not see what is in it doesn't get it.
+# One that isn't here is only for who may see everything.
+WHO_GETS = {
+    BANK_LINES: Permission.SEE_BOOKS,
+    BANK_FEED_STOPPED: Permission.SEE_BOOKS,
+    BACKUP_FAILED: Permission.SEE_BOOKS,
+    LOW_VALUE_COUNT: Permission.SEE_CARDS,
+    SHOW_ENTRIES: Permission.SEE_BOOKS,
+    ACHIEVEMENTS: Permission.SEE_TEAM,
+    CALENDAR_REMINDER: Permission.OWN,
+    STICKY_NOTE: Permission.OWN,
+    TODO_OVERDUE: Permission.OWN,
+    SHOW_MONEY: Permission.SEE_BOOKS,
+    SHOW_DRIVE: Permission.SEE_MILEAGE,
+    PAPER_EXPIRES: Permission.DOCUMENTS,  # it names papers from folders that login may not see
+    EBAY_LISTING_NOT_ENDED: Permission.SEE_CARDS,
+    EBAY_SOLD: Permission.SEE_CARDS,
+    EBAY_SOLD_TWICE: Permission.SEE_CARDS,
+    EBAY_PAYOUT: Permission.SEE_BOOKS,
+    EBAY_ACCOUNT_CLOSED: Permission.SEE_CARDS,
+    "sabo_sales": Permission.SEE_COST,
+    "sabo_acquisitions": Permission.SEE_COST,
+    "sabo_bookkeeping": Permission.SEE_BOOKS,
+    "sabo_operations": Permission.SEE_CARDS,
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
 # A listing that didn't end is a card that can sell twice, and one that did has a buyer waiting for a refund.
@@ -216,12 +241,18 @@ def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
         .order_by(Notification.id.desc())
     )
     hidden = hidden_kinds(session, user)
-    if not may(user, Permission.DOCUMENTS):
-        hidden.append(PAPER_EXPIRES)  # it names papers from folders that login may not see
+    if not shows_figures(permissions_of(user)):
+        newest = newest.where(Notification.kind.in_(kinds_for(user)))
+    elif not may(user, Permission.DOCUMENTS):
+        hidden.append(PAPER_EXPIRES)
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))
     shown = session.scalars(newest.limit(LATEST_SHOWN))
     return [(notification, notification.id in read_ids) for notification in shown]
+
+
+def kinds_for(user: User) -> list[str]:
+    return [kind for kind in KINDS if kind in WHO_GETS and may(user, WHO_GETS[kind])]
 
 
 def mark(session: Session, user: User, notification_ids: list[int], read: bool) -> None:
@@ -243,7 +274,8 @@ def hidden_kinds(session: Session, user: User) -> list[str]:
 def settings(session: Session, user: User) -> list[tuple[str, str, bool, bool]]:
     """Each kind as (kind, label, shown, locked), for Settings › Notifications."""
     hidden = set(hidden_kinds(session, user))
-    return [(kind, label, kind not in hidden, kind in LOCKED) for kind, label in KINDS.items()]
+    theirs = KINDS if shows_figures(permissions_of(user)) else kinds_for(user)
+    return [(kind, KINDS[kind], kind not in hidden, kind in LOCKED) for kind in theirs]
 
 
 def save_settings(session: Session, user: User, shown_by_kind: dict[str, bool]) -> None:
