@@ -63,7 +63,7 @@ def link_for_email(session: Session, email: str, address: str) -> tuple[User, st
 
 
 def new_link(session: Session, user: User, address: str) -> str:
-    token = secrets.token_urlsafe(TOKEN_BYTES)
+    token = secrets.token_hex(TOKEN_BYTES)  # letters and digits only: mail apps leave a "-" at the end out of a link
     session.add(PasswordLink(user_id=user.id, token_hash=_hash(token), made_at=datetime.now(UTC)))
     audit.log(session, None, "user.password_link", "user", user.id, user.username)
     return address.rstrip("/") + PAGE + token
