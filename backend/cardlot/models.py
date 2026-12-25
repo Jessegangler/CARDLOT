@@ -28,12 +28,26 @@ class Base(DeclarativeBase):
 
 
 class Role(enum.StrEnum):
-    """B0: only the approver (Jesse) can approve and lock; partners work, and book the card shows; the accountant
-    reads."""
+    """The ready-made roles. What each may do is in permissions.py (#437). The approver is the owner."""
 
     APPROVER = "approver"
     PARTNER = "partner"
     ACCOUNTANT = "accountant"
+    MANAGER = "manager"
+    SELLER = "seller"
+    LISTER = "lister"
+    HELPER = "helper"
+
+
+class BusinessRole(Base):
+    """A role the business made itself (#437, services/roles.py)."""
+
+    __tablename__ = "business_roles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    started_from: Mapped[Role] = mapped_column(Enum(Role))
+    permissions: Mapped[list[str]] = mapped_column(JSON, default=list)
 
 
 class User(Base):
@@ -46,6 +60,13 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), default="")
     # Their profile picture's file in the data folder's profile-pictures/, or None for the first letter (#177).
     picture_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The business's own role they have, if any. ``role`` is then the ready-made one it was started from.
+    business_role_id: Mapped[int | None] = mapped_column(ForeignKey("business_roles.id"), nullable=True)
+    # Ticked on and off for this person alone, on top of their role.
+    permissions_added: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    permissions_removed: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+
+    business_role: Mapped[BusinessRole | None] = relationship()
 
 
 class AuthToken(Base):

@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import EntrySource, JournalEntry, User
+from ..permissions import Permission, require
 from . import accounts as acct
 from .booking import book
-from .ledger import LineInput, require_writer
+from .ledger import LineInput
 
 
 class ExpenseCategory(enum.StrEnum):
@@ -84,7 +85,7 @@ def record_expense(
     post_now: bool = False,
 ) -> JournalEntry:
     """B6 A: debit the category's account (tax paid to 6391), credit what paid for it."""
-    require_writer(user, "record expenses")
+    require(user, "record expenses", Permission.LOG_OWN)
     if amount_cents <= 0:
         raise BookkeepingError("An expense must be above zero.")
     lines = [
@@ -137,7 +138,7 @@ def post_monthly_mileage(
     post_now: bool = False,
 ) -> JournalEntry:
     """B6 B month end: debit 6440 per trip, credit 2220 Due to Member for the driver."""
-    require_writer(user, "post mileage")
+    require(user, "post mileage", Permission.KEEP_BOOKS)
     if not trips:
         raise BookkeepingError(f"No trips for {partner.value} this month.")
     vehicle_id = acct.account_id(session, acct.VEHICLE_EXPENSE)
@@ -175,7 +176,7 @@ def record_other_income(
     post_now: bool = False,
 ) -> JournalEntry:
     """B6 D: YouTube to 4200 (tagged in the description), interest to 7000."""
-    require_writer(user, "record income")
+    require(user, "record income", Permission.KEEP_BOOKS)
     if amount_cents <= 0:
         raise BookkeepingError("Income must be above zero.")
     description = kind.value.replace("_", " ")

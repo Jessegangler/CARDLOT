@@ -8,8 +8,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
+from ..permissions import Permission, require
 from ..services import sabo_watches
-from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
 
@@ -117,7 +117,7 @@ def list_suggestions(session: DbSession, _user: CurrentUser) -> SuggestionsOut:
 @router.post("/suggestions/check")
 def check_now(session: DbSession, user: CurrentUser) -> SuggestionsOut:
     """Look now instead of waiting for the hourly check. Sabo only reads, but the accountant can't start it."""
-    require_writer(user, "ask Sabo to look again")
+    require(user, "ask Sabo to look again", Permission.LIST_ON_EBAY)
     sabo_watches.run_checks(session, date.today())
     session.commit()
     return _suggestions_out(session)

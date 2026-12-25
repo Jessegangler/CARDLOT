@@ -10,12 +10,14 @@ import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, NotSignedIn, PermissionDenied
+from ..errors import BookkeepingError, NotSignedIn
 from ..models import AuthToken, Role, User, as_utc
+from ..permissions import READY_MADE
+from .roles import check_figures
 
 SESSION_LENGTH = timedelta(hours=12)
 PASSWORD_HASH_NAME = "sha256"
@@ -51,6 +53,7 @@ def create_user(session: Session, username: str, password: str, role: Role, disp
         raise BookkeepingError(f"Passwords need at least {MIN_PASSWORD_LENGTH} characters.")
     if session.scalars(select(User).where(User.username == username)).first():
         raise BookkeepingError(f"User {username} already exists.")
+    check_figures(READY_MADE[role])
     user = User(username=username, display_name=display_name, role=role, password_hash=hash_password(password))
     session.add(user)
     session.flush()
@@ -149,18 +152,3 @@ def _start_session(session: Session, user: User) -> str:
 
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
-
-
-def set_role(session: Session, approver: User, person: User, role: Role) -> User:
-    """Settings › Users and roles: only the approver changes roles, and CARDLOT always keeps one approver. The role is
-    read from the database on every request, so the change applies at once."""
-    if approver.role != Role.APPROVER:
-        raise PermissionDenied("Only the approver can change roles.")
-    if person.role == Role.APPROVER and role != Role.APPROVER:
-        approvers = session.scalar(select(func.count()).select_from(User).where(User.role == Role.APPROVER))
-        if approvers <= 1:
-            raise BookkeepingError("CARDLOT needs at least one approver, or nobody could post or lock the books.")
-    if role != person.role:
-        audit.log(session, approver, "user.role", "user", person.id, f"{person.username}: {person.role} -> {role}")
-        person.role = role
-    return person

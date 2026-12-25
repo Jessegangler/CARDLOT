@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
-from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, Role, User
+from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, User
 from ..money import dollars
+from ..permissions import Permission, may
 
 LATEST_SHOWN = 50
 LINES_LISTED = 5
@@ -204,7 +205,7 @@ def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
         .order_by(Notification.id.desc())
     )
     hidden = hidden_kinds(session, user)
-    if user.role == Role.ACCOUNTANT:
+    if not may(user, Permission.DOCUMENTS):
         hidden.append(PAPER_EXPIRES)  # it names papers from folders that login may not see
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))

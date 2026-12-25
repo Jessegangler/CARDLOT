@@ -9,8 +9,8 @@ from fastapi import APIRouter, Request
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
+from ..permissions import Permission, require
 from ..services.backups import save_backup
-from ..services.ledger import require_approver
 from .clear_inventory import clear_inventory
 
 router = APIRouter(prefix="/api/inventory", tags=["testing"])
@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/inventory", tags=["testing"])
 def clear(request: Request, session: DbSession, user: CurrentUser) -> dict:
     """Back up the database, then empty the inventory: ``{removed, kept, backup}``, where ``kept`` cards were sold in
     the app. Refused once the sign-in screen is on, which is how the app runs for real."""
-    require_approver(user, "empty the inventory")
+    require(user, "empty the inventory", Permission.IMPORT_CARDS)
     state = request.app.state
     if state.sign_in_required:
         raise BookkeepingError("The inventory can only be emptied while testing, with the sign-in screen off.")

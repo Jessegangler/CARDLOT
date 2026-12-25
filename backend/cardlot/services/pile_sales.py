@@ -10,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import JournalEntry, Sale, User
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import low_value_cards, sales
-from .ledger import require_writer
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ def record_direct_sale(
 ) -> Sale:
     """A direct sale of logged cards, cards from the pile, or both. At an event the buyer is standing there, so more
     than the pile holds can be sold. Here nobody is waiting, so the count has to be right first."""
-    require_writer(user, "record sales")
+    require(user, "record sales", Permission.SELL)
     taken = _take(session, from_pile)
     sale = sales.record_direct_sale(
         session,

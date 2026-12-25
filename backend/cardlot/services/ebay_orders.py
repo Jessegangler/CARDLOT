@@ -26,9 +26,9 @@ from ..db import session_scope
 from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, StillLiveOnEbay, User, WhatnotShowPlan, utcnow
+from ..permissions import Permission, require
 from . import double_sales, ebay_account, ebay_ending, ebay_health, notifications, payout_fetch, sabo_watches
 from .cards import SELLABLE_STATUSES
-from .ledger import require_writer
 
 CHECK_EVERY_SECONDS = 5 * 60
 DAYS_BACK = 7  # far enough to catch what sold while CARDLOT was closed
@@ -145,7 +145,7 @@ ORDER_NUMBER = re.compile(r"\d{2}-\d{5}-\d{5}")
 def sold_by_hand(session: Session, ebay: EbayClient | None, user: User, card: Card, typed: str) -> None:
     """A person saw that eBay sold this card: it is locked as if CARDLOT had heard it. If it already left another way,
     everyone gets the "Sold twice" alert."""
-    require_writer(user, "say that eBay sold a card")
+    require(user, "say that eBay sold a card", Permission.SELL)
     order_id = typed.strip()
     if ORDER_NUMBER.fullmatch(order_id) is None:
         raise BookkeepingError("Type the order number from eBay's email, such as 12-34567-89012.")
@@ -180,7 +180,7 @@ def sold_by_hand(session: Session, ebay: EbayClient | None, user: User, card: Ca
 def free_by_hand(session: Session, user: User, card: Card) -> None:
     """The eBay order was cancelled, or its number was wrong: the card can be sold again. If eBay still has the order,
     the next check locks the card again."""
-    require_writer(user, "free a card eBay sold")
+    require(user, "free a card eBay sold", Permission.REFUND)
     if not card.ebay_order_id or card.status == CardStatus.SOLD:
         raise BookkeepingError(f"{card.serial} isn't waiting for an eBay payout.")
     detail = f"{card.serial}, order {card.ebay_order_id}"

@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import AuditLog, EntrySource, EntryStatus, JournalEntry, JournalLine, Receipt, User
+from ..permissions import Permission, require
 from . import ebay_payouts, entry_undo, ledger
 from .booking import book
 from .go_live import XERO_REFERENCE_PREFIX
@@ -98,7 +99,7 @@ def create_journal(
     post_now: bool = False,
 ) -> JournalEntry:
     """B7 A2: manual journals are the approver's only."""
-    ledger.require_approver(user, "make manual journals")
+    require(user, "make manual journals", Permission.POST)
     return book(
         session,
         user,
@@ -123,7 +124,7 @@ def edit_journal(
     """Change a journal written by hand. A draft is changed in place. A posted one is voided and posted again with the
     changes, as Xero does behind its Edit button, so what the books said before stays on file. Returns the journal
     that now holds the changes; attached files move to it."""
-    ledger.require_approver(user, "change manual journals")
+    require(user, "change manual journals", Permission.POST)
     _require_written_by_hand(entry, "changed")
     if entry.status == EntryStatus.DRAFT:
         ledger.update_draft(session, user, entry, entry_date=entry_date, reference=reference, lines=lines)
@@ -157,7 +158,7 @@ def post_entry(session: Session, user: User | None, entry: JournalEntry) -> Jour
 
 def void_journal(session: Session, user: User | None, entry: JournalEntry) -> JournalEntry:
     """Take a posted manual journal out of the books by reversing it on its own date."""
-    ledger.require_approver(user, "void journals")
+    require(user, "void journals", Permission.POST)
     _require_written_by_hand(entry, "voided")
     if entry.status == EntryStatus.RECONCILED:
         raise BookkeepingError(f"'{entry.reference}' is matched to a bank line, so it can't be changed or voided.")
@@ -178,7 +179,7 @@ def history(session: Session, entry_id: int) -> list[AuditLog]:
 
 
 def add_note(session: Session, user: User | None, entry: JournalEntry, note: str) -> None:
-    ledger.require_writer(user, "add notes to journals")
+    require(user, "add notes to journals", Permission.KEEP_BOOKS)
     if not note.strip():
         raise BookkeepingError("The note is empty.")
     audit.log(session, user, NOTE_ACTION, "journal_entry", entry.id, note.strip())

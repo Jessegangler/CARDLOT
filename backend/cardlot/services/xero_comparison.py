@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from ..errors import ImportRefused
 from ..imports.xero_journals import XeroJournal, XeroLine
 from ..models import Account, User
-from . import go_live, ledger
+from ..permissions import Permission, require
+from . import go_live
 from .ledger_reports import account_activity
 from .reports import net_by_account
 
@@ -98,7 +99,7 @@ def compare(
 ) -> XeroComparison:
     """``date_from`` and ``date_to`` are the dates the Journal Report was run for: the first day of the books, and the
     day to compare. Accounts that differ come first."""
-    ledger.require_approver(user, "compare with Xero")
+    require(user, "compare with Xero", Permission.SET_UP_BOOKS)
     journals = go_live.read_journal_report(rows, (date_from, date_to), NOTHING_CHANGED)
     dates = [journal.journal_date for journal in journals if journal.journal_date]
     month_from = date_to.replace(day=1)

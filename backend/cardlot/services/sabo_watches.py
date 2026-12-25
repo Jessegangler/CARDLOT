@@ -39,9 +39,9 @@ from ..models import (
     WhatnotShow,
     utcnow,
 )
+from ..permissions import Permission, require
 from . import consignments, ebay_health, grading
 from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
-from .ledger import require_writer
 from .lots import lot_figures
 from .price_check import check_prices
 from .receipts import count_by_entry
@@ -629,7 +629,7 @@ def change_watch(
     bell: bool | None = None,
 ) -> WatchState:
     """Any partner may change a watch; the accountant's login can't. Each change shows in History."""
-    require_writer(user, "change what Sabo watches")
+    require(user, "change what Sabo watches", Permission.LIST_ON_EBAY)
     watch = BY_KEY.get(key)
     if watch is None:
         raise NotFound(f"Sabo has no watch called {key!r}.")
@@ -840,7 +840,7 @@ def last_checked(session: Session) -> datetime | None:
 
 def not_now(session: Session, user: User, finding_id: int, today: date) -> SaboFinding:
     """Hide a line for a week. It comes back after that if it still applies."""
-    require_writer(user, "put off Sabo's suggestions")
+    require(user, "put off Sabo's suggestions", Permission.LIST_ON_EBAY)
     row = session.get(SaboFinding, finding_id)
     if row is None or row.resolved_at is not None:
         raise NotFound("That suggestion is already sorted out.")

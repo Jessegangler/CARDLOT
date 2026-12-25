@@ -17,7 +17,8 @@ from sqlalchemy import select
 from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardPhoto, PhotoSide, Role, User
+from ..models import Card, CardPhoto, PhotoSide, User
+from ..permissions import Permission, may, require
 from ..services import (
     card_photos,
     double_sales,
@@ -33,7 +34,6 @@ from ..services import (
     shipping,
     still_live,
 )
-from ..services.ledger import require_writer
 from .events import CardOut
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
@@ -165,7 +165,7 @@ def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user
 @router.put("/cards/{card_id}/seen-sold")
 def save_seen_sold(card_id: int, body: SeenSoldIn, session: DbSession, user: CurrentUser) -> dict:
     """The sold price a person looked up on eBay. Check the card again to see the advice change."""
-    require_writer(user, "save sold prices")
+    require(user, "save sold prices", Permission.EDIT_CARDS)
     card = _card(session, card_id)
     card.seen_sold_price_cents = body.price_cents
     card.seen_sold_on = date.today() if body.price_cents else None
@@ -516,7 +516,7 @@ class AutoEndIn(BaseModel):
 
 
 def _auto_end_out(setting: ebay_ending.AutoEndSetting, user: User) -> AutoEndOut:
-    return AutoEndOut(**vars(setting), can_change=user.role == Role.APPROVER)
+    return AutoEndOut(**vars(setting), can_change=may(user, Permission.BUSINESS))
 
 
 @router.get("/ebay-auto-end")

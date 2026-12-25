@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, GradingCard, GradingSubmission, JournalEntry, JournalLine, User
+from ..permissions import Permission, require
 from .cards import load_card
-from .ledger import require_writer
 
 
 @dataclass(frozen=True)
@@ -100,7 +100,7 @@ def describe(
     expected_return: date | None,
 ) -> GradingSubmission:
     """Fill in where cards without a submission are. They must have been sent together."""
-    require_writer(user, "fill in grading submissions")
+    require(user, "fill in grading submissions", Permission.BUY)
     group = next((each for each in undescribed(session) if {card.id for card in each.cards} >= set(card_ids)), None)
     if group is None:
         raise BookkeepingError("These cards were not sent together, or their details are already filled in.")
@@ -127,7 +127,7 @@ def change(
     expected_return: date | None,
 ) -> GradingSubmission:
     """Correct a submission, such as a new return date from the grader."""
-    require_writer(user, "change grading submissions")
+    require(user, "change grading submissions", Permission.EDIT_CARDS)
     submission = session.get(GradingSubmission, submission_id)
     if submission is None:
         raise NotFound(f"No grading submission {submission_id}.")
@@ -139,7 +139,7 @@ def change(
 
 def receive(session: Session, user: User | None, returned: list[ReturnedCard], returned_date: date) -> list[Card]:
     """B1 E: cards are back and can be listed again. No money moves, so no entry. All of them or none."""
-    require_writer(user, "receive graded cards")
+    require(user, "receive graded cards", Permission.EDIT_CARDS)
     cards = [load_card(session, each.card_id) for each in returned]
     for card in cards:
         if card.status != CardStatus.AT_GRADER:
