@@ -102,6 +102,7 @@ WORDINGS = {
     "cards.spreadsheet_rename": Wording(INVENTORY, "Renamed a spreadsheet import:"),
     "cards.spreadsheet_undo": Wording(INVENTORY, "Undid a spreadsheet import:"),
     "low_value.added": Wording(INVENTORY, "Added low-value cards:"),
+    "low_value.pile": Wording(INVENTORY, "Saved a pile of low-value cards:"),
     "low_value.binder": Wording(INVENTORY, "Made a binder:"),
     "low_value.card": Wording(INVENTORY, "Pulled a card out of the low-value cards:"),
     "low_value.lot": Wording(INVENTORY, "Set the low-value cards of a lot:"),

@@ -19,6 +19,7 @@ from . import accounts as acct
 from . import low_value_cards, pile_sales, sales
 from .cards import SELLABLE_STATUSES
 from .ledger import require_writer
+from .named_piles import check_pile
 from .pile_sales import PileCards
 
 PAYMENTS = (acct.PaymentMethod.SHOW_CASH, acct.PaymentMethod.PAYPAL, acct.PaymentMethod.VENMO, acct.PaymentMethod.ZELLE)
@@ -68,9 +69,11 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
         raise BookkeepingError("Say how many low-value cards were sold.")
     if any(each.price_cents <= 0 for each in fields.from_pile):
         raise BookkeepingError("Say what the low-value cards were sold for.")
-    left = low_value_cards.pool(session).cards
-    if sum(each.count for each in fields.from_pile) > left:
-        raise BookkeepingError(f"Only {left:,} low-value cards are left. Count the pile if there are more.")
+    for pile_id in {each.pile_id for each in fields.from_pile}:
+        check_pile(session, pile_id)
+        left = low_value_cards.pool(session, pile_id=pile_id).cards
+        if sum(each.count for each in fields.from_pile if each.pile_id == pile_id) > left:
+            raise BookkeepingError(f"Only {left:,} low-value cards are left. Count the pile if there are more.")
     return fields
 
 

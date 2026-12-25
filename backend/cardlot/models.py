@@ -841,6 +841,18 @@ class LowValueMoveKind(enum.StrEnum):
     COUNTED = "counted"  # a recount that only changed the number, never the cost
 
 
+class LowValuePile(Base):
+    """Low-value cards kept apart under a name (services/named_piles.py). How many there are and what they cost is the
+    sum of the pile's ``LowValueMove`` rows."""
+
+    __tablename__ = "low_value_piles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    name_key: Mapped[str] = mapped_column(String(120), unique=True)  # the same for every spelling
+    asking_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)  # for one card
+
+
 class LowValueMove(Base):
     """Cards going into or out of the low-value pool, which is the sum of these rows (services/low_value_cards.py).
 
@@ -859,6 +871,8 @@ class LowValueMove(Base):
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), nullable=True)
     # The lot these cards came from, when it is known (services/lot_shares.py). Never set on a giveaway or a sale.
     lot: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # None: the low-value cards without a pile name.
+    pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
     # The binder these cards became, or the card that was logged on its own.
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
     show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)
@@ -1169,6 +1183,8 @@ class SalePileItem(Base):
     cost_cents: Mapped[int] = mapped_column(Integer)
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
     returned: Mapped[int] = mapped_column(Integer, default=0)  # how many are back in the pile
+    # The pile with a name that they came from, and go back to.
+    pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
 
 
 class PayoutStatus(enum.StrEnum):

@@ -491,6 +491,12 @@ def _book_problem(
             item = items_by_id[refund.pile_item_id]
             cost = pile_cost(item, item.returned - refund.cards_back, item.returned)
             low_value_cards.came_back(
-                session, user, entry=entry, cards=refund.cards_back, cost_cents=cost, note=item.description
+                session,
+                user,
+                entry=entry,
+                cards=refund.cards_back,
+                cost_cents=cost,
+                note=item.description,
+                pile_id=item.pile_id,
             )
     return entry
