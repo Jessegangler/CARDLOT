@@ -41,9 +41,9 @@ import { can } from "../lib/whoIsIn";
 export function AppView({ v }: ViewProps) {
   return (
     <>
-      {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). Bookkeeping doesn't have them yet (#457). */}
+      {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). */}
       <div
-        className={v.isBooks ? v.themeCls : `${v.themeCls} fits-phone`}
+        className={`${v.themeCls} fits-phone`}
         style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
       >
         {v.isStarting ? null : <PracticeCopyBanner />}
