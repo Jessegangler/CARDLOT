@@ -59,7 +59,10 @@ class CardThen:
 
 def compare(session: Session, note: RestoreNote, saved_first: Path, *, undo: bool) -> None:
     """Make the list for a restore just done. ``undo``: today came back over an older day, so a card that moved on
-    in between (Hold then, sold now) is right as it is; only what was done during the restore is listed."""
+    in between (Hold then, sold now) is right as it is; only what was done during the restore is listed.
+    Without a ZIP, as on a new PC, ``note.compared`` stays off and the screen asks to check the cards by hand."""
+    if not zipfile.is_zipfile(saved_first):
+        return
     with tempfile.TemporaryDirectory() as scratch, zipfile.ZipFile(saved_first) as archive:
         with closing(sqlite3.connect(archive.extract(DATABASE_IN_ZIP, scratch))) as books:
             before, sales = _cards(books), _last_sales(books)
