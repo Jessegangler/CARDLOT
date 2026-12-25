@@ -19,8 +19,7 @@ export function Agreements() {
               <a href={paperAddress(each.paper, each.version)} target="_blank" rel="noreferrer">
                 {PAPER_LINKS[each.paper] ?? each.paper}
               </a>
-              , the version of {longDay(each.version)}. {each.username} agreed on {dayOf(each.agreed_at)}
-              .
+              , the version of {longDay(each.version)}. {each.username} agreed on {dayOf(each.agreed_at)}.
             </li>
           ))}
         </ul>
