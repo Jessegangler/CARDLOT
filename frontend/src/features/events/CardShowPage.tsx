@@ -3,18 +3,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ViewProps } from "../../app/types";
-import { ApiError } from "../../lib/apiClient";
+import { ApiError, isLost } from "../../lib/apiClient";
+import { can } from "../../lib/whoIsIn";
 import { useAction } from "../bookkeeping/useLoad";
+import { forgetStock, keepStock } from "../inventory/cards/stockAtShow";
 import { parseDollarsToCents } from "../inventory/purchase/purchaseLogic";
 import type { OpenShow } from "../inventory/showMode/showModeLogic";
 import { dayLabel } from "../performance/dateRange";
-import { isLost } from "./entries";
 import { changePlan, dropPlan, loadShow, startShow } from "./eventsApi";
 import { FinishedShow } from "./FinishedShow";
 import { PlanForm } from "./PlanForm";
 import { RunningShow } from "./RunningShow";
 
 const LOOK_AGAIN_MS = 5000;
+const STOCK_AGAIN_MS = 5 * 60 * 1000;
 
 /** Sends a change, shows the server's answer, and gives it back. */
 export type Update = (send: () => Promise<OpenShow>) => Promise<OpenShow>;
@@ -48,6 +50,17 @@ export function CardShowPage({ v, showId }: ViewProps & { showId: number }) {
       window.removeEventListener("online", back);
     };
   }, [look]);
+  const isOpen = show?.state === "open";
+  useEffect(() => {
+    if (!isOpen) return;
+    const refresh = () => void keepStock();
+    refresh();
+    const timer = setInterval(() => document.hidden || refresh(), STOCK_AGAIN_MS);
+    return () => {
+      clearInterval(timer);
+      forgetStock();
+    };
+  }, [isOpen]);
   const update = useCallback<Update>(async (send) => {
     changes.current += 1;
     const saved = await send().catch((problem: unknown) => {
@@ -74,6 +87,7 @@ export function CardShowPage({ v, showId }: ViewProps & { showId: number }) {
         </div>
         {show ? (
           <button
+            hidden={!can("keep_books")}
             className="btn2"
             onClick={v.openShowCash}
             title="Take cash out of the bank for a show, or put it back"
@@ -100,6 +114,7 @@ function PlannedShow({ v, show, update }: ViewProps & { show: OpenShow; update: 
   const [deleting, setDeleting] = useState(false);
   const { busy, error, run } = useAction();
   const cents = parseDollarsToCents(cash);
+  if (!can("sell")) return <section className="card">This show hasn&apos;t started yet.</section>;
   if (editing) {
     return (
       <PlanForm

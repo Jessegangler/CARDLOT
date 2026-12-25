@@ -8,6 +8,7 @@ from datetime import date
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload, selectinload
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
@@ -39,6 +40,7 @@ class FeedLineOut(BaseModel):
     matched_entry_ids: list[int]
     suggestion: SuggestionOut | None
     note: str
+    flag: str  # why a person must look at it first; empty for most lines
 
 
 class MatchIn(BaseModel):
@@ -103,7 +105,11 @@ class BooksSummaryOut(BaseModel):
 def list_feed_lines(
     session: DbSession, _user: CurrentUser, account_id: int | None = None, status: FeedLineStatus | None = None
 ) -> list[FeedLineOut]:
-    query = select(FeedLine).order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
+    query = (
+        select(FeedLine)
+        .options(joinedload(FeedLine.account), selectinload(FeedLine.matches))
+        .order_by(FeedLine.line_date.desc(), FeedLine.id.desc())
+    )
     if account_id is not None:
         query = query.where(FeedLine.account_id == account_id)
     if status is not None:
@@ -234,6 +240,7 @@ def _line_out(session: DbSession, line: FeedLine) -> FeedLineOut:
         status=line.status.value,
         matched_entry_ids=[match.entry_id for match in line.matches],
         note=line.note,
+        flag=line.flag,
         suggestion=SuggestionOut(
             kind=suggestion.kind,
             label=suggestion.label,

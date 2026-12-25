@@ -4,9 +4,11 @@
 // the form. The rules live in mileageLogic.ts. The legs are kept on the server and shared by all three partners
 // (/api/mileage/legs, #76); legs kept in this browser before that are brought over once.
 
+import { uses } from "../../../lib/features";
 import { useCallback, useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError, postJson } from "../../../lib/apiClient";
+import { can } from "../../../lib/whoIsIn";
 import "../../inventory/inventory.css";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
@@ -35,7 +37,10 @@ import {
 } from "./mileageLogic";
 
 const STORAGE_KEY = "cardlot_mileage_legs";
-const CATEGORIES = ["Card show", "Card shop", "Post office", "Supplies", "Other"];
+const CARD_SHOW = "Card show";
+const CATEGORIES = [CARD_SHOW, "Card shop", "Post office", "Supplies", "Other"];
+/** What a new drive can be for (#492). */
+const categories = () => CATEGORIES.filter((category) => category !== CARD_SHOW || uses("in_person"));
 
 /** Legs kept in this browser before the log was on the server (#76), to bring over once. */
 function legsKeptHere(): Leg[] {
@@ -90,7 +95,7 @@ function blankDraft(driver: PartnerName): LegDraft {
   return {
     date: todayLocal(),
     driver,
-    category: "Card show",
+    category: categories()[0],
     event: "",
     from: MEETING_PLACE,
     to: "",
@@ -237,7 +242,7 @@ export function MileageLog({ v }: ViewProps) {
         leg_ids: legIds,
       });
       await reload();
-      v.sayMileage?.(`Mileage for ${PARTNER_LABELS[group.driver]} saved as a draft. Jesse posts it.`);
+      v.sayMileage?.(`Mileage for ${PARTNER_LABELS[group.driver]} saved as a draft. The approver posts it.`);
     } catch (problem) {
       setError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
     }
@@ -276,14 +281,19 @@ export function MileageLog({ v }: ViewProps) {
         <div className="card mileage-total">
           <span className="lbl">Not posted yet</span>
           <b>{formatCents(unpostedCents)}</b>
-          <button className="btn2" onClick={() => downloadYear(legs, year)} disabled={thisYear.length === 0}>
+          <button
+            className="btn2"
+            hidden={!can("export")}
+            onClick={() => downloadYear(legs, year)}
+            disabled={thisYear.length === 0}
+          >
             Download {year} for Schultz Tax
           </button>
         </div>
       </div>
       {!loaded && !error ? <div className="lbl">Loading the mileage log…</div> : null}
 
-      <div className="card mileage-form">
+      <div className="card mileage-form" hidden={!can("log_own")}>
         <b>Log a leg (one way)</b>
         <div className="lbl">
           From the meeting place to the show or shop, and back. Not from home to the meeting place.
@@ -321,7 +331,7 @@ export function MileageLog({ v }: ViewProps) {
           <label>
             <span className="lbl">Trip for</span>
             <select className="in" value={draft.category} onChange={(e) => change("category", e.target.value)}>
-              {CATEGORIES.map((category) => (
+              {categories().map((category) => (
                 <option key={category}>{category}</option>
               ))}
             </select>
@@ -430,7 +440,7 @@ export function MileageLog({ v }: ViewProps) {
             {group.posted ? (
               <span className="chip card-status card-status-listed">Posted</span>
             ) : (
-              <button className="btn" disabled={busy !== null} onClick={() => post(group)}>
+              <button className="btn" hidden={!can("keep_books")} disabled={busy !== null} onClick={() => post(group)}>
                 {busy === `${group.month}|${group.driver}` ? "Posting…" : "Post to the books"}
               </button>
             )}
@@ -450,6 +460,7 @@ export function MileageLog({ v }: ViewProps) {
                   <td className="amount">
                     {leg.postedEntryId === null ? (
                       <button
+                        hidden={!can("log_own")}
                         className="btn2"
                         onClick={() => void remove(leg.id)}
                         aria-label={`Remove leg ${leg.date}`}

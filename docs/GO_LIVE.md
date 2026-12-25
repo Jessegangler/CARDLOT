@@ -35,7 +35,9 @@ python -m cardlot.manage add-user jaren partner --name Jaren
 python -m cardlot.manage add-user accountant accountant     # read-only, for the year-end review
 ```
 
-Each command asks for that person's password.
+Each command asks for that person's password: 15 characters or more, such as a few words in a row, and not one from a
+known break-in. Passwords made before this rule keep working. After 5 wrong tries the next one has to wait, a minute at
+first and 15 at most.
 
 ## 3. Start the app
 
@@ -53,12 +55,11 @@ is signed in as the approver, and the audit log records each use. Other computer
 **Before going live, turn it on:** set `CARDLOT_SIGN_IN=on` (Windows: `set CARDLOT_SIGN_IN=on`) before starting the
 API, every time, and restart it. Everyone then needs a login from step 2.
 
-**Also before going live, remove the development tools**, once the final inventory sheet is in: the button "Test:
-empty inventory" is now in **Settings › Development**. Follow `backend/cardlot/development/README.md`. Until then
-the server refuses it whenever sign-in is on.
+**The tools for clearing data are only in the practice copy**, under **Settings › Beta testing**. The server refuses
+them in the real CARDLOT, so there is nothing to remove before going live (`backend/cardlot/development/README.md`).
 
 **Updating CARDLOT on a Windows PC (#257):** click **Update CARDLOT**, on the "newer version" note, in **Settings ›
-Backups** or in **Settings › Development**, with the practice copy closed. The page says which step it is on and comes
+Backups**, with the practice copy closed. The page says which step it is on and comes
 back by itself. It works only on the PC itself, when CARDLOT was opened with `start-cardlot.bat`, and not during a card
 show or a Whatnot show. If CARDLOT won't open, `scripts\update-cardlot.bat` does the same with a double-click.
 It checks (right branch, no local changes, GitHub reachable, disk space), asks once, saves a checked backup, closes
@@ -69,6 +70,12 @@ switches off halfway, the next `start-cardlot.bat` goes back first. The first up
 by hand: close both windows, `git pull` on `claude/restructure-app`, run the installs from step 1, and start again.
 
 ## 4. Bring the history in (once)
+
+**Not coming from Xero, or starting without the old entries?** Use **Start your books**, on **Imports and exports**. It
+takes a trial balance from QuickBooks, Xero or another program, a spreadsheet with a balance per account, or, for a
+business without books, a few typed amounts. All of it becomes one entry, dated the day before the first day in CARDLOT.
+Bring in the chart and the cards first, and after it only statements from the first day on. The steps below are for
+bringing in every past entry from Xero; a business does one or the other.
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
@@ -82,6 +89,7 @@ books: it can come in first, last, or on its own. Do the others in this order.
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
    today, and export it to Excel. Give the same dates in the form; a journal outside them refuses the file. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
+   When your chart doesn't show what kind one was, the app asks you to add it first.
 2. **Inventory sheet** (the Google Sheet downloaded as Excel or CSV). Every column comes in, and sold cards keep their
    sold date, price and price after fees, for Performance. The app also reads the year, maker, set, player, parallel,
    grade and more from each card's title. What it is not sure of stays blank. Importing the sheet again adds no cards
@@ -92,9 +100,10 @@ books: it can come in first, last, or on its own. Do the others in this order.
    **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
    total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
    has no room for it. Do this before you book a journal for the difference.
-3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for. Only the
-   business bank's layout is known so far: PayPal and Venmo statements are refused. In **Reconcile**, lines that agree with a Xero
+3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for, and
+   refuses a file whose layout belongs to another one. In **Reconcile**, lines that agree with a Xero
    journal show it as the suggestion: click "OK every suggested match", then code anything left.
+4. **PayPal and Venmo statements**, the same way. See [PayPal](#paypal-statements) and [Venmo](#venmo-statements).
 
 eBay payout files that Xero already booked are refused with "already in the Xero history". That is expected.
 
@@ -111,7 +120,7 @@ Double-click `scripts\start-practice-copy.bat`. It opens a second CARDLOT at <ht
 - Its web address is its own, so the mileage legs, open shows and goals that the browser keeps are its own too.
 - The bank, eBay, Whatnot and YouTube connections are off in it, even when their keys are set.
 
-To stop it, close its two black windows. To start over, delete `CARDLOT-practice-data`.
+To stop it, close its two black windows. To start over, or to load a made-up business, use **Settings › Beta testing**.
 
 ## 5. Every week
 
@@ -125,6 +134,34 @@ To stop it, close its two black windows. To start over, delete `CARDLOT-practice
    - or "Split", for one line that covers several accounts, such as eBay charging a refund to the bank.
 4. **Journals**: post the drafts that Lucas and Jaren started.
 
+### PayPal statements
+
+1. In PayPal's business account: **Activity › Download** (or **Reports › Activity download**).
+2. Transaction type **All transactions**, the dates, format **CSV**. Then **Create report**, and download it when it is
+   ready. Not "Completed payments": without the other rows the balances don't follow, and CARDLOT refuses the file.
+3. Under **Customize report fields**, keep Date, Type, Status, Currency, Gross, Fee, Net, Transaction ID, Reference Txn
+   ID, Balance and **Balance Impact**. CARDLOT says which column is missing.
+4. In CARDLOT: **Imports and exports**, choose the statement and the account PayPal.
+
+A payment comes in as two lines: what the buyer paid, which matches the sale, and PayPal's fee, for 8201. If the fee was
+typed with the sale, OK on one of them matches both. If not, OK the payment first, then the fee: it goes on the sale too.
+A withdrawal opens as a transfer to the bank. After OK, the bank's line for it finds that same transfer. Dates may
+overlap with an earlier file: nothing comes in twice. Pending and declined rows stay out until a later file has them as
+completed. A line marked "Check first" says why it needs a look; "OK every suggested match" leaves it alone.
+**Compare the first real file with PayPal's own page before booking its lines:** the layout was worked out without one.
+
+### Venmo statements
+
+1. On venmo.com, switch to the **business profile**, open **Statements**, pick the month and choose **Download CSV**.
+   One file per month. A personal profile's statement is refused.
+2. In CARDLOT: **Imports and exports**, choose the statement and the account Venmo. If Venmo isn't in the list, add it on
+   the **Chart of accounts** screen first: it is one of the accounts missing from Xero's chart.
+
+As with PayPal, a payment is two lines, and Venmo's fee is for 6040. Venmo's dates are in UTC; CARDLOT turns them into
+your business's own time zone. A payment made from a bank or card instead of the Venmo balance is marked "Check first",
+because the bank's statement has it too: book the payment on this line, and the bank's own line as a transfer to Venmo.
+**Compare the first real file with Venmo's own page before booking its lines.**
+
 ### Live bank feed (optional)
 
 With a Plaid account the bank's lines arrive by themselves, so bank statement CSVs are only a backup.
@@ -132,8 +169,8 @@ With a Plaid account the bank's lines arrive by themselves, so bank statement CS
 1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com/signup) and apply for the free Trial plan (real
    banks, up to 10 connections ever: removing one does not free its place).
 2. Start the API with `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=production` set, using the keys from the
-   Plaid dashboard. Keep them out of the repo and out of chats. Bank tokens are stored encrypted with
-   `PLAID_SECRET`: if it changes, connect the bank again.
+   Plaid dashboard. Keep them out of the repo and out of chats. If the secret changes, the bank stays
+   connected: its sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
 3. In **Bank accounts**, connect the account and sign in on the bank's page.
 
 CARDLOT checks when it starts and every 4 hours; Plaid itself looks at the bank only about one to four times a day.
@@ -148,40 +185,42 @@ pretend transactions land in the books like real ones.
 
 ### Sabo and eBay (optional)
 
-Sabo's selling assistant (Inventory, bottom of the left menu) compares cards with eBay and lists them there.
+Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBay.
 
 1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
    keys on after you subscribe to its account deletion notices, under Application Keys. **Don't apply for the exemption:**
-   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. The address eBay asks for is
-   issue #462, so wait for that one.
+   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. Follow
+   [receiver/README.md](../receiver/README.md) for the address eBay asks for: it is set up once.
 2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
    (RuName).
 3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
-   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. The eBay sign-in is stored encrypted with
-   `EBAY_CLIENT_SECRET`: if it changes, connect eBay again.
+   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. If the Cert ID changes, eBay stays
+   connected: the sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
 4. On eBay, save a payment, a return and a shipping policy (Business policies).
 5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
 
 The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
 policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and changing
 orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`), messaging buyers
-(`commerce.message`) and cancelling orders (`sell.cancellation`). Check under Application Keys, "OAuth Scopes", that the
-keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or sign in with listing only (the server takes `{"basic": true}`
-on `POST /api/sabo/ebay/sign-in`; its button comes with the inventory screen work): listing works, and orders, payouts
-and messages stay by hand until the keyset has them. If only cancelling orders (`sell.cancellation`, for a card that sold
+(`commerce.message`), cancelling orders (`sell.cancellation`) and seeing "item not received" claims
+(`sell.inquiry.read`, #318). Check under Application Keys, "OAuth Scopes", that the
+keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or use "Sign in for
+listing only" under the refusal: listing works, and orders, payouts and messages stay by hand until the keyset has them.
+If only the claims permission (`sell.inquiry.read`) is missing, use "Sign in without lost-mail claims" under the
+refusal. If only cancelling orders (`sell.cancellation`, for a card that sold
 twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
 cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
 
-Sold prices come from eBay's Marketplace Insights API, which eBay opens only to developers it approves: ask with an
-Application Growth Check. Until then Sabo uses the cheapest matching card listed now, or a sold price typed in by hand.
+Sabo suggests a price only from our own sales of the same card away from eBay, in the last 180 days. Nothing from eBay
+is used for advice, because eBay's rules don't allow it (#265). "See this card on eBay" opens eBay's own search for a
+person to look at.
 
 `EBAY_ENV=sandbox` (the default) uses eBay's pretend site: test listings go there and never change a card.
 
 ### Outside analytics (optional)
 
-Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, the home
-page shows an example marked "example" in its place. CARDLOT only reads them, and each one works
-without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
+Performance, Marketing and the home page show figures from eBay, YouTube and Whatnot. Until one is connected, a "Not
+connected yet" note stands in its place. CARDLOT only reads them, and each one works without the others. Keep every key out of the repo and out of chats, and restart the API after setting one.
 
 - **eBay**: connect eBay for Sabo (above). An eBay sign-in from before these figures were added has to be done again.
 - **YouTube**: in the [Google Cloud console](https://console.cloud.google.com), make a project, turn on the YouTube
@@ -227,7 +266,8 @@ more than a day old. Each backup is the whole database and every uploaded file (
 counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
 
 - `cardlot-checked-<date-time>.db` (UTC) is one backup of the database.
-- `files` holds the uploaded files. Files never change once saved, so all backups share it.
+- `files` holds the uploaded files. Files don't change once saved, so all backups share it. The one
+  exception: buyers' names are taken out of old eBay payout files ([why](EBAY_CLOSED_ACCOUNTS.md)).
 
 When a backup fails, or the second folder below can't be reached, everyone gets a notification under the bell.
 
@@ -286,10 +326,19 @@ first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore
 are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
 backup was made has to be entered again.
 
-On a new computer, set the same bank and eBay keys as before (they are never in a backup). Then both work without
-connecting them again.
+On a new computer, set the bank and eBay keys again (they are never in a backup), and connect the bank and eBay again:
+[CARDLOT's own key](#cardlots-own-key) isn't in a backup either.
 
 To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.
+
+## CARDLOT's own key
+
+CARDLOT locks the saved sign-ins to eBay and the bank with a key it makes by itself. The key is in
+`%LOCALAPPDATA%\CARDLOT\sign-ins.key` on Windows and `~/.config/cardlot/sign-ins.key` elsewhere, or in the folder set
+with `CARDLOT_KEY_DIR`. It is never in the database, the data folder or a backup, so a copy of those opens nothing.
+
+If someone may have seen the key, run `python -m cardlot.manage new-sign-in-key` and start CARDLOT again. The saved
+sign-ins move to the new key, and nobody has to connect anything again. The old key stays in the file, for old backups.
 
 ## Never in git
 

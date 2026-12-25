@@ -1,15 +1,38 @@
 /**
  * The one place the frontend talks to the FastAPI backend.
  *
- * Every call sends the signed-in user's token as `Authorization: Bearer <token>` (backend/cardlot/deps.py).
+ * The browser sends the session by itself, in a cookie that no script on a page can read (backend/cardlot/deps.py).
  * Errors come back from the server as `{"detail": "<plain-English reason>"}` and are thrown as `ApiError`, so a
  * screen can show the reason as it is.
- *
- * The sign-in screen stores the token here (src/app/session.ts); it lasts for the browser tab.
  */
 
-const TOKEN_STORAGE_KEY = "cardlot_auth_token";
 const SERVER_RETRY_MS = 1000;
+const REFUSED = 403;
+const PASSWORD_NEEDED = 428;
+
+let refused: (() => void) | null = null;
+
+/** Called whenever the server says someone may not do something: their role may have changed meanwhile (#437). */
+export function onRefused(call: (() => void) | null): void {
+  refused = call;
+}
+
+let askPassword: (() => Promise<boolean>) | null = null;
+let asking: Promise<boolean> | null = null;
+
+/** Before something risky the server wants the password again (#438). ``ask`` shows the question, and answers whether
+ * the right one was typed; then the same request goes once more, so no screen has to know about it. */
+export function onPasswordNeeded(ask: (() => Promise<boolean>) | null): void {
+  askPassword = ask;
+}
+
+/** Two requests at the same moment ask only once. */
+function passwordTyped(): Promise<boolean> {
+  asking ??= (askPassword?.() ?? Promise.resolve(false)).finally(() => {
+    asking = null;
+  });
+  return asking;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -21,21 +44,9 @@ export class ApiError extends Error {
   }
 }
 
-export function getAuthToken(): string | null {
-  try {
-    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setAuthToken(token: string | null): void {
-  try {
-    if (token === null) sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    else sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } catch {
-    // Storage can be blocked (private windows). The user then signs in again on the next page load.
-  }
+/** The connection is gone, or the server is starting again: the same thing sent later can still work. */
+export function isLost(status: number): boolean {
+  return [0, 502, 503, 504].includes(status);
 }
 
 /** Pulls the plain-English reason out of an error response, with a fallback for responses that have none. */
@@ -46,7 +57,7 @@ async function errorMessage(response: Response): Promise<string> {
   } catch {
     // The body was not JSON. Fall through to the generic message.
   }
-  return `The server answered ${response.status}. Try again, or tell Jesse.`;
+  return `The server answered ${response.status}. Try again, or tell the approver.`;
 }
 
 /** On a new install the server names the first missing account ("Account 1290 is missing from the chart of
@@ -59,25 +70,27 @@ export function plainer(detail: string): string {
 export const CHART_NOT_SET_UP =
   "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts.";
 
-/** Sends the request with the signed-in user's token. JSON bodies get their content type; form data sets its own. */
-async function request(path: string, init: RequestInit): Promise<Response> {
+/** Sends the request. JSON bodies get their content type; form data sets its own. ``beforeAsking``: see postJson. */
+async function request(path: string, init: RequestInit, beforeAsking?: () => void): Promise<Response> {
   const headers: Record<string, string> = {};
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
-  const token = getAuthToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
 
-  let response: Response;
-  try {
-    response = await fetch(path, { ...init, headers });
-  } catch {
-    throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
+  const ask = () =>
+    fetch(path, { ...init, headers }).catch(() => {
+      throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
+    });
+  let response = await ask();
+  if (response.status === PASSWORD_NEEDED) {
+    beforeAsking?.();
+    if (await passwordTyped()) response = await ask();
   }
+  if (response.status === REFUSED) refused?.();
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return response;
 }
 
-async function send<Response_>(path: string, init: RequestInit): Promise<Response_> {
-  const response = await request(path, init);
+async function send<Response_>(path: string, init: RequestInit, beforeAsking?: () => void): Promise<Response_> {
+  const response = await request(path, init, beforeAsking);
   return (await response.json()) as Response_;
 }
 
@@ -85,15 +98,28 @@ export function getJson<Response_>(path: string): Promise<Response_> {
   return send<Response_>(path, { method: "GET" });
 }
 
-/** A page of a list, with the total from the server's `X-Total-Count` header (null if it didn't send one). */
-export async function getPage<Item>(path: string): Promise<{ items: Item[]; total: number | null }> {
+/** A page of a list, with the totals from the server's `X-Total-…` headers (null for one it didn't send). */
+export async function getPage<Item>(path: string): Promise<Page<Item>> {
   const response = await request(path, { method: "GET" });
-  const header = response.headers.get("X-Total-Count");
-  return { items: (await response.json()) as Item[], total: header === null ? null : Number(header) };
+  const total = (name: string) => {
+    const header = response.headers.get(`X-Total-${name}`);
+    return header === null ? null : Number(header);
+  };
+  const items = (await response.json()) as Item[];
+  return { items, total: total("Count"), totalCards: total("Cards"), totalCostCents: total("Cost-Cents") };
 }
 
-export function postJson<Response_>(path: string, body: unknown): Promise<Response_> {
-  return send<Response_>(path, { method: "POST", body: JSON.stringify(body) });
+interface Page<Item> {
+  items: Item[];
+  total: number | null;
+  /** For a list of cards: a group counts as all its cards. */
+  totalCards: number | null;
+  totalCostCents: number | null;
+}
+
+/** ``beforeAsking`` is called when the password is needed first, to put away what would cover the question. */
+export function postJson<Response_>(path: string, body: unknown, beforeAsking?: () => void): Promise<Response_> {
+  return send<Response_>(path, { method: "POST", body: JSON.stringify(body) }, beforeAsking);
 }
 
 export function putJson<Response_>(path: string, body: unknown): Promise<Response_> {
@@ -118,17 +144,23 @@ export function putForm<Response_>(path: string, form: FormData): Promise<Respon
   return send<Response_>(path, { method: "PUT", body: form });
 }
 
-/** A file to show on screen, e.g. a card photo: an <img> cannot send the sign-in token itself. */
+/** A file to show on screen, e.g. a card photo. */
 export async function fetchBlob(path: string): Promise<Blob> {
   return (await request(path, { method: "GET" })).blob();
 }
 
-/** Downloads a file (CSV report, year-end zip) with the token, and hands it to the browser to save. */
-export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+/** A file from the server under the name the server gives it. */
+export async function fetchFile(path: string, fallbackName: string): Promise<File> {
   const response = await request(path, { method: "GET" });
   const disposition = response.headers.get("Content-Disposition") ?? "";
   const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
-  saveFile(await response.blob(), name);
+  return new File([await response.blob()], name);
+}
+
+/** Downloads a file (CSV report, year-end zip) and hands it to the browser to save. */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const file = await fetchFile(path, fallbackName);
+  saveFile(file, file.name);
 }
 
 /** Hands a file to the browser to save. */

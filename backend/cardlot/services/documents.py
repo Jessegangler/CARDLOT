@@ -22,8 +22,9 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
-from ..models import Document, Role, User, utcnow
-from .ledger import require_writer
+from ..models import Document, User, utcnow
+from ..permissions import Permission, may, require
+from .kept_files import kept_file
 from .text_search import contains_text
 
 DOCUMENTS_FOLDER = "documents"
@@ -60,8 +61,8 @@ ALLOWED_EXTENSIONS = (".pdf", *PICTURE_EXTENSIONS, *OLD_OFFICE_TYPES, *NEW_OFFIC
 
 
 def folders_for(user: User) -> tuple[str, ...]:
-    """The three partners see every folder; the accountant's login sees only what tax time needs."""
-    return ACCOUNTANT_FOLDERS if user.role == Role.ACCOUNTANT else FOLDERS
+    """Someone who may only open the papers for tax time, such as the accountant, sees two folders."""
+    return FOLDERS if may(user, Permission.DOCUMENTS) else ACCOUNTANT_FOLDERS
 
 
 def newest_versions() -> Select[tuple[Document]]:
@@ -107,8 +108,8 @@ def document_to_open(session: Session, user: User, document_id: int) -> Document
 
 
 def document_path(document: Document, files_dir: Path | None) -> Path:
-    path = files_dir / DOCUMENTS_FOLDER / document.file_key if files_dir else None
-    if path is None or not path.is_file():
+    path = kept_file(files_dir, DOCUMENTS_FOLDER, document.file_key)
+    if path is None:
         raise NotFound(f"The file of {document.name} is missing from CARDLOT's folder. A backup may still have it.")
     return path
 
@@ -116,7 +117,7 @@ def document_path(document: Document, files_dir: Path | None) -> Path:
 def save_document(
     session: Session, user: User, folder: str, file_name: str, data: bytes, files_dir: Path | None
 ) -> Document:
-    require_writer(user, "add documents")
+    require(user, "add documents", Permission.DOCUMENTS)
     _require_folder(user, folder)
     document = _store(session, user, folder, file_name, data, files_dir)
     audit.log(session, user, "document.add", "document", document.id, f"{document.name} in {folder}")
@@ -138,7 +139,7 @@ def put_in_place(
 ) -> tuple[Document, Document]:
     """The old version and the new one. When it expires (#234) carries on, with the reminders already given. The
     caller writes the History line."""
-    require_writer(user, "replace documents")
+    require(user, "replace documents", Permission.DOCUMENTS)
     old = document_to_change(session, document_id)
     new = _store(session, user, old.folder, file_name, data, files_dir, replaces=old)
     for kept in EXPIRY_COLUMNS:
@@ -148,7 +149,7 @@ def put_in_place(
 
 def rename_document(session: Session, user: User, document_id: int, name: str) -> Document:
     """The ending (.pdf) always stays, so the file still opens in the right program."""
-    require_writer(user, "rename documents")
+    require(user, "rename documents", Permission.DOCUMENTS)
     document = document_to_change(session, document_id)
     old_name = document.name
     new_name = _clean(name)
@@ -167,7 +168,7 @@ def rename_document(session: Session, user: User, document_id: int, name: str) -
 
 def move_document(session: Session, user: User, document_id: int, folder: str) -> Document:
     """Its earlier versions move along."""
-    require_writer(user, "move documents")
+    require(user, "move documents", Permission.DOCUMENTS)
     document = document_to_change(session, document_id)
     _require_folder(user, folder)
     old_folder = document.folder
@@ -181,7 +182,7 @@ def move_document(session: Session, user: User, document_id: int, folder: str) -
 
 def delete_document(session: Session, user: User, document_id: int) -> Document:
     """Only hides it, with its earlier versions. The files stay on disk."""
-    require_writer(user, "delete documents")
+    require(user, "delete documents", Permission.DOCUMENTS)
     document = document_to_change(session, document_id)
     document.deleted_at, document.deleted_by_id = utcnow(), user.id
     audit.log(session, user, "document.delete", "document", document.id, f"{document.name} from {document.folder}")
@@ -189,7 +190,7 @@ def delete_document(session: Session, user: User, document_id: int) -> Document:
 
 
 def restore_document(session: Session, user: User, document_id: int) -> Document:
-    require_writer(user, "restore documents")
+    require(user, "restore documents", Permission.DOCUMENTS)
     document = _find(session, document_id)
     if document.deleted_at is None:
         raise BookkeepingError(f"{document.name} isn't deleted.")

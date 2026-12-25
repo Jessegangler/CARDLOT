@@ -4,6 +4,7 @@ name on disk is the server's own."""
 from __future__ import annotations
 
 import io
+import re
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,12 +16,14 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide, User
-from .ledger import require_writer
+from ..permissions import Permission, require
+from .kept_files import kept_file
 
 PHOTOS_FOLDER = "card-photos"
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
 JPEG_QUALITY = 92
 EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+NOT_IN_A_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 HEIC_BRANDS = {b"heic", b"heix", b"mif1", b"msf1"}
 
 
@@ -34,13 +37,15 @@ def save_photo(
     session: Session, user: User, card: Card, side: PhotoSide, data: bytes, files_dir: Path | None
 ) -> CardPhoto:
     """Keep the picture, in place of the one that side had."""
-    require_writer(user, "add card photos")
+    require(user, "add card photos", Permission.EDIT_CARDS)
     if files_dir is None:
         raise BookkeepingError("This server has no folder for files, so photos cannot be kept.")
     picture = web_picture(data)
     folder = files_dir / PHOTOS_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
-    stored_name = f"{card.serial}-{side.value}-{secrets.token_hex(8)}{EXTENSIONS[picture.content_type]}"
+    # A serial out of a backup someone changed could name another folder (#443).
+    serial = NOT_IN_A_NAME.sub("_", card.serial)
+    stored_name = f"{serial}-{side.value}-{secrets.token_hex(8)}{EXTENSIONS[picture.content_type]}"
     (folder / stored_name).write_bytes(picture.data)
     photo = photos_of(session, card.id).get(side)
     if photo is None:
@@ -58,8 +63,8 @@ def photos_of(session: Session, card_id: int) -> dict[PhotoSide, CardPhoto]:
 
 
 def photo_path(photo: CardPhoto, files_dir: Path | None) -> Path:
-    path = files_dir / PHOTOS_FOLDER / photo.stored_name if files_dir else None
-    if path is None or not path.is_file():
+    path = kept_file(files_dir, PHOTOS_FOLDER, photo.stored_name)
+    if path is None:
         raise NotFound(f"The {photo.side.value} photo's file is missing. Add the photo again.")
     return path
 

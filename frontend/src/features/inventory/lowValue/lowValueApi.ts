@@ -1,6 +1,7 @@
 /** The low-value cards kept by count: /api/inventory/low-value (backend/cardlot/routes/low_value_cards.py). */
 
 import { deleteJson, getJson, postJson, putJson } from "../../../lib/apiClient";
+import type { CardConsignment } from "../cards/cardsApi";
 import type { PurchaseRequestCard } from "../purchase/purchaseApi";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { SalePayment } from "../sale/saleLogic";
@@ -9,7 +10,7 @@ const LOW_VALUE_PATH = "/api/inventory/low-value";
 
 export interface LowValueMove {
   id: number;
-  kind: "added" | "binder" | "card" | "giveaway" | "sold" | "returned" | "lost" | "counted";
+  kind: "added" | "binder" | "card" | "giveaway" | "sold" | "returned" | "lost" | "counted" | "went back";
   move_date: string;
   /** Below zero when the cards left. The same goes for the cost. */
   cards: number;
@@ -33,7 +34,26 @@ export interface MonthSold {
   price_cents: number;
 }
 
+/** Low-value cards kept apart under a name (#481). */
+export interface NamedPile {
+  id: number;
+  name: string;
+  /** For one card. */
+  asking_price_cents: number | null;
+  cards: number;
+  cost_cents: number;
+  /** The deal of someone else's cards. Null, or left out: they are ours. */
+  consignment?: CardConsignment | null;
+}
+
+/** Null, or left out: the cards in no named pile. */
+export type PileId = number | null | undefined;
+
+/** One pile: the cards in no named pile, or those of `pile_id`. */
 export interface LowValueCards {
+  pile_id?: PileId;
+  /** Every pile with a name, whichever this one is. */
+  piles?: NamedPile[];
   cards: number;
   cost_cents: number;
   /** How much of the cost ever added is not marked as from a lot. */
@@ -62,12 +82,20 @@ export interface AddRequest {
   /** The lot all of them came from. "" when it isn't known. */
   lot: string;
   /** Null: the cost is already in the books, so the server books nothing. */
+  pile_id?: PileId;
   payment: { method: PaymentMethod; partner: PartnerName | null; personal_choice: PersonalPaymentChoice } | null;
   post_now: boolean;
 }
 
-export function loadLowValueCards(): Promise<LowValueCards> {
-  return getJson<LowValueCards>(LOW_VALUE_PATH);
+export function loadLowValueCards(pileId?: PileId): Promise<LowValueCards> {
+  return getJson<LowValueCards>(pileId ? `${LOW_VALUE_PATH}?pile_id=${pileId}` : LOW_VALUE_PATH);
+}
+
+/** A new pile, or another name or asking price for the one with this id. */
+export function savePile(name: string, askingPriceCents: number | null, pileId: PileId): Promise<NamedPile> {
+  const body = { name, asking_price_cents: askingPriceCents };
+  if (pileId) return putJson<NamedPile>(`${LOW_VALUE_PATH}/piles/${pileId}`, body);
+  return postJson<NamedPile>(`${LOW_VALUE_PATH}/piles`, body);
 }
 
 export function addLowValueCards(request: AddRequest): Promise<LowValueMove> {
@@ -84,8 +112,15 @@ export function changeAdded(moveId: number, request: ChangeRequest): Promise<Low
   return putJson<LowValueMove>(`${LOW_VALUE_PATH}/moves/${moveId}`, request);
 }
 
-export function makeBinder(moveDate: string, cards: number, description: string, lot: string): Promise<LowValueMove> {
-  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/binders`, { move_date: moveDate, cards, description, lot });
+export function makeBinder(
+  moveDate: string,
+  cards: number,
+  description: string,
+  lot: string,
+  pileId?: PileId,
+): Promise<LowValueMove> {
+  const body = { move_date: moveDate, cards, description, lot, pile_id: pileId };
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/binders`, body);
 }
 
 /** Marks part of the pile's cost as from a lot. It books nothing. 0 takes it off. */
@@ -98,6 +133,7 @@ export interface PullOutRequest {
   /** `price_cents` is the cost that comes out of the pile. */
   card: PurchaseRequestCard;
   lot: string;
+  pile_id?: PileId;
   bought_on: string | null;
   /** The card is sold already: its sale is saved with it, or neither is. */
   sale: {
@@ -114,12 +150,19 @@ export function pullCardOut(request: PullOutRequest): Promise<{ card_id: number;
   return postJson(`${LOW_VALUE_PATH}/cards`, request);
 }
 
-export function giveAway(moveDate: string, cards: number, note: string, postNow: boolean): Promise<LowValueMove> {
+export function giveAway(
+  moveDate: string,
+  cards: number,
+  note: string,
+  postNow: boolean,
+  pileId?: PileId,
+): Promise<LowValueMove> {
   return postJson<LowValueMove>(`${LOW_VALUE_PATH}/giveaways`, {
     move_date: moveDate,
     cards,
     note,
     post_now: postNow,
+    pile_id: pileId,
   });
 }
 
@@ -129,13 +172,34 @@ export function writeOffLowValue(
   cards: number,
   note: string,
   postNow: boolean,
+  pileId?: PileId,
 ): Promise<LowValueMove> {
-  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/lost`, { move_date: moveDate, cards, note, post_now: postNow });
+  const body = { move_date: moveDate, cards, note, post_now: postNow, pile_id: pileId };
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/lost`, body);
+}
+
+/** Someone else's cards that we lost, and what we owe their owner for them. */
+export function loseTheirs(
+  pileId: number,
+  moveDate: string,
+  cards: number,
+  note: string,
+  owedCents: number,
+  postNow: boolean,
+): Promise<LowValueMove> {
+  const body = { pile_id: pileId, move_date: moveDate, cards, note, owed_cents: owedCents, post_now: postNow };
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/lost`, body);
+}
+
+/** Someone else's unsold cards went back to them. */
+export function giveTheirsBack(pileId: number, moveDate: string, cards: number): Promise<LowValueMove> {
+  return postJson<LowValueMove>(`${LOW_VALUE_PATH}/back`, { pile_id: pileId, move_date: moveDate, cards });
 }
 
 /** What the pile should have held at the end of a day. */
-export function loadExpected(on: string): Promise<{ cards: number; cost_cents: number }> {
-  return getJson(`${LOW_VALUE_PATH}/count?${new URLSearchParams({ on })}`);
+export function loadExpected(on: string, pileId?: PileId): Promise<{ cards: number; cost_cents: number }> {
+  const params = new URLSearchParams(pileId ? { on, pile_id: String(pileId) } : { on });
+  return getJson(`${LOW_VALUE_PATH}/count?${params}`);
 }
 
 /** `areGone`: the missing cards are written off. Otherwise only the number changes, and nothing is booked. */
@@ -144,11 +208,13 @@ export function saveCount(
   counted: number,
   areGone: boolean,
   postNow: boolean,
+  pileId?: PileId,
 ): Promise<LowValueMove> {
   return postJson<LowValueMove>(`${LOW_VALUE_PATH}/count`, {
     count_date: countDate,
     counted,
     are_gone: areGone,
+    pile_id: pileId,
     post_now: postNow,
   });
 }

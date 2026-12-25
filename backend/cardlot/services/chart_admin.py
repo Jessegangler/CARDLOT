@@ -16,18 +16,19 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Account, FeedLine, JournalLine, MatchRule, User
+from ..permissions import Permission, require
 from . import accounts as acct
-from . import expenses, partners, reports
+from . import business, expenses, partners, reports
 from .chart import KIND_BY_XERO_TYPE, TAX_EXEMPT, TAX_RATES, XERO_BANK_TYPE, add_recommended_accounts, recommended_chart
 from .consigned_sales import ADDED_WHEN_NEEDED
-from .ledger import require_approver
 
 ACCOUNT_TYPES = tuple(KIND_BY_XERO_TYPE)
+LONGEST_TAX_RATE = Account.tax_rate.type.length
 
 
 @dataclass(frozen=True)
@@ -42,9 +43,10 @@ class AccountInput:
     bank_account_number: str = ""
 
 
-def posting_rule_accounts() -> frozenset[str]:
+def posting_rule_accounts(session: Session) -> frozenset[str]:
     """Codes (or names, for uncoded bank accounts) that the posting rules book to automatically."""
-    return frozenset(
+    bank = acct.business_bank_name(session)
+    names = frozenset(
         {
             acct.BUSINESS_BANK,
             acct.PAYPAL,
@@ -82,6 +84,7 @@ def posting_rule_accounts() -> frozenset[str]:
             *partners.DEBIT_ACCOUNT_BY_CONTRIBUTION.values(),
         }
     )
+    return frozenset(bank if name == acct.BUSINESS_BANK else name for name in names)
 
 
 def missing_posting_rule_accounts(session: Session) -> list[str]:
@@ -89,7 +92,7 @@ def missing_posting_rule_accounts(session: Session) -> list[str]:
     no Venmo or Whatnot accounts). Events that need one are refused until it is added."""
     present = set(session.scalars(select(Account.code).where(Account.code.is_not(None))))
     present |= set(session.scalars(select(Account.name).where(Account.code.is_(None))))
-    needed = posting_rule_accounts() - ADDED_WHEN_NEEDED
+    needed = posting_rule_accounts(session) - ADDED_WHEN_NEEDED
     return [
         f"{row.code} {row.name}" if row.code else row.name
         for row in recommended_chart()
@@ -99,24 +102,28 @@ def missing_posting_rule_accounts(session: Session) -> list[str]:
 
 def add_recommended(session: Session, user: User, posting_rule_accounts_only: bool) -> list[Account]:
     """Fill the chart from the recommended chart: every missing account, or only those the posting rules need."""
-    require_approver(user, "change the chart of accounts")
-    added = add_recommended_accounts(session, posting_rule_accounts() if posting_rule_accounts_only else None)
+    require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
+    added = add_recommended_accounts(session, posting_rule_accounts(session) if posting_rule_accounts_only else None)
     for account in added:
         audit.log(session, user, "account.create", "account", account.id, f"{account_label(account)} (recommended)")
     return added
 
 
 def is_used_by_posting_rules(account: Account) -> bool:
-    return (account.code or account.name) in posting_rule_accounts()
+    session = object_session(account)
+    chosen = acct.chosen_bank(session)
+    if chosen is not None and account.id == chosen.id:  # by id: it may have a code
+        return True
+    return (account.code or account.name) in posting_rule_accounts(session)
 
 
 def ytd_by_account(session: Session, today: date) -> dict[int, int]:
-    """Booked amount per account from January 1 to today, positive in the account's normal direction.
+    """Booked amount per account since the business year began, positive in the account's normal direction.
 
     Income, liability and equity accounts count credits as positive; the rest count debits, as Xero's YTD does.
     """
     kind_by_id = {account_id: kind for account_id, kind in session.execute(select(Account.id, Account.kind))}
-    net = reports.net_by_account(session, date(today.year, 1, 1), today)
+    net = reports.net_by_account(session, business.year_start(session, today), today)
     return {
         account_id: -amount if kind_by_id[account_id] in reports.CREDIT_NATURE_KINDS else amount
         for account_id, amount in net.items()
@@ -136,10 +143,17 @@ def accounts_with_activity(session: Session) -> set[int]:
     return used
 
 
-def create_account(session: Session, user: User, data: AccountInput) -> Account:
-    require_approver(user, "change the chart of accounts")
+def tax_rates(session: Session) -> list[str]:
+    """The rates to pick from: ours, and any other the chart brought along from another program."""
+    in_chart = session.scalars(select(Account.tax_rate).where(Account.tax_rate != "").distinct())
+    return [*TAX_RATES, *sorted(set(in_chart) - set(TAX_RATES))]
+
+
+def create_account(session: Session, user: User, data: AccountInput, *, any_tax_rate: bool = False) -> Account:
+    """``any_tax_rate``: from another program's chart, whose rate names are kept as they are."""
+    require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
     data = _cleaned(data)
-    _check_input(session, data, existing=None)
+    _check_input(session, data, existing=None, any_tax_rate=any_tax_rate)
     account = Account(
         code=data.code,
         name=data.name,
@@ -156,13 +170,19 @@ def create_account(session: Session, user: User, data: AccountInput) -> Account:
     return account
 
 
-def update_account(session: Session, user: User, account_id: int, data: AccountInput) -> Account:
-    require_approver(user, "change the chart of accounts")
+def update_account(
+    session: Session, user: User, account_id: int, data: AccountInput, *, any_tax_rate: bool = False
+) -> Account:
+    """``any_tax_rate`` as in ``create_account``."""
+    require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
     account = _load(session, account_id)
     data = _cleaned(data)
-    _check_input(session, data, existing=account)
+    _check_input(session, data, existing=account, any_tax_rate=any_tax_rate)
     if is_used_by_posting_rules(account) and (data.code, data.name) != (account.code, account.name):
         raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
+    chosen = acct.chosen_bank(session)
+    if chosen is not None and account.id == chosen.id and data.xero_type != account.xero_type:
+        raise BookkeepingError(f"The business banks in {account_label(account)}: it has to stay a bank account.")
     new_kind = KIND_BY_XERO_TYPE[data.xero_type]
     if new_kind != account.kind and account.id in accounts_with_activity(session):
         raise BookkeepingError(
@@ -182,7 +202,7 @@ def update_account(session: Session, user: User, account_id: int, data: AccountI
 
 def archive_accounts(session: Session, user: User, account_ids: list[int]) -> list[Account]:
     """Archived accounts stay in old entries and reports but take no new entries (ledger refuses them)."""
-    require_approver(user, "archive accounts")
+    require(user, "archive accounts", Permission.SET_UP_BOOKS)
     chosen = _load_many(session, account_ids)
     _refuse_posting_rule_accounts(chosen, "archived")
     for account in chosen:
@@ -193,7 +213,7 @@ def archive_accounts(session: Session, user: User, account_ids: list[int]) -> li
 
 
 def restore_accounts(session: Session, user: User, account_ids: list[int]) -> list[Account]:
-    require_approver(user, "restore accounts")
+    require(user, "restore accounts", Permission.SET_UP_BOOKS)
     chosen = _load_many(session, account_ids)
     for account in chosen:
         account.active = True
@@ -204,7 +224,7 @@ def restore_accounts(session: Session, user: User, account_ids: list[int]) -> li
 
 def delete_accounts(session: Session, user: User, account_ids: list[int]) -> int:
     """Delete accounts nothing points to. All or nothing: one refusal keeps every account."""
-    require_approver(user, "delete accounts")
+    require(user, "delete accounts", Permission.SET_UP_BOOKS)
     chosen = _load_many(session, account_ids)
     _refuse_posting_rule_accounts(chosen, "deleted")
     in_use = accounts_with_activity(session)
@@ -221,8 +241,8 @@ def delete_accounts(session: Session, user: User, account_ids: list[int]) -> int
 
 
 def set_tax_rate(session: Session, user: User, account_ids: list[int], tax_rate: str) -> list[Account]:
-    require_approver(user, "change tax rates")
-    _check_tax_rate(tax_rate)
+    require(user, "change tax rates", Permission.SET_UP_BOOKS)
+    _check_tax_rate(session, tax_rate)
     chosen = _load_many(session, account_ids)
     for account in chosen:
         account.tax_rate = tax_rate
@@ -242,14 +262,17 @@ def _cleaned(data: AccountInput) -> AccountInput:
     )
 
 
-def _check_input(session: Session, data: AccountInput, existing: Account | None) -> None:
+def _check_input(session: Session, data: AccountInput, existing: Account | None, any_tax_rate: bool) -> None:
     if not data.name:
         raise BookkeepingError("Give the account a name.")
     if data.xero_type not in KIND_BY_XERO_TYPE:
         raise BookkeepingError(f"Unknown account type '{data.xero_type}'.")
     if data.code is None and data.xero_type != XERO_BANK_TYPE:
         raise BookkeepingError("Give the account a code. Only bank accounts can go without one.")
-    _check_tax_rate(data.tax_rate)
+    if not any_tax_rate:
+        _check_tax_rate(session, data.tax_rate)
+    elif len(data.tax_rate) > LONGEST_TAX_RATE:
+        raise BookkeepingError(f"The tax rate's name is longer than {LONGEST_TAX_RATE} letters: '{data.tax_rate}'.")
     others = select(func.count()).select_from(Account)
     if existing is not None:
         others = others.where(Account.id != existing.id)
@@ -259,9 +282,10 @@ def _check_input(session: Session, data: AccountInput, existing: Account | None)
         raise BookkeepingError(f"Code {data.code} is already used by another account.")
 
 
-def _check_tax_rate(tax_rate: str) -> None:
-    if tax_rate not in TAX_RATES:
-        raise BookkeepingError(f"Unknown tax rate '{tax_rate}'. Pick one of: {', '.join(TAX_RATES)}.")
+def _check_tax_rate(session: Session, tax_rate: str) -> None:
+    known = tax_rates(session)
+    if tax_rate not in known:
+        raise BookkeepingError(f"Unknown tax rate '{tax_rate}'. Pick one of: {', '.join(known)}.")
 
 
 def _refuse_posting_rule_accounts(chosen: list[Account], what: str) -> None:

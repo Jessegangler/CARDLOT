@@ -5,9 +5,10 @@
  * goes.
  */
 
-import { loadGoals, saveGoal, type GoalMetric, type Goals } from "./performanceApi";
+import { loadGoals, loadGoalTargets, saveGoal, type GoalMetric, type Goals, type GoalTarget } from "./performanceApi";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 
+// The goals a browser may still hold: days to sell came after they moved to the server.
 const METRICS: GoalMetric[] = ["sales", "profit", "cards"];
 const storageKey = (length: PeriodLength) => `cardlot.goals.${length}`;
 
@@ -26,6 +27,12 @@ export async function loadPeriodGoals(length: PeriodLength): Promise<Goals> {
   }
   forgetBrowserGoals(length);
   return merged;
+}
+
+/** The goals, and what they were before. The goals are read first: that may bring over ones kept in the browser. */
+export async function loadGoalsWithPast(length: PeriodLength): Promise<{ goals: Goals; past: GoalTarget[] }> {
+  const goals = await loadPeriodGoals(length);
+  return { goals, past: await loadGoalTargets(length) };
 }
 
 export async function savePeriodGoal(length: PeriodLength, metric: GoalMetric, target: number | null): Promise<void> {

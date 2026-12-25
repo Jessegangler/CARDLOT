@@ -14,12 +14,13 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Account, BankConnection, FeedLine, FeedLineStatus, User, as_utc, utcnow
 from ..money import to_cents
+from ..permissions import Permission, require
 from ..plaid import (
     CHANGED_WHILE_READING,
     CONNECTION_FAILED,
@@ -29,13 +30,16 @@ from ..plaid import (
     PlaidClient,
     PlaidError,
 )
-from . import feeds, ledger, notifications, token_cipher
+from ..sign_in_keys import KeyFileProblem, keys_of
+from . import business, feeds, notifications, token_cipher
+from .known_names import DELETED_NAME
 
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
 DESCRIPTION_MAX_LENGTH = 255
 MAX_READ_ATTEMPTS = 3
 BAD_FIELD = "INVALID_FIELD"
 UNREADABLE_TOKEN = "UNREADABLE_TOKEN"
+KEY_FILE_PROBLEM = "KEY_FILE_PROBLEM"
 ACCOUNT_NOT_SHARED = "ACCOUNT_NOT_SHARED"
 # Errors that signing in at the bank again puts right.
 SIGN_IN_AGAIN_CODES = (SIGN_IN_REQUIRED, ACCOUNT_NOT_SHARED)
@@ -74,17 +78,18 @@ def default_start_date(session: Session, account_id: int) -> date:
     """The last statement line's day (more can have landed later that day; ones already in are recognised), or the
     first of this month."""
     latest = session.scalar(select(func.max(FeedLine.line_date)).where(FeedLine.account_id == account_id))
-    return latest or date.today().replace(day=1)
+    return latest or business.today(session).replace(day=1)
 
 
 def start_link(
     session: Session, plaid: PlaidClient, user: User, account_id: int, start_date: date | None = None
 ) -> LinkPage:
     """The bank sign-in page for an account: a first connection, or signing in again on the one it has."""
-    ledger.require_approver(user, "connect bank accounts")
+    require(user, "connect bank accounts", Permission.CONNECT)
     account = session.get(Account, account_id)
     if account is None or not account.is_bank:
         raise BookkeepingError("Pick one of the bank accounts in the chart of accounts.")
+    keys_of(session).newest()  # a problem with the key must show before the bank is connected, not after
     connection = connection_for(session, account_id)
     token = _access_token(plaid, connection) if connection else None
     return plaid.create_link_page(user.id, token, start_date or default_start_date(session, account_id))
@@ -102,7 +107,7 @@ def finish_link(
 
     Commits as soon as the bank's token is saved: a token lost to a later error would leave a connection at Plaid
     that CARDLOT can neither use nor remove, and the free plan allows only ten."""
-    ledger.require_approver(user, "connect bank accounts")
+    require(user, "connect bank accounts", Permission.CONNECT)
     with _one_at_a_time:
         sessions = plaid.link_sessions(link_token)
         finished = bool(sessions) and all(link.get("finished_at") for link in sessions)
@@ -113,11 +118,14 @@ def finish_link(
                 if finished:
                     raise BookkeepingError("The bank sign-in was closed before it finished. Nothing was connected.")
                 return None
+            keys_of(session).newest()  # again: the token below can be fetched only once
             connection = BankConnection(
                 account_id=account_id,
                 environment=plaid.environment,
                 institution_name=(signed_in.get("institution") or {}).get("name") or "Bank",
-                access_token_encrypted=_encrypt(plaid, plaid.exchange_public_token(signed_in["public_token"])),
+                access_token_encrypted=token_cipher.lock_sign_in(
+                    keys_of(session), TOKEN_KEY_PURPOSE, plaid.exchange_public_token(signed_in["public_token"])
+                ),
                 start_date=start_date or default_start_date(session, account_id),
                 created_by_id=user.id,
             )
@@ -140,7 +148,7 @@ def choose_bank_account(
     session: Session, plaid: PlaidClient, user: User, connection: BankConnection, plaid_account_id: str
 ) -> None:
     """Say which account at the bank feeds this one, when several were shared and none could be told apart."""
-    ledger.require_approver(user, "connect bank accounts")
+    require(user, "connect bank accounts", Permission.CONNECT)
     if connection.plaid_account_id:
         raise BookkeepingError("This connection already has its bank account.")
     if plaid_account_id not in {shared["account_id"] for shared in bank_accounts_shared(plaid, connection)}:
@@ -152,7 +160,7 @@ def choose_bank_account(
 
 def disconnect(session: Session, plaid: PlaidClient, user: User, connection: BankConnection) -> None:
     """Stop the feed and end CARDLOT's access at Plaid. Lines already brought in stay."""
-    ledger.require_approver(user, "disconnect bank accounts")
+    require(user, "disconnect bank accounts", Permission.CONNECT)
     with _one_at_a_time:
         try:
             plaid.remove_item(_access_token(plaid, connection))
@@ -246,7 +254,7 @@ def sync(session: Session, plaid: PlaidClient, connection: BankConnection) -> li
         connection.cursor = changes.cursor
         connection.error_code = connection.error_message = ""
         connection.last_synced_at = utcnow()
-        _save_balance(connection, bank_account)
+        _save_balance(session, connection, bank_account)
         _note_bank_not_read(connection, bank_read_at)
         _warn_if_stopped(session, connection)
         session.flush()
@@ -370,7 +378,8 @@ def _update(session: Session, line: FeedLine, transaction: dict[str, Any]) -> No
         return
     line.line_date = date.fromisoformat(transaction["date"])
     line.amount_cents = _amount_cents(transaction)
-    line.description = _description(transaction)
+    if DELETED_NAME not in line.description:  # or the bank would bring a deleted person back
+        line.description = _description(transaction)
 
 
 def _remove(session: Session, transaction_id: str) -> None:
@@ -400,15 +409,19 @@ def _description(transaction: dict[str, Any]) -> str:
     return (transaction.get("original_description") or transaction["name"])[:DESCRIPTION_MAX_LENGTH]
 
 
-def _save_balance(connection: BankConnection, bank_account: dict[str, Any]) -> None:
+def _save_balance(session: Session, connection: BankConnection, bank_account: dict[str, Any]) -> None:
     current = bank_account["balances"].get("current")
     if current is not None:
         connection.balance_cents = to_cents(float(current))
-        connection.balance_date = date.today()
+        connection.balance_date = business.today(session)
 
 
-def _encrypt(plaid: PlaidClient, access_token: str) -> str:
-    return token_cipher.encrypt(TOKEN_KEY_PURPOSE, plaid.secret, access_token)
+def lock_with_newest_key(session: Session, plaid: PlaidClient) -> None:
+    """At every start: moves over sign-ins from before CARDLOT had its own key, or from before the newest one."""
+    for connection in session.scalars(select(BankConnection)):
+        connection.access_token_encrypted = token_cipher.lock_again(
+            keys_of(session), TOKEN_KEY_PURPOSE, plaid.secret, connection.access_token_encrypted
+        )
 
 
 def _access_token(plaid: PlaidClient, connection: BankConnection) -> str:
@@ -418,8 +431,14 @@ def _access_token(plaid: PlaidClient, connection: BankConnection) -> str:
             f"{plaid.environment}. Switch PLAID_ENV back to use or remove it."
         )
     try:
-        return token_cipher.decrypt(TOKEN_KEY_PURPOSE, plaid.secret, connection.access_token_encrypted)
+        return token_cipher.open_sign_in(
+            keys_of(object_session(connection)), TOKEN_KEY_PURPOSE, plaid.secret, connection.access_token_encrypted
+        )
     except token_cipher.InvalidToken as error:
         raise PlaidError(
-            UNREADABLE_TOKEN, "PLAID_SECRET changed since this bank was connected. Disconnect it and connect again."
+            UNREADABLE_TOKEN,
+            "CARDLOT can't open the saved sign-in to this bank, for example because it was moved to another computer. "
+            "Disconnect the bank and connect it again.",
         ) from error
+    except KeyFileProblem as error:
+        raise PlaidError(KEY_FILE_PROBLEM, str(error)) from error

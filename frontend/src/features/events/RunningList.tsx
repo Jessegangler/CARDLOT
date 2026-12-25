@@ -5,6 +5,7 @@ import { useState } from "react";
 import { cardLinkAtShow } from "../inventory/cards/cardLink";
 import type { ViewProps } from "../../app/types";
 import { serverTime } from "../../lib/serverTime";
+import { can } from "../../lib/whoIsIn";
 import { useAction } from "../bookkeeping/useLoad";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { undoBuy, undoSale } from "../inventory/showMode/showModeApi";
@@ -105,6 +106,7 @@ export function RunningList({ v, show, update, hideCosts }: RunningListProps) {
             <small>{row.paid}</small>
           </span>
           <button
+            hidden={!can(row.kind === "sold" ? "refund" : "buy")}
             className="btn2"
             aria-label={`Undo ${KIND_LABELS[row.kind]}: ${row.cards.join(", ")}`}
             disabled={busy}

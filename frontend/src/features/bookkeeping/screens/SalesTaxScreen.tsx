@@ -1,6 +1,7 @@
 /** Sales tax (B8 B): Michigan sales tax for any quarter, and recording the payment to the state. */
 
 import { useState } from "react";
+import { NotAdvice } from "../../papers/NotAdvice";
 import { booksApi } from "../api";
 import { money, parseMoney, todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
@@ -27,6 +28,7 @@ export function SalesTaxScreen({ isApprover }: ScreenProps) {
       <div className="bkGrid">
         <SalesTaxCard year={year} isApprover={isApprover} />
       </div>
+      <NotAdvice />
     </>
   );
 }

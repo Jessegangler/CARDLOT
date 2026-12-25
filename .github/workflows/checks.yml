@@ -8,7 +8,26 @@ permissions:
   contents: read
 
 jobs:
+  # Picks the checks from the files that changed. A check that isn't needed shows as "skipped".
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.pick.outputs.frontend }}
+      backend: ${{ steps.pick.outputs.backend }}
+      receiver: ${{ steps.pick.outputs.receiver }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the change, and the default branch before it (the first parent)
+      - run: python3 -m unittest discover .github/scripts -p test_which_checks.py
+      - id: pick
+        run: |
+          git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed-files"
+          python3 .github/scripts/which_checks.py < "$RUNNER_TEMP/changed-files" | tee -a "$GITHUB_OUTPUT"
+
   frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -25,8 +44,28 @@ jobs:
       - run: npx prettier --check "src/**/*.{ts,tsx,css}"
       - run: npm test
       - run: npm run build
+      # The one backend test that reads the screens. It needs nothing installed.
+      - run: pipx run pytest -q --noconftest tests/development/test_kept_apart.py
+        working-directory: backend
+
+  # Needs nothing installed.
+  receiver:
+    needs: changes
+    if: needs.changes.outputs.receiver == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: receiver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
 
   backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:

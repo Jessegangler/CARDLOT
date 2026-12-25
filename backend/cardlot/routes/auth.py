@@ -2,46 +2,57 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import datetime
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
-from ..deps import CurrentUser, DbSession, bearer_token
-from ..errors import NotFound
+from ..deps import (
+    CurrentUser,
+    DbSession,
+    SessionToken,
+    device_of,
+    forget_session,
+    from_this_pc,
+    is_online,
+    keep_device,
+    keep_signed_in,
+    second_step_missing,
+)
+from ..errors import BookkeepingError, NotFound
 from ..models import User
-from ..services import auth
+from ..permissions import Permission, permissions_of
+from ..services import auth, password_links, second_step, sign_in_tries
+from ..services.browser_names import name_of
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-# Automatic sign-in only answers a browser on the same computer. Vite forwards /api, so the API always sees a
-# local client address; the browser's own Host header (Vite passes it through) shows where the browser was
-# pointed. A phone on the Wi-Fi (npm run dev -- --host) or a tunnel arrives with another Host, and a proxy that
-# adds forwarding headers is relaying someone else, so both are refused.
-LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
-FORWARDING_HEADERS = ("x-forwarded-for", "forwarded")
+PASSWORD_CHANGED = "The password was changed"
+WASNT_YOU = """Was this you? Then there is nothing to do.
 
-
-def _from_this_computer(request: Request) -> bool:
-    client_host = request.client.host if request.client else ""
-    addressed_to = request.url.hostname or ""
-    forwarded = any(header in request.headers for header in FORWARDING_HEADERS)
-    return client_host in LOOPBACK_HOSTS and addressed_to in LOOPBACK_HOSTS and not forwarded
+If not, someone else got in. Ask for a new password with "Forgot your password?" on the sign-in page, and tell whoever
+set CARDLOT up."""
 
 
 class SignInRequest(BaseModel):
+    """``code``: the second step, for who has one. Left out the first time, because only the answer tells who does."""
+
     username: str
     password: str
+    code: str = ""
 
 
 class UserOut(BaseModel):
     """``picture_url``: their profile picture, for signed-in people only; it changes with each new picture. None
-    means show the first letter."""
+    means show the first letter. ``business_role`` is the name of the business's own role, for who has one."""
 
     id: int
     username: str
     display_name: str
     role: str
+    business_role_id: int | None = None
+    business_role: str | None = None
     picture_url: str | None = None
 
     @classmethod
@@ -52,44 +63,93 @@ class UserOut(BaseModel):
             username=user.username,
             display_name=user.display_name,
             role=user.role.value,
+            business_role_id=user.business_role_id,
+            business_role=user.business_role.name if user.business_role else None,
             picture_url=picture_url,
         )
 
 
-class MeOut(UserOut):
+class SignedInOut(UserOut):
+    """``permissions``: what they may do, so the screens leave out the rest (#437). The server asks again each time."""
+
+    permissions: list[Permission]
+
+    @classmethod
+    def of(cls, user: User) -> SignedInOut:
+        return cls(**UserOut.of(user).model_dump(), permissions=sorted(permissions_of(user)))
+
+
+class MeOut(SignedInOut):
     """``sign_in_on``: the CARDLOT_SIGN_IN setting. While it is off the browser signs itself in, so the app shows no
-    Log out and no password form; both appear by themselves at go-live."""
+    Log out and no password form; both appear by themselves at go-live.
+    ``second_step_missing``: they can do nothing until they set up the second step."""
 
     sign_in_on: bool
+    second_step_missing: bool
 
 
 class SignInResponse(BaseModel):
-    token: str
-    user: UserOut
+    """The session itself is in a cookie (deps.keep_signed_in), so no script on a page ever sees it.
+    ``code_needed``: the password is right, but nobody is signed in until it comes again with a code."""
+
+    user: SignedInOut | None = None
+    code_needed: bool = False
+    second_step_missing: bool = False
+
+
+def _address(request: Request) -> str:
+    """Behind the hosted version's proxy, uvicorn puts the visitor's own address here, not the proxy's."""
+    return request.client.host if request.client else ""
+
+
+def _signed_in_from(request: Request) -> auth.SignedInFrom:
+    return auth.SignedInFrom(browser=name_of(request.headers.get("user-agent", "")), address=_address(request))
 
 
 @router.post("/sign-in")
-def sign_in(body: SignInRequest, session: DbSession) -> SignInResponse:
-    token, user = auth.sign_in(session, body.username, body.password)
+def sign_in(
+    body: SignInRequest, request: Request, response: Response, session: DbSession, afterwards: BackgroundTasks
+) -> SignInResponse:
+    """Answers 429 when there were too many wrong passwords or codes, with how long to wait."""
+    attempt = sign_in_tries.start(session, body.username, _address(request))
     session.commit()
-    return SignInResponse(token=token, user=UserOut.of(user))
+    user = auth.check_password(session, body.username, body.password)
+    if second_step.is_on(session, user):
+        if not body.code.strip():
+            session.delete(attempt)  # neither wrong nor in yet
+            session.commit()
+            return SignInResponse(code_needed=True)
+        if second_step.check(session, request.app.state.second_step_key, user, body.code):
+            _tell(request, afterwards, user.email, user, "A recovery code was used")
+    signed_in_from = _signed_in_from(request)
+    token = auth.begin(session, user, signed_in_from)
+    device, is_new = auth.remember_device(session, user, device_of(request))
+    attempt.worked = True
+    session.commit()
+    if is_new:
+        _tell(request, afterwards, user.email, user, f"A sign-in from a new device ({signed_in_from.browser})")
+    keep_signed_in(request, response, token)
+    keep_device(request, response, device)
+    return SignInResponse(user=SignedInOut.of(user), second_step_missing=second_step_missing(request, session, user))
 
 
 @router.post("/auto-sign-in")
-def auto_sign_in(request: Request, session: DbSession) -> SignInResponse:
+def auto_sign_in(request: Request, response: Response, session: DbSession) -> SignInResponse:
     """While sign-in is off (CARDLOT_SIGN_IN), sign this computer's browser in without a password.
     Answers 404 when sign-in is on or the request comes from another computer."""
-    if request.app.state.sign_in_required or not _from_this_computer(request):
+    if request.app.state.sign_in_required or not from_this_pc(request):
         raise NotFound("Automatic sign-in is off.")
-    token, user = auth.auto_sign_in(session)
+    token, user = auth.auto_sign_in(session, _signed_in_from(request))
     session.commit()
-    return SignInResponse(token=token, user=UserOut.of(user))
+    keep_signed_in(request, response, token)
+    return SignInResponse(user=SignedInOut.of(user))
 
 
 @router.post("/sign-out")
-def sign_out(session: DbSession, token: Annotated[str, Depends(bearer_token)]) -> dict[str, bool]:
+def sign_out(request: Request, response: Response, session: DbSession, token: SessionToken) -> dict[str, bool]:
     auth.sign_out(session, token)
     session.commit()
+    forget_session(request, response)
     return {"signed_out": True}
 
 
@@ -98,19 +158,250 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
+def _tell(request: Request, afterwards: BackgroundTasks, to: str | None, user: User, what: str) -> None:
+    """An email about a change to someone's login, in case it wasn't them (#438). Only once email is set up."""
+    mailer = request.app.state.mailer
+    if mailer is not None and to:
+        text = f"{what} for your CARDLOT login, {user.username}.\n\n{WASNT_YOU}\n"
+        afterwards.add_task(mailer.send_or_log, to, what, text)
+
+
+def _ask_password(request: Request, session: Session, user: User, password: str, code: str | None = None) -> None:
+    """Before a change to a login. Wrong tries wait as at sign-in, so a browser left open can't be used to guess.
+    ``code`` is given where someone with a second step has to show that too."""
+    attempt = sign_in_tries.start(session, user.username, _address(request))
+    session.commit()
+    auth.check_current_password(user, password)
+    if code is not None and second_step.is_on(session, user):
+        second_step.check(session, request.app.state.second_step_key, user, code)
+    attempt.worked = True
+    session.commit()
+
+
+class PasswordAgainIn(BaseModel):
+    current_password: str
+
+
+@router.post("/password-again")
+def password_again(
+    body: PasswordAgainIn, request: Request, user: CurrentUser, session: DbSession, token: SessionToken
+) -> dict[str, bool]:
+    """After a 428 (deps.ASKS_PASSWORD_AGAIN): the same thing sent again now goes through, for ten minutes."""
+    _ask_password(request, session, user, body.current_password)
+    auth.password_typed(session, token)
+    session.commit()
+    return {"typed": True}
+
+
 @router.post("/change-password")
 def change_password(
     body: ChangePasswordRequest,
+    request: Request,
     user: CurrentUser,
     session: DbSession,
-    token: Annotated[str, Depends(bearer_token)],
+    token: SessionToken,
+    afterwards: BackgroundTasks,
 ) -> dict[str, bool]:
     """Settings › Account. Needs the current password; signs out this person's other sessions."""
-    auth.change_password(session, user, body.current_password, body.new_password, keep_token=token)
+    _ask_password(request, session, user, body.current_password)
+    auth.change_password(
+        session, user, body.current_password, body.new_password, token, request.app.state.leaked_password_check
+    )
     session.commit()
+    _tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
     return {"changed": True}
 
 
+class ForgotIn(BaseModel):
+    email: str
+
+
+class NewPasswordIn(BaseModel):
+    token: str
+    new_password: str
+
+
+class EmailIn(BaseModel):
+    email: str
+    current_password: str
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    body: ForgotIn, request: Request, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, bool]:
+    """Emails a link to pick a new password. The answer is the same whether or not someone has this address, and the
+    email goes after it, so the time it takes doesn't tell either."""
+    mailer = request.app.state.mailer
+    if mailer is None:
+        raise BookkeepingError("CARDLOT can't send email yet. Ask whoever set CARDLOT up for a link to a new password.")
+    found = password_links.link_for_email(session, body.email, request.app.state.address)
+    if found is not None:
+        user, link = found
+        session.commit()
+        text = password_links.MAIL.format(username=user.username, link=link)
+        afterwards.add_task(mailer.send_or_log, user.email, password_links.SUBJECT, text)
+    return {"asked": True}
+
+
+@router.post("/new-password")
+def new_password(
+    body: NewPasswordIn, request: Request, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, bool]:
+    """The page behind the link. It doesn't sign anyone in: they do that with the new password."""
+    user = password_links.use(session, body.token, body.new_password, request.app.state.leaked_password_check)
+    session.commit()
+    _tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
+    return {"changed": True}
+
+
+@router.get("/email")
+def my_email(user: CurrentUser) -> dict[str, str]:
+    return {"email": user.email or ""}
+
+
+@router.put("/email")
+def save_my_email(
+    body: EmailIn, request: Request, user: CurrentUser, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, str]:
+    """Settings › Account. Empty takes it away.
+    The address from before hears of it."""
+    _ask_password(request, session, user, body.current_password)
+    before = user.email
+    password_links.save_email(session, user, body.email)
+    session.commit()
+    if user.email != before:
+        _tell(request, afterwards, before, user, "The email address was changed")
+    return {"email": user.email or ""}
+
+
+class SessionOut(BaseModel):
+    """``this_one``: the browser that asks. The time, browser and address are null for a session from before they
+    were kept."""
+
+    id: int
+    browser: str | None
+    address: str | None
+    started_at: datetime | None
+    this_one: bool
+
+
+@router.get("/sessions")
+def list_sessions(user: CurrentUser, session: DbSession, token: SessionToken) -> list[SessionOut]:
+    """Settings › Account, "Where you're signed in": only your own."""
+    return [
+        SessionOut(
+            id=found.id,
+            browser=found.browser,
+            address=found.address,
+            started_at=found.started_at,
+            this_one=auth.is_session_of(found, token),
+        )
+        for found in auth.open_sessions(session, user)
+    ]
+
+
+@router.post("/sign-out-others")
+def sign_out_others(user: CurrentUser, session: DbSession, token: SessionToken) -> dict[str, int]:
+    """Signs you out everywhere but here. Works on their next click."""
+    ended = auth.sign_out_others(session, user, token)
+    session.commit()
+    return {"signed_out": ended}
+
+
 @router.get("/me")
-def me(request: Request, user: CurrentUser) -> MeOut:
-    return MeOut(**UserOut.of(user).model_dump(), sign_in_on=bool(request.app.state.sign_in_required))
+def me(request: Request, user: CurrentUser, session: DbSession) -> MeOut:
+    return MeOut(
+        **SignedInOut.of(user).model_dump(),
+        sign_in_on=bool(request.app.state.sign_in_required),
+        second_step_missing=second_step_missing(request, session, user),
+    )
+
+
+class SecondStepOut(BaseModel):
+    """``required``: it can't be switched off, only moved to another phone."""
+
+    on: bool
+    required: bool
+    codes_left: int
+
+
+class ProofIn(BaseModel):
+    """``code`` is for who has a second step already: from the app, or a recovery code."""
+
+    current_password: str
+    code: str = ""
+
+
+class NewAppOut(BaseModel):
+    """``picture`` is a QR code as a data: address, and ``key`` the same to type by hand."""
+
+    key: str
+    picture: str
+
+
+class CodeIn(BaseModel):
+    code: str
+
+
+class RecoveryCodesOut(BaseModel):
+    recovery_codes: list[str]
+
+
+@router.get("/second-step")
+def my_second_step(request: Request, user: CurrentUser, session: DbSession) -> SecondStepOut:
+    return SecondStepOut(
+        on=second_step.is_on(session, user),
+        required=is_online(request) and second_step.is_required(user),
+        codes_left=second_step.codes_left(session, user),
+    )
+
+
+@router.post("/second-step/start")
+def start_second_step(body: ProofIn, request: Request, user: CurrentUser, session: DbSession) -> NewAppOut:
+    """Also for a new phone: the app from before works until the first code of the new one."""
+    _ask_password(request, session, user, body.current_password, body.code)
+    new = second_step.start(session, request.app.state.second_step_key, user)
+    session.commit()
+    return NewAppOut(key=new.key, picture=new.picture)
+
+
+@router.post("/second-step/confirm")
+def confirm_second_step(
+    body: CodeIn,
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    token: SessionToken,
+    afterwards: BackgroundTasks,
+) -> RecoveryCodesOut:
+    """Signs out this person's other sessions, which may have been started without a second step."""
+    codes = second_step.confirm(session, request.app.state.second_step_key, user, body.code)
+    auth.sign_out_others(session, user, token)
+    session.commit()
+    _tell(request, afterwards, user.email, user, "An authenticator app was set up")
+    return RecoveryCodesOut(recovery_codes=codes)
+
+
+@router.post("/second-step/recovery-codes")
+def new_recovery_codes(
+    body: ProofIn, request: Request, user: CurrentUser, session: DbSession, afterwards: BackgroundTasks
+) -> RecoveryCodesOut:
+    _ask_password(request, session, user, body.current_password, body.code)
+    codes = second_step.new_codes(session, user)
+    session.commit()
+    _tell(request, afterwards, user.email, user, "New recovery codes were made")
+    return RecoveryCodesOut(recovery_codes=codes)
+
+
+@router.post("/second-step/off")
+def second_step_off(
+    body: ProofIn, request: Request, user: CurrentUser, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, bool]:
+    if is_online(request) and second_step.is_required(user):
+        raise BookkeepingError("Your login can see the bank or manage CARDLOT, so it needs the second step.")
+    _ask_password(request, session, user, body.current_password, body.code)
+    second_step.switch_off(session, user, by=user)
+    session.commit()
+    _tell(request, afterwards, user.email, user, "The second step was switched off")
+    return {"on": False}

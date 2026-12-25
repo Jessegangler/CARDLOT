@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -15,9 +15,9 @@ from .. import audit
 from ..backup_schedule import back_up_now, copy_to_second_folder_now
 from ..deps import CurrentUser, DbSession, on_this_pc
 from ..errors import BookkeepingError, NotFound
+from ..permissions import Permission, require
 from ..services import backup_places, backup_zip, backups, restore_check, restore_pending, restored_cards
 from ..services.backups import BackupPlan
-from ..services.ledger import require_approver
 
 router = APIRouter(prefix="/api/backups", tags=["backups"])
 
@@ -67,7 +67,7 @@ class BackedUpOut(BackupsOut):
 
 
 def approvers_plan(request: Request, user: CurrentUser) -> BackupPlan:
-    require_approver(user, "see, make and download backups")
+    require(user, "see, make and download backups", Permission.ACCOUNT)
     plan = request.app.state.backup_plan
     if plan is None:
         raise BookkeepingError("This server does not make its own backups. Back up PostgreSQL with pg_dump.")
@@ -120,7 +120,7 @@ def make_backup(plan: ApproversPlan, request: Request) -> BackedUpOut:
     ``problems`` says in plain words what went wrong, if anything did."""
     problems = back_up_now(plan, request.app.state.session_factory)
     try:
-        made = backup_zip.make_zip(plan)
+        made = backup_zip.make_zip(plan, keep=restore_pending.still_needed(plan))
         if plan.second_folder is not None:
             backup_zip.copy_zip(made, plan.second_folder)
     except BookkeepingError as problem:
@@ -185,6 +185,11 @@ async def check_uploaded(file: UploadFile, plan: ApproversPlan) -> dict:
     if not name.lower().endswith((".zip", ".db")):
         raise BookkeepingError("That isn't a CARDLOT backup. Use a CARDLOT-backup ZIP, or a backup's .db file.")
     folder = plan.backups_dir / UPLOADED_FOLDER
+    waiting = restore_pending.pending(plan)
+    if waiting and Path(waiting.backup).parent == folder:
+        raise BookkeepingError(
+            "The file dropped before goes back when CARDLOT starts again. Finish or cancel that first."
+        )
     folder.mkdir(parents=True, exist_ok=True)
     # Only the newest drop is kept: older ones would fill a small drive with leftovers of up to 8 GB each.
     for older in folder.iterdir():
@@ -236,6 +241,7 @@ class RestoredCardOut(BaseModel):
 
 class RestoreStatusOut(BaseModel):
     pending: str | None  # the backup that goes back at the next start
+    restarts_itself: bool = False  # online: that start comes by itself, right after asking
     last: dict | None  # what the last restore did: ok, backup, saved_first, reason, at
     ebay_on_hold: bool
     compared: bool = True  # False when there were no newer books here to compare with, as on a new PC
@@ -255,43 +261,67 @@ def _backup_named(plan: BackupPlan, name: str) -> Path:
     return found
 
 
+def _may_restore_from_here(request: Request) -> None:
+    """On a PC someone has to close and open CARDLOT there. Online it does that itself, so any browser will do."""
+    if request.app.state.restart is None:
+        on_this_pc(request, "Restoring")
+
+
+def _restart_after_answering(request: Request, afterwards: BackgroundTasks) -> None:
+    if request.app.state.restart is not None:
+        afterwards.add_task(request.app.state.restart)
+
+
 @router.post("/restore")
 def ask_to_restore(
-    body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
+    body: RestoreIn,
+    plan: ApproversPlan,
+    request: Request,
+    session: DbSession,
+    user: CurrentUser,
+    afterwards: BackgroundTasks,
 ) -> RestoreStatusOut:
     """Saves today first, then restores at the next start. Type RESTORE: an OK button is not enough."""
-    on_this_pc(request, "Restoring")
+    _may_restore_from_here(request)
     restore_pending.ask(session, plan, user, _backup_named(plan, body.name), body.confirm)
     session.commit()
-    return restore_status(plan, session)
+    _restart_after_answering(request, afterwards)
+    return restore_status(plan, request, session)
 
 
 @router.post("/restore/undo")
 def undo_restore(
-    body: RestoreIn, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
+    body: RestoreIn,
+    plan: ApproversPlan,
+    request: Request,
+    session: DbSession,
+    user: CurrentUser,
+    afterwards: BackgroundTasks,
 ) -> RestoreStatusOut:
     """Puts back the books saved just before the last restore, the same way."""
-    on_this_pc(request, "Restoring")
+    _may_restore_from_here(request)
     last = restore_pending.last_done(plan)
     if not last or not last.get("ok") or not last.get("saved_first"):
         raise BookkeepingError("There is no restore to undo.")
     restore_pending.ask(session, plan, user, Path(last["saved_first"]), body.confirm, undo=True)
     session.commit()
-    return restore_status(plan, session)
+    _restart_after_answering(request, afterwards)
+    return restore_status(plan, request, session)
 
 
 @router.delete("/restore")
-def cancel_restore(plan: ApproversPlan, session: DbSession) -> RestoreStatusOut:
+def cancel_restore(plan: ApproversPlan, request: Request, session: DbSession) -> RestoreStatusOut:
     """Takes back a restore asked for but not done yet."""
     restore_pending.cancel(plan)
-    return restore_status(plan, session)
+    return restore_status(plan, request, session)
 
 
 @router.get("/restore")
-def restore_status(plan: ApproversPlan, session: DbSession) -> RestoreStatusOut:
+def restore_status(plan: ApproversPlan, request: Request, session: DbSession) -> RestoreStatusOut:
     asked, note = restore_pending.pending(plan), restore_pending.latest_note(session)
     return RestoreStatusOut(
         pending=Path(asked.backup).name if asked else None,
+        restarts_itself=request.app.state.restart is not None,
         last=restore_pending.last_done(plan),
         ebay_on_hold=restore_pending.ebay_on_hold(session),
         compared=note is None or note.compared,
@@ -303,16 +333,18 @@ def restore_status(plan: ApproversPlan, session: DbSession) -> RestoreStatusOut:
 
 
 @router.post("/restore/cards/{row_id}/settle")
-def settle_card(row_id: int, plan: ApproversPlan, session: DbSession, user: CurrentUser) -> RestoreStatusOut:
+def settle_card(
+    row_id: int, plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser
+) -> RestoreStatusOut:
     """One card from the list was checked, and the books are right or will be put right."""
     restored_cards.settle(session, user, row_id)
     session.commit()
-    return restore_status(plan, session)
+    return restore_status(plan, request, session)
 
 
 @router.delete("/restore/ebay-hold")
-def lift_ebay_hold(plan: ApproversPlan, session: DbSession, user: CurrentUser) -> RestoreStatusOut:
+def lift_ebay_hold(plan: ApproversPlan, request: Request, session: DbSession, user: CurrentUser) -> RestoreStatusOut:
     """After the cards sold, listed or added since the backup are checked: eBay may be used again."""
     restore_pending.lift_ebay_hold(session, user)
     session.commit()
-    return restore_status(plan, session)
+    return restore_status(plan, request, session)

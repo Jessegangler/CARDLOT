@@ -125,7 +125,7 @@ describe("low-value cards tab", () => {
     vi.unstubAllGlobals();
   });
   const open = async (role = "approver") => {
-    render(<LowValueTab v={{ role, inventoryChanged }} />);
+    render(<LowValueTab v={{ role, canPost: role === "approver", inventoryChanged }} />);
     await screen.findByText("1,000");
   };
   const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -179,7 +179,7 @@ describe("low-value cards tab", () => {
         ? new Response("[]")
         : new Response(JSON.stringify({ ...POOL, cards: 0, cost_cents: 0, moves: [] })),
     );
-    render(<LowValueTab v={{ role: "approver", inventoryChanged }} />);
+    render(<LowValueTab v={{ role: "approver", canPost: true, inventoryChanged }} />);
     expect(await screen.findByText(/Nothing here yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add cards" }));
     expect(screen.queryByText(/Nothing here yet/)).toBeNull();
@@ -286,6 +286,59 @@ describe("low-value cards tab", () => {
     );
     expect(screen.getByText(/12.0¢ a card on average/)).toBeInTheDocument();
     expect(screen.getByText("November 2026").closest("tr")).toHaveTextContent("50.0¢ each");
+  });
+
+  it("takes cards out of the pile that is open, and never out of the one before it", async () => {
+    const box = { id: 7, name: "TEST dollar box", asking_price_cents: 100, cards: 50, cost_cents: 2000 };
+    const answers: Record<string, unknown> = {
+      "/api/inventory/low-value": { ...POOL, pile_id: null, piles: [box] },
+      "/api/inventory/low-value?pile_id=7": { ...POOL, ...box, pile_id: 7, piles: [box], moves: [] },
+      "/api/performance/lots": [LOT],
+    };
+    let arrive = () => {};
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.endsWith("pile_id=7") && sent.length === 0) await new Promise<void>((done) => (arrive = done));
+      if (init.method !== "GET") sent.push({ path, method: init.method!, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(answers[path] ?? POOL.moves[0]));
+    });
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /TEST dollar box/ }));
+    expect(screen.queryByRole("button", { name: "Give some away" })).toBeNull(); // its cards aren't here yet
+    arrive();
+    fireEvent.click(await screen.findByRole("button", { name: "Give some away" }));
+    type(/Cards given away/, "51");
+    expect(screen.getByText("Only 50 are left.")).toBeInTheDocument();
+    type(/Cards given away/, "10");
+    expect(screen.getByText("Their cost: $4.00")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save the giveaway" }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ cards: 10, pile_id: 7 }));
+  });
+
+  it("asks no cost for someone else's pile, and only offers what can be done with it", async () => {
+    const consignment = { name: "TEST Mike", direction: "in", fee_basis_points: 2000, fee_per_card_cents: null };
+    const box = { id: 7, name: "TEST their box", asking_price_cents: 50, cards: 200, cost_cents: 0, consignment };
+    const answers: Record<string, unknown> = {
+      "/api/inventory/low-value": { ...POOL, pile_id: null, piles: [box] },
+      "/api/inventory/low-value?pile_id=7": { ...POOL, ...box, pile_id: 7, piles: [box] },
+      "/api/performance/lots": [LOT],
+    };
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (init.method !== "GET") sent.push({ path, method: init.method!, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(answers[path] ?? POOL.moves[0]));
+    });
+    const row = render(<LowValueRow lot="" changes={0} open={() => undefined} />);
+    expect(await screen.findByText("1,000 left, $50.00")).toBeInTheDocument(); // theirs isn't our stock
+    row.unmount();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /TEST their box.*200 cards, of TEST Mike/ }));
+    expect(await screen.findByText(/These belong to TEST Mike/)).toBeInTheDocument();
+    expect(screen.queryByText("Their total cost")).toBeNull();
+    for (const name of ["Pull a card out", "Make a binder to sell", "Give some away", "Lost or thrown away"])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add cards" }));
+    type(/How many cards/, "30");
+    fireEvent.click(screen.getByRole("button", { name: "Add the cards" }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ cards: 30, cost_cents: 0, payment: null, pile_id: 7 }));
   });
 
   it("asks before it undoes a change", async () => {

@@ -1,6 +1,7 @@
 # Dependencies and builds
 node_modules/
 dist/
+.wrangler/
 .venv/
 __pycache__/
 *.pyc
@@ -17,6 +18,7 @@ data/
 *.sqlite3
 .env
 .env.*
+.dev.vars
 
 # Editors and OS
 .DS_Store

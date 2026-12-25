@@ -96,3 +96,39 @@
     width: 100%;
   }
 }
+/* Next to the logo; what it finds gets the whole width. */
+@media (max-width: 619px) {
+  .gs {
+    order: 0;
+    position: static;
+    flex: 1 1 60px;
+    min-width: 0;
+  }
+  .gs-box {
+    height: 44px;
+    padding: 0 8px;
+  }
+  .gs-box input {
+    font-size: 16px;
+    text-overflow: ellipsis;
+  }
+  .gs-panel {
+    top: 54px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    box-sizing: border-box;
+  }
+  .gs-row {
+    padding: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .gs-box {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+  .gs-box input {
+    font-size: 16px;
+  }
+}

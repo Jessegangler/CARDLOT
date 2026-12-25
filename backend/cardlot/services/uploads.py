@@ -5,6 +5,9 @@ A file the app does not recognise is refused with the reason; nothing is ever ha
 
 from __future__ import annotations
 
+import csv
+import logging
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -13,16 +16,19 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..errors import ImportRefused
-from ..imports import bank_csv, ebay_payout, inventory_sheet, xero_journals
+from ..imports import bank_csv, ebay_payout, inventory_sheet, paypal, venmo, xero_journals
 from ..imports.common import csv_rows, decode
 from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
 from ..money import dollars
 from . import accounts as acct
-from . import ebay_payouts, feeds, go_live
+from . import ebay_payouts, feeds, go_live, wallet_statements
+from .backups import UNFINISHED_SUFFIX
 
 UPLOADS_FOLDER = "uploads"
 SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -39,8 +45,17 @@ class UploadResult:
 KIND_NAMES = {
     "ebay_payout": "an eBay payout CSV",
     "bank_statement": "a bank statement CSV",
+    "paypal_statement": "a PayPal statement CSV",
+    "venmo_statement": "a Venmo statement CSV",
     "xero_journal_report": "a Xero Journal Report",
     "inventory_sheet": "the inventory sheet",
+}
+
+# The form asks for "bank_statement" for any of these. Each layout belongs to one account, never to another.
+STATEMENT_ACCOUNTS = {
+    "bank_statement": acct.BUSINESS_BANK,
+    "paypal_statement": acct.PAYPAL,
+    "venmo_statement": acct.VENMO,
 }
 
 
@@ -58,11 +73,16 @@ def detect_kind(data: bytes) -> str:
             return "ebay_payout"
         if bank_csv.looks_like(text):
             return "bank_statement"
+        if paypal.looks_like(text):
+            return "paypal_statement"
+        venmo.refuse_personal(text)
+        if venmo.looks_like(text):
+            return "venmo_statement"
         if inventory_sheet.looks_like(csv_rows(text)):
             return "inventory_sheet"
     raise ImportRefused(
-        "Not a file the app knows (eBay payout CSV, bank CSV, Xero Journal Report or inventory sheet). "
-        "Nothing was imported."
+        "Not a file the app knows (eBay payout CSV, bank, PayPal or Venmo statement CSV, Xero Journal Report or "
+        "inventory sheet). Nothing was imported."
     )
 
 
@@ -79,19 +99,28 @@ def import_upload(
     """Import one file. ``expected_kind`` is what the Imports and exports form said it is: another kind of file
     is refused before anything is read in. ``covering`` is the Journal Report's date range from the same form,
     and ``account_name`` the account a statement is for."""
-    if account_name and account_name != acct.BUSINESS_BANK:
+    # The bank statement belongs to whichever account is picked in Settings.
+    bank = acct.business_bank_name(session)
+    accounts = {kind: bank if name == acct.BUSINESS_BANK else name for kind, name in STATEMENT_ACCOUNTS.items()}
+    if account_name and account_name not in accounts.values():
         raise ImportRefused(
-            f"{file_name}: the app can't read {account_name} statements yet, only those of {acct.BUSINESS_BANK}. "
-            "Nothing was imported."
+            f"{file_name}: the app can't read {account_name} statements yet, only those of "
+            f"{', '.join(accounts.values())}. Nothing was imported."
         )
     try:
         kind = detect_kind(data)
     except ImportRefused as refused:
         raise ImportRefused(f"{file_name}: {refused}") from refused
-    if expected_kind and kind != expected_kind:
+    any_statement = expected_kind == "bank_statement" and kind in STATEMENT_ACCOUNTS
+    if expected_kind and kind != expected_kind and not any_statement:
         raise ImportRefused(
             f"{file_name} is {KIND_NAMES[kind]}, not {KIND_NAMES.get(expected_kind, expected_kind)}. "
             "Nothing was imported."
+        )
+    if account_name and accounts.get(kind) != account_name:
+        belongs = f"It belongs to {accounts[kind]}. " if kind in accounts else ""
+        raise ImportRefused(
+            f"{file_name} is {KIND_NAMES[kind]}, not a statement of {account_name}. {belongs}Nothing was imported."
         )
     stored_name = stored_name_for(file_name)
     if kind == "ebay_payout":
@@ -100,9 +129,21 @@ def import_upload(
         feeds.auto_reconcile_payouts(session, user)
         return UploadResult(kind=kind, payouts=payouts, stored_name=stored_name)
     if kind == "bank_statement":
-        result = feeds.import_bank_file(session, user, decode(data), stored_name, account_name or acct.BUSINESS_BANK)
+        result = feeds.import_bank_file(session, user, decode(data), stored_name, acct.BUSINESS_BANK)
         keep_copy(data, stored_name, files_dir)
         return UploadResult(kind=kind, feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates)
+    if kind in STATEMENT_ACCOUNTS:
+        try:
+            wallet = wallet_statements.import_file(session, user, decode(data), stored_name, STATEMENT_ACCOUNTS[kind])
+        except ImportRefused as refused:
+            raise ImportRefused(f"{file_name}: {refused}") from refused
+        keep_copy(data, stored_name, files_dir)
+        return UploadResult(
+            kind=kind,
+            feed_lines_added=len(wallet.added),
+            feed_lines_skipped=wallet.already_in,
+            summary=wallet.summary(),
+        )
     rows = xlsx_rows(data) if is_xlsx(data) else csv_rows(decode(data))
     if kind == "xero_journal_report":
         journals = go_live.import_xero_journals(session, user, rows, covering)
@@ -143,9 +184,35 @@ def stored_name_for(file_name: str) -> str:
 
 def keep_copy(data: bytes, stored_name: str, files_dir: Path | None) -> None:
     """Store the original file once it imported, under ``stored_name`` from UploadResult (B2 B: the file is
-    stored on the payout)."""
+    stored on the payout). What an eBay file says about buyers is left out (#462)."""
     if files_dir is None:
         return
     folder = files_dir / UPLOADS_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / stored_name).write_bytes(data)
+    (folder / stored_name).write_bytes(_without_buyers(data))
+
+
+def _without_buyers(data: bytes) -> bytes:
+    if is_xlsx(data) or not ebay_payout.looks_like(decode(data)):
+        return data
+    return ebay_payout.without_buyers(data)
+
+
+def forget_buyers(files_dir: Path | None) -> None:
+    """At every start: take the buyers out of eBay files kept before #462, also when a backup brought one back. The
+    next daily backup then replaces its own copy too, because the size changed."""
+    if files_dir is None:
+        return
+    # Every file, whatever it is called: an eBay file is known by its header row.
+    for path in (files_dir / UPLOADS_FOLDER).glob("*"):
+        if not path.is_file() or path.name.endswith(UNFINISHED_SUFFIX):
+            continue
+        try:
+            data = path.read_bytes()
+            cleaned = _without_buyers(data)
+            if cleaned != data:
+                unfinished = path.with_name(path.name + UNFINISHED_SUFFIX)
+                unfinished.write_bytes(cleaned)
+                os.replace(unfinished, path)
+        except (OSError, csv.Error):  # open in Excel, for one, or damaged. CARDLOT must start all the same.
+            logger.warning("Could not take the buyers out of an uploaded eBay file; trying again at the next start.")

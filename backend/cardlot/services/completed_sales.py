@@ -9,19 +9,51 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import Row, or_, select
+from sqlalchemy.orm import Bundle, Session
 
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome, User
-from .ledger import require_writer
-from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
+from ..permissions import Permission, require
+from .accounts import FEE_ACCOUNT_BY_PAYMENT_METHOD
 from .trades import TradedOut, traded_out
 
 # The sheet does not say where a card sold (blueprint: 'Imported, unknown').
 UNKNOWN_CHANNEL = "unknown"
 PLATFORMS = (Channel.EBAY, Channel.WHATNOT)
+# What a ``CompletedSale`` takes from the card, the sale and its line. Loading only these, and not whole records, keeps
+# years of sales fast (#480).
+CARD_FACTS = Bundle(
+    "card",
+    Card.id,
+    Card.serial,
+    Card.description,
+    Card.sport,
+    Card.lot,
+    Card.cost_cents,
+    Card.purchase_fees_cents,
+    Card.purchase_date,
+    Card.player,
+    Card.team,
+    Card.year,
+    Card.is_rookie,
+    Card.location,
+    Card.sold_channel,
+    Card.sheet_sold_date,
+    Card.sheet_sold_price_cents,
+    Card.sheet_sold_net_cents,
+    Card.is_someone_elses.label("is_someone_elses"),
+)
+SALE_FACTS = Bundle("sale", Sale.channel, Sale.sale_date, Sale.payment_method)
+ITEM_FACTS = Bundle(
+    "item",
+    SaleItem.price_cents,
+    SaleItem.cost_cents,
+    SaleItem.refunded_cents,
+    SaleItem.net_after_fees_cents,
+    SaleItem.owner_cents,
+)
 
 
 @dataclass(frozen=True)
@@ -57,7 +89,7 @@ class CompletedSale:
 
 def completed_sales(session: Session, date_from: date, date_to: date) -> list[CompletedSale]:
     """Cards sold between the dates (both included), oldest first."""
-    sales = [_app_sale(item) for item in _app_sale_items(session, date_from, date_to)]
+    sales = [_app_sale(row.item, row.sale, row.card) for row in _app_sales(session, date_from, date_to)]
     sales += [_trade_sale(out) for out in traded_out(session) if date_from <= out.trade_date <= date_to]
     sales += [_sheet_sale(card) for card in _cards_sold_before_the_app(session, date_from, date_to)]
     return sorted(sales, key=lambda sale: (sale.sold_date, sale.serial))
@@ -74,7 +106,7 @@ def latest_sale(session: Session, card: Card) -> CompletedSale | None:
         .order_by(Sale.sale_date.desc(), SaleItem.id.desc())
     ).first()
     if item:
-        return _app_sale(item)
+        return _app_sale(item, item.sale, item.card)
     trades = traded_out(session, card_id=card.id)
     if trades:
         return _trade_sale(trades[-1])
@@ -83,7 +115,7 @@ def latest_sale(session: Session, card: Card) -> CompletedSale | None:
 
 def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel: Channel) -> int:
     """Say where cards from the inventory sheet sold, which the sheet does not. Returns how many changed."""
-    require_writer(user, "edit cards")
+    require(user, "edit cards", Permission.BULK_CHANGE)
     cards = list(session.scalars(select(Card).where(Card.id.in_(card_ids), Card.sheet_sold_date.is_not(None))))
     if len(cards) != len(set(card_ids)):
         raise BookkeepingError("Only sales that came in with the inventory sheet can be given a channel here.")
@@ -96,54 +128,55 @@ def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel
     return len(changed)
 
 
-def net_cents(item: SaleItem) -> int:
+def net_cents(item: SaleItem | Row) -> int:
     """What the sale brought in: after fees and labels for eBay; the price for sales we take ourselves."""
     received = item.price_cents if item.net_after_fees_cents is None else item.net_after_fees_cents
     return received - item.refunded_cents - item.owner_cents
 
 
-def sheet_net_cents(card: Card) -> int:
+def sheet_net_cents(card: Card | Row) -> int:
     """The same for a sale from the sheet: the sold price when the sheet does not say what was left after fees."""
     net = card.sheet_sold_net_cents
     return (card.sheet_sold_price_cents or 0) if net is None else net
 
 
-def _app_sale_items(session: Session, date_from: date, date_to: date) -> list[SaleItem]:
+def _app_sales(session: Session, date_from: date, date_to: date) -> list[Row]:
     return list(
-        session.scalars(
-            select(SaleItem)
+        session.execute(
+            select(ITEM_FACTS, SALE_FACTS, CARD_FACTS)
+            .select_from(SaleItem)
             .join(Sale)
+            .join(Card)
             .where(
                 Sale.sale_date.between(date_from, date_to),
                 SaleItem.outcome == SaleItemOutcome.SOLD,
                 or_(SaleItem.refunded_cents == 0, SaleItem.refunded_cents < SaleItem.price_cents),
             )
-            .options(joinedload(SaleItem.sale), joinedload(SaleItem.card))
         )
     )
 
 
-def _cards_sold_before_the_app(session: Session, date_from: date, date_to: date) -> list[Card]:
+def _cards_sold_before_the_app(session: Session, date_from: date, date_to: date) -> list[Row]:
     return list(
         session.scalars(
-            select(Card).where(Card.status == CardStatus.SOLD, Card.sheet_sold_date.between(date_from, date_to))
+            select(CARD_FACTS).where(Card.status == CardStatus.SOLD, Card.sheet_sold_date.between(date_from, date_to))
         )
     )
 
 
-def _app_sale(item: SaleItem) -> CompletedSale:
-    channel = item.sale.channel
+def _app_sale(item: SaleItem | Row, sale: Sale | Row, card: Card | Row) -> CompletedSale:
+    channel = sale.channel
     return _completed(
-        item.card,
+        card,
         channel.value,
-        item.sale.sale_date,
+        sale.sale_date,
         price=item.price_cents - item.refunded_cents - item.owner_cents,
         net=net_cents(item),
         cost=item.cost_cents,
         # A platform sale has its fees once its payout is in. Cash and Zelle keep nothing; a PayPal or Venmo sale we
         # took ourselves has its fee once someone enters it (#272), and until then its profit is before fees.
         fees_known=item.net_after_fees_cents is not None
-        or (channel not in PLATFORMS and item.sale.payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD),
+        or (channel not in PLATFORMS and sale.payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD),
     )
 
 
@@ -159,7 +192,7 @@ def _trade_sale(out: TradedOut) -> CompletedSale:
     )
 
 
-def _sheet_sale(card: Card) -> CompletedSale:
+def _sheet_sale(card: Card | Row) -> CompletedSale:
     channel = card.sold_channel.value if card.sold_channel else UNKNOWN_CHANNEL
     return _completed(
         card,
@@ -173,7 +206,7 @@ def _sheet_sale(card: Card) -> CompletedSale:
 
 
 def _completed(
-    card: Card, channel: str, sold_date: date, *, price: int, net: int, cost: int, fees_known: bool
+    card: Card | Row, channel: str, sold_date: date, *, price: int, net: int, cost: int, fees_known: bool
 ) -> CompletedSale:
     cost_with_fees = cost + (card.purchase_fees_cents or 0)
     return CompletedSale(

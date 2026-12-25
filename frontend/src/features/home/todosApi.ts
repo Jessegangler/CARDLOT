@@ -7,6 +7,8 @@ export const PARTNERS = ["Jesse", "Lucas", "Jaren"] as const;
 
 export interface ServerTodo {
   id: number;
+  /** The suggestion it was made from, such as a show job. */
+  made_for?: string | null;
   owner: string;
   text: string;
   due: string | null;
@@ -24,18 +26,24 @@ export interface ServerNote {
   x: number;
   y: number;
   rot: number;
+  subject_id: number | null;
   created_at: string;
 }
 
 /** A to-do as Home draws it. `askDue` is only on the screen, while its finish-by date is being picked. */
 export interface HomeTask {
   id: number;
+  madeFor?: string;
   text: string;
   from: string;
   fromNote: boolean;
   due: string;
   isDone: boolean;
+  /** When it was crossed off. */
+  doneAt?: string;
   askDue?: boolean;
+  /** For one just made from a note: what it is called on the screen, also after it has its number. */
+  key?: string;
 }
 
 export interface HomeNote {
@@ -48,18 +56,30 @@ export interface HomeNote {
   x: number;
   y: number;
   rot: number;
+  subjectId?: number | null;
+  /** The note this one replaces when it is given to someone else, so it may keep an archived subject. */
+  handedFrom?: number;
+  /** Being written in, by who wrote it. */
   editing?: boolean;
+  /** Someone else's note, opened to read and use. */
+  open?: boolean;
   fresh?: boolean;
+  /** Being saved for the first time. */
+  saving?: boolean;
+  /** What was last sent to the server (contentOf in viewModel.js), while the note is written in. */
+  kept?: string;
 }
 
 export function taskOf(todo: ServerTodo): HomeTask {
   return {
     id: todo.id,
+    madeFor: todo.made_for ?? undefined,
     text: todo.text,
     from: todo.from_name,
     fromNote: todo.from_note,
     due: todo.due ?? "",
     isDone: todo.done_at !== null,
+    doneAt: todo.done_at ?? undefined,
   };
 }
 
@@ -73,6 +93,7 @@ export function noteOf(note: ServerNote): HomeNote {
     x: note.x,
     y: note.y,
     rot: note.rot,
+    subjectId: note.subject_id,
   };
 }
 
@@ -95,8 +116,23 @@ export interface TodoChanges {
   owner?: string;
 }
 
-export function addTodo(owner: string, text: string, fromName = "", fromNote = false): Promise<ServerTodo> {
-  return postJson<ServerTodo>("/api/tasks", { owner, text, from_name: fromName, from_note: fromNote });
+/** `due` is yyyy-mm-dd; without one the to-do has no finish-by date yet. */
+export function addTodo(
+  owner: string,
+  text: string,
+  fromName = "",
+  fromNote = false,
+  due?: string,
+  madeFor?: string,
+): Promise<ServerTodo> {
+  return postJson<ServerTodo>("/api/tasks", {
+    owner,
+    text,
+    due,
+    from_name: fromName,
+    from_note: fromNote,
+    made_for: madeFor,
+  });
 }
 
 export function changeTodo(id: number, changes: TodoChanges): Promise<ServerTodo> {
@@ -112,10 +148,15 @@ export function addNote(note: Omit<HomeNote, "id" | "board">): Promise<ServerNot
     x: Math.round(x),
     y: Math.round(y),
     rot,
+    subject_id: note.subjectId,
+    handed_from: note.handedFrom,
   });
 }
 
-export function changeNote(id: number, changes: { text?: string; x?: number; y?: number; rot?: number }) {
+export function changeNote(
+  id: number,
+  changes: { text?: string; x?: number; y?: number; rot?: number; subject_id?: number | null },
+) {
   const rounded = Object.fromEntries(
     Object.entries(changes).map(([key, value]) => [key, typeof value === "number" ? Math.round(value) : value]),
   );

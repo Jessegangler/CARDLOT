@@ -1,7 +1,9 @@
 // View model for inventory: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { inMenu } from "../../lib/access";
 import { ApiError } from "../../lib/apiClient";
+import { can } from "../../lib/whoIsIn";
 import { savePictures } from "./addCards/cardScanApi";
 import { batchRequest, checkBatch, emptyBatch, shareWithRows } from "./bulkAddLogic";
 import { newLotFor, postPurchase } from "./purchase/purchaseApi";
@@ -23,13 +25,10 @@ export const inventoryMethods = {
       ["low", "Low-value cards"],
       ["returns", "Returns and lost cards"],
     ];
-    const side = sideDefs.map(([k, l]) => ({
-      label: l,
-      cls: s.tab === k ? "sp spOn" : "sp",
-      go: set({ tab: k, cardsSearch: null }),
-    }));
     return {
-      side,
+      side: sideDefs.filter(([key]) => inMenu("inventory", key)).map(([key, label]) => ({ key, label })),
+      inventoryPage: s.tab,
+      openInventoryPage: (tab) => this.setState({ tab, cardsSearch: null }),
       ...(() => {
         const b = s.bulk;
         const setB = (o) => this.setState({ bulk: { ...this.state.bulk, error: "", ...o } });
@@ -44,6 +43,9 @@ export const inventoryMethods = {
           showPurchase: s.purchaseOpen,
           openPurchase: () => this.setState({ purchaseOpen: true }),
           closePurchase: () => this.setState({ purchaseOpen: false }),
+          showSpreadsheet: s.spreadsheetOpen,
+          openSpreadsheet: () => this.setState({ spreadsheetOpen: true }),
+          closeSpreadsheet: () => this.setState({ spreadsheetOpen: false }),
           showWhatnot: s.whatnotOpen,
           openWhatnot: () => this.setState({ whatnotOpen: true }),
           closeWhatnot: () => this.setState({ whatnotOpen: false }),
@@ -53,7 +55,7 @@ export const inventoryMethods = {
           saveGrading: (count, grader, total) => {
             this.setState({ gradingOpen: false, cardsAdded: this.state.cardsAdded + 1 });
             const cards = `${count} card${count === 1 ? "" : "s"}`;
-            this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for Jesse.`);
+            this.say(`${cards} sent to ${grader}: ${total} added to cost. Draft for the approver.`);
           },
           showSale: s.saleOpen,
           /** With the cards ticked in the table, they are filled in already (#272). */
@@ -63,9 +65,9 @@ export const inventoryMethods = {
           saveSale: (buyer, total) => {
             this.setState({ saleOpen: false, saleCards: [], cardsAdded: this.state.cardsAdded + 1 });
             this.say(
-              s.role === "approver"
+              can("post")
                 ? `Sale to ${buyer} posted: ${total}.`
-                : `Sale to ${buyer} saved as a draft: ${total}. Jesse posts it.`,
+                : `Sale to ${buyer} saved as a draft: ${total}. The approver posts it.`,
             );
           },
           showTrade: s.tradeOpen,
@@ -77,7 +79,7 @@ export const inventoryMethods = {
               [
                 posted
                   ? `Trade posted: ${outCount} out, ${inCount} in.`
-                  : `Trade saved as a draft: ${outCount} out, ${inCount} in. Jesse posts it.`,
+                  : `Trade saved as a draft: ${outCount} out, ${inCount} in. The approver posts it.`,
                 note,
               ]
                 .filter(Boolean)
@@ -93,7 +95,7 @@ export const inventoryMethods = {
             const cards = `${cardCount} card${cardCount === 1 ? "" : "s"}`;
             const note = warnings.length ? " " + warnings.join(" ") : "";
             this.say(
-              `Purchase saved as a draft: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}. Jesse posts it.${note}`,
+              `Purchase saved as a draft: ${cards}, ${total}${lot ? `, in the lot ${lot}` : ""}. The approver posts it.${note}`,
             );
           },
           showShowCash: s.showCashOpen,
@@ -101,7 +103,7 @@ export const inventoryMethods = {
           closeShowCash: () => this.setState({ showCashOpen: false }),
           saveShowCash: (what, amount) => {
             this.setState({ showCashOpen: false });
-            this.say(`${what} saved as a draft: ${amount}. Jesse posts it.`);
+            this.say(`${what} saved as a draft: ${amount}. The approver posts it.`);
           },
           sayShowCash: (message) => this.say(message),
           bDate: b.date,
@@ -144,17 +146,19 @@ export const inventoryMethods = {
             this.setState({ bulk: { ...b, error: "", saving: true } });
             try {
               const lot = await newLotFor(b.from, countCards(b.rows));
-              const saved = await postPurchase(batchRequest(b, lot, s.role === "approver"));
+              const saved = await postPurchase(batchRequest(b, lot, can("post")));
               const warnings = [...saved.warnings, ...(await savePictures(b.rows, saved.cards))];
               this.setState({ bulk: emptyBatch(), bulkOpen: false, cardsAdded: this.state.cardsAdded + 1 });
               const serials = saved.cards.map((card) => card.serial);
               const range = serials.length > 1 ? `${serials[0]} to ${serials.at(-1)}` : serials[0];
               const cards = `${serials.length} card${serials.length === 1 ? "" : "s"}`;
+              // Saved by an earlier try after all? Then the cards are in the lot from that time.
+              const savedLot = saved.cards[0]?.lot ?? lot;
+              const inLot = savedLot ? `, in the lot ${savedLot}` : "";
               this.say(
-                [
-                  `${cards} added (${range}), bought for ${formatCents(check.totalCents)}${lot ? `, in the lot ${lot}` : ""}.`,
-                  ...warnings,
-                ].join(" "),
+                [`${cards} added (${range}), bought for ${formatCents(check.totalCents)}${inLot}.`, ...warnings].join(
+                  " ",
+                ),
               );
             } catch (problem) {
               const error = problem instanceof ApiError ? problem.message : "Something went wrong. Try again.";

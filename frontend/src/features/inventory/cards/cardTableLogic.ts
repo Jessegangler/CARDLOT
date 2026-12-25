@@ -1,8 +1,11 @@
 /** Card database rules: the status views, the filters, and which way a column sorts first. Pure functions. */
 
+import { uses } from "../../../lib/features";
+import { can } from "../../../lib/whoIsIn";
 import type {
   CardConsignment,
   CardFilters,
+  CardList,
   CardRow,
   CardStatus,
   FilterChoices,
@@ -11,6 +14,7 @@ import type {
   Sort,
   SortKey,
 } from "./cardsApi";
+import { formatCents } from "../purchase/purchaseLogic";
 
 export const STATUS_LABELS: Record<CardStatus, string> = {
   hold: "Hold",
@@ -55,6 +59,12 @@ export const VIEWS: { key: string; label: string; statuses: CardStatus[] }[] = [
   { key: "all", label: "All", statuses: [] },
 ];
 
+/** The views to pick from: what the business uses (#492), and the open one. */
+export const viewsToPick = (open: string) =>
+  VIEWS.filter(({ key }) =>
+    key === open ? true : key === "at_grader" ? uses("grading") : key !== "with_seller" || uses("consignment"),
+  );
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Sold, lost or given away: no longer ours. */
@@ -69,6 +79,16 @@ export function daysInStock(card: CardRow, today: Date = new Date()): number | n
   const bought = Date.UTC(year, month - 1, day);
   const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.max(0, Math.round((now - bought) / DAY_MS));
+}
+
+/** "431 cards", or "Showing 100 of 431 cards". With groups, a row can be many cards: "3 rows, 6 cards". Then the cost. */
+export function countLabel(shown: number, list: Omit<CardList, "items"> | null): string {
+  const total = list?.total ?? shown;
+  const cards = list?.totalCards ?? total;
+  const showing = shown === total ? `${total}` : `Showing ${shown} of ${total}`;
+  const count = cards === total ? `${showing} card${total === 1 ? "" : "s"}` : `${showing} rows, ${cards} cards`;
+  const cost = can("see_cost") ? (list?.totalCostCents ?? null) : null;
+  return cost === null ? count : `${count}, ${formatCents(cost)} total cost`;
 }
 
 const HIGHEST_FIRST: SortKey[] = [
@@ -103,6 +123,7 @@ export const NO_FILTERS: CardFilters = {
   lot: [],
   assigned_to: [],
   location: [],
+  came_in_with: [],
   player: [],
   team: [],
   year: [],
@@ -127,6 +148,8 @@ export const NO_FILTERS: CardFilters = {
   purchased_to: null,
   listed_from: null,
   listed_to: null,
+  extra_field: null,
+  extra_contains: null,
 };
 
 export const NO_CHOICES: FilterChoices = {
@@ -144,6 +167,8 @@ export const NO_CHOICES: FilterChoices = {
   variations: [],
   graders: [],
   grades: [],
+  imports: [],
+  extra_fields: [],
 };
 
 /** The panel's lists, in order, and which choices each one offers. Sport comes first, as buttons. */
@@ -162,6 +187,7 @@ export const LIST_FILTERS: { key: ListFilter; label: string; choices: keyof Filt
   { key: "lot", label: "Lot", choices: "lots" },
   { key: "assigned_to", label: "Assigned to", choices: "assigned_to" },
   { key: "location", label: "Location", choices: "locations" },
+  { key: "came_in_with", label: "Came in with", choices: "imports" },
 ];
 
 export const FLAG_FILTERS: { key: FlagFilter; label: string }[] = [
@@ -221,6 +247,8 @@ export function filterChips(filters: CardFilters): FilterChip[] {
     ...limit("purchased_to", "Bought to"),
     ...limit("listed_from", "Listed since"),
     ...limit("listed_to", "Listed until"),
+    ...limit("extra_field", "Extra field:"),
+    ...limit("extra_contains", "Extra field has"),
   ];
 }
 

@@ -1,8 +1,10 @@
 // Inventory dashboard: stock, listings, sales, aging and lot returns from the cards and sales on record
 // (GET /api/inventory/summary). The wording and bar sizes come from summaryLogic.ts.
 
+import { uses } from "../../../lib/features";
 import type { ViewProps } from "../../../app/types";
 import { ErrorText } from "../../../lib/ErrorText";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
 import { EmptyDatabase } from "../../performance/MissingNote";
@@ -27,9 +29,11 @@ export function InventoryDashboard({ v }: ViewProps) {
       >
         <h1 className="h2">Inventory dashboard</h1>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button className="btn2" onClick={v.openWhatnot}>
-            Build Whatnot show list
-          </button>
+          {uses("whatnot") ? (
+            <button className="btn2" onClick={v.openWhatnot}>
+              {can("sell") ? "Build Whatnot show list" : "See the Whatnot show being planned"}
+            </button>
+          ) : null}
         </div>
       </div>
       {summary.error ? (
@@ -166,7 +170,7 @@ function Figures({ summary, openTab, openStream, goLots }: FiguresProps) {
             </button>
           ))}
         </section>
-        <section className="card">
+        <section className="card" hidden={!can("see_cost")}>
           <div className="lbl">Lots: best and worst return</div>
           {lots.length === 0 ? <div className="card-table-count">No lot has a recorded sale yet.</div> : null}
           {lots.map((lot) => (

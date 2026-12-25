@@ -1,13 +1,30 @@
 // Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
 // Sign-in screen (one login per partner).
-// The view only renders; every value and handler comes from the view model (v).
+// Signing in comes from the view model (v); a forgotten password is handled here (#438).
 
+import { useState } from "react";
+import { AuthenticatorSetup } from "../features/settings/AuthenticatorSetup";
+import { CodeInput } from "../features/settings/ProofInputs";
+import { ForgotPassword } from "./ForgotPassword";
+import { NewPassword } from "./NewPassword";
+import { forgetPasswordLink, passwordLinkToken } from "./passwordLink";
 import type { ViewProps } from "./types";
 
+const STEP_TITLE: Record<string, string> = { code: "One more step", setUp: "Set up the second step" };
+
 export function LoginView({ v }: ViewProps) {
+  const [token, setToken] = useState(passwordLinkToken);
+  const [changed, setChanged] = useState(false);
+  const backToSignIn = (passwordChanged: boolean) => {
+    forgetPasswordLink();
+    setToken(null);
+    setChanged(passwordChanged);
+  };
+
   return (
     <>
       <main
+        className="fits-phone"
         style={{
           flex: "1",
           minHeight: "100vh",
@@ -91,42 +108,80 @@ export function LoginView({ v }: ViewProps) {
             SPORTS CARDS · HQ
           </div>
           <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
-            Sign in with your own account
+            {token ? "Pick a new password" : (STEP_TITLE[v.loginStep] ?? "Sign in with your own account")}
           </div>
-          <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <label>
-              <span className="lbl">Username</span>
-              <input
-                className="in"
-                placeholder="jesse"
-                autoComplete="username"
-                value={v.loginName ?? ""}
-                onChange={v.setLoginName}
-              />
-            </label>
-            <label>
-              <span className="lbl">Password</span>
-              <input
-                className="in"
-                type="password"
-                placeholder="••••••••"
-                autoComplete="current-password"
-                value={v.loginPassword ?? ""}
-                onChange={v.setLoginPassword}
-              />
-            </label>
-            {v.loginError ? (
-              <div role="alert" style={{ color: "#d7263d", fontSize: "14px" }}>
-                {v.loginError}
+          {token ? (
+            <NewPassword token={token} done={() => backToSignIn(true)} cancel={() => backToSignIn(false)} />
+          ) : v.loginStep === "setUp" ? (
+            <>
+              <div style={{ fontSize: "14px" }}>
+                Your login can see the bank or manage CARDLOT, so a password alone isn&apos;t enough.
               </div>
-            ) : null}
-            <button className="btn" type="submit" disabled={v.loginBusy}>
-              {v.loginBusy ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-          <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
-            Forgot your password? Jesse resets it in Users and roles.
-          </div>
+              <AuthenticatorSetup typedPassword={v.loginPassword} done={v.secondStepReady} />
+              <button className="btn2" type="button" onClick={v.goLogin}>
+                Log out
+              </button>
+            </>
+          ) : v.loginStep === "code" ? (
+            <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <CodeInput
+                label="Code from your authenticator app, or a recovery code"
+                value={v.loginCode ?? ""}
+                change={v.setLoginCode}
+              />
+              {v.loginError ? (
+                <div role="alert" style={{ color: "#d7263d", fontSize: "14px" }}>
+                  {v.loginError}
+                </div>
+              ) : null}
+              <button className="btn" type="submit" disabled={v.loginBusy || !v.loginCode}>
+                {v.loginBusy ? "Signing in…" : "Sign in"}
+              </button>
+              <button className="btn2" type="button" onClick={v.backToPassword}>
+                Back
+              </button>
+            </form>
+          ) : (
+            <>
+              {changed ? (
+                <div role="status" style={{ textAlign: "center", fontSize: "14px" }}>
+                  Your password is changed. Sign in with the new one.
+                </div>
+              ) : null}
+              <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                <label>
+                  <span className="lbl">Username</span>
+                  <input
+                    className="in"
+                    placeholder="jesse"
+                    autoComplete="username"
+                    value={v.loginName ?? ""}
+                    onChange={v.setLoginName}
+                  />
+                </label>
+                <label>
+                  <span className="lbl">Password</span>
+                  <input
+                    className="in"
+                    type="password"
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    value={v.loginPassword ?? ""}
+                    onChange={v.setLoginPassword}
+                  />
+                </label>
+                {v.loginError ? (
+                  <div role="alert" style={{ color: "#d7263d", fontSize: "14px" }}>
+                    {v.loginError}
+                  </div>
+                ) : null}
+                <button className="btn" type="submit" disabled={v.loginBusy}>
+                  {v.loginBusy ? "Signing in…" : "Sign in"}
+                </button>
+              </form>
+              <ForgotPassword />
+            </>
+          )}
           <div
             style={{
               fontSize: "12px",
@@ -136,8 +191,7 @@ export function LoginView({ v }: ViewProps) {
               paddingTop: "12px",
             }}
           >
-            One account per partner: Jesse, Lucas, Jaren. Every change in the app is logged under the account that made
-            it.
+            One account per person. Every change in the app is logged under the account that made it.
           </div>
         </div>
       </main>

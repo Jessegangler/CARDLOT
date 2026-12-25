@@ -9,8 +9,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
-from ..models import Role
-from ..services import waiting_sales
+from ..permissions import Permission, may
+from ..services import business, waiting_sales
 from ..services.pile_sales import PileCards
 from ..services.waiting_sales import SaleFields, Waiting, WithoutFee
 
@@ -28,6 +28,7 @@ class WaitingPileIO(BaseModel):
     count: int
     price_cents: int
     description: str = Field(default="", max_length=120)
+    pile_id: int | None = None
 
 
 class WaitingIn(BaseModel):
@@ -105,7 +106,7 @@ def cards_waiting(session: DbSession, _user: CurrentUser) -> dict[int, str]:
 @router.get("/without-fee")
 def sales_without_fee(session: DbSession, _user: CurrentUser) -> list[WithoutFee]:
     """PayPal and Venmo sales whose fee can still be added (POST /api/bookkeeping/events/sales/{id}/fee)."""
-    return waiting_sales.without_fee(session, date.today())
+    return waiting_sales.without_fee(session, business.today(session))
 
 
 @router.post("", status_code=201)
@@ -131,7 +132,7 @@ def cancel_waiting(sale_id: int, session: DbSession, user: CurrentUser) -> dict[
 
 @router.post("/{sale_id}/paid")
 def mark_paid(sale_id: int, body: PaidIn, session: DbSession, user: CurrentUser) -> PaidOut:
-    post_now = user.role == Role.APPROVER
+    post_now = may(user, Permission.POST)
     booked = waiting_sales.mark_paid(session, user, sale_id, body.paid_on, post_now, body.fee_cents)
     session.commit()
     return PaidOut(sale_id=booked.id, entry_id=booked.entry_id)

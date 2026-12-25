@@ -4,7 +4,9 @@
 // Ticking cards (or the keys in bulkEditLogic.KEYS) selects them for BulkEditBar, which changes many at once (#147).
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { canEdit } from "../../../lib/whoIsIn";
+import { Overlay } from "../../../lib/Overlay";
+import { SlidingRow } from "../../../lib/SlidingRow";
+import { can, canSellOnEbay } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { saveFile } from "../../../lib/apiClient";
 import { todayLocal } from "../../performance/dateRange";
@@ -36,17 +38,12 @@ import {
   type SaboCards,
   type Sort,
 } from "./cardsApi";
-import { NO_FILTERS, VIEWS, countFilters, filterChips, nextSort } from "./cardTableLogic";
+import { NO_FILTERS, VIEWS, countFilters, countLabel, filterChips, nextSort, viewsToPick } from "./cardTableLogic";
 import { cleanSettings, loadViewSettings, makeSaver, type ViewSettings } from "./viewSettings";
 
 const PAGE = 100;
 /** How long to wait after the last key before searching. */
 const TYPING_PAUSE_MS = 250;
-/** "Showing 100 of 431 cards", or "431 cards" when they're all here. */
-function countLabel(shown: number, total: number | null): string {
-  if (total === null || total === shown) return `${shown} card${shown === 1 ? "" : "s"}`;
-  return `Showing ${shown} of ${total} cards`;
-}
 
 interface CardTableProps {
   /** Goes up when cards are added or cleared elsewhere, so the table loads again. */
@@ -174,8 +171,9 @@ function LoadedCardTable({
       setKnown(new Map(items.map((card) => [card.id, card])));
       setSelected(new Set(items.map((card) => card.id)));
     });
-  const rowOf = (id: number) => known.get(id) ?? rows.find((card) => card.id === id);
-  const chosen = [...selected].map(rowOf).filter((card): card is CardRow => card !== undefined);
+  // The table's own rows are the latest: `known` is only for the cards it hasn't loaded.
+  const latest = new Map([...known, ...rows.map((card) => [card.id, card] as const)]);
+  const chosen = [...selected].map((id) => latest.get(id)).filter((card): card is CardRow => card !== undefined);
   const undoLast = () =>
     void bulk.run(async () => {
       if (!undo) return;
@@ -251,9 +249,15 @@ function LoadedCardTable({
       const { items } = await loadCards({ ...query, limit: Infinity });
       saveFile(new Blob([cardsCsv(items)], { type: "text/csv" }), `cardlot-inventory-${todayLocal()}.csv`);
     });
+  /** Cards that no longer match stay as they were, so that they don't drop out of the selection unnoticed. */
+  const refreshKnown = async () => {
+    const { items } = await loadCards({ ...query, limit: Infinity });
+    setKnown((before) => new Map([...before, ...items.map((card) => [card.id, card] as const)]));
+  };
   function saved() {
     cards.reload();
     choices.reload();
+    if (known.size) void bulk.run(refreshKnown);
   }
 
   return (
@@ -273,6 +277,7 @@ function LoadedCardTable({
             {filterCount ? <span className="inv-filter-count">{filterCount}</span> : null}
           </button>
           <button
+            hidden={!can("export")}
             className="inv-quiet"
             disabled={exported.busy}
             title="Every card that matches the search and filters, for Excel or Google Sheets"
@@ -300,8 +305,8 @@ function LoadedCardTable({
             </button>
           </div>
         ) : null}
-        <div className="inv-tabs">
-          {VIEWS.map((view) => (
+        <SlidingRow className="inv-tabs" open={viewKey}>
+          {viewsToPick(viewKey).map((view) => (
             <button
               key={view.key}
               className={`inv-tab inv-tab-${view.key}${view.key === viewKey ? " on" : ""}`}
@@ -311,7 +316,7 @@ function LoadedCardTable({
               {view.label}
             </button>
           ))}
-        </div>
+        </SlidingRow>
       </div>
 
       {selected.size || undo ? (
@@ -324,7 +329,7 @@ function LoadedCardTable({
                   Select all {total} that match
                 </button>
               ) : null}
-              <button className="btn" onClick={() => setEditing(true)}>
+              <button className="btn" hidden={!can("bulk_change")} onClick={() => setEditing(true)}>
                 Change selected (E)
               </button>
               {onSell ? (
@@ -332,12 +337,12 @@ function LoadedCardTable({
                   Sell to a buyer
                 </button>
               ) : null}
-              {canEdit() && chosen.some((card) => card.status === "hold") ? (
+              {canSellOnEbay() && chosen.some((card) => card.status === "hold") ? (
                 <button className="btn2" onClick={() => setToEbay(chosen.filter((card) => card.status === "hold"))}>
                   Sell on eBay
                 </button>
               ) : null}
-              <button className="btn2" onClick={() => setLeaving(chosen)}>
+              <button className="btn2" hidden={!can("bulk_change")} onClick={() => setLeaving(chosen)}>
                 Lost, damaged or given away
               </button>
               <button className="btn2" onClick={() => setSelected(new Set())}>
@@ -367,7 +372,7 @@ function LoadedCardTable({
           ))}
         </div>
       ) : null}
-      {editing && chosen.length ? (
+      {editing && chosen.length && can("bulk_change") ? (
         <BulkEditBar
           cards={chosen}
           choices={choices.data}
@@ -379,6 +384,7 @@ function LoadedCardTable({
             setEbayProblems(result.ebay_price_problems ?? []);
             saved();
           }}
+          refresh={saved}
         />
       ) : null}
 
@@ -392,7 +398,7 @@ function LoadedCardTable({
         />
       ) : null}
       {leaving ? (
-        <div className="purchase-overlay">
+        <Overlay label="Lost, damaged or given away">
           <WriteOffCardsForm
             cards={leaving}
             canPost={canPost}
@@ -403,19 +409,24 @@ function LoadedCardTable({
               onImported(message);
             }}
           />
-        </div>
+        </Overlay>
       ) : null}
 
       <div className="card card-table" tabIndex={0} aria-label="Cards. Press ? for keys" onKeyDown={onKey}>
         <div className="card-table-count">
-          {cards.loading ? "Loading…" : countLabel(rows.length, total)}
+          {cards.loading ? "Loading…" : countLabel(rows.length, cards.data)}
           {total && selected.size === 0 ? (
-            <button className="card-table-keys inv-select-all" disabled={bulk.busy} onClick={selectAllMatching}>
+            <button
+              className="card-table-keys inv-select-all"
+              hidden={!can("bulk_change")}
+              disabled={bulk.busy}
+              onClick={selectAllMatching}
+            >
               Select all {total} to change them
             </button>
           ) : null}
           <ColumnMenu shown={columnKeys} change={changeColumns} />
-          <button className="card-table-keys" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>
+          <button className="card-table-keys inv-keys" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>
             ? Keys
           </button>
         </div>
@@ -505,13 +516,15 @@ function LoadedCardTable({
                   {...peekRow({ title: card.description, sport: card.sport })}
                 >
                   <td className="card-table-tick" onClick={(event) => event.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${card.serial}`}
-                      checked={selected.has(card.id)}
-                      onChange={() => undefined}
-                      onClick={(event) => tick(card, event)}
-                    />
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${card.serial}`}
+                        checked={selected.has(card.id)}
+                        onChange={() => undefined}
+                        onClick={(event) => tick(card, event)}
+                      />
+                    </label>
                   </td>
                   {columns.map((column) =>
                     column.key === "status" ? (
@@ -534,7 +547,7 @@ function LoadedCardTable({
                         {column.key === FIXED_COLUMN && !columnKeys.includes("serial") ? (
                           <small>{card.serial}</small>
                         ) : null}
-                        {column.key === FIXED_COLUMN && card.status === "hold" && canEdit() ? (
+                        {column.key === FIXED_COLUMN && card.status === "hold" && canSellOnEbay() ? (
                           <button
                             className="card-table-ebay"
                             aria-label={`Sell ${card.serial} on eBay`}

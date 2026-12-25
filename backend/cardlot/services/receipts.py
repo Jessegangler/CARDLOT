@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import JournalEntry, Receipt, User
-from .ledger import require_writer
+from ..permissions import Permission, require
+from .kept_files import kept_file
 
 RECEIPTS_FOLDER = "receipts"
 MAX_RECEIPT_BYTES = 15 * 1024 * 1024
@@ -43,7 +44,9 @@ def attach_receipt(
     session: Session, user: User | None, entry: JournalEntry, data: bytes, file_name: str, files_dir: Path | None
 ) -> Receipt:
     """Keeps the file with the entry. Any status: a receipt changes no amounts."""
-    require_writer(user, "attach receipts")
+    require(user, "attach receipts", Permission.KEEP_BOOKS, Permission.LOG_OWN)
+    if entry.created_by_id != user.id:
+        require(user, "attach receipts to someone else's entry", Permission.KEEP_BOOKS)
     if files_dir is None:
         raise BookkeepingError("This server has no folder for files, so receipts cannot be kept.")
     if not data:
@@ -83,7 +86,7 @@ def count_by_entry(session: Session) -> dict[int, int]:
 
 
 def receipt_path(receipt: Receipt, files_dir: Path | None) -> Path:
-    path = files_dir / RECEIPTS_FOLDER / receipt.stored_name if files_dir else None
-    if path is None or not path.is_file():
+    path = kept_file(files_dir, RECEIPTS_FOLDER, receipt.stored_name)
+    if path is None:
         raise NotFound(f"The file for receipt {receipt.id} is missing.")
     return path

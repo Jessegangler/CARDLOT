@@ -2,6 +2,7 @@
 // Notifications inbox.
 // The view only renders; every value and handler comes from the view model (v).
 
+import "./inbox.css";
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
@@ -36,13 +37,18 @@ export function InboxTab({ v }: ViewProps) {
       >
         {(v.notifCats ?? []).map((c: Item, cIndex: number) => (
           <Fragment key={cIndex}>
-            <button onClick={c.go} aria-pressed={c.on} style={css(c.style)}>
+            <button className="inbox-filter" onClick={c.go} aria-pressed={c.on} style={css(c.style)}>
               {c.l} <span style={{ opacity: ".75" }}>{c.n}</span>
             </button>
           </Fragment>
         ))}
         <span style={{ flex: "1" }}></span>
-        <button onClick={v.toggleUnreadOnly} aria-pressed={v.unreadOnlyS} style={css(v.unreadOnlyStyle)}>
+        <button
+          className="inbox-filter"
+          onClick={v.toggleUnreadOnly}
+          aria-pressed={v.unreadOnlyS}
+          style={css(v.unreadOnlyStyle)}
+        >
           Unread only
         </button>
       </div>
@@ -107,21 +113,13 @@ export function InboxTab({ v }: ViewProps) {
                           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                             {n.hasLink ? (
                               <>
-                                <button
-                                  className="btn"
-                                  onClick={n.open}
-                                  style={{ minHeight: "36px", padding: "6px 14px" }}
-                                >
+                                <button className="btn" onClick={n.open} style={{ padding: "6px 14px" }}>
                                   {n.linkLabel}
                                   {" →"}
                                 </button>
                               </>
                             ) : null}
-                            <button
-                              className="btn2"
-                              onClick={n.flip}
-                              style={{ minHeight: "36px", padding: "6px 12px" }}
-                            >
+                            <button className="btn2" onClick={n.flip} style={{ padding: "6px 12px" }}>
                               {n.flipLabel}
                             </button>
                           </div>

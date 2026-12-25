@@ -4,6 +4,7 @@
  */
 
 import { Fragment, useState } from "react";
+import { businessYear, yearStart } from "../../../lib/businessYear";
 import { booksApi, type AccountComparison, type ComparedEntry, type XeroComparison } from "../api";
 import { accountingAmount, accountLabel, lastMonthEndIso, shortDate } from "../format";
 import { Card, ErrorNote } from "../ui";
@@ -13,7 +14,7 @@ const COLUMNS = 7;
 
 export function CompareWithXero({ isApprover }: { isApprover: boolean }) {
   const [dateTo, setDateTo] = useState(lastMonthEndIso);
-  const [dateFrom, setDateFrom] = useState(() => `${lastMonthEndIso().slice(0, 4)}-01-01`);
+  const [dateFrom, setDateFrom] = useState(() => yearStart(businessYear(lastMonthEndIso())));
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<XeroComparison | null>(null);
   const comparing = useAction();
@@ -57,7 +58,7 @@ export function CompareWithXero({ isApprover }: { isApprover: boolean }) {
           {result ? <Result result={result} /> : null}
         </>
       ) : (
-        <p className="bkMuted">Jesse compares the books with Xero.</p>
+        <p className="bkMuted">The approver compares the books with Xero.</p>
       )}
     </Card>
   );
@@ -77,7 +78,7 @@ function Result({ result }: { result: XeroComparison }) {
         The file has journals from {shortDate(result.first_journal_date)} to {shortDate(result.last_journal_date)}.
         Amounts are debits minus credits, so income and money owed are in brackets.
       </p>
-      <div className="xeroCompareScroll">
+      <div className="xeroCompareScroll wide-table">
         <table className="bkTable">
           <thead>
             <tr>

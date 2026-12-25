@@ -118,7 +118,7 @@ def test_low_value_cards_wait_too_and_are_booked_with_the_fee(client, headers):
     too_many = client.post(URL, json=body(card_id, from_pile=[{**row, "count": 101}]), headers=headers)
     assert too_many.status_code == 400 and "Only 100" in too_many.json()["detail"]
     made = client.post(URL, json=body(card_id, from_pile=[row]), headers=headers).json()
-    assert (made["total_cents"], made["from_pile"]) == (6000, [row])
+    assert (made["total_cents"], made["from_pile"]) == (6000, [{**row, "pile_id": None}])
     shown = client.get(f"/api/inventory/cards/{card_id}", headers=headers).json()
     assert shown["waiting_for"] == "TEST Buyer"
 
@@ -141,3 +141,18 @@ def test_a_sale_saved_without_its_fee_is_listed_until_the_fee_is_added(client, h
     added = client.post(f"/api/bookkeeping/events/sales/{booked['sale_id']}/fee", json=fee, headers=headers)
     assert added.status_code == 200, added.text
     assert client.get(f"{URL}/without-fee", headers=headers).json() == []
+
+
+def test_deleting_the_draft_of_a_paid_sale_makes_it_wait_again(client, headers):
+    [card_id] = bought(client, headers, "TEST A")
+    sale_id = client.post(URL, json=body(card_id), headers=headers).json()["id"]
+    with client.app.state.session_factory() as session:
+        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
+        session.commit()
+    partner = sign_in(client, "test-partner")  # a partner's sale is a draft until the approver posts it
+    paid = client.post(f"{URL}/{sale_id}/paid", json={"paid_on": "2026-12-20"}, headers=partner).json()
+    assert client.delete(f"/api/bookkeeping/entries/{paid['entry_id']}", headers=headers).status_code == 200
+    [shown] = client.get(URL, headers=headers).json()
+    assert shown["id"] == sale_id and shown["gone"] == []
+    again = client.post(f"{URL}/{sale_id}/paid", json={"paid_on": "2026-12-21"}, headers=headers)
+    assert again.status_code == 200, again.text

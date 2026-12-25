@@ -1,12 +1,14 @@
 /**
- * Tax time (B8 C), the last step after December's close: the one-click package for the accountant, each partner's
+ * Tax time (B8 C), the last step after the business year's last close: the one-click package for the accountant, each partner's
  * third of the profit (for the 1065 and K-1s), eBay and Whatnot income to check against their 1099-Ks, and the
  * profit split. Sales tax has its own screen.
  */
 
 import { useState } from "react";
+import { businessYear, getFirstMonth, yearEnd, yearStart } from "../../../lib/businessYear";
+import { NotAdvice } from "../../papers/NotAdvice";
 import { booksApi } from "../api";
-import { money } from "../format";
+import { money, shortDate, todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
@@ -19,12 +21,15 @@ function partnerName(key: string): string {
 }
 
 export function YearEndScreen({ isApprover }: ScreenProps) {
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(() => businessYear(todayIso()));
   const summary = useLoad(() => booksApi.yearEndSummary(year), String(year));
   const download = useAction();
   const yearAction = useAction();
   const [splitDone, setSplitDone] = useState("");
   const s = summary.data;
+  const lastDay = new Date(`${yearEnd(year)}T12:00:00`);
+  const lastMonth = lastDay.toLocaleString("en-US", { month: "long" });
+  const splitDay = `${lastDay.toLocaleString("en-US", { month: "short" })} ${lastDay.getDate()}`;
 
   return (
     <>
@@ -40,6 +45,11 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             style={{ width: "90px" }}
           />
         </label>
+        {getFirstMonth() === 1 ? null : (
+          <span className="bkMuted">
+            {shortDate(yearStart(year))} to {shortDate(yearEnd(year))}
+          </span>
+        )}
       </div>
       <div className="bkGrid">
         <Card title="Package for the accountant" flow="B8 C">
@@ -100,7 +110,8 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
         <Card title="Profit split" flow="B10 F case 8">
           <p className="bkMuted">
             Books the year's profit or loss in equal thirds to the partners' capital accounts and closes each partner's
-            draws into capital, dated Dec 31. Run it once, when all of December is booked and before you lock December.
+            draws into capital, dated {splitDay}. Run it once, when all of {lastMonth} is booked and before you lock{" "}
+            {lastMonth}.
           </p>
           {isApprover ? (
             <button
@@ -116,12 +127,13 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
               Split the {year} profit
             </button>
           ) : (
-            <div className="bkMuted">Jesse runs the split.</div>
+            <div className="bkMuted">The approver runs the split.</div>
           )}
           {splitDone ? <div className="bkOk">{splitDone}</div> : null}
           <ErrorNote text={yearAction.error} />
         </Card>
       </div>
+      <NotAdvice />
     </>
   );
 }

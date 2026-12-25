@@ -14,9 +14,8 @@ from .. import audit
 from ..db import start_transaction
 from ..deps import CurrentUser, DbSession, on_this_pc
 from ..errors import BookkeepingError
-from ..models import Role
+from ..permissions import Permission, may, require
 from ..services import backups, restore_pending, update_note
-from ..services.ledger import require_writer
 from ..services.update_note import DONE, NOTE_FILE
 from ..services.update_steps import UpdateFailed, UpdateStopped
 from ..updater import this_pc
@@ -40,7 +39,7 @@ class UpdateOut(BaseModel):
 @router.get("")
 def how_it_goes(request: Request, user: CurrentUser) -> UpdateOut | None:
     """The update under way, or how the last one ended until someone has read it. Null when there is nothing to say."""
-    if user.role == Role.ACCOUNTANT or request.app.state.practice_copy:
+    if not may(user, Permission.UPDATE) or request.app.state.practice_copy:
         return None
     file = _note_file()
     note = update_note.read(file) if file else None
@@ -54,7 +53,9 @@ def how_it_goes(request: Request, user: CurrentUser) -> UpdateOut | None:
 @router.post("")
 def update_cardlot(request: Request, session: DbSession, user: CurrentUser) -> UpdateOut:
     """Check everything that can say no while CARDLOT is still open, then start the update."""
-    require_writer(user, "update CARDLOT")
+    require(user, "update CARDLOT", Permission.UPDATE)
+    if request.app.state.restart is not None:
+        raise BookkeepingError("An online CARDLOT is updated on its server, not from the browser.")
     on_this_pc(request, "Updating")
     if request.app.state.practice_copy:
         raise BookkeepingError("This is the practice copy. Close it, and update from CARDLOT itself.")
@@ -92,7 +93,7 @@ def update_cardlot(request: Request, session: DbSession, user: CurrentUser) -> U
 @router.delete("")
 def read_it(user: CurrentUser) -> dict[str, bool]:
     """Someone has read how the last update ended."""
-    require_writer(user, "put this away")
+    require(user, "put this away", Permission.UPDATE)
     file = _note_file()
     note = update_note.read(file) if file else None
     if file and note is not None and not note.under_way:

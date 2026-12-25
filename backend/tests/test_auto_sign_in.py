@@ -8,6 +8,7 @@ from cardlot.api import create_app
 from cardlot.config import load_settings
 from cardlot.db import session_scope
 from cardlot.models import AuditLog, Role
+from cardlot.services import auth
 from cardlot.services.auth import DEFAULT_USERNAME, create_user
 
 TEST_PASSWORD = "test-password-123"
@@ -42,6 +43,18 @@ def test_an_unknown_setting_stops_the_app(monkeypatch):
         load_settings()
 
 
+@pytest.mark.parametrize("sign_in", [None, "off"])
+def test_online_it_refuses_to_start_with_sign_in_off(monkeypatch, sign_in):
+    monkeypatch.setenv("CARDLOT_ONLINE", "on")
+    monkeypatch.delenv("CARDLOT_SIGN_IN", raising=False)
+    if sign_in:
+        monkeypatch.setenv("CARDLOT_SIGN_IN", sign_in)
+    with pytest.raises(ValueError, match="CARDLOT_SIGN_IN must be on"):
+        load_settings()
+    monkeypatch.setenv("CARDLOT_SIGN_IN", "on")
+    assert load_settings().sign_in_required
+
+
 def test_refused_when_sign_in_is_on(tmp_path):
     client = local_client(make_app(tmp_path, sign_in_required=True))
     assert client.post("/api/auth/auto-sign-in").status_code == 404
@@ -57,6 +70,15 @@ def test_creates_one_user_without_a_password_when_there_is_no_approver(tmp_path)
     assert refused.status_code == 401
 
 
+def test_two_requests_at_the_very_first_start_both_get_in(tmp_path, monkeypatch):
+    client = local_client(create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", False))
+    assert client.post("/api/auth/auto-sign-in").status_code == 200
+    # The second request looks before the first one has saved the user, then looks again.
+    looks = iter([lambda session: None, auth._first_approver])
+    monkeypatch.setattr(auth, "_first_approver", lambda session: next(looks)(session))
+    assert client.post("/api/auth/auto-sign-in").json()["user"]["username"] == DEFAULT_USERNAME
+
+
 def test_signs_this_computer_in_and_records_it(tmp_path):
     app = make_app(tmp_path)
     client = local_client(app)
@@ -64,8 +86,7 @@ def test_signs_this_computer_in_and_records_it(tmp_path):
     response = client.post("/api/auth/auto-sign-in")
     assert response.status_code == 200
     assert response.json()["user"]["username"] == "test-user"
-    headers = {"Authorization": f"Bearer {response.json()['token']}"}
-    assert client.get("/api/auth/me", headers=headers).json()["role"] == "approver"
+    assert client.get("/api/auth/me").json()["role"] == "approver"
     with session_scope(app.state.session_factory) as session:
         uses = session.scalars(select(AuditLog).where(AuditLog.action == "user.auto_sign_in")).all()
         assert len(uses) == 1

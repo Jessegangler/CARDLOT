@@ -117,7 +117,7 @@ export function buildPartnerMoneyPreview(input: PartnerMoneyInput): PartnerMoney
     );
   }
   if (input.kind === "draw") {
-    if (!input.isApprover) problems.push("Only Jesse can record a draw.");
+    if (!input.isApprover) problems.push("Only the approver can record a draw.");
     if (input.note.trim() === "") problems.push("Note that all three partners agreed.");
   }
 

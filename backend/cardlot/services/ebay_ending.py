@@ -36,8 +36,8 @@ from ..models import (
     WhatnotShowCard,
     utcnow,
 )
+from ..permissions import Permission, require
 from . import ebay_account, ebay_health, restore_pending
-from .ledger import require_approver, require_writer
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ def auto_end_setting(session: Session) -> AutoEndSetting:
 
 def set_auto_end(session: Session, user: User, on: bool) -> AutoEndSetting:
     """Only the approver (Jesse) may change it. Shows in History."""
-    require_approver(user, f'change "{SWITCH_WORDS}"')
+    require(user, f'change "{SWITCH_WORDS}"', Permission.BUSINESS)
     row = session.scalars(select(EbayAutoEnd)).first()
     if row is None:
         row = EbayAutoEnd(is_on=False)
@@ -105,7 +105,7 @@ def can_end(row: StillLiveOnEbay, connected: bool) -> bool:
 def end_listing(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> None:
     """A person clicked "End the listing". When eBay can't be reached or refuses, the EbayError says so, and the row
     stays on the list."""
-    require_writer(user, "end eBay listings")
+    require(user, "end eBay listings", Permission.LIST_ON_EBAY)
     row = session.get(StillLiveOnEbay, row_id)
     if row is None:
         raise NotFound(f"Nothing on the list has number {row_id}.")

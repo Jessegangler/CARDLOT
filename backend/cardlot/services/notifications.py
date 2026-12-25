@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
-from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, Role, User
+from ..models import BankConnection, FeedLine, Notification, NotificationRead, NotificationSetting, User
 from ..money import dollars
+from ..permissions import Permission, may
 
 LATEST_SHOWN = 50
 LINES_LISTED = 5
+MOST_SERIALS = 10
 
 BANK_LINES = "bank_lines"
 BANK_FEED_STOPPED = "bank_feed_stopped"
@@ -32,6 +34,7 @@ EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
 EBAY_PAYOUT = "ebay_payout"
+EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -50,6 +53,7 @@ KINDS = {
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
     EBAY_PAYOUT: "An eBay payout came in",
+    EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -58,7 +62,7 @@ KINDS = {
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
 # A listing that didn't end is a card that can sell twice, and one that did has a buyer waiting for a refund.
-LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED, EBAY_SOLD_TWICE})
+LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED, EBAY_SOLD_TWICE, EBAY_ACCOUNT_CLOSED})
 # Notices saved before kinds existed get theirs from the screen they open.
 KIND_BY_SCREEN = {"reconcile": BANK_LINES, "bank-accounts": BANK_FEED_STOPPED, "backups": BACKUP_FAILED}
 
@@ -173,13 +177,33 @@ def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
         session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
 
 
+def sold_on_ebay_too_many(session: Session, serial: str, sold: int, missing: int) -> None:
+    """eBay sold more cards of a group than are left (#476). Said once: the order is kept from then on."""
+    title = f"eBay sold {sold} of {serial}, but {sold - missing} {'is' if sold - missing == 1 else 'are'} left"
+    body = "Count the cards. If they aren't there, cancel the order on eBay today, or send the buyer what you have."
+    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
+def sold_on_ebay_which(session: Session, order_id: str, serials: list[str]) -> None:
+    """An order for a listing with several cards (#476), said once though the order is seen many times."""
+    title = f"eBay order {order_id}: which cards were sold?"
+    if session.scalars(select(Notification.id).where(Notification.title == title)).first() is not None:
+        return
+    more = " and more" if len(serials) > MOST_SERIALS else ""
+    body = (
+        f"CARDLOT can't tell which of {', '.join(serials[:MOST_SERIALS])}{more}. Put them aside, and pick them when "
+        "the payout comes. To lock one until then, open the card and type the order's number."
+    )
+    session.add(Notification(title=title, body=body, screen="payouts", kind=EBAY_SOLD))
+
+
 def ebay_payout_came_in(session: Session, payout_ref: str, net_cents: int, needs_a_look: bool) -> None:
     """CARDLOT fetched it by itself (#229): a draft until Jesse approves it."""
     body = "Some of its lines need a look first. " if needs_a_look else ""
     session.add(
         Notification(
             title=f"eBay payout {payout_ref} came in: {dollars(net_cents)}",
-            body=f"{body}Jesse: check it and approve it, under Bookkeeping › Payouts.",
+            body=f"{body}For the approver: check it and approve it, under Bookkeeping › Payouts.",
             screen="payouts",
             kind=EBAY_PAYOUT,
         )
@@ -194,6 +218,15 @@ def ebay_payout_refused(session: Session, problem: str) -> None:
         session.add(Notification(title=title, body=problem, screen="payouts", kind=EBAY_PAYOUT))
 
 
+def ebay_account_closed(session: Session) -> None:
+    title = "Your eBay account was closed"
+    body = (
+        "eBay says the account CARDLOT was connected to is closed. CARDLOT deleted its sign-in and listing numbers, "
+        "and its Listed cards are on Hold again. Your books stay. Sell on eBay again? Connect another account."
+    )
+    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_ACCOUNT_CLOSED))
+
+
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
     """Newest first, each with whether this person has read it. Kinds this person switched off are left out in the
     query itself, so a run of hidden notices can't push a warning out of the newest 50."""
@@ -204,7 +237,7 @@ def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:
         .order_by(Notification.id.desc())
     )
     hidden = hidden_kinds(session, user)
-    if user.role == Role.ACCOUNTANT:
+    if not may(user, Permission.DOCUMENTS):
         hidden.append(PAPER_EXPIRES)  # it names papers from folders that login may not see
     if hidden:
         newest = newest.where(Notification.kind.not_in(hidden))

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Contact, ContactKind
-from ..services.ledger import require_writer
+from ..permissions import Permission, require
 from ..services.text_search import contains_text
 
 router = APIRouter(prefix="/api/bookkeeping/contacts", tags=["contacts"])
@@ -60,7 +60,7 @@ def list_contacts(
 
 @router.post("", status_code=201)
 def create_contact(body: ContactIn, session: DbSession, user: CurrentUser) -> ContactOut:
-    require_writer(user, "add contacts")
+    require(user, "add contacts", Permission.KEEP_BOOKS)
     contact = Contact(**_cleaned(body))
     session.add(contact)
     session.commit()
@@ -69,7 +69,7 @@ def create_contact(body: ContactIn, session: DbSession, user: CurrentUser) -> Co
 
 @router.put("/{contact_id}")
 def update_contact(contact_id: int, body: ContactIn, session: DbSession, user: CurrentUser) -> ContactOut:
-    require_writer(user, "edit contacts")
+    require(user, "edit contacts", Permission.KEEP_BOOKS)
     contact = session.get(Contact, contact_id)
     if contact is None:
         raise NotFound(f"No contact {contact_id}.")

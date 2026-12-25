@@ -2,8 +2,10 @@
 // (cards/CardTable.tsx), whose search bar and box-divider tabs are the banner's lower half (inventoryDatabase.css).
 // The view only renders; every value and handler comes from the view model (v).
 
+import { uses } from "../../lib/features";
 import type { ReactNode } from "react";
 import type { ViewProps } from "../../app/types";
+import { can, type Permission } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { CardTable } from "./cards/CardTable";
 import { loadWaiting } from "./sale/saleApi";
@@ -20,13 +22,14 @@ interface ToolProps {
   icon: keyof typeof ICONS;
   /** Always in view under the name, so it reads on a tablet too, where nothing hovers (#272). */
   hint: string;
+  needs: Permission;
   onClick: () => void;
   children: ReactNode;
 }
 
-function Tool({ icon, hint, onClick, children }: ToolProps) {
+function Tool({ icon, hint, needs, onClick, children }: ToolProps) {
   return (
-    <button className={`inv-tool inv-tool-${icon}`} onClick={onClick}>
+    <button className={`inv-tool inv-tool-${icon}`} hidden={!can(needs)} onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d={ICONS[icon]} />
       </svg>
@@ -52,33 +55,54 @@ export function InventoryDatabase({ v }: ViewProps) {
             </svg>
           </h1>
           <div className="inv-add">
-            {v.hasDraft ? (
+            {v.hasDraft && can("buy") ? (
               <button className="inv-draft" onClick={v.openBulk}>
                 {v.bulkCount} {v.bulkCount === 1 ? "card" : "cards"} waiting in a draft
               </button>
             ) : null}
             <button
+              hidden={!can("buy")}
               className="inv-add-one"
               onClick={v.openPurchase}
               title="Cards or a whole collection, paid by cash, Venmo, PayPal, Zelle or bank"
             >
               + Add new inventory
             </button>
-            <button className="inv-add-bulk" onClick={v.openBulk} title="Many cards from one purchase">
+            <button
+              className="inv-add-bulk"
+              hidden={!can("buy")}
+              onClick={v.openBulk}
+              title="Many cards from one purchase"
+            >
               + Add bulk inventory
             </button>
+            {can("import_cards") ? (
+              <button className="inv-add-bulk" onClick={v.openSpreadsheet} title="Your cards from Excel or a CSV file">
+                Bring in a spreadsheet
+              </button>
+            ) : null}
           </div>
         </div>
         <div className="inv-tools">
-          <Tool icon="sell" onClick={v.openSale} hint="A DM sale, or one person outside a show">
-            Sell to a buyer{waiting ? ` · ${waiting} waiting for payment` : ""}
-          </Tool>
-          <Tool icon="trade" onClick={v.openTrade} hint="Our cards for theirs">
-            Trade cards
-          </Tool>
-          <Tool icon="grading" onClick={v.openGrading} hint="Send cards out, mark them back">
-            Grading
-          </Tool>
+          {!uses("direct") && !waiting ? null : can("sell") ? (
+            <Tool icon="sell" needs="sell" onClick={v.openSale} hint="A DM sale, or one person outside a show">
+              Sell to a buyer{waiting ? ` · ${waiting} waiting for payment` : ""}
+            </Tool>
+          ) : (
+            <Tool icon="sell" needs="see_cards" onClick={v.openSale} hint="Who still has to pay, and fees to come">
+              Unpaid sales{waiting ? ` · ${waiting} waiting for payment` : ""}
+            </Tool>
+          )}
+          {uses("trades") ? (
+            <Tool icon="trade" needs="buy" onClick={v.openTrade} hint="Our cards for theirs">
+              Trade cards
+            </Tool>
+          ) : null}
+          {uses("grading") ? (
+            <Tool icon="grading" needs="buy" onClick={v.openGrading} hint="Send cards out, mark them back">
+              Grading
+            </Tool>
+          ) : null}
         </div>
       </div>
       <CardTable
@@ -87,9 +111,9 @@ export function InventoryDatabase({ v }: ViewProps) {
         onImported={v.inventoryChanged}
         initialSearch={v.cardsSearch?.text ?? ""}
         initialOnly={v.cardsSearch?.only ?? null}
-        canPost={v.role === "approver"}
-        openLowValue={() => v.openInventory("low")}
-        onSell={v.openSale}
+        canPost={v.canPost}
+        openLowValue={uses("low_value") ? () => v.openInventory("low") : undefined}
+        onSell={uses("direct") && can("sell") ? v.openSale : undefined}
       />
     </div>
   );

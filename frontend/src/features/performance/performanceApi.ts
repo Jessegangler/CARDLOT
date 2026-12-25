@@ -118,8 +118,8 @@ export function saveSheetChannel(cardIds: number[], channel: string): Promise<{ 
   return putJson<{ changed: number }>("/api/performance/sheet-channel", { card_ids: cardIds, channel });
 }
 
-export type GoalMetric = "sales" | "profit" | "cards";
-/** What to reach every month: cents, or cards. null is no goal. */
+export type GoalMetric = "sales" | "profit" | "cards" | "days";
+/** What to reach every month: cents, cards, or for days to sell the most an average may be. null is no goal. */
 export type Goals = Record<GoalMetric, number | null>;
 
 /** How often a goal is meant: every month (the default), quarter or year (#262). */
@@ -135,6 +135,17 @@ export function loadGoals(period: GoalPeriod = "month"): Promise<Goals> {
 
 export function saveGoal(metric: GoalMetric, target: number | null, period: GoalPeriod = "month"): Promise<Goals> {
   return putJson<Goals>(goalsPath(period), { [metric]: target });
+}
+
+/** What a goal was from the period starting `starts` on (#516). A null target: it was taken away then. */
+export interface GoalTarget {
+  metric: GoalMetric;
+  starts: string;
+  target: number | null;
+}
+
+export function loadGoalTargets(period: GoalPeriod = "month"): Promise<GoalTarget[]> {
+  return getJson<GoalTarget[]>(`/api/performance/goals/history?period=${period}`);
 }
 
 export type OutsideSourceKey = "ebay" | "whatnot" | "youtube";

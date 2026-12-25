@@ -1,6 +1,8 @@
 // View model for calendar: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { uses } from "../../lib/features";
+import { can } from "../../lib/whoIsIn";
 import {
   dateOfKey,
   dropEvent,
@@ -46,6 +48,8 @@ export const calendarMethods = {
       renew: ["Renewal", "#f5b301", "#1b1f2a"],
       meet: ["Meeting", "#1f9d55", "#fff"],
     };
+    /** What new events and the filters offer (#492). Events that are there already keep showing. */
+    const isUsed = (type) => (type === "show" ? uses("in_person") : type !== "stream" || uses("whatnot"));
     const MN = [
       "January",
       "February",
@@ -102,7 +106,7 @@ export const calendarMethods = {
             shows.find((x) => x.calendar_event_id === r.id && x.day === dateOfKey(key(y, m, d))),
             r.id,
           ),
-          canEdit: !r.from,
+          canEdit: !r.from && can("team"),
           title: r.title,
           short: r.title.length > 22 ? r.title.slice(0, 21) + "…" : r.title,
           time: timeText(r),
@@ -170,25 +174,16 @@ export const calendarMethods = {
     const isSel = (y, m, d) => y === c.y && m === c.m && d === c.d;
     const now = new Date();
     const isToday = (y, m, d) => key(y, m, d) === key(now.getFullYear(), now.getMonth(), now.getDate());
-    const dayStyle = (y, m, d, big) => {
-      const sel = isSel(y, m, d);
-      return (
-        "min-height: " +
-        (big ? 220 : 116) +
-        "px; text-align: left; border: 2px solid " +
-        (isToday(y, m, d) ? "#d7263d" : sel ? "#1f4fd1" : "var(--line)") +
-        "; background: " +
-        (sel ? "var(--sel)" : "var(--card)") +
-        "; border-radius: 10px; padding: 8px; font: 400 24px 'Bebas Neue', Impact, sans-serif; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: stretch; position: relative; transition: transform .15s ease-out, box-shadow .15s ease-out;" +
-        (s.open === key(y, m, d)
-          ? " z-index: 25;"
-          : sel
-            ? " transform: scale(1.1); z-index: 2; box-shadow: 0 12px 28px rgba(10,31,68,.28);"
-            : " box-shadow: var(--raised-small);")
-      );
-    };
+    const dayClass = (y, m, d) =>
+      [
+        "cal-day",
+        isToday(y, m, d) ? "today" : "",
+        isSel(y, m, d) ? "picked" : "",
+        s.open === key(y, m, d) ? "open" : "",
+      ].join(" ");
     const startAdd = (y, m, d) => (e) => {
       if (e && e.stopPropagation) e.stopPropagation();
+      if (!can("team")) return;
       clearTimeout(this._grow);
       this.setState({
         cal: Object.assign({}, c, { y, m, d, view: c.view === "week" ? "week" : "month" }),
@@ -217,14 +212,13 @@ export const calendarMethods = {
       cells.push({
         n: "",
         ev: [],
-        style: "min-height: 116px; border: 0; background: var(--soft); border-radius: 10px",
+        cls: "cal-day-empty",
         pick: () => {},
         dbl: () => {},
-        aria: "empty",
+        aria: "",
         showAdd: false,
         isOpen: false,
         noEv: false,
-        popStyle: "",
         popTitle: "",
         add: () => {},
         close: () => {},
@@ -238,31 +232,25 @@ export const calendarMethods = {
         row = Math.floor(i / 7),
         lowRow = row >= nRows - 2 && row > 1,
         leftA = col <= 3;
+      const events = evOn(c.y, c.m, d);
       cells.push({
         n: String(d),
-        ev: evOn(c.y, c.m, d),
-        style: dayStyle(c.y, c.m, d, false),
+        ev: events,
+        cls: dayClass(c.y, c.m, d),
         pick: () => {
           clearTimeout(this._grow);
           this.setState({ cal: Object.assign({}, c, { d }), open: null, adding: false });
         },
         dbl: flash(c.y, c.m, d),
-        aria: MN[c.m] + " " + d,
+        aria: [MN[c.m] + " " + d, ...events.map((event) => event.title)].join(", "),
         showAdd: false,
         isOpen: s.open === key(c.y, c.m, d),
-        noEv: evOn(c.y, c.m, d).length === 0,
+        noEv: events.length === 0,
         popTitle: DOW[col] + " · " + MN[c.m].slice(0, 3) + " " + d,
         add: startAdd(c.y, c.m, d),
         close: closeDay,
         addCls: "btn " + shineCls,
-        popStyle:
-          "position: absolute; z-index: 30; " +
-          (lowRow ? "bottom: -6px;" : "top: -6px;") +
-          (leftA ? " left: -6px;" : " right: -6px;") +
-          " width: calc(200% + 20px); min-height: calc(200% + 20px); box-sizing: border-box; background: linear-gradient(var(--card), var(--card)) var(--page); border: 3px solid #1f4fd1; border-radius: 14px; box-shadow: 0 22px 50px rgba(10,31,68,.35); padding: 12px 14px; cursor: default; transform-origin: " +
-          (lowRow ? "bottom " : "top ") +
-          (leftA ? "left" : "right") +
-          "; font-family: Inter, sans-serif; text-align: left; display: flex; flex-direction: column; gap: 8px",
+        popCls: `dayPop dayPopBox cal-pop ${lowRow ? "low" : "high"} ${leftA ? "left" : "right"}`,
       });
     }
     const selDate = new Date(c.y, c.m, c.d),
@@ -276,7 +264,7 @@ export const calendarMethods = {
         dow: DOW[i],
         n: (m !== c.m ? MN[m].slice(0, 3) + " " : "") + d,
         ev: evOn(y, m, d),
-        style: dayStyle(y, m, d, true),
+        cls: dayClass(y, m, d),
         pick: () => setCal({ y, m, d }),
         dbl: flash(y, m, d),
       };
@@ -387,17 +375,19 @@ export const calendarMethods = {
           : c.view === "week"
             ? "THIS WEEK"
             : "THIS MONTH";
-    const filters = Object.keys(typ).map((t) => {
-      const on = !s.hidden[t];
-      return {
-        label: typ[t][0],
-        on: on ? "true" : "false",
-        bg: typ[t][1],
-        chipBg: on ? typ[t][1] : "#fff",
-        chipFg: on ? typ[t][2] : "#5b6478",
-        toggle: () => this.setState({ hidden: Object.assign({}, s.hidden, { [t]: on }) }),
-      };
-    });
+    const filters = Object.keys(typ)
+      .filter(isUsed)
+      .map((t) => {
+        const on = !s.hidden[t];
+        return {
+          label: typ[t][0],
+          on: on ? "true" : "false",
+          bg: typ[t][1],
+          chipBg: on ? typ[t][1] : "#fff",
+          chipFg: on ? typ[t][2] : "#5b6478",
+          toggle: () => this.setState({ hidden: Object.assign({}, s.hidden, { [t]: on }) }),
+        };
+      });
     const selEvents = evOn(c.y, c.m, c.d);
     const upcoming = [];
     for (let i = 0; i < 14 && upcoming.length < 7; i++) {
@@ -461,30 +451,25 @@ export const calendarMethods = {
       dayPanelOpen: !!s.open || !!s.adding,
       closeDayPanel,
       showForm: !!s.adding && (c.view === "month" || c.view === "week"),
-      formStyle: (() => {
-        const col = c.view === "week" ? selDate.getDay() : (first + c.d - 1) % 7,
-          side = col <= 2 ? "right" : "left";
-        return (
-          "position: absolute; top: 0; bottom: 0; " +
-          side +
-          ": 0; z-index: 40; width: calc((100% - 48px) * 3 / 7 + 16px); min-width: 360px; background: linear-gradient(var(--card), var(--card)) var(--page); border-radius: 14px; box-shadow: 0 24px 60px rgba(10,31,68,.45), 0 0 0 2px #1f4fd1; overflow-y: auto; transform-origin: " +
-          (side === "right" ? "left" : "right") +
-          " 30%"
-        );
-      })(),
+      // The form opens on the side where the day isn't.
+      formCls: `formGrow fbox cal-form ${
+        (c.view === "week" ? selDate.getDay() : (first + c.d - 1) % 7) <= 2 ? "right" : "left"
+      }`,
       formDateLong: DOW[selDate.getDay()] + ", " + MN[c.m] + " " + c.d,
-      typeChips: Object.keys(typ).map((k) => ({
-        label: typ[k][0],
-        on: f.type === k ? "true" : "false",
-        style:
-          "border: 2px solid " +
-          typ[k][1] +
-          "; background: " +
-          (f.type === k ? typ[k][1] : "#fff") +
-          "; color: " +
-          (f.type === k ? typ[k][2] : "#1b1f2a"),
-        pick: () => setF({ type: k }),
-      })),
+      typeChips: Object.keys(typ)
+        .filter((k) => isUsed(k) || f.type === k)
+        .map((k) => ({
+          label: typ[k][0],
+          on: f.type === k ? "true" : "false",
+          style:
+            "border: 2px solid " +
+            typ[k][1] +
+            "; background: " +
+            (f.type === k ? typ[k][1] : "#fff") +
+            "; color: " +
+            (f.type === k ? typ[k][2] : "#1b1f2a"),
+          pick: () => setF({ type: k }),
+        })),
       repChips: [
         ["none", "Never"],
         ["weekly", "Weekly"],

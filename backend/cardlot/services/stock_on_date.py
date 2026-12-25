@@ -24,6 +24,7 @@ from ..models import (
     JournalEntry,
     JournalLine,
     LowValueMove,
+    LowValuePile,
     ShowResult,
     WhatnotShow,
     WhatnotShowCard,
@@ -63,8 +64,14 @@ def stock_on(session: Session, day: date) -> Stock:
     came_in_by_entry = _came_in_by_entry(session)
     sold_later = _sold_without_entry_after(session, day)
     cards = []
-    for card in session.scalars(select(Card).order_by(Card.serial)):
-        if card.is_someone_elses or card.id in made_later:
+    # Only the columns it needs: loading whole cards takes seconds with a big inventory.
+    ours = (
+        select(Card.id, Card.serial, Card.description, Card.purchase_date, Card.cost_cents, Card.status)
+        .where(~Card.is_someone_elses)
+        .order_by(Card.serial)
+    )
+    for card in session.execute(ours):
+        if card.id in made_later:
             continue
         bought_later = card.purchase_date is not None and card.purchase_date > day
         if bought_later and card.id not in came_in_by_entry:
@@ -150,12 +157,14 @@ def _taken_out_after(session: Session, day: date) -> list[CardInStock]:
 
 
 def _pile_on(session: Session, day: date) -> Pool:
-    """The low-value pile. A move that was undone after ``day`` still stood on it."""
+    """Our low-value cards. A move that was undone after ``day`` still stood on it."""
+    of_others = select(LowValuePile.id).where(LowValuePile.consignment_id.is_not(None))
     entry, reversal = aliased(JournalEntry), aliased(JournalEntry)
     cards, cost_cents = session.execute(
         select(func.sum(LowValueMove.cards), func.sum(LowValueMove.cost_cents))
         .outerjoin(entry, entry.id == LowValueMove.entry_id)
         .outerjoin(reversal, reversal.id == entry.reversed_by_entry_id)
+        .where(or_(LowValueMove.pile_id.is_(None), LowValueMove.pile_id.not_in(of_others)))
         .where(LowValueMove.move_date <= day, or_(reversal.id.is_(None), reversal.entry_date > day))
     ).one()
     return Pool(cards or 0, cost_cents or 0)

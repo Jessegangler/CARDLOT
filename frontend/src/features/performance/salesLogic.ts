@@ -1,11 +1,16 @@
 /** The Performance tab's figures, worked out from the list of sales. Pure functions, whole cents. */
 
+import { uses } from "../../lib/features";
 import type { InventorySummary } from "../inventory/dashboard/summaryApi";
 import type { ExpenseRow, Sale } from "./performanceApi";
 import { CHANNEL_LABELS, periodLabel } from "./purchases/purchasesLogic";
 
 export type ChartMetric = "sales" | "gross" | "profit" | "cards" | "fees";
-export type Metric = ChartMetric | "average" | "margin" | "days" | "pace" | "feeRate";
+/** Rates and averages: worked out per bar from its own sales, never added up. */
+export type RateMetric = "margin" | "average" | "feeRate" | "days";
+/** What the bars over time can show. "Sold per week" isn't here: its bars would repeat Transactions. */
+export type BarMetric = ChartMetric | RateMetric;
+export type Metric = BarMetric | "pace";
 export type Split = "sport" | "channel" | "lot";
 export type Filters = Partial<Record<Split, string>>;
 
@@ -14,7 +19,7 @@ export interface Tile {
   label: string;
   hint: string;
   /** Set when the tile can be charted. */
-  chart?: ChartMetric;
+  chart?: BarMetric;
 }
 
 /** The boxes across the top, in pairs: the one on top leads to the one below it. */
@@ -28,26 +33,48 @@ export const TILE_PAIRS: [Tile, Tile][] = [
     { key: "profit", label: "Net profit", hint: "after fees and shipping too", chart: "profit" },
   ],
   [
-    { key: "margin", label: "Profit margin", hint: "net profit ÷ sales" },
-    { key: "average", label: "Profit per sale", hint: "average" },
+    { key: "margin", label: "Profit margin", hint: "net profit ÷ sales", chart: "margin" },
+    { key: "average", label: "Profit per sale", hint: "average", chart: "average" },
   ],
   [
-    { key: "feeRate", label: "Fee rate", hint: "fees and shipping ÷ sales" },
+    { key: "feeRate", label: "Fee rate", hint: "fees and shipping ÷ sales", chart: "feeRate" },
     { key: "fees", label: "Fees paid", hint: "selling fees and shipping", chart: "fees" },
   ],
   [
     { key: "pace", label: "Sold per week", hint: "cards, on average" },
-    { key: "days", label: "Days to sell", hint: "average, purchase to sale" },
+    { key: "days", label: "Days to sell", hint: "average, purchase to sale", chart: "days" },
   ],
 ];
 
-export const CHART_TITLES: Record<ChartMetric, string> = {
+export const CHART_TITLES: Record<BarMetric, string> = {
   cards: "Transactions",
   sales: "Sales",
   gross: "Gross profit",
   profit: "Net profit",
   fees: "Fees paid",
+  margin: "Profit margin",
+  average: "Profit per sale",
+  feeRate: "Fee rate",
+  days: "Days to sell",
 };
+
+/** For each rate: the amount that does add up, for the donut and a sale's share of a bar, and the words after its
+ * figure in an open bar. */
+const RATES: Record<RateMetric, { amount: ChartMetric; words: string }> = {
+  margin: { amount: "profit", words: "margin" },
+  average: { amount: "profit", words: "profit per sale" },
+  feeRate: { amount: "fees", words: "fee rate" },
+  days: { amount: "cards", words: "on average to sell" },
+};
+
+export const isRate = (metric: BarMetric): metric is RateMetric => metric in RATES;
+
+/** The amount behind a bar, for what needs parts that add up. */
+export const amountBehind = (metric: BarMetric): ChartMetric => (isRate(metric) ? RATES[metric].amount : metric);
+
+/** "52% margin", or just "$41" for an amount. */
+export const figureWords = (metric: BarMetric, value: number | null) =>
+  isRate(metric) ? `${show(metric, value)} ${RATES[metric].words}` : show(metric, value);
 
 export const SPLITS: { key: Split; label: string }[] = [
   { key: "lot", label: "Lot" },
@@ -240,7 +267,7 @@ export function attentionItems(summary: InventorySummary): AttentionItem[] {
   if (slow) {
     items.push({
       title: `${cardsText(slow)} listed 30+ days with no sale.`,
-      detail: "Consider a price drop or moving them to Whatnot.",
+      detail: `Consider a price drop${uses("whatnot") ? " or moving them to Whatnot" : ""}.`,
       button: "Open inventory",
       tab: "db",
     });

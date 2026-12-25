@@ -7,7 +7,7 @@ import html
 import re
 import threading
 from dataclasses import dataclass
-from datetime import UTC, date, timedelta
+from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +19,12 @@ from ..ebay import MARKETPLACE, SPORTS_CARD_SINGLES_CATEGORY, EbayClient, EbayEr
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
-from . import card_photos, ebay_account, restore_pending, still_live
+from ..permissions import Permission, require
+from . import business, card_photos, ebay_account, restore_pending, still_live
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .cards import card_leaving
 from .ebay_ending import is_live_offer, on_open_whatnot_show
-from .ledger import require_writer
 from .price_check import LOWEST_PRICE_CENTS
 
 MAX_TITLE_LENGTH = 80
@@ -152,7 +152,7 @@ def list_card(
 ) -> Listed:
     """``shipping_policy_id``: one of the seller's other shipping policies on eBay, for this listing only. Left out,
     the usual one saved in the listing settings is used."""
-    require_writer(user, "list cards on eBay")
+    require(user, "list cards on eBay", Permission.LIST_ON_EBAY)
     restore_pending.check_ebay_allowed(session)
     if price_cents < LOWEST_PRICE_CENTS:
         raise BookkeepingError(f"eBay's lowest price is {dollars(LOWEST_PRICE_CENTS)}.")
@@ -185,7 +185,7 @@ def list_card(
 def list_again(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> Listed:
     """A person clicked "List it again" for a card that came back unsold (#231, step 2): its ended offer goes live as it
     was, at the same price."""
-    require_writer(user, "list cards on eBay")
+    require(user, "list cards on eBay", Permission.LIST_ON_EBAY)
     if ebay is None or ebay_account.connection(session, ebay) is None:
         raise BookkeepingError("eBay is not connected. List the card on eBay, then paste its link on the card's page.")
     restore_pending.check_ebay_allowed(session)
@@ -401,9 +401,10 @@ def follow_price(
         problems.append(f"{card.serial}: the price on eBay is still {was}. {why}")
 
     try:
+        require(user, "change eBay listings", Permission.LIST_ON_EBAY)
         restore_pending.check_ebay_allowed(session)
         token = ebay_account.seller_token(session, ebay)
-    except BookkeepingError as stopped:  # held after a restore, or eBay refused the sign-in (an EbayError)
+    except BookkeepingError as stopped:  # their role, held after a restore, or eBay refused the sign-in
         for card, old in moved:
             still_old(card, old, str(stopped))
         return problems
@@ -439,7 +440,7 @@ def _save_listing(session: Session, card: Card, listing_id: str, price_cents: in
     status = card.status
     on_show = on_open_whatnot_show(session, card)
     left = on_show or status not in (CardStatus.HOLD, CardStatus.LISTED)
-    _mark_listed(card, listing_id, price_cents, offer_id)
+    _mark_listed(session, card, listing_id, price_cents, offer_id)
     if left:
         card_leaving(session, [card], Channel.WHATNOT if on_show else card.sold_channel or Channel.NONE)
         if not on_show:  # one on a show stays Listed, as any listed card there does
@@ -454,13 +455,13 @@ def _left_words(card: Card) -> str:
     )
 
 
-def _mark_listed(card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:
+def _mark_listed(session: Session, card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:
     """``offer_id`` is empty for a listing made on eBay by hand, which CARDLOT can't end."""
     card.status = CardStatus.LISTED
     card.ebay_item_id = listing_id
     card.ebay_offer_id = offer_id
     card.listed_price_cents = price_cents
-    card.listed_date = date.today()
+    card.listed_date = business.today(session)
 
 
 def offer_details(
@@ -550,7 +551,7 @@ ITEM_NUMBER = re.compile(r"(?:/itm/(?:[^/?#]+/)?|^)(\d{9,15})(?:[/?#]|$)")
 def listed_by_hand(session: Session, user: User, card: Card, link: str, price_cents: int) -> Card:
     """A card listed on eBay's own site by a person, without CARDLOT (#228): the pasted link of the finished listing
     marks it Listed, with its price, date and item number, so its link stays and its payout is matched."""
-    require_writer(user, "list cards on eBay")
+    require(user, "list cards on eBay", Permission.LIST_ON_EBAY)
     found = ITEM_NUMBER.search(link.strip())
     if found is None:
         raise BookkeepingError("Paste the link of the listing on eBay, such as https://www.ebay.com/itm/123456789012.")
@@ -562,7 +563,7 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
         raise BookkeepingError(f"{card.serial} already sold on eBay and waits for the payout.")
     if card.status == CardStatus.LISTED and card.ebay_item_id:
         raise BookkeepingError(f"Card {card.serial} already has its listing.")
-    _mark_listed(card, found.group(1), price_cents)
+    _mark_listed(session, card, found.group(1), price_cents)
     audit.log(
         session,
         user,

@@ -1,8 +1,10 @@
 // Lot tracker: each lot's money back against its cost (7e). The table is shared with Performance.
 // Clicking a lot highlights it, and clicking it again takes the highlight off. The buttons work on the highlighted lots.
 
+import { uses } from "../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { LotTable } from "../performance/LotTable";
 import { loadLots } from "../performance/performanceApi";
@@ -60,6 +62,7 @@ export function LotTracker({ v }: ViewProps) {
             Open these cards
           </button>
           <button
+            hidden={!can("buy") || !uses("low_value")}
             className="btn2"
             disabled={lots.length !== 1}
             title="For a lot whose cards are not all logged: the rest are low-value cards"
@@ -68,22 +71,27 @@ export function LotTracker({ v }: ViewProps) {
             What did you pay for it?
           </button>
           {lots.length === 1 && lots[0].low_value_cost_cents ? (
-            <button className="btn2" disabled={!pile.data?.cards} onClick={() => setOpen("pull")}>
+            <button
+              className="btn2"
+              hidden={!can("edit_cards")}
+              disabled={!pile.data?.cards}
+              onClick={() => setOpen("pull")}
+            >
               Pull a card out
             </button>
           ) : null}
           {lots.length === 1 ? (
             <>
-              <button className="btn2" onClick={() => setOpen("split")}>
+              <button className="btn2" hidden={!can("bulk_change")} onClick={() => setOpen("split")}>
                 Split it
               </button>
-              <button className="btn2" onClick={() => setOpen("rename")}>
+              <button className="btn2" hidden={!can("bulk_change")} onClick={() => setOpen("rename")}>
                 Rename it
               </button>
             </>
           ) : null}
           {lots.length === 2 ? (
-            <button className="btn2" onClick={() => setOpen("join")}>
+            <button className="btn2" hidden={!can("bulk_change")} onClick={() => setOpen("join")}>
               Join them into one
             </button>
           ) : null}
@@ -110,7 +118,7 @@ export function LotTracker({ v }: ViewProps) {
           pool={pile.data}
           lots={lots}
           startLot={lots[0].lot}
-          canPost={v.role === "approver"}
+          canPost={v.canPost}
           onSaved={saved}
           onClose={() => setOpen(null)}
         />

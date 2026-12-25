@@ -45,3 +45,221 @@
   gap: 6px;
   margin: 6px 0;
 }
+.calendar-page {
+  flex-flow: row wrap;
+  align-items: flex-start;
+  max-width: 1440px;
+}
+.cal-side {
+  flex: 1 1 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.cal-filter {
+  min-height: 36px;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.cal-day-names,
+.cal-week {
+  margin-top: 14px;
+}
+.cal-day-names {
+  color: var(--accent);
+  font:
+    400 20px "Bebas Neue",
+    Impact,
+    sans-serif;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+.cal-day,
+.cal-day-empty {
+  min-height: 116px;
+  box-sizing: border-box;
+  border-radius: 10px;
+}
+.cal-day-empty {
+  background: var(--soft);
+}
+.cal-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font:
+    400 24px "Bebas Neue",
+    Impact,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--raised-small);
+  transition:
+    transform 0.15s ease-out,
+    box-shadow 0.15s ease-out;
+}
+.cal-week .cal-day {
+  min-height: 220px;
+}
+.cal-day.picked {
+  z-index: 2;
+  border-color: #1f4fd1;
+  background: var(--sel);
+  transform: scale(1.1);
+  box-shadow: 0 12px 28px rgba(10, 31, 68, 0.28);
+}
+.cal-day.today {
+  border-color: #d7263d;
+}
+.cal-day.open {
+  z-index: 25;
+  transform: none;
+  box-shadow: none;
+}
+.cal-event {
+  padding: 3px 6px;
+  border-radius: 5px;
+  font:
+    700 11px/1.25 Inter,
+    sans-serif;
+  white-space: normal;
+}
+/* The opened day lies over its neighbours, away from the edges of the month. */
+.cal-pop {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: calc(200% + 20px);
+  min-height: calc(200% + 20px);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 3px solid #1f4fd1;
+  border-radius: 14px;
+  background: linear-gradient(var(--card), var(--card)) var(--page);
+  box-shadow: 0 22px 50px rgba(10, 31, 68, 0.35);
+  font-family: Inter, sans-serif;
+  text-align: left;
+  cursor: default;
+}
+.cal-pop.high {
+  top: -6px;
+  transform-origin: top left;
+}
+.cal-pop.low {
+  bottom: -6px;
+  transform-origin: bottom left;
+}
+.cal-pop.left {
+  left: -6px;
+}
+.cal-pop.right {
+  right: -6px;
+}
+.cal-pop.high.right {
+  transform-origin: top right;
+}
+.cal-pop.low.right {
+  transform-origin: bottom right;
+}
+.cal-form {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+  width: calc((100% - 48px) * 3 / 7 + 16px);
+  min-width: 360px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: linear-gradient(var(--card), var(--card)) var(--page);
+  box-shadow:
+    0 24px 60px rgba(10, 31, 68, 0.45),
+    0 0 0 2px #1f4fd1;
+}
+.cal-form.right {
+  right: 0;
+  transform-origin: left 30%;
+}
+.cal-form.left {
+  left: 0;
+  transform-origin: right 30%;
+}
+
+@media (max-width: 619px), (pointer: coarse) {
+  .cal-filter,
+  .cal-form .tchip {
+    min-height: 44px;
+  }
+}
+@media (max-width: 619px) {
+  .calendar-page {
+    padding: 12px 8px 24px;
+  }
+  .cal-grid {
+    gap: 4px;
+  }
+  .cal-day,
+  .cal-day-empty {
+    min-height: 58px;
+  }
+  .cal-day {
+    padding: 4px;
+    border-width: 1px;
+  }
+  .cal-day.picked,
+  .cal-day.today {
+    border-width: 2px;
+    transform: none;
+  }
+  /* No room for words: a bar in the color of its kind. The picked day's events are written out under the month. */
+  .cal-grid:not(.cal-week) .cal-day > .cal-event {
+    flex: none;
+    height: 8px;
+    padding: 0;
+    overflow: hidden;
+    color: transparent !important;
+  }
+  .cal-grid:not(.cal-week) .cal-day > .cal-event * {
+    display: none;
+  }
+  .cal-pop {
+    display: none;
+  }
+  /* A week is a list of its days. */
+  .cal-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cal-week .cal-day {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 52px;
+    padding: 6px 10px;
+  }
+  .cal-week .cal-day > .cal-event {
+    flex: 1 1 60%;
+    height: auto;
+    padding: 6px 8px;
+  }
+  .cal-form.left,
+  .cal-form.right {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    width: auto;
+    min-width: 0;
+    border-radius: 0;
+  }
+}

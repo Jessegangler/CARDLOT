@@ -15,12 +15,12 @@ from .. import audit
 from ..errors import BookkeepingError, ChangedMeanwhile, NotFound
 from ..models import Card, Channel, JournalEntry, Sale, User, WaitingSale, utcnow
 from ..money import dollars
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import low_value_cards, pile_sales, sales
-from .cards import SELLABLE_STATUSES
-from .ledger import require_writer
+from .cards import SELLABLE_STATUSES, check_lowest_price
+from .named_piles import check_pile
 from .pile_sales import PileCards
-from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
 
 PAYMENTS = (acct.PaymentMethod.SHOW_CASH, acct.PaymentMethod.PAYPAL, acct.PaymentMethod.VENMO, acct.PaymentMethod.ZELLE)
 FEE_DAYS = 90  # how long a sale without its fee stays on the list to fill in
@@ -69,9 +69,11 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
         raise BookkeepingError("Say how many low-value cards were sold.")
     if any(each.price_cents <= 0 for each in fields.from_pile):
         raise BookkeepingError("Say what the low-value cards were sold for.")
-    left = low_value_cards.pool(session).cards
-    if sum(each.count for each in fields.from_pile) > left:
-        raise BookkeepingError(f"Only {left:,} low-value cards are left. Count the pile if there are more.")
+    for pile_id in {each.pile_id for each in fields.from_pile}:
+        check_pile(session, pile_id)
+        left = low_value_cards.pool(session, pile_id=pile_id).cards
+        if sum(each.count for each in fields.from_pile if each.pile_id == pile_id) > left:
+            raise BookkeepingError(f"Only {left:,} low-value cards are left. Count the pile if there are more.")
     return fields
 
 
@@ -121,8 +123,10 @@ def _fill(sale: WaitingSale, fields: SaleFields) -> None:
 
 def save(session: Session, user: User, fields: SaleFields, sale_id: int | None = None, version: int = 0) -> Waiting:
     """A new waiting sale, or a change to one. Books nothing."""
-    require_writer(user, "save sales")
+    require(user, "save sales", Permission.SELL)
     fields = _checked(session, fields)
+    for card_id, price in fields.cards:
+        check_lowest_price(user, session.get(Card, card_id), price)
     if sale_id is None:
         sale = WaitingSale(created_by_id=user.id)
         _fill(sale, fields)
@@ -160,7 +164,7 @@ def _open(session: Session, sale_id: int) -> WaitingSale:
 
 def cancel(session: Session, user: User, sale_id: int) -> None:
     """Nothing was booked, so nothing is undone: the sale just leaves the list."""
-    require_writer(user, "cancel sales")
+    require(user, "cancel sales", Permission.REFUND)
     sale = _open(session, sale_id)
     sale.cancelled_at = utcnow()
     audit.log(session, user, "sale.waiting_cancel", "waiting_sale", sale.id, sale.buyer_name)
@@ -172,7 +176,7 @@ def mark_paid(
 ) -> Sale:
     """Books it as the direct sale it is, dated the day it was paid. A second press gives back the same sale.
     ``fee_cents`` is what PayPal or Venmo kept, or None when it isn't known yet."""
-    require_writer(user, "record sales")
+    require(user, "record sales", Permission.SELL)
     sale = _waiting_sale(session, sale_id)
     if sale.paid_sale_id is not None:
         return session.get(Sale, sale.paid_sale_id)
@@ -222,7 +226,7 @@ def without_fee(session: Session, today: date) -> list[WithoutFee]:
         .join(JournalEntry, JournalEntry.id == Sale.entry_id)
         .where(
             Sale.channel == Channel.DIRECT,
-            Sale.payment_method.in_([method.value for method in FEE_ACCOUNT_BY_PAYMENT_METHOD]),
+            Sale.payment_method.in_([method.value for method in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD]),
             Sale.fee_cents.is_(None),
             Sale.sale_date >= today - timedelta(days=FEE_DAYS),
             JournalEntry.reversed_by_entry_id.is_(None),

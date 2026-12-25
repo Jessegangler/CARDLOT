@@ -8,6 +8,7 @@
  * Money is whole cents everywhere in this file.
  */
 
+import { usesChannel } from "../../../lib/features";
 import type { CardFacts } from "../cards/cardFacts";
 
 /** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
@@ -81,6 +82,10 @@ export const PURCHASE_CHANNELS = {
   direct: "Direct (DM, social media)",
 };
 export type PurchaseChannel = keyof typeof PURCHASE_CHANNELS;
+
+/** The ones to pick from: what the business uses, and the one already chosen. */
+export const purchaseChannels = (chosen: string): [string, string][] =>
+  Object.entries(PURCHASE_CHANNELS).filter(([key]) => key === chosen || usesChannel(key));
 
 export interface PurchaseInput {
   cards: PurchaseCardInput[];
@@ -223,7 +228,7 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
   if (input.payment === "partner_personal") {
     // The server refuses a partner payment without this choice, even for a draft.
     if (input.personalChoice === null) problems.push("A partner paid personally: pick pay back or add to capital.");
-    warnings.push("A partner paid personally. Flagged for Jesse.");
+    warnings.push("A partner paid personally. Flagged for the approver.");
   }
 
   const canSave = problems.length === 0;

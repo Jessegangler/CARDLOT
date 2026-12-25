@@ -13,7 +13,9 @@ export type TextFact =
   | "insert_name"
   | "variation"
   | "team"
+  | "numbered_answer"
   | "print_run"
+  | "graded_answer"
   | "grader"
   | "grade"
   | "cert_number"
@@ -38,6 +40,9 @@ export const PLAYER_FIELD: TextFactField = {
   placeholder: "Comma between several",
 };
 
+/** Goes next to the sport, because the sport decides which teams it offers (#484). */
+export const TEAM_FIELD: TextFactField = { name: "team", label: "Team", maxLength: 60 };
+
 export const PRINTED_FIELDS: TextFactField[] = [
   { name: "year", label: "Year", maxLength: 10, placeholder: "YYYY or YYYY-YY" },
   { name: "manufacturer", label: "Manufacturer", maxLength: 40 },
@@ -45,7 +50,8 @@ export const PRINTED_FIELDS: TextFactField[] = [
   { name: "card_number", label: "Card number", maxLength: 20 },
   { name: "insert_name", label: "Insert name", maxLength: 80 },
   { name: "variation", label: "Variation / parallel", maxLength: 80, placeholder: "Color or pattern" },
-  { name: "team", label: "Team", maxLength: 60 },
+  TEAM_FIELD,
+  { name: "numbered_answer", label: "Serial numbered?", maxLength: 3, choices: ["", "Yes", "No"] },
   { name: "print_run", label: "Numbered", maxLength: 20, placeholder: "As printed, with the /" },
 ];
 
@@ -58,6 +64,7 @@ export const FLAG_FIELDS: { name: FlagFact; label: string }[] = [
 ];
 
 export const GRADING_FIELDS: TextFactField[] = [
+  { name: "graded_answer", label: "Graded?", maxLength: 3, choices: ["", "Yes", "No"] },
   { name: "grader", label: "Graded by", maxLength: 20, choices: ["", "PSA", "Beckett", "SGC", "CGC", "Other"] },
   { name: "grade", label: "Grade", maxLength: 10 },
   { name: "cert_number", label: "Cert number", maxLength: 30 },
@@ -82,18 +89,46 @@ export const BLANK_FACTS: CardFacts = {
   insert_name: "",
   variation: "",
   team: "",
+  numbered_answer: "",
   print_run: "",
   is_rookie: false,
   is_autographed: false,
   is_relic: false,
   is_color_match: false,
   is_number_match: false,
+  graded_answer: "",
   grader: "",
   grade: "",
   cert_number: "",
   condition: "",
   notes: "",
 };
+
+type SomeTextFacts = Partial<Record<TextFact, string>>;
+
+const ONLY_WHEN_GRADED: TextFact[] = ["grader", "grade", "cert_number"];
+
+/** The boxes that the answers rule out (#483), as the server has them (RULED_OUT in backend/cardlot/services/cards.py). */
+function ruledOutBy(facts: SomeTextFacts): TextFact[] {
+  const ruledOut: TextFact[] = [];
+  if (facts.graded_answer === "No") ruledOut.push(...ONLY_WHEN_GRADED);
+  if (facts.graded_answer === "Yes") ruledOut.push("condition");
+  if (facts.numbered_answer === "No") ruledOut.push("print_run");
+  return ruledOut;
+}
+
+/** A box the answers rule out. One that holds something anyway stays open, to be cleared by hand. */
+export function notApplicable(facts: SomeTextFacts, name: TextFact): boolean {
+  return !facts[name] && ruledOutBy(facts).includes(name);
+}
+
+/** The boxes that hold something the answers rule out. The card can't be saved until a person settles it. */
+export function contradicting(facts: SomeTextFacts): TextFact[] {
+  return ruledOutBy(facts).filter((name) => facts[name]?.trim());
+}
+
+/** Said in place of a box that is ruled out. */
+export const NOT_APPLICABLE = "✕ Not applicable";
 
 /** A title written the way our listings are: "2026 Topps Series 1 - Austin Wells #220 Purple Foil /250 (RC)". */
 export function titleFromFacts(facts: CardFacts): string {

@@ -21,5 +21,13 @@ class ChangedMeanwhile(BookkeepingError):
     """Someone else saved a newer version first; nothing was saved, so their work isn't lost."""
 
 
+class PasswordNeeded(BookkeepingError):
+    """They have to type their password again first. The browser asks for it, then sends the same thing once more."""
+
+
+class TooManyTries(BookkeepingError):
+    """Too many wrong passwords or codes; the message says how long to wait."""
+
+
 class NotSignedIn(BookkeepingError):
     """No valid sign-in token was sent."""

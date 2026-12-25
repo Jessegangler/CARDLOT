@@ -1,9 +1,11 @@
 // Sabo's box on its Overview (issue 202, part 2): what Sabo found, and what was done with Sabo. Real data only:
 // the lines come from Sabo's checks on the server, and "Done with Sabo" from History.
 
+import { uses } from "../../lib/features";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadHistory } from "../operations/history/historyApi";
 import { serverTime } from "../../lib/serverTime";
+import { can } from "../../lib/whoIsIn";
 import { appLink, checkNow, JOB_NAMES, loadSuggestions, notNow, type Suggestion } from "./saboWatchesApi";
 
 /** History's words for steps taken with Sabo (backend/cardlot/services/history.py). */
@@ -14,13 +16,14 @@ interface Props {
   /** Opens a page in the app, in the shape history links use. */
   goTo: (link: object) => void;
   openWatches: () => void;
-  /** The accountant's login only reads. */
+  /** Whether they may do something with a suggestion, or only read it. */
   canChange: boolean;
 }
 
 export function SaboSuggestions({ goTo, openWatches, canChange }: Props) {
   const found = useLoad(loadSuggestions);
-  const done = useLoad(() => loadHistory({ q: DONE_WITH_SABO }, DONE_SHOWN));
+  const seesHistory = can("see_books") && uses("ebay"); // it only lists what went on eBay
+  const done = useLoad(async () => (seesHistory ? loadHistory({ q: DONE_WITH_SABO }, DONE_SHOWN) : null));
   const act = useAction();
   const shown = found.data;
 
@@ -67,7 +70,9 @@ export function SaboSuggestions({ goTo, openWatches, canChange }: Props) {
         </div>
       ))}
 
-      <b className="sabo-box-sub">Done with Sabo</b>
+      <b className="sabo-box-sub" hidden={!seesHistory}>
+        Done with Sabo
+      </b>
       {done.error ? <div className="sabo-box-note">{done.error}</div> : null}
       {done.data && done.data.events.length === 0 ? (
         <div className="sabo-box-note">Nothing done with Sabo yet. Cards listed on eBay through Sabo show here.</div>

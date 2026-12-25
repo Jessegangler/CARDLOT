@@ -17,9 +17,10 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, LotChange, LotChangeKind, LowValueLotShare, LowValueMove, User
 from ..money import dollars
+from ..permissions import Permission, require
 from . import lot_shares
 from .card_names import name_key
-from .ledger import require_writer
+from .known_names import DELETED_NAME
 from .lot_history import lot_changes
 from .lots import lot_figures
 
@@ -38,7 +39,7 @@ def split_lot(
     low_value_cards: int | None = None,
 ) -> LotChange:
     """Cards of ``lot``, and part of its amount in low-value cards, go to a lot of their own."""
-    require_writer(user, "split lots")
+    require(user, "split lots", Permission.BULK_CHANGE)
     if not _exists(session, lot):
         raise BookkeepingError(f'There is no lot called "{lot}".')
     new_lot = _new_name(session, new_lot)
@@ -75,7 +76,7 @@ def split_lot(
 
 
 def rename_lot(session: Session, user: User | None, *, lot: str, new_name: str) -> LotChange:
-    require_writer(user, "rename lots")
+    require(user, "rename lots", Permission.BULK_CHANGE)
     if " ".join(new_name.split()) == lot:
         raise BookkeepingError("That is its name already.")
     return _move_all(session, user, LotChangeKind.RENAME, lot, _new_name(session, new_name, renaming=lot))
@@ -83,7 +84,7 @@ def rename_lot(session: Session, user: User | None, *, lot: str, new_name: str) 
 
 def join_lots(session: Session, user: User | None, *, lot: str, into: str) -> LotChange:
     """One purchase that got two names. ``into`` keeps its name, and the amounts in low-value cards are added up."""
-    require_writer(user, "join lots")
+    require(user, "join lots", Permission.BULK_CHANGE)
     if name_key(lot) == name_key(into):
         raise BookkeepingError("Choose another lot to join it with.")
     if not _exists(session, into):
@@ -96,11 +97,13 @@ def join_lots(session: Session, user: User | None, *, lot: str, into: str) -> Lo
 
 
 def undo_change(session: Session, user: User | None, change_id: int) -> None:
-    require_writer(user, "undo a change to a lot")
+    require(user, "undo a change to a lot", Permission.BULK_CHANGE)
     changes = lot_changes(session)
     change = next((each for each in changes if each.id == change_id), None)
     if change is None:
         raise NotFound("That change does not exist, or it is already undone.")
+    if DELETED_NAME in change.from_lot or DELETED_NAME in change.to_lot:
+        raise BookkeepingError("This lot had the name of a person who was deleted, so it can't be undone.")
     old, new = name_key(change.from_lot), name_key(change.to_lot)
     if any(each.id > change.id and {name_key(each.from_lot), name_key(each.to_lot)} & {old, new} for each in changes):
         raise BookkeepingError("One of these lots was split, joined or renamed again since. Undo that first.")

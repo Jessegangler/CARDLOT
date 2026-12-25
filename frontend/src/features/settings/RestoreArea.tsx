@@ -1,9 +1,10 @@
 // Settings › Backups, apart from "Save a backup now": putting a backup back (#263). Check it, see what would be lost,
 // type RESTORE. Today is saved first, and the swap happens when CARDLOT starts again; Undo puts today back.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "../../lib/apiClient";
 import { useLoad } from "../bookkeeping/useLoad";
+import { when } from "./backupTimes";
 import {
   askToRestore,
   cancelRestore,
@@ -11,10 +12,12 @@ import {
   checkListed,
   liftEbayHold,
   loadRestoreStatus,
+  restoredAndOpenAgain,
   settleCard,
   undoRestore,
   type Checked,
   type RestoredCard,
+  type RestoreStatus,
 } from "./restoreApi";
 
 const COUNTED: [string, string][] = [
@@ -25,6 +28,8 @@ const COUNTED: [string, string][] = [
   ["receipts", "receipts"],
 ];
 
+const isRestarting = (status: RestoreStatus | null | undefined) => !!status?.pending && !!status.restarts_itself;
+
 function problemOf(problem: unknown): string {
   return problem instanceof ApiError ? problem.message : "Something went wrong. Nothing was changed.";
 }
@@ -33,6 +38,8 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
   const status = useLoad(loadRestoreStatus);
   const [chosen, setChosen] = useState<{ name: string; checked: Checked } | null>(null);
   const [typed, setTyped] = useState("");
+  // Undo has a box of its own: the one for a picked backup is only there while one is picked.
+  const [undoTyped, setUndoTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -59,6 +66,11 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
     });
 
   const now = status.data;
+  const restarting = isRestarting(now);
+  useEffect(() => {
+    if (restarting) void restoredAndOpenAgain().then(() => window.location.reload());
+  }, [restarting]);
+
   return (
     <section className="card set-card set-restore" aria-label="Restore">
       <h2 className="h2">Restore a backup</h2>
@@ -67,7 +79,13 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
         CARDLOT saves a backup of today first, so you can undo it.
       </p>
 
-      {now?.pending ? (
+      {restarting ? (
+        <div className="set-warning" role="status">
+          Putting {now?.pending} back. CARDLOT closes and opens again by itself, which can take a few minutes. Leave
+          this page open: it loads again when it is done.
+        </div>
+      ) : null}
+      {now?.pending && !restarting ? (
         <div className="set-warning" role="status">
           {now.pending} goes back when CARDLOT starts again. Close both CARDLOT windows and start it again to finish.{" "}
           <button className="btn2" disabled={busy} onClick={() => run(cancelRestore)}>
@@ -83,11 +101,22 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
           {now.last.ok && now.last.saved_first ? (
             <span>
               {" "}
-              To undo it, type RESTORE below and press Undo.{" "}
+              To undo it, type RESTORE and press Undo.{" "}
+              <input
+                className="in"
+                aria-label="Type RESTORE to undo"
+                value={undoTyped}
+                onChange={(e) => setUndoTyped(e.target.value)}
+              />{" "}
               <button
                 className="btn2"
-                disabled={busy || typed.trim() !== "RESTORE"}
-                onClick={() => run(() => undoRestore(typed))}
+                disabled={busy || undoTyped.trim() !== "RESTORE"}
+                onClick={() =>
+                  run(async () => {
+                    await undoRestore(undoTyped);
+                    setUndoTyped("");
+                  })
+                }
               >
                 Undo
               </button>
@@ -145,7 +174,7 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
             <tbody>
               <tr>
                 <td>Made</td>
-                <td>{chosen.checked.backup.made_at ?? "—"}</td>
+                <td>{chosen.checked.backup.made_at ? when(chosen.checked.backup.made_at) : "—"}</td>
                 <td />
               </tr>
               {COUNTED.map(([key, words]) => (

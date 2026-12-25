@@ -17,17 +17,20 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
+from ..db import one_of
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
+from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
-from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
+from ..permissions import Permission, require
+from ..services import business, ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
-from ..services.cards import back_with_us, card_leaving, sold_in_app
+from ..services.cards import back_with_us, card_leaving, check_answers, ruled_out_by, sold_in_app
 from ..services.completed_sales import latest_sale
+from ..services.import_names import names_by_card
 from ..services.inventory_summary import inventory_summary
-from ..services.ledger import require_writer
 from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
 from ..services.waiting_sales import waiting_for
@@ -42,12 +45,14 @@ MAX_TITLE_SUGGESTIONS = 100
 # Anything shorter would match far too many titles.
 SHORTEST_PLAYER_NAME = 3
 TOTAL_COUNT_HEADER = "X-Total-Count"
+# Of every card that matches: a group counts as all its cards, where the count above is one for its row.
+TOTAL_CARDS_HEADER, TOTAL_COST_HEADER = "X-Total-Cards", "X-Total-Cost-Cents"
 
 
 @router.get("/summary")
 def get_summary(session: DbSession, _user: CurrentUser) -> dict:
     """The inventory dashboard's figures, as of today. See services/inventory_summary.py for the fields."""
-    return asdict(inventory_summary(session, date.today()))
+    return asdict(inventory_summary(session, business.today(session)))
 
 
 # A filter that can repeat in the address: ?sport=Hockey&sport=Baseball.
@@ -71,6 +76,7 @@ def _card_filters(
     variation: Values = None,
     grader: Values = None,
     grade: Values = None,
+    came_in_with: Values = None,
     is_rookie: bool | None = None,
     is_autographed: bool | None = None,
     is_relic: bool | None = None,
@@ -85,6 +91,8 @@ def _card_filters(
     purchased_to: date | None = None,
     listed_from: date | None = None,
     listed_to: date | None = None,
+    extra_field: str = "",
+    extra_contains: str = "",
 ) -> CardFilters:
     values = {
         "sport": sport,
@@ -114,6 +122,7 @@ def _card_filters(
         statuses=status or [],
         values={name: chosen for name, chosen in values.items() if chosen},
         flags={name: ticked for name, ticked in flags.items() if ticked is not None},
+        imports=came_in_with or [],
         numbered=numbered,
         cost_min_cents=cost_min_cents,
         cost_max_cents=cost_max_cents,
@@ -123,6 +132,8 @@ def _card_filters(
         purchased_to=purchased_to,
         listed_from=listed_from,
         listed_to=listed_to,
+        extra_field=extra_field,
+        extra_contains=extra_contains,
     )
 
 
@@ -142,20 +153,26 @@ def list_cards(
 ) -> list[CardOut]:
     """The cards that match every filter. ``status`` and the filters typed ``Values`` can repeat
     (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
-    must be in the serial, description or lot, ignoring case. The ``X-Total-Count`` header holds how many cards
-    match in all, for "showing 100 of 562". ``watch`` leaves only the cards one of Sabo's watches means (#264), and
-    ``watch_bought`` with ``watch_lot`` only those from one purchase."""
+    must be in the serial, description, lot, player or an extra field, ignoring case. The ``X-Total-Count`` header
+    holds how many cards match in all, for "showing 100 of 562", and two more headers what they add up to. ``watch``
+    leaves only the cards one of Sabo's watches means (#264), and ``watch_bought`` with ``watch_lot`` only those from
+    one purchase."""
     matching = matching_cards(filters)
     if watch:
-        meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)
-        matching = matching.where(Card.id.in_(meant))
-    response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
+        meant = sabo_watches.card_ids(session, watch, business.today(session), watch_bought, watch_lot)
+        matching = matching.where(one_of(Card.id, meant))
+    every = matching.subquery()
+    figures = select(func.count(), func.sum(every.c.group_count), func.sum(every.c.cost_cents)).select_from(every)
+    headers = (TOTAL_COUNT_HEADER, TOTAL_CARDS_HEADER, TOTAL_COST_HEADER)
+    for header, figure in zip(headers, session.execute(figures).one(), strict=True):
+        response.headers[header] = str(figure or 0)
     page = in_order(matching, sort, descending).limit(limit).offset(offset)
     return _with_shows(session, [CardOut.of(card) for card in session.scalars(page)])
 
 
 def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
     ids = [card.id for card in cards]
+    sheets = names_by_card(session, ids)
     names, buyers = show_posting.names_by_card(session, ids), waiting_for(session)
     fronts = select(CardPhoto.card_id).where(CardPhoto.card_id.in_(ids), CardPhoto.side == PhotoSide.FRONT)
     pictured = set(session.scalars(fronts))
@@ -165,6 +182,7 @@ def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
                 "show_to_wrap_up": names.get(card.id, ""),
                 "waiting_for": buyers.get(card.id, ""),
                 "has_front_photo": card.id in pictured,
+                "came_in_with": sheets.get(card.id, ""),
             }
         )
         for card in cards
@@ -179,6 +197,12 @@ class TitleSuggestion(BaseModel):
 
 
 # Declared before /cards/{card_id}, which would otherwise take "title-suggestions" as a card id.
+@router.get("/teams")
+def teams(_user: CurrentUser) -> dict[str, list[dict[str, str]]]:
+    """The teams of each sport, for the Team box (#484)."""
+    return teams_by_sport()
+
+
 @router.get("/cards/title-suggestions")
 def suggest_titles(
     session: DbSession,
@@ -281,7 +305,9 @@ def update_card(
 ) -> CardDetailsOut:
     """Save the card details screen, and a new sport on the player's other cards when ``sport_for_player`` is sent.
     Each change is written to the audit log with its old and new value."""
-    require_writer(user, "edit cards")
+    require(user, "edit cards", Permission.EDIT_CARDS)
+    if body.sport_for_player:
+        require(user, "change many cards at once", Permission.BULK_CHANGE)
     card = _card(session, card_id)
     price_before = card.listed_price_cents
     new_values = body.model_dump(exclude_unset=True, exclude={"sport_for_player"})
@@ -289,6 +315,8 @@ def update_card(
     if (lot, bought) != (card.lot, card.purchase_date):
         check_lot_date(session, lot, bought, card.id)
     _apply(session, user, card, new_values)
+    if ANSWERED & new_values.keys():
+        check_answers(card)
     if body.sport_for_player and new_values.get("sport"):
         same_player = select(Card).where(contains_text(body.sport_for_player, Card.description), Card.id != card.id)
         for other in session.scalars(same_player):
@@ -305,6 +333,14 @@ def update_card(
 # Never cost, purchase date, serial or the statuses that book something (Sold, At grader, Lost / gone): those go
 # through their own events.
 MAX_BULK_CARDS = 2000
+# Fields that have to agree with each other (#483).
+ANSWERED = {"graded_answer", "numbered_answer", "grader", "grade", "cert_number", "condition", "print_run"}
+# What a card is being marked as when the answer rules out this detail.
+MARKED = {
+    **dict.fromkeys(("grader", "grade", "cert_number"), "not graded"),
+    "condition": "graded",
+    "print_run": "not numbered",
+}
 BULK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED)
 NAMED_CARDS = 5
 
@@ -331,6 +367,8 @@ class BulkChanges(BaseModel):
     insert_name: str = Field(default="", max_length=80)
     variation: str = Field(default="", max_length=80)
     card_number: str = Field(default="", max_length=20)
+    graded_answer: Literal["", "Yes", "No"] = ""
+    numbered_answer: Literal["", "Yes", "No"] = ""
     grader: str = Field(default="", max_length=20)
     grade: str = Field(default="", max_length=10)
     condition: str = Field(default="", max_length=30)
@@ -344,6 +382,10 @@ class BulkChanges(BaseModel):
 class BulkEdit(BaseModel):
     card_ids: list[int] = Field(min_length=1, max_length=MAX_BULK_CARDS)
     changes: BulkChanges
+    # What a person saw and agreed to clear, because the new graded or numbered answer rules it out (#483),
+    # or because the team belongs to another sport than the new one (#484):
+    # card id -> field -> its value, such as {7: {"print_run": "12/99"}}.
+    clear: dict[int, dict[str, str]] = Field(default_factory=dict)
 
 
 class BulkResult(BaseModel):
@@ -370,8 +412,27 @@ def _named(cards: list[Card]) -> str:
     return names + (f" and {len(cards) - NAMED_CARDS} more" if len(cards) > NAMED_CARDS else "")
 
 
-def _bulk_values(card: Card, changes: BulkChanges) -> dict[str, object]:
+def _agreed_to_clear(card: Card, values: dict[str, object], agreed: dict[str, str]) -> list[str]:
+    """The details that the new answers rule out, and a team of another sport than the new one. Refuses one that the
+    person didn't see: the card may have changed since they looked. A value sent along is never cleared:
+    ``check_answers`` refuses it."""
+    marked = MARKED
+    held = {field: getattr(card, field) for field in ruled_out_by(values) if field not in values}
+    if "team" not in values and is_wrong_sport(str(values.get("sport") or ""), card.team):
+        held["team"], marked = card.team, MARKED | {"team": values["sport"]}
+    held = {field: value for field, value in held.items() if value}
+    for field, value in held.items():
+        if agreed.get(field) != value:
+            raise BookkeepingError(
+                f"{card.serial} has {value}, so it can't be marked {marked[field]} unless you agree to clear that. It "
+                "may have changed since you looked. Nothing was changed. Check again."
+            )
+    return list(held)
+
+
+def _bulk_values(card: Card, changes: BulkChanges, agreed: dict[str, str]) -> dict[str, object]:
     values = changes.model_dump(exclude_unset=True, exclude={"price_change_percent", "status"})
+    values |= dict.fromkeys(_agreed_to_clear(card, values, agreed), "")
     if changes.status is not None:
         values["status"] = CardStatus(changes.status)
     if changes.price_change_percent is not None:
@@ -411,7 +472,7 @@ def _check_bulk(session: Session, cards: list[Card], changes: BulkChanges) -> No
 def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: CurrentUser) -> BulkResult:
     """Change many cards at once: all of them or none. One audit log entry per card, as a single edit makes.
     Nothing here touches the books."""
-    require_writer(user, "edit cards")
+    require(user, "edit cards", Permission.BULK_CHANGE)
     ids = list(dict.fromkeys(body.card_ids))
     cards = list(session.scalars(select(Card).where(Card.id.in_(ids))))
     missing = sorted(set(ids) - {card.id for card in cards})
@@ -419,19 +480,26 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
         raise NotFound(f"No card {', '.join(str(card_id) for card_id in missing[:NAMED_CARDS])}.")
     _check_bulk(session, cards, body.changes)
     prices_before = [(card, card.listed_price_cents) for card in cards]
-    undo, changed = [], 0
+    changed: list[tuple[Card, dict[str, object]]] = []  # with each card's own old values
     for card in cards:
-        values = _bulk_values(card, body.changes)
+        values = _bulk_values(card, body.changes, body.clear.get(card.id, {}))
         old = {field: _plain(getattr(card, field)) for field in values}
-        if _apply(session, user, card, values):
-            changed += 1
-            undo.append({"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in values}})
+        applied = _apply(session, user, card, values)
+        if ANSWERED & values.keys():
+            check_answers(card)  # the request stops here with nothing committed: all of the cards or none
+        if applied:
+            changed.append((card, old))
     use_one_spelling(session, user)
+    # Only now: a name may just have got another spelling, and undo compares the cards with what was saved.
+    undo = [
+        {"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in old}}
+        for card, old in changed
+    ]
     session.commit()
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()
     return BulkResult(
-        changed=changed, cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
+        changed=len(changed), cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
     )
 
 
@@ -439,8 +507,8 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
 def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: CurrentUser) -> BulkResult:
     """Put back each card's own old values from a bulk edit. Refuses, and changes nothing, if any of those cards
     was changed since (its value is no longer what the bulk edit saved)."""
-    require_writer(user, "edit cards")
-    allowed = set(BulkChanges.model_fields) - {"price_change_percent"}
+    require(user, "edit cards", Permission.BULK_CHANGE)
+    allowed = set(BulkChanges.model_fields) - {"price_change_percent"} | {"cert_number", "print_run"}
     cards = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_([i.id for i in body.items])))}
     moved = []
     for item in body.items:
@@ -465,6 +533,8 @@ def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: Curren
             else:
                 back_with_us(session, [card])
         changed += _apply(session, user, card, values)
+        if ANSWERED & values.keys():
+            check_answers(card)  # a detail filled in since may contradict the old answer
     session.commit()
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()

@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
@@ -27,8 +28,10 @@ import {
   withEbayNote,
   type Person,
 } from "./consignmentLogic";
+import { loadBusiness, NO_NAME } from "../../settings/businessApi";
 import { NewDealForm, TermsForm } from "./DealForm";
 import { LostForm, PaymentForm, SoldForm } from "./MoneyForms";
+import { TheirPileRow } from "./TheirPiles";
 
 const SIDES: { direction: Direction; label: string; none: string }[] = [
   { direction: "in", label: "Cards we sell for others", none: "We aren't selling anyone else's cards." },
@@ -54,7 +57,7 @@ export function ConsignmentTab({ v }: ViewProps) {
     <>
       <div className="sales-tab-head">
         <h1 className="h2">Consignment</h1>
-        <div className="consign-buttons">
+        <div className="consign-buttons" hidden={!can("edit_cards")}>
           <button className="btn" onClick={() => start("in")}>
             Take in someone&apos;s cards
           </button>
@@ -96,7 +99,7 @@ export function ConsignmentTab({ v }: ViewProps) {
           person={person}
           direction={direction}
           today={today}
-          postNow={v.role === "approver"}
+          postNow={v.canPost}
           saved={saved}
         />
       ))}
@@ -113,8 +116,9 @@ interface SharedProps {
 function PersonCard({ person, direction, ...shared }: SharedProps & { person: Person; direction: Direction }) {
   const [paying, setPaying] = useState(false);
   const [copied, setCopied] = useState("");
+  const seller = useLoad(loadBusiness).data?.display_name || NO_NAME;
   const copy = () =>
-    navigator.clipboard.writeText(statementText(person, shared.today)).then(
+    navigator.clipboard.writeText(statementText(person, shared.today, seller)).then(
       () => setCopied("Copied. Paste it in a message."),
       () => setCopied("Your browser didn't allow copying."),
     );
@@ -130,7 +134,7 @@ function PersonCard({ person, direction, ...shared }: SharedProps & { person: Pe
         </strong>
         <div className="consign-buttons">
           {person.openCents > 0 && !paying ? (
-            <button className="btn" onClick={() => setPaying(true)}>
+            <button className="btn" hidden={!can("buy")} onClick={() => setPaying(true)}>
               {direction === "in" ? "We paid them" : "They paid us"}
             </button>
           ) : null}
@@ -205,7 +209,7 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
         {open && deal.due_date ? (
           <b className={`consign-${dueNote(deal.due_date, today).look}`}>{dueNote(deal.due_date, today).text}</b>
         ) : null}
-        <button className="btn2" onClick={() => setDoing({ what: "terms" })}>
+        <button className="btn2" hidden={!can("edit_cards")} onClick={() => setDoing({ what: "terms" })}>
           Change the deal
         </button>
       </div>
@@ -217,6 +221,7 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
               {card.state === "open" ? (
                 <input
                   type="checkbox"
+                  hidden={!can("edit_cards")}
                   aria-label={`Select ${card.serial}`}
                   checked={ticked.includes(card.card_id)}
                   onChange={(e) =>
@@ -230,13 +235,20 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
             </label>
             <CardState card={card} isIn={isIn} />
             {card.state === "open" ? (
-              <button className="btn2" onClick={() => setDoing({ what: isIn ? "lost" : "sold", card })}>
+              <button
+                className="btn2"
+                hidden={!can(isIn ? "bulk_change" : "sell")}
+                onClick={() => setDoing({ what: isIn ? "lost" : "sold", card })}
+              >
                 {isIn ? "Lost or damaged" : "They sold it"}
               </button>
             ) : null}
           </li>
         ))}
       </ul>
+      {(deal.piles ?? []).map((pile) => (
+        <TheirPileRow key={pile.id} pile={pile} owner={deal.name} today={today} postNow={postNow} saved={done} />
+      ))}
       {ticked.length ? (
         <button className="btn consign-back" disabled={back.busy} onClick={returnTicked}>
           {isIn ? `Give ${ticked.length} back` : `${ticked.length} came back`}

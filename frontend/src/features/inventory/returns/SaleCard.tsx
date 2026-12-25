@@ -1,6 +1,7 @@
 // One sale: its cards, what became of each, and the buttons for what can still go wrong with it.
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import { CHANNEL_LABELS } from "../../performance/purchases/purchasesLogic";
@@ -54,7 +55,7 @@ export function SaleCard({ sale, items, pileItems = [], canPost, onSaved }: Sale
           </span>
         </span>
         {refundable && !refunding ? (
-          <button className="btn2" onClick={() => setRefunding(true)}>
+          <button className="btn2" hidden={!can("refund")} onClick={() => setRefunding(true)}>
             Refund or cancel
           </button>
         ) : null}
@@ -98,7 +99,7 @@ function ReturnButtons({
   const { busy, error, run } = useAction();
   if (asking === null) {
     return (
-      <span className="returns-buttons">
+      <span className="returns-buttons" hidden={!can("refund")}>
         <button className="btn2" onClick={() => setAsking("back")}>
           Card is back
         </button>
@@ -114,7 +115,7 @@ function ReturnButtons({
       await postReturn(item.id, isBack, todayLocal(), canPost);
       onSaved(
         isBack
-          ? `${item.serial} is back in stock, on Hold.${canPost ? "" : " Jesse posts its cost."}`
+          ? `${item.serial} is back in stock, on Hold.${canPost ? "" : " The approver posts its cost."}`
           : `${item.serial} is marked Lost / gone.`,
       );
     });

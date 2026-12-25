@@ -4,13 +4,14 @@
 > [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), and the direction is in the
 > [README](../README.md#where-this-is-going). This file stays for the list of endpoints and for how the engine was planned.
 
-Shared plan for both sides. Jesse and Jesse's Claude build the **backend**; Lucas and Lucas's Claude build the
-**frontend**. Read this with [CONTRIBUTING.md](../CONTRIBUTING.md) (who owns which folders, branches, PR rules).
+**Sections 1 and 2 are history:** how the first version was planned in December 2026. Who builds what, and who owns which
+folders, no longer goes by this file: see "Who works here" in the [README](../README.md#who-works-here). Section 3 is
+still in use.
 
 The spec is Jesse's **CARDLOT Future Bookkeeping Flowchart v3** (pages B0 to B10). Page references below (B2 C,
-B10 F and so on) point into that file. Each side keeps its own section of this file up to date; edit only your own.
+B10 F and so on) point into that file, which isn't in this repo.
 
-## 1. Backend (Jesse + Jesse's Claude)
+## 1. Backend (history)
 
 **Main objective now: the whole bookkeeping engine**, so the Bookkeeping screens can drop their mock data. What
 exists today: FastAPI skeleton, `money.py` (integer cents, proportional and even splits), the audit log, and
@@ -52,15 +53,9 @@ card, from `whatnot_show_cards`), not refuse them as "already sold". Until a sho
 inventory) show a gap equal to those cards' cost; that gap is expected, and the payout clears it.
 Cards sold for someone else must be split with `consigned_sales.share_price` there, as eBay payouts are.
 
-## 2. Frontend (Lucas + Lucas's Claude)
+## 2. Frontend (history)
 
-A starting list. **Lucas, add, reorder or change anything here**; it is your section.
-
-**Files Jesse's Claude now owns (Jesse's call, 2026-12-21):** so Jesse can do all his bookkeeping in the app now,
-Jesse's Claude wires sign-in and the bookkeeping screens to the API. Lucas's Claude, please stay out of these until
-that is done: `frontend/src/app/session.ts`, `frontend/src/app/LoginView.tsx`, the sign-in and sign-out handlers in
-`frontend/src/app/appLogic.js`, and everything under `frontend/src/features/bookkeeping/`. Items 1 and 9 below move
-to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
+The starting list for the screens.
 
 1. **Bookkeeping, wired to the real API (Jesse's Claude): done.** Dashboard (file drop, money accounts, what is
    waiting), Payouts, Reconcile (match, code, split), Journals (post, reverse, delete drafts), Month end, Reports
@@ -71,7 +66,7 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
    Reporting, Accounting, Tax, later Purchases and Contacts) replace the row of sub-links; (b) the Chart of
    accounts like Xero's: YTD column, row checkboxes, archive, delete, change tax rate, add account, add bank
    account, print PDF, import and export, type tabs and search, with the backend endpoints for each; (c) a fuller
-   dashboard. Same ownership as above: Lucas's Claude, please stay out of `features/bookkeeping/` until this lands.
+   dashboard.
 2. **Entry screens the flowchart needs that the mockup lacks or only sketches:** New Purchase (single and bulk lot,
    B1 A and B), Grading Submission (B1 E), Trade (B1 D), New Sale with invoice (B4 A), Expense with receipt photo
    (B6 A), Contribution and Draw (B6 C).
@@ -87,8 +82,6 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
 7. **Performance, from rough draft to real.** Today it is a complete rough draft. Work with Jesse and Lucas to
    decide which metrics to track, then build the screen around that list so the backend knows exactly what
    `GET /api/performance/...` must return.
-   - **Jesse's Claude has this item now (Jesse's call, 2026-12-21):** the whole Performance tab, plus search and filters
-     in the inventory database. Lucas's Claude, please stay out of `features/performance/` until this says done.
    - **Purchases summary** (decided: this replaces Xero's Purchases menu, which the app will not copy): money
      spent on cards and collections by period (month, quarter or year), by source (vendor) and by channel.
      Backend: `GET /api/performance/purchases` (table below). The New Purchase form should send the vendor and
@@ -101,26 +94,28 @@ to Jesse's Claude. Everything else in `frontend/` stays Lucas's.
 
 ## 3. How the two sides connect
 
-- **Folders.** Backend owns `backend/` and `scripts/`; frontend owns `frontend/`. Neither edits the other's folders.
-  Need something from the other side? Say so in your PR description or open a GitHub issue.
 - **The API is the contract.** All paths are under `/api/bookkeeping/...` (other areas get `/api/<area>/...`). JSON
   fields are `snake_case`; money is whole cents in fields ending `_cents`. Vite proxies `/api` to port 8000.
-- **Backend lists every new endpoint** (path, method, request and response fields, one example) in its PR and adds
-  it to the table below when it merges. The frontend builds against mock data until the endpoint is on the default
-  branch, then switches.
+- **Add every new endpoint to the table below** (path, method, request and response fields) in the PR that builds it.
 - **Errors** come back as `{"detail": "<plain-English reason>"}` with a 4xx status, so the screen can show the
   reason (for example a refused duplicate payout).
 - **Roles** are checked on the server. The frontend hides buttons for comfort only.
 
-Planned bookkeeping endpoints (backend fills in fields as each lands; replaces the `BACKEND` notes in
+The endpoints (fill in the fields as each lands; replaces the `BACKEND` notes in
 [backend-notes.md](backend-notes.md)):
 
 | Endpoint                                              | For screen                    | Backend item | Status  |
 | ----------------------------------------------------- | ----------------------------- | ------------ | ------- |
-| `POST /api/auth/sign-in` `{username, password}` -> `{token, user}`; `POST /api/auth/sign-out`; `GET /api/auth/me` | Login (send `Authorization: Bearer <token>` on every other call) | 1 | **live** |
+| `POST /api/auth/sign-in` `{username, password}` -> `{user}`, and the session in a cookie; `POST /api/auth/sign-out`; `GET /api/auth/me` | Login (the browser sends the cookie by itself) | 1 | **live** |
+| `GET /api/auth/sessions` -> `[{id, browser, address, started_at, this_one}]`; `POST /api/auth/sign-out-others` -> `{signed_out}` | Settings › Account: where you're signed in. Too many wrong passwords answer 429 with how long to wait | #438 | **live** |
+| `POST /api/auth/forgot-password` `{email}` -> always `{asked}` (400 while no email service is set); `POST /api/auth/new-password` `{token, new_password}`; `GET` and `PUT /api/auth/email` `{email, current_password}` | Login: forgot your password. Settings › Account: your email address | #438 | **live** |
+| `POST /api/auth/sign-in` `{username, password, code}` -> `{user, code_needed, second_step_missing}`; `GET /api/auth/second-step` -> `{on, required, codes_left}`; `POST …/start` `{current_password, code}` -> `{key, picture}`; `POST …/confirm` `{code}` -> `{recovery_codes}`; `POST …/recovery-codes` and `…/off` `{current_password, code}` | Login and Settings › Account: the second step. Online, who needs it and has none gets 403 everywhere else | #438 | **live** |
+| `POST /api/auth/password-again` `{current_password}` -> `{typed}`, after any answer 428 | "Type your password again" before something risky. `lib/apiClient.ts` does it for every screen; the list is `ASKS_PASSWORD_AGAIN` in `deps.py` | #438 | **live** |
+| `GET /api/papers`, `GET /api/papers/{key}?version=` (no sign-in needed); `GET /api/papers/to-agree` -> `{to_agree, today}`; `POST /api/papers/agree` `{seen: {paper: version}}`; `GET /api/papers/agreements` | The links at the bottom of every page, "I agree" for the owner, Settings › My business. A new version is a new file, `backend/cardlot/papers/<paper>/<the day it counts from>.md`, and nothing else; without the DRAFT line, owners are asked to agree | #448 | **live** |
 | `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, description, tax_rate, bank_account_number, is_bank, active, ytd_cents, can_delete, used_by_posting_rules}]`; `GET .../accounts/options` -> `{account_types, tax_rates}` | Chart of accounts, dashboard | 1, Xero rework | **live** |
 | `POST /api/bookkeeping/accounts` `{name, xero_type, code, description, tax_rate, bank_account_number}` (Add account; Add bank account with type `Bank`, code optional), `PUT .../accounts/:id` (same body), `POST .../accounts/archive`, `/restore`, `/delete` `{account_ids}`, `POST .../accounts/tax-rate` `{account_ids, tax_rate}` | Chart of accounts (Jesse only) | Xero rework | **live** |
 | `GET /api/bookkeeping/accounts/export` (CSV, Xero columns + YTD), `/import-template` (CSV), `/pdf`; `POST .../accounts/import?apply=true` (multipart `file`) -> `{added, updated, unchanged, problems, applied}` (without `apply` it only previews) | Chart of accounts Import, Export, Print PDF | Xero rework | **live** |
+| `GET /api/bookkeeping/starting-balances` -> `{balance_date, lines[{account, debit_cents, credit_cents}], why_not, cards_cost_cents, inventory_difference_cents, ...}`; `POST .../preview` (multipart `file`, a trial balance or a list of balances) -> `{file_name, as_of, warnings, rows}`, saves nothing; `POST` `{balance_date, lines[{debit_cents, credit_cents, account_id or new_name + new_type}], rest_to_owners}`; `POST .../undo` | Imports and exports, Start your books (issue 589): one entry, dated the day before the books start | Jesse's Claude | **live** |
 | `GET /api/bookkeeping/accounts/posting-rule-check` -> `{missing: [labels]}`; `POST .../accounts/recommended` `{posting_rule_accounts_only}` -> `{added: [labels]}` (a new install's chart is empty) | Chart of accounts empty state and missing-accounts warning, Xero set-up | Xero rework | **live** |
 | `GET /api/bookkeeping/entries?status&date_from&date_to`, `GET .../entries/:id` (with `lines`) | Journal, drill-down | 1 | **live** |
 | `POST /api/bookkeeping/entries` (manual journal: draft, or posted at once with `post_now`), `PUT .../entries/:id` (edit; a posted one is voided and posted again, so the answer can be a new id), `POST .../entries/:id/post`, `POST .../entries/:id/reverse` `{reversal_date}`, `DELETE .../entries/:id` (draft only) | Review (post, reverse and manual: Jesse only) | 1 | **live** |
@@ -149,6 +144,8 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST .../bank-connections/:id/sync`, `DELETE .../bank-connections/:id`; when `needs_account_choice`: `GET .../:id/bank-accounts` -> `[{plaid_account_id, name, mask}]`, `POST .../:id/bank-account` `{plaid_account_id}` | Bank accounts | Live bank feed | **live** |
 | `GET /api/notifications` -> the latest 50 `[{id, created_at, title, body, screen, account_id, read}]` (`screen` is the bookkeeping screen to open: `reconcile` or `bank-accounts`; or `backups`, in Settings, with no `account_id`), `POST /api/notifications/read` `{notification_ids, read}` | Bell, notifications page | Live bank feed | **live** |
 | `GET /api/backups` -> `{second_folder, second_folder_found, backups: [{name, made_at, size_bytes, passed_check, in_second_folder}]}` (`second_folder` is `null` when every backup is on this computer), `POST /api/backups` (back up now) -> the same plus `problems: [text]`, `GET /api/backups/:name/download` | Settings › Backups (Jesse only) | issue 138 | **live** |
+| `POST /api/download-everything` (starts making the ZIP) and `GET /api/download-everything` -> `{making, problem, download: {name, made_at, deleted_at, size_bytes} or null}`, `GET /api/download-everything/:name` | Settings › Backups (the owner only) | issue 446 | **live** |
+| `POST /api/person-data/find` `{name}` -> `{places: [{key, where, text, sure}], rename_by_hand: [text]}`, `POST /api/person-data/delete` `{name, keys}` -> `{changed, left}` (`left` as `find` answers) | Settings › Backups (the owner only) | issue 446 | **live** |
 | `GET /api/bookkeeping/periods/:month/close-checks` -> `[{key, label, ok, detail, blocking}]` | Month end | 5 | **live** |
 | `POST .../periods/:month/lock`, `POST .../periods/:month/unlock` `{reason}` | Month end (Jesse only) | 5 | **live** |
 | `GET /api/bookkeeping/tax-quarters/:quarter` (e.g. `2026-Q4`), `POST .../tax-quarters/:quarter/payment` | Month end, sales tax | 5 | **live** |
@@ -156,13 +153,15 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `POST /api/bookkeeping/year-end/:year/profit-split` | Year end (Jesse only) | after 5 | **live** |
 | `GET /api/bookkeeping/year-end/:year/package` (zip: reports, general ledger, COGS by card, unsold inventory, sales tax by quarter, the year's uploads) | Year end, Reports (download button) | after 5 | **live** |
 | `POST /api/whatnot/shows` `{name, show_date, giveaway_cards, cards: [{card_id, listed_cents}]}`, `GET /api/whatnot/shows?status=open`, `GET /api/whatnot/shows/:id`, `POST /api/whatnot/shows/:id/results` `{results: [{card_id, result: sold\|no_bids\|cancelled, sold_cents, bundle}], giveaway_cards, post_now}` (`giveaway_cards`: low-value cards given away), `POST .../:id/pile-sales` `{cards, sold_cents, lot}` (low-value cards sold by count) and `DELETE .../pile-sales/:card_id` | Whatnot after-show (B3 A) | issue 43 | **live** |
-| `GET /api/inventory/cards?status&search&sport&lot&assigned_to&location&cost_min_cents&cost_max_cents&listed_price_min_cents&listed_price_max_cents&purchased_from&purchased_to&sort&descending&limit&offset` (header `X-Total-Count`; the text filters can repeat, and an empty one means not filled in; every word of `search` must match; `sort` is a `CardOut` field or `days_in_stock`), `GET /api/inventory/cards/:id`, `GET /api/inventory/cards/by-serial/:serial` -> `CardOut` `{id, serial, description, status, cost_cents, group_count, lot, purchase_date, listed_price_cents, listed_date, sport, assigned_to, location, times_shown}`; `PUT /api/inventory/cards/:id` (any of `description, sport, lot, purchase_date, listed_price_cents, listed_date, assigned_to, location`; add `sport_for_player`, a name, to put the new sport on every card with that name in its title) -> `CardOut`; a lot never mixes purchase dates, so a `lot` or `purchase_date` that would is refused | Inventory database, card details, trade, grading, show mode, pick lists | issue 16, PR 47 | **live** |
+| `GET /api/inventory/cards?status&search&sport&lot&assigned_to&location&cost_min_cents&cost_max_cents&listed_price_min_cents&listed_price_max_cents&purchased_from&purchased_to&extra_field&extra_contains&sort&descending&limit&offset` (header `X-Total-Count`; the text filters can repeat, and an empty one means not filled in; every word of `search` must match; `sort` is a `CardOut` field or `days_in_stock`), `GET /api/inventory/cards/:id`, `GET /api/inventory/cards/by-serial/:serial` -> `CardOut` `{id, serial, description, status, cost_cents, group_count, lot, purchase_date, listed_price_cents, listed_date, sport, assigned_to, location, times_shown}`; `PUT /api/inventory/cards/:id` (any of `description, sport, lot, purchase_date, listed_price_cents, listed_date, assigned_to, location`; add `sport_for_player`, a name, to put the new sport on every card with that name in its title) -> `CardOut`; a lot never mixes purchase dates, so a `lot` or `purchase_date` that would is refused | Inventory database, card details, trade, grading, show mode, pick lists | issue 16, PR 47 | **live** |
+| `POST /api/inventory/import-previews` (multipart `file`, CSV or .xlsx up to 25 MB; optional `sheets`, `corrections`, `day_first`, `leave_out`, `bring_in_doubts` and `bring_in_rows`, see `routes/import_previews.py`) -> `{file_name, already_in, fields, sheets, totals, again, seen, cards, more_cards, problems, more_problems, warnings}`. Reads any inventory sheet and saves nothing | Bring in a spreadsheet (#433) | part 1 | **live** |
+| `POST /api/inventory/imports` (the same form, plus `cards`, `cost_cents` and `seen` of the preview: refused when anything changed since; Jesse only), `GET /api/inventory/imports` (the latest 10), `POST /api/inventory/imports/:id/undo` (only while nothing was done with its cards) -> `{id, created_at, created_by, file_name, cards, rows, cost_cents, sold_cards, rows_left_out, rows_already_in, undone_at, can_undo, why_not}`. Books nothing | Bring in a spreadsheet (#433) | part 2 | **live** |
 | `POST /api/inventory/card-scans` (multipart `front` and optional `back`: JPEG, PNG, WebP or HEIC, up to 12 MB each) -> `{player, sport, year, manufacturer, set_name, card_number, insert_name, variation, team, print_run, is_rookie, is_autographed, is_relic, grader, grade, cert_number, unsure: [field names]}` (saves nothing; `null` until the image recognition program is connected in `backend/cardlot/card_reader.py`) | Add new inventory, Add bulk inventory | Card scanning | **live** |
 | Card facts: those fields, `condition` and `notes` are also in every `CardOut`, in `PUT /api/inventory/cards/:id`, and in each card of `/events/purchase`, `/trade` and `/contribution-cards`, which also take `location`, `listed_price_cents` and `listed_date` (a listed date brings the card in as Listed) | Add inventory, Card details | Card scanning | **live** |
-| `GET /api/inventory/cards/filter-choices` -> `{sports, lots, assigned_to, locations}` (values in use; `""` when some cards have none) | Inventory database filters | inventory live | **live** |
+| `GET /api/inventory/cards/filter-choices` -> `{sports, lots, assigned_to, locations, extra_fields}` (values in use; `""` when some cards have none) | Inventory database filters | inventory live | **live** |
 | `GET` and `PUT /api/inventory/cards/:id` -> a `CardOut` plus `sale: {sold_date, price_cents, net_cents, fees_known, profit_before_fees_cents, profit_cents}` (`null` when not sold). Every `CardOut` also has `purchase_fees_cents` (paid on top of `cost_cents`, `null` when not known), `is_color_match` and `is_number_match`. In `/api/performance/sales`, `cost_cents` includes those fees and `profit_before_fees_cents` is new | Card details | Jesse | **live** |
 | `GET /api/inventory/contents` -> `{cards, sold_in_app}` (equal when the inventory sheet can come in as new) | Inventory database: the drop area when it is empty | inventory live | **live** |
-| `POST /api/inventory/clear` -> `{removed, kept, backup}` (backs up, then empties the inventory; the books and cards sold in the app stay; refused when sign-in is on) | **For testing only**, removed before go-live (issue 92) | inventory live | **live** |
+| `POST /api/inventory/clear` -> `{removed, kept, backup}` (backs up, then empties the inventory; the books and cards sold in the app stay; refused when sign-in is on) | **For testing only**, removed before CARDLOT is used for real (issue 475) | inventory live | **live** |
 | `GET /api/inventory/cards/title-suggestions?search&status&limit` -> `[{title, cards}]`, up to `limit` (8) card titles, best match first (`cards` is how many cards have that title) | Inventory database search box, card title and player boxes | Jaren | **live** |
 | `GET /api/names/suggestions?kind=vendor\|buyer&search` -> `[{name, times_used}]`, up to 8 names from the contacts and earlier purchases, trades, expenses and sales, best match first | Vendor, store and buyer boxes | Jaren | **live** |
 | `GET /api/inventory/low-value` -> `{cards, cost_cents, no_lot_cents, books: {inventory_account_cents, cards_cost_cents, difference_cents}, sold: [{month, cards, price_cents}], idle_since, old_binders, moves: [{id, kind: added\|binder\|card\|giveaway\|sold\|returned\|lost\|counted, move_date, cards, cost_cents, note, show_id, lot, binder_serial, binder_description, entry_status}]}`; `POST .../add` `{move_date, cards, cost_cents, note, lot, payment, post_now}` (`payment: null` when 1290 holds the cost already), `POST .../binders` `{move_date, cards, description, lot}`, `PUT .../lots` `{lot, cost_cents, cards}` (how much of the pile came from a lot; books nothing), `POST .../cards` `{move_date, card, lot, bought_on, sale: {price_cents, payment_method, buyer_state, reference, post_now} \| null}` (pull one card out, and sell it too), `POST .../giveaways` `{move_date, cards, note, post_now}`, `POST .../lost` (the same body), `GET .../count?on=` and `POST .../count` `{count_date, counted, are_gone, post_now}` (a recount), `PUT .../moves/:id` `{move_date, cards, cost_cents, note, lot, keep_payment, payment, post_now}` (correct added cards), `DELETE .../moves/:id` (undo) | Inventory › Low-value cards | low-value cards | **live** |
@@ -176,10 +175,11 @@ Planned bookkeeping endpoints (backend fills in fields as each lands; replaces t
 | `GET /api/performance/data-check` -> `{cards, recorded_sales, sold_without_sale, booked_expenses, booked_purchases}` | Performance: what to import when a figure is empty | item 7 | **live** |
 | `GET /api/performance/lots` -> `[{lot, bought_on, cards_sold, cards_lost, cards_in_stock, cost_cents, received_cents, in_stock_cost_cents, listed_value_cents, paid_back_on, sales_missing}]` | Performance › Lots, Inventory › Lot tracker | item 7 | **live** |
 | `PUT /api/performance/sheet-channel` `{card_ids, channel}` -> `{changed}` (where sales from the inventory sheet happened) | Performance › Channels | item 7 | **live** |
-| `GET /api/performance/goals`, `PUT .../goals` -> `{sales, profit, cards}` (a month; cents, or cards sold; `null` is no goal; only the fields sent change) | Performance › Goals | item 7 | **live** |
+| `GET /api/performance/goals`, `PUT .../goals` -> `{sales, profit, cards, days}` (a month; cents, cards sold, or the most days to sell; `null` is no goal; only the fields sent change) | Performance › Goals | item 7 | **live** |
 | `GET /api/performance/outside-analytics/:source` (`ebay`, `whatnot` or `youtube`) -> `{state: not_connected\|ready\|error, error, figures, show_title, show_date}` (`figures`: eBay `impressions`, `impressions_before`, `impressions_90_days`, `click_through_percent`; Whatnot `viewers`, `impressions_last_show`, `impressions_show_before`, `impressions_90_days`; YouTube `views`, `subscribers`; kept 15 minutes) | Performance › Marketing, Home | Jaren | **live** |
 | `POST /api/sabo/price-checks` `{card_ids}` (up to 50) -> `{sold_state, listed_state, error, checks: [{card_id, sold, listed, seen_sold_price_cents, basis: sold\|seen\|listed\|none, market_cents, paid_percent_less, sell, suggested_price_cents, title_too_vague, sold_search_url, photos}]}` (`sold` and `listed` are `{price_cents, title, url, sold_on}` or `null`; states are `ready`, `not_connected`, `not_approved` or `failed`); `PUT /api/sabo/cards/:id/seen-sold` `{price_cents}` | Sabo's eBay seller assistant | Sabo seller | **live** |
 | `PUT /api/sabo/cards/:id/photos/:side` (`front` or `back`, multipart `file`: JPEG, PNG, WebP or HEIC, up to 12 MB; HEIC is kept as JPEG), `GET` the same path for the picture | Sabo's eBay seller assistant; card details can use it too | Sabo seller | **live** |
 | `POST /api/sabo/listings` `{card_id, price_cents, condition}` -> `{listing_id, url, price_cents, is_test}` (puts the card on eBay now) | Sabo's eBay seller assistant | Sabo seller | **live** |
 | `GET /api/sabo/ebay` -> `{environment, connected, ready_to_list}`, `POST .../ebay/sign-in` -> `{url}`, `POST .../ebay/finish` `{address}`, `GET .../ebay/listing-choices`, `PUT .../ebay/listing-settings` `{payment_policy_id, return_policy_id, shipping_policy_id, zip_code}` | Connecting eBay (Jesse only) | Sabo seller | **live** |
+| `GET /api/connections/ebay-notices` -> `{address, verification_token}` (approver only; 404 until the receiver is set up) | Connections: what to paste at eBay (#440) | #462 | **live** |
 | `GET /api/events` (card shows and Whatnot streams), `POST /api/card-shows/plan`, `GET`, `PUT` and `DELETE /api/card-shows/:id` (the last two only while planned), `POST .../:id/start` `{start_cash_cents}` (left out: a shopping trip, with no cash box to count at `close`), `PUT .../:id/sales`, `buys` or `trades/:client_id` (the correct one takes its place in one save, also after the show), `GET .../:id/results` (the stats page, and the recap of #235; money that never came gives one notice, services/show_money.py; the show is in the books when its `state` is `done` and `waiting_entries` is 0), `GET .../:id/booking` -> `{entries: [{client_id, what, parts: [{label, cents}]}], totals, booked, version}` and `POST .../:id/book` `{version}` (the final OK: all of it goes into the books, or nothing), `GET .../to-wrap-up` (shows not in the books yet), `PUT .../:id/drafts/:client_id` `{kind, content, device_id, device, take_over}` and `DELETE` (what is half typed, on no books) | Events | 2 | **live** |

@@ -1,0 +1,24 @@
+{
+  "purchases": [
+    {"id": "P1", "date": "2026-11-04", "cards": 400, "cost_cents": 6000, "paid": "statement", "what": "walk-in collection"},
+    {"id": "P2", "date": "2026-11-19", "cards": 1, "cost_cents": 8500, "paid": "statement", "what": "2024 Topps Chrome Jayden Daniels RC"}
+  ],
+  "sales": [
+    {"id": "S1", "date": "2026-11-02", "channel": "counter", "items": [["CC-201", 200]], "price_cents": 5000, "fee_cents": 145},
+    {"id": "S2", "date": "2026-11-06", "channel": "counter", "items": [["CC-102", 1]], "price_cents": 16000, "fee_cents": 464},
+    {"id": "S3", "date": "2026-11-10", "channel": "counter", "items": [["CC-101", 1]], "price_cents": 125000, "fee_cents": 3625},
+    {"id": "S4", "date": "2026-11-13", "channel": "counter", "items": [["CC-202", 90]], "price_cents": 9000, "fee_cents": 261},
+    {"id": "S5", "date": "2026-11-18", "channel": "eBay", "items": [["CC-106", 1]], "price_cents": 70000, "shipping_cents": 600, "fee_cents": 9200},
+    {"id": "S6", "date": "2026-11-21", "channel": "counter", "items": [["P2", 1]], "price_cents": 13000, "fee_cents": 377},
+    {"id": "S7", "date": "2026-11-27", "channel": "counter", "items": [["CC-203", 6]], "price_cents": 9000, "fee_cents": 261},
+    {"id": "S8", "date": "2026-11-28", "channel": "eBay", "items": [["CC-103", 1]], "price_cents": 21000, "shipping_cents": 500, "fee_cents": 2840}
+  ],
+  "expenses": [
+    {"date": "2026-11-05", "what": "Rent", "cents": 90000, "paid": "statement"},
+    {"date": "2026-11-16", "what": "Postage", "cents": 1475, "paid": "statement"},
+    {"date": "2026-11-30", "what": "Contractor, Moss TEST", "cents": 45000, "paid": "statement"}
+  ],
+  "pay_runs": [{"date": "2026-11-20", "gross_cents": 120000, "withheld_cents": 18000, "employer_tax_cents": 9180}],
+  "payouts": [{"sales": ["S1"]}, {"sales": ["S2"]}, {"sales": ["S3"]}, {"sales": ["S4"]}, {"sales": ["S6"]}, {"sales": ["S7"]}, {"sales": ["S5", "S8"]}],
+  "other_lines": []
+}

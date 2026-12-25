@@ -72,7 +72,7 @@ describe("buildPurchasePreview", () => {
   it("flags a purchase a partner paid for personally and credits 2220", () => {
     const preview = buildPurchasePreview({ ...validPurchase, payment: "partner_personal", personalChoice: "pay_back" });
     expect(preview.canSave).toBe(true);
-    expect(preview.warnings.some((warning) => warning.includes("Jesse"))).toBe(true);
+    expect(preview.warnings.some((warning) => warning.includes("approver"))).toBe(true);
     expect(preview.lines[preview.lines.length - 1].account).toBe("2220 Due to Member");
   });
 

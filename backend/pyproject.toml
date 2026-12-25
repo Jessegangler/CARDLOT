@@ -11,6 +11,7 @@ dependencies = [
   "openpyxl>=3.1",
   "cryptography>=42",  # encrypts the bank access tokens of the live bank feed
   "pillow-heif>=1.0",  # iPhone photos of cards (HEIC), which browsers and eBay cannot show, become JPEGs
+  "segno>=1.6",  # the QR code that an authenticator app scans; the standard library can't draw one
   "fpdf2>=2.7",  # Print PDF of the chart of accounts (and later reports)
 ]
 
@@ -26,7 +27,7 @@ build-backend = "setuptools.build_meta"
 include = ["cardlot*"]
 
 [tool.setuptools.package-data]
-cardlot = ["data/*.csv"]
+cardlot = ["data/*.csv", "data/made_up_businesses/**/*", "papers/**/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -38,7 +39,9 @@ line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+# DTZ005 and DTZ011 refuse the server's own clock: "today" is the business's day (services/business.py).
+select = ["E", "F", "I", "UP", "B", "DTZ005", "DTZ011"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["E501"]  # synthetic CSV fixtures keep real header lines intact
+# Synthetic CSV fixtures keep real header lines intact; tests run on the business's clock (conftest.py).
+"tests/**" = ["E501", "DTZ005", "DTZ011"]

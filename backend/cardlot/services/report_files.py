@@ -14,10 +14,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
-from ..config import ORGANISATION_NAME
-from ..models import JournalEntry
 from ..money import fmt
-from .ledger_reports import AccountActivity
+from .ledger_reports import AccountActivity, ReportedJournal
 from .statements import RowKind, Statement, StatementKey
 
 Table = list[list[str]]
@@ -66,6 +64,7 @@ class Grid:
     period: str
     columns: list[GridColumn]
     rows: list[GridRow] = field(default_factory=list)
+    organisation: str = ""  # the business name printed at the top
 
 
 def statement_grid(statement: Statement) -> Grid:
@@ -112,7 +111,7 @@ def activity_grid(activities: Sequence[AccountActivity], date_from: date, date_t
     return grid
 
 
-def journal_grid(journals: Sequence[JournalEntry], date_from: date, date_to: date) -> Grid:
+def journal_grid(journals: Sequence[ReportedJournal], date_from: date, date_to: date) -> Grid:
     """Journal Report: every entry with its lines and totals."""
     columns = [
         GridColumn("Date", 11),
@@ -123,13 +122,14 @@ def journal_grid(journals: Sequence[JournalEntry], date_from: date, date_to: dat
         GridColumn("Credit", 13, is_money=True),
     ]
     grid = Grid("Journal Report", _dates(date_from, date_to), columns)
-    for entry in journals:
+    for journal in journals:
+        entry = journal.entry
         grid.rows.append(GridRow((f"ID {entry.id}  {entry.reference}", "", "", "", None, None), bold=True))
         day = entry.entry_date.isoformat()
-        for line in entry.lines:
-            text = (day, line.account.code or "", line.account.name, line.description)
+        for line in journal.lines:
+            text = (day, line.account_code or "", line.account_name, line.description)
             grid.rows.append(GridRow((*text, line.debit_cents or None, line.credit_cents or None)))
-        totals = (entry.debit_total_cents, entry.credit_total_cents)
+        totals = (journal.debit_total_cents, journal.credit_total_cents)
         grid.rows.append(GridRow(("", "", "Total", "", *totals), bold=True))
     return grid
 
@@ -150,7 +150,7 @@ def csv_text(table: Sequence[Sequence[str]]) -> str:
 
 def grid_table(grid: Grid) -> Table:
     """The grid as plain text cells, as the CSV has them."""
-    header = [[ORGANISATION_NAME], [grid.title], [grid.period], [column.title for column in grid.columns]]
+    header = [[grid.organisation], [grid.title], [grid.period], [column.title for column in grid.columns]]
     return header + [[cell.strip() if isinstance(cell, str) else fmt(cell) for cell in row.cells] for row in grid.rows]
 
 
@@ -163,7 +163,7 @@ def _xlsx(grid: Grid) -> bytes:
     book = Workbook()
     sheet = book.active
     sheet.title = grid.title[:31]  # Excel's limit
-    for text, size in ((grid.title, 14), (ORGANISATION_NAME, 11), (grid.period, 11)):
+    for text, size in ((grid.title, 14), (grid.organisation, 11), (grid.period, 11)):
         sheet.append([text])
         sheet.cell(sheet.max_row, 1).font = Font(bold=True, size=size)
     sheet.append([])
@@ -208,7 +208,7 @@ class _ReportPdf(FPDF):
 
     def header(self) -> None:
         if self.page_no() == 1:
-            for text, size in ((self.grid.title, 16), (ORGANISATION_NAME, 11), (self.grid.period, 10)):
+            for text, size in ((self.grid.title, 16), (self.grid.organisation, 11), (self.grid.period, 10)):
                 self.set_font(PDF_FONT, "B" if size == 16 else "", size)
                 self.cell(0, size / 2, text, align="C", new_x="LMARGIN", new_y="NEXT")
             self.ln(4)

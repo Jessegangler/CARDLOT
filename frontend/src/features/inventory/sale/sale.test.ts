@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { buildDirectSaleRequest } from "./saleApi";
 import type { CardRow } from "../cards/cardsApi";
-import { buildSalePreview, invoiceText, saleProfit, saleTaxCents, sellableCards, type SaleInput } from "./saleLogic";
+import {
+  buildSalePreview,
+  fromPileOf,
+  invoiceText,
+  saleProfit,
+  saleTaxCents,
+  sellableCards,
+  type SaleInput,
+} from "./saleLogic";
 
 const sale: SaleInput = {
   buyerName: "Mike from IG",
@@ -42,6 +50,17 @@ describe("direct sale", () => {
     expect(buildDirectSaleRequest({ ...sale, fromPile: pile }, "venmo", "2026-12-21").from_pile).toEqual([
       { count: 5, price_cents: 1000, description: "" },
     ]);
+  });
+
+  it("sells from a pile with a name at its asking price, until someone types another one", () => {
+    const box = { id: 7, name: "TEST dollar box", asking_price_cents: 150, cards: 50, cost_cents: 2000 };
+    const picked = fromPileOf({ count: "4", price: "", description: "" }, "4", box);
+    expect(picked).toEqual({ count: "4", price: "6.00", description: "TEST dollar box", pileId: 7 });
+    const fromPile = { ...picked, price: "5" };
+    expect(buildDirectSaleRequest({ ...sale, fromPile }, "venmo", "2026-12-21").from_pile).toEqual([
+      { count: 4, price_cents: 500, description: "TEST dollar box", pile_id: 7 },
+    ]);
+    expect(fromPileOf(picked, "4", null)).toEqual({ count: "4", price: "", description: "", pileId: null });
   });
 
   it("sends card ids, whole cents and the state in capitals", () => {
@@ -115,7 +134,7 @@ describe("our profit and the fee (#272)", () => {
   });
 
   it("never puts the cost or the profit on the invoice", () => {
-    const text = invoiceText(one(), buildSalePreview(one()), "paypal");
+    const text = invoiceText(one(), buildSalePreview(one()), "paypal", "TEST Cards");
     expect(text).toContain("TEST card: $50.00\nTotal: $50.00");
     expect(text).not.toMatch(/cost|profit|fee/i);
   });

@@ -9,24 +9,56 @@ from sqlalchemy import CompoundSelect, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, utcnow
-from . import ebay_ending
+from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, User, utcnow
+from ..permissions import Permission, require
+from . import business, ebay_ending, ebay_group_orders
 
-SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
 GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
 SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
 def next_serial(session: Session) -> str:
-    """Inventory serials run CL-000001, CL-000002, ... (backend notes, Inventory)."""
-    highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{SERIAL_PREFIX}%")))
-    # After a restore, never a serial again that was used before it (#263): eBay knows serials as Custom Labels.
-    floor = session.scalar(select(func.max(RestoreNote.serial_floor)))
-    if floor and (highest is None or floor > highest):
-        highest = floor
-    number = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
-    return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
+    return next_serials(session, 1)[0]
+
+
+def next_serials(session: Session, count: int) -> list[str]:
+    """Inventory serials run CL-000001, CL-000002, ..., with the business's own letters (#428)."""
+    prefix = business.serial_prefix(session)
+    highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{prefix}%")))
+    # After a restore, never a number again that was used before it (#263): eBay knows serials as Custom Labels.
+    floors = session.scalars(select(RestoreNote.serial_floor)).all()
+    # Numbers are compared, not text: a floor saved under other letters still counts.
+    used = [int(serial.rsplit("-", 1)[-1]) for serial in (highest, *floors) if serial]
+    first = max(used, default=0) + 1
+    return [f"{prefix}{number:0{SERIAL_DIGITS}d}" for number in range(first, first + count)]
+
+
+# What each answer rules out (#483). ``notApplicable`` in the frontend's cardFacts.ts says the same.
+RULED_OUT = {
+    ("graded_answer", "No"): ("grader", "grade", "cert_number"),
+    ("graded_answer", "Yes"): ("condition",),
+    ("numbered_answer", "No"): ("print_run",),
+}
+
+
+def ruled_out_by(answers: Mapping[str, object]) -> list[str]:
+    """The fields that a card with these answers can't have."""
+    return [field for (name, answer), fields in RULED_OUT.items() if answers.get(name) == answer for field in fields]
+
+
+def check_answers(card: Card) -> None:
+    """A card can't say it isn't graded or numbered and also hold those details (#483). Nothing is cleared for the
+    person: they say which is right."""
+    wrong = ""
+    if card.graded_answer == "No" and (card.grader or card.grade or card.cert_number):
+        wrong = "is marked not graded, but has a grading company, grade or cert number"
+    elif card.graded_answer == "Yes" and card.condition:
+        wrong = "is marked graded, but has a condition for a card that isn't"
+    elif card.numbered_answer == "No" and card.print_run:
+        wrong = "is marked not numbered, but has a print run"
+    if wrong:
+        raise BookkeepingError(f"{card.serial or card.description} {wrong}. Clear one or the other. Nothing was saved.")
 
 
 def create_card(
@@ -51,6 +83,7 @@ def create_card(
         status=CardStatus.LISTED if details.get("listed_date") else CardStatus.HOLD,
         **details,
     )
+    check_answers(card)
     session.add(card)
     session.flush()
     return card
@@ -88,6 +121,12 @@ def load_own_card(session: Session, card_id: int) -> Card:
     return card
 
 
+def check_lowest_price(user: User | None, card: Card, price_cents: int) -> None:
+    """The lowest price agreed for a consigned card. Going below it is for someone who may."""
+    if card.lowest_price_cents is not None and price_cents < card.lowest_price_cents:
+        require(user, f"sell {card.serial} below its lowest price", Permission.SELL_BELOW_LOWEST)
+
+
 def take_one_sold(card: Card, channel: Channel) -> int:
     """Mark one card sold and return the cost that moves to 5000.
 
@@ -103,11 +142,12 @@ def take_one_sold(card: Card, channel: Channel) -> int:
     return cost
 
 
-def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[Card]:
+def card_leaving(session: Session, cards: Sequence[Card], how: Channel, *, whole_groups: bool = False) -> list[Card]:
     """Call the moment cards leave us, in the same save and before they are marked sold. Gives back the ones that are
     Listed, so whoever is selling can check eBay, and puts each on the "Still live on eBay" list (#231, step 1) until
     its listing is ended. When Jesse's switch is on, CARDLOT ends the listings it made right after this save (step 2,
-    services/ebay_ending.py). It never blocks the sale: the buyer is standing there."""
+    services/ebay_ending.py). It never blocks the sale: the buyer is standing there. ``whole_groups``: a group goes with
+    all its cards, not one of them."""
     listed = [card for card in cards if card.status == CardStatus.LISTED]
     if how == Channel.EBAY:  # eBay sold it: its listing is over
         return listed
@@ -117,6 +157,13 @@ def card_leaving(session: Session, cards: Sequence[Card], how: Channel) -> list[
             f"Sold on eBay, waiting for payout: {', '.join(sold)}. It can't leave another way. "
             "If the eBay order is cancelled, CARDLOT frees it at the next check."
         )
+    for card in cards:
+        waiting = ebay_group_orders.waiting(session, card)
+        if waiting and (whole_groups or waiting >= card.group_count):
+            raise BookkeepingError(
+                f"{card.serial}: eBay sold {waiting} of the {card.group_count} here, waiting for payout. "
+                "They can't leave another way."
+            )
     already = {
         row.card_id: row
         for row in session.scalars(

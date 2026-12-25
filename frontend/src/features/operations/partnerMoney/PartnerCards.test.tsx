@@ -24,7 +24,7 @@ describe("putting a partner's own cards in", () => {
     ["partner", false],
     ["approver", true],
   ])("saved by a %s, posted at once: %s", async (role, posted) => {
-    render(<PartnerMoneyModal v={{ role, savePartnerMoney }} />);
+    render(<PartnerMoneyModal v={{ role, canPost: role === "approver", savePartnerMoney }} />);
     type(/What they put in/, "cards");
     type(/How they know the price/, "TEST receipt");
     type("Card 1 title", "TEST card");
@@ -74,7 +74,7 @@ describe("cash from several partners", () => {
   const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
   it("is saved together, each their own amount", async () => {
-    render(<PartnerMoneyModal v={{ role: "approver", savePartnerMoney }} />);
+    render(<PartnerMoneyModal v={{ role: "approver", canPost: true, savePartnerMoney }} />);
     const save = screen.getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
     type("Jesse put in", "200");
@@ -87,7 +87,7 @@ describe("cash from several partners", () => {
   });
 
   it("can be changed later", async () => {
-    render(<PartnerMoneyModal v={{ role: "approver", savePartnerMoney }} />);
+    render(<PartnerMoneyModal v={{ role: "approver", canPost: true, savePartnerMoney }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Change Lucas's $150.00" }));
     type("How much", "175");
     fireEvent.click(screen.getByRole("button", { name: "Save the changes" }));

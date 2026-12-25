@@ -35,7 +35,7 @@ export function EntryCard({
               {e.reverses_entry_id ? <span className="bkMuted">reverses #{e.reverses_entry_id}</span> : null}
               {e.reversed_by_entry_id ? <span className="bkMuted">reversed by #{e.reversed_by_entry_id}</span> : null}
             </div>
-            <table className="bkTable">
+            <table className="bkTable bkStack">
               <thead>
                 <tr>
                   <th>Account</th>
@@ -47,12 +47,16 @@ export function EntryCard({
               <tbody>
                 {e.lines.map((line) => (
                   <tr key={line.id}>
-                    <td>
+                    <td className="bkStackName">
                       {line.account_code} {line.account_name}
                     </td>
                     <td>{line.description}</td>
-                    <td className="num">{line.debit_cents ? money(line.debit_cents) : ""}</td>
-                    <td className="num">{line.credit_cents ? money(line.credit_cents) : ""}</td>
+                    <td className="num" data-label="Debit">
+                      {line.debit_cents ? money(line.debit_cents) : ""}
+                    </td>
+                    <td className="num" data-label="Credit">
+                      {line.credit_cents ? money(line.credit_cents) : ""}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -96,7 +100,7 @@ export function EntryCard({
                   </button>
                 </>
               ) : null}
-              {e.status === "draft" && !isApprover ? <span className="bkMuted">Jesse posts drafts.</span> : null}
+              {e.status === "draft" && !isApprover ? <span className="bkMuted">The approver posts drafts.</span> : null}
             </div>
           </>
         ) : null}

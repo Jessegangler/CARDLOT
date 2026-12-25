@@ -20,17 +20,16 @@ Changes are the approver's only (checked in services/chart_admin.py).
 
 from __future__ import annotations
 
-from datetime import date
-
 from fastapi import APIRouter, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
+from sqlalchemy.orm import object_session
 
-from ..config import ORGANISATION_NAME
 from ..deps import CurrentUser, DbSession
-from ..models import Account
-from ..services import chart_admin, chart_files
-from ..services.chart import TAX_EXEMPT, TAX_RATES
+from ..models import Account, AccountKind
+from ..services import accounts as acct
+from ..services import business, chart_admin, chart_files
+from ..services.chart import KIND_BY_XERO_TYPE, TAX_EXEMPT
 
 router = APIRouter(prefix="/api/bookkeeping/accounts", tags=["chart of accounts"])
 
@@ -54,6 +53,8 @@ class AccountOut(BaseModel):
     can_delete: bool
     # True when the posting rules book to it: it can't be archived, and its code and name can't change.
     used_by_posting_rules: bool
+    # True for the account the business banks in.
+    business_bank: bool = False
 
 
 class AccountIn(BaseModel):
@@ -75,6 +76,7 @@ class TaxRateIn(AccountIdsIn):
 
 class OptionsOut(BaseModel):
     account_types: list[str]
+    kind_by_type: dict[str, AccountKind]
     tax_rates: list[str]
 
 
@@ -96,14 +98,18 @@ class ImportOut(BaseModel):
 
 @router.get("")
 def list_accounts(session: DbSession, _user: CurrentUser) -> list[AccountOut]:
-    ytd = chart_admin.ytd_by_account(session, date.today())
+    ytd = chart_admin.ytd_by_account(session, business.today(session))
     in_use = chart_admin.accounts_with_activity(session)
     return [_out(account, ytd, in_use) for account in chart_admin.ordered_accounts(session)]
 
 
 @router.get("/options")
-def options(_user: CurrentUser) -> OptionsOut:
-    return OptionsOut(account_types=list(chart_admin.ACCOUNT_TYPES), tax_rates=list(TAX_RATES))
+def options(session: DbSession, _user: CurrentUser) -> OptionsOut:
+    return OptionsOut(
+        account_types=list(chart_admin.ACCOUNT_TYPES),
+        kind_by_type=KIND_BY_XERO_TYPE,
+        tax_rates=chart_admin.tax_rates(session),
+    )
 
 
 @router.get("/posting-rule-check")
@@ -163,7 +169,7 @@ def change_tax_rate(body: TaxRateIn, session: DbSession, user: CurrentUser) -> d
 
 @router.get("/export", response_class=Response)
 def export(session: DbSession, _user: CurrentUser) -> Response:
-    return _download(chart_files.export_csv(session, date.today()), CSV_MEDIA_TYPE, "chart-of-accounts.csv")
+    return _download(chart_files.export_csv(session, business.today(session)), CSV_MEDIA_TYPE, "chart-of-accounts.csv")
 
 
 @router.get("/import-template", response_class=Response)
@@ -182,12 +188,12 @@ async def import_chart(file: UploadFile, session: DbSession, user: CurrentUser, 
 
 @router.get("/pdf", response_class=Response)
 def chart_pdf(session: DbSession, _user: CurrentUser) -> Response:
-    content = chart_files.chart_pdf(session, ORGANISATION_NAME, date.today())
+    content = chart_files.chart_pdf(session, business.report_name(session), business.today(session))
     return _download(content, PDF_MEDIA_TYPE, "chart-of-accounts.pdf")
 
 
 def _out_one(session: DbSession, account: Account) -> AccountOut:
-    ytd = chart_admin.ytd_by_account(session, date.today())
+    ytd = chart_admin.ytd_by_account(session, business.today(session))
     return _out(account, ytd, chart_admin.accounts_with_activity(session))
 
 
@@ -207,6 +213,7 @@ def _out(account: Account, ytd: dict[int, int], in_use: set[int]) -> AccountOut:
         ytd_cents=ytd.get(account.id, 0),
         can_delete=not used_by_rules and account.id not in in_use,
         used_by_posting_rules=used_by_rules,
+        business_bank=account.id == acct.find_account_id(object_session(account), acct.BUSINESS_BANK),
     )
 
 

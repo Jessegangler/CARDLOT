@@ -3,7 +3,10 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { Overlay } from "../../lib/Overlay";
+import { LookOnly } from "../../lib/LookOnly";
 import { useEscapeToClose } from "../../lib/useEscape";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadLowValueCards } from "../inventory/lowValue/lowValueApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
@@ -54,10 +57,18 @@ export function ChangeEntry(props: ChangeProps<ShowSale | ShowBuy>) {
   return entry.cards_out.length ? <ChangeTrade {...props} entry={entry} /> : <ChangeBuy {...props} entry={entry} />;
 }
 
-function ChangeWindow({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) {
+interface WindowProps {
+  title: string;
+  /** Someone who may only look sees what was entered, with every box off. */
+  mayChange: boolean;
+  close: () => void;
+  children: React.ReactNode;
+}
+
+function ChangeWindow({ title, mayChange, close, children }: WindowProps) {
   useEscapeToClose(close);
   return (
-    <div className="purchase-overlay" role="dialog" aria-label={title}>
+    <Overlay label={title}>
       <div className="card purchase-card show-mode">
         <div className="purchase-head">
           <h2 className="h2">{title}</h2>
@@ -65,9 +76,10 @@ function ChangeWindow({ title, close, children }: { title: string; close: () => 
             ✕
           </button>
         </div>
-        {children}
+        {mayChange ? null : <p>Your role can look at this, but not change it.</p>}
+        <LookOnly when={!mayChange}>{children}</LookOnly>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -108,7 +120,7 @@ function ChangeSale(props: ChangeProps<ShowSale>) {
     );
   });
   return (
-    <ChangeWindow title="Change the sale" close={close}>
+    <ChangeWindow title="Change the sale" mayChange={can("sell")} close={close}>
       <Problem text={cards.error} />
       {cards.data ? (
         <SaleBoxes {...props} cards={cards.data} />
@@ -149,7 +161,7 @@ function ChangeBuy({ show, entry, update, close }: ChangeProps<ShowBuy>) {
     await update(() => changeBuy(show.id, entry.client_id, buyToSend(draft, show)));
   };
   return (
-    <ChangeWindow title="Change the buy" close={close}>
+    <ChangeWindow title="Change the buy" mayChange={can("buy")} close={close}>
       <BuyPanel
         draft={draft}
         setDraft={(change) => setDraft((now) => ({ ...now, ...change }))}
@@ -171,7 +183,7 @@ function ChangeTrade({ v, show, entry, hideCosts, update, close }: ChangeProps<S
   const cards = useLoad(() => Promise.all(entry.cards_out.map((card) => findCard(card.serial))));
   if (!cards.data) {
     return (
-      <ChangeWindow title="Change the trade" close={close}>
+      <ChangeWindow title="Change the trade" mayChange={can("buy")} close={close}>
         {cards.error ? <Problem text={cards.error} /> : <div className="lbl">Loading…</div>}
       </ChangeWindow>
     );
