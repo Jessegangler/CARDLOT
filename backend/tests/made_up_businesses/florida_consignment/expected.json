@@ -1,0 +1,8 @@
+{
+  "inventory_file": {"cards": 10295, "cost_cents": 17200, "already_sold": 0, "in_stock": 10295},
+  "month": {"cards_bought": 500, "bought_cost_cents": 2500, "cards_sold": 1353, "sales_cents": 19000, "shipping_charged_cents": 1500, "commission_cents": 13802, "cost_of_sold_cents": 5700, "fees_cents": 5126, "expenses_cents": 17320, "profit_cents": 6156, "sales_tax_cents": 1904},
+  "end_of_month": {"cards_left": 9442, "cost_left_cents": 14000},
+  "owner_shares_cents": {"Coral TEST": 6156},
+  "statement": {"lines": 10, "money_in_cents": 63283, "money_out_cents": 19820, "closing_cents": 128463},
+  "owed_to_consignors_cents": {"DUNE": 15750, "KELP": 14703, "SHORE": 1750}
+}

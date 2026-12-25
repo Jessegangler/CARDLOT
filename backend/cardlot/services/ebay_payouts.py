@@ -13,7 +13,7 @@ import re
 from collections import defaultdict
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError, ImportRefused
@@ -133,6 +133,14 @@ def approve_payout(session: Session, user: User | None, payout: Payout) -> Payou
         raise BookkeepingError(f"Fix the failed checks first: {payout.failed_checks}")
     _post_both(session, user, payout)
     return payout
+
+
+def is_waiting_payout_entry(session: Session, entry: JournalEntry) -> bool:
+    """One of the two entries of a payout that isn't approved yet."""
+    waiting = select(Payout.id).where(
+        or_(Payout.entry_id == entry.id, Payout.cogs_entry_id == entry.id), Payout.status == PayoutStatus.DRAFT
+    )
+    return session.scalars(waiting).first() is not None
 
 
 def title_suggestions(session: Session, line: PayoutLine) -> list[Card]:

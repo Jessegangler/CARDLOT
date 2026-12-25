@@ -1,0 +1,24 @@
+{
+  "purchases": [
+    {"id": "P1", "date": "2026-06-03", "cards": 2000, "cost_cents": 20000, "paid": "statement", "what": "Pokémon bulk, one price for the lot"},
+    {"id": "P2", "date": "2026-06-17", "cards": 10, "cost_cents": 30000, "paid": "statement", "what": "graded lot, one price for the lot"}
+  ],
+  "sales": [
+    {"id": "S1", "date": "2026-06-06", "channel": "website", "items": [["BS-00001", 1]], "price_cents": 65000, "shipping_cents": 1200, "tax_place": "Website"},
+    {"id": "S2", "date": "2026-06-07", "channel": "eBay", "items": [["BS-00002", 1]], "price_cents": 39000, "shipping_cents": 600, "fee_cents": 5200},
+    {"id": "S3", "date": "2026-06-10", "channel": "eBay", "items": [["BS-00007", 1]], "price_cents": 80000, "shipping_cents": 1000, "fee_cents": 10700},
+    {"id": "S4", "date": "2026-06-12", "channel": "Whatnot", "items": [["BS-00011:BS-00110", 1]], "price_cents": 240000, "fee_cents": 28800},
+    {"id": "S5", "date": "2026-06-14", "channel": "website", "items": [["BS-05001:BS-05800", 1]], "price_cents": 40000, "shipping_cents": 2000, "tax_place": "Website"},
+    {"id": "S6", "date": "2026-06-18", "channel": "eBay", "items": [["BS-01601:BS-01850", 1]], "price_cents": 110000, "shipping_cents": 3500, "fee_cents": 15075},
+    {"id": "S7", "date": "2026-06-21", "channel": "website", "items": [["P2", 4]], "price_cents": 22000, "shipping_cents": 800, "tax_place": "Website"},
+    {"id": "S8", "date": "2026-06-23", "channel": "Whatnot", "items": [["P1", 500]], "price_cents": 15000, "fee_cents": 1950}
+  ],
+  "expenses": [
+    {"date": "2026-06-05", "what": "Software", "cents": 7900, "paid": "statement"},
+    {"date": "2026-06-26", "what": "Postage", "cents": 41235, "paid": "statement"},
+    {"date": "2026-06-30", "what": "Listing work, Kit TEST", "cents": 60000, "paid": "statement"},
+    {"date": "2026-06-30", "what": "Listing work, Lux TEST", "cents": 53750, "paid": "statement"}
+  ],
+  "payouts": [{"sales": ["S1"]}, {"sales": ["S2"]}, {"sales": ["S3"]}, {"sales": ["S4"]}, {"sales": ["S5"]}, {"sales": ["S6"]}, {"sales": ["S7"]}, {"sales": ["S8"]}],
+  "other_lines": []
+}
