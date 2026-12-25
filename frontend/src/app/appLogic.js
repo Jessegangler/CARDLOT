@@ -14,7 +14,7 @@ import { onRefused } from "../lib/apiClient";
 import { can, setPermissions } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
 import { appInitialState } from "./initialState.js";
-import { addressOf, hasOpenPage, insteadOf, pageAt } from "./pageAddress";
+import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
 import { PARTNER_COLORS } from "../lib/partnerColors";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
@@ -311,11 +311,17 @@ export class AppLogic {
         label: l,
         isOpen: s.screen === k,
         cls: s.screen === k ? "nb nbOn" : "nb",
-        go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
+        go: () =>
+          this.setState(
+            opening({ ...this.state, screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
+          ),
       }));
     return {
       nav,
       screenKey: s.screen,
+      // A page of something the business turned off says so, until this person opens it anyway.
+      isTurnedOff: turnedOffPage(s) !== null && turnedOffPage(s) !== s.openedAnyway,
+      openAnyway: () => this.setState({ openedAnyway: turnedOffPage(this.state) }),
       // me: the stable key for themes, to-dos, notes and notifications; meName: the name to show.
       me: s.me,
       meName: s.meName || s.me,

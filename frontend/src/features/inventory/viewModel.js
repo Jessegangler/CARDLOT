@@ -1,7 +1,7 @@
 // View model for inventory: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
-import { mayOpen } from "../../lib/access";
+import { inMenu } from "../../lib/access";
 import { ApiError } from "../../lib/apiClient";
 import { can } from "../../lib/whoIsIn";
 import { savePictures } from "./addCards/cardScanApi";
@@ -26,7 +26,7 @@ export const inventoryMethods = {
       ["returns", "Returns and lost cards"],
     ];
     return {
-      side: sideDefs.filter(([key]) => mayOpen("inventory", key)).map(([key, label]) => ({ key, label })),
+      side: sideDefs.filter(([key]) => inMenu("inventory", key)).map(([key, label]) => ({ key, label })),
       inventoryPage: s.tab,
       openInventoryPage: (tab) => this.setState({ tab, cardsSearch: null }),
       ...(() => {

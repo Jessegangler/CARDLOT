@@ -2,7 +2,7 @@
 // before. Only the page is in it: what was typed or filtered there, and any open window, is not.
 
 import { SCREEN_TITLES } from "../features/bookkeeping/navigation";
-import { mayOpen } from "../lib/access";
+import { inMenu, isTurnedOff, mayOpen } from "../lib/access";
 
 /** A tab of Events, or with `showId` the page of that card show, or of that finished Whatnot stream. */
 export interface EventsPage {
@@ -61,12 +61,22 @@ function openPage(state: PageState): string | undefined {
   }
 }
 
-/** The pages of a screen this person may open, in the order of its menu. */
-export const openPages = (screen: string): string[] => PAGES[screen].filter((page) => mayOpen(screen, page));
+/** The pages of a screen its menu shows this person, in that order. */
+export const openPages = (screen: string): string[] => PAGES[screen].filter((page) => inMenu(screen, page));
 
 /** Whether a menu has anything to open there. */
 export const hasOpenPage = (screen: string): boolean =>
   PAGES[screen].length ? openPages(screen).length > 0 : mayOpen(screen);
+
+/** The open page as "events/shows" when the business turned it off (#492), or null. */
+export function turnedOffPage(state: PageState): string | null {
+  const page = openPage(state);
+  return isTurnedOff(state.screen, page) ? `${state.screen}/${page}` : null;
+}
+
+/** What opens a screen from the top bar: `state` as it is, or its first page when the one it would open is turned off. */
+export const opening = (state: PageState): Partial<PageState> =>
+  turnedOffPage(state) ? pageAt(`${state.screen}/${openPages(state.screen)[0]}`, state) : state;
 
 /** What to change in the state when its page isn't one this person may open: to the first one of that screen that is,
  * and otherwise to Home. Null when the page is fine. */

@@ -1,4 +1,5 @@
-"""Things CARDLOT starts one way and each business can set its own (#494): for now, the shortcuts on Home."""
+"""Things CARDLOT starts one way and each business can set its own (#494): the shortcuts on Home, and
+in features.py what the business uses."""
 
 from __future__ import annotations
 
@@ -36,11 +37,11 @@ def save_home_links(session: Session, user: User | None, links: list[dict[str, s
         address = urlsplit(link["url"])
         if address.scheme not in WEB_SCHEMES or not address.netloc or " " in link["url"]:
             raise BookkeepingError(f"The address of {link['title']} has to start with https:// or http://.")
-    _save(session, user, HOME_LINKS, cleaned, "shortcuts on Home: " + ", ".join(link["title"] for link in cleaned))
+    save(session, user, HOME_LINKS, cleaned, "shortcuts on Home: " + ", ".join(link["title"] for link in cleaned))
     return cleaned
 
 
-def _save(session: Session, user: User | None, key: str, value: list | dict, said: str) -> None:
+def save(session: Session, user: User | None, key: str, value: list | dict, said: str) -> None:
     session.merge(BusinessChoice(key=key, value=value))
     session.flush()
     audit.log(session, user, "business.choice", "business", None, said)

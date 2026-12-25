@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from "react";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
-import { mayOpen } from "../../lib/access";
+import { inMenu } from "../../lib/access";
 import { NotConnected } from "../../lib/NotConnected";
 import { can } from "../../lib/whoIsIn";
 import { Deadlines } from "./Deadlines";
@@ -56,10 +56,10 @@ export function SaboOperationsTab({ openOperations, refreshTodos }: Props) {
       </Section>
       <Section title="Files and mileage" about="Company files and the mileage log live in Operations.">
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button className="btn" hidden={!mayOpen("ops", "miles")} onClick={() => openOperations("miles")}>
+          <button className="btn" hidden={!inMenu("ops", "miles")} onClick={() => openOperations("miles")}>
             Open the mileage log
           </button>
-          <button className="btn2" hidden={!mayOpen("ops", "docs")} onClick={() => openOperations("docs")}>
+          <button className="btn2" hidden={!inMenu("ops", "docs")} onClick={() => openOperations("docs")}>
             Open company files
           </button>
         </div>
