@@ -169,7 +169,8 @@ def add_cards(
     from: their cost counts as part of it."""
     pile = check_pile(session, pile_id, lot)
     is_theirs = pile is not None and pile.consignment is not None
-    require(user, "add low-value cards", Permission.EDIT_CARDS if is_theirs else Permission.BUY)
+    needed = (Permission.EDIT_CARDS,) if is_theirs else (Permission.BUY, Permission.IMPORT_CARDS)
+    require(user, "add low-value cards", *needed)
     _require_no_cost(pile, cost_cents, payment)
     if cards < 1:
         raise BookkeepingError("Say how many cards there are.")
