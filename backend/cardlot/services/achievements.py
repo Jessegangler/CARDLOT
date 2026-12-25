@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Achievement, AchievementReached, AuditLog, FeedLine, FeedLineStatus, Notification, User, utcnow
-from .ledger import require_writer
+from ..permissions import Permission, require
 from .notifications import ACHIEVEMENTS
 
 # The steps that can be counted, with the words the form shows. One History row is one thing for each.
@@ -53,7 +53,7 @@ def achievements(session: Session) -> list[Achievement]:
 
 
 def add(session: Session, user: User, name: str, step: str, target: int, per: str) -> Achievement:
-    require_writer(user, "add achievements")
+    require(user, "add achievements", Permission.TEAM)
     if not name.strip():
         raise BookkeepingError("Give the achievement a name.")
     if step not in STEPS:
@@ -72,7 +72,7 @@ def add(session: Session, user: User, name: str, step: str, target: int, per: st
 
 
 def remove(session: Session, user: User, achievement_id: int) -> None:
-    require_writer(user, "remove achievements")
+    require(user, "remove achievements", Permission.TEAM)
     found = session.get(Achievement, achievement_id)
     if found is None or found.deleted_at is not None:
         raise NotFound(f"There is no achievement number {achievement_id}.")

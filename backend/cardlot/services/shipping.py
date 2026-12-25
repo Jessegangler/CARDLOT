@@ -38,9 +38,9 @@ from ..models import (
     WhatnotShowCard,
     utcnow,
 )
+from ..permissions import Permission, require
 from .accounts import PaymentMethod
 from .ebay_payouts import LABEL
-from .ledger import require_writer
 from .sale_lookup import waiting_item_ids
 
 SHIPPED_SHOWN_DAYS = 7
@@ -113,7 +113,7 @@ def count_waiting(session: Session, today: date, days: int) -> int:
 
 def mark_shipped(session: Session, user: User, kind: Kind, row_id: int, today: date) -> None:
     """The whole sale went in the mail. Any partner may say so."""
-    require_writer(user, "mark sales as shipped")
+    require(user, "mark sales as shipped", Permission.SELL)
     shipment = _find(_to_ship(session, today), kind, row_id)
     if shipment is None:
         record = _record(session, kind, row_id)
@@ -129,7 +129,7 @@ def mark_shipped(session: Session, user: User, kind: Kind, row_id: int, today: d
 
 def undo_shipped(session: Session, user: User, kind: Kind, row_id: int, today: date) -> None:
     """After a wrong click: the sale goes back on the list."""
-    require_writer(user, "mark sales as shipped")
+    require(user, "mark sales as shipped", Permission.SELL)
     shipment = _find(watch(session, today).shipped, kind, row_id)
     if shipment is None:
         _record(session, kind, row_id)

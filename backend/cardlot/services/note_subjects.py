@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import NoteSubject, User, utcnow
-from .ledger import require_approver
+from ..permissions import Permission, require
 
 
 def subjects(session: Session) -> list[NoteSubject]:
@@ -27,7 +27,7 @@ def pickable(session: Session, subject_id: int) -> NoteSubject:
 
 
 def add(session: Session, user: User | None, name: str) -> NoteSubject:
-    require_approver(user, "change the note subjects")
+    require(user, "change the note subjects", Permission.BUSINESS)
     last = max((each.position for each in subjects(session)), default=0)
     subject = NoteSubject(name=_free_name(session, name), position=last + 1)
     session.add(subject)
@@ -39,7 +39,7 @@ def add(session: Session, user: User | None, name: str) -> NoteSubject:
 def change(
     session: Session, user: User | None, subject_id: int, name: str | None = None, archived: bool | None = None
 ) -> NoteSubject:
-    require_approver(user, "change the note subjects")
+    require(user, "change the note subjects", Permission.BUSINESS)
     subject = _subject(session, subject_id)
     if archived is False and subject.archived_at is not None:
         _free_name(session, name or subject.name, subject)
@@ -55,7 +55,7 @@ def change(
 
 def reorder(session: Session, user: User | None, ids: list[int]) -> list[NoteSubject]:
     """``ids`` come first, in this order. The rest keep their order after them."""
-    require_approver(user, "change the note subjects")
+    require(user, "change the note subjects", Permission.BUSINESS)
     known = {each.id: each for each in subjects(session)}
     first = [known[each] for each in dict.fromkeys(ids) if each in known]
     ordered = first + [each for each in known.values() if each not in first]

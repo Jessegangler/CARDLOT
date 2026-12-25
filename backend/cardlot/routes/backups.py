@@ -15,9 +15,9 @@ from .. import audit
 from ..backup_schedule import back_up_now, copy_to_second_folder_now
 from ..deps import CurrentUser, DbSession, on_this_pc
 from ..errors import BookkeepingError, NotFound
+from ..permissions import Permission, require
 from ..services import backup_places, backup_zip, backups, restore_check, restore_pending, restored_cards
 from ..services.backups import BackupPlan
-from ..services.ledger import require_approver
 
 router = APIRouter(prefix="/api/backups", tags=["backups"])
 
@@ -67,7 +67,7 @@ class BackedUpOut(BackupsOut):
 
 
 def approvers_plan(request: Request, user: CurrentUser) -> BackupPlan:
-    require_approver(user, "see, make and download backups")
+    require(user, "see, make and download backups", Permission.ACCOUNT)
     plan = request.app.state.backup_plan
     if plan is None:
         raise BookkeepingError("This server does not make its own backups. Back up PostgreSQL with pg_dump.")

@@ -36,8 +36,9 @@ from ..models import (
     JournalLine,
     User,
 )
+from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, ledger, low_value_cards, reports
+from . import business, low_value_cards, reports
 from .card_names import use_one_spelling
 from .cards import next_serial, sold_in_app
 
@@ -96,7 +97,7 @@ def import_xero_journals(
 ) -> XeroImportResult:
     """Bring the Journal Report in as locked history. ``covering`` is the date range Jesse said the file covers
     (Imports and exports); a journal outside it means the wrong file, so nothing is imported."""
-    ledger.require_approver(user, "import Xero history")
+    require(user, "import Xero history", Permission.SET_UP_BOOKS)
     if not session.scalar(select(func.count()).select_from(Account)):
         # Every account would otherwise come in as "deleted in Xero", and uncoded bank lines would not match.
         raise ImportRefused(
@@ -164,7 +165,7 @@ def read_journal_report(
 
 
 def import_inventory_sheet(session: Session, user: User | None, rows: list[list[object]]) -> CardImportResult:
-    ledger.require_approver(user, "import the inventory sheet")
+    require(user, "import the inventory sheet", Permission.IMPORT_CARDS)
     sheet_cards = inventory_sheet.parse(rows)
     if session.scalar(select(func.count(Card.id)).where(Card.id.not_in(sold_in_app()))):
         return _fill_in_from_sheet(session, user, sheet_cards)
