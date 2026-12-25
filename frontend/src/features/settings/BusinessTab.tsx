@@ -10,6 +10,7 @@ import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from 
 import { BusinessLogo } from "./BusinessLogo";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
+import { PriceGroups } from "./PriceGroups";
 import { ShowJobs } from "./ShowJobs";
 import { WhatWeUse } from "./WhatWeUse";
 
@@ -67,6 +68,9 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       {isApprover ? <WhatWeUse say={say} /> : null}
       {can("account") ? <Agreements /> : null}
       {isApprover ? <HomeLinks say={say} /> : null}
+      {isApprover ? (
+        <PriceGroups saved={business.data.price_group_tops ?? []} say={say} reload={business.reload} />
+      ) : null}
     </>
   );
 }
