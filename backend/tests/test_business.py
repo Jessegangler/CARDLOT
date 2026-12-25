@@ -94,3 +94,28 @@ def test_a_number_used_before_a_restore_is_not_used_again_under_new_letters(sess
         session.add(RestoreNote(backup_name="b.db", saved_first="", asked_by="Tester", serial_floor=floor))
     session.flush()
     assert next_serial(session) == "CL-000041"
+
+
+def test_the_state_is_picked_from_the_list(session):
+    approver = get_user(session, "test-approver")
+
+    assert business.save(session, approver, {**DETAILS, "state": "oh"}).state == "OH"
+    with pytest.raises(BookkeepingError, match="Pick a state"):
+        business.save(session, approver, {**DETAILS, "state": "ZZ"})
+
+
+@pytest.mark.parametrize(("legal_name", "state"), [("JLJCARDLOT LLC", "MI"), ("Test Cards LLC", "")])
+def test_only_our_own_books_get_our_state_on_the_update(tmp_path, legal_name, state):
+    engine = make_engine(f"sqlite:///{tmp_path / 'books.db'}")
+    init_db(engine)
+    with Session(engine) as session:
+        session.add(BusinessProfile(id=1, legal_name=legal_name))
+        session.commit()
+    with engine.begin() as connection:  # as before there was a state
+        connection.exec_driver_sql("ALTER TABLE business_profile DROP COLUMN state")
+
+    init_db(engine)
+
+    with Session(engine) as session:
+        assert session.get(BusinessProfile, 1).state == state
+    engine.dispose()

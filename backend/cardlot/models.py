@@ -1286,6 +1286,8 @@ class BusinessProfile(Base):
     serial_prefix: Mapped[str] = mapped_column(String(5), default="", server_default="")  # "" means CL
     logo_name: Mapped[str] = mapped_column(String(80), default="", server_default="")  # the file, or "" for none
     first_month: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # of the business year, 1 to 12
+    # Where the business is, as the post office's two letters; "" until picked. Sales tax does not read it yet (#431).
+    state: Mapped[str] = mapped_column(String(2), default="", server_default="")
     # The account the business banks in (accounts.id). 0: the one our own books have always used.
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
