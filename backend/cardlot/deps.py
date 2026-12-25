@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .errors import BookkeepingError, NotSignedIn, PermissionDenied
 from .models import User
-from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
+from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, permissions_of, require
 from .services.auth import user_for_token
 
 BEARER_PREFIX = "Bearer "
@@ -52,8 +52,11 @@ def check_permission(
     needed = ROUTE_PERMISSIONS.get((request.method, route.path)) if route is not None else None
     if needed is None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
+    request.state.route = route  # for visibility.py, with what this person may see
     if needed is not Permission.OPEN:
-        require(current_user(session, bearer_token(authorization)), WORDS.get(needed, "do this"), needed)
+        user = current_user(session, bearer_token(authorization))
+        request.state.may = permissions_of(user)
+        require(user, WORDS.get(needed, "do this"), needed)
 
 
 # "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.

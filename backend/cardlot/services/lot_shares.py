@@ -18,7 +18,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError
+from ..errors import BookkeepingError, Figures
 from ..models import Card, JournalEntry, LowValueLotShare, LowValueMove, LowValueMoveKind, User
 from ..money import dollars
 from ..permissions import Permission, require
@@ -63,7 +63,8 @@ def set_share(session: Session, user: User | None, lot: str, cost_cents: int, ca
     if cost_cents > room:
         raise BookkeepingError(
             f"The low-value pile has {dollars(max(room, 0))} that isn't marked as from another lot, less than "
-            f"{dollars(cost_cents)}. Add this lot's cards to the pile first, or lower the amount."
+            f"{dollars(cost_cents)}. Add this lot's cards to the pile first, or lower the amount.",
+            Figures.COST,
         )
     row = session.scalars(select(LowValueLotShare).where(LowValueLotShare.lot_key == key)).first()
     if row is None:
@@ -106,7 +107,8 @@ def check_can_take(session: Session, lot: str, cards: int, cost_cents: int) -> N
     if cost_cents > share.cost_cents:
         raise BookkeepingError(
             f'Only {dollars(share.cost_cents)} is left in low-value cards from "{share.lot}", '
-            f"less than {dollars(cost_cents)}."
+            f"less than {dollars(cost_cents)}.",
+            Figures.COST,
         )
 
 

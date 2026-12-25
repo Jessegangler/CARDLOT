@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import audit
-from ..errors import BookkeepingError, NotFound
+from ..errors import BookkeepingError, Figures, NotFound
 from ..models import (
     Card,
     CardStatus,
@@ -290,7 +290,7 @@ def pay(
         raise BookkeepingError(f"This can't be paid by {payment_method.value}.")
     open_cents = balances(session, direction).get(contact_id, 0)
     if not 0 < amount_cents <= open_cents:
-        raise BookkeepingError(f"Type an amount up to what is still open: {dollars(max(open_cents, 0))}.")
+        raise BookkeepingError(f"Type an amount up to what is still open: {dollars(max(open_cents, 0))}.", Figures.COST)
     money = acct.payment_account_id(session, payment_method)
     if direction == IN:
         debit, credit = account_id(session, acct.OWED_TO_CONSIGNORS), money

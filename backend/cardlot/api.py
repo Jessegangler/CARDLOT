@@ -102,6 +102,7 @@ from .services.chart import fill_missing_tax_rates
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
+from .visibility import HiddenFigures
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
@@ -200,6 +201,7 @@ def create_app(
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
     app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(check_permission)])
+    app.add_middleware(HiddenFigures)
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
@@ -283,7 +285,8 @@ def create_app(
     return app
 
 
-def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
+def _bookkeeping_error_response(request: Request, error: BookkeepingError) -> JSONResponse:
+    request.state.figures_in_error = error.figures  # for visibility.py
     status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
     return JSONResponse(status_code=status, content={"detail": str(error)})
 

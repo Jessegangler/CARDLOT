@@ -11,7 +11,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from ..errors import BookkeepingError
+from ..errors import BookkeepingError, Figures
 from ..models import Card, CardStatus, Channel, Contact, EntrySource, JournalEntry, User
 from ..money import dollars, split_even, split_proportional
 from ..permissions import Permission, require
@@ -164,7 +164,8 @@ def record_trade(
     new_total = sum(card.price_cents for card in cards_in)
     if new_total != (worth := sum(credits) + cash_paid_cents - cash_received_cents):
         raise BookkeepingError(
-            f"The new cards add up to {dollars(new_total)}, but our cards and the cash come to {dollars(worth)}."
+            f"The new cards add up to {dollars(new_total)}, but our cards and the cash come to {dollars(worth)}.",
+            Figures.TYPED,
         )
     price, tax_cents = trade_price_and_tax(sum(credits), to_reseller)
     prices = split_proportional(price, credits)

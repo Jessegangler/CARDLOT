@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ..errors import BookkeepingError
+from ..errors import BookkeepingError, Figures
 from ..models import Card
 from ..money import dollars, split_even, split_proportional
 from .cards import cost_per_card_cents
@@ -48,7 +48,9 @@ def split_total(total_cents: int, parts: Sequence[Part]) -> tuple[list[int], int
         raise BookkeepingError("A price can't be negative.")
     everything_set = len(fixed) == len(parts)
     if sum(fixed) > total_cents or (everything_set and sum(fixed) != total_cents):
-        raise BookkeepingError(f"The cards add up to {dollars(sum(fixed))}, but the buyer pays {dollars(total_cents)}.")
+        raise BookkeepingError(
+            f"The cards add up to {dollars(sum(fixed))}, but the buyer pays {dollars(total_cents)}.", Figures.TYPED
+        )
     if everything_set:
         return split_proportional(price, fixed), tax
     left = price - sum(take_tax_out(paid)[0] for paid in fixed)
@@ -65,6 +67,8 @@ def split_buy(total_cents: int, prices: Sequence[int | None]) -> list[int]:
     if any(price < 0 for price in fixed):
         raise BookkeepingError("A price can't be negative.")
     if sum(fixed) > total_cents or (len(fixed) == len(prices) and sum(fixed) != total_cents):
-        raise BookkeepingError(f"The cards add up to {dollars(sum(fixed))}, but we pay {dollars(total_cents)}.")
+        raise BookkeepingError(
+            f"The cards add up to {dollars(sum(fixed))}, but we pay {dollars(total_cents)}.", Figures.TYPED
+        )
     shares = iter(split_even(total_cents - sum(fixed), len(prices) - len(fixed)))
     return [next(shares) if price is None else price for price in prices]

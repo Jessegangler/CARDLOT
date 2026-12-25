@@ -124,6 +124,36 @@ READY_MADE: dict[Role, frozenset[Permission]] = {
 }
 
 
+# What can't be done without seeing the figures it is about: a purchase is a cost, and the bookkeeping, the business
+# papers and a backup hold everything. A refund is refused above the card's price, so trying amounts finds that price.
+_NEED_COST = {
+    Permission.SEE_BOOKS,
+    Permission.REFUND,
+    Permission.BULK_CHANGE,
+    Permission.IMPORT_CARDS,
+    Permission.BUY,
+    Permission.GOALS,
+}
+_NEED_BOOKS = {
+    Permission.KEEP_BOOKS,
+    Permission.SET_UP_BOOKS,
+    Permission.POST,
+    Permission.TAX_DOCUMENTS,
+    Permission.DOCUMENTS,
+    Permission.CONNECT,
+    Permission.ACCOUNT,
+}
+
+
+def out_of_reach(permissions: frozenset[Permission]) -> tuple[Permission, frozenset[Permission]] | None:
+    """The permission to see figures that is missing, and the ones that can't be had without it. None when all is well."""
+    if Permission.SEE_COST not in permissions and (without := permissions & (_NEED_COST | _NEED_BOOKS)):
+        return Permission.SEE_COST, without
+    if Permission.SEE_BOOKS not in permissions and (without := permissions & _NEED_BOOKS):
+        return Permission.SEE_BOOKS, without
+    return None
+
+
 def shows_figures(permissions: frozenset[Permission]) -> bool:
     """They may see every cost, profit and bank figure, so no answer of the server shows them too much."""
     return {Permission.SEE_COST, Permission.SEE_BOOKS} <= permissions
@@ -234,7 +264,6 @@ _ROUTES: dict[Permission, str] = {
         G /sabo/cards/{card_id}/listing-preview
         G /sabo/seasons
         G /sabo/sat-too-long
-        G /sabo/listed-prices
         G /sabo/still-live
         G /sabo/double-sales
         G /sabo/listed-now
@@ -246,11 +275,10 @@ _ROUTES: dict[Permission, str] = {
         G /search
     """,
     Permission.SEE_COST: """
+        G /sabo/listed-prices
         G /purchase-draft
         P /sabo/price-checks
-        G /card-shows/{show_id}/booking
         G /card-shows/{show_id}/results
-        G /card-shows/{show_id}/table-fees
         G /performance/purchases
         G /performance/sales
         G /performance/avoidable-costs
@@ -368,6 +396,8 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/grading
     """,
     Permission.SEE_BOOKS: """
+        G /card-shows/{show_id}/booking
+        G /card-shows/{show_id}/table-fees
         G /connections
         G /performance/expenses
         G /performance/beside-profit

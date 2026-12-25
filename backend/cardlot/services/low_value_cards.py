@@ -27,7 +27,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, NotFound
+from ..errors import BookkeepingError, Figures, NotFound
 from ..models import (
     Card,
     CardPhoto,
@@ -298,15 +298,19 @@ def pull_out(
         raise BookkeepingError("The cost can't be negative.")
     _cost_to_take(session, 1)
     if cost_cents > left.cost_cents:
-        raise BookkeepingError(f"Only {dollars(left.cost_cents)} is left in the low-value pile.")
+        raise BookkeepingError(f"Only {dollars(left.cost_cents)} is left in the low-value pile.", Figures.COST)
     if left.cards == 1 and cost_cents != left.cost_cents:
-        raise BookkeepingError(f"This is the last card in the pile, so it takes the {dollars(left.cost_cents)} left.")
+        raise BookkeepingError(
+            f"This is the last card in the pile, so it takes the {dollars(left.cost_cents)} left.", Figures.COST
+        )
     if lot:
         lot_shares.check_can_take(session, lot, 1, cost_cents)
         known = lot_date(session, lot)
         bought_on = known.day if known.has_dates else bought_on
     elif cost_cents > (unclaimed := max(lot_shares.unclaimed_cost_cents(session), 0)):
-        raise BookkeepingError(f"Only {dollars(unclaimed)} of the pile isn't from a lot. Pick the lot it came from.")
+        raise BookkeepingError(
+            f"Only {dollars(unclaimed)} of the pile isn't from a lot. Pick the lot it came from.", Figures.COST
+        )
     created = create_new_card(session, card, bought_on)
     created.lot = lot
     use_one_spelling(session, user)
