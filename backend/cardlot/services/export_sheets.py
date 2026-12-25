@@ -46,6 +46,7 @@ from ..models import (
 from ..us_time import local
 from . import business
 from .completed_sales import CompletedSale, completed_sales
+from .named_piles import every_pile
 from .reports import BOOKED_STATUSES
 
 ROWS_AT_A_TIME = 1000
@@ -262,10 +263,20 @@ def _extra_title(heading: str) -> str:
     return heading if is_safe else EXTRA_PREFIX + heading
 
 
+# Empty for the low-value cards that are in no pile with a name.
+PILE = "Pile"
+
+
+def _pile_names(session: Session) -> dict[int | None, str]:
+    return {pile.id: pile.name for pile in every_pile(session)}
+
+
 def low_value_cards(session: Session) -> list[Sheet]:
-    """The pile of cards kept by count: what is in it is the sum of these rows."""
+    """The cards kept by count: what is in each pile is the sum of its rows."""
+    piles = _pile_names(session)
     columns = [
         Column("Date", lambda move: move.move_date),
+        Column(PILE, lambda move: piles.get(move.pile_id, "")),
         Column("What happened", lambda move: move.kind.value.capitalize()),
         Column("Cards in or out", lambda move: move.cards),
         Column("Cost in or out", lambda move: move.cost_cents, is_money=True),
@@ -273,7 +284,7 @@ def low_value_cards(session: Session) -> list[Sheet]:
         Column("Note", lambda move: move.note),
         Column("Entry", lambda move: move.entry_id),
     ]
-    rows = _stream(session, select(*_of(LowValueMove, "move_date kind cards cost_cents lot note entry_id id")))
+    rows = _stream(session, select(*_of(LowValueMove, "move_date pile_id kind cards cost_cents lot note entry_id id")))
     return [Sheet("Low-value cards", columns, rows)]
 
 
@@ -325,10 +336,12 @@ def sales(session: Session) -> list[Sheet]:
         Column("Of it for the card's owner", lambda row: row.SaleItem.owner_cents or None, is_money=True),
         Column("What became of it", lambda row: _words(row.SaleItem.outcome.value)),
     ]
+    piles = _pile_names(session)
     pile_query = select(SalePileItem, Sale.sale_date).join(Sale, Sale.id == SalePileItem.sale_id)
     pile_columns = [
         Column("Sale", lambda row: row.SalePileItem.sale_id),
         Column("Date", lambda row: row.sale_date),
+        Column(PILE, lambda row: piles.get(row.SalePileItem.pile_id, "")),
         Column("Description", lambda row: row.SalePileItem.description),
         Column("Cards", lambda row: row.SalePileItem.count),
         Column("Price for all", lambda row: row.SalePileItem.price_cents, is_money=True),

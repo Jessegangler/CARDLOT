@@ -308,6 +308,7 @@ def write_off(body: LostIn, session: DbSession, user: CurrentUser) -> MoveOut:
 @router.get("/count")
 def get_expected_count(on: date, session: DbSession, _user: CurrentUser, pile_id: int | None = None) -> ExpectedOut:
     """What the pile should have held at the end of a day, to compare a count with."""
+    named_piles.check_pile(session, pile_id)
     pool = low_value_cards.pool(session, on, pile_id=pile_id)
     return ExpectedOut(cards=pool.cards, cost_cents=pool.cost_cents)
 
