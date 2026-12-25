@@ -64,26 +64,26 @@ function SubjectRow(props: {
   const { subject, disabled } = props;
   const [name, setName] = useState(subject.name);
   return (
-    <div>
+    <div className="set-row">
       <input
         aria-label={`Name of ${subject.name}`}
         value={name}
         maxLength={40}
         disabled={disabled}
         onChange={(e) => setName(e.target.value)}
-      />{" "}
+      />
       {name !== subject.name ? (
         <button className="btn" disabled={disabled} onClick={() => props.save({ name })}>
           Rename
         </button>
-      ) : null}{" "}
+      ) : null}
       <button className="btn2" disabled={disabled || props.first} onClick={props.moveUp}>
         Move up
-      </button>{" "}
+      </button>
       <button className="btn2" disabled={disabled} onClick={() => props.save({ archived: !subject.archived })}>
         {subject.archived ? "Bring back" : "Archive"}
       </button>
-      {subject.archived ? " Archived: old notes keep it." : null}
+      {subject.archived ? <span>Archived: old notes keep it.</span> : null}
     </div>
   );
 }
