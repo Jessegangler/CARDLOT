@@ -96,6 +96,7 @@ WORDINGS = {
     "grading.change": Wording(INVENTORY, "Changed a grading submission:"),
     "grading.describe": Wording(INVENTORY, "Filled in a grading submission:"),
     "cards.clear": Wording(INVENTORY, "Emptied the inventory:"),
+    "everything.clear": Wording(SYSTEM, "Cleared everything in the practice copy. The backup from before is"),
     "cards.fill_in": Wording(INVENTORY, "Filled in card details:"),
     "cards.import": Wording(INVENTORY, "Added"),
     "cards.spreadsheet": Wording(INVENTORY, "Brought in a spreadsheet:"),

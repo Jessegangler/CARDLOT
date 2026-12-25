@@ -116,7 +116,9 @@ APPROVER_ONLY = """
     DELETE /backups/restore/ebay-hold
     POST /inventory/imports
     POST /inventory/imports/{import_id}/undo
-    POST /inventory/clear
+    GET /beta-testing
+    GET /beta-testing/dummy-files/{name}/download
+    POST /beta-testing/clear
     POST /sabo/ebay/sign-in
     POST /sabo/ebay/finish
     PUT /sabo/ebay/listing-settings
@@ -210,7 +212,9 @@ def test_every_route_lets_in_exactly_who_the_table_says(tmp_path, role):
             continue
         answer = client.request(method, re.sub(r"\{\w+\}", "999", path), headers=headers)
         assert answer.status_code != 401, (method, path)
-        if (answer.status_code != 403) != MAY[role, permission]:
+        # Beta testing is for the practice copy, so here it refuses everyone (tests/development/).
+        let_in = MAY[role, permission] and not path.startswith("/api/beta-testing")
+        if (answer.status_code != 403) != let_in:
             wrong.append((method, path, permission.value, answer.status_code))
     assert not wrong
 

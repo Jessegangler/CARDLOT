@@ -521,6 +521,9 @@ _ROUTES: dict[Permission, str] = {
         G /backups/restore
         P /backups/restore/cards/{row_id}/settle
         D /backups/restore/ebay-hold
+        G /beta-testing
+        P /beta-testing/clear
+        G /beta-testing/dummy-files/{name}/download
     """,
     Permission.SEE_TEAM: """
         G /achievements
@@ -543,7 +546,6 @@ _ROUTES: dict[Permission, str] = {
     Permission.IMPORT_CARDS: """
         P /inventory/imports
         P /inventory/imports/{import_id}/undo
-        P /inventory/clear
     """,
     Permission.UPDATE: """
         P /update
