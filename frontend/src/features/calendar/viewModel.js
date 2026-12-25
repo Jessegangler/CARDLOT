@@ -171,23 +171,13 @@ export const calendarMethods = {
     const isSel = (y, m, d) => y === c.y && m === c.m && d === c.d;
     const now = new Date();
     const isToday = (y, m, d) => key(y, m, d) === key(now.getFullYear(), now.getMonth(), now.getDate());
-    const dayStyle = (y, m, d, big) => {
-      const sel = isSel(y, m, d);
-      return (
-        "min-height: " +
-        (big ? 220 : 116) +
-        "px; text-align: left; border: 2px solid " +
-        (isToday(y, m, d) ? "#d7263d" : sel ? "#1f4fd1" : "var(--line)") +
-        "; background: " +
-        (sel ? "var(--sel)" : "var(--card)") +
-        "; border-radius: 10px; padding: 8px; font: 400 24px 'Bebas Neue', Impact, sans-serif; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: stretch; position: relative; transition: transform .15s ease-out, box-shadow .15s ease-out;" +
-        (s.open === key(y, m, d)
-          ? " z-index: 25;"
-          : sel
-            ? " transform: scale(1.1); z-index: 2; box-shadow: 0 12px 28px rgba(10,31,68,.28);"
-            : " box-shadow: var(--raised-small);")
-      );
-    };
+    const dayClass = (y, m, d) =>
+      [
+        "cal-day",
+        isToday(y, m, d) ? "today" : "",
+        isSel(y, m, d) ? "picked" : "",
+        s.open === key(y, m, d) ? "open" : "",
+      ].join(" ");
     const startAdd = (y, m, d) => (e) => {
       if (e && e.stopPropagation) e.stopPropagation();
       if (!can("team")) return;
@@ -219,14 +209,13 @@ export const calendarMethods = {
       cells.push({
         n: "",
         ev: [],
-        style: "min-height: 116px; border: 0; background: var(--soft); border-radius: 10px",
+        cls: "cal-day-empty",
         pick: () => {},
         dbl: () => {},
-        aria: "empty",
+        aria: "",
         showAdd: false,
         isOpen: false,
         noEv: false,
-        popStyle: "",
         popTitle: "",
         add: () => {},
         close: () => {},
@@ -240,31 +229,25 @@ export const calendarMethods = {
         row = Math.floor(i / 7),
         lowRow = row >= nRows - 2 && row > 1,
         leftA = col <= 3;
+      const events = evOn(c.y, c.m, d);
       cells.push({
         n: String(d),
-        ev: evOn(c.y, c.m, d),
-        style: dayStyle(c.y, c.m, d, false),
+        ev: events,
+        cls: dayClass(c.y, c.m, d),
         pick: () => {
           clearTimeout(this._grow);
           this.setState({ cal: Object.assign({}, c, { d }), open: null, adding: false });
         },
         dbl: flash(c.y, c.m, d),
-        aria: MN[c.m] + " " + d,
+        aria: [MN[c.m] + " " + d, ...events.map((event) => event.title)].join(", "),
         showAdd: false,
         isOpen: s.open === key(c.y, c.m, d),
-        noEv: evOn(c.y, c.m, d).length === 0,
+        noEv: events.length === 0,
         popTitle: DOW[col] + " · " + MN[c.m].slice(0, 3) + " " + d,
         add: startAdd(c.y, c.m, d),
         close: closeDay,
         addCls: "btn " + shineCls,
-        popStyle:
-          "position: absolute; z-index: 30; " +
-          (lowRow ? "bottom: -6px;" : "top: -6px;") +
-          (leftA ? " left: -6px;" : " right: -6px;") +
-          " width: calc(200% + 20px); min-height: calc(200% + 20px); box-sizing: border-box; background: linear-gradient(var(--card), var(--card)) var(--page); border: 3px solid #1f4fd1; border-radius: 14px; box-shadow: 0 22px 50px rgba(10,31,68,.35); padding: 12px 14px; cursor: default; transform-origin: " +
-          (lowRow ? "bottom " : "top ") +
-          (leftA ? "left" : "right") +
-          "; font-family: Inter, sans-serif; text-align: left; display: flex; flex-direction: column; gap: 8px",
+        popCls: `dayPop dayPopBox cal-pop ${lowRow ? "low" : "high"} ${leftA ? "left" : "right"}`,
       });
     }
     const selDate = new Date(c.y, c.m, c.d),
@@ -278,7 +261,7 @@ export const calendarMethods = {
         dow: DOW[i],
         n: (m !== c.m ? MN[m].slice(0, 3) + " " : "") + d,
         ev: evOn(y, m, d),
-        style: dayStyle(y, m, d, true),
+        cls: dayClass(y, m, d),
         pick: () => setCal({ y, m, d }),
         dbl: flash(y, m, d),
       };
@@ -463,17 +446,10 @@ export const calendarMethods = {
       dayPanelOpen: !!s.open || !!s.adding,
       closeDayPanel,
       showForm: !!s.adding && (c.view === "month" || c.view === "week"),
-      formStyle: (() => {
-        const col = c.view === "week" ? selDate.getDay() : (first + c.d - 1) % 7,
-          side = col <= 2 ? "right" : "left";
-        return (
-          "position: absolute; top: 0; bottom: 0; " +
-          side +
-          ": 0; z-index: 40; width: calc((100% - 48px) * 3 / 7 + 16px); min-width: 360px; background: linear-gradient(var(--card), var(--card)) var(--page); border-radius: 14px; box-shadow: 0 24px 60px rgba(10,31,68,.45), 0 0 0 2px #1f4fd1; overflow-y: auto; transform-origin: " +
-          (side === "right" ? "left" : "right") +
-          " 30%"
-        );
-      })(),
+      // The form opens on the side where the day isn't.
+      formCls: `formGrow fbox cal-form ${
+        (c.view === "week" ? selDate.getDay() : (first + c.d - 1) % 7) <= 2 ? "right" : "left"
+      }`,
       formDateLong: DOW[selDate.getDay()] + ", " + MN[c.m] + " " + c.d,
       typeChips: Object.keys(typ).map((k) => ({
         label: typ[k][0],
