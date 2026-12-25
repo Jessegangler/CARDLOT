@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date
 
 from sqlalchemy import Column, MetaData, Table, and_, create_engine, event, func, inspect, select, text, update
 from sqlalchemy.engine import Engine
@@ -22,6 +23,7 @@ from .models import (
     SaboFinding,
     Sale,
     SalePileItem,
+    ShippingWatchStart,
     ShowJob,
 )
 
@@ -65,6 +67,7 @@ def init_db(engine: Engine) -> None:
     _mark_older_grading_lines(engine)
     if not had_pile_items:
         _fill_pile_items(engine)
+    _start_shipping_watch(engine)
     if had_books and not had_goal_targets:
         _remember_goals(engine)
     if had_books and not had_business:
@@ -74,6 +77,15 @@ def init_db(engine: Engine) -> None:
     if not had_show_jobs:
         _fill_show_jobs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
+    _add_missing_indexes(engine)  # last: building a table again leaves its indexes behind
+
+
+def _start_shipping_watch(engine: Engine) -> None:
+    """Remember the first start with the shipping watch, so the sales from before it never fill its list."""
+    with Session(engine) as session:
+        if session.scalar(select(ShippingWatchStart.id)) is None:
+            session.add(ShippingWatchStart(started_on=date.today()))
+            session.commit()
 
 
 def _add_missing_columns(engine: Engine) -> set[str]:
@@ -90,6 +102,17 @@ def _add_missing_columns(engine: Engine) -> set[str]:
                     connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
                     added.add(str(column))
     return added
+
+
+def _add_missing_indexes(engine: Engine) -> None:
+    """``create_all`` gives an index only to a table it makes, not to one that was there before the index was."""
+    inspector = inspect(engine)
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            existing = {index["name"] for index in inspector.get_indexes(table.name)}
+            for index in table.indexes:
+                if index.name not in existing:
+                    index.create(connection)
 
 
 def _mark_older_findings_rung(engine: Engine) -> None:
