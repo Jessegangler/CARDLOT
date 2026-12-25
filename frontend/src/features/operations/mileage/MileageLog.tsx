@@ -13,7 +13,7 @@ import "../../inventory/inventory.css";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
 import { useLoad } from "../../bookkeeping/useLoad";
-import { addLeg, deleteLeg, loadLegs, loadShowsWithoutDrive, type ShowWithoutDrive } from "./mileageApi";
+import { addLeg, deleteLeg, downloadLog, loadLegs, loadShowsWithoutDrive, type ShowWithoutDrive } from "./mileageApi";
 import { ShowsWithoutDrive } from "./ShowsWithoutDrive";
 import {
   fillFromRepeat,
@@ -119,34 +119,6 @@ function legMath(leg: Leg): string {
   return extras === 0 ? math : `${math}, + ${formatCents(extras)} parking and tolls = ${formatCents(legCents(leg))}`;
 }
 
-/** The year's legs as a CSV in the tracker sheet's columns, for Schultz Tax. */
-function downloadYear(legs: Leg[], year: string) {
-  const rows = legs.filter((leg) => leg.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date));
-  const header = ["Date", "Driver", "Category", "Event", "From", "To", "Miles", "Source", "Rate", "Mileage $"];
-  const lines = rows.map((leg) =>
-    [
-      leg.date,
-      PARTNER_LABELS[leg.driver],
-      leg.category,
-      leg.event,
-      leg.from,
-      leg.to,
-      milesLabel(leg.tenths),
-      leg.milesSource,
-      rateLabel(leg.date),
-      (mileageCents(leg) / 100).toFixed(2),
-    ].concat([(leg.parkingCents / 100).toFixed(2), (leg.tollsCents / 100).toFixed(2), leg.purpose]),
-  );
-  const csv = [header.concat(["Parking $", "Tolls $", "Purpose"]), ...lines]
-    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-    .join("\n");
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  link.download = `CARDLOT mileage ${year}.csv`;
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
-
 export function MileageLog({ v }: ViewProps) {
   const me = String(v.me ?? "")
     .trim()
@@ -249,6 +221,15 @@ export function MileageLog({ v }: ViewProps) {
     setBusy(null);
   };
 
+  const download = async () => {
+    setError(null);
+    try {
+      await downloadLog(year);
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "The file was not downloaded. Try again.");
+    }
+  };
+
   const remove = async (id: string) => {
     setError(null);
     try {
@@ -284,10 +265,10 @@ export function MileageLog({ v }: ViewProps) {
           <button
             className="btn2"
             hidden={!can("export")}
-            onClick={() => downloadYear(legs, year)}
+            onClick={() => void download()}
             disabled={thisYear.length === 0}
           >
-            Download {year} for Schultz Tax
+            Download {year} mileage log
           </button>
         </div>
       </div>

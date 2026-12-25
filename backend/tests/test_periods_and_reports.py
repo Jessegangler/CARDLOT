@@ -299,6 +299,7 @@ def test_year_end_package_holds_every_report_and_the_years_uploads(session, appr
         "READ-ME-FIRST.txt",
         "partner-shares.csv",
         "platform-sales.csv",
+        "mileage-log.csv",
         f"receipts/{entry.id}-1-TEST receipt.pdf",
         "uploads/20261215-120000-TEST-bank.csv",
         f"uploads/{january_upload}",

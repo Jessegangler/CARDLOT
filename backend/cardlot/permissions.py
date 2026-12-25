@@ -481,6 +481,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.EXPORT: """
         G /bookkeeping/accounts/import-template
+        G /mileage/legs/file
     """,
     Permission.DOCUMENTS: """
         P /documents

@@ -12,6 +12,7 @@ The year is the business year; "Dec 31" below means its last day.
 * sales-tax-by-quarter.csv: the Michigan return figures for Q1 to Q4;
 * partner-shares.csv: the year's net profit and each partner's third, for the 1065 and the K-1s;
 * platform-sales.csv: eBay and Whatnot income in the books, to check against their 1099-Ks;
+* mileage-log.csv: every drive of the calendar year the business year starts in, with totals per driver;
 * receipts/: every receipt kept with an entry dated in the year;
 * uploads/: the original files behind the year: eBay payouts and statements by the dates inside them (December's
   files usually arrive in January), other files by the day they were uploaded.
@@ -43,7 +44,17 @@ from ..models import (
     SalePileItem,
 )
 from ..money import fmt, split_even
-from . import business, dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
+from . import (
+    business,
+    dashboard,
+    low_value_cards,
+    mileage_file,
+    periods,
+    problems,
+    reports,
+    statements,
+    stock_on_date,
+)
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
 from .sale_changes import SaleChange, SalesOnDay, sale_changes
@@ -64,6 +75,7 @@ FILE_GUIDE = {
     "sales-tax-by-quarter.csv": "Michigan sales tax figures, Q1 to Q4.",
     "partner-shares.csv": "Net profit and each partner's third (1065 and K-1s).",
     "platform-sales.csv": "eBay and Whatnot income, to check against their 1099-Ks.",
+    "mileage-log.csv": "Drives from Jan 1 to Dec 31, {year}, with totals per driver.",
     "receipts/": "Receipts kept with the year's entries, named <entry>-<receipt>-<name>.",
     "uploads/": "The original statements, payout files and imports behind the year.",
 }
@@ -122,6 +134,7 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
         "unsold-inventory.csv": _unsold_inventory(session, last),
         "sales-tax-by-quarter.csv": _sales_tax_by_quarter(session, first, last),
         **_tax_summary_tables(summary),
+        "mileage-log.csv": mileage_file.log_table(session, year),
     }
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
@@ -374,7 +387,9 @@ def _cover_sheet(summary: TaxSummary, first: date, last: date) -> str:
     lines += _giveaway_lines(summary.giveaways)
     lines += ["", "Files (CSV files open in Excel)"]
     last_day = f"{last:%b} {last.day}"
-    lines += [f"  {name:<28} {purpose.format(last=last_day)}" for name, purpose in FILE_GUIDE.items()]
+    lines += [
+        f"  {name:<28} {purpose.format(last=last_day, year=summary.year)}" for name, purpose in FILE_GUIDE.items()
+    ]
     return "\r\n".join(lines) + "\r\n"
 
 
