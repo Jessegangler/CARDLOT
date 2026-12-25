@@ -50,7 +50,7 @@ def test_bad_legs_are_refused(client):
     assert client.post(LEGS, json=leg(miles="0"), headers=headers).status_code == 422
     assert client.post(LEGS, json=leg(miles="3.25"), headers=headers).status_code == 422  # one decimal
     assert client.post(LEGS, json=leg(from_place="  "), headers=headers).status_code == 400
-    assert client.post(LEGS, json=leg(driver="TEST nobody"), headers=headers).status_code == 422
+    assert client.post(LEGS, json=leg(driver="TEST nobody"), headers=headers).status_code == 400
 
 
 def test_posting_a_month_marks_its_legs_so_none_is_paid_twice_or_deleted(client):

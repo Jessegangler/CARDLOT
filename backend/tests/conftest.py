@@ -10,15 +10,24 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cardlot.db import init_db, make_engine, make_session_factory, session_scope
-from cardlot.models import Account, Role, User
+from cardlot.db import add_our_owners, init_db, make_engine, make_session_factory, session_scope
+from cardlot.models import Account, AccountKind, Role, User
 from cardlot.practice_copy import open_practice_folder
 from cardlot.services import manual_journals
 from cardlot.services.auth import create_user
-from cardlot.services.chart import add_recommended_accounts
+from cardlot.services.chart import TAX_EXEMPT, add_recommended_accounts
 from cardlot.services.ledger import LineInput
 
 BANK = "JLJCARDLOT LLC"
+# The owners' accounts as they are in our own books, from before each owner's were made with them (#429).
+OUR_OWNERS_ACCOUNTS = {
+    "3100": "Capital Account - Jesse Gangler",
+    "3110": "Capital Account - Lucas Shook",
+    "3120": "Capital Account - Jaren Sposato",
+    "3200": "Member Draws - Member 1",
+    "3210": "Member Draws - Member 2",
+    "3220": "Member Draws - Member 3",
+}
 # A browser on the PC that runs CARDLOT: some things are only done there.
 THIS_PC = "http://localhost:5173"
 THIS_PC_ADDRESS = ("127.0.0.1", 50000)
@@ -38,12 +47,23 @@ def no_leaked_passwords(monkeypatch):
     monkeypatch.setattr("cardlot.leaked_passwords.have_i_been_pwned", lambda _prefix: "")
 
 
+def add_our_books(db: Session) -> None:
+    """The chart, and three owners with a third each: our own books after the update."""
+    add_recommended_accounts(db)
+    db.add_all(
+        Account(code=code, name=name, kind=AccountKind.CAPITAL, xero_type="Equity", tax_rate=TAX_EXEMPT)
+        for code, name in OUR_OWNERS_ACCOUNTS.items()
+    )
+    add_our_owners(db)
+    db.flush()
+
+
 @pytest.fixture
 def session() -> Iterator[Session]:
     engine = make_engine("sqlite://")
     init_db(engine)
     with make_session_factory(engine)() as db:
-        add_recommended_accounts(db)
+        add_our_books(db)
         db.add_all(
             [
                 User(username="test-approver", role=Role.APPROVER),
@@ -129,7 +149,7 @@ def app_client(tmp_path, monkeypatch, *, practice_copy):
         practice_copy=practice_copy,
     )
     with session_scope(app.state.session_factory) as session:
-        add_recommended_accounts(session)
+        add_our_books(session)
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
         create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
     return TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)

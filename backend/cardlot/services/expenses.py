@@ -13,6 +13,7 @@ from ..errors import BookkeepingError
 from ..models import EntrySource, JournalEntry, User
 from ..permissions import Permission, require
 from . import accounts as acct
+from . import owner_accounts
 from .booking import book
 from .ledger import LineInput
 
@@ -78,7 +79,7 @@ def record_expense(
     amount_cents: int,
     payment_method: acct.PaymentMethod,
     sales_tax_cents: int = 0,
-    partner: acct.Partner | None = None,
+    partner: str | None = None,
     personal_choice: acct.PersonalPaymentChoice | None = None,
     vendor_id: int | None = None,
     description: str = "",
@@ -133,14 +134,15 @@ def post_monthly_mileage(
     user: User | None,
     *,
     entry_date: date,
-    partner: acct.Partner,
+    partner: str,
     trips: list[Trip],
     post_now: bool = False,
 ) -> JournalEntry:
     """B6 B month end: debit 6440 per trip, credit 2220 Due to Member for the driver."""
     require(user, "post mileage", Permission.KEEP_BOOKS)
     if not trips:
-        raise BookkeepingError(f"No trips for {partner.value} this month.")
+        raise BookkeepingError(f"No trips for {partner} this month.")
+    owner_accounts.owner_by_key(session, partner)
     vehicle_id = acct.account_id(session, acct.VEHICLE_EXPENSE)
     lines = [
         LineInput(vehicle_id, debit_cents=trip.amount_cents, description=f"{trip.trip_date}: {trip.purpose}")
@@ -150,14 +152,14 @@ def post_monthly_mileage(
         LineInput(
             acct.account_id(session, acct.DUE_TO_MEMBER),
             credit_cents=sum(trip.amount_cents for trip in trips),
-            description=f"Mileage owed to {partner.value}",
+            description=f"Mileage owed to {partner}",
         )
     )
     return book(
         session,
         user,
         entry_date=entry_date,
-        reference=f"Mileage {entry_date:%Y-%m} {partner.value}",
+        reference=f"Mileage {entry_date:%Y-%m} {partner}",
         source=EntrySource.MILEAGE,
         lines=lines,
         post_now=post_now,

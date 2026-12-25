@@ -42,7 +42,7 @@ from ..models import (
     SaleItemOutcome,
     SalePileItem,
 )
-from ..money import fmt, split_even
+from ..money import fmt
 from . import business, dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
@@ -86,14 +86,13 @@ def tax_summary(session: Session, year: int) -> TaxSummary:
     """Each partner's share is the one the profit split books (periods.split_year_profit), cent for cent."""
     first, last = business.year_bounds(session, year)
     profit = reports.net_profit_cents(session, first, last)
-    shares = split_even(profit, len(periods.PARTNERS_IN_SPLIT))
     from_pile = low_value_cards.given_away(session, first, last)
     logged = problems.cards_given_away(session, first, last)
     sales = dashboard.sales_by_channel(session, first, last)
     return TaxSummary(
         year=year,
         net_profit_cents=profit,
-        partner_shares={partner.value: share for partner, share in zip(periods.PARTNERS_IN_SPLIT, shares, strict=True)},
+        partner_shares={owner.key: share for owner, share in periods.owners_shares(session, year, profit)},
         platform_sales={channel: sales[channel] for channel in PLATFORMS},
         giveaways=low_value_cards.Pool(from_pile.cards + logged.cards, from_pile.cost_cents + logged.cost_cents),
     )

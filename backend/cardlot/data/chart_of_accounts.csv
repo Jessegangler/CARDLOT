@@ -46,13 +46,7 @@
 2650,Tracking Transfers,Tracking,Tax Exempt (0%),System account for transfers between tracking categories.
 2900,Suspense,Non-current Liability,Tax Exempt (0%),Temporarily holds transactions until their coding is determined
 3000,Retained Earnings,Retained Earnings,Tax Exempt (0%),"Cumulative net earnings of the business, after dividends and/or distributions."
-3100,Capital Account - Jesse Gangler,Equity,Tax Exempt (0%),"Contributions, earnings, and distributions for the specific member."
-3110,Capital Account - Lucas Shook,Equity,Tax Exempt (0%),"Contributions, earnings, and distributions for the specific member."
-3120,Capital Account - Jaren Sposato,Equity,Tax Exempt (0%),"Contributions, earnings, and distributions for the specific member."
 3150,Owner Contributions - ARCHIVED / DO NOT USE,Equity,Tax Exempt (0%),track original contribution total from owners to the business. currently archived and should not be used in the future
-3200,Member Draws - Member 1,Equity,Tax Exempt (0%),Withdrawals made by each respective member against their capital account during the period.
-3210,Member Draws - Member 2,Equity,Tax Exempt (0%),Withdrawals made by each respective member against their capital account during the period.
-3220,Member Draws - Member 3,Equity,Tax Exempt (0%),Withdrawals made by each respective member against their capital account during the period.
 4000,Sale of Goods,Revenue,Tax Exempt (0%),Revenue from selling goods or products.
 4100,Service Revenue,Revenue,Tax Exempt (0%),Income earned from providing services to customers.
 4110,eBay Shipping Income,Revenue,Tax Exempt (0%),Shipping fees collect from eBay buyers
@@ -76,7 +70,7 @@
 6080,Computer Expenses,Expense,Tax Exempt (0%),Costs related to computers and technology used in the business.
 6090,Contract Labor,Expense,Tax Exempt (0%),Payments for work done by independent contractors or freelancers.
 6100,Depreciation,Depreciation,Tax Exempt (0%),Recovery of the cost of tangible assets over their useful life.
-6101,Sweat Equity - Member Services - Jesse Gangler,Expense,Tax Exempt (0%),Account tracking the sweat equity basis owed to Jesse Gangler for extra services rendered to the LLC as reported in company operating agreement
+6101,Sweat Equity - Owner Services,Expense,Tax Exempt (0%),"Work an owner did for the business that was agreed to count as money put in."
 6110,Dues and Subscriptions,Expense,Tax Exempt (0%),Fees for memberships in professional organizations and subscriptions to industry publications.
 6120,Employee Benefits,Expense,Tax Exempt (0%),"Costs of benefits provided to employees, such as health insurance and retirement plans."
 6130,Entertainment,Expense,Tax Exempt (0%),Expenses for entertaining clients and business associates.

@@ -67,6 +67,7 @@ from .routes import (
     names,
     note_subjects,
     notifications,
+    owners,
     payouts,
     performance,
     periods,
@@ -242,6 +243,7 @@ def create_app(
     app.include_router(users.router)
     app.include_router(roles.router)
     app.include_router(business.router)
+    app.include_router(owners.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)

@@ -24,7 +24,7 @@ from cardlot.services import (
     statements,
     year_end,
 )
-from cardlot.services.accounts import Partner, PaymentMethod
+from cardlot.services.accounts import PaymentMethod
 
 BANK = "JLJCARDLOT LLC"
 
@@ -240,7 +240,7 @@ def test_case_8_year_end_split(session, approver):
         session,
         approver,
         entry_date=date(2026, 7, 1),
-        partner=Partner.LUCAS,
+        partner="lucas",
         amount_cents=10000,
         agreement_note="TEST agreed",
     )

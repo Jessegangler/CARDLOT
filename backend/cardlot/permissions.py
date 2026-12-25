@@ -193,6 +193,7 @@ _ROUTES: dict[Permission, str] = {
         G /business
         G /business/logo
         G /business/home-links
+        G /business/owners
         G /notifications
         P /notifications/read
     """,
@@ -518,6 +519,10 @@ _ROUTES: dict[Permission, str] = {
         D /business/logo
         U /business/home-links
         G /business/features
+        G /business/owners/shares
+        U /business/owners/shares
+        D /business/owners/shares
+        U /business/owners/{owner_id}
         U /business/features/{key}
         U /show-jobs
         U /sabo/ebay/listing-settings

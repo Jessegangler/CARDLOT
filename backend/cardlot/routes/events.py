@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -35,9 +36,13 @@ from .card_facts import CardFacts
 router = APIRouter(prefix="/api/bookkeeping/events", tags=["bookkeeping events"])
 
 
+# models.Owner.key: the services say which owners there are.
+OwnerKey = Annotated[str, Field(max_length=20)]
+
+
 class PaymentIn(BaseModel):
     method: acct.PaymentMethod
-    partner: acct.Partner | None = None
+    partner: OwnerKey | None = None
     personal_choice: acct.PersonalPaymentChoice | None = None
 
     def to_service(self) -> purchases.Payment:
@@ -578,7 +583,7 @@ class MileageIn(BaseModel):
     so none is paid twice; all must be this partner's and not yet posted, or nothing is booked."""
 
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     trips: list[TripIn]
     post_now: bool = False
     leg_ids: list[int] = []
@@ -592,7 +597,7 @@ class OtherIncomeIn(EventIn):
 
 class ContributionIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     contribution_type: partners.ContributionType
     value_cents: int
     how_valued: str
@@ -604,14 +609,14 @@ class ContributionsIn(BaseModel):
 
     entry_date: date
     contribution_type: partners.ContributionType
-    amounts: dict[acct.Partner, int]
+    amounts: dict[OwnerKey, int]
     how_valued: str
     post_now: bool = False
 
 
 class ContributionChange(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     contribution_type: partners.ContributionType
     value_cents: int
     how_valued: str
@@ -629,7 +634,7 @@ class ContributionOut(BaseModel):
 
 class CardContributionIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     cards: list[NewCardIn]
     how_valued: str
     post_now: bool = False
@@ -637,14 +642,14 @@ class CardContributionIn(BaseModel):
 
 class DrawIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     amount_cents: int
     agreement_note: str
 
 
 class PayBackIn(BaseModel):
     entry_date: date
-    partner: acct.Partner
+    partner: OwnerKey
     amount_cents: int
     post_now: bool = False
 
@@ -720,7 +725,7 @@ def list_contributions(session: DbSession, _user: CurrentUser) -> list[Contribut
             entry_id=each.entry.id,
             entry_date=each.entry.entry_date,
             status=each.entry.status.value,
-            partner=each.partner.value,
+            partner=each.partner,
             contribution_type=each.contribution_type.value,
             value_cents=each.value_cents,
             how_valued=each.how_valued,

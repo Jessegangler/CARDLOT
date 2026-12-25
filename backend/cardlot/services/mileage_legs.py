@@ -13,7 +13,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import EntrySource, JournalEntry, MileageLeg, User
 from ..permissions import Permission, require
-from . import accounts as acct
+from . import owner_accounts
 
 MAX_MILES_TENTHS = 10_000 * 10  # a 10,000-mile leg is a typo
 
@@ -21,7 +21,7 @@ MAX_MILES_TENTHS = 10_000 * 10  # a 10,000-mile leg is a typo
 @dataclass(frozen=True)
 class NewLeg:
     trip_date: date
-    driver: acct.Partner
+    driver: str  # an owner's key
     category: str
     event: str
     from_place: str
@@ -46,6 +46,7 @@ def legs_in_year(session: Session, year: int) -> list[MileageLeg]:
 
 def add_leg(session: Session, user: User, new: NewLeg) -> MileageLeg:
     require(user, "log mileage", Permission.LOG_OWN)
+    owner_accounts.owner_by_key(session, new.driver)
     if not new.from_place.strip() or not new.to_place.strip():
         raise BookkeepingError("Fill in where from and where to.")
     if not 0 < new.miles_tenths <= MAX_MILES_TENTHS:
@@ -54,7 +55,7 @@ def add_leg(session: Session, user: User, new: NewLeg) -> MileageLeg:
         raise BookkeepingError("Parking and tolls can't be below zero.")
     leg = MileageLeg(
         trip_date=new.trip_date,
-        driver=new.driver.value,
+        driver=new.driver,
         category=new.category.strip(),
         event=new.event.strip(),
         from_place=new.from_place.strip(),
@@ -80,10 +81,8 @@ def _paid_by(session: Session, new: NewLeg) -> int | None:
     if new.entry_id is None:
         return None
     entry = session.get(JournalEntry, new.entry_id)
-    if entry is None or entry.source != EntrySource.MILEAGE or new.driver.value not in entry.reference:
-        raise BookkeepingError(
-            f"Entry {new.entry_id} isn't {new.driver.value}'s mileage, so the leg can't be marked paid."
-        )
+    if entry is None or entry.source != EntrySource.MILEAGE or new.driver not in entry.reference.split():
+        raise BookkeepingError(f"Entry {new.entry_id} isn't {new.driver}'s mileage, so the leg can't be marked paid.")
     return entry.id
 
 
@@ -100,16 +99,16 @@ def delete_leg(session: Session, user: User, leg_id: int) -> None:
     session.delete(leg)
 
 
-def legs_to_post(session: Session, leg_ids: list[int], partner: acct.Partner) -> list[MileageLeg]:
+def legs_to_post(session: Session, leg_ids: list[int], partner: str) -> list[MileageLeg]:
     """The legs a month's posting pays for, checked before anything is booked: all found, all this driver's, none
     already paid."""
     legs = list(session.scalars(select(MileageLeg).where(MileageLeg.id.in_(leg_ids))))
     missing = sorted(set(leg_ids) - {leg.id for leg in legs})
     if missing:
         raise NotFound(f"No mileage leg {', '.join(map(str, missing))}.")
-    others = [leg for leg in legs if leg.driver != partner.value]
+    others = [leg for leg in legs if leg.driver != partner]
     if others:
-        raise BookkeepingError(f"Leg {others[0].id} was driven by {others[0].driver}, not {partner.value}.")
+        raise BookkeepingError(f"Leg {others[0].id} was driven by {others[0].driver}, not {partner}.")
     paid = [leg for leg in legs if _is_paid(session, leg)]
     if paid:
         raise BookkeepingError(f"Leg {paid[0].id} on {paid[0].trip_date} is already posted. Nothing was posted.")
