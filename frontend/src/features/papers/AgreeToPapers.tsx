@@ -58,13 +58,6 @@ export function AgreeToPapers({ logOut }: { logOut: () => void }) {
             </li>
           ))}
         </ul>
-        <p>
-          What we keep and why is in the{" "}
-          <a href={paperAddress("privacy")} target="_blank" rel="noreferrer">
-            Privacy policy
-          </a>
-          .
-        </p>
         <label className="paper-tick">
           <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />I read these, and I
           agree for my business.

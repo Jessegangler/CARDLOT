@@ -25,14 +25,15 @@ from ..permissions import Permission, may, require
 from . import business
 
 FOLDER = Path(__file__).resolve().parents[1] / "papers"
-# In the order they are listed, and whether the owner agrees to them for the business.
+# In the order they are listed, and whether the owner is asked to read and agree. Only those are announced when they
+# change, so a paper that promises that has to be True.
 PAPERS = {
     "terms": True,
-    "privacy": False,
+    "privacy": True,
     "data-processing": True,
     "acceptable-use": True,
-    "refunds": False,
-    "helpers": False,
+    "refunds": True,
+    "helpers": True,
     "not-advice": False,
 }
 DRAFT = "DRAFT, not reviewed by a lawyer"

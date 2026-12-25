@@ -1,7 +1,7 @@
 // Settings › My business: which papers were agreed to, by whom and when (#448).
 
 import { useEffect, useState } from "react";
-import { loadAgreements, longDay, PAPER_LINKS, paperAddress, type Agreement } from "./papersApi";
+import { dayOf, loadAgreements, longDay, PAPER_LINKS, paperAddress, type Agreement } from "./papersApi";
 
 export function Agreements() {
   const [agreements, setAgreements] = useState<Agreement[]>([]);
@@ -19,7 +19,7 @@ export function Agreements() {
               <a href={paperAddress(each.paper, each.version)} target="_blank" rel="noreferrer">
                 {PAPER_LINKS[each.paper] ?? each.paper}
               </a>
-              , the version of {longDay(each.version)}. {each.username} agreed on {longDay(each.agreed_at.slice(0, 10))}
+              , the version of {longDay(each.version)}. {each.username} agreed on {dayOf(each.agreed_at)}
               .
             </li>
           ))}

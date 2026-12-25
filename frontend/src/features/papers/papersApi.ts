@@ -1,4 +1,5 @@
 import { getJson, postJson } from "../../lib/apiClient";
+import { serverTime } from "../../lib/serverTime";
 
 /** One of the papers customers agree to. ``counts_from`` (2026-12-25) is also the version's name. */
 export interface Paper {
@@ -57,5 +58,14 @@ export const loadAgreements = () => getJson<Agreement[]>(`${PAPERS}/agreements`)
 
 /** "2026-12-25" as "December 25, 2026". */
 export function longDay(day: string): string {
-  return new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return inWords(new Date(`${day}T12:00:00`));
+}
+
+/** The day of a moment the server saved, as it is here. */
+export function dayOf(moment: string): string {
+  return inWords(serverTime(moment));
+}
+
+function inWords(day: Date): string {
+  return day.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }
