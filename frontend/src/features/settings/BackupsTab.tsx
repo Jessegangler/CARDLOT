@@ -1,6 +1,7 @@
 // Settings > Backups: "Save a backup now", where the copies go, and every backup the server really has (#256).
 // The server makes one a day by itself. Where the second copy goes is picked here, from the places found on the PC.
 
+import { DownloadEverything } from "./DownloadEverything";
 import { RestoreArea } from "./RestoreArea";
 import { useState } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -238,6 +239,7 @@ export function BackupsTab({ say }: { say: (text: string) => void }) {
           receipts and photos too.
         </div>
       </section>
+      <DownloadEverything />
       <RestoreArea
         zips={(data.zips ?? []).map((zip) => zip.name)}
         daily={backups.map((backup) => ({ name: backup.name, made: madeAt(backup) }))}
