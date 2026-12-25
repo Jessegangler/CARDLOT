@@ -21,8 +21,8 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, JournalEntry, LowValueLotShare, LowValueMove, LowValueMoveKind, User
 from ..money import dollars
+from ..permissions import Permission, require
 from .card_names import name_key
-from .ledger import require_writer
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ def lot_shares(session: Session) -> dict[str, LotShare]:
 
 def set_share(session: Session, user: User | None, lot: str, cost_cents: int, cards: int | None = None) -> None:
     """Say how much of the pile's cost came from ``lot``, and how many cards if they were counted. 0 takes it off."""
-    require_writer(user, "say what a lot cost")
+    require(user, "say what a lot cost", Permission.BUY)
     lot = " ".join(lot.split())
     if not lot:
         raise BookkeepingError("Say which lot.")

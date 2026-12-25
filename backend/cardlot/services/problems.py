@@ -29,11 +29,12 @@ from ..models import (
     User,
 )
 from ..money import split_proportional
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import consigned_sales, low_value_cards
 from .booking import book
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, card_leaving, load_card, put_back, take_one_sold
-from .ledger import LineInput, require_writer
+from .ledger import LineInput
 from .lost_cards import track_claim
 
 OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
@@ -72,7 +73,7 @@ def cancel_sale(
 ) -> JournalEntry:
     """B5 B, cancelled before shipping: give back what is left of the price, shipping and tax after earlier refunds;
     cost back to 1290; cards to Hold."""
-    require_writer(user, "cancel sales")
+    require(user, "cancel sales", Permission.REFUND)
     sale = _load_own_sale(session, sale_id)
     items = [item for item in sale.items if item.outcome == SaleItemOutcome.SOLD]
     pile_refunds = [
@@ -116,7 +117,7 @@ def refund_sale(
     leaves the card Sold. ``pile_refunds`` say themselves how many low-value cards are back in the pile. A chargeback
     adds ``dispute_fee_cents`` to the fee account.
     """
-    require_writer(user, "refund sales")
+    require(user, "refund sales", Permission.REFUND)
     sale = _load_own_sale(session, sale_id)
     items_by_id = {item.id: item for item in sale.items}
     if len({refund.sale_item_id for refund in refunds}) != len(refunds):
@@ -159,7 +160,7 @@ def return_received(
 
     Someone else's card (#294) has no cost to move. Back OK: its owner is owed nothing for it any more. Not back: we
     still owe them their part."""
-    require_writer(user, "receive returns")
+    require(user, "receive returns", Permission.REFUND)
     item = session.get(SaleItem, sale_item_id)
     if item is None or item.outcome != SaleItemOutcome.SOLD:
         raise BookkeepingError(f"Item {sale_item_id} is not waiting for a return.")
@@ -198,7 +199,7 @@ def write_off_card(
     session: Session, user: User | None, *, card_id: int, reason: str, entry_date: date, post_now: bool = False
 ) -> JournalEntry:
     """B5 B, lost or damaged in our stock: debit 5000, credit 1290 at the card's cost; card Lost / gone."""
-    require_writer(user, "write off cards")
+    require(user, "write off cards", Permission.BULK_CHANGE)
     if not reason.strip():
         raise BookkeepingError("A write-off needs a reason.")
     card = load_card(session, card_id)
@@ -249,7 +250,7 @@ def write_off_cards(
 ) -> WrittenOff:
     """Several cards of ours at once, in one entry: lost or damaged (5000), or given away as marketing (6000, like the
     giveaways from the low-value pile). A group goes as a whole. Undoing the entry puts all of them back."""
-    require_writer(user, "write off cards")
+    require(user, "write off cards", Permission.BULK_CHANGE)
     if not reason.strip():
         raise BookkeepingError("Say why, in a few words.")
     chosen = [load_card(session, card_id) for card_id in dict.fromkeys(card_ids)]

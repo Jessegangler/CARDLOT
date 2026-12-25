@@ -17,7 +17,7 @@ from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Task, utcnow
-from ..services.ledger import require_writer
+from ..permissions import Permission, require
 
 router = APIRouter(prefix="/api/bookkeeping/tasks", tags=["tasks"])
 
@@ -45,7 +45,7 @@ def list_tasks(session: DbSession, _user: CurrentUser) -> list[TaskOut]:
 
 @router.post("", status_code=201)
 def add_task(body: TaskIn, session: DbSession, user: CurrentUser) -> TaskOut:
-    require_writer(user, "add tasks")
+    require(user, "add tasks", Permission.KEEP_BOOKS)
     task = Task(name=body.name, created_by_id=user.id)
     session.add(task)
     session.flush()
@@ -56,7 +56,7 @@ def add_task(body: TaskIn, session: DbSession, user: CurrentUser) -> TaskOut:
 
 @router.post("/{task_id}/done")
 def complete_task(task_id: int, session: DbSession, user: CurrentUser) -> TaskOut:
-    require_writer(user, "tick off tasks")
+    require(user, "tick off tasks", Permission.KEEP_BOOKS)
     task = session.get(Task, task_id)
     if task is None or task.done_at is not None:
         raise NotFound(f"No open task {task_id}.")

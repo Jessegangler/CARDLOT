@@ -14,8 +14,8 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import LowValuePile, User
 from ..money import dollars
+from ..permissions import Permission, require
 from .card_names import name_key
-from .ledger import require_writer
 
 
 def every_pile(session: Session) -> list[LowValuePile]:
@@ -38,7 +38,7 @@ def save_pile(
     session: Session, user: User | None, name: str, asking_price_cents: int | None, pile_id: int | None = None
 ) -> LowValuePile:
     """A new pile, or another name or asking price per card for one. Its cards and their cost stay as they are."""
-    require_writer(user, "name piles")
+    require(user, "name piles", Permission.BUY)
     name = " ".join(name.split())
     if not name:
         raise BookkeepingError("Give the pile a name.")

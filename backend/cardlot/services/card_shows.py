@@ -32,10 +32,11 @@ from ..models import (
     utcnow,
 )
 from ..money import split_proportional
+from ..permissions import Permission, require
 from . import ebay_ending, entry_undo, low_value_cards, notifications, sales, show_drives, show_posting, show_prices
 from .accounts import CARD_INVENTORY, CLEARING, SALE_OF_GOODS, SALES_TAX, PaymentMethod
 from .cards import back_with_us, card_leaving, load_sellable_card
-from .ledger import post_entry, require_writer
+from .ledger import post_entry
 from .lots import check_lot_date
 from .purchases import NewCard, Payment, TradedCard, record_purchase, record_trade
 
@@ -145,7 +146,9 @@ def open_show(
     booked: list[BookedBuy] | None = None,
 ) -> CardShow:
     """``logged`` and ``booked`` bring along a show that was open in a browser before shows were kept here."""
-    require_writer(user, "open card shows")
+    require(user, "open card shows", Permission.SELL)
+    if booked:
+        require(user, "record purchases", Permission.BUY)
     known = session.scalars(select(CardShow).where(CardShow.client_id == client_id)).first()
     if known:
         return known
@@ -173,7 +176,7 @@ def plan_show(
     session: Session, user: User | None, *, client_id: str, name: str, show_date: date, place: str = ""
 ) -> CardShow:
     """An event made ahead of time. ``start_show`` opens it on the day."""
-    require_writer(user, "plan card shows")
+    require(user, "plan card shows", Permission.SELL, Permission.TEAM)
     known = session.scalars(select(CardShow).where(CardShow.client_id == client_id)).first()
     if known:
         return known
@@ -186,7 +189,7 @@ def plan_show(
 def change_plan(
     session: Session, user: User | None, show: CardShow, *, name: str, show_date: date, place: str = ""
 ) -> None:
-    require_writer(user, "plan card shows")
+    require(user, "plan card shows", Permission.SELL, Permission.TEAM)
     _require_planned(show)
     show.name, show.show_date, show.place = _show_name(name), show_date, place.strip()
     session.add(show)
@@ -195,7 +198,7 @@ def change_plan(
 
 def start_show(session: Session, user: User | None, show: CardShow, start_cash_cents: int | None) -> None:
     """Without ``start_cash_cents`` it has no cash box: we only go there to shop."""
-    require_writer(user, "open card shows")
+    require(user, "open card shows", Permission.SELL)
     if not show.planned:
         return  # Already started, maybe on another device.
     _check_can_start(session, start_cash_cents or 0)
@@ -206,7 +209,7 @@ def start_show(session: Session, user: User | None, show: CardShow, start_cash_c
 
 
 def drop_plan(session: Session, user: User | None, show: CardShow) -> None:
-    require_writer(user, "delete planned card shows")
+    require(user, "delete planned card shows", Permission.SELL, Permission.TEAM)
     _require_planned(show)
     audit.log(session, user, "card_show.drop_plan", "card_show", show.id, show.name)
     session.delete(show)
@@ -234,7 +237,7 @@ def _check_can_start(session: Session, start_cash_cents: int) -> None:
 def sell(session: Session, user: User | None, show: CardShow, sale: NewSale, *, correcting: bool = False) -> None:
     """Draft the entry of one buyer's sale and mark its cards sold.
     ``correcting``: it takes the place of another one (show_changes.py), which a closed show allows too."""
-    require_writer(user, "log show sales")
+    require(user, "log show sales", Permission.SELL)
     if session.scalars(select(CardShowSale).where(CardShowSale.client_id == sale.client_id)).first():
         return
     if not correcting:
@@ -309,13 +312,14 @@ def undo_sale(session: Session, user: User | None, show: CardShow, client_id: st
     sale = next((each for each in standing_sales(show) if each.client_id == client_id), None)
     if sale is None:
         return  # Already undone, maybe on another device.
+    require(user, "undo show sales", Permission.REFUND)
     booked = show_posting.is_booked(session, show)
     take_back_sale(session, user, show, sale)
     count_again(session, user, show, booked=booked)
 
 
 def take_back_sale(session: Session, user: User | None, show: CardShow, sale: CardShowSale) -> None:
-    require_writer(user, "undo show sales")
+    require(user, "undo show sales", Permission.SELL, Permission.REFUND)
     _check_can_take_back(show, sale.entry)
     listed = [line.card for line in sale.lines if line.was_listed and line.card is not None]
     if sale.entry is None:
@@ -451,7 +455,7 @@ def undo_buy(session: Session, user: User | None, show: CardShow, client_id: str
 
 
 def take_back_buy(session: Session, user: User | None, show: CardShow, found: CardShowBuy) -> None:
-    require_writer(user, "undo show buys")
+    require(user, "undo show buys", Permission.BUY)
     _check_can_take_back(show, found.entry)
     listed = [card for card in traded_cards(found) if card.serial in found.listed_out.split()]
     _undo_entry(session, user, found.entry, show)
@@ -515,7 +519,7 @@ def expected_cash_cents(show: CardShow) -> int:
 def close(session: Session, user: User | None, show: CardShow, counted_cash_cents: int | None) -> JournalEntry | None:
     """Draft the entry of the cash count, together with any sale that has no entry yet. Once. Nothing is counted when
     the show has no cash box."""
-    require_writer(user, "close card shows")
+    require(user, "close card shows", Permission.SELL)
     _require_open(show)
     if show.has_cash_box and counted_cash_cents is None:
         raise BookkeepingError("Count the cash in the box first.")
@@ -646,7 +650,7 @@ def last_show(session: Session) -> CardShow | None:
 
 def open_again(session: Session, user: User | None, show: CardShow) -> None:
     """Someone forgot a sale. The cash count is taken out of the books, and is counted again at the next closing."""
-    require_writer(user, "open a card show again")
+    require(user, "open a card show again", Permission.SELL)
     if show.closed_at is None:
         return
     if last_show(session) is not show:

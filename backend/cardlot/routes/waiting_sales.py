@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
-from ..models import Role
+from ..permissions import Permission, may
 from ..services import waiting_sales
 from ..services.pile_sales import PileCards
 from ..services.waiting_sales import SaleFields, Waiting, WithoutFee
@@ -132,7 +132,7 @@ def cancel_waiting(sale_id: int, session: DbSession, user: CurrentUser) -> dict[
 
 @router.post("/{sale_id}/paid")
 def mark_paid(sale_id: int, body: PaidIn, session: DbSession, user: CurrentUser) -> PaidOut:
-    post_now = user.role == Role.APPROVER
+    post_now = may(user, Permission.POST)
     booked = waiting_sales.mark_paid(session, user, sale_id, body.paid_on, post_now, body.fee_cents)
     session.commit()
     return PaidOut(sale_id=booked.id, entry_id=booked.entry_id)

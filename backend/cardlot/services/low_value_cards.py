@@ -48,12 +48,13 @@ from ..models import (
     WhatnotShowCard,
 )
 from ..money import dollars
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import ledger, lot_shares, reports
 from .booking import book
 from .card_names import use_one_spelling
 from .cards import create_card, sold_in_app
-from .ledger import LineInput, require_writer
+from .ledger import LineInput
 from .lot_shares import standing
 from .lots import lot_date
 from .named_piles import check_pile
@@ -160,7 +161,7 @@ def add_cards(
     """Put cards in the pool. ``payment`` is how a new purchase was paid, which books it. None means the cost is
     already in 1290 (the Xero history), so booking it again would count it twice. ``lot`` is the one all of them came
     from: their cost counts as part of it."""
-    require_writer(user, "add low-value cards")
+    require(user, "add low-value cards", Permission.BUY)
     check_pile(session, pile_id, lot)
     if cards < 1:
         raise BookkeepingError("Say how many cards there are.")
@@ -213,7 +214,7 @@ def change_added(
 ) -> LowValueMove:
     """Correct cards that were added before: how many, what they cost, when, from which lot. ``keep_payment`` leaves how
     they were paid as it was, or not booked. Otherwise ``payment`` says it again, as in ``add_cards``."""
-    require_writer(user, "change low-value cards")
+    require(user, "change low-value cards", Permission.BUY)
     move = next((each for each in moves(session) if each.id == move_id), None)
     if move is None or move.kind != LowValueMoveKind.ADDED:
         raise NotFound("Those cards were undone already, or were not added here.")
@@ -285,7 +286,7 @@ def make_binder(
     """Take cards out to sell together, as one card in the inventory with their share of the cost. With a ``lot``, the
     binder belongs to it, so what it sells for counts as money back. Leave it empty for cards from several lots.
     ``show_id`` is the Whatnot show they were sold on by count (services/whatnot_pile_sales.py)."""
-    require_writer(user, "make binders")
+    require(user, "make binders", Permission.EDIT_CARDS, Permission.SELL)
     if not description.strip():
         raise BookkeepingError("Give the binder a name.")
     check_pile(session, pile_id, lot)
@@ -324,7 +325,7 @@ def pull_out(
 ) -> LowValueMove:
     """Log one card from the pool on its own, at ``card.price_cents``, which comes out of the pool and out of what is
     left of ``lot``. Nothing is booked: the cost stays in 1290. ``bought_on`` is for a lot whose date nobody knows."""
-    require_writer(user, "log cards")
+    require(user, "log cards", Permission.EDIT_CARDS)
     check_pile(session, pile_id, lot)
     ledger.require_open_period(session, move_date)
     if card.group_count != 1:
@@ -365,7 +366,7 @@ def give_away(
     pile_id: int | None = None,
 ) -> LowValueMove:
     """Cards given to viewers or buyers as marketing: debit 6000 Advertising, credit 1290 with their cost."""
-    require_writer(user, "record giveaways")
+    require(user, "record giveaways", Permission.BULK_CHANGE, Permission.SELL)
     cost_cents = _cost_to_take(session, cards, pile_id)
     entry = None
     if cost_cents:
@@ -409,7 +410,7 @@ def write_off(
 ) -> LowValueMove:
     """Cards that were lost, damaged or thrown away: debit 5000, credit 1290 with their cost. A lot they came from keeps
     its cost, because it says what was paid."""
-    require_writer(user, "write off low-value cards")
+    require(user, "write off low-value cards", Permission.BULK_CHANGE)
     if not note.strip():
         raise BookkeepingError("Say what happened, in a few words.")
     return _book_lost(session, user, move_date, cards, _cost_to_take(session, cards, pile_id), note, post_now, pile_id)
@@ -427,7 +428,7 @@ def recount(
 ) -> LowValueMove:
     """Somebody counted the pile. With ``are_gone`` the missing cards are written off. Without it the old number was
     only a guess: the count changes, the cost stays, and nothing is booked. More cards than expected never add cost."""
-    require_writer(user, "count the low-value cards")
+    require(user, "count the low-value cards", Permission.BULK_CHANGE)
     if counted < 0:
         raise BookkeepingError("The count can't be negative.")
     expected = pool(session, count_date, pile_id=pile_id)
@@ -510,7 +511,7 @@ def came_back(
 
 def undo(session: Session, user: User | None, move_id: int, today: date) -> None:
     """Take a move back: a draft entry is deleted, a posted one is reversed today, and a binder or a card goes back."""
-    require_writer(user, "undo low-value card changes")
+    require(user, "undo low-value card changes", Permission.BULK_CHANGE, Permission.REFUND)
     move = next((each for each in moves(session) if each.id == move_id), None)
     if move is None:
         raise NotFound("That change does not exist, or it is already undone.")

@@ -20,9 +20,9 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..models import Account, User
 from ..money import fmt
+from ..permissions import Permission, require
 from .chart import TAX_EXEMPT
 from .chart_admin import AccountInput, account_label, create_account, ordered_accounts, update_account, ytd_by_account
-from .ledger import require_approver
 
 CODE, NAME, TYPE, TAX_CODE, DESCRIPTION = "*Code", "*Name", "*Type", "*Tax Code", "Description"
 IMPORT_COLUMNS = [CODE, NAME, TYPE, TAX_CODE, DESCRIPTION]
@@ -69,7 +69,7 @@ def import_template() -> str:
 
 def import_chart(session: Session, user: User, data: bytes, apply: bool) -> ImportResult:
     """Check the file and say what it would change; with ``apply``, make the changes when no row has a problem."""
-    require_approver(user, "import a chart of accounts")
+    require(user, "import a chart of accounts", Permission.SET_UP_BOOKS)
     result = ImportResult()
     rows = _read_rows(data)
     trial = session.begin_nested()
