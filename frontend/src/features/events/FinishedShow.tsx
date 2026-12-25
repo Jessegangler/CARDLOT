@@ -1,6 +1,8 @@
 // A finished card show (#273). First its stats: what it made, then everything that happened, still open to changes. The
 // next page is the bookkeeping, with the final OK. The figures are added up each time, so they follow every correction.
 
+import type { PaymentMethod } from "../inventory/purchase/purchaseLogic";
+import { paymentName } from "../../lib/moneyAccounts";
 import { uses } from "../../lib/features";
 import { useState, type ReactNode } from "react";
 import { cardLink } from "../inventory/cards/cardLink";
@@ -196,9 +198,13 @@ function Box({ title, amount, children }: { title: string; amount: string; child
   );
 }
 
-function PaidLines({ paid }: { paid: Paid<keyof typeof BUY_PAYMENT_LABELS>[] }) {
+function PaidLines({ paid }: { paid: Paid<PaymentMethod>[] }) {
   return paid.map(({ payment_method, count, cents }) => (
-    <Line key={payment_method} label={`${BUY_PAYMENT_LABELS[payment_method]} (${count})`} value={formatCents(cents)} />
+    <Line
+      key={payment_method}
+      label={`${paymentName(payment_method, BUY_PAYMENT_LABELS)} (${count})`}
+      value={formatCents(cents)}
+    />
   ));
 }
 

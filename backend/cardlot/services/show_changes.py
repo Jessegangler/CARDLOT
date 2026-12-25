@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..errors import BookkeepingError
@@ -22,7 +22,7 @@ from ..models import Card, CardPhoto, CardShow, CardShowBuy, CardShowSale, Entry
 from ..money import dollars
 from ..permissions import Permission, require
 from . import low_value_cards, show_posting
-from .accounts import PaymentMethod
+from .accounts import PaymentMethod, payment_name
 from .card_shows import (
     bought_cards,
     count_again,
@@ -106,7 +106,7 @@ def describe(row: CardShowSale | CardShowBuy) -> str:
     """In a few words, such as "Sold 50 x Low-value cards for $10.00, cash"."""
     if isinstance(row, CardShowSale):
         what = ", ".join(_counted(line.count, line.description) for line in row.lines)
-        return f"Sold {what} for {dollars(sale_total_cents(row))}, {_how(row.payment_method)}"
+        return f"Sold {what} for {dollars(sale_total_cents(row))}, {_how(row)}"
     if ours := traded_cards(row):
         gave = ", ".join(card.description for card in ours)
         got = ", ".join(line.description for line in bought_cards(row))
@@ -116,15 +116,16 @@ def describe(row: CardShowSale | CardShowBuy) -> str:
             cash = f", {who} {dollars(row.price_cents or row.received_cents)}"
         return f"Traded {gave} for {got}{cash}"
     got = ", ".join(line.description for line in bought_cards(row)) or _counted(row.pile_count or 1, row.description)
-    return f"Bought {got} for {dollars(row.price_cents)}, {_how(row.payment_method)}"
+    return f"Bought {got} for {dollars(row.price_cents)}, {_how(row)}"
 
 
 def _counted(count: int, what: str) -> str:
     return f"{count:,} x {what}" if count > 1 else what
 
 
-def _how(payment_method: str) -> str:
-    return HOW_PAID.get(PaymentMethod(payment_method), payment_method.replace("_", " ").capitalize())
+def _how(row: CardShowSale | CardShowBuy) -> str:
+    method = PaymentMethod(row.payment_method)
+    return HOW_PAID.get(method) or payment_name(object_session(row), method)
 
 
 def _standing(show: CardShow, client_id: str) -> CardShowSale | CardShowBuy | None:

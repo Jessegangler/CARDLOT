@@ -109,6 +109,29 @@ def delete_todo(session: Session, user: User, todo_id: int) -> None:
     session.flush()
 
 
+def open_by_username(session: Session) -> dict[str, list[Todo]]:
+    """The to-dos that still have to be done, under the username of whose they are."""
+    still_open = select(Todo).where(Todo.deleted_at.is_(None), Todo.done_at.is_(None)).order_by(Todo.id)
+    by_owner: dict[str, list[Todo]] = {}
+    for todo in session.scalars(still_open):
+        by_owner.setdefault(todo.owner, []).append(todo)
+    by_username: dict[str, list[Todo]] = {}
+    for owner, theirs in by_owner.items():
+        by_username.setdefault(username_for(session, owner), []).extend(theirs)
+    return by_username
+
+
+def hand_on(session: Session, user: User, person: User, to: User) -> None:
+    """Someone leaves, and ``to`` takes over what they still had to do. ``user`` decides it."""
+    for todo in open_by_username(session).get(person.username, []):
+        change_todo(session, user, todo.id, {"owner": _board_of(to)})
+
+
+def _board_of(user: User) -> str:
+    """What Home keeps someone's to-dos under: personKey in frontend/src/app/session.ts."""
+    return user.username[:1].upper() + user.username[1:]
+
+
 def notes(session: Session) -> list[StickyNote]:
     return list(session.scalars(select(StickyNote).where(StickyNote.deleted_at.is_(None)).order_by(StickyNote.id)))
 
@@ -178,14 +201,18 @@ def add_note(
 
 
 def username_for(session: Session, name: str) -> str:
-    """The partner Home calls ``name`` ("Lucas"): by display name, its first word, or username. Empty if none."""
+    """The partner Home calls ``name`` ("Lucas"): by username, or else by display name or its first word. Empty if
+    none. Usernames go first, because only those are never the same for two people."""
     wanted = name.strip().lower()
     if not wanted:
         return ""
-    for found in session.scalars(select(User).order_by(User.id)):
-        names = {found.username.lower(), found.display_name.strip().lower()}
-        names.add(found.display_name.strip().lower().split(" ")[0] if found.display_name.strip() else "")
-        if wanted in names:
+    everyone = session.scalars(select(User).order_by(User.id)).all()
+    for found in everyone:
+        if found.username.lower() == wanted:
+            return found.username
+    for found in everyone:
+        shown = found.display_name.strip().lower()
+        if shown and wanted in (shown, shown.split(" ")[0]):
             return found.username
     return ""
 

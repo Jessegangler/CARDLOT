@@ -40,6 +40,14 @@ the ZIP. Make the business on the server, sign in, and drop the ZIP on **Restore
 how many cards and journal entries it holds before and after. Then sign in with the logins from the PC, and compare the
 trial balance on both. On the server, connect eBay and the bank again.
 
+## Invite the others
+
+**Settings › Users and roles › Invite someone.** They get a link that works once, for 7 days, and pick their own username
+and password. Until email is set up (see below), CARDLOT shows you the link to send yourself. Make a second approver
+early: without one, nobody can help when the only approver can't get in.
+
+After putting a backup back, look at that page again: someone you switched off since the backup is on again.
+
 ## A forgotten password
 
 `cardlot-manage 1 password-link <username>` prints a link to pick a new password. It works once, for an hour. Give it

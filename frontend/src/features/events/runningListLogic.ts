@@ -1,5 +1,6 @@
 /** The one list of a card show (#273, Part 2): every sale, buy and trade, newest first. Pure functions. */
 
+import { paymentName } from "../../lib/moneyAccounts";
 import { serverTime } from "../../lib/serverTime";
 import { BUY_PAYMENT_LABELS, vendorName } from "../inventory/showMode/buyLogic";
 import { lineName } from "../inventory/showMode/saleLogic";
@@ -62,7 +63,7 @@ function saleRow(sale: ShowSale): ListRow {
     known: sale.lines.flatMap(({ serial, description }) => (serial ? { serial, description } : [])),
     person: sale.buyer,
     cents: sale.total_cents,
-    paid: SHOW_PAYMENT_LABELS[sale.payment_method],
+    paid: paymentName(sale.payment_method, SHOW_PAYMENT_LABELS),
     wasListed: sale.lines.some((line) => line.was_listed),
     changes: sale.changes,
     entry: sale,
@@ -87,7 +88,7 @@ function buyRow(buy: ShowBuy): ListRow {
     known: buy.cards_out.map(({ serial, description }) => ({ serial, description })),
     person: vendorName(buy),
     cents: buy.received_cents || buy.price_cents,
-    paid: kind === "even" ? "no cash" : BUY_PAYMENT_LABELS[buy.payment_method],
+    paid: kind === "even" ? "no cash" : paymentName(buy.payment_method, BUY_PAYMENT_LABELS),
     wasListed: buy.cards_out.some((card) => card.was_listed),
     changes: buy.changes,
     entry: buy,
