@@ -10,7 +10,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import BusinessProfile, User
 from ..permissions import Permission, may
 from ..services import accounts as acct
-from ..services import business, business_choices, business_logo, features
+from ..services import business, business_choices, business_logo, features, whatnot
 
 router = APIRouter(prefix="/api/business", tags=["business"])
 
@@ -110,6 +110,25 @@ def save_business(body: BusinessIn, session: DbSession, user: CurrentUser) -> Bu
     row = business.save(session, user, body.model_dump())
     session.commit()
     return _out(session, user, row)
+
+
+class BundleBox(BaseModel):
+    """Where a card goes after showings on Whatnot with no bids (#494)."""
+
+    name: str = Field(max_length=40)
+    after_showings: int  # 0: no card goes into a box
+
+
+@router.get("/bundle-box")
+def get_bundle_box(session: DbSession, _user: CurrentUser) -> BundleBox:
+    return BundleBox(**whatnot.bundle_box(session))
+
+
+@router.put("/bundle-box")
+def save_bundle_box(body: BundleBox, session: DbSession, user: CurrentUser) -> BundleBox:
+    box = whatnot.save_bundle_box(session, user, body.name, body.after_showings)
+    session.commit()
+    return BundleBox(**box)
 
 
 @router.get("/logo")

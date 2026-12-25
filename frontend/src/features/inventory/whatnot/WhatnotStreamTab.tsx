@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { can } from "../../../lib/whoIsIn";
-import { useAction } from "../../bookkeeping/useLoad";
+import { useAction, useLoad } from "../../bookkeeping/useLoad";
+import { loadBundleBox, type BundleBox } from "../../settings/businessApi";
 import { dayLabel } from "../../performance/dateRange";
 import { sportIcon } from "../cards/cardEditLogic";
 import { splitNote } from "../consignment/consignmentLogic";
@@ -26,7 +27,16 @@ import {
   type ShowCard,
   type StreamShow,
 } from "./whatnotApi";
-import { MARK_LABELS, movedOrder, nextStep, oldMarks, storeDraft, streamOf, type Mark } from "./whatnotLogic";
+import {
+  MARK_LABELS,
+  movedOrder,
+  nextStep,
+  oldMarks,
+  STARTING_BOX,
+  storeDraft,
+  streamOf,
+  type Mark,
+} from "./whatnotLogic";
 
 const LOOK_AGAIN_MS = 5000;
 const NEXT_SHOWN = 4;
@@ -111,6 +121,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
   const stream = streamOf(show);
   const { current, next, marked, last } = stream;
   const canSell = can("sell");
+  const box = useLoad(loadBundleBox).data ?? STARTING_BOX;
   const send = (request: () => Promise<StreamShow>) => void run(() => change(request));
   const mark = (row: ShowCard, to: Mark | null, cents: number | null = null, withRow: ShowCard | null = null) =>
     send(() => markCard(show.id, row.card.id, to, cents, withRow?.card.id ?? null));
@@ -205,6 +216,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
       <RunningOrder
         waiting={current ? [current, ...next] : []}
         marked={marked}
+        box={box}
         busy={busy}
         move={(cardId, onto) => send(() => saveOrder(show.id, movedOrder(show, cardId, onto)))}
         takeBack={(row) => (row.pile_cards ? send(() => takeBackPileSale(show.id, row.card.id)) : mark(row, null))}
@@ -383,12 +395,13 @@ const linkTo = ({ id, description, sport }: ShowCard["card"]) => cardLink({ id, 
 interface RunningOrderProps {
   waiting: ShowCard[];
   marked: ShowCard[];
+  box: BundleBox;
   busy: boolean;
   move: (cardId: number, onto: number) => void;
   takeBack: (row: ShowCard) => void;
 }
 
-function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderProps) {
+function RunningOrder({ waiting, marked, box, busy, move, takeBack }: RunningOrderProps) {
   const [dragged, setDragged] = useState<number | null>(null);
   return (
     <section className="card" aria-label="Running order">
@@ -449,7 +462,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
             <span className="stream-row-name">
               <span {...linkTo(row.card)}>{row.card.description}</span>{" "}
               <span className="stream-note">
-                {[row.card.serial, row.mark_bundle ? "2-for-1" : "", nextStep(row.mark, row.card.times_shown)]
+                {[row.card.serial, row.mark_bundle ? "2-for-1" : "", nextStep(row.mark, row.card.times_shown, box)]
                   .filter(Boolean)
                   .join(" · ")}
               </span>

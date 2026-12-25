@@ -7,6 +7,7 @@ import { uses } from "../../lib/features";
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
+import { BundleBoxCard } from "./BundleBox";
 import { BusinessLogo } from "./BusinessLogo";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
@@ -64,6 +65,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
     <>
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      {isApprover && uses("whatnot") ? <BundleBoxCard say={say} /> : null}
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}

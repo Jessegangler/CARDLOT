@@ -72,7 +72,30 @@ def test_third_showing_without_bids_goes_to_the_bundle_box(session):
     (card,) = stock(session, user, count=1)
     for _ in range(3):
         run_show(session, user, [card], [CardResult(card.id, ShowResult.NO_BIDS)])
-    assert (card.times_shown, card.location, card.status) == (3, whatnot.BUNDLE_BOX, CardStatus.HOLD)
+    assert (card.times_shown, card.location, card.status) == (3, "Bundle box", CardStatus.HOLD)
+
+
+def test_the_business_own_bundle_box_takes_the_cards_already_in_the_old_one(session):
+    user = get_user(session, "test-approver")
+    boxed, shown, elsewhere = stock(session, user)
+    boxed.location, elsewhere.location = "Bundle box", "Shelf"
+    with pytest.raises(BookkeepingError, match="already in a place"):
+        whatnot.save_bundle_box(session, user, "shelf", 1)
+
+    whatnot.save_bundle_box(session, user, "Dollar bin", 1)
+    run_show(session, user, [shown], [CardResult(shown.id, ShowResult.NO_BIDS)])
+
+    session.refresh(boxed)
+    assert (boxed.location, shown.location, elsewhere.location) == ("Dollar bin", "Dollar bin", "Shelf")
+
+
+def test_no_card_goes_into_a_box_the_business_turned_off(session):
+    user = get_user(session, "test-approver")
+    (card,) = stock(session, user, count=1)
+    whatnot.save_bundle_box(session, user, "Bundle box", 0)
+    for _ in range(4):
+        run_show(session, user, [card], [CardResult(card.id, ShowResult.NO_BIDS)])
+    assert (card.times_shown, card.location) == (4, "")
 
 
 def test_results_must_cover_every_card_once(session):
