@@ -57,17 +57,27 @@ export function ConnectBankModal({
   function openBankPage() {
     setEndedWith("");
     // Opened during the click, before the server answers, so the browser does not block it as a pop-up.
-    const page = window.open("", "_blank");
+    let page = window.open("", "_blank");
+    // The empty page would cover "Type your password again". Pressing "Go on" there lets a new one open.
+    const putAway = () => {
+      page?.close();
+      page = null;
+    };
+    let asked = false;
     open.run(async () => {
       try {
-        const created = await booksApi.startBankLink(accountId, startDate);
+        const created = await booksApi.startBankLink(accountId, startDate, () => {
+          putAway();
+          asked = true;
+        });
+        if (asked) page = window.open("", "_blank");
         if (page) {
           page.opener = null;
           page.location.href = created.url;
         }
         setLink(created);
       } catch (reason) {
-        page?.close();
+        putAway();
         throw reason;
       }
     });

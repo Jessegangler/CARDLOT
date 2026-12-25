@@ -750,6 +750,7 @@ def _own(shop: Business) -> list[Call]:
         Call("DELETE /users/me/picture"),
         Call("PUT /auth/email", body={"email": "test@example.com", **proof}),
         Call("POST /auth/sign-out-others"),
+        Call("POST /auth/password-again", body=proof),
         Call("POST /auth/second-step/start", body=proof),
         Call("POST /auth/second-step/confirm", body={"code": "000000"}, fails=(400,)),
         Call("POST /auth/second-step/recovery-codes", body=proof, fails=(400,)),

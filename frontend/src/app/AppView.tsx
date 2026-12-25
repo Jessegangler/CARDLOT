@@ -28,6 +28,7 @@ import { NotificationsView } from "../features/notifications/NotificationsView";
 import { OperationsView } from "../features/operations/OperationsView";
 import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMoneyModal";
 import { PerformanceView } from "../features/performance/PerformanceView";
+import { PasswordAgain } from "./PasswordAgain";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
@@ -99,6 +100,7 @@ export function AppView({ v }: ViewProps) {
         {/* Last, so a card opens over the window it was clicked in. */}
         <CardWindow say={v.saySettings} />
         <CardPeek />
+        <PasswordAgain />
       </div>
     </>
   );

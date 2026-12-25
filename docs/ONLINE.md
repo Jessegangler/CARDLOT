@@ -24,7 +24,8 @@ server, and the rest of the user accounts (#438).
    Put in your own web address and time zone. CARDLOT takes "today" from the time zone. Did it stop halfway? Solve what
    it says and run it again: it leaves data and settings that are there alone.
 4. **Make the first login:** `cardlot-manage add-user <username> approver --name "<Name>"`. It asks for the password.
-5. Open the web address and sign in.
+5. **Right after, open the web address and sign in** with an authenticator app at hand. CARDLOT asks an owner to set it up at
+   once, and until then the password alone is enough for anyone who has it.
 
 ## A forgotten password
 
@@ -43,7 +44,8 @@ someone in without the phone. Someone who lost both needs `cardlot-manage second
 really them, because the password alone then works until they set up the app again.
 
 The key that reads the apps' secrets is `/var/lib/cardlot/second-step.key`, and it is in no backup on purpose. After a
-restore on another server everyone uses a recovery code once and sets up the app again.
+restore on another server everyone needs two recovery codes: one to sign in, and one to set up the app again under
+**Settings › Account › Move to a new phone**.
 
 ## Update it
 

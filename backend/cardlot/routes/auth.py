@@ -12,9 +12,11 @@ from ..deps import (
     CurrentUser,
     DbSession,
     SessionToken,
+    device_of,
     forget_session,
     from_this_pc,
     is_online,
+    keep_device,
     keep_signed_in,
     second_step_missing,
 )
@@ -119,10 +121,15 @@ def sign_in(
             return SignInResponse(code_needed=True)
         if second_step.check(session, request.app.state.second_step_key, user, body.code):
             _tell(request, afterwards, user.email, user, "A recovery code was used")
-    token = auth.begin(session, user, _signed_in_from(request))
+    signed_in_from = _signed_in_from(request)
+    token = auth.begin(session, user, signed_in_from)
+    device, is_new = auth.remember_device(session, user, device_of(request))
     attempt.worked = True
     session.commit()
+    if is_new:
+        _tell(request, afterwards, user.email, user, f"A sign-in from a new device ({signed_in_from.browser})")
     keep_signed_in(request, response, token)
+    keep_device(request, response, device)
     return SignInResponse(user=SignedInOut.of(user), second_step_missing=second_step_missing(request, session, user))
 
 
@@ -169,6 +176,21 @@ def _ask_password(request: Request, session: Session, user: User, password: str,
         second_step.check(session, request.app.state.second_step_key, user, code)
     attempt.worked = True
     session.commit()
+
+
+class PasswordAgainIn(BaseModel):
+    current_password: str
+
+
+@router.post("/password-again")
+def password_again(
+    body: PasswordAgainIn, request: Request, user: CurrentUser, session: DbSession, token: SessionToken
+) -> dict[str, bool]:
+    """After a 428 (deps.ASKS_PASSWORD_AGAIN): the same thing sent again now goes through, for ten minutes."""
+    _ask_password(request, session, user, body.current_password)
+    auth.password_typed(session, token)
+    session.commit()
+    return {"typed": True}
 
 
 @router.post("/change-password")
