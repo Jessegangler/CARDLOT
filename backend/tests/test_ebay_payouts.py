@@ -3,11 +3,11 @@
 from datetime import date
 
 import pytest
-from conftest import get_user, lines_by_account
+from conftest import account_id, get_user, lines_by_account
 
 from cardlot.errors import BookkeepingError, ImportRefused
 from cardlot.models import CardStatus, EntryStatus, JournalEntry, PayoutStatus, SaleItem
-from cardlot.services import ebay_payouts, purchases
+from cardlot.services import ebay_payouts, manual_journals, purchases, reports
 from cardlot.services.accounts import PaymentMethod
 
 HEADER = (
@@ -165,3 +165,16 @@ def test_unknown_line_goes_to_clearing_flagged(session, approver):
     (payout,) = ebay_payouts.import_ebay_file(session, approver, weird)
     assert lines_by_account(entries(session, payout)[0]) == {"9000": 100, "JLJCARDLOT LLC": -100}
     assert payout.status == PayoutStatus.DRAFT and "Unknown" in payout.lines[0].review_reason
+
+
+def test_a_waiting_payout_is_not_posted_from_the_journals_and_so_never_booked_twice(session, approver):
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, CASE_1, "TEST.csv")
+    assert payout.status == PayoutStatus.DRAFT  # its order has no card yet
+    with pytest.raises(BookkeepingError, match="Approve that payout in Payouts"):
+        manual_journals.apply_to_all(session, approver, manual_journals.BulkAction.POST, [payout.entry_id])
+    with pytest.raises(BookkeepingError, match="Approve that payout in Payouts"):
+        manual_journals.post_entry(session, approver, session.get(JournalEntry, payout.entry_id))
+    ebay_payouts.match_line(session, approver, payout, payout.lines[0].id, stock_card(session, approver).id)
+    assert payout.status == PayoutStatus.POSTED
+    booked = reports.net_by_account(session, None, payout.deposit_date)
+    assert booked[account_id(session, "JLJCARDLOT LLC")] == payout.net_cents == 4103

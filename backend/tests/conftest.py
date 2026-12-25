@@ -17,6 +17,9 @@ from cardlot.services.chart import add_recommended_accounts
 from cardlot.services.ledger import LineInput
 
 BANK = "JLJCARDLOT LLC"
+# A browser on the PC that runs CARDLOT: some things are only done there.
+THIS_PC = "http://localhost:5173"
+THIS_PC_ADDRESS = ("127.0.0.1", 50000)
 # Tests give the same result on a PC that has practice mode on (#425). Done here, before any test file is loaded:
 # loading the app reads the settings. Tests about practice mode switch it on themselves.
 os.environ.pop("CARDLOT_PRACTICE_COPY", None)
@@ -100,7 +103,7 @@ def client(tmp_path, monkeypatch):
         add_recommended_accounts(session)
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
         create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
-    return TestClient(app)
+    return TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
 
 
 def sign_in(client, username):

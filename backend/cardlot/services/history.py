@@ -174,6 +174,7 @@ WORDINGS = {
     "note_subject.add": Wording(TASKS, "Added the note subject"),
     "note_subject.change": Wording(TASKS, "Changed the note subject"),
     "note_subject.order": Wording(TASKS, "Put the note subjects in order:"),
+    "show_job.save": Wording(TASKS, "Changed the show jobs to:"),
     "backup.restore": Wording(SYSTEM, "Put back the backup"),
     "backup.restore_asked": Wording(SYSTEM, "Asked to put back, at the next start, the backup"),
     "app.update": Wording(SYSTEM, "Pressed Update CARDLOT, to go to the version of"),

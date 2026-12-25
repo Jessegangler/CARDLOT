@@ -256,3 +256,26 @@ def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthl
     with client.app.state.session_factory() as session:
         logged = session.scalars(select(AuditLog.detail).where(AuditLog.action == "goal.set")).all()
     assert "year: none -> 2000000" in logged and "month: none -> 150000" in logged
+
+
+def test_an_old_period_keeps_the_goal_it_had(client, monkeypatch):
+    """#516: a new target starts with the period we are in and leaves earlier ones alone."""
+    from cardlot.services import business
+
+    headers = sign_in(client, "test-approver")
+    url = "/api/performance/goals"
+
+    def set_on(day, target):
+        monkeypatch.setattr(business, "today", lambda session: day)
+        assert client.put(url, json={"sales": target}, headers=headers).status_code == 200
+
+    set_on(date(2026, 11, 20), 100000)
+    set_on(date(2026, 12, 2), 150000)
+    set_on(date(2026, 12, 30), 160000)
+    set_on(date(2027, 1, 5), None)
+    history = client.get(f"{url}/history", headers=headers).json()
+    assert [(row["starts"], row["target"]) for row in history] == [
+        ("2026-11-01", 100000),
+        ("2026-12-01", 160000),
+        ("2027-01-01", None),
+    ]

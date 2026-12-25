@@ -232,7 +232,9 @@ export const homeMethods = {
   /** A new note on your own board, at this spot. It is for you until you say otherwise. */
   startNote(x = 20 + Math.random() * 60, y = 16 + Math.random() * 40) {
     this.closeNotes();
-    const me = this.state.me;
+    const { me, noteFilter, noteSubjects } = this.state;
+    // It takes the subject the boards are filtered to, or it would drop out of sight as soon as it is written.
+    const filtered = noteSubjects.find((each) => each.id === noteFilter && !each.archived);
     this.setState({
       notes: this.state.notes.concat([
         {
@@ -241,6 +243,7 @@ export const homeMethods = {
           to: me,
           from: me,
           text: "",
+          subjectId: filtered?.id ?? null,
           x,
           y,
           rot: Math.round(Math.random() * 6 - 3),

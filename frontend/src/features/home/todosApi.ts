@@ -7,6 +7,8 @@ export const PARTNERS = ["Jesse", "Lucas", "Jaren"] as const;
 
 export interface ServerTodo {
   id: number;
+  /** The suggestion it was made from, such as a show job. */
+  made_for?: string | null;
   owner: string;
   text: string;
   due: string | null;
@@ -31,6 +33,7 @@ export interface ServerNote {
 /** A to-do as Home draws it. `askDue` is only on the screen, while its finish-by date is being picked. */
 export interface HomeTask {
   id: number;
+  madeFor?: string;
   text: string;
   from: string;
   fromNote: boolean;
@@ -70,6 +73,7 @@ export interface HomeNote {
 export function taskOf(todo: ServerTodo): HomeTask {
   return {
     id: todo.id,
+    madeFor: todo.made_for ?? undefined,
     text: todo.text,
     from: todo.from_name,
     fromNote: todo.from_note,
@@ -119,8 +123,16 @@ export function addTodo(
   fromName = "",
   fromNote = false,
   due?: string,
+  madeFor?: string,
 ): Promise<ServerTodo> {
-  return postJson<ServerTodo>("/api/tasks", { owner, text, due, from_name: fromName, from_note: fromNote });
+  return postJson<ServerTodo>("/api/tasks", {
+    owner,
+    text,
+    due,
+    from_name: fromName,
+    from_note: fromNote,
+    made_for: madeFor,
+  });
 }
 
 export function changeTodo(id: number, changes: TodoChanges): Promise<ServerTodo> {

@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import AuditLog, EntrySource, EntryStatus, JournalEntry, JournalLine, Receipt, User
-from . import entry_undo, ledger
+from . import ebay_payouts, entry_undo, ledger
 from .booking import book
 from .go_live import XERO_REFERENCE_PREFIX
 
@@ -147,6 +147,14 @@ def apply_to_all(session: Session, user: User | None, action: BulkAction, entry_
     return len(set(entry_ids))
 
 
+def post_entry(session: Session, user: User | None, entry: JournalEntry) -> JournalEntry:
+    """Post one draft of any kind from the bookkeeping screens. A payout's drafts are posted in Payouts: that checks
+    them, posts the sales and the cost together, and marks the payout as posted, so it is never booked twice."""
+    if ebay_payouts.is_waiting_payout_entry(session, entry):
+        raise BookkeepingError(f"'{entry.reference}' belongs to a payout. Approve that payout in Payouts instead.")
+    return ledger.post_entry(session, user, entry)
+
+
 def void_journal(session: Session, user: User | None, entry: JournalEntry) -> JournalEntry:
     """Take a posted manual journal out of the books by reversing it on its own date."""
     ledger.require_approver(user, "void journals")
@@ -255,7 +263,7 @@ def _require_written_by_hand(entry: JournalEntry, done: str) -> None:
 
 
 _ACTIONS = {
-    BulkAction.POST: ledger.post_entry,
+    BulkAction.POST: post_entry,
     BulkAction.DELETE: entry_undo.delete_draft,
     BulkAction.VOID: void_journal,
 }
