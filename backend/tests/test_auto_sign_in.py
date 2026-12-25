@@ -42,6 +42,18 @@ def test_an_unknown_setting_stops_the_app(monkeypatch):
         load_settings()
 
 
+@pytest.mark.parametrize("sign_in", [None, "off"])
+def test_online_it_refuses_to_start_with_sign_in_off(monkeypatch, sign_in):
+    monkeypatch.setenv("CARDLOT_ONLINE", "on")
+    monkeypatch.delenv("CARDLOT_SIGN_IN", raising=False)
+    if sign_in:
+        monkeypatch.setenv("CARDLOT_SIGN_IN", sign_in)
+    with pytest.raises(ValueError, match="CARDLOT_SIGN_IN must be on"):
+        load_settings()
+    monkeypatch.setenv("CARDLOT_SIGN_IN", "on")
+    assert load_settings().sign_in_required
+
+
 def test_refused_when_sign_in_is_on(tmp_path):
     client = local_client(make_app(tmp_path, sign_in_required=True))
     assert client.post("/api/auth/auto-sign-in").status_code == 404
