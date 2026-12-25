@@ -1,6 +1,6 @@
 /** Bringing in a spreadsheet of cards (#433): backend/cardlot/routes/import_previews.py. */
 
-import { getJson, postForm, postJson } from "../../../lib/apiClient";
+import { getJson, patchJson, postForm, postJson } from "../../../lib/apiClient";
 import type { CardStatus } from "../cards/cardsApi";
 import type { Choices } from "./spreadsheetLogic";
 
@@ -123,6 +123,8 @@ export interface SheetImport {
   created_at: string;
   created_by: string;
   file_name: string;
+  /** What its cards are found by in the inventory, under Filters. */
+  name: string;
   cards: number;
   cost_cents: number;
   sold_cards: number;
@@ -160,5 +162,8 @@ export function saveSpreadsheet(file: File, choices: Choices, preview: Preview):
 }
 
 export const loadImports = () => getJson<SheetImport[]>(`${INVENTORY}/imports`);
+
+export const renameImport = (id: number, name: string) =>
+  patchJson<{ name: string }>(`${INVENTORY}/imports/${id}`, { name });
 
 export const undoImport = (id: number) => postJson<SheetImport>(`${INVENTORY}/imports/${id}/undo`, {});
