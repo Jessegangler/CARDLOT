@@ -27,7 +27,7 @@ build-backend = "setuptools.build_meta"
 include = ["cardlot*"]
 
 [tool.setuptools.package-data]
-cardlot = ["data/*.csv", "data/made_up_businesses/**/*"]
+cardlot = ["data/*.csv", "data/made_up_businesses/**/*", "papers/**/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

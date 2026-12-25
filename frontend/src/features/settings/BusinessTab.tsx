@@ -1,6 +1,8 @@
 // Settings › My business (#428): the names and contact details that reports and invoices print. Only the approver
 // changes them.
 
+import { can } from "../../lib/whoIsIn";
+import { Agreements } from "../papers/Agreements";
 import { uses } from "../../lib/features";
 import { can } from "../../lib/whoIsIn";
 import { useState, type FormEvent } from "react";
@@ -66,6 +68,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
       {can("set_up_books") ? <ExpenseKinds /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}
+      {can("account") ? <Agreements /> : null}
       {isApprover ? <HomeLinks say={say} /> : null}
     </>
   );

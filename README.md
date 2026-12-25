@@ -162,8 +162,8 @@ stores no full paths. `CARDLOT_BACKUP_DIR` is a second folder for the automatic 
 [docs/GO_LIVE.md](docs/GO_LIVE.md#backups)). `CARDLOT_SIGN_IN` is `off` by
 default while we are testing: nobody sees the sign-in screen, and the browser on the same computer is signed in as the
 approver. `CARDLOT_SIGN_IN=on` brings the sign-in screen back (do this before go-live; see
-[docs/GO_LIVE.md](docs/GO_LIVE.md)). Sign-in sessions are random tokens stored
-hashed, so there is no secret key to set.
+[docs/GO_LIVE.md](docs/GO_LIVE.md)). `CARDLOT_KEY_DIR` is where CARDLOT keeps the key it makes for the saved eBay and
+bank sign-ins ([why there](docs/GO_LIVE.md#cardlots-own-key)). There is no secret key to set.
 
 ## Rules for this repo
 
