@@ -17,15 +17,26 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import add_first_rows, start_transaction
 from ..errors import BookkeepingError
-from ..models import AuthToken, Base, BusinessRole, RecoveryCode, SecondStep, SignInTry, User
+from ..models import (
+    AuthToken,
+    Base,
+    BusinessRole,
+    KnownDevice,
+    PaperAgreement,
+    RecoveryCode,
+    SecondStep,
+    SignInTry,
+    User,
+)
 from ..services import backup_zip
 from ..services.backups import BackupPlan
 from .clear_inventory import clear_inventory
 
 # Who may sign in, and with which role, is not data to test with: without it, a tester with sign-in on would be locked
-# out.
+# out. What they agreed to stays with them.
 KEPT_TABLES = tuple(
-    table.__tablename__ for table in (User, BusinessRole, AuthToken, SignInTry, SecondStep, RecoveryCode)
+    table.__tablename__
+    for table in (User, BusinessRole, AuthToken, SignInTry, SecondStep, RecoveryCode, KnownDevice, PaperAgreement)
 )
 
 logger = logging.getLogger(__name__)

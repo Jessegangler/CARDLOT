@@ -390,6 +390,7 @@ def _cover_sheet(summary: TaxSummary, first: date, last: date) -> str:
     lines += [
         f"  {name:<28} {purpose.format(last=last_day, year=summary.year)}" for name, purpose in FILE_GUIDE.items()
     ]
+    lines += ["", "Made by CARDLOT from what was entered in it. Not tax or legal advice: check it before you file."]
     return "\r\n".join(lines) + "\r\n"
 
 
