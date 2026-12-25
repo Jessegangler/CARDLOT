@@ -1294,6 +1294,8 @@ class ShowJob(Base):
     job: Mapped[str] = mapped_column(String(120))
     owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
     due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
+    # Removed jobs stay, so their number is never given to another one: to-dos remember their job by it.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class NoteSubject(Base):
