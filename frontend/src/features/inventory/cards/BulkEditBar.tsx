@@ -58,6 +58,7 @@ export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditB
   // The sport the Team box lists: the one being set, or the one every picked card has already (#484).
   const sports = new Set(cards.map((card) => card.sport));
   const teamSport = form.sport || (sports.size === 1 ? [...sports][0] : "");
+  const clearedTeams = clearing.filter(({ held }) => "team" in held).length;
   const count = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
 
   /** The first Enter: read the form and show what will change, or why it can't. */
@@ -78,25 +79,21 @@ export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditB
       setProblem(`These can't change, so nothing will: ${named}${more}. Unselect them first.`);
       return;
     }
-    const contradicting = conflicts(cards, made.changes);
+    const { team } = made.changes;
+    if (team && !teamSport) {
+      setProblem("Pick one sport for these cards before you change their team, or clear the team.");
+      return;
+    }
+    if (team && wrongSport(teams.data, teamSport, team)) {
+      setProblem(`${team} isn't a ${teamSport} team. Pick another or clear it.`);
+      return;
+    }
+    const contradicting = conflicts(cards, made.changes, teams.data);
     const clearSettlesIt = contradicting.every((conflict) => conflict.canClear);
     if (contradicting.length && !(clear && clearSettlesIt)) {
       const what = `The answers and the details don't fit together on ${named(contradicting)}.`;
       setProblem(`${what} ${clearSettlesIt ? "Clear those details, or unselect them." : "Unselect them first."}`);
       setCanClear(clearSettlesIt);
-      return;
-    }
-    const { sport, team } = made.changes;
-    const misfits =
-      sport || team
-        ? cards.filter((card) => wrongSport(teams.data, sport || (card.sport ?? ""), team || (card.team ?? "")))
-        : [];
-    if (misfits.length) {
-      const some = misfits.slice(0, 5).map((card) => card.serial);
-      const others = misfits.length > 5 ? ` and ${misfits.length - 5} more` : "";
-      setProblem(
-        `The team doesn't fit the sport on ${some.join(", ")}${others}. Pick a team for them, or unselect them.`,
-      );
       return;
     }
     setProblem(null);
@@ -223,6 +220,7 @@ export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditB
                   value={value}
                   maxLength={60}
                   ariaLabel={label}
+                  review={Boolean(form.sport)}
                   noSport={sports.size > 1 ? "Pick one sport above, or cards of one sport." : undefined}
                   onChange={change}
                 />
@@ -273,6 +271,11 @@ export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditB
             ))}
             {replacing.length ? <li>Replaces the {replacing.join(", ")}</li> : null}
             {clearing.length ? <li>Clears {named(clearing)}</li> : null}
+            {clearedTeams ? (
+              <li>
+                Clears the team on {clearedTeams} card{clearedTeams === 1 ? "" : "s"}
+              </li>
+            ) : null}
             {cards.length > PREVIEWED ? <li>and {cards.length - PREVIEWED} more</li> : null}
           </ul>
         </div>

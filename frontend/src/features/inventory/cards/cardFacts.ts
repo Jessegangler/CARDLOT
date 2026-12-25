@@ -40,6 +40,9 @@ export const PLAYER_FIELD: TextFactField = {
   placeholder: "Comma between several",
 };
 
+/** Goes next to the sport, because the sport decides which teams it offers (#484). */
+export const TEAM_FIELD: TextFactField = { name: "team", label: "Team", maxLength: 60 };
+
 export const PRINTED_FIELDS: TextFactField[] = [
   { name: "year", label: "Year", maxLength: 10, placeholder: "YYYY or YYYY-YY" },
   { name: "manufacturer", label: "Manufacturer", maxLength: 40 },
@@ -47,7 +50,7 @@ export const PRINTED_FIELDS: TextFactField[] = [
   { name: "card_number", label: "Card number", maxLength: 20 },
   { name: "insert_name", label: "Insert name", maxLength: 80 },
   { name: "variation", label: "Variation / parallel", maxLength: 80, placeholder: "Color or pattern" },
-  { name: "team", label: "Team", maxLength: 60 },
+  TEAM_FIELD,
   { name: "numbered_answer", label: "Serial numbered?", maxLength: 3, choices: ["", "Yes", "No"] },
   { name: "print_run", label: "Numbered", maxLength: 20, placeholder: "As printed, with the /" },
 ];

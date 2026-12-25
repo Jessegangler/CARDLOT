@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..imports.card_title import teams_by_sport
+from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
 from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
@@ -367,7 +367,8 @@ class BulkChanges(BaseModel):
 class BulkEdit(BaseModel):
     card_ids: list[int] = Field(min_length=1, max_length=MAX_BULK_CARDS)
     changes: BulkChanges
-    # What a person saw and agreed to clear, because the new graded or numbered answer rules it out (#483):
+    # What a person saw and agreed to clear, because the new graded or numbered answer rules it out (#483),
+    # or because the team belongs to another sport than the new one (#484):
     # card id -> field -> its value, such as {7: {"print_run": "12/99"}}.
     clear: dict[int, dict[str, str]] = Field(default_factory=dict)
 
@@ -397,14 +398,18 @@ def _named(cards: list[Card]) -> str:
 
 
 def _agreed_to_clear(card: Card, values: dict[str, object], agreed: dict[str, str]) -> list[str]:
-    """The details that the new answers rule out. Refuses one that the person didn't see: the card may have changed
-    since they looked. A value sent along is never cleared: ``check_answers`` refuses it."""
+    """The details that the new answers rule out, and a team of another sport than the new one. Refuses one that the
+    person didn't see: the card may have changed since they looked. A value sent along is never cleared:
+    ``check_answers`` refuses it."""
+    marked = MARKED
     held = {field: getattr(card, field) for field in ruled_out_by(values) if field not in values}
+    if "team" not in values and is_wrong_sport(str(values.get("sport") or ""), card.team):
+        held["team"], marked = card.team, MARKED | {"team": values["sport"]}
     held = {field: value for field, value in held.items() if value}
     for field, value in held.items():
         if agreed.get(field) != value:
             raise BookkeepingError(
-                f"{card.serial} has {value}, so it can't be marked {MARKED[field]} unless you agree to clear that. It "
+                f"{card.serial} has {value}, so it can't be marked {marked[field]} unless you agree to clear that. It "
                 "may have changed since you looked. Nothing was changed. Check again."
             )
     return list(held)

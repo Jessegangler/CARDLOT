@@ -287,8 +287,8 @@ export interface BulkResult {
 }
 
 /** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147).
- * `agreed` is what a new graded or numbered answer rules out and a person agreed to clear (#483). The server refuses
- * when a card holds anything else by now. */
+ * `agreed` is what a new graded or numbered answer (#483) or a new sport (#484) rules out and a person agreed to clear.
+ * The server refuses when a card holds anything else by now. */
 export function bulkEdit(cardIds: number[], changes: BulkChanges, agreed: Conflict[] = []): Promise<BulkResult> {
   const clear = Object.fromEntries(agreed.map(({ id, held }) => [id, held]));
   const body = { card_ids: cardIds, changes, ...(agreed.length ? { clear } : {}) };
