@@ -325,6 +325,7 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/events/sales/{sale_id}/cancel
         P /bookkeeping/events/sales/{sale_id}/refund
         P /bookkeeping/events/sale-items/{sale_item_id}/return-received
+        P /bookkeeping/events/sale-pile-items/{pile_item_id}/returned
         P /sabo/double-sales/{row_id}/cancel
         P /sabo/double-sales/{row_id}/cancelled
         P /sabo/double-sales/{row_id}/refunded
