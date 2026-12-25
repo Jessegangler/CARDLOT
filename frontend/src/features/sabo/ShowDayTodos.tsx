@@ -6,7 +6,7 @@ import { loadEvents } from "../calendar/calendarApi";
 import { addTodo, loadBoard, PARTNERS } from "../home/todosApi";
 import { todayLocal } from "../performance/dateRange";
 import { addedTo, closeShows, daysAhead, draftsFor, nextShow, type Draft, type Show } from "./showDayLogic";
-import { loadShowJobs } from "./showJobsApi";
+import { isUsed, loadShowJobs } from "./showJobsApi";
 
 function dayWords(day: string): string {
   return new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -44,13 +44,14 @@ export function ShowDayTodos({ canChange, onTodosAdded }: Props) {
   if (!calendar.data || !board.data || !jobs.data) return <p>Loading the show to-dos…</p>;
 
   const today = todayLocal();
-  const ahead = daysAhead(jobs.data);
+  const used = jobs.data.filter(isUsed);
+  const ahead = daysAhead(used);
   const shows = closeShows(calendar.data, today, ahead);
   if (!shows.length) return <NoShow ahead={ahead} next={nextShow(calendar.data, today)} />;
-  if (!jobs.data.length) return <p>No show jobs yet. The approver adds them under Settings › My business.</p>;
+  if (!used.length) return <p>No show jobs yet. The approver adds them under Settings › My business.</p>;
 
   const lists = board.data.tasks;
-  const suggested = shows.flatMap((show) => draftsFor(show, jobs.data ?? [], PARTNERS));
+  const suggested = shows.flatMap((show) => draftsFor(show, used, PARTNERS));
   const drafts = suggested.map((draft) => ({ ...draft, owner: picked[draft.key] ?? draft.owner }));
   const busy = saving.busy || board.loading;
   const reloadTodos = () => {
