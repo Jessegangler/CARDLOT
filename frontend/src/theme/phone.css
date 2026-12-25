@@ -72,6 +72,10 @@
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
+  /* On a short page the line of buttons keeps its height. */
+  :has(> .page-menu) {
+    align-content: flex-start;
+  }
   .page-menu-title {
     display: none;
   }
@@ -90,6 +94,9 @@
   /* A long file name or web address breaks instead of pushing the page wide. */
   .fits-phone .page-main {
     overflow-wrap: break-word;
+  }
+  .fits-phone button {
+    overflow-wrap: normal;
   }
 
   .fits-phone .purchase-lines td:not(.amount) {
@@ -141,6 +148,7 @@
     align-content: center;
   }
   .fits-phone input:is([type="checkbox"], [type="radio"]) {
+    flex: none;
     width: 20px;
     height: 20px;
   }

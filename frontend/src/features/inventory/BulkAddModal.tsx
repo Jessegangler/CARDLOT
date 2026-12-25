@@ -71,8 +71,9 @@ export function BulkAddModal({ v }: ViewProps) {
                 color: "#fff",
                 border: "1px solid rgba(255,255,255,.35)",
                 borderRadius: "8px",
-                width: "40px",
-                height: "40px",
+                flex: "none",
+                width: "44px",
+                height: "44px",
                 font: "700 18px Inter",
                 cursor: "pointer",
               }}
