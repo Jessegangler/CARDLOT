@@ -13,6 +13,7 @@ export function TodoRow({ task: t }: { task: Item }) {
         className="todoCheck"
         aria-label={`Cross off: ${t.text}`}
         aria-pressed={t.isDoneS}
+        disabled={!t.canCrossOff}
         onClick={t.done}
         style={css(t.boxStyle)}
       >
