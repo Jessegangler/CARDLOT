@@ -33,7 +33,7 @@ class WaitingPileIO(BaseModel):
 
 class WaitingIn(BaseModel):
     buyer_name: str = Field(max_length=120)
-    buyer_state: str = Field(default="MI", max_length=2)
+    buyer_state: str = Field(default="", max_length=2)  # empty: the business's own state
     payment_method: str = "paypal"
     shipping_cents: int = 0
     cards: list[WaitingCardIO] = Field(max_length=200)

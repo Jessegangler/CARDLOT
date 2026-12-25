@@ -103,6 +103,7 @@ def test_refunding_a_card_leaves_the_tax_on_the_pile_cards_of_the_same_sale(sess
         reference="TEST show",
         cards=[sales.SoldCard(star.id, 1000)],
         from_pile=[sales.SoldFromPile(10, "TEST commons", 1000, 100)],
+        tax_state="MI",
         tax_cents=120,
         payment_method=PaymentMethod.SHOW_CASH,
     )

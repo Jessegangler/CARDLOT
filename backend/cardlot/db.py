@@ -17,6 +17,7 @@ from sqlalchemy import (
     event,
     func,
     inspect,
+    or_,
     select,
     text,
     update,
@@ -26,7 +27,9 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
 from .models import (
+    Account,
     Base,
+    BusinessChoice,
     BusinessProfile,
     CardShowSale,
     EntrySource,
@@ -93,6 +96,8 @@ def init_db(engine: Engine) -> None:
         _fill_our_business(engine)
     elif "business_profile.state" in added:
         _fill_our_state(engine)
+    if had_books and "journal_lines.tax_state" in added:
+        _fill_our_sales_tax(engine)
     if not had_show_jobs:
         _fill_show_jobs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
@@ -230,6 +235,29 @@ def _fill_our_state(engine: Engine) -> None:
     ours = BusinessProfile.legal_name == OUR_NAMES["legal_name"]
     with engine.begin() as connection:
         connection.execute(update(BusinessProfile).where(ours).values(state=OUR_NAMES["state"]))
+
+
+def _fill_our_sales_tax(engine: Engine) -> None:
+    """Until #431 CARDLOT charged one state's tax, by rules in its code. The business that used it keeps those rules, as
+    answers it can see and change; what it booked is marked as that state's, and no amount changes."""
+    state = OUR_NAMES["state"]
+    rules = {
+        "state": state,
+        "files": "quarter",
+        "rates": [{"percent": "6", "from_date": "", "place": ""}],
+        "shipping_taxed": False,
+        "shows_include_tax": True,
+        "trade_in_off": False,
+    }
+    with Session(engine) as session:
+        ours = or_(BusinessProfile.legal_name == OUR_NAMES["legal_name"], BusinessProfile.state == state)
+        charged = select(Sale.id).where(Sale.tax_cents != 0).limit(1)  # it can only be this state's
+        if session.scalar(select(BusinessProfile.id).where(ours)) is None and session.scalar(charged) is None:
+            return
+        session.merge(BusinessChoice(key="sales_tax", value=[rules]))
+        tax_account = select(Account.id).where(Account.code == "2230")
+        session.execute(update(JournalLine).where(JournalLine.account_id.in_(tax_account)).values(tax_state=state))
+        session.commit()
 
 
 def _fill_show_jobs(engine: Engine) -> None:

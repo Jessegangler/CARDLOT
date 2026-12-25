@@ -338,7 +338,7 @@ class ShowSaleIn(BaseModel):
     card_id: int
     price_cents: int
     payment_method: acct.PaymentMethod
-    buyer_state: str = sales.MICHIGAN
+    buyer_state: str = ""  # empty: the business's own state
 
 
 class ShowSalesIn(EventIn):
@@ -401,7 +401,7 @@ class WrittenOffOut(BaseModel):
 
 @router.post("/direct-sale")
 def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> SaleOut:
-    """B4 A: a paid DM sale. Michigan buyers get 6% tax on the card price."""
+    """B4 A: a paid DM sale. A buyer in a state where we collect gets its sales tax on top (services/sales_tax.py)."""
     sale = pile_sales.record_direct_sale(
         session,
         user,

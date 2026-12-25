@@ -5,19 +5,19 @@ there after a refresh and for every partner. Waiting books nothing and sells no 
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import audit
+from .. import audit, us_time
 from ..errors import BookkeepingError, ChangedMeanwhile, NotFound
-from ..models import Card, Channel, JournalEntry, Sale, User, WaitingSale, utcnow
+from ..models import Card, Channel, JournalEntry, Sale, User, WaitingSale, as_utc, utcnow
 from ..money import dollars
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import low_value_cards, pile_sales, sales
+from . import business, low_value_cards, pile_sales, sales, sales_tax
 from .cards import SELLABLE_STATUSES, check_lowest_price
 from .named_piles import check_pile
 from .pile_sales import PileCards
@@ -29,7 +29,7 @@ FEE_DAYS = 90  # how long a sale without its fee stays on the list to fill in
 @dataclass
 class SaleFields:
     buyer_name: str
-    buyer_state: str = "MI"
+    buyer_state: str = ""
     payment_method: str = "paypal"
     shipping_cents: int = 0
     cards: list[tuple[int, int]] = field(default_factory=list)  # (card id, price in cents)
@@ -46,15 +46,17 @@ class Waiting:
 
 def _checked(session: Session, fields: SaleFields) -> SaleFields:
     fields.buyer_name = fields.buyer_name.strip()
-    fields.buyer_state = fields.buyer_state.strip().upper()
+    fields.buyer_state = fields.buyer_state.strip().upper() or sales_tax.home_state(session)
     if not fields.buyer_name:
         raise BookkeepingError("Enter the buyer's name.")
     if len(fields.buyer_state) != 2 or not fields.buyer_state.isalpha():
-        raise BookkeepingError("Enter the buyer's state as two letters, like MI.")
+        raise BookkeepingError("Enter the buyer's state as two letters, like OH.")
     if fields.payment_method not in PAYMENTS:
         raise BookkeepingError("The buyer pays with cash, PayPal, Venmo or Zelle.")
     if fields.shipping_cents < 0:
         raise BookkeepingError("Shipping can't be negative.")
+    # Refuses a sale whose tax isn't known yet, before an invoice goes out.
+    sales_tax.rule(session, fields.buyer_state, business.today(session)).taxes_shipping(fields.shipping_cents)
     if not fields.cards and not fields.from_pile:
         raise BookkeepingError("Add at least one card.")
     if len({card_id for card_id, _ in fields.cards}) != len(fields.cards):
@@ -77,9 +79,22 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
     return fields
 
 
-def total_cents(sale: WaitingSale) -> int:
-    cards = sum(each["price_cents"] for each in [*sale.cards, *(sale.from_pile or [])])
-    return cards + sale.shipping_cents + sales.michigan_sales_tax_cents(cards, sale.buyer_state)
+def total_cents(session: Session, sale: WaitingSale) -> int:
+    """What the invoice says: with the sales tax of the day it was saved."""
+    saved_on = us_time.local(business.clock(session), as_utc(sale.updated_at)).date()
+    rule = sales_tax.rule(session, sale.buyer_state, saved_on)
+    # Saving and booking ask for a missing answer. The list must open without it.
+    rule = replace(rule, shipping_taxed=bool(rule.shipping_taxed))
+    return _with_tax(sale, rule)
+
+
+def _cards_cents(sale: WaitingSale) -> int:
+    return sum(each["price_cents"] for each in [*sale.cards, *(sale.from_pile or [])])
+
+
+def _with_tax(sale: WaitingSale, rule: sales_tax.TaxRule) -> int:
+    cards = _cards_cents(sale)
+    return cards + sale.shipping_cents + rule.direct_sale(cards, sale.shipping_cents)
 
 
 def _gone(session: Session, sale: WaitingSale) -> list[str]:
@@ -88,7 +103,7 @@ def _gone(session: Session, sale: WaitingSale) -> list[str]:
 
 
 def _shown(session: Session, sale: WaitingSale) -> Waiting:
-    return Waiting(sale, total_cents(sale), _gone(session, sale))
+    return Waiting(sale, total_cents(session, sale), _gone(session, sale))
 
 
 def waiting(session: Session) -> list[Waiting]:
@@ -109,8 +124,8 @@ def _waiting_sale(session: Session, sale_id: int) -> WaitingSale:
     return sale
 
 
-def _said(sale: WaitingSale) -> str:
-    return f"{sale.buyer_name}, {dollars(total_cents(sale))}"
+def _said(session: Session, sale: WaitingSale) -> str:
+    return f"{sale.buyer_name}, {dollars(total_cents(session, sale))}"
 
 
 def _fill(sale: WaitingSale, fields: SaleFields) -> None:
@@ -132,9 +147,7 @@ def save(session: Session, user: User, fields: SaleFields, sale_id: int | None =
         _fill(sale, fields)
         session.add(sale)
         session.flush()
-        audit.log(
-            session, user, "sale.waiting", "waiting_sale", sale.id, f"{sale.buyer_name}, {dollars(total_cents(sale))}"
-        )
+        audit.log(session, user, "sale.waiting", "waiting_sale", sale.id, _said(session, sale))
         return _shown(session, sale)
     sale = _open(session, sale_id)
     if version != sale.version:
@@ -142,14 +155,7 @@ def save(session: Session, user: User, fields: SaleFields, sale_id: int | None =
     _fill(sale, fields)
     sale.version += 1
     session.flush()
-    audit.log(
-        session,
-        user,
-        "sale.waiting_change",
-        "waiting_sale",
-        sale.id,
-        f"{sale.buyer_name}, {dollars(total_cents(sale))}",
-    )
+    audit.log(session, user, "sale.waiting_change", "waiting_sale", sale.id, _said(session, sale))
     return _shown(session, sale)
 
 
@@ -190,6 +196,12 @@ def mark_paid(
     reference = (
         f"{'Cash sale' if sale.payment_method == acct.PaymentMethod.SHOW_CASH else 'Direct sale'} to {sale.buyer_name}"
     )
+    invoiced = total_cents(session, sale)
+    if invoiced != _with_tax(sale, sales_tax.rule(session, sale.buyer_state, paid_on)):
+        raise BookkeepingError(
+            f"The sales tax for {sale.buyer_state} on {paid_on} isn't the one on the invoice of "
+            f"{dollars(invoiced)}. Open the sale and save it again to see what the buyer has to pay."
+        )
     booked = pile_sales.record_direct_sale(
         session,
         user,

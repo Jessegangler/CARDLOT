@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
-from cardlot.models import Account, Role, User
+from cardlot.models import Account, BusinessChoice, Role, User
 from cardlot.practice_copy import open_practice_folder
 from cardlot.services import manual_journals
 from cardlot.services.auth import create_user
@@ -38,6 +38,22 @@ def no_leaked_passwords(monkeypatch):
     monkeypatch.setattr("cardlot.leaked_passwords.have_i_been_pwned", lambda _prefix: "")
 
 
+# The answers of the business most tests are about. A new CARDLOT collects no sales tax until someone types them.
+MICHIGAN_TAX = {
+    "state": "MI",
+    "files": "quarter",
+    "rates": [{"percent": "6", "from_date": "", "place": ""}],
+    "shipping_taxed": False,
+    "shows_include_tax": True,
+    "trade_in_off": False,
+}
+
+
+def collect_tax(db: Session, *states: dict) -> None:
+    db.merge(BusinessChoice(key="sales_tax", value=list(states)))
+    db.flush()
+
+
 @pytest.fixture
 def session() -> Iterator[Session]:
     engine = make_engine("sqlite://")
@@ -51,7 +67,7 @@ def session() -> Iterator[Session]:
                 User(username="test-accountant", role=Role.ACCOUNTANT),
             ]
         )
-        db.flush()
+        collect_tax(db, MICHIGAN_TAX)
         yield db
 
 
@@ -132,6 +148,7 @@ def app_client(tmp_path, monkeypatch, *, practice_copy):
         add_recommended_accounts(session)
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
         create_user(session, "test-accountant", TEST_PASSWORD, Role.ACCOUNTANT)
+        collect_tax(session, MICHIGAN_TAX)
     return TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
 
 

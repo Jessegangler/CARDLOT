@@ -354,7 +354,7 @@ def _give_back(
     shipping_cents: int,
 ) -> list[LineInput]:
     """Debit 4000 per item (for someone else's card its owner and our fee), 4110 for shipping, and 2230 for the tax on
-    the refunded price (B5 C), then credit the account the buyer paid into. Low-value cards that came back bring their
+    what is refunded (B5 C), then credit the account the buyer paid into. Low-value cards that came back bring their
     cost along. The sale remembers what was given back, so nothing goes back twice."""
     items_by_id = {item.id: item for item in sale.items}
     pile_items_by_id = {item.id: item for item in sale.pile_items}
@@ -374,9 +374,7 @@ def _give_back(
         for account_id, cents in consigned_sales.take_back(session, pile_items_by_id[r.pile_item_id], r.amount_cents)
     ]
     refunded_price = sum(r.amount_cents for r in [*refunds, *pile_refunds])
-    refunded_before = sum(item.refunded_cents for item in [*sale.items, *sale.pile_items])
-    # The difference of two running totals, so that several refunds together never round past the tax charged.
-    tax_refund = _tax_share_cents(sale, refunded_before + refunded_price) - _tax_share_cents(sale, refunded_before)
+    tax_before = refunded_tax_cents(sale)
     for refund in refunds:
         items_by_id[refund.sale_item_id].refunded_cents += refund.amount_cents
     for refund in pile_refunds:
@@ -386,9 +384,11 @@ def _give_back(
         item.returned += refund.cards_back
         lines += consigned_sales.pile_refund_lines(session, item)
     sale.shipping_refunded_cents += shipping_cents
+    # The difference of two running totals, so that several refunds together never round past the tax charged.
+    tax_refund = refunded_tax_cents(sale) - tax_before
     lines += [
         LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), debit_cents=shipping_cents),
-        LineInput(acct.account_id(session, acct.SALES_TAX), debit_cents=tax_refund),
+        LineInput(acct.account_id(session, acct.SALES_TAX), debit_cents=tax_refund, tax_state=sale.buyer_state),
         LineInput(_sale_payment_account_id(session, sale), credit_cents=refunded_price + shipping_cents + tax_refund),
     ]
     return lines
@@ -396,7 +396,14 @@ def _give_back(
 
 def refunded_tax_cents(sale: Sale) -> int:
     """The sales tax that went back to the buyer with every refund so far."""
-    return _tax_share_cents(sale, sum(item.refunded_cents for item in [*sale.items, *sale.pile_items]))
+    items = [*sale.items, *sale.pile_items]
+    taxed, refunded = sum(item.price_cents for item in items), sum(item.refunded_cents for item in items)
+    if sale.shipping_taxed:
+        taxed, refunded = taxed + sale.shipping_cents, refunded + sale.shipping_refunded_cents
+    if not sale.tax_cents or not taxed:
+        return 0
+    share, _rest = split_proportional(sale.tax_cents, [refunded, taxed - refunded])
+    return share
 
 
 def returned_cost_cents(item: SaleItem | SalePileItem) -> int:
@@ -404,15 +411,6 @@ def returned_cost_cents(item: SaleItem | SalePileItem) -> int:
     if isinstance(item, SalePileItem):
         return pile_cost(item, 0, item.returned)
     return item.cost_cents if item.outcome in (SaleItemOutcome.RETURNED, SaleItemOutcome.CANCELLED) else 0
-
-
-def _tax_share_cents(sale: Sale, refunded_price_cents: int) -> int:
-    """The part of the sale's tax that belongs to the refunded price."""
-    total_price = sum(item.price_cents for item in [*sale.items, *sale.pile_items])
-    if not sale.tax_cents or not total_price:
-        return 0
-    share, _rest = split_proportional(sale.tax_cents, [refunded_price_cents, total_price - refunded_price_cents])
-    return share
 
 
 def _cost_back_lines(session: Session, item: SaleItem) -> list[LineInput]:

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
+from datetime import date
+
 from fastapi import APIRouter, Request, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..deps import CurrentUser, DbSession
 from ..models import BusinessProfile
-from ..services import business, business_choices, business_logo, features
+from ..services import business, business_choices, business_logo, features, sales_tax
 
 router = APIRouter(prefix="/api/business", tags=["business"])
 
@@ -60,6 +63,54 @@ class FeatureOut(BaseModel):
 
 class FeatureIn(BaseModel):
     on: bool
+
+
+class SalesTaxRateIO(BaseModel):
+    percent: str = Field(max_length=12)
+    from_date: str = Field(default="", max_length=10)
+    place: str = Field(default="", max_length=120)
+
+
+class SalesTaxStateIO(BaseModel):
+    """See ``StateTax`` in services/sales_tax.py. A switch is null until it is answered."""
+
+    state: str = Field(max_length=2)
+    files: str = Field(max_length=10)
+    rates: list[SalesTaxRateIO] = Field(max_length=200)
+    shipping_taxed: StrictBool | None = None
+    shows_include_tax: StrictBool | None = None
+    trade_in_off: StrictBool | None = None
+
+    def to_service(self) -> sales_tax.StateTax:
+        fields = self.model_dump()
+        return sales_tax.StateTax(**{**fields, "rates": [sales_tax.Rate(**rate) for rate in fields["rates"]]})
+
+
+class SalesTaxOut(BaseModel):
+    home_state: str
+    states: list[SalesTaxStateIO]
+
+
+class SalesTaxRuleOut(BaseModel):
+    """What to charge in one state or place on one day. The screens work out what they show from this."""
+
+    state: str
+    place: str
+    percent: float
+    shipping_taxed: bool | None
+    shows_include_tax: bool | None
+    trade_in_off: bool | None
+
+    @classmethod
+    def of(cls, rule: sales_tax.TaxRule, place: str) -> SalesTaxRuleOut:
+        return cls(place=place, **{**asdict(rule), "percent": float(rule.percent)})
+
+
+class SalesTaxOnDayOut(BaseModel):
+    """``rules`` has one for each state and place. A state that isn't in it has no sales tax."""
+
+    home_state: str
+    rules: list[SalesTaxRuleOut]
 
 
 def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
@@ -126,3 +177,29 @@ def switch_feature(key: str, body: FeatureIn, session: DbSession, user: CurrentU
     features.switch(session, user, key, body.on)
     session.commit()
     return [FeatureOut.model_validate(feature) for feature in features.all_features(session)]
+
+
+@router.get("/sales-tax")
+def get_sales_tax(session: DbSession, _user: CurrentUser) -> SalesTaxOut:
+    """Where the business collects sales tax (#431), for Settings."""
+    states = [SalesTaxStateIO(**asdict(each)) for each in sales_tax.states(session)]
+    return SalesTaxOut(home_state=sales_tax.home_state(session), states=states)
+
+
+@router.put("/sales-tax")
+def save_sales_tax(body: list[SalesTaxStateIO], session: DbSession, user: CurrentUser) -> SalesTaxOut:
+    """The whole list. What is booked already keeps its tax."""
+    sales_tax.save(session, user, [each.to_service() for each in body])
+    session.commit()
+    return get_sales_tax(session, user)
+
+
+@router.get("/sales-tax/on/{day}")
+def sales_tax_on(day: date, session: DbSession, _user: CurrentUser) -> SalesTaxOnDayOut:
+    """The tax to charge on a day, for the screens that sell and trade."""
+    rules = [
+        SalesTaxRuleOut.of(sales_tax.rule(session, tax.state, day, place), place)
+        for tax in sales_tax.states(session)
+        for place in sorted({rate.place for rate in tax.rates})
+    ]
+    return SalesTaxOnDayOut(home_state=sales_tax.home_state(session), rules=rules)
