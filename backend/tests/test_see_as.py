@@ -7,13 +7,16 @@ from conftest import sign_in
 from sqlalchemy import select
 from test_roles import add, give, history
 
-from cardlot.db import session_scope
-from cardlot.models import AuditLog, Role
+from cardlot import deps
+from cardlot.db import session_scope, start_transaction
+from cardlot.models import AuditLog, Role, User, utcnow
 from cardlot.permissions import ROUTE_PERMISSIONS, Permission
+from cardlot.services.auth import open_session
 
 STOP = "/api/auth/see-as"
 CONTACTS = "/api/bookkeeping/contacts"
 CONTACT = {"name": "TEST Contact"}
+HOME_LINKS = "/api/business/home-links"
 
 
 @pytest.fixture
@@ -61,6 +64,34 @@ def test_nothing_can_be_done_as_them(client, approver):
         answer = client.request(method, re.sub(r"\{\w+\}", "1", path), headers=approver)
         assert answer.status_code == 403 and "nothing is saved" in answer.json()["detail"], (method, path)
     assert entries() == before
+
+
+def test_a_save_that_waits_while_see_as_starts_keeps_its_own_name(client, approver, monkeypatch):
+    """The save passed the check as the approver. While it waits for its turn, another tab starts "See as"."""
+    second_id = add(client, "test-second-approver", Role.APPROVER)
+    token = approver["Authorization"].removeprefix("Bearer ")
+
+    def wait_for_turn(session):
+        with session_scope(client.app.state.session_factory) as other_tab:
+            open_session(other_tab, token).seeing_as_id = second_id
+        start_transaction(session)
+
+    monkeypatch.setattr(deps, "start_transaction", wait_for_turn)
+    assert client.put(HOME_LINKS, json=[], headers=approver).status_code == 200
+    assert client.get("/api/auth/me", headers=approver).json()["username"] == "test-second-approver"
+    with session_scope(client.app.state.session_factory) as session:
+        saved = session.scalars(select(AuditLog).order_by(AuditLog.id.desc())).first()
+        assert (saved.username, "shortcuts on Home" in saved.detail) == ("test-approver", True)
+
+
+def test_a_login_that_is_switched_off_opens_nothing_more(client, approver):
+    """Also when a session of theirs is still there, and also while it sees CARDLOT as someone else."""
+    see_as(client, approver, add(client, "test-helper", Role.HELPER))
+    with session_scope(client.app.state.session_factory) as session:
+        user = session.scalars(select(User).where(User.username == "test-approver")).one()
+        user.switched_off_at = utcnow()
+    assert client.get("/api/auth/me", headers=approver).status_code == 401
+    assert client.delete(STOP, headers=approver).status_code == 401
 
 
 def test_nobody_sees_more_than_with_their_own_role(client, approver):

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
-from ..models import AuthToken, User
+from ..models import User
 from ..permissions import Permission, permissions_of, require
 from .auth import open_session, user_for_token
 
@@ -35,21 +35,12 @@ def stop(session: Session, token: str) -> None:
 def person_shown(session: Session, token: str) -> User:
     """Whose CARDLOT this session shows: the signed-in person's own, or that of the one they see it as."""
     actor = user_for_token(session, token)
-    seeing_as_id = _seeing_as_id(session, token)
+    seeing_as_id = open_session(session, token).seeing_as_id
     if seeing_as_id is None:
         return actor
     person = session.get(User, seeing_as_id)
     _check_may_see(actor, person)
     return person
-
-
-def is_on(session: Session, token: str) -> bool:
-    return _seeing_as_id(session, token) is not None
-
-
-def _seeing_as_id(session: Session, token: str) -> int | None:
-    found: AuthToken = open_session(session, token)
-    return found.seeing_as_id
 
 
 def _check_may_see(actor: User, person: User) -> None:

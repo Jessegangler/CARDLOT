@@ -146,9 +146,14 @@ def session_token(request: Request) -> str:
 SessionToken = Annotated[str, Depends(session_token)]
 
 
-def current_user(session: DbSession, token: SessionToken) -> User:
-    """Whose CARDLOT this is: the signed-in person, or who they see it as. Nothing can be saved then."""
-    return see_as.person_shown(session, token)
+def current_user(request: Request, session: DbSession, token: SessionToken) -> User:
+    """Whose CARDLOT this is: the signed-in person, or who they see it as. Nothing can be saved then.
+
+    Worked out once per request. A save can wait for its turn after ``check_permission``, and if "See as" starts
+    meanwhile, it must still be saved under the name that was checked."""
+    if not hasattr(request.state, "person"):
+        request.state.person = see_as.person_shown(session, token)
+    return request.state.person
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
@@ -196,8 +201,8 @@ def check_permission(request: Request, session: DbSession) -> None:
             raise PermissionDenied("Set up the second step at sign-in first.")
         if (request.method, route.path) == STOP_SEEING_AS:
             return
-        user = current_user(session, token)
-        if see_as.is_on(session, token) and not only_looks(request.method, route.path):
+        user = current_user(request, session, token)
+        if user.id != signed_in.id and not only_looks(request.method, route.path):
             name = user.display_name or user.username
             raise PermissionDenied(f"You are looking at CARDLOT as {name}, so nothing is saved. Go back first.")
         require(user, WORDS.get(needed, "do this"), needed)
