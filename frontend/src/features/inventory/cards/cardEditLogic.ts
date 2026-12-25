@@ -30,6 +30,8 @@ export interface CardRecord extends CardFacts {
   sold_on_ebay?: boolean;
   /** New prices that didn't reach eBay, each saying eBay still has the old one (#228). */
   ebay_price_problems?: string[];
+  /** As on a CardRow. They can't be changed here. */
+  extra_fields?: Record<string, string>;
   /** That eBay order, while the card waits for its payout. */
   ebay_order_id?: string;
   cost_cents: number;

@@ -16,7 +16,7 @@ interface PersonBoardProps extends BoardProps {
   score?: Score;
 }
 
-export function PersonBoard({ member, recaps, openRecap, size, score }: PersonBoardProps) {
+export function PersonBoard({ member, recaps, lost, openRecap, size, score }: PersonBoardProps) {
   const tasks = todayTasks(member.tasks);
   if (!member.isYou && !tasks.length && !member.notes.length) {
     return (
@@ -26,7 +26,7 @@ export function PersonBoard({ member, recaps, openRecap, size, score }: PersonBo
     );
   }
   const list = <TodoPart key="list" member={member} tasks={tasks} score={score} />;
-  const notes = <NotesPart key="notes" member={member} recaps={recaps} openRecap={openRecap} />;
+  const notes = <NotesPart key="notes" member={member} recaps={recaps} lost={lost} openRecap={openRecap} />;
   return (
     <section
       className={member.isYou ? "card person-board" : "card person-board person-board-read"}

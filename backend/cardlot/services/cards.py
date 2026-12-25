@@ -18,6 +18,10 @@ SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
 def next_serial(session: Session) -> str:
+    return next_serials(session, 1)[0]
+
+
+def next_serials(session: Session, count: int) -> list[str]:
     """Inventory serials run CL-000001, CL-000002, ..., with the business's own letters (#428)."""
     prefix = business.serial_prefix(session)
     highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{prefix}%")))
@@ -25,7 +29,8 @@ def next_serial(session: Session) -> str:
     floors = session.scalars(select(RestoreNote.serial_floor)).all()
     # Numbers are compared, not text: a floor saved under other letters still counts.
     used = [int(serial.rsplit("-", 1)[-1]) for serial in (highest, *floors) if serial]
-    return f"{prefix}{max(used, default=0) + 1:0{SERIAL_DIGITS}d}"
+    first = max(used, default=0) + 1
+    return [f"{prefix}{number:0{SERIAL_DIGITS}d}" for number in range(first, first + count)]
 
 
 def check_answers(card: Card) -> None:

@@ -1,8 +1,10 @@
 // One person's board as the desktop shows it: their to-do list on the left, their sticky notes on the right.
 
 import type { Item } from "../../app/types";
+import type { LostCard } from "../inventory/returns/lostCardsApi";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import type { RecapNotesState } from "../performance/recap/useRecapNotes";
+import { ClaimNotes } from "./ClaimNotes";
 import type { HomeMember } from "./homeTeam";
 import { StickyNote } from "./StickyNote";
 import { ThrownNote } from "./ThrownNote";
@@ -11,11 +13,13 @@ import { TodoRow } from "./TodoRow";
 export interface BoardProps {
   member: HomeMember;
   recaps: RecapNotesState;
+  /** Cards lost in the mail: a claim still to be filed is a note on the board of who files it. */
+  lost: LostCard[];
   /** Opens Performance with this recap playing. */
   openRecap: (period: Item, person: string) => void;
 }
 
-export function TodoCard({ member: m, recaps, openRecap }: BoardProps) {
+export function TodoCard({ member: m, recaps, lost, openRecap }: BoardProps) {
   return (
     <section className="card todoCard" style={{ borderTop: `5px solid ${m.color}` }}>
       <div className="todoList" data-todo={m.id}>
@@ -55,7 +59,10 @@ export function TodoCard({ member: m, recaps, openRecap }: BoardProps) {
           <span className="note-hint">{m.noteHint}</span>
         )}
       </div>
-      <RecapNotes recaps={recaps} person={m.id} canOpen={m.canOpenRecap} open={(period) => openRecap(period, m.id)} />
+      <div className="board-top">
+        <ClaimNotes lost={lost} person={m.id} canOpen={m.canOpenRecap} />
+        <RecapNotes recaps={recaps} person={m.id} canOpen={m.canOpenRecap} open={(period) => openRecap(period, m.id)} />
+      </div>
       <div className={m.boardCls} data-board={m.id} onPointerDown={m.pressBoard} onClick={m.clickBoard}>
         {m.notes.map((n: Item) => (
           <StickyNote key={n.id} note={n} />

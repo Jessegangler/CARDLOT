@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import { RecapNotes } from "../performance/recap/RecapNotes";
+import { ClaimNotes } from "./ClaimNotes";
 import { keepWriting } from "./keepWriting";
 import { NoteCard } from "./NoteCard";
 import { NoteEditor } from "./NoteEditor";
@@ -10,7 +11,7 @@ import { ThrownNote } from "./ThrownNote";
 import type { BoardProps } from "./TodoCard";
 import "./home.css";
 
-export function NotesPart({ member, recaps, openRecap }: BoardProps) {
+export function NotesPart({ member, recaps, lost, openRecap }: BoardProps) {
   const writeButton = useRef<HTMLButtonElement>(null);
   const active = member.notes.find((note) => note.isActive);
   const closed = member.notes.filter((note) => note !== active);
@@ -58,9 +59,12 @@ export function NotesPart({ member, recaps, openRecap }: BoardProps) {
         {closed.map((note) => (
           <NoteCard key={note.id} note={note} />
         ))}
-        {/* A recap opens only for the person it is for, so nobody else's board spends room on it here. */}
+        {/* A claim or a recap opens only for the person it is for, so nobody else's board spends room on it here. */}
         {member.canOpenRecap ? (
-          <RecapNotes recaps={recaps} person={member.id} canOpen open={(period) => openRecap(period, member.id)} />
+          <>
+            <ClaimNotes lost={lost} person={member.id} canOpen />
+            <RecapNotes recaps={recaps} person={member.id} canOpen open={(period) => openRecap(period, member.id)} />
+          </>
         ) : null}
       </div>
     </div>

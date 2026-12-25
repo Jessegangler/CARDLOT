@@ -34,18 +34,13 @@ from . import consigned_sales, low_value_cards
 from .booking import book
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, card_leaving, load_card, put_back, take_one_sold
 from .ledger import LineInput, require_writer
+from .lost_cards import track_claim
 
 OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
 
 UNDO_CONSIGNMENT_SALE = (
     "A seller sold this one for us. Undo its entry in Bookkeeping instead: the card is then with them."
 )
-
-# B5 C: the fee account per way of being paid. Zelle, bank and cash charge no fee.
-FEE_ACCOUNT_BY_PAYMENT_METHOD = {
-    acct.PaymentMethod.PAYPAL: acct.PAYPAL_FEES,
-    acct.PaymentMethod.VENMO: acct.MERCHANT_FEES,
-}
 
 
 @dataclass(frozen=True)
@@ -179,6 +174,8 @@ def return_received(
         item.outcome = SaleItemOutcome.RETURNED
     else:
         _mark_gone(item)
+        if item.sale.channel == Channel.EBAY and item.card.status == CardStatus.LOST:
+            track_claim(session, item.card, item.sale.sale_date)
         lines += consigned_sales.owner_still_gets_lines(session, item)
         audit.log(session, user, "card.lost", "card", item.card_id, f"{item.card.serial}, sale {item.sale_id}")
     if not any(line.debit_cents or line.credit_cents for line in lines) and (
@@ -449,7 +446,7 @@ def _pile_cost_back_lines(session: Session, item: SalePileItem, cards: int) -> l
 def _fee_lines(session: Session, sale: Sale, fee_returned_cents: int, dispute_fee_cents: int) -> list[LineInput]:
     if not fee_returned_cents and not dispute_fee_cents:
         return []
-    fee_code = FEE_ACCOUNT_BY_PAYMENT_METHOD.get(acct.PaymentMethod(sale.payment_method))
+    fee_code = acct.FEE_ACCOUNT_BY_PAYMENT_METHOD.get(acct.PaymentMethod(sale.payment_method))
     if fee_code is None:
         raise BookkeepingError(f"{sale.payment_method} charges no fees, so there is no fee to return or add.")
     fee_id = acct.account_id(session, fee_code)

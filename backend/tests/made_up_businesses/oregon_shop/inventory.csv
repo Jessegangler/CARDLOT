@@ -1,0 +1,21 @@
+TEST Cedar Counter Cards Inc,,,,,
+Inventory Valuation Summary,,,,,
+"As of October 31, 2026",,,,,
+,,,,,
+Category,Item,SKU,On Hand,Avg Cost,Asset Value
+Singles,LeBron James 2003 Topps #221 RC,CC-101,1,850.00,850.00
+Singles,Michael Jordan 1989 Fleer #21,CC-102,1,95.00,95.00
+Singles,Josh Allen 2018 Optic RC,CC-103,1,140.00,140.00
+Singles,Joe Burrow 2020 Select RC,CC-104,1,65.00,65.00
+Singles,Juan Soto 2018 Topps Update RC,CC-105,1,48.00,48.00
+Singles,Giannis Antetokounmpo 2013 Prizm RC,CC-106,1,525.00,525.00
+Singles,Patrick Mahomes 2018 Donruss,CC-107,1,38.00,38.00
+Singles,Shohei Ohtani 2018 Bowman RC,CC-108,1,72.00,72.00
+Singles,Fernando Tatis Jr 2019 Topps Chrome,CC-109,1,22.00,22.00
+Singles,Justin Herbert 2020 Mosaic RC,CC-110,1,16.00,16.00
+Total Singles,,,10,,"1,871.00"
+Bins,Quarter bin,CC-201,"1,500",0.10,150.00
+Bins,Dollar bin,CC-202,600,0.35,210.00
+Bins,Graded bargain slabs,CC-203,24,8.00,192.00
+Total Bins,,,"2,124",,552.00
+TOTAL,,,"2,134",,"$2,423.00"

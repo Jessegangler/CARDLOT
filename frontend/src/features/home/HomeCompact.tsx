@@ -6,6 +6,7 @@ import type { Item, ViewModel } from "../../app/types";
 import { useLoad } from "../bookkeeping/useLoad";
 import { CalendarShowButtons } from "../calendar/CalendarShowButtons";
 import { ShowsToWrapUp } from "../events/ShowsToWrapUp";
+import type { LostCard } from "../inventory/returns/lostCardsApi";
 import { ShowsWithoutDrive } from "../operations/mileage/ShowsWithoutDrive";
 import { loadScoreboard } from "../operations/track/trackApi";
 import { dayLabel, todayLocal } from "../performance/dateRange";
@@ -29,11 +30,12 @@ interface HomeCompactProps {
   size: HomeSize;
   members: HomeMember[];
   recaps: RecapNotesState;
+  lost: LostCard[];
   /** The boxes both layouts have, made in HomeView.tsx. */
   parts: { greeting: ReactNode; dates: ReactNode; figures: ReactNode; sabo: ReactNode; headlines: ReactNode };
 }
 
-export function HomeCompact({ v, size, members, recaps, parts }: HomeCompactProps) {
+export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompactProps) {
   const today = todayLocal();
   const month = today.slice(0, 7);
   const scores = useLoad(() => loadScoreboard(month), month);
@@ -45,6 +47,7 @@ export function HomeCompact({ v, size, members, recaps, parts }: HomeCompactProp
       key={member.id}
       member={member}
       recaps={recaps}
+      lost={lost}
       openRecap={v.openRecap}
       size={size}
       score={scores.data?.find((score) => score.owner === member.id)}

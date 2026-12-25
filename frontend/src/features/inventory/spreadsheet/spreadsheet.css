@@ -1,0 +1,241 @@
+/* "Bring in a spreadsheet" (SpreadsheetModal.tsx). */
+.sheet-window {
+  max-width: 980px;
+  box-sizing: border-box;
+}
+.sheet-window p {
+  margin: 6px 0;
+}
+.sheet-window section {
+  margin-top: 22px;
+}
+.sheet-window h3.lbl {
+  margin: 0 0 8px;
+}
+.sheet-window .sheet-drop {
+  margin: 16px 0 0;
+}
+.sheet-check {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sheet-question {
+  font-size: 18px;
+  font-weight: 700;
+}
+.sheet-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.sheet-note {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sheet-list,
+.sheet-picks,
+.sheet-warnings {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.sheet-list li {
+  display: flex;
+  gap: 8px 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-picks li {
+  padding: 6px 0;
+}
+.sheet-picks .sheet-note {
+  display: inline;
+}
+.sheet-picks input,
+.sheet-day input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.sheet-day {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.sheet-doubt {
+  margin-top: 14px;
+}
+.sheet-doubt-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.sheet-in-or-not {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sheet-warnings li {
+  padding: 5px 0;
+}
+.sheet-card-money {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
+.sheet-columns td {
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sheet-columns td:first-child {
+  width: 26%;
+  font-weight: 600;
+}
+.sheet-columns td:nth-child(2) {
+  width: 40%;
+}
+.sheet-columns .guess td {
+  background: color-mix(in srgb, var(--warning) 9%, transparent);
+}
+.sheet-guess {
+  display: block;
+  margin-top: 4px;
+  color: var(--warning);
+  font-size: 13px;
+}
+.sheet-samples {
+  color: var(--muted);
+}
+.sheet-undo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.sheet-window .sheet-fixes li {
+  display: block;
+}
+.sheet-fix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+}
+.sheet-fix label {
+  flex: 0 1 220px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sheet-fix .in {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+}
+/* The totals stay at the bottom of the window. A box or button reached by keyboard must not end up behind them. */
+.sheet-fix .in,
+.sheet-fix button {
+  scroll-margin-bottom: 220px;
+}
+.sheet-fix-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sheet-changed {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sheet-window summary {
+  padding: 6px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* In view while the columns above are changed, so the totals are seen to move. */
+.sheet-totals {
+  position: sticky;
+  bottom: -40px; /* the overlay's own space under the window */
+  margin: 22px -24px -24px;
+  padding: 14px 24px 20px;
+  background: var(--card);
+  border-top: 1px solid var(--line2);
+  border-radius: 0 0 12px 12px;
+}
+.sheet-totals dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 36px;
+  margin: 0;
+}
+.sheet-totals dl.old {
+  opacity: 0.4;
+}
+.sheet-totals dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sheet-totals dd {
+  margin: 0;
+}
+@media (max-width: 620px) {
+  .sheet-window {
+    padding: 16px;
+  }
+  .sheet-columns thead {
+    display: none;
+  }
+  .sheet-columns tr,
+  .sheet-columns td,
+  .sheet-columns td:first-child,
+  .sheet-columns td:nth-child(2) {
+    display: block;
+    width: auto;
+  }
+  .sheet-columns td {
+    padding: 4px 8px;
+    border: 0;
+  }
+  .sheet-columns tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sheet-list li {
+    flex-wrap: wrap;
+  }
+  .sheet-fix label {
+    flex: 1 1 100%;
+  }
+  .sheet-card-money {
+    flex: 1 1 100%;
+    max-width: none;
+    text-align: left;
+  }
+  .sheet-totals {
+    margin: 22px -16px -16px;
+    padding: 10px 16px 14px;
+  }
+  .sheet-totals dl {
+    gap: 4px 22px;
+  }
+  .sheet-totals .big {
+    font-size: 26px;
+  }
+  .sheet-totals .purchase-actions {
+    margin-top: 6px;
+  }
+  .sheet-window .purchase-actions {
+    flex-wrap: wrap;
+  }
+}

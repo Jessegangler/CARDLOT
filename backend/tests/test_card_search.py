@@ -140,6 +140,28 @@ def test_filter_choices_are_the_values_in_use(client, find):
     }
 
 
+def test_extra_fields_are_found_by_their_words(client, find):
+    headers = sign_in(client, "test-approver")
+    assert client.get(f"{URL}/filter-choices", headers=headers).json()["extra_fields"] == []
+    with client.app.state.session_factory() as session:
+        extras = ({"Mood": "Sunny café", "Shelf": "TEST north"}, {"Mood": "rainy"}, {"Shelf": "50% off"})
+        for number, extra in enumerate(extras, start=1):
+            session.query(Card).filter_by(serial=f"CL-{number:06d}").update({"extra_fields": extra})
+        session.commit()
+    assert find(search="sunny") == find(search="CAFé alpha") == [1]
+    assert find(search="mood") == []  # a heading isn't what a card says
+    assert find(search="%") == [3]
+    assert find(extra_field="Mood") == [1, 2]
+    assert find(extra_field="Shelf", extra_contains="sunny") == []
+    assert find(extra_field="Mood", extra_contains="RAIN") == find(extra_contains="rain") == [2]
+    assert client.get(f"{URL}/filter-choices", headers=headers).json()["extra_fields"] == ["Mood", "Shelf"]
+    cards = client.get(URL, headers=headers).json()
+    assert [card["extra_fields"] for card in cards] == [*extras, {}]
+    assert client.get(f"{URL}/{cards[0]['id']}", headers=headers).json()["extra_fields"] == extras[0]
+    found = client.get("/api/search", params={"q": "sunny"}, headers=headers).json()
+    assert "CL-000001" in str(found)
+
+
 def test_an_unknown_sort_is_refused(client, find):
     headers = sign_in(client, "test-approver")
     assert client.get(URL, params={"sort": "nonsense"}, headers=headers).status_code == 422

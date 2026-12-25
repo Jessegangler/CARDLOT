@@ -20,7 +20,6 @@ from . import consigned_sales
 from .booking import book
 from .cards import card_leaving, load_sellable_card, take_one_sold
 from .ledger import LineInput, require_writer
-from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
 
 MICHIGAN = "MI"
 MICHIGAN_SALES_TAX_RATE = Decimal("0.06")
@@ -92,7 +91,7 @@ def record_direct_sale(
     what landed in PayPal or Venmo. None leaves it for later (``add_fee``); the profit is then before fees."""
     require_writer(user, "record sales")
     _check_payment_method(payment_method)
-    if fee_cents is not None and payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD:
+    if fee_cents is not None and payment_method not in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD:
         raise BookkeepingError("Only PayPal and Venmo keep a fee.")
     if not cards and not from_pile:
         raise BookkeepingError("A sale needs at least one card.")
@@ -138,7 +137,7 @@ def _fee_lines(session: Session, sale: Sale, fee_cents: int) -> list[LineInput]:
         return []
     method = acct.PaymentMethod(sale.payment_method)
     return [
-        LineInput(acct.account_id(session, FEE_ACCOUNT_BY_PAYMENT_METHOD[method]), debit_cents=fee_cents),
+        LineInput(acct.account_id(session, acct.FEE_ACCOUNT_BY_PAYMENT_METHOD[method]), debit_cents=fee_cents),
         LineInput(acct.payment_account_id(session, method), credit_cents=fee_cents),
     ]
 
@@ -148,7 +147,7 @@ def add_fee(
 ) -> JournalEntry | None:
     """The fee of a sale saved without it, added later in a small entry of its own. Never a second time."""
     require_writer(user, "add fees")
-    if sale.channel != Channel.DIRECT or sale.payment_method not in FEE_ACCOUNT_BY_PAYMENT_METHOD:
+    if sale.channel != Channel.DIRECT or sale.payment_method not in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD:
         raise BookkeepingError("Only a PayPal or Venmo sale we took ourselves has a fee to add.")
     if sale.fee_cents is not None:
         raise BookkeepingError("This sale's fee is in the books already.")

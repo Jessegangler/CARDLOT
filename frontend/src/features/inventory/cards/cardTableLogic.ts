@@ -127,6 +127,8 @@ export const NO_FILTERS: CardFilters = {
   purchased_to: null,
   listed_from: null,
   listed_to: null,
+  extra_field: null,
+  extra_contains: null,
 };
 
 export const NO_CHOICES: FilterChoices = {
@@ -144,6 +146,7 @@ export const NO_CHOICES: FilterChoices = {
   variations: [],
   graders: [],
   grades: [],
+  extra_fields: [],
 };
 
 /** The panel's lists, in order, and which choices each one offers. Sport comes first, as buttons. */
@@ -221,6 +224,8 @@ export function filterChips(filters: CardFilters): FilterChip[] {
     ...limit("purchased_to", "Bought to"),
     ...limit("listed_from", "Listed since"),
     ...limit("listed_to", "Listed until"),
+    ...limit("extra_field", "Extra field:"),
+    ...limit("extra_contains", "Extra field has"),
   ];
 }
 
