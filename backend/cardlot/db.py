@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from datetime import date
 
 from sqlalchemy import (
     Column,
@@ -101,14 +100,20 @@ def _start_shipping_watch(engine: Engine) -> None:
     """Remember the first start with the shipping watch, so the sales from before it never fill its list."""
     with Session(engine) as session:
         if session.scalar(select(ShippingWatchStart.id)) is None:
-            session.add(ShippingWatchStart(started_on=date.today()))
+            session.add(_shipping_watch_from_today(session))
             session.commit()
+
+
+def _shipping_watch_from_today(session: Session) -> ShippingWatchStart:
+    from .services import business  # here, because most services are loaded after this file
+
+    return ShippingWatchStart(started_on=business.today(session))
 
 
 def add_first_rows(session: Session) -> None:
     """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
     ``init_db`` adds the same to a new database."""
-    session.add_all([ShippingWatchStart(started_on=date.today()), *_first_show_jobs()])
+    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs()])
 
 
 def _add_missing_columns(engine: Engine) -> set[str]:

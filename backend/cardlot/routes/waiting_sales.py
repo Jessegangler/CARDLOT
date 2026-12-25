@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..permissions import Permission, may
-from ..services import waiting_sales
+from ..services import business, waiting_sales
 from ..services.pile_sales import PileCards
 from ..services.waiting_sales import SaleFields, Waiting, WithoutFee
 
@@ -105,7 +105,7 @@ def cards_waiting(session: DbSession, _user: CurrentUser) -> dict[int, str]:
 @router.get("/without-fee")
 def sales_without_fee(session: DbSession, _user: CurrentUser) -> list[WithoutFee]:
     """PayPal and Venmo sales whose fee can still be added (POST /api/bookkeeping/events/sales/{id}/fee)."""
-    return waiting_sales.without_fee(session, date.today())
+    return waiting_sales.without_fee(session, business.today(session))
 
 
 @router.post("", status_code=201)

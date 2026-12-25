@@ -8,7 +8,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 
 from ..deps import CurrentUser, DbSession
-from ..services import dashboard
+from ..services import business, dashboard
 
 router = APIRouter(prefix="/api/bookkeeping", tags=["bookkeeping"])
 
@@ -20,7 +20,7 @@ def get_dashboard(session: DbSession, _user: CurrentUser) -> dict:
     direct, in_person}, watchlist: [{account_id, code, name, month_cents, ytd_cents}],
     reconcile_tasks: [{account_id, name, bank_account_number, lines_to_reconcile,
     first_lines: [{line_date, description, amount_cents}]}]}``"""
-    return asdict(dashboard.dashboard(session, date.today()))
+    return asdict(dashboard.dashboard(session, business.today(session)))
 
 
 @router.get("/sales")

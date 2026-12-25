@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from ..deps import CurrentUser, DbSession
 from ..models import LowValueMove
 from ..services import accounts as acct
-from ..services import lot_shares, low_value_cards, pile_prices, sales
+from ..services import business, lot_shares, low_value_cards, pile_prices, sales
 from .events import NewCardIn, PaymentIn
 
 router = APIRouter(prefix="/api/inventory/low-value", tags=["low-value cards"])
@@ -174,14 +174,14 @@ class CountIn(BaseModel):
 def get_low_value_cards(session: DbSession, _user: CurrentUser) -> LowValueOut:
     """The pool, every change to it (newest first), and how 1290 in the books compares with the cards in the app."""
     pool = low_value_cards.pool(session)
-    books = low_value_cards.compare_with_books(session, date.today())
+    books = low_value_cards.compare_with_books(session, business.today(session))
     return LowValueOut(
         cards=pool.cards,
         cost_cents=pool.cost_cents,
         no_lot_cents=max(lot_shares.unclaimed_cost_cents(session), 0),
         sold=[MonthSoldOut(**asdict(month)) for month in pile_prices.sold_by_month(session)],
-        idle_since=pile_prices.idle_since(session, date.today()),
-        old_binders=[binder.serial for binder in pile_prices.old_binders(session, date.today())],
+        idle_since=pile_prices.idle_since(session, business.today(session)),
+        old_binders=[binder.serial for binder in pile_prices.old_binders(session, business.today(session))],
         books=BooksOut(
             inventory_account_cents=books.inventory_account_cents,
             cards_cost_cents=books.cards_cost_cents,
@@ -310,6 +310,6 @@ def change_added(move_id: int, body: ChangeAddedIn, session: DbSession, user: Cu
 
 @router.delete("/moves/{move_id}")
 def undo_move(move_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    low_value_cards.undo(session, user, move_id, date.today())
+    low_value_cards.undo(session, user, move_id, business.today(session))
     session.commit()
     return {"undone": True}
