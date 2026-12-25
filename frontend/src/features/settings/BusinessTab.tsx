@@ -136,6 +136,7 @@ function BusinessForm(props: {
               <b>{label}</b>
               <br />
               <input
+                className="in"
                 value={details[key] ?? ""}
                 maxLength={longest}
                 disabled={!props.isApprover}
@@ -167,6 +168,7 @@ function BusinessForm(props: {
             <b>Time zone (decides what day it is for reminders and due dates)</b>
             <br />
             <select
+              className="in"
               value={details.time_zone || "eastern"}
               disabled={!props.isApprover}
               onChange={(event) => setDetails({ ...details, time_zone: event.target.value })}
@@ -184,6 +186,7 @@ function BusinessForm(props: {
             <b>First month of the business year (statements, profit split and year-end package follow it)</b>
             <br />
             <select
+              className="in"
               value={details.first_month || 1}
               disabled={!props.isApprover || Boolean(props.saved.first_month_fixed_because)}
               onChange={(event) => setDetails({ ...details, first_month: Number(event.target.value) })}
@@ -205,6 +208,7 @@ function BusinessForm(props: {
               <b>Bank account the business uses</b>
               <br />
               <select
+                className="in"
                 value={details.bank_account_id || ""}
                 disabled={!props.isApprover || Boolean(props.saved.bank_fixed_because)}
                 onChange={(event) => setDetails({ ...details, bank_account_id: Number(event.target.value) })}
