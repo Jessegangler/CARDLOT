@@ -6,7 +6,7 @@
 
 import { postJson } from "../../../lib/apiClient";
 import { parseDollarsToCents } from "../../inventory/purchase/purchaseLogic";
-import type { ExpenseCategory, ExpenseInput } from "./expenseLogic";
+import { UNKNOWN_KIND, type ExpenseInput } from "./expenseLogic";
 
 const EXPENSE_PATH = "/api/bookkeeping/events/expense";
 
@@ -15,7 +15,8 @@ export interface ExpenseRequest {
   reference: string;
   /** False: saved as a Draft for Jesse to post. */
   post_now: boolean;
-  category: ExpenseCategory;
+  /** The key of an `ExpenseKind`. */
+  category: string;
   amount_cents: number;
   sales_tax_cents: number;
   payment: { method: string; partner: string | null; personal_choice: string | null };
@@ -38,7 +39,7 @@ export function buildExpenseRequest(form: ExpenseForm): ExpenseRequest {
     entry_date: form.entryDate,
     reference: vendor ? `Expense: ${vendor}` : "Expense",
     post_now: false,
-    category: form.category || "unknown",
+    category: form.category || UNKNOWN_KIND,
     amount_cents: parseDollarsToCents(form.amount) ?? 0,
     sales_tax_cents: parseDollarsToCents(form.salesTax) ?? 0,
     payment: {

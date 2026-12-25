@@ -2,10 +2,12 @@
 // changes them.
 
 import { uses } from "../../lib/features";
+import { can } from "../../lib/whoIsIn";
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
 import { BusinessLogo } from "./BusinessLogo";
+import { ExpenseKinds } from "./ExpenseKinds";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
 import { ShowJobs } from "./ShowJobs";
@@ -62,6 +64,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
+      {can("set_up_books") ? <ExpenseKinds /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}
       {isApprover ? <HomeLinks say={say} /> : null}
     </>
