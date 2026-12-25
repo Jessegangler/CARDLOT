@@ -756,3 +756,23 @@ div.perf-sale[data-open-card]:hover,
 .perf-sale b[data-open-card]:hover {
   text-decoration: underline;
 }
+
+/* Avoidable costs and lessons learned (AvoidableCosts.tsx) */
+.perf-notes .perf-sale-card {
+  flex: 1;
+}
+.perf-notes .perf-sale-card b {
+  white-space: normal;
+}
+.perf-notes .chip {
+  flex: none;
+}
+.perf-notes > .lbl {
+  margin-bottom: 8px;
+}
+.perf-scroll {
+  max-height: 260px;
+  margin-top: 8px;
+  padding-right: 8px;
+  overflow-y: auto;
+}

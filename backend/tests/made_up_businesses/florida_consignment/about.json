@@ -1,0 +1,21 @@
+{
+  "business": "TEST Palm Crate Consignments LLC",
+  "state": "FL",
+  "type": "single-owner LLC",
+  "month": "2026-11",
+  "year_ends": "12-31",
+  "owners": [{"name": "Coral TEST", "percent": 100}],
+  "people": [{"name": "Coral TEST", "role": "Owner"}, {"name": "Reef TEST", "role": "Lister", "kind": "unpaid family help"}],
+  "sells_on": ["flea market table", "eBay"],
+  "consignment": {
+    "shop_keeps_percent": 30,
+    "as_typed": "They get 70% of the sale price. I pay the fees out of my 30%. Shipping the buyer pays is mine. I pay consignors the next month.",
+    "consignors": {"DUNE": "Dune TEST", "KELP": "Kelp TEST", "SHORE": "Shore TEST"},
+    "own_cards_code": "HOUSE"
+  },
+  "sales_tax": {
+    "as_typed": "6.8 at the flea market (made-up test setting), on top. Not on shipping. eBay collects its own. Monthly.",
+    "places": [{"name": "Flea market", "rate_percent": "6.8", "price_includes_tax": false, "taxes_shipping": false, "files": "monthly"}]
+  },
+  "accounts": [{"name": "TEST Federal checking x0000", "kind": "bank", "opening_cents": 85000}]
+}

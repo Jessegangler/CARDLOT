@@ -78,7 +78,7 @@ class SaleRecordOut(BaseModel):
             shipping_refunded_cents=sale.shipping_refunded_cents,
             tax_cents=sale.tax_cents,
             can_refund=can_refund,
-            has_fees=can_refund and acct.PaymentMethod(sale.payment_method) in problems.FEE_ACCOUNT_BY_PAYMENT_METHOD,
+            has_fees=can_refund and acct.PaymentMethod(sale.payment_method) in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD,
             items=[
                 SaleItemRecordOut(
                     id=item.id,

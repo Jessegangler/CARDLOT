@@ -3,8 +3,9 @@ import { useLoad } from "../../bookkeeping/useLoad";
 import { loadWrappedShows, type WrappedShow } from "../../events/eventsApi";
 import { addDays, BEGINNING, todayLocal } from "../dateRange";
 import { loadSales } from "../performanceApi";
-import { loadPeriodGoals } from "../periodGoals";
+import { loadGoalsWithPast } from "../periodGoals";
 import { PERIOD_LENGTHS, type Period } from "../periods";
+import { goalsAt } from "../goalLogic";
 import { noteColor, recapsForNotes, type NoteColor } from "./recapLogic";
 import { readWatched, showKey } from "./watched";
 
@@ -28,11 +29,11 @@ export function useRecapNotes(): RecapNotesState {
 
   const notesFor = (person: string) => {
     if (!loaded.data?.sales.length) return [];
-    const { sales, goals } = loaded.data;
+    const { sales, past } = loaded.data;
     // A business with nothing sold by then has nothing to look back on.
     return recapsForNotes(today, watched[person] ?? [])
       .filter((period) => period.to >= sales[0].sold_date)
-      .map((period) => ({ period, color: noteColor(period, sales, goals[period.length]) }));
+      .map((period) => ({ period, color: noteColor(period, sales, goalsAt(past[period.length], period)) }));
   };
   const reread = useCallback(() => setWatched(readWatched()), []);
   const showsFor = (person: string) =>
@@ -50,7 +51,7 @@ export function useRecapNotes(): RecapNotesState {
 async function loadSalesAndGoals(today: string) {
   const [sales, month, quarter, year] = await Promise.all([
     loadSales(BEGINNING, today),
-    ...PERIOD_LENGTHS.map(({ length }) => loadPeriodGoals(length)),
+    ...PERIOD_LENGTHS.map(({ length }) => loadGoalsWithPast(length)),
   ]);
-  return { sales, goals: { month, quarter, year } };
+  return { sales, past: { month: month.past, quarter: quarter.past, year: year.past } };
 }
