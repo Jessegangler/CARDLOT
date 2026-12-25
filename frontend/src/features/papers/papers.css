@@ -1,0 +1,56 @@
+/* The papers customers agree to, and the links to them (#448). */
+.paper-page {
+  min-height: 100vh;
+  padding: 24px 16px 0;
+}
+.paper {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px;
+  line-height: 1.6;
+}
+.paper h1 {
+  margin: 12px 0 4px;
+  font-size: 28px;
+}
+.paper h2 {
+  margin: 24px 0 4px;
+  font-size: 18px;
+}
+.paper-day,
+.not-advice {
+  font-size: 13px;
+  color: var(--muted);
+}
+.paper-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin-top: auto;
+  padding: 20px 16px;
+  font-size: 12.5px;
+}
+.paper-links a {
+  color: var(--muted);
+}
+.paper-agree {
+  width: min(100%, 520px);
+  padding: 20px;
+}
+.paper-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.paper-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+@media print {
+  .paper-links {
+    display: none;
+  }
+}

@@ -68,7 +68,7 @@ def half_in_same_entry(session: Session, line: FeedLine, entry: JournalEntry) ->
 def may_suggest(session: Session, line: FeedLine, entry: JournalEntry) -> bool:
     """The same amount is not enough for a line the statement says more about. One click books what is suggested."""
     if line.role == LineRole.TRANSFER:
-        return all(booked.account.is_bank for booked in entry.lines)
+        return all(booked.account.is_money_account for booked in entry.lines)
     if line.role == LineRole.FEE:
         half = other_half(session, line)
         if half is not None and half.status == FeedLineStatus.UNMATCHED:
