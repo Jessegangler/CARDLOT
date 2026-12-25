@@ -7,6 +7,8 @@ already is most likely that pile again, so it stays out until a person says othe
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -76,6 +78,7 @@ def save(session: Session, user: User | None, made: InventoryImport, boxes: Sequ
         if pile is None:
             pile = save_pile(session, user, box.name, box.asking_price_cents)
             pile.inventory_import_id = made.id
+            pile.import_fingerprint = _fingerprint(pile)
         move = low_value_cards.add_cards(
             session,
             user,
@@ -86,13 +89,27 @@ def save(session: Session, user: User | None, made: InventoryImport, boxes: Sequ
             pile_id=pile.id,
         )
         move.inventory_import_id = made.id
+        move.import_fingerprint = _fingerprint(move)
     session.flush()
+
+
+def _fingerprint(saved: LowValueMove | LowValuePile) -> str:
+    """What a person can correct on it. A move that got a payment has an entry, which the undo would leave behind."""
+    if isinstance(saved, LowValuePile):
+        typed = [saved.name, saved.asking_price_cents]
+    else:
+        typed = [saved.move_date, saved.cards, saved.cost_cents, saved.note, saved.lot, saved.entry_id]
+    return hashlib.sha256(json.dumps(typed, default=str).encode()).hexdigest()
 
 
 def used_since(session: Session, import_id: int) -> dict[str, str]:
     """The piles this import can't be taken out of any more, and why."""
     came = select(LowValueMove).where(LowValueMove.inventory_import_id == import_id)
-    last_by_pile = {move.pile_id: move.id for move in session.scalars(came.order_by(LowValueMove.id))}
+    moves = list(session.scalars(came.order_by(LowValueMove.id)))
+    last_by_pile = {move.pile_id: move.id for move in moves}
+    made = session.scalars(select(LowValuePile).where(LowValuePile.inventory_import_id == import_id))
+    used = {pile.name: "changed" for pile in made if pile.import_fingerprint != _fingerprint(pile)}
+    corrected = {move.pile_id for move in moves if move.import_fingerprint != _fingerprint(move)}
     waiting = {
         each.get("pile_id")
         for sale in session.scalars(
@@ -100,10 +117,11 @@ def used_since(session: Session, import_id: int) -> dict[str, str]:
         )
         for each in sale.from_pile or []
     }
-    used = {}
     for pile_id, last in last_by_pile.items():
         name = session.get(LowValuePile, pile_id).name
-        if session.scalar(select(LowValueMove.id).where(LowValueMove.pile_id == pile_id, LowValueMove.id > last)):
+        if pile_id in corrected or session.scalar(
+            select(LowValueMove.id).where(LowValueMove.pile_id == pile_id, LowValueMove.id > last)
+        ):
             used[name] = "changed"
         elif pile_id in waiting:
             used[name] = "in a sale that waits for payment"

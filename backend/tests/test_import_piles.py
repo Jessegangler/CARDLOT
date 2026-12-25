@@ -82,6 +82,35 @@ def test_a_pile_that_was_used_since_blocks_the_undo(client, headers):
     assert refused.status_code == 400 and "TEST Dollar box (changed)" in refused.json()["detail"]
 
 
+RIGHT = {"cards": 390, "cost_cents": 11000}
+PAID = {"cards": 400, "cost_cents": 12000, "keep_payment": False, "payment": {"method": "zelle"}, "post_now": True}
+
+
+@pytest.mark.parametrize("typed", [RIGHT, PAID])
+def test_cards_that_were_corrected_since_block_the_undo(client, headers, typed):
+    made = bring_in(client, headers, SHEET, boxes=BOTH).json()
+    pile = next(each for each in client.get(PILE, headers=headers).json()["piles"] if each["cards"] == 400)
+    [move] = client.get(PILE, params={"pile_id": pile["id"]}, headers=headers).json()["moves"]
+    body = {key: move[key] for key in ("move_date", "note", "lot")} | typed
+    answer = client.put(f"{PILE}/moves/{move['id']}", json=body, headers=headers)
+    assert answer.status_code == 200, answer.text
+    refused = client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers)
+    assert refused.status_code == 400 and "TEST Dollar box (changed)" in refused.json()["detail"]
+    assert piles(client, headers)["TEST Dollar box"][:2] == (typed["cards"], typed["cost_cents"])
+
+
+@pytest.mark.parametrize("typed", [("TEST Bargain box", 100), ("TEST Dollar box", 200)])
+def test_another_name_or_price_for_the_pile_blocks_the_undo(client, headers, typed):
+    made = bring_in(client, headers, SHEET, boxes=BOTH).json()
+    pile = next(each for each in client.get(PILE, headers=headers).json()["piles"] if each["cards"] == 400)
+    body = dict(zip(("name", "asking_price_cents"), typed, strict=True))
+    answer = client.put(f"{PILE}/piles/{pile['id']}", json=body, headers=headers)
+    assert answer.status_code == 200, answer.text
+    refused = client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers)
+    assert refused.status_code == 400 and f"{typed[0]} (changed)" in refused.json()["detail"]
+    assert piles(client, headers)[typed[0]] == (400, 12000, typed[1])
+
+
 def test_the_same_pile_in_a_newer_sheet_stays_out_until_someone_adds_it(client, headers):
     bring_in(client, headers, SHEET, boxes=BOTH)
     newer = "Card,Paid,Qty\nTEST dollar  box,10.00,50\nTEST new card,5.00,1\n"

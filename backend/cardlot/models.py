@@ -895,6 +895,8 @@ class LowValuePile(Base):
     consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
     # The spreadsheet that made this pile. One that got more cards from a spreadsheet isn't marked.
     inventory_import_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_imports.id"), nullable=True)
+    # What the import saved, to see whether a person changed it since.
+    import_fingerprint: Mapped[str] = mapped_column(String(64), default="", server_default="")
 
     consignment: Mapped[Consignment | None] = relationship(back_populates="piles")
 
@@ -923,6 +925,8 @@ class LowValueMove(Base):
     owed_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # The spreadsheet they came in with, to take them out again with it (services/import_piles.py).
     inventory_import_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_imports.id"), nullable=True)
+    # What the import saved, to see whether a person changed it since.
+    import_fingerprint: Mapped[str] = mapped_column(String(64), default="", server_default="")
     # Cards of a sale that came back after their money did, so without an entry (services/problems.py).
     sale_pile_item_id: Mapped[int | None] = mapped_column(
         ForeignKey("sale_pile_items.id", ondelete="CASCADE"), nullable=True
