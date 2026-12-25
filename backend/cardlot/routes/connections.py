@@ -1,43 +1,135 @@
-"""The Connections tab in Settings (#211): for each outside service, whether it is connected, from what the server
-knows. Keys stay on the PC: nothing here shows a key, not even part of one, or takes one."""
+"""The Connections page in Settings (#211, #440): how each outside service is doing, and the keys a person enters there.
+A key goes in, and never comes out again: no answer here holds one, not even part of one."""
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Literal
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
-from sqlalchemy import func, select
 
-from ..deps import CurrentUser, DbSession
-from ..errors import NotFound
-from ..models import BankConnection
+from ..deps import CurrentUser, DbSession, address_of, from_this_pc
+from ..errors import BookkeepingError, NotFound
+from ..models import User
 from ..permissions import Permission, require
-from ..services import ebay_account
+from ..services import auth, connections
+from ..services.outside_analytics import Source
 
 router = APIRouter(prefix="/api/connections", tags=["connections"])
 
 
 class ConnectionOut(BaseModel):
-    key: str  # "bank", "ebay", "whatnot" or "youtube"
-    # The keys for it are on the PC, so a person can connect it now (or, for a key alone, it already is).
-    keys_on_pc: bool
-    connected: bool
+    """``key`` is "bank", "ebay", "whatnot" or "youtube"; ``state`` and ``problem`` are explained in
+    services/connections.py. ``from_settings``: its key comes from the computer's own settings, so it can't be removed
+    here. ``account``: what it is connected to, such as the channel."""
+
+    key: str
+    state: connections.State
+    problem: str = ""
+    checked_at: datetime | None = None
+    from_settings: bool = False
+    account: str = ""
+
+
+def _out(key: str, found: connections.Connection, from_settings: bool = False, account: str = "") -> ConnectionOut:
+    return ConnectionOut(
+        key=key,
+        state=found.state,
+        problem=found.problem,
+        checked_at=found.checked_at,
+        from_settings=from_settings,
+        account=account,
+    )
+
+
+def _youtube(request: Request) -> ConnectionOut:
+    youtube = request.app.state.youtube_connection
+    found = connections.figures(request.app.state.outside_analytics, Source.YOUTUBE)
+    account = "" if found.state == connections.State.NOT_CONNECTED else youtube.saved().get("channel", "")
+    return _out(Source.YOUTUBE, found, youtube.is_from_settings(), account)
+
+
+def _whatnot(request: Request) -> ConnectionOut:
+    found = connections.figures(request.app.state.outside_analytics, Source.WHATNOT)
+    return _out(Source.WHATNOT, found, from_settings=found.state != connections.State.NOT_CONNECTED)
 
 
 @router.get("")
 def list_connections(request: Request, session: DbSession, _user: CurrentUser) -> list[ConnectionOut]:
-    state = request.app.state
-    ebay = state.ebay
-    outside = state.outside_analytics
-    banks = session.scalar(select(func.count()).select_from(BankConnection)) or 0
-    ebay_connected = ebay is not None and ebay_account.connection(session, ebay) is not None
-    whatnot = getattr(outside, "_whatnot", None) is not None
-    youtube = getattr(outside, "_youtube", None) is not None
+    """Asks none of the services anything, so the page opens at once. The practice copy connects to nothing, also when
+    its books were copied from ones that do."""
+    if request.app.state.practice_copy:
+        return [_out(key, connections.NOT_CONNECTED) for key in ("bank", "ebay", "whatnot", "youtube")]
     return [
-        ConnectionOut(key="bank", keys_on_pc=state.plaid is not None, connected=state.plaid is not None and banks > 0),
-        ConnectionOut(key="ebay", keys_on_pc=ebay is not None, connected=ebay_connected),
-        ConnectionOut(key="whatnot", keys_on_pc=whatnot, connected=whatnot),
-        ConnectionOut(key="youtube", keys_on_pc=youtube, connected=youtube),
+        _out("bank", connections.bank(session, request.app.state.plaid)),
+        _out("ebay", connections.ebay(session, request.app.state.ebay)),
+        _whatnot(request),
+        _youtube(request),
     ]
+
+
+@router.post("/{service}/check")
+def check_connection(
+    service: Literal["whatnot", "youtube"], request: Request, session: DbSession, _user: CurrentUser
+) -> ConnectionOut:
+    """Reaches the service now, unless it answered well a short while ago. The bank and eBay are checked all day by
+    themselves."""
+    analytics = request.app.state.outside_analytics
+    analytics.forget_failure(Source(service))
+    analytics.figures(session, Source(service))
+    return _youtube(request) if service == Source.YOUTUBE else _whatnot(request)
+
+
+def _may_connect(request: Request, user: User) -> None:
+    require(user, "connect a service", Permission.CONNECT)
+    if request.app.state.practice_copy:
+        raise BookkeepingError("This is a practice copy. It doesn't connect to real accounts.")
+
+
+class KeyIn(BaseModel):
+    """Both have a default, so an answer about a missing one can't repeat the other. ``password`` is the person's own,
+    asked for again while sign-in is on."""
+
+    key: str = ""
+    password: str = ""
+
+
+@router.post("/youtube/key")
+def save_youtube_key(body: KeyIn, request: Request, session: DbSession, user: CurrentUser) -> ConnectionOut:
+    """Tried at YouTube first. Not connected yet: the channel's name comes next."""
+    _may_connect(request, user)
+    if not (from_this_pc(request) or request.url.scheme == "https"):
+        raise BookkeepingError(
+            "This connection isn't private, so the key wasn't used. Open CARDLOT on the computer it runs on, or at "
+            "an address that starts with https."
+        )
+    if request.app.state.sign_in_required:
+        auth.confirm_password(session, user, body.password, address_of(request))
+    request.app.state.youtube_connection.save_key(session, user, body.key)
+    session.commit()
+    return _youtube(request)
+
+
+class ChannelIn(BaseModel):
+    channel: str
+
+
+@router.post("/youtube/channel")
+def save_youtube_channel(body: ChannelIn, request: Request, session: DbSession, user: CurrentUser) -> ConnectionOut:
+    _may_connect(request, user)
+    request.app.state.youtube_connection.save_channel(session, user, body.channel)
+    session.commit()
+    return _youtube(request)
+
+
+@router.delete("/youtube")
+def disconnect_youtube(request: Request, session: DbSession, user: CurrentUser) -> ConnectionOut:
+    """Removes the saved key. The key itself can only be deleted at Google, so the page says how."""
+    _may_connect(request, user)
+    request.app.state.youtube_connection.disconnect(session, user)
+    session.commit()
+    return _youtube(request)
 
 
 class EbayNoticesOut(BaseModel):

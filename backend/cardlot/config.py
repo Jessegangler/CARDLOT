@@ -29,9 +29,12 @@ EBAY_NOTICES_URL, EBAY_NOTICES_PASSWORD
                     where eBay's account deletion notices wait for CARDLOT (receiver/README.md), and the password to
                     pick them up. The password has 32 characters or more. Unset (the default): nothing is picked up,
                     and eBay keeps the production keys off. Never commit the password.
+CARDLOT_KEYS_DIR    where the keys typed on the Connections page are kept (own_keys.py), outside the data folder and the
+                    repo. Unset (the default): this person's own settings folder on this computer.
 YOUTUBE_API_KEY, YOUTUBE_CHANNEL
                     a Google key for the YouTube Data API and the channel's @name, for Performance > Marketing.
-                    Unset (the default) leaves the YouTube boxes empty. Never commit the key.
+                    Unset (the default) leaves the YouTube boxes empty. Never commit the key. One entered on the
+                    Connections page is used in its place.
 WHATNOT_API_TOKEN   a Whatnot personal access token that can only read shows and reports, for the same page.
                     Unset (the default) leaves the Whatnot box empty. Never commit it.
 """
@@ -39,6 +42,7 @@ WHATNOT_API_TOKEN   a Whatnot personal access token that can only read shows and
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,6 +66,7 @@ class Settings:
     whatnot: WhatnotClient | None = None
     youtube: YouTubeClient | None = None
     practice_copy: bool = False
+    keys_dir: Path | None = None
 
     @property
     def files_dir(self) -> Path:
@@ -90,6 +95,7 @@ def load_settings() -> Settings:
         notice_receiver=_load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
+        keys_dir=_load_keys_dir(data_dir),
     )
 
 
@@ -103,13 +109,28 @@ def _load_on_or_off(name: str) -> bool:
 
 def _load_second_backup_dir(data_dir: Path) -> Path | None:
     value = os.environ.get("CARDLOT_BACKUP_DIR", "").strip()
-    if not value:
-        return None
-    folder = Path(value).expanduser().resolve()
     # Bank and buyer details would be one commit away from the public repo, or the "second" copy on top of the first.
+    return _outside("CARDLOT_BACKUP_DIR", Path(value), data_dir) if value else None
+
+
+def _load_keys_dir(data_dir: Path) -> Path | None:
+    """Never in the data folder, next to the sign-ins these keys open. On a server the user's own settings folder is in
+    there, so it needs CARDLOT_KEYS_DIR (scripts/server/cardlot.service); without it, no keys are taken."""
+    chosen = os.environ.get("CARDLOT_KEYS_DIR", "").strip()
+    if chosen:
+        return _outside("CARDLOT_KEYS_DIR", Path(chosen), data_dir)
+    if sys.platform == "win32":
+        usual = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "CARDLOT"
+    else:
+        usual = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "cardlot"
+    return None if usual.resolve().is_relative_to(data_dir) else usual
+
+
+def _outside(setting: str, given: Path, data_dir: Path) -> Path:
+    folder = given.expanduser().resolve()
     for taken, name in ((REPO_DIR, "the CARDLOT code folder"), (data_dir, "the data folder")):
         if folder.is_relative_to(taken):
-            raise ValueError(f"CARDLOT_BACKUP_DIR must be outside {name}: {folder}")
+            raise ValueError(f"{setting} must be outside {name}: {folder}")
     return folder
 
 

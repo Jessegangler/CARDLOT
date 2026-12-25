@@ -32,6 +32,7 @@ PC today), a second copy of the backups away from the server, and the rest of th
 | --- | --- |
 | Database, uploads and the daily backups | `/var/lib/cardlot` |
 | Settings and keys. Never in the repo or a chat | `/etc/cardlot/settings.env`, then `systemctl restart cardlot` |
+| Keys typed on the Connections page. No backup has them | `/var/lib/cardlot-keys` |
 | The code. CARDLOT can't change it | `/opt/cardlot` |
 | What went wrong | `journalctl -u cardlot -n 50` for CARDLOT, `journalctl -u caddy -n 50` for the web address |
 | Commands, such as `backup` and `add-user` | `cardlot-manage <command>` |
@@ -40,6 +41,6 @@ PC today), a second copy of the backups away from the server, and the rest of th
 
 - `CARDLOT_ONLINE=on`: CARDLOT refuses to start with sign-in switched off.
 - Only Caddy is on the internet, always with HTTPS. CARDLOT itself listens only inside the server, as a user that can
-  write in its data folder and nowhere else.
+  write in its data folder and the one for its keys, and nowhere else.
 - Caddy passes on each visitor's own address. The limit on wrong passwords counts per address, so another web server or
   service in front of it has to do the same, or everybody shares one limit.

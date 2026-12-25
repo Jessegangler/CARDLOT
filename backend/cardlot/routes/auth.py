@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from ..deps import CurrentUser, DbSession, bearer_token, from_this_pc
+from ..deps import CurrentUser, DbSession, address_of, bearer_token, from_this_pc
 from ..errors import NotFound
 from ..models import User
 from ..permissions import Permission, permissions_of
@@ -71,19 +71,14 @@ class SignInResponse(BaseModel):
     user: SignedInOut
 
 
-def _address(request: Request) -> str:
-    """Behind the hosted version's proxy, uvicorn puts the visitor's own address here, not the proxy's."""
-    return request.client.host if request.client else ""
-
-
 def _signed_in_from(request: Request) -> auth.SignedInFrom:
-    return auth.SignedInFrom(browser=name_of(request.headers.get("user-agent", "")), address=_address(request))
+    return auth.SignedInFrom(browser=name_of(request.headers.get("user-agent", "")), address=address_of(request))
 
 
 @router.post("/sign-in")
 def sign_in(body: SignInRequest, request: Request, session: DbSession) -> SignInResponse:
     """Answers 429 when there were too many wrong passwords, with how long to wait."""
-    attempt = sign_in_tries.start(session, body.username, _address(request))
+    attempt = sign_in_tries.start(session, body.username, address_of(request))
     session.commit()
     token, user = auth.sign_in(session, body.username, body.password, _signed_in_from(request))
     attempt.worked = True
@@ -124,11 +119,7 @@ def change_password(
 ) -> dict[str, bool]:
     """Settings › Account. Needs the current password; signs out this person's other sessions. Wrong tries wait as at
     sign-in, so a browser left open can't be used to guess it."""
-    attempt = sign_in_tries.start(session, user.username, _address(request))
-    session.commit()
-    auth.check_current_password(user, body.current_password)
-    attempt.worked = True
-    session.commit()
+    auth.confirm_password(session, user, body.current_password, address_of(request))
     auth.change_password(
         session, user, body.current_password, body.new_password, token, request.app.state.leaked_password_check
     )

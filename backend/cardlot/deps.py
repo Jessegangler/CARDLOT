@@ -71,6 +71,11 @@ def from_this_pc(request: Request) -> bool:
     return client_host in LOCAL_HOSTS and addressed_to in LOCAL_HOSTS and not forwarded
 
 
+def address_of(request: Request) -> str:
+    """Behind the hosted version's proxy, uvicorn puts the visitor's own address here, not the proxy's."""
+    return request.client.host if request.client else ""
+
+
 def on_this_pc(request: Request, what: str) -> None:
     if not from_this_pc(request):
         raise BookkeepingError(f"{what} is only done on the PC that runs CARDLOT.")

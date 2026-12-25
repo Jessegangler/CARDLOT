@@ -185,6 +185,7 @@ WRITES_FILES = {
     "routes/backups.py": "a backup dropped on the page to restore",
     "services/update_steps.py": "how far an update got",
     "services/update_note.py": "what the page says about an update (#257)",
+    "own_keys.py": "the keys to outside services, which no backup may hold (#440)",
     "practice_copy.py": "the mark that says a folder is the practice copy",
 }
 

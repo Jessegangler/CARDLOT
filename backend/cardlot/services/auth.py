@@ -20,6 +20,7 @@ from ..errors import BookkeepingError, NotSignedIn
 from ..leaked_passwords import is_leaked
 from ..models import AuthToken, Role, User, as_utc
 from ..permissions import READY_MADE
+from . import sign_in_tries
 from .roles import check_figures
 
 SESSION_LENGTH = timedelta(hours=12)
@@ -153,6 +154,16 @@ def check_current_password(user: User, current: str) -> None:
         )
     if not verify_password(current, user.password_hash):
         raise BookkeepingError("The current password is wrong.")
+
+
+def confirm_password(session: Session, user: User, password: str, address: str) -> None:
+    """Asks a signed-in person for their password again. Wrong tries wait as at sign-in, so a browser left open can't
+    be used to guess it. Commits, so a wrong try is counted."""
+    attempt = sign_in_tries.start(session, user.username, address)
+    session.commit()
+    check_current_password(user, password)
+    attempt.worked = True
+    session.commit()
 
 
 def change_password(

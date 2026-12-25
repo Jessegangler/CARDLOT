@@ -30,6 +30,7 @@ from .ebay_notices import NoticeReceiver
 from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied, TooManyTries
 from .leaked_passwords import is_leaked
 from .marketing_sources import WhatnotClient, YouTubeClient
+from .own_keys import OwnKeys
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
 from .routes import (
@@ -102,6 +103,7 @@ from .services.chart import fill_missing_tax_rates
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
+from .services.youtube_connection import YouTubeConnection
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
@@ -131,6 +133,7 @@ def create_app(
     update_checker: UpdateChecker | None = None,
     leaked_password_check: Callable[[str], bool] = is_leaked,
     notice_receiver: NoticeReceiver | None = None,
+    keys_dir: Path | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -145,6 +148,7 @@ def create_app(
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
     ``leaked_password_check`` says whether a new password is known from a break-in (leaked_passwords.py).
     ``notice_receiver`` is where eBay's account deletion notices are picked up.
+    ``keys_dir`` is where the keys typed on the Connections page are kept (own_keys.py). None: it takes no keys.
     ``practice_copy`` tells the browser to say "Practice copy" on every page."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
@@ -212,6 +216,9 @@ def create_app(
     app.state.notice_receiver = notice_receiver
     app.state.card_reader = card_reader
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
+    app.state.youtube_connection = YouTubeConnection(
+        OwnKeys(keys_dir) if keys_dir else None, app.state.outside_analytics, youtube_api
+    )
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
@@ -305,4 +312,5 @@ app = create_app(
     settings.practice_copy,
     settings.second_backup_dir,
     notice_receiver=settings.notice_receiver,
+    keys_dir=settings.keys_dir,
 )
