@@ -1,5 +1,6 @@
 /** Card database rules: the status views, the filters, and which way a column sorts first. Pure functions. */
 
+import { can } from "../../../lib/whoIsIn";
 import type {
   CardConsignment,
   CardFilters,
@@ -79,7 +80,7 @@ export function countLabel(shown: number, list: Omit<CardList, "items"> | null):
   const cards = list?.totalCards ?? total;
   const showing = shown === total ? `${total}` : `Showing ${shown} of ${total}`;
   const count = cards === total ? `${showing} card${total === 1 ? "" : "s"}` : `${showing} rows, ${cards} cards`;
-  const cost = list?.totalCostCents ?? null;
+  const cost = can("see_cost") ? (list?.totalCostCents ?? null) : null;
   return cost === null ? count : `${count}, ${formatCents(cost)} total cost`;
 }
 
