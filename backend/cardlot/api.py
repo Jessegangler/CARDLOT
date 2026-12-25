@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import __version__
@@ -27,6 +27,7 @@ from .development.routes import router as development_router  # DEVELOPMENT TOOL
 from .ebay import EbayClient
 from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied
 from .marketing_sources import WhatnotClient, YouTubeClient
+from .permissions import require_named_route
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
 from .routes import (
@@ -173,7 +174,7 @@ def create_app(
         stop.set()
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
-    app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(require_named_route)])
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
