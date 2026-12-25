@@ -2,6 +2,7 @@
 
 import hashlib
 from datetime import timedelta
+from http.client import BadStatusLine, IncompleteRead
 
 import pytest
 from conftest import TEST_PASSWORD, THIS_PC, sign_in
@@ -128,11 +129,12 @@ def test_the_leaked_list_gets_five_characters_and_never_the_password():
     assert not is_leaked(NEW_PASSWORD, lambda _prefix: f"{digest[5:]}:0")  # padding, not a leak
 
 
-def test_offline_a_new_password_is_still_accepted():
-    def offline(_prefix):
-        raise OSError
+@pytest.mark.parametrize("problem", [OSError(), IncompleteRead(b""), BadStatusLine("")])
+def test_without_a_usable_answer_a_new_password_is_still_accepted(problem):
+    def fails(_prefix):
+        raise problem
 
-    assert not is_leaked(NEW_PASSWORD, offline)
+    assert not is_leaked(NEW_PASSWORD, fails)
 
 
 def test_a_leaked_or_short_new_password_is_refused_and_the_old_one_stays(client):

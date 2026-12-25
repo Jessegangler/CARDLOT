@@ -8,6 +8,7 @@ sent, the answer holds every leaked hash that starts with them, and the comparin
 from __future__ import annotations
 
 import hashlib
+import http.client
 import logging
 import urllib.request
 from collections.abc import Callable
@@ -30,12 +31,12 @@ def have_i_been_pwned(prefix: str) -> str:
 
 
 def is_leaked(password: str, fetch: Fetch | None = None) -> bool:
-    """False too when the list can't be reached: being offline must not stop someone changing their password."""
+    """False too when the list can't be reached or read: being offline must not stop someone changing their password."""
     digest = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
     prefix, rest = digest[:PREFIX_LENGTH], digest[PREFIX_LENGTH:]
     try:
         lines = (fetch or have_i_been_pwned)(prefix).splitlines()
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):  # the last: an answer that is cut off or garbled
         logger.warning("Could not check a new password against the list of leaked ones.")
         return False
     times_seen = dict(line.strip().split(":", 1) for line in lines if ":" in line)
