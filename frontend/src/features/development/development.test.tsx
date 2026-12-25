@@ -11,7 +11,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       posted.push({ path, body: init.body });
-      return new Response(JSON.stringify({ removed: 5, kept: 2, backup: "TEST.db" }));
+      return new Response(JSON.stringify({ backup: "TEST.zip", files_left: 0 }));
     }
     if (path.endsWith("/contents")) return new Response(JSON.stringify(contents));
     return new Response("[]");
@@ -23,9 +23,8 @@ afterEach(() => {
 });
 
 describe("Settings › Development (#258)", () => {
-  it("says the page goes away, and what the button does without opening it", () => {
+  it("says what the button does without opening it", () => {
     render(<DevelopmentTab say={vi.fn()} />);
-    expect(screen.getByText(/This page goes away before we use CARDLOT for real/)).toBeInTheDocument();
     expect(screen.getByText(/Removes every card so you can test an import again/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Test: empty inventory" })).toBeInTheDocument();
   });
@@ -47,7 +46,7 @@ describe("the test button that empties the inventory", () => {
     await screen.findByText("5 cards");
     fireEvent.click(screen.getByRole("button", { name: "Yes, empty it" }));
     await waitFor(() => expect(onCleared).toHaveBeenCalledWith(expect.stringContaining("5 cards removed")));
-    expect(posted.map(({ path }) => path)).toEqual(["/api/inventory/clear"]);
+    expect(posted.map(({ path }) => path)).toEqual(["/api/beta-testing/clear"]);
     expect(screen.queryByText("Are you sure?")).not.toBeInTheDocument();
   });
 });

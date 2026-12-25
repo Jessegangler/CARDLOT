@@ -4,6 +4,7 @@
 import type { ViewProps } from "../../app/types";
 import { DevelopmentTab, DevelopmentTabButton } from "../development/DevelopmentTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
 import { SlidingRow } from "../../lib/SlidingRow";
+import { usePracticeCopy } from "../../lib/usePracticeCopy"; // DEVELOPMENT TOOLS
 import { AccountTab } from "./AccountTab";
 import { BackupsTab } from "./BackupsTab";
 import { BusinessTab } from "./BusinessTab";
@@ -27,7 +28,7 @@ export function SettingsView({ v }: ViewProps) {
   const tab = (v.settingsTab ?? "notifications") as SettingsTab;
   const say = v.saySettings as (text: string) => void;
   const isApprover = String(v.role ?? "") === "approver";
-  const development = isApprover && !v.signInOn; // DEVELOPMENT TOOLS: the approver only, while sign-in is off (#258)
+  const development = usePracticeCopy() && isApprover; // DEVELOPMENT TOOLS: the approver, in the practice copy (#475)
 
   return (
     <main className="page-main page-middle set-page">

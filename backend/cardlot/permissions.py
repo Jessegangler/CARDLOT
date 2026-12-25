@@ -246,7 +246,6 @@ _ROUTES: dict[Permission, str] = {
         D /inventory/low-value/moves/{move_id}
         P /inventory/lost-cards
         D /inventory/lots/changes/{change_id}
-        P /inventory/clear
     """,
     Permission.BUY: """
         P /consignments/payments
@@ -431,6 +430,9 @@ _ROUTES: dict[Permission, str] = {
         G /backups/restore
         P /backups/restore/cards/{row_id}/settle
         D /backups/restore/ebay-hold
+        G /beta-testing
+        P /beta-testing/clear
+        G /beta-testing/dummy-files/{name}/download
         G /update
         P /update
         D /update

@@ -1,22 +1,49 @@
-# Development tools (#258)
+# Beta testing: the tools of the practice copy (#258, #475)
 
-Tools that only help us build and test CARDLOT. They go before we use CARDLOT for real (#475 moves them to the
-practice copy).
+**Settings › Development › Test: empty inventory** is only in the practice copy, for the approver. The normal CARDLOT
+no longer has it. The server can also clear everything and hand out the dummy files; the page for that comes next.
 
-Today there is one tool: **Settings › Development › Test: empty inventory** (`POST /api/inventory/clear`). Only the
-approver sees the page, and only while sign-in is off. The server refuses the tool whenever sign-in is on.
+## Why it can't touch the real books
 
-## To remove them
+The server refuses every call under `/api/beta-testing` outside the practice copy, whether sign-in is on or off. The
+router does it (`routes.py`), so a route added later is refused too, and `tests/development/test_beta_testing.py` tries
+every route. `practice_copy.refuse_real_books` lets a call through only when all of this is true:
+
+- CARDLOT was started as the practice copy (`CARDLOT_PRACTICE_COPY=on`).
+- The database SQLite has open now is a file, and its folder holds the marker file the practice copy made there.
+- The database, files and backups folders are in that same folder, also after following links.
+
+Can't tell for certain? Then it refuses.
+
+## What a clear does
+
+1. It stops anyone else from saving, makes a backup ZIP of everything and checks it. If that fails, nothing is cleared.
+2. **Cards only** takes out the cards. Cards sold in CARDLOT stay, and so do the books.
+   **Everything** empties every table except the logins, and then deletes the files that are in the backup.
+3. A clear never deletes an older backup. **Settings › Backups** puts one back, photos too.
+
+A new table is emptied by itself. What a new CARDLOT starts with is in `db.add_first_rows`.
+
+## The dummy files
+
+They are in `backend/cardlot/data/made_up_businesses/`, one copy for this page and the tests. Its README says how to add
+one. A tester's own file is read by the import and is never saved in the repo.
+
+## To remove the page
+
 1. Delete the folders:
    - `backend/cardlot/development/` (this folder)
    - `backend/tests/development/`
    - `frontend/src/features/development/`
 2. Take out the lines marked `DEVELOPMENT TOOLS`. Search the code for those words; they are in:
    - `backend/cardlot/api.py`: the import and the `include_router` line.
-   - `frontend/src/features/settings/SettingsView.tsx`: the import, the `development` line, the tab button and the page.
-3. In `backend/pyproject.toml`, the `pythonpath = ["tests"]` line can stay. It only lets tests in subfolders import
-   the shared test helpers.
-4. Run every check, and all must pass:
+   - `frontend/src/features/settings/SettingsView.tsx`: the imports, the `development` line, the tab button and
+     the page.
+3. Take the three `/beta-testing` lines out of `backend/cardlot/permissions.py`. `tests/test_permissions.py` fails until
+   you do.
+4. In `backend/pyproject.toml`, the `pythonpath = ["tests"]` line can stay. It only lets tests in subfolders import
+   the shared test helpers. The dummy files stay too: other tests use them.
+5. Run every check, and all must pass:
    - backend: `ruff format --check . && ruff check . && pytest`
    - frontend: `npm run lint && npm run typecheck && npm test && npm run build` and Prettier
 
