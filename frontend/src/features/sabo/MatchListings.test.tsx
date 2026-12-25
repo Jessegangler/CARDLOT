@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/apiClient";
 import { loadEbayStatus } from "../inventory/saboSeller/saboSellerApi";
@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -72,4 +73,25 @@ it("moves a skipped listing to its own list and back", async () => {
   expect(skipListing).toHaveBeenCalledWith("110000000003", true);
   fireEvent.click(within(skipped).getByRole("button", { name: "Don't skip" }));
   expect(await screen.findByRole("region", { name: "On eBay, but not in CARDLOT" })).toHaveTextContent("TEST mug");
+});
+
+it("hides the listings an hour after eBay was read, however often something is skipped", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.mocked(skipListing).mockResolvedValue({ skipped: true });
+  await look();
+  await act(() => vi.advanceTimersByTimeAsync(50 * 60 * 1000));
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+  await screen.findByRole("region", { name: "Skipped" });
+  await act(() => vi.advanceTimersByTimeAsync(11 * 60 * 1000));
+  expect(screen.queryByText(/You have 214 listings/)).toBeNull();
+  expect(screen.queryByText(/TEST one/)).toBeNull();
+});
+
+it("hides old listings as soon as someone looks, after the computer slept", async () => {
+  await look();
+  const later = Date.now() + 7 * 60 * 60 * 1000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(later); // no timer ran meanwhile
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.queryByText(/You have 214 listings/)).toBeNull();
+  clock.mockRestore();
 });

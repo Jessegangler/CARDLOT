@@ -21,25 +21,44 @@ import {
 const ROWS_PER_STEP = 25;
 /** eBay's rules allow showing a listing for 6 hours after it was read. After one, a person should look again anyway. */
 const SHOWN_FOR_MS = 60 * 60 * 1000;
+const CHECK_EVERY_MS = 60 * 1000;
 
 type Picks = Record<string, CardFound>;
 
 export function MatchListings() {
   const status = useLoad(loadEbayStatus);
   const [found, setFound] = useState<Matches | null>(null);
+  /** When eBay was asked for what is shown. Skipping doesn't ask eBay, so it leaves this alone. */
+  const [readAt, setReadAt] = useState(0);
   const [picks, setPicks] = useState<Picks>({});
   const { busy, error, run } = useAction();
 
   useEffect(() => {
-    if (!found) return;
-    const timer = setTimeout(() => setFound(null), SHOWN_FOR_MS);
-    return () => clearTimeout(timer);
-  }, [found]);
+    if (!readAt) return;
+    // By the clock, and again when the page is looked at: a timer stands still while the computer sleeps.
+    const hideWhenOld = () => {
+      if (Date.now() - readAt < SHOWN_FOR_MS) return;
+      setFound(null);
+      setPicks({});
+      setReadAt(0);
+    };
+    const timer = setInterval(hideWhenOld, CHECK_EVERY_MS);
+    window.addEventListener("focus", hideWhenOld);
+    document.addEventListener("visibilitychange", hideWhenOld);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", hideWhenOld);
+      document.removeEventListener("visibilitychange", hideWhenOld);
+    };
+  }, [readAt]);
 
-  const show = (matches: Matches) => {
-    setFound(matches);
-    setPicks({});
-  };
+  const read = (ask: () => Promise<Matches>) =>
+    run(async () => {
+      const askedAt = Date.now();
+      setFound(await ask());
+      setReadAt(askedAt);
+      setPicks({});
+    });
   const pick = (itemId: string, card: CardFound | null) => {
     const others = Object.entries(picks).filter(([id]) => id !== itemId);
     setPicks({ ...Object.fromEntries(others), ...(card ? { [itemId]: card } : {}) });
@@ -61,11 +80,7 @@ export function MatchListings() {
   return (
     <div style={{ display: "grid", gap: "12px" }}>
       <div>
-        <button
-          className={found ? "btn2" : "btn"}
-          disabled={busy}
-          onClick={() => run(async () => show(await matchListings()))}
-        >
+        <button className={found ? "btn2" : "btn"} disabled={busy} onClick={() => read(matchListings)}>
           {busy ? "One moment…" : found ? "Look again" : "Look at my eBay listings"}
         </button>
       </div>
@@ -97,11 +112,7 @@ export function MatchListings() {
           />
           {count ? (
             <div>
-              <button
-                className="btn"
-                disabled={busy}
-                onClick={() => run(async () => show(await confirmMatches(picks)))}
-              >
+              <button className="btn" disabled={busy} onClick={() => read(() => confirmMatches(picks))}>
                 Save {count} {count === 1 ? "match" : "matches"}
               </button>
             </div>

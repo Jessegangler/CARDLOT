@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from cardlot.ebay import NOT_APPROVED, SCOPE_LISTINGS, EbayError, OwnListing
 from cardlot.errors import BookkeepingError, PermissionDenied
-from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, EbaySkippedListing, JournalEntry
+from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, EbaySkippedListing, JournalEntry, StillLiveOnEbay
 from cardlot.services import ebay_account, ebay_listing, ebay_matching, ebay_orders
 
 ONE, TWO, THREE = "110000000001", "110000000002", "110000000003"
@@ -202,3 +202,58 @@ def test_an_old_sign_in_says_to_connect_again_and_only_a_lister_may_match(sessio
         match()
     with pytest.raises(PermissionDenied):
         ebay_matching.match_listings(session, ebay, get_user(session, "test-accountant"))
+
+
+def test_two_cards_picked_the_wrong_way_round_can_be_swapped(ebay, match, add_card):
+    first, second = add_card(1, TITLE), add_card(2, TITLE)
+    ebay.listings = [listing(ONE, TITLE), listing(TWO, TITLE)]
+    match({ONE: first.id, TWO: second.id})
+    with pytest.raises(BookkeepingError, match="already has another live listing"):
+        match({ONE: second.id})  # on its own it would leave the other listing without a card
+    assert (first.ebay_item_id, second.ebay_item_id) == (ONE, TWO)
+    assert numbers(match({ONE: second.id, TWO: first.id}).matched) == [ONE, TWO]
+    assert (first.ebay_item_id, second.ebay_item_id) == (TWO, ONE)
+
+
+@pytest.mark.parametrize("order", [(ONE, TWO), (TWO, ONE)])
+def test_a_card_moves_on_and_another_takes_its_place_in_any_order(ebay, match, add_card, order):
+    moves, comes = add_card(1, TITLE), add_card(2, TITLE)
+    ebay.listings = [listing(ONE, TITLE), listing(TWO, TITLE)]
+    match({ONE: moves.id})
+    picks = {ONE: comes.id, TWO: moves.id}
+    match({item_id: picks[item_id] for item_id in order})
+    assert (moves.ebay_item_id, comes.ebay_item_id) == (TWO, ONE)
+
+
+@pytest.mark.parametrize("both", [True, False])
+def test_the_right_labels_settle_a_swap(ebay, match, add_card, both):
+    first, second = add_card(1, TITLE), add_card(2, TITLE)
+    ebay.listings = [listing(ONE, TITLE), listing(TWO, TITLE)]
+    match({ONE: first.id, TWO: second.id})
+    ebay.listings = [listing(ONE, TITLE, "CL-000002"), listing(TWO, TITLE, "CL-000001")]
+    open_ones = match().not_sure
+    assert numbers(open_ones) == [ONE, TWO] and all(each.can_pick for each in open_ones)
+    match({ONE: second.id, **({TWO: first.id} if both else {})})  # after one, the other label is certain
+    assert (first.ebay_item_id, second.ebay_item_id) == (TWO, ONE)
+
+
+def test_a_refused_pick_saves_none_of_the_others(session, ebay, match, add_card):
+    good, sold = add_card(1), add_card(2, status=CardStatus.SOLD)
+    ebay.listings = [listing(ONE), listing(TWO)]
+    with pytest.raises(BookkeepingError, match="Nothing was saved"):
+        match({ONE: good.id, TWO: sold.id})
+    session.rollback()
+    assert (good.ebay_item_id, good.status) == ("", CardStatus.HOLD)
+
+
+@pytest.mark.parametrize(("sku", "item_id"), [("CL-000001", ""), ("", ONE)])
+def test_a_card_taken_off_ebay_is_listed_again_only_by_a_person(session, ebay, match, add_card, sku, item_id):
+    card = add_card(1, ebay_item_id=item_id)
+    session.add(StillLiveOnEbay(card_id=card.id, how="none", ebay_item_id=ONE))
+    session.commit()
+    ebay.listings = [listing(ONE, "TEST", *([sku] if sku else []))]
+    (open_one,) = match().not_sure
+    assert "waits to be ended" in open_one.note and serials(open_one.suggestions) == ["CL-000001"]
+    assert card.status == CardStatus.HOLD
+    assert numbers(match({ONE: card.id}).matched) == [ONE] and card.status == CardStatus.LISTED
+    assert session.scalars(select(StillLiveOnEbay)).all() == []  # it needn't be ended any more

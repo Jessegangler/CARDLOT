@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -22,7 +22,16 @@ from .. import audit
 from ..db import start_transaction
 from ..ebay import NOT_APPROVED, SCOPE_LISTINGS, EbayClient, EbayError, OwnListing
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardStatus, EbaySkippedListing, ShowStatus, User, WhatnotShow, WhatnotShowCard
+from ..models import (
+    Card,
+    CardStatus,
+    EbaySkippedListing,
+    ShowStatus,
+    StillLiveOnEbay,
+    User,
+    WhatnotShow,
+    WhatnotShowCard,
+)
 from ..permissions import Permission, require
 from . import ebay_account
 from .card_match import CardFacts, read_title, same_card
@@ -90,8 +99,7 @@ def confirm(session: Session, ebay: EbayClient, user: User, picks: dict[str, int
         session.expire_all()
         start_transaction(session)
         matching = _Matching(session, ebay, user, listings)
-        for item_id, card_id in picks.items():
-            matching.take_pick(item_id, card_id)
+        matching.take_picks(picks)
         found = matching.sort_out()
         session.commit()
     return found
@@ -143,18 +151,31 @@ class _Matching:
                 .where(WhatnotShow.status == ShowStatus.OPEN)
             )
         )
+        # The rows of "Still live on eBay" that wait for a listing to be ended.
+        self._to_end: dict[int, StillLiveOnEbay] = {
+            row.card_id: row
+            for row in session.scalars(select(StillLiveOnEbay).where(StillLiveOnEbay.ended_at.is_(None)))
+        }
         self._new: set[str] = set()
 
-    def take_pick(self, item_id: str, card_id: int) -> None:
-        listing, card = self._listings.get(item_id), self._cards.get(card_id)
-        if listing is None:
-            raise BookkeepingError(f"Listing {item_id} isn't for sale on eBay any more. Nothing was saved. Look again.")
-        if card is None:
-            raise NotFound(f"No card {card_id}.")
-        refusal = self._refusal(listing, card)
-        if refusal:
-            raise BookkeepingError(f"{refusal} Nothing was saved.")
-        self._save(listing, card)
+    def take_picks(self, picks: dict[str, int]) -> None:
+        """All are checked before one is saved, by how things stand after all of them: so two cards can swap."""
+        taken: list[tuple[OwnListing, Card]] = []
+        for item_id, card_id in picks.items():
+            listing, card = self._listings.get(item_id), self._cards.get(card_id)
+            if listing is None:
+                raise BookkeepingError(
+                    f"Listing {item_id} isn't for sale on eBay any more. Nothing was saved. Look again."
+                )
+            if card is None:
+                raise NotFound(f"No card {card_id}.")
+            refusal = self._refusal(listing, card, also_picked=picks)
+            if refusal:
+                raise BookkeepingError(f"{refusal} Nothing was saved.")
+            taken.append((listing, card))
+        for listing, card in taken:
+            self._keep_listed(listing, card)
+            self._save(listing, card)
 
     def sort_out(self) -> Matches:
         found = Matches(listings=len(self._listings))
@@ -208,10 +229,10 @@ class _Matching:
         owners, labelled = self._owners[listing.item_id], self._label_card(listing)
         if len(owners) == 1 and labelled in (None, owners[0]):
             is_right = owners[0].status == CardStatus.LISTED or not self._problem(owners[0])
-            return owners[0] if is_right else None
+            return owners[0] if is_right and not self._was_taken_off(owners[0]) else None
         if labelled is None or owners or len(self._with_label[labelled.serial]) > 1:
             return None
-        return None if self._refusal(listing, labelled) else labelled
+        return None if self._refusal(listing, labelled) or self._was_taken_off(labelled) else labelled
 
     def _what_is_open(self, listing: OwnListing) -> tuple[str, bool, list[Card]]:
         """What stops this listing being matched by itself, if a person can settle it here, and with which cards."""
@@ -229,10 +250,13 @@ class _Matching:
                     True,
                     [labelled],
                 )
+            if self._was_taken_off(labelled):
+                return self._taken_off_words(labelled), True, [labelled]
             count = len(self._with_label[labelled.serial])
             return f"{count} of your listings have the Custom Label {labelled.serial}. Pick one.", True, [labelled]
         if len(owners) == 1:
-            return self._problem(owners[0]), False, []
+            problem = self._problem(owners[0])
+            return (problem, False, []) if problem else (self._taken_off_words(owners[0]), True, owners)
         if owners:
             here = [owner for owner in owners if not self._problem(owner)]
             return (
@@ -242,8 +266,9 @@ class _Matching:
             )
         return "", True, []
 
-    def _refusal(self, listing: OwnListing, card: Card) -> str:
-        """Why this card can't be the one in this listing, or ""."""
+    def _refusal(self, listing: OwnListing, card: Card, also_picked: Collection[str] = ()) -> str:
+        """Why this card can't be the one in this listing, or "". ``also_picked``: the listings that get a card in the
+        same save."""
         if listing.has_choices:
             return "That listing sells several cards, so it can't be matched to one."
         problem = self._problem(card)
@@ -255,12 +280,41 @@ class _Matching:
                 f"On eBay the Custom Label of this listing is {labelled.serial}, so a sale would go to that card. "
                 "If that is wrong, change the label on eBay first."
             )
-        if card.ebay_item_id != listing.item_id and card.ebay_item_id in self._listings:
-            return f"{card.serial} already has another live listing, item {card.ebay_item_id}. End one of them on eBay."
+        if card.ebay_item_id != listing.item_id and not self._may_leave(card, also_picked):
+            return (
+                f"{card.serial} already has another live listing, item {card.ebay_item_id}. If that one is wrong, pick "
+                "its right card in the same save. If not, end one of them on eBay."
+            )
         owners = self._owners[listing.item_id]
         if len(owners) == 1 and owners[0] is not card and labelled is None:
             return self._problem(owners[0])  # one still here may be a wrong pick, so that one can be changed
         return ""
+
+    def _may_leave(self, card: Card, also_picked: Collection[str]) -> bool:
+        """Whether the listing this card has now can do without it: it ended, gets another card in the same save, or
+        its Custom Label names another card, which a sale would go to anyway."""
+        has_now = self._listings.get(card.ebay_item_id)
+        if has_now is None or has_now.item_id in also_picked:
+            return True
+        return self._label_card(has_now) not in (None, card)
+
+    def _was_taken_off(self, card: Card) -> bool:
+        """It isn't Listed here any more, and its old listing waits to be ended. Marking it Listed would stop that."""
+        return card.status != CardStatus.LISTED and card.id in self._to_end
+
+    @staticmethod
+    def _taken_off_words(card: Card) -> str:
+        return (
+            f"{card.serial} isn't Listed any more, and its listing waits to be ended. End it on eBay, or pick the card "
+            "to keep it for sale there."
+        )
+
+    def _keep_listed(self, listing: OwnListing, card: Card) -> None:
+        """A person says that this card is for sale after all, so its listing needn't be ended."""
+        row = self._to_end.get(card.id)
+        if row is not None and self._was_taken_off(card) and row.ebay_item_id in ("", listing.item_id):
+            self._session.delete(row)
+            del self._to_end[card.id]
 
     def _problem(self, card: Card) -> str:
         if card.status not in SELLABLE_STATUSES:
