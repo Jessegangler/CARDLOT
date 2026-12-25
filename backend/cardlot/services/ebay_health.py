@@ -162,7 +162,9 @@ def _what(problem: EbayError) -> tuple[str, str]:
     """The kind of problem, and what stopped in one plain sentence."""
     if problem.code == KEYS_GONE:
         return KEYS, str(problem)
-    if problem.code in KEY_CODES or isinstance(problem.__cause__, token_cipher.InvalidToken):
+    if isinstance(problem.__cause__, token_cipher.InvalidToken):
+        return SIGN_IN, "CARDLOT can't open the saved eBay sign-in, as after a move to another computer."
+    if problem.code in KEY_CODES:
         return KEYS, "CARDLOT's eBay keys changed."
     if problem.code == SIGN_IN_AGAIN:
         return SIGN_IN, "The eBay sign-in ended."

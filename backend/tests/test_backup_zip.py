@@ -174,6 +174,7 @@ WRITES_FILES = {
     "services/card_photos.py": "files_dir",
     "services/closed_ebay_accounts.py": "files_dir",
     "services/documents.py": "files_dir",
+    "services/person_data.py": "files_dir",
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",
     "services/uploads.py": "files_dir",
@@ -186,13 +187,16 @@ WRITES_FILES = {
     "services/update_steps.py": "how far an update got",
     "services/update_note.py": "what the page says about an update (#257)",
     "data/made_up_businesses/new_york_big/inventory.py": "a dummy file, made in a temporary folder (#475)",
+    "whole_files.py": "how the two below are written",
+    "sign_in_keys.py": "the key for the saved sign-ins, in no backup on purpose (#584)",
+    "ebay_limits.py": "how often eBay was asked today, which a restore must not turn back (#584)",
     "practice_copy.py": "the mark that says a folder is the practice copy",
 }
 
 
 def test_no_new_kind_of_file_is_kept_where_the_backup_does_not_look():
     code = Path(cardlot.__file__).parent
-    writing = re.compile(r"""\.write_(bytes|text)\(|open\(\s*["'][wax]|shutil\.(copy|move)""")
+    writing = re.compile(r"""\.write_(bytes|text)\(|open\(\s*["'][wax]|shutil\.(copy|move)|write_whole\(""")
     found = {
         path.relative_to(code).as_posix()
         for path in code.rglob("*.py")

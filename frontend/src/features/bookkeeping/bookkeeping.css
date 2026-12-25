@@ -143,6 +143,25 @@
   position: relative;
   z-index: 9; /* under the windows that open over a page (.purchase-overlay) */
 }
+.bkMain {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 24px 30px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+}
+.xGap {
+  flex: 1;
+}
+.xWho {
+  font-size: 12px;
+  color: #c9d4e2;
+}
 .xBack {
   background: none;
   border: 0;
@@ -1239,4 +1258,196 @@
 .startListRow .in {
   width: 100%;
   box-sizing: border-box;
+}
+
+/* Phones and tablets (#457). The shared sizes of fields and buttons are in theme/phone.css. */
+@media (max-width: 619px) {
+  /* The way out and Partner money, then who is signed in, then the menus in one line that slides. */
+  .xNav {
+    padding: 0 8px;
+  }
+  .xNav .xBack {
+    border-right: 0;
+  }
+  .xNav .xPartner {
+    margin: 0;
+    padding-right: 0;
+  }
+  .xWho {
+    order: 1;
+    flex: 1 1 100%;
+    font-size: 11px;
+  }
+  .xNav > :not(.xBack, .xGap, .xWho) {
+    order: 2;
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0 -8px;
+  }
+  /* Neither the line nor a menu is what a dropdown hangs from, or the sliding line would cut it off. */
+  .xNav .xMenus,
+  .xNav .xMenuWrap {
+    position: static;
+  }
+  .xNav .xMenus {
+    flex-wrap: nowrap;
+  }
+  .xOrg {
+    margin-right: 0;
+  }
+  .xDrop {
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .bkMain {
+    padding: 14px 12px 24px;
+  }
+  .acct .card {
+    padding: 12px;
+  }
+  .recCreate,
+  .startListRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recBalances {
+    flex-basis: 100%;
+  }
+  .bkOverlay {
+    padding: 8px;
+  }
+  .bkModal {
+    max-height: calc(100dvh - 16px);
+  }
+  .bkModalFoot {
+    flex-wrap: wrap;
+  }
+
+  /* A dense table becomes one block for each row, so nothing slides out of sight. The sorting buttons stay above, and
+     each amount says which column it is from (data-label). */
+  .acct .bkStack,
+  .bkStack :is(thead, tbody, tfoot),
+  .bkStack tr > td[colspan] {
+    display: block;
+    width: 100%;
+  }
+  .bkStack tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .bkStack thead tr {
+    gap: 2px 14px;
+  }
+  .bkStack th:not(:has(button, input)) {
+    display: none;
+  }
+  .bkStack :is(th, td),
+  .acct .bkStack td:not(.num) {
+    border: 0;
+    padding: 0;
+    width: auto;
+    white-space: normal;
+  }
+  /* A stacked row has no column to hold in sight. */
+  .acct .bkStack tr > :first-child:not([colspan]) {
+    position: static;
+    min-width: 0;
+    max-width: none;
+    background: none;
+  }
+  .bkStack td:empty {
+    display: none;
+  }
+  .bkStack td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .bkStack .bkStackName {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+  /* In the chart of accounts the name leads, next to its tick; the code and the rest go on the line under it. */
+  .bkChart .bkTick {
+    order: -2;
+  }
+  .bkChart .bkStackName {
+    order: -1;
+    flex: 1 1 calc(100% - 60px);
+  }
+  .bkStack .bkStackHalf {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+  .bkStack .jrnOpen {
+    padding: 0;
+  }
+  .jrnDetail {
+    padding: 10px 8px;
+  }
+  .acct .bkStack .in {
+    min-width: 0;
+    width: 100%;
+  }
+  /* On the journal form the column's name stands over its box. */
+  .jrnGrid td[data-label] {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+  .recCard > .bkStack {
+    width: auto;
+  }
+}
+
+/* On a tablet long names and descriptions wrap, so a table's amounts stay on the screen. */
+@media (max-width: 1039px) {
+  .acct .bkStack td:not(.num) {
+    white-space: normal;
+  }
+  .acct .bkStack tr > .bkTick:first-child {
+    min-width: 0;
+  }
+}
+
+/* Everything that is pressed with a finger. */
+@media (max-width: 619px), (pointer: coarse) {
+  .xNav button,
+  .xDropItem,
+  .bkSmallButton,
+  .bkTask,
+  .bkSortHead,
+  .recPanelTab,
+  .acct .bkFileButton,
+  .acct .bkTaskGroupTitle {
+    min-height: 44px;
+  }
+  .acct .in,
+  .recAccountPicker select,
+  .recSaboDrop input {
+    min-height: 44px;
+  }
+  .bkModalClose,
+  .bkSortHead {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .acct .bkRoundButton {
+    width: 44px;
+    height: 44px;
+  }
+  .bkTickBox {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+  }
 }

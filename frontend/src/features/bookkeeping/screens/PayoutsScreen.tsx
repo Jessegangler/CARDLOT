@@ -67,7 +67,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
           emptyText="No payouts yet. Drop an eBay payout CSV on the dashboard."
         >
           <div className="wide-table">
-            <table className="bkTable">
+            <table className="bkTable bkStack">
               <tbody>
                 {(payouts.data ?? []).map((payout) => (
                   <tr
@@ -131,7 +131,7 @@ function PayoutCard({
               </div>
             ))}
             <div className="wide-table">
-              <table className="bkTable">
+              <table className="bkTable bkStack">
                 <thead>
                   <tr>
                     <th>Line</th>
@@ -143,11 +143,11 @@ function PayoutCard({
                 <tbody>
                   {p.lines.map((line) => (
                     <tr key={line.id}>
-                      <td>
+                      <td className="bkStackName">
                         {line.raw_type} {line.order_number}
                         <div className="bkMuted">{line.title || line.description}</div>
                       </td>
-                      <td>
+                      <td className="bkStackName">
                         {line.card ? (
                           <>
                             {line.serials.join(", ")}
@@ -162,8 +162,12 @@ function PayoutCard({
                           <LineFix payoutId={p.id} line={line} canFix={p.status === "draft"} onFixed={changed} />
                         ) : null}
                       </td>
-                      <td className="num">{money(line.net_cents)}</td>
-                      <td className="num">{money(line.profit_cents)}</td>
+                      <td className="num" data-label="Net">
+                        {money(line.net_cents)}
+                      </td>
+                      <td className="num" data-label="Profit">
+                        {money(line.profit_cents)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -24,6 +24,7 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import Document, User, utcnow
 from ..permissions import Permission, may, require
+from .kept_files import kept_file
 from .text_search import contains_text
 
 DOCUMENTS_FOLDER = "documents"
@@ -107,8 +108,8 @@ def document_to_open(session: Session, user: User, document_id: int) -> Document
 
 
 def document_path(document: Document, files_dir: Path | None) -> Path:
-    path = files_dir / DOCUMENTS_FOLDER / document.file_key if files_dir else None
-    if path is None or not path.is_file():
+    path = kept_file(files_dir, DOCUMENTS_FOLDER, document.file_key)
+    if path is None:
         raise NotFound(f"The file of {document.name} is missing from CARDLOT's folder. A backup may still have it.")
     return path
 
