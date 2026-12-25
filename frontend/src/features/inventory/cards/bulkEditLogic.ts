@@ -12,6 +12,7 @@ import {
   type TextFact,
 } from "./cardFacts";
 import type { CardRow, FilterChoices } from "./cardsApi";
+import { wrongSport, type TeamsBySport } from "./teams";
 
 /** What the server takes. A price is either set or moved by a percentage, not both. */
 export interface BulkChanges extends Partial<Record<BulkText, string> & Record<FlagFact, boolean>> {
@@ -31,8 +32,8 @@ type BulkText = Exclude<TextFact, "print_run" | "cert_number" | "notes">;
 export const UNKNOWN = "Unknown";
 const ANSWERS = ["", "Yes", "No", UNKNOWN];
 export const BULK_TEXTS: { name: BulkText; label: string; suggest?: keyof FilterChoices; choices?: string[] }[] = [
-  { name: "player", label: "Player", suggest: "players" },
   { name: "team", label: "Team", suggest: "teams" },
+  { name: "player", label: "Player", suggest: "players" },
   { name: "year", label: "Year", suggest: "years" },
   { name: "manufacturer", label: "Brand", suggest: "manufacturers" },
   { name: "set_name", label: "Set", suggest: "set_names" },
@@ -208,7 +209,8 @@ export function writtenOver(cards: CardRow[], changes: BulkChanges): string[] {
   });
 }
 
-/** A card that would say it isn't graded or numbered and still have those details, or the other way round (#483). */
+/** A card that would say it isn't graded or numbered and still have those details, or the other way round (#483), or
+ * that would have another sport's team (#484). */
 export interface Conflict {
   id: number;
   serial: string;
@@ -220,10 +222,12 @@ export interface Conflict {
   canClear: boolean;
 }
 
-export function conflicts(cards: CardRow[], changes: BulkChanges): Conflict[] {
+export function conflicts(cards: CardRow[], changes: BulkChanges, teams: TeamsBySport | null = null): Conflict[] {
   return cards.flatMap((card) => {
     const after = { ...card, ...changes };
-    const fields = contradicting(after);
+    const fields: TextFact[] = contradicting(after);
+    // Only for a new sport: an old pair that doesn't fit never stops an unrelated change.
+    if (changes.sport && wrongSport(teams, changes.sport, after.team ?? "")) fields.push("team");
     if (!fields.length) return [];
     const details = fields.map((field) => `${LABELS.get(field)} ${after[field]}`).join(", ");
     const held = Object.fromEntries(fields.map((field) => [field, after[field] ?? ""]));

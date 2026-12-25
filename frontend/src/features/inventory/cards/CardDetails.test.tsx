@@ -90,6 +90,51 @@ describe("picking a sport in Card details", () => {
   });
 });
 
+describe("the team in Card details (#484)", () => {
+  beforeEach(() => {
+    const teams = {
+      Baseball: [{ team: "Detroit Tigers", nickname: "" }],
+      Basketball: [{ team: "Detroit Pistons", nickname: "Pistons" }],
+    };
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(teams)));
+    vi.mocked(countPlayerCards).mockResolvedValue(3);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+  const open = async (saved: Partial<CardRecord>) => {
+    vi.mocked(loadCard).mockResolvedValue({ ...card, ...saved });
+    render(<CardDetails cardId={7} onClose={vi.fn()} onSaved={vi.fn()} spotOf={() => null} />);
+    fireEvent.click(await screen.findByText(/Edit/));
+  };
+
+  it("is off until a sport is picked, then offers only that sport's teams", async () => {
+    await open({});
+    expect(screen.getByLabelText(/^Team/)).toBeDisabled();
+    screen.getByText("Choose a sport first.");
+    fireEvent.change(screen.getByLabelText("Sport"), { target: { value: "Baseball" } });
+    expect(screen.getByLabelText(/^Team/)).toBeEnabled();
+    screen.getByText("Pick the team, or leave it blank.");
+    await waitFor(() => expect(document.querySelector('option[value="Detroit Tigers"]')).not.toBeNull());
+    expect(document.querySelector('option[value="Detroit Pistons"]')).toBeNull();
+  });
+
+  it("won't carry another sport's team over when the badge changes the sport, and saves the new one alone", async () => {
+    await open({ sport: "Baseball", team: "Detroit Tigers" });
+    fireEvent.click(screen.getByRole("button", { name: /^Sport: / }));
+    fireEvent.click(screen.getByRole("button", { name: /Basketball/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("isn't a Basketball team");
+    expect(screen.getByText(/Lock and save/)).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Sport"), { target: { value: "Baseball" } });
+    fireEvent.change(screen.getByLabelText(/^Team/), { target: { value: "TEST Owls" } });
+    vi.mocked(saveCard).mockResolvedValue({ ...card, sport: "Baseball", team: "TEST Owls" });
+    fireEvent.click(screen.getByText(/Lock and save/));
+    await waitFor(() => expect(saveCard).toHaveBeenCalledWith(7, { team: "TEST Owls" }));
+  });
+});
+
 describe("the graded and numbered answers in Card details (#483)", () => {
   afterEach(() => {
     cleanup();

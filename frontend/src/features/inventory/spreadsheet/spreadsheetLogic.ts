@@ -108,6 +108,7 @@ export function cardFacts(card: DraftCard): string[] {
   return [
     [text("year"), text("set_name")].filter(Boolean).join(" "),
     text("player"),
+    [text("sport"), text("team")].filter(Boolean).join(", "),
     [text("grader"), text("grade")].filter(Boolean).join(" "),
     text("graded_answer") === "No" ? "Not graded" : "",
     text("print_run") && `Numbered ${text("print_run")}`,

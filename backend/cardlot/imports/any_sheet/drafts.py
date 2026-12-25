@@ -11,7 +11,16 @@ from datetime import date
 from ...errors import ImportRefused
 from ...models import Card, CardStatus
 from ...money import Cents, MoneyError, dollars, split_proportional
-from ..card_title import GRADE, GRADERS, OTHER_GRADER, PRINT_RUN, read_card_title
+from ..card_title import (
+    GRADE,
+    GRADERS,
+    OTHER_GRADER,
+    PRINT_RUN,
+    is_wrong_sport,
+    read_card_title,
+    sport_named,
+    sport_of_team,
+)
 from .fields import COST_FIELDS, FIELD_BY_KEY, NAME_FIELDS, Holds
 from .matching import CERT, EBAY_NUMBER, LEAVE_OUT, SheetMatch
 from .statuses import is_a_place, read_channel, read_status, says_no, says_yes
@@ -135,6 +144,9 @@ def fill_in_from_title(draft: CardDraft) -> None:
         said.pop("grade", None)
     if details.get("numbered_answer") == "No":
         said.pop("print_run", None)
+    if is_wrong_sport(*(str(details.get(key) or said.get(key, "")) for key in ("sport", "team"))):
+        said.pop("sport", None)  # the title doesn't go with the sheet's sport or team: the sheet's stay as they are
+        said.pop("team", None)
     for key, value in said.items():
         details[key] = details.get(key) or value
     has_grade = any(details.get(key) for key in GRADE_FIELDS)
@@ -219,6 +231,7 @@ class _SheetReader:
         if not details["description"]:
             raise WrongCell("This row has no card title or player.", *NAME_FIELDS)
         self._check_title(draft, row, not_graded, not_numbered)
+        self._read_sport(draft, row)
         for key in ("listed_price_cents", "sheet_sold_price_cents", "sheet_sold_net_cents"):
             if key in self.places:
                 details[key] = self._money(draft, row, key)
@@ -375,6 +388,29 @@ class _SheetReader:
                 what = f"the title says {said}, but the sheet says {wrong}. The sheet is used"
                 self._slip(row, what)
                 self.blank_cells[row.number][key] = what[0].upper() + what[1:]
+
+    def _read_sport(self, draft: CardDraft, row: Row) -> None:
+        """A league becomes its sport, and a known team fills in a missing one (#484). What doesn't fit together comes
+        in as the sheet has it, and a person hears about it. Typed here, it is their answer."""
+        details = draft.details
+        words, team = str(details.get("sport") or ""), str(details.get("team") or "")
+        sport = sport_named(words)
+        if sport:
+            if sport.casefold() != words.casefold():
+                self._keep(draft, row, "sport")
+            details["sport"] = sport
+        if not team or self._is_typed(row, "sport") or self._is_typed(row, "team"):
+            return
+        if words and not sport:
+            wrong = "it has a team, but its sport isn't one we know. Pick the sport on the card"
+        elif sport:
+            wrong = "the team belongs to another sport. Both are kept" if is_wrong_sport(sport, team) else ""
+        else:
+            details["sport"] = sport_of_team(team) or read_card_title(str(details["description"])).sport
+            wrong = "" if details["sport"] else "it has a team but no sport. Pick the sport on the card"
+        if wrong:
+            self._slip(row, wrong)
+            self.blank_cells[row.number] |= dict.fromkeys(("sport", "team"), wrong[0].upper() + wrong[1:])
 
     def _read_grade(self, draft: CardDraft, row: Row) -> None:
         """ "PSA 10" in one column is a company and a grade. In a Condition column it is a grade too."""
@@ -639,7 +675,7 @@ class _SheetReader:
             if rows:
                 self.result.warnings.append(f"{_rows(rows)}: {what}.")
         self.result.left_blank = [
-            self._to_look_at(row, f"{'. '.join(wrong.values())}.", wrong)
+            self._to_look_at(row, f"{'. '.join(dict.fromkeys(wrong.values()))}.", wrong)
             for row in self.table.rows
             if row.number in ready and (wrong := self.blank_cells.get(row.number))
         ]
