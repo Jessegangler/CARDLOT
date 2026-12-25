@@ -5,6 +5,7 @@ import type { ViewProps } from "../../app/types";
 import { DevelopmentTab, DevelopmentTabButton } from "../development/DevelopmentTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
 import { mayOpen } from "../../lib/access";
 import { SlidingRow } from "../../lib/SlidingRow";
+import { usePracticeCopy } from "../../lib/usePracticeCopy"; // DEVELOPMENT TOOLS
 import { can } from "../../lib/whoIsIn";
 import { AccountTab } from "./AccountTab";
 import { BackupsTab } from "./BackupsTab";
@@ -30,7 +31,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 export function SettingsView({ v }: ViewProps) {
   const tab = (v.settingsTab ?? "notifications") as SettingsTab;
   const say = v.saySettings as (text: string) => void;
-  const development = can("import_cards") && !v.signInOn; // DEVELOPMENT TOOLS: the approver only, while sign-in is off (#258)
+  const development = usePracticeCopy() && can("account"); // DEVELOPMENT TOOLS: for whoever may clear it, in the practice copy (#475)
 
   return (
     <main className="page-main page-middle set-page">

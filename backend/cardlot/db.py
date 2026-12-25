@@ -105,6 +105,12 @@ def _start_shipping_watch(engine: Engine) -> None:
             session.commit()
 
 
+def add_first_rows(session: Session) -> None:
+    """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
+    ``init_db`` adds the same to a new database."""
+    session.add_all([ShippingWatchStart(started_on=date.today()), *_first_show_jobs()])
+
+
 def _add_missing_columns(engine: Engine) -> set[str]:
     """Add columns that were added to the models after a database was created (``create_all`` skips them).
     Answers which ones, as "table.column"."""
@@ -220,11 +226,15 @@ def _fill_our_state(engine: Engine) -> None:
 
 def _fill_show_jobs(engine: Engine) -> None:
     """Every shop starts with the usual jobs and picks who does them."""
+    with Session(engine) as session:
+        session.add_all(_first_show_jobs())
+        session.commit()
+
+
+def _first_show_jobs() -> list[ShowJob]:
     from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
 
-    with Session(engine) as session:
-        session.add_all(ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS)
-        session.commit()
+    return [ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS]
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:

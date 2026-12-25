@@ -418,6 +418,7 @@ class GoalMetric(enum.StrEnum):
     SALES = "sales"  # cents
     PROFIT = "profit"  # cents
     CARDS = "cards"  # cards sold
+    DAYS = "days"  # average days from purchase to sale, at most
 
 
 class MonthlyGoal(Base):
@@ -1377,6 +1378,16 @@ class BusinessProfile(Base):
     state: Mapped[str] = mapped_column(String(2), default="", server_default="")
     # The account the business banks in (accounts.id). 0: the one our own books have always used.
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class BusinessChoice(Base):
+    """Something the business set its own way (#494), one row per choice (services/business_choices.py). No row means
+    the way CARDLOT starts."""
+
+    __tablename__ = "business_choices"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[list | dict] = mapped_column(JSON)
 
 
 class ViewSettings(Base):

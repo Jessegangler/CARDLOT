@@ -6,6 +6,7 @@
  * functions, whole cents.
  */
 
+import { PRICE_GROUPS } from "../../lib/priceGroups";
 import { playerInTitle, teamInTitle } from "../inventory/playerInTitle";
 import { breakdownRow, type BreakdownRow } from "./breakdownLogic";
 import type { Sale } from "./performanceApi";
@@ -152,13 +153,6 @@ function parallelOf(title: string): string {
   return found ?? WITHOUT.parallel;
 }
 
-const PRICE_BANDS = [
-  { label: "Under $5", below: 500 },
-  { label: "$5 to $20", below: 2000 },
-  { label: "$20 to $70", below: 7000 },
-  { label: "$70 and up", below: Infinity },
-];
-
 /** The group a sold card falls in for one trait, in the words the screen uses. */
 export function traitOf(sale: Sale, trait: Trait): string {
   const title = sale.description;
@@ -188,7 +182,7 @@ export function traitOf(sale: Sale, trait: Trait): string {
     case "graded":
       return gradeGroup(title);
     case "price":
-      return PRICE_BANDS.find((band) => sale.price_cents < band.below)?.label ?? "";
+      return PRICE_GROUPS.find((group) => sale.price_cents < group.to)?.label ?? "";
     default:
       return groupOf(sale, trait);
   }
