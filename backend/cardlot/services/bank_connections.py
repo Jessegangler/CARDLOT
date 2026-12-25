@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..errors import BookkeepingError
@@ -30,6 +30,7 @@ from ..plaid import (
     PlaidClient,
     PlaidError,
 )
+from ..sign_in_keys import KeyFileProblem, keys_of
 from . import business, feeds, notifications, token_cipher
 from .known_names import DELETED_NAME
 
@@ -38,6 +39,7 @@ DESCRIPTION_MAX_LENGTH = 255
 MAX_READ_ATTEMPTS = 3
 BAD_FIELD = "INVALID_FIELD"
 UNREADABLE_TOKEN = "UNREADABLE_TOKEN"
+KEY_FILE_PROBLEM = "KEY_FILE_PROBLEM"
 ACCOUNT_NOT_SHARED = "ACCOUNT_NOT_SHARED"
 # Errors that signing in at the bank again puts right.
 SIGN_IN_AGAIN_CODES = (SIGN_IN_REQUIRED, ACCOUNT_NOT_SHARED)
@@ -87,6 +89,7 @@ def start_link(
     account = session.get(Account, account_id)
     if account is None or not account.is_bank:
         raise BookkeepingError("Pick one of the bank accounts in the chart of accounts.")
+    keys_of(session).newest()  # a problem with the key must show before the bank is connected, not after
     connection = connection_for(session, account_id)
     token = _access_token(plaid, connection) if connection else None
     return plaid.create_link_page(user.id, token, start_date or default_start_date(session, account_id))
@@ -115,11 +118,14 @@ def finish_link(
                 if finished:
                     raise BookkeepingError("The bank sign-in was closed before it finished. Nothing was connected.")
                 return None
+            keys_of(session).newest()  # again: the token below can be fetched only once
             connection = BankConnection(
                 account_id=account_id,
                 environment=plaid.environment,
                 institution_name=(signed_in.get("institution") or {}).get("name") or "Bank",
-                access_token_encrypted=_encrypt(plaid, plaid.exchange_public_token(signed_in["public_token"])),
+                access_token_encrypted=token_cipher.lock_sign_in(
+                    keys_of(session), TOKEN_KEY_PURPOSE, plaid.exchange_public_token(signed_in["public_token"])
+                ),
                 start_date=start_date or default_start_date(session, account_id),
                 created_by_id=user.id,
             )
@@ -410,8 +416,12 @@ def _save_balance(session: Session, connection: BankConnection, bank_account: di
         connection.balance_date = business.today(session)
 
 
-def _encrypt(plaid: PlaidClient, access_token: str) -> str:
-    return token_cipher.encrypt(TOKEN_KEY_PURPOSE, plaid.secret, access_token)
+def lock_with_newest_key(session: Session, plaid: PlaidClient) -> None:
+    """At every start: moves over sign-ins from before CARDLOT had its own key, or from before the newest one."""
+    for connection in session.scalars(select(BankConnection)):
+        connection.access_token_encrypted = token_cipher.lock_again(
+            keys_of(session), TOKEN_KEY_PURPOSE, plaid.secret, connection.access_token_encrypted
+        )
 
 
 def _access_token(plaid: PlaidClient, connection: BankConnection) -> str:
@@ -421,8 +431,14 @@ def _access_token(plaid: PlaidClient, connection: BankConnection) -> str:
             f"{plaid.environment}. Switch PLAID_ENV back to use or remove it."
         )
     try:
-        return token_cipher.decrypt(TOKEN_KEY_PURPOSE, plaid.secret, connection.access_token_encrypted)
+        return token_cipher.open_sign_in(
+            keys_of(object_session(connection)), TOKEN_KEY_PURPOSE, plaid.secret, connection.access_token_encrypted
+        )
     except token_cipher.InvalidToken as error:
         raise PlaidError(
-            UNREADABLE_TOKEN, "PLAID_SECRET changed since this bank was connected. Disconnect it and connect again."
+            UNREADABLE_TOKEN,
+            "CARDLOT can't open the saved sign-in to this bank, for example because it was moved to another computer. "
+            "Disconnect the bank and connect it again.",
         ) from error
+    except KeyFileProblem as error:
+        raise PlaidError(KEY_FILE_PROBLEM, str(error)) from error

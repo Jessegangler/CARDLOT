@@ -17,6 +17,7 @@ from cardlot.plaid import CHANGED_WHILE_READING, CONNECTION_FAILED, SIGN_IN_REQU
 from cardlot.services import bank_connections, feeds
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
+from cardlot.sign_in_keys import SESSION_INFO, SignInKeys
 
 START = date(2026, 12, 1)
 CHECKING = {"account_id": "TEST-checking", "name": "Checking", "mask": "0000", "balances": {"current": 100.1}}
@@ -263,11 +264,15 @@ def test_starts_from_the_last_statement_day(session, approver):
     assert bank_connections.default_start_date(session, bank) == date(2026, 12, 16)
 
 
-def test_a_changed_secret_is_explained(session, plaid, connect):
+def test_a_changed_secret_changes_nothing_and_a_missing_key_is_explained(session, plaid, connect):
     connection = connect()
     plaid.secret = "TEST-another"
     bank_connections.sync(session, plaid, connection)
-    assert "connect again" in connection.error_message
+    assert connection.error_code == ""
+    session.info[SESSION_INFO] = SignInKeys(None)  # as on another computer
+    bank_connections.sync(session, plaid, connection)
+    assert connection.error_code == bank_connections.UNREADABLE_TOKEN
+    assert "another computer" in connection.error_message and "connect it again" in connection.error_message
 
 
 def test_settings_turn_the_feed_on(monkeypatch):
