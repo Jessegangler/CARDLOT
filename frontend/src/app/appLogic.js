@@ -13,8 +13,9 @@
 import { onRefused } from "../lib/apiClient";
 import { can, setPermissions } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
+import { passwordLinkToken } from "./passwordLink";
 import { appInitialState } from "./initialState.js";
-import { addressOf, hasOpenPage, insteadOf, pageAt } from "./pageAddress";
+import { addressOf, hasOpenPage, insteadOf, opening, pageAt, turnedOffPage } from "./pageAddress";
 import { PARTNER_COLORS } from "../lib/partnerColors";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
@@ -71,7 +72,15 @@ export class AppLogic {
 
   /** Signs the user straight in if the server allows it (see session.ts), or else shows the sign-in screen. */
   async resumeSession() {
+    if (passwordLinkToken()) {
+      this.setState({ screen: "login" }); // the link from the email opens its own page there, signed in or not
+      return;
+    }
     const user = await restoreSession();
+    if (user === "setUp") {
+      this.setState({ screen: "login", loginStep: "setUp" });
+      return;
+    }
     if (!user) {
       this.setState({ screen: "login" });
       return;
@@ -111,7 +120,11 @@ export class AppLogic {
     const { meId } = this.state;
     try {
       const user = await loadMe();
-      if (meId === this.state.meId) this.takeAccess(user);
+      if (meId !== this.state.meId) return;
+      // Someone else signed in from another tab: what is saved here would go under their name, so open as them.
+      // Or a new role needs the second step first.
+      if (meId && (user.id !== meId || user.second_step_missing)) window.location.reload();
+      else this.takeAccess(user);
     } catch {
       // Offline or signed out: the next answer, or the sign-in screen, puts it right.
     } finally {
@@ -145,7 +158,11 @@ export class AppLogic {
     if (s.loginBusy) return;
     this.setState({ loginBusy: true, loginError: "" });
     try {
-      const user = await signIn(s.loginName || "", s.loginPassword || "");
+      const user = await signIn(s.loginName || "", s.loginPassword || "", s.loginCode || "");
+      if (typeof user === "string") {
+        this.setState({ loginStep: user });
+        return;
+      }
       this.takeAccess(user);
       this.setState({
         screen: "home",
@@ -153,19 +170,32 @@ export class AppLogic {
         me: personKey(user),
         meName: displayName(user),
         loginPassword: "",
+        loginStep: "",
+        loginCode: "",
       });
       this.signedIn(user);
     } catch (error) {
-      this.setState({ loginError: error instanceof Error ? error.message : "Sign-in failed." });
+      this.setState({ loginCode: "", loginError: error instanceof Error ? error.message : "Sign-in failed." });
     } finally {
       this.setState({ loginBusy: false });
     }
   }
 
+  /** The second step is set up, so everything opens. */
+  secondStepReady() {
+    this.setState({ screen: "starting", loginPassword: "", loginStep: "" });
+    return this.resumeSession();
+  }
+
   async signOut() {
+    try {
+      await signOut();
+    } catch {
+      this.say("You are still signed in: the server can't be reached. Try again when it can.");
+      return;
+    }
     this.stopServerNotifications();
     onRefused(null);
-    await signOut();
     setPermissions(undefined);
     this.setState({
       screen: "starting",
@@ -180,6 +210,8 @@ export class AppLogic {
       role: "",
       roleName: "",
       loginPassword: "",
+      loginStep: "",
+      loginCode: "",
     });
     await this.resumeSession();
   }
@@ -311,11 +343,17 @@ export class AppLogic {
         label: l,
         isOpen: s.screen === k,
         cls: s.screen === k ? "nb nbOn" : "nb",
-        go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
+        go: () =>
+          this.setState(
+            opening({ ...this.state, screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
+          ),
       }));
     return {
       nav,
       screenKey: s.screen,
+      // A page of something the business turned off says so, until this person opens it anyway.
+      isTurnedOff: turnedOffPage(s) !== null && turnedOffPage(s) !== s.openedAnyway,
+      openAnyway: () => this.setState({ openedAnyway: turnedOffPage(this.state) }),
       // me: the stable key for themes, to-dos, notes and notifications; meName: the name to show.
       me: s.me,
       meName: s.meName || s.me,
@@ -401,6 +439,9 @@ export class AppLogic {
       goHome: set({ screen: "home", menu: false }),
       setLoginName: (e) => this.setState({ loginName: e.target.value }),
       setLoginPassword: (e) => this.setState({ loginPassword: e.target.value }),
+      setLoginCode: (loginCode) => this.setState({ loginCode }),
+      backToPassword: () => this.setState({ loginStep: "", loginCode: "", loginPassword: "", loginError: "" }),
+      secondStepReady: () => this.secondStepReady(),
       submitSignIn: (e) => {
         e.preventDefault();
         this.signIn();
@@ -409,6 +450,8 @@ export class AppLogic {
       loginPassword: s.loginPassword,
       loginError: s.loginError,
       loginBusy: s.loginBusy,
+      loginStep: s.loginStep,
+      loginCode: s.loginCode,
     };
   }
 }

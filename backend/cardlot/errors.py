@@ -22,7 +22,7 @@ class ChangedMeanwhile(BookkeepingError):
 
 
 class TooManyTries(BookkeepingError):
-    """Too many wrong passwords; the message says how long to wait."""
+    """Too many wrong passwords or codes; the message says how long to wait."""
 
 
 class NotSignedIn(BookkeepingError):

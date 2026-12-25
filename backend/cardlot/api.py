@@ -8,6 +8,8 @@ Errors come back as {"detail": "<plain-English reason>"} with a 4xx status (docs
 from __future__ import annotations
 
 import logging
+import os
+import signal
 import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -16,12 +18,13 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from . import __version__
 from .backup_schedule import keep_backed_up
 from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
-from .config import load_settings
+from .config import OWN_ADDRESS, load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .deps import check_permission
 from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
@@ -29,6 +32,7 @@ from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
 from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied, TooManyTries
 from .leaked_passwords import is_leaked
+from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .own_keys import OwnKeys
 from .plaid import PlaidClient
@@ -49,6 +53,7 @@ from .routes import (
     contacts,
     dashboard,
     documents,
+    download_everything,
     events,
     feeds,
     grading,
@@ -77,6 +82,7 @@ from .routes import (
     setup,
     show_events,
     show_jobs,
+    starting_balances,
     tasks,
     todos,
     updates,
@@ -95,11 +101,13 @@ from .services import (
     ebay_orders,
     restore_pending,
     restored_cards,
+    second_step,
     uploads,
 )
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
+from .services.download_everything import DownloadMaker
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
@@ -134,6 +142,9 @@ def create_app(
     leaked_password_check: Callable[[str], bool] = is_leaked,
     notice_receiver: NoticeReceiver | None = None,
     keys_dir: Path | None = None,
+    address: str = OWN_ADDRESS,
+    mailer: Mailer | None = None,
+    online: bool = False,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -149,7 +160,9 @@ def create_app(
     ``leaked_password_check`` says whether a new password is known from a break-in (leaked_passwords.py).
     ``notice_receiver`` is where eBay's account deletion notices are picked up.
     ``keys_dir`` is where the keys typed on the Connections page are kept (own_keys.py). None: it takes no keys.
-    ``practice_copy`` tells the browser to say "Practice copy" on every page."""
+    ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
+    ``practice_copy`` tells the browser to say "Practice copy" on every page.
+    ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md)."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
         backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
@@ -181,6 +194,10 @@ def create_app(
             ebay_health.keys_gone(session)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
+    download_maker = None
+    if backups_dir is not None:
+        download_maker = DownloadMaker(session_factory, files_dir, backups_dir.parent / "downloads")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
@@ -199,6 +216,8 @@ def create_app(
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
+        if download_maker is not None:
+            threading.Thread(target=download_maker.keep_tidy, args=(stop,), daemon=True).start()
         yield
         stop.set()
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
@@ -208,8 +227,13 @@ def create_app(
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
     app.state.backup_plan = backup_plan
+    app.state.download_maker = download_maker
     app.state.sign_in_required = sign_in_required
     app.state.practice_copy = practice_copy
+    app.state.address = address
+    app.state.mailer = mailer
+    app.state.restart = _close_to_be_opened_again if online else None
+    app.state.second_step_key = second_step.load_key(files_dir.parent if files_dir else None)
     app.state.leaked_password_check = leaked_password_check
     app.state.plaid = plaid
     app.state.ebay = ebay
@@ -238,6 +262,7 @@ def create_app(
     app.include_router(show_jobs.router)
     app.include_router(purchase_drafts.router)
     app.include_router(setup.router)
+    app.include_router(starting_balances.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
     app.include_router(consignments.router)
@@ -256,6 +281,7 @@ def create_app(
     app.include_router(reports.router)
     app.include_router(notifications.router)
     app.include_router(backups.router)
+    app.include_router(download_everything.router)
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)
@@ -274,6 +300,7 @@ def create_app(
     app.include_router(search.router)
     app.include_router(updates.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+    app.add_exception_handler(OperationalError, _busy_response)
 
     app.state.update_checker = update_checker or UpdateChecker()
 
@@ -295,6 +322,20 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
     return JSONResponse(status_code=status, content={"detail": str(error)})
 
 
+def _busy_response(_request: Request, error: Exception) -> JSONResponse:
+    if "database is locked" not in str(error):
+        raise error
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Someone else is saving something big, such as an import. Nothing was saved. Try again."},
+    )
+
+
+def _close_to_be_opened_again() -> None:
+    """The server's service (scripts/server/cardlot.service) opens CARDLOT again whenever it closes."""
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 settings = load_settings()
 if settings.practice_copy:
     open_practice_folder(settings.data_dir)
@@ -313,4 +354,7 @@ app = create_app(
     settings.second_backup_dir,
     notice_receiver=settings.notice_receiver,
     keys_dir=settings.keys_dir,
+    address=settings.address,
+    mailer=settings.mailer,
+    online=settings.online,
 )

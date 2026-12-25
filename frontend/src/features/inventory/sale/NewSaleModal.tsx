@@ -8,11 +8,12 @@
 import { useState, type ReactNode } from "react";
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { LookOnly } from "../../../lib/LookOnly";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { can } from "../../../lib/whoIsIn";
-import { splitNote } from "../consignment/consignmentLogic";
+import { feeCents, splitNote } from "../consignment/consignmentLogic";
 import "../inventory.css";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
@@ -25,7 +26,7 @@ import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { loadCard, type CardRow } from "../cards/cardsApi";
 import { FrontPicture } from "../cards/FrontPicture";
 import { loadLowValueCards } from "../lowValue/lowValueApi";
-import { parseCards } from "../lowValue/lowValueLogic";
+import { costOf, parseCards } from "../lowValue/lowValueLogic";
 import { todayLocal } from "../../performance/dateRange";
 import { FeesToAdd } from "./FeesToAdd";
 import {
@@ -40,6 +41,7 @@ import {
 import {
   SALE_PAYMENT_LABELS,
   buildSalePreview,
+  fromPileOf,
   howToPay,
   invoiceText,
   keepsFee,
@@ -92,8 +94,15 @@ export function NewSaleModal({ v }: ViewProps) {
 
   const input = { buyerName, buyerState, cards, fromPile, shipping };
   const preview = buildSalePreview(input);
-  const pileCount = Math.min(parseCards(fromPile?.count ?? "") ?? 0, pile.data?.cards ?? 0);
-  const pileCost = pile.data?.cards ? Math.floor((pile.data.cost_cents * pileCount) / pile.data.cards) : 0;
+  const namedPiles = pile.data?.piles ?? [];
+  const namedPile = namedPiles.find((each) => each.id === fromPile?.pileId) ?? null;
+  const soldPile = namedPile ?? pile.data;
+  const pileCount = Math.min(parseCards(fromPile?.count ?? "") ?? 0, soldPile?.cards ?? 0);
+  const pilePrice = parseDollarsToCents(fromPile?.price ?? "") ?? 0;
+  const theirDeal = namedPile?.consignment ?? null;
+  const ourCost = soldPile ? costOf(soldPile, pileCount) : 0;
+  // Of what someone else's cards sell for, only our fee is ours.
+  const pileCost = theirDeal ? pilePrice - feeCents(theirDeal, pilePrice, pileCount) : ourCost;
   const profit = saleProfit(input, payment, fee, preview.totalCents, pileCost);
   const missing = (step: SaleStep) =>
     preview.missing[step].map((problem) => (
@@ -163,6 +172,7 @@ export function NewSaleModal({ v }: ViewProps) {
               count: String(low.count),
               price: formatCents(low.price_cents).replace("$", ""),
               description: low.description,
+              pileId: low.pile_id ?? null,
             }
           : null,
       );
@@ -183,7 +193,7 @@ export function NewSaleModal({ v }: ViewProps) {
     });
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="Sell to a buyer">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">{mayOnlyLook ? "Unpaid sales" : "Sell to a buyer"}</h2>
@@ -253,10 +263,28 @@ export function NewSaleModal({ v }: ViewProps) {
                 <CardPicker label="Add a card" picked={cards.map((card) => card.cardId)} onPick={addCard} enterPicks />
                 {fromPile ? (
                   <div className="purchase-card-row">
+                    {namedPiles.length ? (
+                      <select
+                        className="in purchase-card-name"
+                        aria-label="Which pile"
+                        value={fromPile.pileId ?? ""}
+                        onChange={(e) => {
+                          const picked = namedPiles.find((each) => each.id === Number(e.target.value)) ?? null;
+                          setFromPile(fromPileOf(fromPile, fromPile.count, picked));
+                        }}
+                      >
+                        <option value="">Without a pile name</option>
+                        {namedPiles.map((each) => (
+                          <option key={each.id} value={each.id}>
+                            {each.name} ({each.cards.toLocaleString("en-US")} left)
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
                     <input
                       className="in purchase-card-price"
                       value={fromPile.count}
-                      onChange={(e) => setFromPile({ ...fromPile, count: e.target.value })}
+                      onChange={(e) => setFromPile(fromPileOf(fromPile, e.target.value, namedPile))}
                       placeholder="How many"
                       aria-label="How many low-value cards"
                     />
@@ -315,7 +343,14 @@ export function NewSaleModal({ v }: ViewProps) {
                 ))}
                 {fromPile ? (
                   <label className="purchase-card-row">
-                    <span className="purchase-card-name">All the low-value cards together</span>
+                    <span className="purchase-card-name">
+                      All the low-value cards together
+                      {theirDeal ? (
+                        <small className="sale-owner">
+                          {splitNote({ consignment: theirDeal, lowest_price_cents: null }, pilePrice, pileCount)}
+                        </small>
+                      ) : null}
+                    </span>
                     <input
                       className="in purchase-card-price"
                       value={fromPile.price}
@@ -463,7 +498,7 @@ export function NewSaleModal({ v }: ViewProps) {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

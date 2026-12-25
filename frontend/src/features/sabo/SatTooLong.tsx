@@ -59,28 +59,30 @@ function Purchase({ purchase }: { purchase: SatPurchase }) {
       </button>{" "}
       {purchase.words}
       {open ? (
-        <table className="sbTable">
-          <thead>
-            <tr>
-              <th>Card</th>
-              <th>How long</th>
-              <th>Price</th>
-              <th>Sabo suggests</th>
-            </tr>
-          </thead>
-          <tbody>
-            {purchase.rows.map((card) => (
-              <tr key={card.id} className="tr" {...cardLink({ id: card.id, title: card.description })}>
-                <td>
-                  <strong>{card.serial}</strong> {card.description}
-                </td>
-                <td>{card.owned}</td>
-                <td>{formatCents(card.price_cents)}</td>
-                <td>{card.suggestion}</td>
+        <div className="wide-table">
+          <table className="sbTable">
+            <thead>
+              <tr>
+                <th>Card</th>
+                <th>How long</th>
+                <th>Price</th>
+                <th>Sabo suggests</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {purchase.rows.map((card) => (
+                <tr key={card.id} className="tr" {...cardLink({ id: card.id, title: card.description })}>
+                  <td>
+                    <strong>{card.serial}</strong> {card.description}
+                  </td>
+                  <td>{card.owned}</td>
+                  <td>{formatCents(card.price_cents)}</td>
+                  <td>{card.suggestion}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </li>
   );

@@ -1,6 +1,7 @@
 // Inventory dashboard: stock, listings, sales, aging and lot returns from the cards and sales on record
 // (GET /api/inventory/summary). The wording and bar sizes come from summaryLogic.ts.
 
+import { uses } from "../../../lib/features";
 import type { ViewProps } from "../../../app/types";
 import { ErrorText } from "../../../lib/ErrorText";
 import { can } from "../../../lib/whoIsIn";
@@ -28,9 +29,11 @@ export function InventoryDashboard({ v }: ViewProps) {
       >
         <h1 className="h2">Inventory dashboard</h1>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button className="btn2" onClick={v.openWhatnot}>
-            {can("sell") ? "Build Whatnot show list" : "See the Whatnot show being planned"}
-          </button>
+          {uses("whatnot") ? (
+            <button className="btn2" onClick={v.openWhatnot}>
+              {can("sell") ? "Build Whatnot show list" : "See the Whatnot show being planned"}
+            </button>
+          ) : null}
         </div>
       </div>
       {summary.error ? (

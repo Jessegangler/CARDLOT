@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { Overlay } from "../../lib/Overlay";
 import { LookOnly } from "../../lib/LookOnly";
 import { useEscapeToClose } from "../../lib/useEscape";
 import { can } from "../../lib/whoIsIn";
@@ -67,7 +68,7 @@ interface WindowProps {
 function ChangeWindow({ title, mayChange, close, children }: WindowProps) {
   useEscapeToClose(close);
   return (
-    <div className="purchase-overlay" role="dialog" aria-label={title}>
+    <Overlay label={title}>
       <div className="card purchase-card show-mode">
         <div className="purchase-head">
           <h2 className="h2">{title}</h2>
@@ -78,7 +79,7 @@ function ChangeWindow({ title, mayChange, close, children }: WindowProps) {
         {mayChange ? null : <p>Your role can look at this, but not change it.</p>}
         <LookOnly when={!mayChange}>{children}</LookOnly>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

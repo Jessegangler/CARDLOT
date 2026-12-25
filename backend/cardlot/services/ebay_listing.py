@@ -7,7 +7,7 @@ import html
 import re
 import threading
 from dataclasses import dataclass
-from datetime import UTC, date, timedelta
+from datetime import UTC, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,7 @@ from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, EbayConnection, EbayRequiredDetails, PhotoSide, User, utcnow
 from ..money import dollars, fmt, to_cents
 from ..permissions import Permission, require
-from . import card_photos, ebay_account, restore_pending, still_live
+from . import business, card_photos, ebay_account, restore_pending, still_live
 from .card_details import GradeNotClear, ListingFacts, listing_facts
 from .card_match import REFERENCE_NUMBER, Grade
 from .cards import card_leaving
@@ -440,7 +440,7 @@ def _save_listing(session: Session, card: Card, listing_id: str, price_cents: in
     status = card.status
     on_show = on_open_whatnot_show(session, card)
     left = on_show or status not in (CardStatus.HOLD, CardStatus.LISTED)
-    _mark_listed(card, listing_id, price_cents, offer_id)
+    _mark_listed(session, card, listing_id, price_cents, offer_id)
     if left:
         card_leaving(session, [card], Channel.WHATNOT if on_show else card.sold_channel or Channel.NONE)
         if not on_show:  # one on a show stays Listed, as any listed card there does
@@ -455,13 +455,13 @@ def _left_words(card: Card) -> str:
     )
 
 
-def _mark_listed(card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:
+def _mark_listed(session: Session, card: Card, listing_id: str, price_cents: int, offer_id: str = "") -> None:
     """``offer_id`` is empty for a listing made on eBay by hand, which CARDLOT can't end."""
     card.status = CardStatus.LISTED
     card.ebay_item_id = listing_id
     card.ebay_offer_id = offer_id
     card.listed_price_cents = price_cents
-    card.listed_date = date.today()
+    card.listed_date = business.today(session)
 
 
 def offer_details(
@@ -563,7 +563,7 @@ def listed_by_hand(session: Session, user: User, card: Card, link: str, price_ce
         raise BookkeepingError(f"{card.serial} already sold on eBay and waits for the payout.")
     if card.status == CardStatus.LISTED and card.ebay_item_id:
         raise BookkeepingError(f"Card {card.serial} already has its listing.")
-    _mark_listed(card, found.group(1), price_cents)
+    _mark_listed(session, card, found.group(1), price_cents)
     audit.log(
         session,
         user,

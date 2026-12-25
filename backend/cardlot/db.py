@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from datetime import date
 
 from sqlalchemy import (
     Column,
@@ -42,11 +41,14 @@ from .models import (
     ShowJob,
 )
 
+# How long one change waits for another to be saved. An import of thousands of cards takes a while.
+SAVE_WAIT_SECONDS = 30
+
 
 def make_engine(url: str) -> Engine:
     kwargs = {}
     if url.startswith("sqlite"):
-        kwargs["connect_args"] = {"check_same_thread": False}
+        kwargs["connect_args"] = {"check_same_thread": False, "timeout": SAVE_WAIT_SECONDS}
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 
@@ -101,8 +103,20 @@ def _start_shipping_watch(engine: Engine) -> None:
     """Remember the first start with the shipping watch, so the sales from before it never fill its list."""
     with Session(engine) as session:
         if session.scalar(select(ShippingWatchStart.id)) is None:
-            session.add(ShippingWatchStart(started_on=date.today()))
+            session.add(_shipping_watch_from_today(session))
             session.commit()
+
+
+def _shipping_watch_from_today(session: Session) -> ShippingWatchStart:
+    from .services import business  # here, because most services are loaded after this file
+
+    return ShippingWatchStart(started_on=business.today(session))
+
+
+def add_first_rows(session: Session) -> None:
+    """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
+    ``init_db`` adds the same to a new database."""
+    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs()])
 
 
 def _add_missing_columns(engine: Engine) -> set[str]:
@@ -220,11 +234,15 @@ def _fill_our_state(engine: Engine) -> None:
 
 def _fill_show_jobs(engine: Engine) -> None:
     """Every shop starts with the usual jobs and picks who does them."""
+    with Session(engine) as session:
+        session.add_all(_first_show_jobs())
+        session.commit()
+
+
+def _first_show_jobs() -> list[ShowJob]:
     from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
 
-    with Session(engine) as session:
-        session.add_all(ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS)
-        session.commit()
+    return [ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS]
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:

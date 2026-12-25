@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from cardlot.api import create_app
 from cardlot.errors import BookkeepingError
-from cardlot.models import Card, CardStatus, RestoreNote
+from cardlot.models import Card, CardStatus, RestoreNote, SecondStep, User
 from cardlot.services.backups import back_up
 from cardlot.services.cards import next_serial
 from cardlot.services.restore_pending import restore_from_command_line
@@ -77,6 +77,17 @@ def test_restore_asked_on_screen_is_done_at_the_next_start_and_can_be_undone(cli
     client = restart(client, tmp_path)
     assert cards(client) == ["CL-000001", "CL-000002"]
     assert client.get("/api/backups/restore", headers=sign_in(client, "test-approver")).json()["cards"] == []
+
+
+def test_nobody_is_signed_in_by_an_old_session_in_a_backup(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    plan = client.app.state.backup_plan
+    daily = back_up(plan).path  # a whole copy, sessions included
+    client.close()
+    client.app.state.session_factory.kw["bind"].dispose()
+    gc.collect()
+    restore_from_command_line(plan, daily)
+    assert restart(client, tmp_path).get("/api/auth/me", headers=headers).status_code == 401
 
 
 def test_saving_today_first_never_deletes_the_backup_picked_to_restore(client, tmp_path):
@@ -165,6 +176,26 @@ def test_a_browser_on_another_device_never_restores(client):
             refused = client.post(path, json=body, headers=headers | elsewhere)
             assert refused.status_code == 400 and "only done on the PC" in refused.json()["detail"]
     assert client.get("/api/backups/restore", headers=headers).json()["pending"] is None
+
+
+def test_online_it_restores_from_any_browser_and_restarts_itself(client, tmp_path):
+    headers, accountant = sign_in(client, "test-approver"), sign_in(client, "test-accountant")
+    backup, _data = newest_zip(client, headers)
+    with client.app.state.session_factory() as session:  # online both need the second step
+        session.add_all(SecondStep(user_id=user.id, secret="TEST") for user in session.query(User))
+        session.commit()
+    restarts = []
+    client.app.state.restart = lambda: restarts.append("restart")
+    elsewhere = TestClient(client.app, base_url="https://cards.example.com", client=("203.0.113.5", 50000))
+
+    wrong = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "yes"}, headers=headers)
+    refused = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=accountant)
+    assert wrong.status_code == 400 and refused.status_code == 403
+    assert restarts == []
+
+    asked = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=headers)
+    assert asked.json()["pending"] == backup and asked.json()["restarts_itself"]
+    assert restarts == ["restart"]
 
 
 def drop(client, headers, name, data):

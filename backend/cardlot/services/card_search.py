@@ -16,6 +16,7 @@ from sqlalchemy.sql.selectable import TableValuedAlias
 
 from ..models import Card, CardStatus
 from .cards import GONE_STATUSES
+from .import_names import came_in_with, names_with_cards
 from .text_search import contains_text
 
 # Several players on one card are saved in one column with this between them (imports/card_title.py).
@@ -62,6 +63,7 @@ class CardFilters:
     ``values`` goes by column name: any one of the values may match, and "" means not filled in.
     ``flags`` goes by column name too: the card's box must be ticked, or must not be.
     ``numbered`` is whether the card has a print run, such as /299.
+    ``imports`` are names of spreadsheet imports (#481), and "" the cards that came in another way.
     ``extra_field`` is a column of someone's own spreadsheet (#433): the card has it, and ``extra_contains`` is in it.
     Without a name, any of them may have it."""
 
@@ -69,6 +71,7 @@ class CardFilters:
     statuses: list[CardStatus] = field(default_factory=list)
     values: dict[str, list[str]] = field(default_factory=dict)
     flags: dict[str, bool] = field(default_factory=dict)
+    imports: list[str] = field(default_factory=list)
     numbered: bool | None = None
     cost_min_cents: int | None = None
     cost_max_cents: int | None = None
@@ -100,6 +103,7 @@ class FilterChoices:
     variations: list[str]
     graders: list[str]
     grades: list[str]
+    imports: list[str]  # names of spreadsheet imports; none when no card came in with one
     extra_fields: list[str]  # their names; none when no card has any
 
 
@@ -117,6 +121,8 @@ def matching_cards(filters: CardFilters) -> Select[tuple[Card]]:
         elif values:
             conditions.append(getattr(Card, name).in_(values))
     conditions += [getattr(Card, name).is_(ticked) for name, ticked in filters.flags.items()]
+    if filters.imports:
+        conditions.append(came_in_with(filters.imports))
     if filters.numbered is not None:
         conditions.append(Card.print_run != "" if filters.numbered else Card.print_run == "")
     for column, lowest, highest in (
@@ -198,6 +204,7 @@ def filter_choices(session: Session) -> FilterChoices:
         variations=values(Card.variation),
         graders=values(Card.grader),
         grades=values(Card.grade),
+        imports=names_with_cards(session),
         extra_fields=_extra_field_names(session),
     )
 

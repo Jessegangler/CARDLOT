@@ -26,6 +26,9 @@ export function appInitialState(logic) {
     loginPassword: "",
     loginError: "",
     loginBusy: false,
+    /** After a right password: "code" asks for their code, "setUp" lets them set up the second step first. */
+    loginStep: "",
+    loginCode: "",
     themePick: false,
     themes: logic.loadThemes(),
     menu: false,

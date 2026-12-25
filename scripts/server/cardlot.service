@@ -3,6 +3,8 @@
 Description=CARDLOT
 After=network-online.target
 Wants=network-online.target
+# cardlot-update puts this file there while the code or the books are half done.
+ConditionPathExists=!/opt/cardlot/.git/cardlot-keep-closed
 
 [Service]
 User=cardlot
@@ -12,8 +14,9 @@ EnvironmentFile=/etc/cardlot/settings.env
 Environment=CARDLOT_KEYS_DIR=/var/lib/cardlot-keys
 # Only Caddy, on this same server, can reach it, and only Caddy is believed about where a visitor comes from.
 # One worker: the background checks and the eBay call limits count per copy that runs.
-ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
-Restart=on-failure
+ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 10
+# Always: after "Restore" CARDLOT closes itself, and the backup goes back when it opens.
+Restart=always
 RestartSec=5
 
 # It can write in its data folder and the one for its keys, and nowhere else.

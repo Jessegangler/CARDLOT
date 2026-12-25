@@ -1,6 +1,7 @@
 /**
  * Imports and exports: the one place for bringing past data in and taking the books out (B10 D, B8 C).
  *
+ * - Start your books: what the business had on its first day here, from any program or from nothing (#589).
  * - Import a file: a form that asks what the file is (and the dates a Journal Report covers, or the account a
  *   statement is for), so the server puts it where it belongs and refuses a file of another kind. Payout CSVs are dropped in Reconcile,
  *   on the deposit they paid.
@@ -19,6 +20,7 @@ import { useAction, useLoad } from "../useLoad";
 import { CompareWithXero } from "./CompareWithXero";
 import { ImportChartModal } from "./chart/ImportChartModal";
 import { describeUpload } from "./describeUpload";
+import { StartingBalancesCard } from "./starting/StartingBalancesCard";
 import { StatementAccountField } from "./StatementAccountField";
 
 type ImportChoice = UploadKind | "chart";
@@ -63,6 +65,9 @@ export function ImportsExportsScreen({ isApprover, go }: ScreenProps) {
   const s = status.data;
   return (
     <div className="bkGrid">
+      <div className="startWide">
+        <StartingBalancesCard isApprover={isApprover} onChanged={status.reload} />
+      </div>
       <ImportForm isApprover={isApprover} onImported={status.reload} />
       <Card title="Bringing the books over from Xero" flow="B10 D">
         <LoadState loading={status.loading} error={status.error} empty={!s}>

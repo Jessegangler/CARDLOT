@@ -10,6 +10,10 @@
   overflow-y: auto;
   z-index: 10;
 }
+/* The window gets the keyboard itself when it opens; the boxes and buttons in it show theirs. */
+[role="dialog"][tabindex="-1"]:focus {
+  outline: none;
+}
 .purchase-card {
   width: 100%;
   max-width: 860px;
@@ -185,6 +189,10 @@
   display: flex;
   gap: 8px;
 }
+.show-mode-row > button,
+.show-mode-top > button {
+  flex: none;
+}
 .show-mode-card {
   font-weight: 700;
 }
@@ -249,6 +257,18 @@
   min-width: 130px;
   text-align: right;
   font-size: 20px;
+}
+@media (max-width: 619px) {
+  .show-mode-tabs > button {
+    padding-inline: 4px;
+    font-size: 15px;
+  }
+  .show-mode .show-mode-count {
+    width: 100px;
+  }
+  .show-mode .show-mode-price {
+    width: 88px;
+  }
 }
 .show-totals {
   display: flex;
@@ -417,8 +437,13 @@
   color: var(--danger);
 }
 /* Card details (cards/CardDetails.tsx). */
+.purchase-head .card-table-serial {
+  white-space: nowrap;
+}
 .card-details-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   align-items: center;
 }
@@ -885,4 +910,17 @@ span[data-open-card]:hover {
   color: var(--danger);
   font-size: 0.85em;
   opacity: 0.8;
+}
+/* The keyboard scrolls to a box above the totals at the bottom, not behind them. */
+.purchase-overlay:has(.sale-totals, .sheet-totals) {
+  scroll-padding-bottom: 210px;
+}
+/* On a low window (a phone on its side, or zoomed in) they would take half of it, so there they are in their place. */
+@media (max-height: 620px) {
+  .sale-totals {
+    position: static;
+  }
+  .purchase-overlay:has(.sale-totals, .sheet-totals) {
+    scroll-padding-bottom: 0;
+  }
 }

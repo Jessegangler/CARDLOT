@@ -118,7 +118,7 @@ def test_low_value_cards_wait_too_and_are_booked_with_the_fee(client, headers):
     too_many = client.post(URL, json=body(card_id, from_pile=[{**row, "count": 101}]), headers=headers)
     assert too_many.status_code == 400 and "Only 100" in too_many.json()["detail"]
     made = client.post(URL, json=body(card_id, from_pile=[row]), headers=headers).json()
-    assert (made["total_cents"], made["from_pile"]) == (6000, [row])
+    assert (made["total_cents"], made["from_pile"]) == (6000, [{**row, "pile_id": None}])
     shown = client.get(f"/api/inventory/cards/{card_id}", headers=headers).json()
     assert shown["waiting_for"] == "TEST Buyer"
 

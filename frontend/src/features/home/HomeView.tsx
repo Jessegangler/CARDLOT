@@ -3,6 +3,7 @@
 // desktop; HomeCompact.tsx puts the same parts in another order for phones and tablets (docs/home-layout.md).
 // The view only renders; every value and handler comes from the view model (v).
 
+import { uses } from "../../lib/features";
 import { Fragment, useState } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
@@ -127,26 +128,28 @@ export function HomeView({ v }: ViewProps) {
             {dates}
           </div>
           <ShowsToWrapUp v={v} />
-          {can("see_mileage") ? <ShowsWithoutDrive /> : null}
+          {uses("mileage") && can("see_mileage") ? <ShowsWithoutDrive /> : null}
           {figures}
           {sabo}
           <Problem error={recaps.error} />
           <div className={`home-work ${workShape}`}>
-            <div className="todoGrid">
-              <NoteFilters filters={v.noteFilters} />
-              {hasTabs ? (
-                <>
-                  {mine ? board(mine) : null}
-                  <TeamTabs members={others}>{board}</TeamTabs>
-                </>
-              ) : (
-                members.map(board)
-              )}
-            </div>
+            {uses("todos") ? (
+              <div className="todoGrid">
+                <NoteFilters filters={v.noteFilters} />
+                {hasTabs ? (
+                  <>
+                    {mine ? board(mine) : null}
+                    <TeamTabs members={others}>{board}</TeamTabs>
+                  </>
+                ) : (
+                  members.map(board)
+                )}
+              </div>
+            ) : null}
             <div className="home-work-side">
-              <KeepingUp goTo={v.goTo} />
+              {uses("todos") ? <KeepingUp goTo={v.goTo} /> : null}
               {can("see_books") ? <WeekReel goTo={v.goTo} /> : null}
-              <TrashCan bump={Number(v.trashBump ?? 0)} />
+              {uses("todos") ? <TrashCan bump={Number(v.trashBump ?? 0)} /> : null}
             </div>
           </div>
         </main>

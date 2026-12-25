@@ -17,8 +17,9 @@ import {
   type Direction,
   type Terms,
 } from "./consignmentApi";
-import { readFee, withEbayNote, type FeeKind } from "./consignmentLogic";
+import { countCards, newPileOf, readFee, withEbayNote, type FeeKind, type PileBoxes } from "./consignmentLogic";
 import { FormEnd } from "./FormEnd";
+import { NewPileRows } from "./TheirPiles";
 
 interface TermsBoxes {
   reach: string;
@@ -115,9 +116,8 @@ interface Line {
   lowest: string;
 }
 
+const NO_PILE = "Give each pile a name and a number of cards. An asking price is a dollar amount above $0.";
 const NO_FEE = "Type the fee: a percentage from 0 to 100, or an amount per card.";
-const countCards = (count: number) => `${count} card${count === 1 ? "" : "s"}`;
-
 interface NewDealFormProps {
   direction: Direction;
   today: string;
@@ -131,9 +131,12 @@ export function NewDealForm({ direction, today, saved, close }: NewDealFormProps
   const [boxes, setBoxes] = useState(startingTerms);
   const [title, setTitle] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
+  const [piles, setPiles] = useState<PileBoxes[]>([]);
   const { busy, error, run } = useAction();
   const isIn = direction === "in";
   const terms = termsOf(boxes);
+  const newPiles = piles.flatMap((pile) => newPileOf(pile) ?? []);
+  const total = lines.length + newPiles.reduce((sum, pile) => sum + pile.cards, 0);
   const badPrice = lines.some((line) => parseDollarsToCents(line.lowest) === null);
 
   const addTyped = () => {
@@ -154,6 +157,7 @@ export function NewDealForm({ direction, today, saved, close }: NewDealFormProps
           ? await takeIn(
               deal,
               lines.map((line) => ({ description: line.description, lowest_price_cents: lowest(line) })),
+              newPiles,
             )
           : await handOver(
               deal,
@@ -162,11 +166,17 @@ export function NewDealForm({ direction, today, saved, close }: NewDealFormProps
       },
       () => {
         const what = isIn ? "taken in for" : "handed over to";
-        saved(withEbayNote(`${countCards(lines.length)} ${what} ${name.trim()}.`, result.maybe_on_ebay));
+        saved(withEbayNote(`${countCards(total)} ${what} ${name.trim()}.`, result.maybe_on_ebay));
       },
     );
   };
-  const problem = !terms ? NO_FEE : badPrice ? "A lowest price is not a dollar amount." : "";
+  const problem = !terms
+    ? NO_FEE
+    : badPrice
+      ? "A lowest price is not a dollar amount."
+      : newPiles.length < piles.length
+        ? NO_PILE
+        : "";
 
   return (
     <form
@@ -235,6 +245,7 @@ export function NewDealForm({ direction, today, saved, close }: NewDealFormProps
           </button>
         </div>
       ))}
+      {isIn ? <NewPileRows piles={piles} change={setPiles} /> : null}
       <LiveOnEbayWarning cardIds={lines.flatMap((line) => line.cardId ?? [])} />
       <p className="consign-note">
         {isIn
@@ -243,8 +254,8 @@ export function NewDealForm({ direction, today, saved, close }: NewDealFormProps
       </p>
       <FormEnd
         error={problem || error}
-        busy={busy || Boolean(problem) || !lines.length || !name.trim()}
-        save={isIn ? `Take in ${countCards(lines.length)}` : `Hand over ${countCards(lines.length)}`}
+        busy={busy || Boolean(problem) || !total || !name.trim()}
+        save={isIn ? `Take in ${countCards(total)}` : `Hand over ${countCards(lines.length)}`}
         close={close}
       />
     </form>

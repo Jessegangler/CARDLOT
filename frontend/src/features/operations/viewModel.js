@@ -1,7 +1,7 @@
 // View model for operations: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
-import { mayOpen } from "../../lib/access";
+import { inMenu } from "../../lib/access";
 
 export const operationsMethods = {
   /* OPERATIONS HUB (screen 'ops'): mileage log, documents and the business history. */
@@ -23,7 +23,7 @@ export const operationsMethods = {
         ["history", "History"],
         ["track", "What we track"],
       ]
-        .filter(([k]) => mayOpen("ops", k))
+        .filter(([k]) => inMenu("ops", k))
         .map(([k, l]) => ({
           l,
           isOpen: o.tab === k,

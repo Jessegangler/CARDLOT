@@ -5,6 +5,7 @@ POST /api/inventory/imports           the same, plus ``cards``, ``cost_cents`` a
                                       said yes to
 GET  /api/inventory/imports           the latest ones, and whether each can be undone
 POST /api/inventory/imports/{id}/undo
+PATCH /api/inventory/imports/{id}     {name}: what its cards are found by in the inventory
 
 Both uploads take these choices:
     ``sheets``       JSON list of the sheet names to read; without it, every sheet that looks like an inventory
@@ -15,6 +16,7 @@ Both uploads take these choices:
     ``typed``        JSON list of {sheet, row, column, value}: what a person typed in place of a cell
     ``bring_in_doubts``  JSON list of the kinds of doubt whose rows come in, though they may be in already
     ``bring_in_rows``    JSON list of {sheet, row, bring_in}: the same for one row, whatever its kind says
+    ``boxes``        JSON list of {sheet, row, becomes}: "cards", "pile" or "out" for a row with many cards
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, UploadFile
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
@@ -35,14 +37,16 @@ from ..imports.any_sheet.files import MAX_SHEET_FILE_BYTES
 from ..imports.any_sheet.matching import ColumnMatch
 from ..models import CardStatus, InventoryImport, as_utc
 from ..permissions import Permission, require
-from ..services import inventory_imports
+from ..services import import_names, inventory_imports
 from ..services.cards_already_in import Asked, Doubt
+from ..services.import_piles import Becomes, Box
 from ..services.inventory_imports import Choices, Reading
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 CARDS_SHOWN = 50
 ASKED_SHOWN = 20  # of each kind of doubt. A kind with no more than this is asked row by row
+BOXES_SHOWN = 50
 PROBLEMS_SHOWN = 5_000  # the screen offers them as a file, so nearly always all of them
 LEFT_BLANK_SHOWN = 200  # these cards come in anyway
 
@@ -65,6 +69,10 @@ class TypedIn(RowIn):
 
 class BringInRowIn(RowIn):
     bring_in: bool
+
+
+class BoxIn(RowIn):
+    becomes: Becomes
 
 
 class FieldOut(BaseModel):
@@ -130,6 +138,19 @@ class AgainOut(BaseModel):
     doubts: list[DoubtOut]
 
 
+class BoxOut(BaseModel):
+    """A row with many cards. ``cards_in_pile``: how many our pile with the same name has. null: there is none."""
+
+    sheet: str
+    row: int
+    name: str
+    cards: int
+    cost_cents: int
+    asking_price_cents: int | None
+    becomes: Becomes
+    cards_in_pile: int | None
+
+
 class PreviewOut(BaseModel):
     file_name: str
     already_in: str  # why this same file can't be saved again, or ""
@@ -137,6 +158,8 @@ class PreviewOut(BaseModel):
     sheets: list[SheetOut]
     totals: TotalsOut  # of what comes in
     again: AgainOut
+    boxes: list[BoxOut]
+    more_boxes: int
     seen: str  # to send back with the save
     cards: list[CardDraft]
     more_cards: int
@@ -154,9 +177,11 @@ class ImportOut(BaseModel):
     created_at: datetime
     created_by: str
     file_name: str
+    name: str
     cards: int
     rows: int
     cost_cents: int
+    pile_cards: int  # of ``cards``, the ones that went in low-value piles
     sold_cards: int
     rows_left_out: int
     rows_already_in: int
@@ -171,6 +196,7 @@ ROWS = TypeAdapter(list[RowIn])
 TYPED = TypeAdapter(list[TypedIn])
 DOUBTS = TypeAdapter(list[Doubt])
 BRING_IN_ROWS = TypeAdapter(list[BringInRowIn])
+BOXES = TypeAdapter(list[BoxIn])
 
 
 def _choices(
@@ -181,6 +207,7 @@ def _choices(
     typed: Annotated[str | None, Form()] = None,
     bring_in_doubts: Annotated[str | None, Form()] = None,
     bring_in_rows: Annotated[str | None, Form()] = None,
+    boxes: Annotated[str | None, Form()] = None,
 ) -> Choices:
     try:
         chosen = SHEET_NAMES.validate_json(sheets) if sheets else None
@@ -189,6 +216,7 @@ def _choices(
         typed_cells = TYPED.validate_json(typed) if typed else []
         doubts = DOUBTS.validate_json(bring_in_doubts) if bring_in_doubts else []
         answers = BRING_IN_ROWS.validate_json(bring_in_rows) if bring_in_rows else []
+        box_answers = BOXES.validate_json(boxes) if boxes else []
     except ValueError as problem:
         raise BookkeepingError("The chosen sheets, columns or rows could not be read.") from problem
     by_sheet: dict[str, dict[int, str | None]] = defaultdict(dict)
@@ -205,6 +233,7 @@ def _choices(
         typed_by_sheet,
         frozenset(doubts),
         {(row.sheet, row.row): row.bring_in for row in answers},
+        {(row.sheet, row.row): row.becomes for row in box_answers},
     )
 
 
@@ -250,6 +279,17 @@ def undo_import(import_id: int, session: DbSession, user: CurrentUser) -> Import
     return _import_out(row, "This import is already undone.")
 
 
+class ImportNameIn(BaseModel):
+    name: str = Field(max_length=import_names.LONGEST_NAME)
+
+
+@router.patch("/imports/{import_id}")
+def rename_import(import_id: int, body: ImportNameIn, session: DbSession, user: CurrentUser) -> dict[str, str]:
+    row = import_names.rename(session, user, import_id, body.name)
+    session.commit()
+    return {"name": row.name}
+
+
 def _uploaded(file: UploadFile) -> tuple[str, bytes]:
     # One byte past the limit is enough to see that a file is too big.
     return file.filename or "The file", file.file.read(MAX_SHEET_FILE_BYTES + 1)
@@ -261,9 +301,11 @@ def _import_out(row: InventoryImport, why_not: str) -> ImportOut:
         created_at=as_utc(row.created_at),
         created_by=(row.created_by.display_name or row.created_by.username) if row.created_by else "",
         file_name=row.file_name,
+        name=import_names.shown_name(row),
         cards=row.cards,
         rows=row.rows,
         cost_cents=row.cost_cents,
+        pile_cards=row.pile_cards,
         sold_cards=row.sold_cards,
         rows_left_out=row.rows_left_out,
         rows_already_in=row.rows_already_in,
@@ -288,6 +330,8 @@ def _out(file_name: str, reading: Reading, choices: Choices, already_in: str) ->
         sheets=[_sheet_out(sheet) for sheet in found.sheets],
         totals=_totals(cards, problems),
         again=_again_out(reading, choices),
+        boxes=[_box_out(box) for box in reading.boxes[:BOXES_SHOWN]],
+        more_boxes=max(0, len(reading.boxes) - BOXES_SHOWN),
         seen=seen,
         cards=shown,
         more_cards=len(cards) - len(shown),
@@ -302,10 +346,11 @@ def _out(file_name: str, reading: Reading, choices: Choices, already_in: str) ->
 def _again_out(reading: Reading, choices: Choices) -> AgainOut:
     again = reading.again
     sure = [draft for draft, _card in again.sure]
+    boxes_out = [box.draft for box in reading.boxes if box.becomes == Becomes.OUT]
     return AgainOut(
         in_file=_some_cards(reading.file.cards),
         sure=_some_cards(sure),
-        left_out=_some_cards([*sure, *(each.draft for each in again.asked if not choices.brings_in(each))]),
+        left_out=_some_cards([*sure, *(each.draft for each in again.asked if not choices.brings_in(each)), *boxes_out]),
         doubts=[
             DoubtOut(
                 **_some_cards([each.draft for each in asked]).model_dump(),
@@ -316,6 +361,19 @@ def _again_out(reading: Reading, choices: Choices) -> AgainOut:
             for doubt in Doubt
             if (asked := [each for each in again.asked if each.doubt == doubt])
         ],
+    )
+
+
+def _box_out(box: Box) -> BoxOut:
+    return BoxOut(
+        sheet=box.draft.sheet,
+        row=box.draft.row,
+        name=box.name,
+        cards=box.draft.cards,
+        cost_cents=int(box.draft.details["cost_cents"]),
+        asking_price_cents=box.asking_price_cents,
+        becomes=box.becomes,
+        cards_in_pile=box.cards_in_pile,
     )
 
 

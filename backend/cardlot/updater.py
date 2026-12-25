@@ -178,7 +178,7 @@ def update_now(updater: Updater) -> int:
     left = updater.finish_or_go_back(open_again=True)
     if left is not None:
         print(left.message)
-        return 1
+        return 0 if left.updated else 1
     try:
         plan = updater.check()
     except UpdateStopped as stopped:

@@ -2,6 +2,7 @@
 // that follow the picked rows. Also a place to say where the sales from the inventory sheet happened, which the sheet
 // does not record.
 
+import { usesChannel } from "../../lib/features";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { can } from "../../lib/whoIsIn";
@@ -113,7 +114,7 @@ export function ChannelsPage({ sales, check, range, before, openBooks, reload }:
 /** Every sale starts ticked: after an import most of them sold in one place, so only the others need a click. */
 function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
   const [unticked, setUnticked] = useState<number[]>([]);
-  const [channel, setChannel] = useState(SELLING_CHANNELS[0]);
+  const [channel, setChannel] = useState(SELLING_CHANNELS.find(usesChannel) ?? SELLING_CHANNELS[0]);
   const save = useAction();
   const chosen = sales.filter((sale) => !unticked.includes(sale.card_id));
   const allPicked = chosen.length === sales.length;
@@ -135,7 +136,7 @@ function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
           Tick all
         </label>
         <select className="in" aria-label="Channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
-          {SELLING_CHANNELS.map((choice) => (
+          {SELLING_CHANNELS.filter(usesChannel).map((choice) => (
             <option key={choice} value={choice}>
               {CHANNEL_LABELS[choice]}
             </option>

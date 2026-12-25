@@ -8,7 +8,7 @@ the deals, cards going back, a seller's sales, and paying each other.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -28,9 +28,13 @@ from ..models import (
     Contact,
     EntrySource,
     JournalEntry,
+    LowValueMove,
+    LowValueMoveKind,
+    LowValuePile,
     Sale,
     SaleItem,
     SaleItemOutcome,
+    SalePileItem,
     ShowStatus,
     User,
     WhatnotShow,
@@ -39,11 +43,14 @@ from ..models import (
 from ..money import dollars
 from ..permissions import Permission, require
 from . import accounts as acct
+from . import low_value_cards
 from .booking import book
 from .card_names import same_name
 from .cards import SELLABLE_STATUSES, card_leaving, check_lowest_price, create_card, load_own_card, take_one_sold
 from .consigned_sales import BASIS_POINTS, account_id, fee_cents, leave, open_row
 from .ledger import LineInput
+from .lot_shares import standing
+from .named_piles import save_pile
 from .sales import SALE_PAYMENT_METHODS
 
 IN, OUT = ConsignmentDirection.IN, ConsignmentDirection.OUT
@@ -69,6 +76,15 @@ class NewConsignedCard:
 
 
 @dataclass(frozen=True)
+class NewPile:
+    """Cards kept by count and not one by one (services/named_piles.py)."""
+
+    name: str
+    cards: int
+    asking_price_cents: int | None = None
+
+
+@dataclass(frozen=True)
 class CardHandedOver:
     card_id: int
     lowest_price_cents: int | None = None
@@ -83,16 +99,20 @@ def take_in(
     start_date: date,
     terms: Terms,
     cards: list[NewConsignedCard],
+    piles: Sequence[NewPile] = (),
 ) -> Consignment:
     """Someone's cards come in to be sold for them. Nothing is booked: they are not ours."""
     require(user, "take in consigned cards", Permission.EDIT_CARDS)
-    if not cards or any(not card.description.strip() for card in cards):
+    if not (cards or piles) or any(not card.description.strip() for card in cards):
         raise BookkeepingError("Name at least one card, and give each one a title.")
     deal = _new_deal(session, IN, owner, reach, start_date, terms)
     for new in cards:
         card = create_card(session, new.description.strip(), 0, purchase_date=start_date, details=new.details)
         card.consignment, card.lowest_price_cents = deal, new.lowest_price_cents
         deal.cards.append(ConsignmentCard(card=card))
+    for new in piles:
+        pile = save_pile(session, user, new.name, new.asking_price_cents, deal=deal)
+        low_value_cards.add_cards(session, user, move_date=start_date, cards=new.cards, cost_cents=0, pile_id=pile.id)
     session.flush()
     audit.log(session, user, "consignment.in", "consignment", deal.id, _in_words(deal))
     return deal
@@ -343,8 +363,22 @@ def balances(session: Session, direction: ConsignmentDirection) -> dict[int, int
         .where(Consignment.direction == direction)
         .group_by(Consignment.contact_id)
     )
-    for contact_id, cents in session.execute(losses):
-        open_cents[contact_id] += int(cents or 0)
+    from_piles = (
+        select(Consignment.contact_id, func.sum(SalePileItem.owner_cents))
+        .join(Consignment, Consignment.id == SalePileItem.consignment_id)
+        .where(Consignment.direction == direction)
+        .group_by(Consignment.contact_id)
+    )
+    lost_from_piles = (
+        standing(select(Consignment.contact_id, func.sum(LowValueMove.owed_cents)))
+        .join(LowValuePile, LowValuePile.id == LowValueMove.pile_id)
+        .join(Consignment, Consignment.id == LowValuePile.consignment_id)
+        .where(Consignment.direction == direction)
+        .group_by(Consignment.contact_id)
+    )
+    for query in (losses, from_piles, lost_from_piles):
+        for contact_id, cents in session.execute(query):
+            open_cents[contact_id] += int(cents or 0)
     for payment in payments(session, direction):
         open_cents[payment.contact_id] -= payment.amount_cents
     return dict(open_cents)
@@ -373,6 +407,40 @@ def all_consignments(session: Session) -> list[Consignment]:
     )
 
 
+def their_piles(session: Session) -> list[LowValuePile]:
+    return list(session.scalars(select(LowValuePile).where(LowValuePile.consignment_id.is_not(None))))
+
+
+@dataclass(frozen=True)
+class PileSoFar:
+    """What became of someone else's pile: how many cards are left, sold, given back and lost, and the money."""
+
+    left: int
+    sold: int
+    price_cents: int  # after refunds
+    owner_cents: int
+    given_back: int
+    lost: int
+    lost_owed_cents: int
+
+
+def pile_so_far(session: Session, pile: LowValuePile) -> PileSoFar:
+    items = session.scalars(select(SalePileItem).where(SalePileItem.pile_id == pile.id)).all()
+    sums = select(LowValueMove.kind, func.sum(LowValueMove.cards), func.sum(LowValueMove.owed_cents))
+    rows = session.execute(standing(sums).where(LowValueMove.pile_id == pile.id).group_by(LowValueMove.kind))
+    moved = {kind: (-cards, owed) for kind, cards, owed in rows}
+    lost, owed = moved.get(LowValueMoveKind.LOST, (0, 0))
+    return PileSoFar(
+        left=low_value_cards.pool(session, pile_id=pile.id).cards,
+        sold=sum(item.count - item.returned for item in items),
+        price_cents=sum(item.price_cents - item.refunded_cents for item in items),
+        owner_cents=sum(item.owner_cents for item in items),
+        given_back=moved.get(LowValueMoveKind.WENT_BACK, (0, 0))[0],
+        lost=lost,
+        lost_owed_cents=owed,
+    )
+
+
 def sale_items(session: Session) -> dict[tuple[int, int], list[SaleItem]]:
     """The sales that still stand, by consignment and card. A pile of the same card can sell one at a time."""
     found: dict[tuple[int, int], list[SaleItem]] = defaultdict(list)
@@ -396,8 +464,16 @@ def is_open(row: ConsignmentCard) -> bool:
 
 
 def late(session: Session, today: date) -> int:
+    piles = low_value_cards.each_pile(session)
     return sum(
-        bool(deal.due_date and deal.due_date < today and any(is_open(row) for row in deal.cards))
+        bool(
+            deal.due_date
+            and deal.due_date < today
+            and (
+                any(is_open(row) for row in deal.cards)
+                or any(pile.id in piles and piles[pile.id].cards for pile in deal.piles)
+            )
+        )
         for deal in all_consignments(session)
     )
 
@@ -469,4 +545,5 @@ def _in_words(deal: Consignment) -> str:
     else:
         fee = f"{(deal.fee_basis_points or 0) / 100:g}%"
     count = len(deal.cards)
-    return f"{count} card{'' if count == 1 else 's'}, {deal.contact.name}, fee {fee}"
+    piles = "".join(f", {pile.name}" for pile in deal.piles)
+    return f"{count} card{'' if count == 1 else 's'}{piles}, {deal.contact.name}, fee {fee}"

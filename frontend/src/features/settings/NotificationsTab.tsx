@@ -1,6 +1,7 @@
 // Settings › Notification settings: which notices under the bell each person sees. Saved per person on the server;
 // warnings nobody may switch off are locked. Email and phone alerts wait for their connections.
 
+import { usesFor } from "../../lib/features";
 import { NotConnected } from "../../lib/NotConnected";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { Toggle } from "./Toggle";
@@ -29,21 +30,23 @@ export function NotificationsTab({ say }: { say: (text: string) => void }) {
           </tr>
         </thead>
         <tbody>
-          {kinds.data.kinds.map((row) => (
-            <tr key={row.kind}>
-              <td>
-                <b>{row.label}</b>
-                {row.locked ? <div className="set-about">Always on: the books need someone to act on it.</div> : null}
-              </td>
-              <td>
-                {row.locked ? (
-                  <Toggle on label={`${row.label}: always on`} flip={() => undefined} disabled />
-                ) : (
-                  <Toggle on={row.shown} label={row.label} flip={() => flip(row)} disabled={save.busy} />
-                )}
-              </td>
-            </tr>
-          ))}
+          {kinds.data.kinds
+            .filter((row) => usesFor(row.kind))
+            .map((row) => (
+              <tr key={row.kind}>
+                <td>
+                  <b>{row.label}</b>
+                  {row.locked ? <div className="set-about">Always on: the books need someone to act on it.</div> : null}
+                </td>
+                <td>
+                  {row.locked ? (
+                    <Toggle on label={`${row.label}: always on`} flip={() => undefined} disabled />
+                  ) : (
+                    <Toggle on={row.shown} label={row.label} flip={() => flip(row)} disabled={save.busy} />
+                  )}
+                </td>
+              </tr>
+            ))}
         </tbody>
       </table>
       {save.error ? (

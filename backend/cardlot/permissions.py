@@ -162,6 +162,8 @@ _ROUTES: dict[Permission, str] = {
         P /auth/sign-in
         P /auth/auto-sign-in
         P /auth/sign-out
+        P /auth/forgot-password
+        P /auth/new-password
         G /version
         G /health
     """,
@@ -170,8 +172,15 @@ _ROUTES: dict[Permission, str] = {
         G /update
         P /auth/change-password
         G /auth/sessions
+        G /auth/email
+        U /auth/email
         P /auth/sign-out-others
         G /auth/me
+        G /auth/second-step
+        P /auth/second-step/start
+        P /auth/second-step/confirm
+        P /auth/second-step/recovery-codes
+        P /auth/second-step/off
         G /users
         G /users/me/views/{view}
         U /users/me/views/{view}
@@ -183,6 +192,7 @@ _ROUTES: dict[Permission, str] = {
         U /users/me/notification-settings
         G /business
         G /business/logo
+        G /business/home-links
         G /notifications
         P /notifications/read
     """,
@@ -266,6 +276,7 @@ _ROUTES: dict[Permission, str] = {
         U /consignments/{consignment_id}
         P /consignments/{consignment_id}/back
         U /inventory/cards/{card_id}
+        P /inventory/low-value/back
         P /inventory/low-value/binders
         P /inventory/low-value/cards
         U /inventory/grading/{submission_id}
@@ -356,6 +367,8 @@ _ROUTES: dict[Permission, str] = {
         P /consignments/payments
         U /inventory/low-value/moves/{move_id}
         P /inventory/low-value/add
+        P /inventory/low-value/piles
+        U /inventory/low-value/piles/{pile_id}
         U /purchase-draft
         P /card-shows/{show_id}/buys
         U /card-shows/{show_id}/buys/{client_id}
@@ -382,6 +395,7 @@ _ROUTES: dict[Permission, str] = {
         G /bookkeeping/sales
         G /bookkeeping/tasks
         G /bookkeeping/setup
+        G /bookkeeping/starting-balances
         G /bookkeeping/entries
         G /bookkeeping/entries/{entry_id}
         G /bookkeeping/journals
@@ -506,6 +520,9 @@ _ROUTES: dict[Permission, str] = {
         U /business
         U /business/logo
         D /business/logo
+        U /business/home-links
+        G /business/features
+        U /business/features/{key}
         U /show-jobs
         U /sabo/ebay/listing-settings
         U /sabo/ebay-auto-end
@@ -525,6 +542,12 @@ _ROUTES: dict[Permission, str] = {
         G /backups/restore
         P /backups/restore/cards/{row_id}/settle
         D /backups/restore/ebay-hold
+        G /download-everything
+        P /download-everything
+        G /download-everything/{name}
+        G /beta-testing
+        P /beta-testing/clear
+        G /beta-testing/dummy-files/{name}/download
     """,
     Permission.SEE_TEAM: """
         G /achievements
@@ -546,8 +569,8 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.IMPORT_CARDS: """
         P /inventory/imports
+        A /inventory/imports/{import_id}
         P /inventory/imports/{import_id}/undo
-        P /inventory/clear
     """,
     Permission.UPDATE: """
         P /update
@@ -562,6 +585,9 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/accounts/delete
         P /bookkeeping/accounts/tax-rate
         P /bookkeeping/accounts/import
+        P /bookkeeping/starting-balances
+        P /bookkeeping/starting-balances/preview
+        P /bookkeeping/starting-balances/undo
         P /bookkeeping/rules
         U /bookkeeping/rules/{rule_id}
         D /bookkeeping/rules/{rule_id}

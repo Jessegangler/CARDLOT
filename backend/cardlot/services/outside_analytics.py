@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..ebay import NOT_APPROVED, SCOPE_ANALYTICS, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..marketing_sources import WhatnotClient, YouTubeClient
-from . import ebay_account
+from . import business, ebay_account
 
 KEEP_SECONDS = 15 * 60
 ERROR_KEEP_SECONDS = 5 * 60
@@ -145,7 +145,7 @@ def ebay_figures(session: Session, ebay: EbayClient | None) -> SourceFigures:
         return ebay.traffic_totals(token, end - timedelta(days=EBAY_DAYS - 1), end, metrics)
 
     # Up to yesterday, because today is not over: counting it would make the newest days look worse.
-    yesterday = date.today() - timedelta(days=1)
+    yesterday = business.today(session) - timedelta(days=1)
     periods = [totals_until(yesterday - timedelta(days=back)) for back in range(0, RECENT_DAYS, EBAY_DAYS)]
     newest, before = periods[0], periods[1]
     return SourceFigures(

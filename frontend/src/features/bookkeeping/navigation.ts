@@ -79,7 +79,7 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
   },
   imports: {
     title: "Imports and exports",
-    subtitle: "Bring past data in from Xero and the sheets, and take the books out for the accountant.",
+    subtitle: "Start your books, bring past data in, and take the books out for the accountant.",
     flow: "B10 D",
   },
 };

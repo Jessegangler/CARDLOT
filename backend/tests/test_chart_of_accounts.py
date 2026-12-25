@@ -144,6 +144,14 @@ def test_import_with_a_bad_row_imports_nothing(session):
     assert session.query(Account).filter_by(code="6999").count() == 0
 
 
+def test_import_keeps_another_states_tax_rate(session):
+    approver = get_user(session, "test-approver")
+    csv_file = (CHART_HEADER + "6999,Test Sales,Revenue,Tax on Sales (7.5%),\n").encode()
+    assert chart_files.import_chart(session, approver, csv_file, apply=True).applied
+    assert session.query(Account).filter_by(code="6999").one().tax_rate == "Tax on Sales (7.5%)"
+    assert "Tax on Sales (7.5%)" in chart_admin.tax_rates(session)
+
+
 def test_import_refuses_a_file_that_is_not_a_chart(session):
     with pytest.raises(BookkeepingError, match="missing the columns"):
         chart_files.import_chart(session, get_user(session, "test-approver"), b"Date,Amount\n", apply=False)
@@ -179,8 +187,7 @@ def client(tmp_path, monkeypatch):
         add_recommended_accounts(db)
         create_user(db, "test-approver", TEST_PASSWORD, Role.APPROVER)
     test_client = TestClient(app)
-    token = test_client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
-    test_client.headers["Authorization"] = f"Bearer {token.json()['token']}"
+    test_client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
     return test_client
 
 

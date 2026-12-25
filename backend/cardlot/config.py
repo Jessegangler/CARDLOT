@@ -10,7 +10,12 @@ CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the si
                     computer are signed in as the approver. "on": everyone signs in with a password. Turn it on
                     before go-live (docs/GO_LIVE.md).
 CARDLOT_ONLINE      "on" for a CARDLOT on the internet (docs/ONLINE.md): it refuses to start unless CARDLOT_SIGN_IN is
-                    "on" too. "off" is the default.
+                    "on" too, and restarts itself for a restore. "off" is the default.
+CARDLOT_ADDRESS     where people open CARDLOT, such as https://cards.example.com, for the links it emails. The default
+                    is this computer's own, http://localhost:5173.
+CARDLOT_MAIL_HOST, CARDLOT_MAIL_PORT, CARDLOT_MAIL_USERNAME, CARDLOT_MAIL_PASSWORD, CARDLOT_MAIL_FROM
+                    the SMTP details of a mail service, for "Forgot your password?". Port 587 is the default. Without
+                    all of the others no email is sent. Never commit them.
 CARDLOT_PRACTICE_COPY
                     "on" makes this the practice copy (scripts/start-practice-copy.bat): it keeps to its own data
                     folder, says "Practice copy" on every page, and ignores CARDLOT_DB_URL and every key below, so it
@@ -48,9 +53,12 @@ from pathlib import Path
 
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
+from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 
+OWN_ADDRESS = "http://localhost:5173"
+DEFAULT_MAIL_PORT = 587
 REPO_DIR = Path(__file__).resolve().parents[2]
 
 
@@ -67,6 +75,9 @@ class Settings:
     youtube: YouTubeClient | None = None
     practice_copy: bool = False
     keys_dir: Path | None = None
+    address: str = OWN_ADDRESS
+    mailer: Mailer | None = None
+    online: bool = False
 
     @property
     def files_dir(self) -> Path:
@@ -81,7 +92,8 @@ def load_settings() -> Settings:
     data_dir = Path(os.environ.get("CARDLOT_DATA_DIR", "data")).resolve()
     own_db_url = f"sqlite:///{data_dir / 'cardlot.db'}"
     sign_in_required = _load_on_or_off("CARDLOT_SIGN_IN")
-    if _load_on_or_off("CARDLOT_ONLINE") and not sign_in_required:
+    online = _load_on_or_off("CARDLOT_ONLINE")
+    if online and not sign_in_required:
         raise ValueError("CARDLOT_ONLINE is on, so CARDLOT_SIGN_IN must be on too, or anyone could open the books.")
     if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
@@ -96,6 +108,9 @@ def load_settings() -> Settings:
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
         keys_dir=_load_keys_dir(data_dir),
+        address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
+        mailer=_load_mailer(),
+        online=online,
     )
 
 
@@ -132,6 +147,16 @@ def _outside(setting: str, given: Path, data_dir: Path) -> Path:
         if folder.is_relative_to(taken):
             raise ValueError(f"{setting} must be outside {name}: {folder}")
     return folder
+
+
+def _load_mailer() -> Mailer | None:
+    host, username, password, sender = (
+        os.environ.get(f"CARDLOT_MAIL_{name}", "").strip() for name in ("HOST", "USERNAME", "PASSWORD", "FROM")
+    )
+    if not (host and username and password and sender):
+        return None
+    port = int(os.environ.get("CARDLOT_MAIL_PORT", "").strip() or DEFAULT_MAIL_PORT)
+    return Mailer(host, port, username, password, sender)
 
 
 def _load_plaid() -> PlaidClient | None:

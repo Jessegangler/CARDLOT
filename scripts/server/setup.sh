@@ -70,6 +70,7 @@ write_settings() {
 # the others go here too. After a change: systemctl restart cardlot
 CARDLOT_ONLINE=on
 CARDLOT_SIGN_IN=on
+CARDLOT_ADDRESS=https://$1
 CARDLOT_DATA_DIR=$DATA_DIR
 SETTINGS
   )
@@ -88,7 +89,7 @@ build_cardlot() {
 
 start_cardlot() {
   install -m 644 "$SERVER_FILES/cardlot.service" /etc/systemd/system/cardlot.service
-  install -m 755 "$SERVER_FILES/cardlot-manage" /usr/local/bin/cardlot-manage
+  install -m 755 "$SERVER_FILES/cardlot-manage" "$SERVER_FILES/cardlot-update" /usr/local/bin/
   systemctl daemon-reload
   systemctl enable --quiet cardlot
   systemctl restart cardlot
@@ -109,7 +110,7 @@ timedatectl set-timezone "$2" # CARDLOT takes "today" from the server's clock
 add_swap
 install_programs
 add_cardlot_user
-write_settings
+write_settings "$1"
 build_cardlot
 start_cardlot
 open_to_the_internet "$1" # last, so nothing is on the internet before it works

@@ -116,6 +116,17 @@
 .sheet-samples {
   color: var(--muted);
 }
+.sheet-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.sheet-name span {
+  align-self: center;
+}
 .sheet-undo {
   display: inline-flex;
   flex-wrap: wrap;
@@ -237,5 +248,10 @@
   }
   .sheet-window .purchase-actions {
     flex-wrap: wrap;
+  }
+}
+@media (max-height: 620px) {
+  .sheet-totals {
+    position: static;
   }
 }
