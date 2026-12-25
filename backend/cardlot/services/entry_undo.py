@@ -23,35 +23,54 @@ from ..models import (
     GradingSubmission,
     JournalEntry,
     JournalLine,
+    LowValueMove,
+    LowValueMoveKind,
     Payout,
     Sale,
     SaleItemOutcome,
     User,
+    WaitingSale,
     WhatnotShowCard,
 )
 from . import accounts as acct
-from . import consigned_sales, ledger
+from . import business, consigned_sales, ledger
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, load_card, put_back, sold_in_app
+from .low_value_cards import require_possible_pool
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
 CARD_MOVING_SOURCES = {EntrySource.PURCHASE, EntrySource.PARTNER, EntrySource.WRITE_OFF}
 
 
-def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> None:
+def delete_draft(session: Session, user: User | None, entry: JournalEntry, *, at_show: bool = False) -> None:
+    """``at_show``: card_shows.py checks the low-value pile itself, once a corrected buy is in it."""
+    added_to_pile = _added_to_pile(session, entry)
     if entry.status == EntryStatus.DRAFT:
         ledger.require_writer(user, "delete drafts")
         _undo_cards(session, entry)
         _delete_sales(session, entry)
     ledger.delete_draft(session, user, entry)
+    if added_to_pile and not at_show:
+        require_possible_pool(session)
 
 
 def reverse_entry(
     session: Session, user: User | None, entry: JournalEntry, reversal_date: date, *, at_show: bool = False
 ) -> JournalEntry:
+    _check_reversal_date(entry, reversal_date)
     reversal = ledger.reverse_entry(session, user, entry, reversal_date, at_show=at_show)
     _undo_cards(session, entry)
     session.flush()
+    if _added_to_pile(session, entry) and not at_show:
+        require_possible_pool(session)
     return reversal
+
+
+def _added_to_pile(session: Session, entry: JournalEntry) -> bool:
+    """The entry bought low-value cards. Others may have left the pile since, and they can't have come from nowhere."""
+    added = select(LowValueMove.id).where(
+        LowValueMove.entry_id == entry.id, LowValueMove.kind == LowValueMoveKind.ADDED
+    )
+    return session.scalars(added).first() is not None
 
 
 def _undo_cards(session: Session, entry: JournalEntry) -> None:
@@ -76,8 +95,24 @@ def _undo_cards(session: Session, entry: JournalEntry) -> None:
         consigned_sales.undo_lost(session, entry)
 
 
+def _check_reversal_date(entry: JournalEntry, reversal_date: date) -> None:
+    """Undoing something before it happened would take money out of an earlier month. And a year's profit split stands
+    on the year's last day until it is taken back on that same day: any later, and that year is split twice."""
+    if reversal_date < entry.entry_date:
+        raise BookkeepingError(
+            f"'{entry.reference}' is dated {entry.entry_date}, so it can't be reversed on {reversal_date}, before that."
+        )
+    is_split = entry.source == EntrySource.PARTNER and entry.reference.startswith(business.PROFIT_SPLIT_REFERENCE)
+    if is_split and reversal_date != entry.entry_date:
+        raise BookkeepingError(f"Reverse '{entry.reference}' on its own date, {entry.entry_date}.")
+
+
 def _undo_sales(session: Session, entry: JournalEntry) -> None:
     for sale in _sales_of(session, entry):
+        if sale.fee_entry_id is not None:
+            raise BookkeepingError(
+                f"The fee of '{entry.reference}' was added later, in 'Fee on sale {sale.id}'. Undo that entry first."
+            )
         if (
             sale.shipping_refunded_cents
             or any(item.outcome != SaleItemOutcome.SOLD or item.refunded_cents for item in sale.items)
@@ -102,10 +137,12 @@ def _undo_fees(session: Session, entry: JournalEntry) -> None:
 
 
 def _delete_sales(session: Session, entry: JournalEntry) -> None:
-    """A sale that was only ever a draft leaves no trace, like its entry."""
+    """A sale that was only ever a draft leaves no trace, like its entry. One that had waited for its payment (#272)
+    waits again."""
     for logged in session.scalars(select(CardShowSale).where(CardShowSale.entry_id == entry.id)):
         session.delete(logged)
     for sale in _sales_of(session, entry):
+        session.execute(update(WaitingSale).where(WaitingSale.paid_sale_id == sale.id).values(paid_sale_id=None))
         for item in sale.items:
             session.delete(item)
         session.delete(sale)

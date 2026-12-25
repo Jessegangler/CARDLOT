@@ -55,7 +55,7 @@ export interface Lines {
   kept: number;
 }
 
-/** Sorts the report's accounts into the lines. Its columns run from the last month back to January. */
+/** Sorts the report's accounts into the lines. Its columns run from the last month back to the business year's first. */
 export function readKeptYear(statement: Statement): KeptYear {
   const columns = [...statement.columns].reverse();
   const none = () => columns.map(() => 0);

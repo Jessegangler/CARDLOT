@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { businessYear, yearStart } from "../../../lib/businessYear";
 import { booksApi } from "../api";
 import { money, todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
@@ -13,7 +14,7 @@ import { SalesByChannel } from "./dashboard/DashboardWidgets";
 
 export function SalesScreen({ go }: ScreenProps) {
   const today = todayIso();
-  const [dateFrom, setDateFrom] = useState(`${today.slice(0, 4)}-01-01`);
+  const [dateFrom, setDateFrom] = useState(() => yearStart(businessYear(today)));
   const [dateTo, setDateTo] = useState(today);
   const sales = useLoad(() => booksApi.sales(dateFrom, dateTo), `${dateFrom}|${dateTo}`);
   const total = Object.values(sales.data?.by_channel ?? {}).reduce((sum, cents) => sum + cents, 0);

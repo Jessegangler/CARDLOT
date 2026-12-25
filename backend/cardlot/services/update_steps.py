@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -231,12 +231,18 @@ class Updater:
             self._forget()
             opened = self._open_again() if open_again else ""
             return Outcome(False, f"The last update was cut off before it changed anything. {opened}".strip())
-        return self._go_back(progress, f"The last update was cut off while {progress.step}.", open_again)
+        # Going back may have been cut off too: then the old code is back already, but not what it had installed.
+        may_be_installed = self._changed_files(progress.old_commit, progress.new_commit)
+        return self._go_back(
+            progress, f"The last update was cut off while {progress.step}.", open_again, may_be_installed
+        )
 
-    def _go_back(self, progress: Progress, reason: str, open_again: bool) -> Outcome:
+    def _go_back(
+        self, progress: Progress, reason: str, open_again: bool, may_be_installed: Iterable[str] = ()
+    ) -> Outcome:
         self.machine.stop_cardlot()
         problems: list[str] = []
-        changed = self._changed_files(progress.old_commit, "HEAD")
+        changed = self._changed_files(progress.old_commit, "HEAD").union(may_be_installed)
         try:
             self._git("reset", "--keep", "--quiet", progress.old_commit)
         except UpdateFailed as refused:

@@ -6,6 +6,7 @@ Set ``post_now`` to post at once (Jesse only); otherwise the entry waits as a Dr
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date
 from decimal import Decimal
 
@@ -16,7 +17,17 @@ from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Card, CardStatus, Channel, JournalEntry, Sale
 from ..services import accounts as acct
-from ..services import expenses, mileage_legs, partners, pile_sales, problems, purchases, sales
+from ..services import (
+    expenses,
+    mileage_legs,
+    partners,
+    pile_sales,
+    problems,
+    purchase_drafts,
+    purchase_forms,
+    purchases,
+    sales,
+)
 from ..services.cards import load_card
 from .bookkeeping import EntryOut, entry_detail
 from .card_facts import CardFacts
@@ -155,6 +166,13 @@ class PurchaseIn(EventIn):
     vendor_id: int | None = None
     channel: Channel = Channel.NONE
     lot: str = Field(default="", max_length=120)
+    # Made by the screen when the form opens. Sent again with the same one, the purchase isn't booked twice.
+    client_id: str | None = Field(default=None, min_length=8, max_length=60)
+
+    def fingerprint(self) -> str:
+        """Without the lot: the screen numbers the next one when it saves again."""
+        contents = self.model_dump_json(exclude={"client_id", "lot", "post_now"})
+        return hashlib.sha256(contents.encode()).hexdigest()
 
 
 class TradedCardIn(BaseModel):
@@ -172,6 +190,12 @@ class TradeIn(EventIn):
     # A store or dealer that sells our cards on: no sales tax.
     to_reseller: bool = False
     store_id: int | None = None
+    # As on a purchase.
+    client_id: str | None = Field(default=None, min_length=8, max_length=60)
+
+    def fingerprint(self) -> str:
+        contents = self.model_dump_json(exclude={"client_id", "post_now"})
+        return hashlib.sha256(contents.encode()).hexdigest()
 
 
 class GradingIn(EventIn):
@@ -187,6 +211,10 @@ class GradingIn(EventIn):
 @router.post("/purchase")
 def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B1 A and B: a normal purchase or a bulk lot (cards with group_count > 1)."""
+    if body.client_id:
+        earlier = purchase_forms.saved_before(session, user, body.client_id, body.fingerprint())
+        if earlier:
+            return _purchase_out(earlier)
     result = purchases.record_purchase(
         session,
         user,
@@ -202,7 +230,14 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
         lot=body.lot.strip(),
         post_now=body.post_now,
     )
+    if body.client_id:
+        purchase_forms.remember(session, body.client_id, body.fingerprint(), result.entry)
+        purchase_drafts.mark_saved(session, body.client_id)
     session.commit()
+    return _purchase_out(result)
+
+
+def _purchase_out(result: purchases.PurchaseResult) -> EventOut:
     return EventOut(
         entry=entry_detail(result.entry), cards=[CardOut.of(c) for c in result.cards], warnings=result.warnings
     )
@@ -211,6 +246,12 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
 @router.post("/trade")
 def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B1 D: our cards for theirs, with cash on top either way."""
+    if body.client_id:
+        earlier = purchase_forms.saved_before(session, user, body.client_id, body.fingerprint(), "trade")
+        if earlier:
+            went_out = {card.card_id for card in body.cards_out}
+            came_in = [CardOut.of(c) for c in earlier.cards if c.id not in went_out]
+            return EventOut(entry=entry_detail(earlier.entry), cards=came_in)
     result = purchases.record_trade(
         session,
         user,
@@ -225,6 +266,8 @@ def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
         store_id=body.store_id,
         post_now=body.post_now,
     )
+    if body.client_id:
+        purchase_forms.remember(session, body.client_id, body.fingerprint(), result.entry)
     session.commit()
     return EventOut(entry=entry_detail(result.entry), cards=[CardOut.of(c) for c in result.cards])
 

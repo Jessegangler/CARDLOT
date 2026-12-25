@@ -213,6 +213,30 @@ def test_after_the_pc_switched_off_halfway_the_next_start_goes_back(repos):
     assert updater(pc, github, PretendPc()).finish_or_go_back(open_again=False) is None
 
 
+def test_going_back_that_was_cut_off_too_still_puts_back_what_was_installed(repos):
+    github, pc = repos
+    old = git(pc, "rev-parse", "HEAD")
+    commit(github, BACKEND_DEPENDENCIES, "TEST new dependencies\n", "TEST broken start")
+    switched_off = PretendPc(fail="answer")
+    installs = []
+
+    def install_backend():
+        installs.append("install")
+        if len(installs) == 2:  # the first is the new version's; the power goes during the old version's
+            raise KeyboardInterrupt
+
+    switched_off.install_backend = install_backend
+    steps = updater(pc, github, switched_off)
+    with pytest.raises(KeyboardInterrupt):
+        steps.update(steps.check(), report=lambda _: None)
+    assert git(pc, "rev-parse", "HEAD") == old  # the old code is back, with the new version's packages
+
+    next_start = PretendPc()
+    updater(pc, github, next_start).finish_or_go_back(open_again=False)
+
+    assert next_start.done == ["stop", "install backend", f"restore {BACKUP.name}"]
+
+
 def test_only_this_copys_two_cardlot_windows_are_closed():
     repo = Path("C:\\Users\\TEST\\CARDLOT")
     processes = [

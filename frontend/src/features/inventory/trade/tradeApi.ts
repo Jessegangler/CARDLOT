@@ -10,6 +10,8 @@ import { cashOnTopCents, type TradeInput } from "./tradeLogic";
 const TRADE_PATH = "/api/bookkeeping/events/trade";
 
 export interface TradeRequest {
+  /** As on a purchase: the form's own id, so saving again after a lost answer books nothing twice. */
+  client_id?: string;
   entry_date: string;
   reference: string;
   post_now: boolean;
@@ -25,6 +27,7 @@ export interface TradeRequest {
 }
 
 export interface TradeForm extends TradeInput {
+  clientId?: string;
   entryDate: string;
   reference: string;
 }
@@ -50,6 +53,7 @@ export function tradedCards(trade: TradeInput) {
 /** Builds the body. `postNow` is for the approver: anyone else's trade waits as a draft. */
 export function buildTradeRequest(form: TradeForm, postNow: boolean): TradeRequest {
   return {
+    client_id: form.clientId,
     entry_date: form.entryDate,
     reference: form.reference.trim(),
     post_now: postNow,

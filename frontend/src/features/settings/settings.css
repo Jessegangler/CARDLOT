@@ -24,6 +24,22 @@
   display: grid;
   gap: 14px;
 }
+/* One entry of an editable list. The wider space above it keeps its buttons with it when they wrap on a phone. */
+.set-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.set-row + .set-row {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line2);
+}
+.set-row input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
 .set-table {
   width: 100%;
   border-collapse: collapse;
@@ -197,4 +213,10 @@
 }
 .set-restore-check {
   margin-top: 10px;
+}
+
+.business-logo img {
+  max-width: 220px;
+  max-height: 90px;
+  margin: 6px 0;
 }

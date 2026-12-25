@@ -93,7 +93,7 @@ export function balanceLabel(direction: Direction, openCents: number): string {
 }
 
 /** A statement to send to an owner: what sold, what we kept, and what they still get. Names nobody else. */
-export function statementText(person: Person, today: string): string {
+export function statementText(person: Person, today: string, seller: string): string {
   const cards = person.consignments.flatMap((deal) => deal.cards);
   const sales = cards.flatMap((card) =>
     card.sold.map((sale) => {
@@ -110,7 +110,7 @@ export function statementText(person: Person, today: string): string {
   const part = (title: string, lines: string[]) => (lines.length ? ["", title, ...lines] : []);
   const open = Math.abs(person.openCents);
   return [
-    `CARDLOT LLC, consignment statement for ${person.name}, ${dayLabel(today)}`,
+    `${seller}, consignment statement for ${person.name}, ${dayLabel(today)}`,
     ...part("Sold", [...sales, ...lost]),
     ...part("Paid to you", paid),
     ...part("Still for sale", unsold),

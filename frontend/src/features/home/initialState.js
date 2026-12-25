@@ -5,6 +5,8 @@ export function homeInitialState(_logic) {
   return {
     tasks: { Jesse: [], Jaren: [], Lucas: [] },
     notes: [],
+    noteSubjects: [],
+    noteFilter: "all",
     /** The recap whose sticky note was clicked and who is watching it ({period, viewer}), until Performance has opened it. */
     recapToOpen: null,
   };

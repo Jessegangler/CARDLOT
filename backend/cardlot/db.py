@@ -12,14 +12,17 @@ from sqlalchemy.schema import CreateTable
 
 from .models import (
     Base,
+    BusinessProfile,
     CardShowSale,
     EntrySource,
+    GoalTarget,
     JournalEntry,
     JournalLine,
     Notification,
     SaboFinding,
     Sale,
     SalePileItem,
+    ShowJob,
 )
 
 
@@ -40,12 +43,21 @@ def make_engine(url: str) -> Engine:
     return engine
 
 
+# Our own books, from before the name could be typed: they keep printing what they printed. The one place in the
+# code that may hold these names.
+OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC"}
+
+
 def init_db(engine: Engine) -> None:
     """Create every table that does not exist yet, and add new columns to tables that do.
 
     Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
     """
     had_pile_items = inspect(engine).has_table(SalePileItem.__tablename__)
+    had_books = inspect(engine).has_table(JournalEntry.__tablename__)
+    had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
+    had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
+    had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
     added = _add_missing_columns(engine)
     if "sabo_findings.rang_at" in added:
@@ -53,6 +65,12 @@ def init_db(engine: Engine) -> None:
     _mark_older_grading_lines(engine)
     if not had_pile_items:
         _fill_pile_items(engine)
+    if had_books and not had_goal_targets:
+        _remember_goals(engine)
+    if had_books and not had_business:
+        _fill_our_business(engine)
+    if not had_show_jobs:
+        _fill_show_jobs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
 
 
@@ -92,6 +110,15 @@ def _mark_older_grading_lines(engine: Engine) -> None:
         connection.execute(update(JournalLine).where(JournalLine.is_grading.is_(None)).values(is_grading=is_grading))
 
 
+def _remember_goals(engine: Engine) -> None:
+    """Goals set before ``GoalTarget``: they count from the period we are in."""
+    from .services import goals  # imported here: the services import this module
+
+    with Session(engine) as session:
+        goals.remember_current(session)
+        session.commit()
+
+
 def _fill_pile_items(engine: Engine) -> None:
     """Event sales from before ``SalePileItem`` have their low-value cards only in the event's own lines and in their
     entry. Without this, the tax return and a refund would go on leaving them out."""
@@ -113,6 +140,22 @@ def _fill_pile_items(engine: Engine) -> None:
                             returned=line.count if undone else 0,
                         )
                     )
+        session.commit()
+
+
+def _fill_our_business(engine: Engine) -> None:
+    """A CARDLOT that had books before the business had a settings page is ours (#428): it keeps our names."""
+    with Session(engine) as session:
+        session.add(BusinessProfile(**OUR_NAMES))
+        session.commit()
+
+
+def _fill_show_jobs(engine: Engine) -> None:
+    """Every shop starts with the usual jobs and picks who does them."""
+    from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
+
+    with Session(engine) as session:
+        session.add_all(ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS)
         session.commit()
 
 

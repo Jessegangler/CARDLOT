@@ -103,7 +103,7 @@ def edit_manual_entry(entry_id: int, body: ManualEntryIn, session: DbSession, us
 
 @router.post("/entries/{entry_id}/post")
 def post_entry(entry_id: int, session: DbSession, user: CurrentUser) -> EntryOut:
-    entry = ledger.post_entry(session, user, load_entry(session, entry_id))
+    entry = manual_journals.post_entry(session, user, load_entry(session, entry_id))
     session.commit()
     return entry_detail(entry)
 

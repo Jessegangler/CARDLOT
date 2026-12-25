@@ -29,8 +29,11 @@ export const BULK_TEXTS: { name: BulkText; label: string; suggest?: keyof Filter
   { name: "insert_name", label: "Insert", suggest: "insert_names" },
   { name: "variation", label: "Parallel", suggest: "variations" },
   { name: "card_number", label: "Card number" },
+  { name: "numbered_answer", label: "Serial numbered?", choices: ["", "Yes", "No"] },
   ...GRADING_FIELDS.flatMap(({ name, label, choices }) =>
-    name === "grader" || name === "grade" || name === "condition" ? [{ name, label, choices }] : [],
+    name === "graded_answer" || name === "grader" || name === "grade" || name === "condition"
+      ? [{ name, label, choices }]
+      : [],
   ),
 ];
 const LONGEST = new Map(TEXT_FACT_FIELDS.map(({ name, maxLength }) => [name, maxLength]));

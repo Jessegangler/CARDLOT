@@ -7,7 +7,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
@@ -141,6 +141,22 @@ class Goals(BaseModel):
 def get_goals(session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
     """The goals for every month, quarter or year (``period``, monthly when left out). Shared by all partners."""
     return Goals(**goals.goals_for(session, period))
+
+
+class GoalTargetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    metric: GoalMetric
+    starts: date
+    target: int | None
+
+
+@router.get("/goals/history")
+def get_goal_history(
+    session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH
+) -> list[GoalTargetOut]:
+    """What each goal was from which period on (#516)."""
+    return [GoalTargetOut.model_validate(row) for row in goals.targets(session, period)]
 
 
 @router.put("/goals")

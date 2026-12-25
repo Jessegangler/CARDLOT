@@ -4,7 +4,8 @@
 import { useCallback, useState } from "react";
 import { ShowRecapShelf } from "../../events/PlayRecap";
 import { addDays, dayLabel } from "../dateRange";
-import type { Goals, Sale } from "../performanceApi";
+import { goalsAt } from "../goalLogic";
+import type { GoalTarget, Sale } from "../performanceApi";
 import { finishedPeriods, periodOf, type Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
 import { buildRecap, periodName } from "./recapLogic";
@@ -16,7 +17,7 @@ interface RecapShelfProps {
   length: PeriodLength;
   /** Every sale on record, oldest first. */
   sales: Sale[];
-  goals: Goals;
+  past: GoalTarget[];
   today: string;
   /** The recap to play straight away, if any. */
   startWith: Period | null;
@@ -24,7 +25,7 @@ interface RecapShelfProps {
   viewer: string;
 }
 
-export function RecapShelf({ length, sales, goals, today, startWith, viewer }: RecapShelfProps) {
+export function RecapShelf({ length, sales, past, today, startWith, viewer }: RecapShelfProps) {
   const [open, setOpen] = useState(startWith);
   const close = useCallback(() => setOpen(null), []);
   const watched = useCallback(() => {
@@ -49,7 +50,12 @@ export function RecapShelf({ length, sales, goals, today, startWith, viewer }: R
         <ShowRecapShelf viewer={viewer} />
       </section>
       {open ? (
-        <RecapStory title={periodName(open)} slides={buildRecap(open, sales, goals)} close={close} watched={watched} />
+        <RecapStory
+          title={periodName(open)}
+          slides={buildRecap(open, sales, goalsAt(past, open))}
+          close={close}
+          watched={watched}
+        />
       ) : null}
     </>
   );

@@ -20,7 +20,7 @@ export interface Account {
   bank_account_number: string;
   is_bank: boolean;
   active: boolean;
-  /** Booked from January 1 to today, positive in the account's normal direction. */
+  /** Booked since the business year began, positive in the account's normal direction. */
   ytd_cents: number;
   /** False when anything is booked to it or the posting rules use it: archive it instead. */
   can_delete: boolean;
@@ -248,6 +248,8 @@ export interface FeedLine {
   suggestion: Suggestion | null;
   /** Reconcile's Discuss tab. */
   note: string;
+  /** Why a person must look at the line before booking it; empty for most lines. */
+  flag: string;
 }
 
 /** An entry a statement line could confirm (Reconcile's Find & Match), with its amount on the line's account. */

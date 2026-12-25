@@ -27,6 +27,7 @@ import {
   withEbayNote,
   type Person,
 } from "./consignmentLogic";
+import { loadBusiness, NO_NAME } from "../../settings/businessApi";
 import { NewDealForm, TermsForm } from "./DealForm";
 import { LostForm, PaymentForm, SoldForm } from "./MoneyForms";
 
@@ -113,8 +114,9 @@ interface SharedProps {
 function PersonCard({ person, direction, ...shared }: SharedProps & { person: Person; direction: Direction }) {
   const [paying, setPaying] = useState(false);
   const [copied, setCopied] = useState("");
+  const seller = useLoad(loadBusiness).data?.display_name || NO_NAME;
   const copy = () =>
-    navigator.clipboard.writeText(statementText(person, shared.today)).then(
+    navigator.clipboard.writeText(statementText(person, shared.today, seller)).then(
       () => setCopied("Copied. Paste it in a message."),
       () => setCopied("Your browser didn't allow copying."),
     );
