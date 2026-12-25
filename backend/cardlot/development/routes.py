@@ -14,10 +14,10 @@ from sqlalchemy import func, select
 
 from ..deps import CurrentUser, DbSession
 from ..models import Card, InventoryImport, JournalEntry, Sale
+from ..permissions import Permission, require
 from ..practice_copy import refuse_real_books
 from ..services import backup_zip
 from ..services.backups import BackupPlan, sqlite_path
-from ..services.ledger import require_approver
 from . import clear_everything
 from .dummy_files import DummyFile, dummy_files, inventory_file
 
@@ -32,7 +32,7 @@ def practice_plan(request: Request, session: DbSession) -> BackupPlan:
 
 
 def testers_plan(plan: Annotated[BackupPlan, Depends(practice_plan)], user: CurrentUser) -> BackupPlan:
-    require_approver(user, "use Beta testing")
+    require(user, "use Beta testing", Permission.ACCOUNT)
     return plan
 
 

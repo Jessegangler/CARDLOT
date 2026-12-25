@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide, User
-from .ledger import require_writer
+from ..permissions import Permission, require
 
 PHOTOS_FOLDER = "card-photos"
 MAX_PHOTO_BYTES = 12 * 1024 * 1024
@@ -34,7 +34,7 @@ def save_photo(
     session: Session, user: User, card: Card, side: PhotoSide, data: bytes, files_dir: Path | None
 ) -> CardPhoto:
     """Keep the picture, in place of the one that side had."""
-    require_writer(user, "add card photos")
+    require(user, "add card photos", Permission.EDIT_CARDS)
     if files_dir is None:
         raise BookkeepingError("This server has no folder for files, so photos cannot be kept.")
     picture = web_picture(data)

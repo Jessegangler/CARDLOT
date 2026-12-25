@@ -8,8 +8,9 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
-from .errors import BookkeepingError, NotSignedIn
+from .errors import BookkeepingError, NotSignedIn, PermissionDenied
 from .models import User
+from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
 from .services.auth import user_for_token
 
 BEARER_PREFIX = "Bearer "
@@ -40,6 +41,19 @@ def current_user(session: DbSession, token: Annotated[str, Depends(bearer_token)
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def check_permission(
+    request: Request, session: DbSession, authorization: Annotated[str | None, Header()] = None
+) -> None:
+    """Asked before every route (#437). A route that nobody gave a permission is refused, and so is a person who
+    doesn't have the one it needs. Read from the database each time, so a change counts from the next click."""
+    route = request.scope.get("route")
+    needed = ROUTE_PERMISSIONS.get((request.method, route.path)) if route is not None else None
+    if needed is None:
+        raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
+    if needed is not Permission.OPEN:
+        require(current_user(session, bearer_token(authorization)), WORDS.get(needed, "do this"), needed)
 
 
 # "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.

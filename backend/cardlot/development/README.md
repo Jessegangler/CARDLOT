@@ -1,6 +1,6 @@
 # Beta testing: the tools of the practice copy (#258, #475)
 
-**Settings › Development › Test: empty inventory** is only in the practice copy, for the approver. The normal CARDLOT
+**Settings › Development › Test: empty inventory** is only in the practice copy, for whoever may manage backups. The normal CARDLOT
 no longer has it. The server can also clear everything and hand out the dummy files; the page for that comes next.
 
 ## Why it can't touch the real books

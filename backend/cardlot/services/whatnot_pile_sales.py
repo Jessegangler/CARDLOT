@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError, NotFound
 from ..models import LowValueMove, LowValueMoveKind, ShowResult, User, WhatnotShow, WhatnotShowCard, utcnow
+from ..permissions import Permission, require
 from . import low_value_cards
 from .whatnot import require_open
 
@@ -44,6 +45,7 @@ def sell(
 
 def take_back(session: Session, user: User | None, show: WhatnotShow, card_id: int) -> None:
     """The sale didn't happen: the cards go back in the pile."""
+    require(user, "cancel sales", Permission.REFUND)
     require_open(user, show)
     move = _moves(session, show).get(card_id)
     row = next((each for each in show.cards if each.card_id == card_id), None)

@@ -175,7 +175,8 @@ How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). W
   ignored because it holds the live database and uploads.
 - **Money is integer cents** everywhere in the backend. Never use floats.
 - **Roles are enforced on the server** (flowchart B0): only the approver, Jesse in our business, approves, reverses and
-  locks the books.
+  locks the books. `backend/cardlot/permissions.py` says what each role may do and what each route needs. A new route is
+  added there, or it is refused.
 - **Business rules come from Jesse's flowcharts** (CARDLOT Future App Blueprint v5, pages B0 to B11). They aren't in this
   repo. The code that follows one names its page in a comment, and the tests hold the figures. When those and the issue
   don't settle a rule, ask the person you work for; if they aren't sure, it goes to Jesse. Cite the page when code

@@ -19,7 +19,8 @@ from ..imports import ebay_payout
 from ..imports.common import decode
 from ..models import FeedLine, FeedLineStatus, Payout, PayoutStatus, User
 from ..money import dollars
-from . import feeds, ledger, uploads
+from ..permissions import Permission, require
+from . import feeds, uploads
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ class PayoutReconcileResult:
 def reconcile_with_payout_file(
     session: Session, user: User | None, line: FeedLine, data: bytes, file_name: str, files_dir: Path | None
 ) -> PayoutReconcileResult:
-    ledger.require_approver(user, "reconcile")
+    require(user, "reconcile", Permission.POST)
     if line.status != FeedLineStatus.UNMATCHED:
         raise BookkeepingError(f"Line {line.id} is already reconciled.")
     if not ebay_payout.looks_like(decode(data)):

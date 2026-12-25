@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import ChangedMeanwhile
 from ..models import Card, CardStatus, User, WhatnotShowPlan, utcnow
-from .ledger import require_writer
+from ..permissions import Permission, require
 
 MAX_CARDS = 500
 PICKABLE = (CardStatus.HOLD, CardStatus.LISTED)
@@ -53,7 +53,7 @@ def current_plan(session: Session) -> Plan | None:
 def save_plan(session: Session, user: User, new: NewPlan, version: int | None) -> Plan:
     """``version`` is the one the screen last had, or None for a new plan. If someone saved in between, nothing is
     saved and ChangedMeanwhile says so."""
-    require_writer(user, "plan a Whatnot show")
+    require(user, "plan a Whatnot show", Permission.SELL)
     row = _row(session)
     _require_unchanged(row, version)
     if row is None:
@@ -75,7 +75,7 @@ def save_plan(session: Session, user: User, new: NewPlan, version: int | None) -
 
 def drop_plan(session: Session, user: User, version: int) -> None:
     """When the show is saved, or the plan thrown away."""
-    require_writer(user, "plan a Whatnot show")
+    require(user, "plan a Whatnot show", Permission.SELL)
     row = _row(session)
     if row is None:
         return

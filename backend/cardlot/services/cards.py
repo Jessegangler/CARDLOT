@@ -9,7 +9,8 @@ from sqlalchemy import CompoundSelect, func, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, utcnow
+from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, User, utcnow
+from ..permissions import Permission, require
 from . import business, ebay_ending
 
 SERIAL_DIGITS = 6
@@ -118,6 +119,12 @@ def load_own_card(session: Session, card_id: int) -> Card:
             f"{card.serial} belongs to {card.consignment.contact.name}. We can only sell it for them."
         )
     return card
+
+
+def check_lowest_price(user: User | None, card: Card, price_cents: int) -> None:
+    """The lowest price agreed for a consigned card. Going below it is for someone who may."""
+    if card.lowest_price_cents is not None and price_cents < card.lowest_price_cents:
+        require(user, f"sell {card.serial} below its lowest price", Permission.SELL_BELOW_LOWEST)
 
 
 def take_one_sold(card: Card, channel: Channel) -> int:
