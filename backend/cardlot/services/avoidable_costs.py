@@ -54,6 +54,7 @@ def _lost_cards(session: Session) -> list[AvoidableCost]:
             note=card.notes,
         )
         for card in session.scalars(select(Card).where(Card.status == CardStatus.LOST))
+        if not card.is_someone_elses  # Lost too once it went back to its owner
     ]
 
 

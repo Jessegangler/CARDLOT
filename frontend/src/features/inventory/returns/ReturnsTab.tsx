@@ -9,6 +9,7 @@ import "../inventory.css";
 import "../lowValue/lowValue.css";
 import { findSales, loadWaitingSales, type SaleRecord } from "./returnsApi";
 import "./returns.css";
+import { LostCards } from "./LostCards";
 import { SaleCard } from "./SaleCard";
 import { WriteOffForm } from "./WriteOffForm";
 
@@ -55,6 +56,8 @@ export function ReturnsTab({ v }: ViewProps) {
         </button>
       </div>
       {writingOff ? <WriteOffForm canPost={canPost} onSaved={saved} onClose={() => setWritingOff(false)} /> : null}
+
+      <LostCards me={v.me} onSaved={saved} />
 
       <section className="card" aria-label="Waiting to come back">
         <div className="lbl">Refunded, waiting for the card</div>

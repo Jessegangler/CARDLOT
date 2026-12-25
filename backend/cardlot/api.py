@@ -52,6 +52,7 @@ from .routes import (
     import_previews,
     inventory,
     journals,
+    lost_cards,
     lots,
     low_value_cards,
     mileage,
@@ -223,6 +224,7 @@ def create_app(
     app.include_router(inventory.router)
     app.include_router(import_previews.router)
     app.include_router(low_value_cards.router)
+    app.include_router(lost_cards.router)
     app.include_router(lots.router)
     app.include_router(grading.router)
     app.include_router(card_scans.router)
