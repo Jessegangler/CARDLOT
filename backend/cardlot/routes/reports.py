@@ -16,7 +16,7 @@ from ..deps import CurrentUser, DbSession
 from ..services import business, ledger_reports, report_files, statements
 from ..services.report_files import FileFormat
 from ..services.statements import CompareBy
-from .bookkeeping import EntryOut, entry_detail
+from .bookkeeping import EntryOut, entry_summary, line_out_of_row
 
 router = APIRouter(prefix="/api/bookkeeping/reports", tags=["bookkeeping reports"])
 
@@ -61,7 +61,17 @@ def trial_balance(
     return _respond(session, statements.trial_balance(session, as_of, compare, by), format)
 
 
-@router.get("/account-transactions", response_model=None)
+class AccountActivityOut(BaseModel):
+    account_id: int
+    label: str
+    opening_balance_cents: int
+    rows: list[ledger_reports.ActivityRow]
+    debit_cents: int
+    credit_cents: int
+    closing_balance_cents: int
+
+
+@router.get("/account-transactions", response_model=list[AccountActivityOut])
 def account_transactions(
     date_from: date,
     date_to: date,
@@ -69,18 +79,21 @@ def account_transactions(
     _user: CurrentUser,
     account_id: Annotated[list[int] | None, Query()] = None,
     format: ReportFormat = "json",
-) -> list[dict] | Response:
+) -> list[AccountActivityOut] | Response:
     """The entries behind any number in a report: one item per account asked for, or per account with anything booked
     in the dates when none is."""
     activities = ledger_reports.account_activity(session, account_id or [], date_from, date_to)
     if format == "json":
         return [
-            {
-                **asdict(activity),
-                "debit_cents": activity.debit_cents,
-                "credit_cents": activity.credit_cents,
-                "closing_balance_cents": activity.closing_balance_cents,
-            }
+            AccountActivityOut(
+                account_id=activity.account_id,
+                label=activity.label,
+                opening_balance_cents=activity.opening_balance_cents,
+                rows=activity.rows,
+                debit_cents=activity.debit_cents,
+                credit_cents=activity.credit_cents,
+                closing_balance_cents=activity.closing_balance_cents,
+            )
             for activity in activities
         ]
     return _file(session, report_files.activity_grid(activities, date_from, date_to), "account-transactions", format)
@@ -105,7 +118,7 @@ class ReportedJournalOut(EntryOut):
     posted_by: str
 
 
-@router.get("/journals", response_model=None)
+@router.get("/journals", response_model=list[ReportedJournalOut])
 def journal_report(
     date_from: date, date_to: date, session: DbSession, _user: CurrentUser, format: ReportFormat = "json"
 ) -> list[ReportedJournalOut] | Response:
@@ -116,11 +129,12 @@ def journal_report(
     names = ledger_reports.usernames(session)
     return [
         ReportedJournalOut(
-            **entry_detail(entry).model_dump(),
-            posted_at=entry.posted_at,
-            posted_by=names.get(entry.posted_by_id, ""),
+            **vars(entry_summary(journal.entry, journal.debit_total_cents)),
+            lines=[line_out_of_row(line) for line in journal.lines],
+            posted_at=journal.entry.posted_at,
+            posted_by=names.get(journal.entry.posted_by_id, ""),
         )
-        for entry in journals
+        for journal in journals
     ]
 
 

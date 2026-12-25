@@ -14,10 +14,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
+from ..db import one_of
 from ..errors import BookkeepingError, NotFound
 from ..models import (
     Card,
@@ -71,7 +72,7 @@ class Watch:
     # Rings in its own way rather than once per finding: "sat too long" once per purchase, its cheap cards on Mondays.
     rings_itself: bool = False
     # The cards it means, for a watch about cards: its button opens exactly those in Inventory (#264).
-    cards: Callable[[Session, date, int | None], list[Card]] | None = None
+    cards: Callable[[Session, date, int | None], list[Card] | list[Row]] | None = None
     # Can't be switched off, and says more than a count: ``tell`` gives its line (#231, step 5).
     always_on: bool = False
     tell: Callable[[Session], str] | None = None
@@ -133,9 +134,10 @@ def _cheap_cards_sat_too_long(session: Session, today: date, dollars: int | None
     return sum(purchase.cards for purchase in _sat_too_long(session, today, cheap=True, dollars=dollars))
 
 
-def _cards_of(session: Session, purchases: list) -> list[Card]:
+def _cards_of(session: Session, purchases: list) -> list[Row]:
+    """What ``card_ids`` needs of each card. Whole cards take seconds when most of a big inventory sat too long."""
     ids = [card_id for purchase in purchases for card_id in purchase.card_ids]
-    return list(session.scalars(select(Card).where(Card.id.in_(ids))))
+    return list(session.execute(select(Card.id, Card.purchase_date, Card.lot).where(one_of(Card.id, ids))))
 
 
 def _hold_unassigned(session: Session, _today: date, _number: int | None) -> list[Card]:

@@ -92,18 +92,19 @@ def check_prices(
     session: Session, _ebay: EbayClient | None, cards: list[Card], today: date | None = None
 ) -> CheckResults:
     """Advice for every card from our own sales. eBay is never asked."""
-    today = today or date.today()
-    sales = [
-        sale
-        for sale in completed_sales(session, today - timedelta(days=OWN_SALES_DAYS), today)
-        if sale.channel in {str(channel) for channel in ALLOWED_CHANNELS}
-    ]
-    own_sales = OwnSales(sales)
+    own_sales = recent_own_sales(session, today or date.today())
     checks = []
     for card in cards:
         facts = price_facts(card)
         checks.append(advise(card, facts, own_sales.newest_match(card, facts)))
     return CheckResults(SourceState.NOT_USED, SourceState.NOT_USED, "", checks)
+
+
+def recent_own_sales(session: Session, today: date) -> OwnSales:
+    """The sales a price may come from."""
+    allowed = {str(channel) for channel in ALLOWED_CHANNELS}
+    sales = completed_sales(session, today - timedelta(days=OWN_SALES_DAYS), today)
+    return OwnSales([sale for sale in sales if sale.channel in allowed])
 
 
 def advise(card: Card, facts: CardFacts, own: OwnSale | None) -> PriceCheck:

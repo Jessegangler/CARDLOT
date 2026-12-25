@@ -137,7 +137,18 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
 
 def _general_ledger(session: Session, first: date, last: date) -> Table:
     rows = session.execute(
-        select(JournalEntry, JournalLine, Account)
+        select(
+            JournalEntry.entry_date,
+            JournalEntry.id,
+            JournalEntry.reference,
+            JournalEntry.source,
+            JournalEntry.status,
+            Account.code,
+            Account.name,
+            JournalLine.description,
+            JournalLine.debit_cents,
+            JournalLine.credit_cents,
+        )
         .join(JournalLine, JournalLine.entry_id == JournalEntry.id)
         .join(Account, Account.id == JournalLine.account_id)
         .where(JournalEntry.status.in_(reports.BOOKED_STATUSES), JournalEntry.entry_date.between(first, last))
@@ -146,18 +157,18 @@ def _general_ledger(session: Session, first: date, last: date) -> Table:
     table = [["Date", "Entry", "Reference", "Source", "Status", "Code", "Account", "Description", "Debit", "Credit"]]
     table += [
         [
-            entry.entry_date.isoformat(),
-            str(entry.id),
-            entry.reference,
-            entry.source.value,
-            entry.status.value,
-            account.code or "",
-            account.name,
-            line.description,
-            fmt(line.debit_cents, blank_zero=True),
-            fmt(line.credit_cents, blank_zero=True),
+            row.entry_date.isoformat(),
+            str(row.id),
+            row.reference,
+            row.source.value,
+            row.status.value,
+            row.code or "",
+            row.name,
+            row.description,
+            fmt(row.debit_cents, blank_zero=True),
+            fmt(row.credit_cents, blank_zero=True),
         ]
-        for entry, line, account in rows
+        for row in rows
     ]
     return table
 
