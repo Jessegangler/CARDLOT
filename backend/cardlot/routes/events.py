@@ -17,7 +17,17 @@ from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Card, CardStatus, Channel, JournalEntry, Sale
 from ..services import accounts as acct
-from ..services import expenses, mileage_legs, partners, pile_sales, problems, purchase_forms, purchases, sales
+from ..services import (
+    expenses,
+    mileage_legs,
+    partners,
+    pile_sales,
+    problems,
+    purchase_drafts,
+    purchase_forms,
+    purchases,
+    sales,
+)
 from ..services.cards import load_card
 from .bookkeeping import EntryOut, entry_detail
 from .card_facts import CardFacts
@@ -222,6 +232,7 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
     )
     if body.client_id:
         purchase_forms.remember(session, body.client_id, body.fingerprint(), result.entry)
+        purchase_drafts.mark_saved(session, body.client_id)
     session.commit()
     return _purchase_out(result)
 
