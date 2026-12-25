@@ -1,6 +1,7 @@
 // The front or back picture of a card: click to add one, or to replace it.
 
 import { BlobPicture } from "../../../lib/BlobPicture";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { loadPhoto, savePhoto, type PhotoSide } from "./saboSellerApi";
 
@@ -39,6 +40,7 @@ export function CardPhotoSlot({ cardId, serial, side, hasPhoto, onAdded }: CardP
       )}
       <input
         type="file"
+        disabled={!can("edit_cards")}
         accept="image/jpeg,image/png,image/webp"
         aria-label={`${side} photo of ${serial}`}
         onChange={(e) => add(e.target.files?.[0])}

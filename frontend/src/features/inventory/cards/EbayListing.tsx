@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
-import { canEdit } from "../../../lib/whoIsIn";
+import { can, canSellOnEbay } from "../../../lib/whoIsIn";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { CardRecord } from "./cardEditLogic";
 import { SaboSeller } from "../saboSeller/SaboSeller";
@@ -40,13 +40,13 @@ export function EbayListing({ card, onListed }: Props) {
       </div>
     );
   }
-  if ((card.status !== "hold" && card.status !== "listed") || !canEdit()) return null;
+  if ((card.status !== "hold" && card.status !== "listed") || !can("list_on_ebay")) return null;
   if (!open) {
     return (
       <div className="card-field">
         <span className="lbl">On eBay</span>
         <span className="card-field-value">
-          {card.status === "hold" ? (
+          {card.status === "hold" && canSellOnEbay() ? (
             <button className="btn" onClick={() => setSelling(true)}>
               Sell on eBay
             </button>

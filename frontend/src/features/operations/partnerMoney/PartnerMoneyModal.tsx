@@ -51,7 +51,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const isApprover = v.role === "approver";
+  const isApprover = v.canPost;
   const withCards = kind === "contribution" && contributionType === "cards";
   const cards = entries.map(purchaseCard);
   const input = {

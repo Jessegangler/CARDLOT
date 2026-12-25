@@ -26,8 +26,13 @@ MAX_ROLE_NAME = 60
 FIGURES_ARE_LEFT_OUT = False
 
 
+def is_available(permissions: frozenset[Permission]) -> bool:
+    """Whether a role with these permissions can be given already."""
+    return FIGURES_ARE_LEFT_OUT or shows_figures(permissions)
+
+
 def check_figures(permissions: frozenset[Permission]) -> None:
-    if not FIGURES_ARE_LEFT_OUT and not shows_figures(permissions):
+    if not is_available(permissions):
         raise BookkeepingError(
             "This can't be given yet: CARDLOT doesn't hide costs, profit and bank figures from anyone so far, and this "
             "person may not see them."

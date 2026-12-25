@@ -50,7 +50,7 @@ export function TodoCard({ member: m, recaps, lost, openRecap }: BoardProps) {
           {"Sticky notes for "}
           {m.name}
         </span>
-        {m.isYou ? (
+        {m.canWrite ? (
           // For the keyboard: it does what the words say, without a spot to click.
           <button className="note-hint" onClick={m.writeNote}>
             {m.noteHint}
