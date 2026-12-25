@@ -48,7 +48,7 @@ SAVES_IN_ITS_OWN_TIME = (
 
 
 # Too much to lose to a browser that was left open, so these ask for the password again (#438): connecting a bank or
-# a shop, what people may do, and taking everything out or putting it back.
+# a shop, who gets in and what they may do, and taking everything out or putting it back.
 ASKS_PASSWORD_AGAIN = {
     ("POST", "/api/bookkeeping/bank-connections/link"),
     ("POST", "/api/sabo/ebay/sign-in"),
@@ -57,6 +57,11 @@ ASKS_PASSWORD_AGAIN = {
     ("DELETE", "/api/roles/{role_id}"),
     ("PATCH", "/api/users/{user_id}"),
     ("PUT", "/api/users/{user_id}/permissions"),
+    ("POST", "/api/people/invitations"),
+    ("POST", "/api/people/invitations/{invitation_id}/send-again"),
+    ("POST", "/api/people/{user_id}/switch-off"),
+    ("POST", "/api/people/{user_id}/switch-on"),
+    ("POST", "/api/people/{user_id}/hand-over"),
     ("POST", "/api/download-everything"),
     ("GET", "/api/download-everything/{name}"),
     ("POST", "/api/person-data/delete"),

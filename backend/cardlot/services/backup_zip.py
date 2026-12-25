@@ -32,8 +32,9 @@ DATABASE_IN_ZIP = "cardlot.db"
 FILES_IN_ZIP = FILES_FOLDER  # unpacked, it sits next to the database, as in a daily backup
 ZIPS_KEPT = 3
 MAX_UNPACKED_BYTES = 20 * 1024**3  # a file claiming more is refused before anything is unpacked
-# Signed-in sessions, because a stolen file must not sign anyone in, and who tried to sign in from where.
-LEFT_OUT_TABLES = ("auth_tokens", "password_links", "sign_in_tries")
+# Signed-in sessions and links that let someone in, because a stolen file must not sign anyone in, and who tried to
+# sign in from where.
+LEFT_OUT_TABLES = ("auth_tokens", "password_links", "invitations", "sign_in_tries")
 
 
 @dataclass(frozen=True)

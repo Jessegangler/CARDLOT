@@ -83,7 +83,30 @@ class User(Base):
     permissions_added: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     permissions_removed: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
+    # When the login was switched off (#581), or None while it works. Never deleted: entries keep their name.
+    switched_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     business_role: Mapped[BusinessRole | None] = relationship()
+
+
+class Invitation(Base):
+    """Someone asked to join, until they do (services/invitations.py). Only a hash of the link is stored. Like a
+    ``User``, they get a ready-made role or one of the business's own."""
+
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    role: Mapped[Role] = mapped_column(Enum(Role))
+    business_role_id: Mapped[int | None] = mapped_column(ForeignKey("business_roles.id"), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Who sent it last. It works only while they may still give this role.
+    invited_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+    business_role: Mapped[BusinessRole | None] = relationship()
+    invited_by: Mapped[User] = relationship()
 
 
 class AuthToken(Base):
