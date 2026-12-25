@@ -375,6 +375,7 @@ def _cover_sheet(summary: TaxSummary, first: date, last: date) -> str:
     lines += ["", "Files (CSV files open in Excel)"]
     last_day = f"{last:%b} {last.day}"
     lines += [f"  {name:<28} {purpose.format(last=last_day)}" for name, purpose in FILE_GUIDE.items()]
+    lines += ["", "Made by CARDLOT from what was entered in it. Not tax or legal advice: check it before you file."]
     return "\r\n".join(lines) + "\r\n"
 
 
