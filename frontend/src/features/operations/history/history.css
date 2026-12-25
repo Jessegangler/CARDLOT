@@ -109,9 +109,6 @@
     grid-column: 2;
     justify-self: start;
   }
-  .biz-open {
-    min-height: 44px;
-  }
 }
 .biz-more {
   margin-left: 8px;
@@ -124,7 +121,10 @@
   color: var(--link);
   cursor: pointer;
 }
-@media (max-width: 619px) {
+@media (max-width: 619px), (pointer: coarse) {
+  .biz-open {
+    min-height: 44px;
+  }
   /* High enough for a finger, without pushing the lines of text apart. */
   .biz-more {
     min-width: 44px;
