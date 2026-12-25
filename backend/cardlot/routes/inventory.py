@@ -23,7 +23,7 @@ from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
 from ..permissions import Permission, require
-from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
+from ..services import business, ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
@@ -52,7 +52,7 @@ TOTAL_CARDS_HEADER, TOTAL_COST_HEADER = "X-Total-Cards", "X-Total-Cost-Cents"
 @router.get("/summary")
 def get_summary(session: DbSession, _user: CurrentUser) -> dict:
     """The inventory dashboard's figures, as of today. See services/inventory_summary.py for the fields."""
-    return asdict(inventory_summary(session, date.today()))
+    return asdict(inventory_summary(session, business.today(session)))
 
 
 # A filter that can repeat in the address: ?sport=Hockey&sport=Baseball.
@@ -159,7 +159,7 @@ def list_cards(
     one purchase."""
     matching = matching_cards(filters)
     if watch:
-        meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)
+        meant = sabo_watches.card_ids(session, watch, business.today(session), watch_bought, watch_lot)
         matching = matching.where(one_of(Card.id, meant))
     every = matching.subquery()
     figures = select(func.count(), func.sum(every.c.group_count), func.sum(every.c.cost_cents)).select_from(every)

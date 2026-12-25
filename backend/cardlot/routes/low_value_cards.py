@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..deps import CurrentUser, DbSession
 from ..models import LowValueMove, LowValuePile
 from ..services import accounts as acct
-from ..services import lot_shares, low_value_cards, named_piles, pile_prices, sales
+from ..services import business, lot_shares, low_value_cards, named_piles, pile_prices, sales
 from .events import NewCardIn, PaymentIn
 
 router = APIRouter(prefix="/api/inventory/low-value", tags=["low-value cards"])
@@ -205,7 +205,7 @@ class CountIn(FromPile):
 def get_low_value_cards(session: DbSession, _user: CurrentUser, pile_id: int | None = None) -> LowValueOut:
     """One pile, every change to it (newest first), and how 1290 in the books compares with all cards in the app."""
     named_piles.check_pile(session, pile_id)
-    pool, today = low_value_cards.pool(session, pile_id=pile_id), date.today()
+    pool, today = low_value_cards.pool(session, pile_id=pile_id), business.today(session)
     books = low_value_cards.compare_with_books(session, today)
     return LowValueOut(
         pile_id=pile_id,
@@ -384,6 +384,6 @@ def change_added(move_id: int, body: ChangeAddedIn, session: DbSession, user: Cu
 
 @router.delete("/moves/{move_id}")
 def undo_move(move_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    low_value_cards.undo(session, user, move_id, date.today())
+    low_value_cards.undo(session, user, move_id, business.today(session))
     session.commit()
     return {"undone": True}

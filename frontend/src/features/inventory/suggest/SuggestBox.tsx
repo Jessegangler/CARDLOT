@@ -16,6 +16,7 @@ import {
 import { useLoad } from "../../bookkeeping/useLoad";
 import { peekRow, type PeekCard } from "../cards/CardPeek";
 import "../inventory.css";
+import { hasEveryWord } from "./everyWord";
 
 /** How long typing has to pause before asking the server, so a fast typist doesn't send a request per letter. */
 const TYPING_PAUSE_MS = 150;
@@ -237,11 +238,6 @@ function placeBy(box: DOMRect): Partial<CSSStyleDeclaration> {
 }
 
 /** As the server searches: each word may be anywhere. */
-function hasEveryWord(text: string, typedLower: string): boolean {
-  const lower = text.toLowerCase();
-  return typedLower.split(/\s+/).every((word) => lower.includes(word));
-}
-
 /** The title with the typed letters in bold: at the start of a word if they are there, as the server ranks it. */
 function MatchInBold({ title, match }: { title: string; match: string }) {
   const lower = title.toLowerCase();

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from . import __version__
 from .backup_schedule import keep_backed_up
@@ -290,6 +291,7 @@ def create_app(
     app.include_router(search.router)
     app.include_router(updates.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+    app.add_exception_handler(OperationalError, _busy_response)
 
     app.state.update_checker = update_checker or UpdateChecker()
 
@@ -309,6 +311,15 @@ def create_app(
 def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
     status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
     return JSONResponse(status_code=status, content={"detail": str(error)})
+
+
+def _busy_response(_request: Request, error: Exception) -> JSONResponse:
+    if "database is locked" not in str(error):
+        raise error
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Someone else is saving something big, such as an import. Nothing was saved. Try again."},
+    )
 
 
 def _close_to_be_opened_again() -> None:

@@ -20,6 +20,7 @@ from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardPhoto, PhotoSide, User
 from ..permissions import Permission, may, require
 from ..services import (
+    business,
     card_photos,
     double_sales,
     ebay_account,
@@ -168,7 +169,7 @@ def save_seen_sold(card_id: int, body: SeenSoldIn, session: DbSession, user: Cur
     require(user, "save sold prices", Permission.EDIT_CARDS)
     card = _card(session, card_id)
     card.seen_sold_price_cents = body.price_cents
-    card.seen_sold_on = date.today() if body.price_cents else None
+    card.seen_sold_on = business.today(session) if body.price_cents else None
     session.commit()
     return {"card_id": card.id, "price_cents": card.seen_sold_price_cents}
 
@@ -274,7 +275,7 @@ def set_season(body: SeasonIO, session: DbSession, user: CurrentUser) -> list[Se
 def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLongOut]:
     """Purchases with cards that have sat unsold too long (#264), one per purchase, each with its cards and a
     suggestion for each. Uses the days and the cheap line as set on Sabo's watches. Sabo only points them out."""
-    today = date.today()
+    today = business.today(session)
     days = sabo_watches.number_of(session, "sat_too_long")
     dollars = sabo_watches.number_of(session, "sat_too_long_cheap")
     found = sat_too_long.with_their_cards(session, today, no_season_days=days, cheap_cents=dollars * 100)
@@ -292,7 +293,7 @@ def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLon
 @router.get("/listed-prices")
 def listed_cards_to_look_at(session: DbSession, _user: CurrentUser) -> listed_prices.ListedPrices:
     """Listed cards that look priced too low or too high, and those with no sale of ours to compare with (#265)."""
-    return listed_prices.listed_prices(session, date.today())
+    return listed_prices.listed_prices(session, business.today(session))
 
 
 class StillLiveOut(BaseModel):
@@ -568,19 +569,19 @@ class ShippingOut(BaseModel):
 @router.get("/shipping")
 def list_shipping(session: DbSession, _user: CurrentUser) -> ShippingOut:
     """Sold cards that still have to ship, oldest first, and what was marked shipped in the last week (#153)."""
-    return ShippingOut.model_validate(shipping.watch(session, date.today()), from_attributes=True)
+    return ShippingOut.model_validate(shipping.watch(session, business.today(session)), from_attributes=True)
 
 
 @router.post("/shipping/{kind}/{row_id}/shipped")
 def mark_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    shipping.mark_shipped(session, user, kind, row_id, date.today())
+    shipping.mark_shipped(session, user, kind, row_id, business.today(session))
     session.commit()
     return {"shipped": True}
 
 
 @router.delete("/shipping/{kind}/{row_id}/shipped")
 def undo_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    shipping.undo_shipped(session, user, kind, row_id, date.today())
+    shipping.undo_shipped(session, user, kind, row_id, business.today(session))
     session.commit()
     return {"shipped": False}
 

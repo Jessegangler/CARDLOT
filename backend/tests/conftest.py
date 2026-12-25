@@ -1,6 +1,7 @@
 """Shared test fixtures: a fresh in-memory database with the chart of accounts and three synthetic users."""
 
 import os
+import time
 from collections.abc import Iterator
 from datetime import date
 
@@ -24,6 +25,11 @@ THIS_PC_ADDRESS = ("127.0.0.1", 50000)
 # Tests give the same result on a PC that has practice mode on (#425). Done here, before any test file is loaded:
 # loading the app reads the settings. Tests about practice mode switch it on themselves.
 os.environ.pop("CARDLOT_PRACTICE_COPY", None)
+# Tests say date.today() and CARDLOT asks the business, which is on Eastern time until it picks another. On a computer
+# with another clock, such as GitHub's, the two are different days for a few hours. Windows can't do this.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
 
 
 @pytest.fixture(autouse=True)

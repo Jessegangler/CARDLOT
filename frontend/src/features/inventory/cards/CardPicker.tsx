@@ -5,9 +5,9 @@ import { useState } from "react";
 import { ownerNote } from "../consignment/consignmentLogic";
 import { formatCents } from "../purchase/purchaseLogic";
 import { SuggestBox, type Suggestion } from "../suggest/SuggestBox";
-import { loadCards, type CardRow } from "./cardsApi";
-import { NO_FILTERS } from "./cardTableLogic";
+import type { CardRow } from "./cardsApi";
 import { FrontPicture } from "./FrontPicture";
+import { searchStock } from "./stockAtShow";
 
 const CARDS_OFFERED = 12;
 
@@ -81,13 +81,7 @@ async function findCards(
   ownOnly = false,
   hideCosts = false,
 ): Promise<CardSuggestion[]> {
-  const { items } = await loadCards({
-    statuses: ["hold", "listed"],
-    search,
-    filters: NO_FILTERS,
-    sort: { key: "description", ascending: true },
-    limit: CARDS_OFFERED + picked.length,
-  });
+  const items = await searchStock(search, CARDS_OFFERED + picked.length);
   return items
     .filter((card) => !picked.includes(card.id) && !(ownOnly && ownerNote(card)))
     .slice(0, CARDS_OFFERED)
