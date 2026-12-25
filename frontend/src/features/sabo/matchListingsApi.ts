@@ -1,4 +1,4 @@
-// Matching the listings already on eBay to our cards (#474): backend/cardlot/services/ebay_matching.py.
+// Matching the listings already on eBay to our cards (#474): backend/cardlot/services/ebay_listing_match.py.
 
 import { postJson, putJson } from "../../lib/apiClient";
 

@@ -11,6 +11,7 @@ import { bankAccountLabel, money, shortDate } from "../format";
 import { focusedId, type ScreenProps } from "../navigation";
 import { ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { isMoneyAccount } from "./moneyAccounts";
 import { AccountTransactionsTab, BankStatementsTab } from "./reconcile/OtherTabs";
 import { PayoutBatch } from "./reconcile/PayoutBatch";
 import { searchLines } from "./reconcile/reconcileView";
@@ -21,7 +22,7 @@ type ScreenTab = "reconcile" | "statements" | "transactions";
 export function ReconcileScreen({ isApprover, focus, go }: ScreenProps) {
   const accounts = useLoad(() => booksApi.accounts());
   const contacts = useLoad(() => booksApi.contacts());
-  const banks = (accounts.data ?? []).filter((account) => account.is_bank && account.active);
+  const banks = (accounts.data ?? []).filter(isMoneyAccount);
   const accountId = focusedId(focus) ?? banks[0]?.id;
   const bank = banks.find((account) => account.id === accountId);
   const books = useLoad(

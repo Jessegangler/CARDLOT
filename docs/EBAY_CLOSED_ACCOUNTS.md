@@ -21,6 +21,7 @@ There is nothing left to delete, because CARDLOT never keeps it:
 - What stays is the order number, the state and the amounts, for the books.
 
 A name that a person typed into CARDLOT, or a file they put in Documents, doesn't come from eBay and isn't touched.
+The owner deletes those when the person asks: [DELETE_A_PERSON.md](DELETE_A_PERSON.md).
 
 ## The seller whose account is connected
 

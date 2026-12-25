@@ -164,6 +164,8 @@ _ROUTES: dict[Permission, str] = {
         P /auth/sign-out
         P /auth/forgot-password
         P /auth/new-password
+        P /auth/invitation
+        P /auth/accept-invitation
         G /version
         G /health
         G /papers
@@ -455,6 +457,8 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/events/pay-back
         P /bookkeeping/events/transfer
         P /bookkeeping/uploads
+        P /bookkeeping/statements
+        P /bookkeeping/statements/preview
         P /bookkeeping/payouts/from-ebay
         P /bookkeeping/payouts/{payout_id}/lines/{line_id}/match
         U /bookkeeping/feed-lines/{line_id}/note
@@ -515,6 +519,13 @@ _ROUTES: dict[Permission, str] = {
         G /users/{user_id}/permissions
         U /users/{user_id}/permissions
         A /users/{user_id}
+        G /people
+        P /people/invitations
+        P /people/invitations/{invitation_id}/send-again
+        D /people/invitations/{invitation_id}
+        P /people/{user_id}/switch-off
+        P /people/{user_id}/switch-on
+        P /people/{user_id}/hand-over
     """,
     Permission.BUSINESS: """
         P /note-subjects
@@ -550,6 +561,8 @@ _ROUTES: dict[Permission, str] = {
         G /download-everything
         P /download-everything
         G /download-everything/{name}
+        P /person-data/find
+        P /person-data/delete
         G /beta-testing
         P /beta-testing/clear
         G /beta-testing/dummy-files/{name}/download

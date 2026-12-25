@@ -27,7 +27,7 @@ from ..services import (
     ebay_ending,
     ebay_health,
     ebay_listing,
-    ebay_matching,
+    ebay_listing_match,
     ebay_orders,
     listed_prices,
     price_check,
@@ -152,38 +152,38 @@ def required_details(request: Request, session: DbSession, _user: CurrentUser) -
 
 
 class MatchPickIn(BaseModel):
-    ebay_item_id: str = Field(pattern=ebay_matching.ITEM_NUMBER)
+    ebay_item_id: str = Field(pattern=ebay_listing_match.ITEM_NUMBER)
     card_id: int
 
 
 class ConfirmMatchesIn(BaseModel):
-    picks: list[MatchPickIn] = Field(min_length=1, max_length=ebay_matching.MOST_PICKS)
+    picks: list[MatchPickIn] = Field(min_length=1, max_length=ebay_listing_match.MOST_PICKS)
 
 
 class SkipListingIn(BaseModel):
-    ebay_item_id: str = Field(pattern=ebay_matching.ITEM_NUMBER)
+    ebay_item_id: str = Field(pattern=ebay_listing_match.ITEM_NUMBER)
     skipped: bool
 
 
 @router.post("/ebay/matches")
-def match_listings(request: Request, session: DbSession, user: CurrentUser) -> ebay_matching.Matches:
+def match_listings(request: Request, session: DbSession, user: CurrentUser) -> ebay_listing_match.Matches:
     """Read our own live listings from eBay and match them to the cards (#474). Those whose Custom Label is a card's
     serial are saved right away; the rest wait for a person. Changes nothing on eBay."""
-    return ebay_matching.match_listings(session, _ebay(request), user)
+    return ebay_listing_match.match_listings(session, _ebay(request), user)
 
 
 @router.post("/ebay/matches/confirm")
 def confirm_matches(
     body: ConfirmMatchesIn, request: Request, session: DbSession, user: CurrentUser
-) -> ebay_matching.Matches:
+) -> ebay_listing_match.Matches:
     """The cards a person picked for these listings. All are saved or none, and the lists come back as they are now."""
     picks = {pick.ebay_item_id: pick.card_id for pick in body.picks}
-    return ebay_matching.confirm(session, _ebay(request), user, picks)
+    return ebay_listing_match.confirm(session, _ebay(request), user, picks)
 
 
 @router.put("/ebay/matches/skipped")
 def skip_listing(body: SkipListingIn, session: DbSession, user: CurrentUser) -> dict[str, bool]:
-    ebay_matching.skip(session, user, body.ebay_item_id, body.skipped)
+    ebay_listing_match.skip(session, user, body.ebay_item_id, body.skipped)
     session.commit()
     return {"skipped": body.skipped}
 

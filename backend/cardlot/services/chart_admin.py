@@ -20,14 +20,27 @@ from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import Account, FeedLine, JournalLine, MatchRule, User
+from ..models import Account, CardShowBuy, CardShowSale, FeedLine, JournalLine, MatchRule, Sale, User, WaitingSale
 from ..permissions import Permission, require
 from . import accounts as acct
 from . import business, expenses, partners, reports
-from .chart import KIND_BY_XERO_TYPE, TAX_EXEMPT, TAX_RATES, XERO_BANK_TYPE, add_recommended_accounts, recommended_chart
+from .chart import (
+    KIND_BY_XERO_TYPE,
+    MONEY_ACCOUNT_TYPES,
+    TAX_EXEMPT,
+    TAX_RATES,
+    add_recommended_accounts,
+    recommended_chart,
+)
 from .consigned_sales import ADDED_WHEN_NEEDED
 
 ACCOUNT_TYPES = tuple(KIND_BY_XERO_TYPE)
+PAYMENT_COLUMNS = (
+    Sale.payment_method,
+    WaitingSale.payment_method,
+    CardShowSale.payment_method,
+    CardShowBuy.payment_method,
+)
 LONGEST_TAX_RATE = Account.tax_rate.type.length
 
 
@@ -136,10 +149,13 @@ def ordered_accounts(session: Session) -> list[Account]:
 
 
 def accounts_with_activity(session: Session) -> set[int]:
-    """Ids of accounts that any journal line, bank statement line or bank rule points to."""
+    """Ids of accounts that any journal line, bank statement line, bank rule or payment points to."""
     used: set[int] = set()
     for model in (JournalLine, FeedLine, MatchRule):
         used.update(session.scalars(select(model.account_id).distinct()))
+    for paid_by in PAYMENT_COLUMNS:  # a sale that waits for its payment has no journal line yet
+        methods = session.scalars(select(paid_by).where(paid_by.startswith("account:")).distinct())
+        used.update(acct.PaymentMethod(method).money_account_id for method in methods)
     return used
 
 
@@ -267,8 +283,8 @@ def _check_input(session: Session, data: AccountInput, existing: Account | None,
         raise BookkeepingError("Give the account a name.")
     if data.xero_type not in KIND_BY_XERO_TYPE:
         raise BookkeepingError(f"Unknown account type '{data.xero_type}'.")
-    if data.code is None and data.xero_type != XERO_BANK_TYPE:
-        raise BookkeepingError("Give the account a code. Only bank accounts can go without one.")
+    if data.code is None and data.xero_type not in MONEY_ACCOUNT_TYPES:
+        raise BookkeepingError("Give the account a code. Only bank accounts and credit cards can go without one.")
     if not any_tax_rate:
         _check_tax_rate(session, data.tax_rate)
     elif len(data.tax_rate) > LONGEST_TAX_RATE:

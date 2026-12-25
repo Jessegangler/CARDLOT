@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from cardlot.ebay import NOT_APPROVED, SCOPE_LISTINGS, EbayError, OwnListing
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import AuditLog, Card, CardStatus, EbayConnection, EbaySkippedListing, JournalEntry, StillLiveOnEbay
-from cardlot.services import ebay_account, ebay_listing, ebay_matching, ebay_orders
+from cardlot.services import ebay_account, ebay_listing, ebay_listing_match, ebay_orders
 
 ONE, TWO, THREE = "110000000001", "110000000002", "110000000003"
 TITLE = "2025 Topps Chrome Sam Testman #139 Refractor"
@@ -60,7 +60,7 @@ def add_card(session):
 @pytest.fixture
 def match(session, ebay):
     def run(picks=None):
-        return ebay_matching.confirm(session, ebay, get_user(session, "test-approver"), picks or {})
+        return ebay_listing_match.confirm(session, ebay, get_user(session, "test-approver"), picks or {})
 
     return run
 
@@ -184,13 +184,13 @@ def test_a_listing_with_choices_or_one_that_ended_is_not_matched(ebay, match, ad
 def test_a_skipped_listing_stays_skipped_until_it_ends(session, ebay, match):
     user = get_user(session, "test-approver")
     ebay.listings = [listing(ONE), listing(TWO)]
-    ebay_matching.skip(session, user, ONE, True)
-    ebay_matching.skip(session, user, ONE, True)
+    ebay_listing_match.skip(session, user, ONE, True)
+    ebay_listing_match.skip(session, user, ONE, True)
     found = match()
     assert (numbers(found.skipped), numbers(found.not_in_cardlot)) == ([ONE], [TWO])
-    ebay_matching.skip(session, user, ONE, False)
+    ebay_listing_match.skip(session, user, ONE, False)
     assert numbers(match().not_in_cardlot) == [ONE, TWO]
-    ebay_matching.skip(session, user, ONE, True)
+    ebay_listing_match.skip(session, user, ONE, True)
     ebay.listings = []
     match()
     assert session.scalars(select(EbaySkippedListing)).all() == []
@@ -201,7 +201,7 @@ def test_an_old_sign_in_says_to_connect_again_and_only_a_lister_may_match(sessio
     with pytest.raises(BookkeepingError, match="Connect eBay again"):
         match()
     with pytest.raises(PermissionDenied):
-        ebay_matching.match_listings(session, ebay, get_user(session, "test-accountant"))
+        ebay_listing_match.match_listings(session, ebay, get_user(session, "test-accountant"))
 
 
 def test_two_cards_picked_the_wrong_way_round_can_be_swapped(ebay, match, add_card):
