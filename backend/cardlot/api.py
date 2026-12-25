@@ -60,6 +60,7 @@ from .routes import (
     payouts,
     performance,
     periods,
+    purchase_drafts,
     receipts,
     reports,
     sabo,
@@ -189,6 +190,7 @@ def create_app(
     app.include_router(todos.router)
     app.include_router(note_subjects.router)
     app.include_router(show_jobs.router)
+    app.include_router(purchase_drafts.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
