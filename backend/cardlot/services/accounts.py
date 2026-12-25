@@ -91,7 +91,13 @@ class PersonalPaymentChoice(enum.StrEnum):
 def chosen_bank(session: Session) -> Account | None:
     """The bank account picked in Settings › My business, or None while none is picked."""
     profile = session.scalars(select(BusinessProfile).limit(1)).first()
-    return session.get(Account, profile.bank_account_id) if profile and profile.bank_account_id else None
+    if not profile or not profile.bank_account_id:
+        return None
+    chosen = session.get(Account, profile.bank_account_id)
+    # Never fall back to another account: the money would be booked where nobody said.
+    if chosen is None or not chosen.is_bank:
+        raise BookkeepingError("The bank account picked in Settings › My business is missing. Tell the approver.")
+    return chosen
 
 
 def business_bank_name(session: Session) -> str:

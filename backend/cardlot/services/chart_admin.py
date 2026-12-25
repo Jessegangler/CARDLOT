@@ -109,7 +109,11 @@ def add_recommended(session: Session, user: User, posting_rule_accounts_only: bo
 
 
 def is_used_by_posting_rules(account: Account) -> bool:
-    return (account.code or account.name) in posting_rule_accounts(object_session(account))
+    session = object_session(account)
+    chosen = acct.chosen_bank(session)
+    if chosen is not None and account.id == chosen.id:  # by id: it may have a code
+        return True
+    return (account.code or account.name) in posting_rule_accounts(session)
 
 
 def ytd_by_account(session: Session, today: date) -> dict[int, int]:
@@ -165,6 +169,9 @@ def update_account(session: Session, user: User, account_id: int, data: AccountI
     _check_input(session, data, existing=account)
     if is_used_by_posting_rules(account) and (data.code, data.name) != (account.code, account.name):
         raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
+    chosen = acct.chosen_bank(session)
+    if chosen is not None and account.id == chosen.id and data.xero_type != account.xero_type:
+        raise BookkeepingError(f"The business banks in {account_label(account)}: it has to stay a bank account.")
     new_kind = KIND_BY_XERO_TYPE[data.xero_type]
     if new_kind != account.kind and account.id in accounts_with_activity(session):
         raise BookkeepingError(

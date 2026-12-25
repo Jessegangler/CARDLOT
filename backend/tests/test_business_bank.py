@@ -51,3 +51,18 @@ def test_the_cash_box_cannot_be_the_bank(session):
 
     with pytest.raises(BookkeepingError, match="from the list"):
         business.save(session, approver, {"legal_name": "Test Cards", "bank_account_id": cash})
+
+
+def test_a_picked_bank_with_a_code_is_protected_too(session):
+    approver = get_user(session, "test-approver")
+    coded = chart_admin.AccountInput(name="Test Bank", xero_type="Bank", code="1050")
+    bank = chart_admin.create_account(session, approver, coded)
+    business.save(session, approver, {"legal_name": "Test Cards", "bank_account_id": bank.id})
+
+    with pytest.raises(BookkeepingError):
+        chart_admin.delete_accounts(session, approver, [bank.id])
+    with pytest.raises(BookkeepingError):
+        chart_admin.archive_accounts(session, approver, [bank.id])
+    with pytest.raises(BookkeepingError, match="stay a bank"):
+        changed = chart_admin.AccountInput(name="Test Bank", xero_type="Current Asset", code="1050")
+        chart_admin.update_account(session, approver, bank.id, changed)
