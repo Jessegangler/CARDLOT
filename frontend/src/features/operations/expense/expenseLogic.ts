@@ -13,6 +13,7 @@ import {
   type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
+  pickPersonalChoice,
 } from "../../inventory/purchase/purchaseLogic";
 
 export type ExpenseCategory =
@@ -85,7 +86,7 @@ export function buildExpensePreview(input: ExpenseInput): ExpensePreview {
   if (amount === null || amount <= 0) problems.push("Enter the amount, before sales tax.");
   if (salesTax === null) problems.push("Sales tax is not a dollar amount.");
   if (input.payment === "partner_personal" && input.personalChoice === null) {
-    problems.push("A partner paid personally: pick pay back or add to capital.");
+    problems.push(pickPersonalChoice());
   }
   if (input.category === "unknown") warnings.push("Goes to 9000 Clearing. The approver picks the right account.");
   if (!input.hasReceipt) warnings.push("No receipt photo. Add one if you have it.");

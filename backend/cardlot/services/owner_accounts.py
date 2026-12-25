@@ -52,6 +52,20 @@ def draws_account_id(session: Session, owner: Owner) -> int:
     return _by_code(session, owner.draws_code).id
 
 
+def capital_label(session: Session, owner: Owner) -> str:
+    return _label(session, owner, CAPITAL_NAME, owner.capital_code)
+
+
+def draws_label(session: Session, owner: Owner) -> str:
+    return _label(session, owner, DRAWS_NAME, owner.draws_code)
+
+
+def _label(session: Session, owner: Owner, name: str, code: str) -> str:
+    """The account as the chart has it, or as it will be called once it is made."""
+    account = _by_code(session, code) if code else None
+    return f"{account.code} {account.name}" if account else account_name(name, owner.name)
+
+
 def make_missing(session: Session, owner: Owner) -> list[Account]:
     """Give the owner the accounts they don't have yet. Codes are only picked now, from what the chart has free: a
     chart can come in after its owners. Returns the accounts added."""

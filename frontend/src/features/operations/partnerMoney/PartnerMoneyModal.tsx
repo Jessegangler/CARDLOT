@@ -6,6 +6,8 @@
 // A draw is Jesse's only, and the server posts it at once.
 
 import { useState } from "react";
+import { OwnerSelect } from "../../inventory/purchase/WhichOwner";
+import { capital, firstPick, ownerName, OwnerWord } from "../../../lib/owners";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
@@ -14,13 +16,13 @@ import { CardEntryList } from "../../inventory/addCards/CardEntryList";
 import { entryProblems, newEntry, purchaseCard, type CardEntry } from "../../inventory/addCards/cardEntryLogic";
 import { savePictures } from "../../inventory/addCards/cardScanApi";
 import "../../inventory/inventory.css";
-import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
+import { formatCents } from "../../inventory/purchase/purchaseLogic";
 import { buildPartnerMoneyRequest, postCardContribution, postPartnerMoney } from "./partnerMoneyApi";
 import {
   CONTRIBUTION_TYPES,
   KIND_LABELS,
   LONGEST_NOTE,
-  PARTNER_ORDER,
+  agreedWords,
   buildPartnerMoneyPreview,
   cardsValue,
   isCash,
@@ -43,7 +45,7 @@ function todayLocal(): string {
 export function PartnerMoneyModal({ v }: ViewProps) {
   useEscapeToClose(v.closePartnerMoney);
   const [kind, setKind] = useState<PartnerMoneyKind>("contribution");
-  const [partner, setPartner] = useState<PartnerName>("lucas");
+  const [partner, setPartner] = useState(firstPick);
   const [contributionType, setContributionType] = useState<ContributionType>("cash");
   const [date, setDate] = useState(todayLocal);
   const [amount, setAmount] = useState("");
@@ -79,11 +81,11 @@ export function PartnerMoneyModal({ v }: ViewProps) {
         const saved = await postCardContribution({ partner, cards, note, entryDate: date }, isApprover);
         const problems = await savePictures(entries, saved.cards);
         const count = `${saved.cards.length} card${saved.cards.length === 1 ? "" : "s"} put in`;
-        v.savePartnerMoney(count, PARTNER_LABELS[partner], total, postsNow, problems.join(" "));
+        v.savePartnerMoney(count, ownerName(partner), total, postsNow, problems.join(" "));
         return;
       }
       await postPartnerMoney(buildPartnerMoneyRequest(input, date));
-      v.savePartnerMoney(KIND_LABELS[kind], PARTNER_LABELS[partner], total, postsNow);
+      v.savePartnerMoney(KIND_LABELS[kind], ownerName(partner), total, postsNow);
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
       setSaving(false);
@@ -91,10 +93,10 @@ export function PartnerMoneyModal({ v }: ViewProps) {
   };
 
   return (
-    <Overlay label="Partner money">
+    <Overlay label={`${OwnerWord()} money`}>
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">Partner money</h2>
+          <h2 className="h2">{OwnerWord()} money</h2>
           <button className="btn2" onClick={v.closePartnerMoney} aria-label="Close">
             ✕
           </button>
@@ -122,14 +124,8 @@ export function PartnerMoneyModal({ v }: ViewProps) {
         <div className="purchase-grid">
           {together ? null : (
             <label>
-              <span className="lbl">Partner *</span>
-              <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-                {PARTNER_ORDER.map((name) => (
-                  <option key={name} value={name}>
-                    {PARTNER_LABELS[name]}
-                  </option>
-                ))}
-              </select>
+              <span className="lbl">{OwnerWord()} *</span>
+              <OwnerSelect value={partner} onChange={setPartner} />
             </label>
           )}
           {kind === "contribution" ? (
@@ -183,7 +179,7 @@ export function PartnerMoneyModal({ v }: ViewProps) {
                     ? "Receipt, eBay order, or from memory"
                     : kind === "contribution"
                       ? "Receipt, or what it sells for"
-                      : "All three partners agreed"
+                      : capital(agreedWords())
                 }
               />
             </label>
@@ -193,8 +189,8 @@ export function PartnerMoneyModal({ v }: ViewProps) {
         {withCards ? (
           <>
             <div className="lbl">
-              Enter what {PARTNER_LABELS[partner]} paid for each card, not what it is worth now. That becomes the card's
-              cost and {PARTNER_LABELS[partner]}'s capital.
+              Enter what {ownerName(partner)} paid for each card, not what it is worth now. That becomes the card's cost
+              and {ownerName(partner)}'s capital.
             </div>
             <CardEntryList entries={entries} change={setEntries} many askCount priceLabel="Price they paid" />
           </>

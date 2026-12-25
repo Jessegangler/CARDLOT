@@ -9,11 +9,13 @@
  */
 
 import { usesChannel } from "../../../lib/features";
+import { allOwners, OwnerWord } from "../../../lib/owners";
 import type { CardFacts } from "../cards/cardFacts";
 
 /** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
 export type PaymentMethod = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
-export type PartnerName = "jesse" | "lucas" | "jaren";
+/** The key of an owner (lib/owners.ts). */
+export type PartnerName = string;
 /** When a partner paid personally, pick each time (B1 A). `null` means not picked yet, which blocks Save. */
 export type PersonalPaymentChoice = "pay_back" | "add_to_capital" | null;
 
@@ -33,17 +35,13 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   paypal: "PayPal",
   venmo: "Venmo business",
   zelle: "Zelle",
-  partner_personal: "Partner paid personally",
+  get partner_personal() {
+    return `${OwnerWord()} paid personally`;
+  },
 };
 
-export const PARTNER_LABELS: Record<PartnerName, string> = { jesse: "Jesse", lucas: "Lucas", jaren: "Jaren" };
-
-/** The capital account for each partner, used when a personal payment is added to capital. */
-const CAPITAL_ACCOUNTS: Record<PartnerName, string> = {
-  jesse: "3100 Capital Account - Jesse Gangler",
-  lucas: "3110 Capital Account - Lucas Shook",
-  jaren: "3120 Capital Account - Jaren Sposato",
-};
+/** What a form says while nobody picked what happens with an owner's own money. */
+export const pickPersonalChoice = (): string => `${OwnerWord()} paid personally: pick pay back or add to capital.`;
 
 export const ACCOUNT_CARD_INVENTORY = "1290 Card Inventory";
 export const ACCOUNT_SHIPPING = "5300 Shipping and Postage";
@@ -151,7 +149,7 @@ export function formatCents(cents: number): string {
 /** The account that is credited for the money paid out. A partner's own payment is either owed back or capital. */
 export function creditAccount(input: Pick<PurchaseInput, "payment" | "partner" | "personalChoice">): string {
   if (input.payment === "partner_personal" && input.personalChoice === "add_to_capital") {
-    return CAPITAL_ACCOUNTS[input.partner];
+    return allOwners().find((owner) => owner.key === input.partner)?.capital_account ?? "Capital Account";
   }
   return PAYMENT_ACCOUNTS[input.payment];
 }
@@ -227,8 +225,8 @@ export function buildPurchasePreview(input: PurchaseInput): PurchasePreview {
   });
   if (input.payment === "partner_personal") {
     // The server refuses a partner payment without this choice, even for a draft.
-    if (input.personalChoice === null) problems.push("A partner paid personally: pick pay back or add to capital.");
-    warnings.push("A partner paid personally. Flagged for the approver.");
+    if (input.personalChoice === null) problems.push(pickPersonalChoice());
+    warnings.push(`${OwnerWord()} paid personally. Flagged for the approver.`);
   }
 
   const canSave = problems.length === 0;

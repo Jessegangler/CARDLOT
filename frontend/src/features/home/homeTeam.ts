@@ -1,9 +1,8 @@
 // Who has a board on Home, and what every part of Home may expect of them. The contract is in docs/home-layout.md.
 
 import type { Item } from "../../app/types";
-import { PARTNER_COLORS } from "../../lib/partnerColors";
+import { boardId, currentOwners, ownerColor } from "../../lib/owners";
 import type { Score } from "../operations/track/trackApi";
-import { PARTNERS } from "./todosApi";
 
 export interface TeamMember {
   /** What their to-dos and notes are saved under. Never shown, so it stays when the name changes. */
@@ -27,7 +26,10 @@ export interface HomeMember extends TeamMember {
 
 /** The only place Home gets its people from. */
 export function homeTeam(): TeamMember[] {
-  return PARTNERS.map((name) => ({ id: name, name, color: PARTNER_COLORS[name] }));
+  return currentOwners().map((owner) => {
+    const id = boardId(owner);
+    return { id, name: owner.name, color: ownerColor(id) ?? "" };
+  });
 }
 
 /** The most boards Home shows whole, one under the other. A bigger team gets tabs. */

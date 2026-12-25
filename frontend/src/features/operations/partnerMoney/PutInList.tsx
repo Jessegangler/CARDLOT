@@ -1,15 +1,12 @@
 // What the partners put in so far, each with Change and Undo. A posted one is only Jesse's to change.
 
 import { useState } from "react";
+import { OwnerSelect } from "../../inventory/purchase/WhichOwner";
+import { ownerName } from "../../../lib/owners";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
-import {
-  PARTNER_LABELS,
-  formatCents,
-  parseDollarsToCents,
-  type PartnerName,
-} from "../../inventory/purchase/purchaseLogic";
+import { formatCents, parseDollarsToCents } from "../../inventory/purchase/purchaseLogic";
 import { changeContribution, loadContributions, undoContribution, type Contribution } from "./partnerMoneyApi";
-import { CONTRIBUTION_TYPES, LONGEST_NOTE, PARTNER_ORDER } from "./partnerMoneyLogic";
+import { CONTRIBUTION_TYPES, LONGEST_NOTE } from "./partnerMoneyLogic";
 
 export function PutInList({ isApprover }: { isApprover: boolean }) {
   const list = useLoad(loadContributions);
@@ -45,7 +42,7 @@ export function PutInList({ isApprover }: { isApprover: boolean }) {
                 <tr key={row.entry_id}>
                   <td className="memo">{row.entry_date}</td>
                   <td>
-                    {PARTNER_LABELS[row.partner]}
+                    {ownerName(row.partner)}
                     {row.status === "draft" ? <span className="chip">Draft for the approver</span> : null}
                   </td>
                   <td>
@@ -100,7 +97,7 @@ function typeLabel(type: string): string {
 }
 
 function describe(row: Contribution): string {
-  return `${PARTNER_LABELS[row.partner]}'s ${formatCents(row.value_cents)}`;
+  return `${ownerName(row.partner)}'s ${formatCents(row.value_cents)}`;
 }
 
 function ChangeForm({ row, onSaved, onClose }: { row: Contribution; onSaved: () => void; onClose: () => void }) {
@@ -128,13 +125,7 @@ function ChangeForm({ row, onSaved, onClose }: { row: Contribution; onSaved: () 
       <div className="purchase-grid">
         <label>
           <span className="lbl">Who put it in</span>
-          <select className="in" value={partner} onChange={(e) => setPartner(e.target.value as PartnerName)}>
-            {PARTNER_ORDER.map((name) => (
-              <option key={name} value={name}>
-                {PARTNER_LABELS[name]}
-              </option>
-            ))}
-          </select>
+          <OwnerSelect value={partner} onChange={setPartner} />
         </label>
         <label>
           <span className="lbl">What it was</span>

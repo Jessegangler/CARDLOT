@@ -1,6 +1,7 @@
 /** Search from anywhere (#148): what GET /api/search returns, the pages found by name, and the order the list is
  * walked with the arrow keys. Pure functions. */
 
+import { OwnerWord } from "../../lib/owners";
 import { MENUS } from "../bookkeeping/navigation";
 import { SETTINGS_TABS } from "../settings/SettingsView";
 
@@ -65,7 +66,13 @@ export const PAGES: Page[] = [
   { title: "Sabo", where: "Top bar", link: { screen: "sabo" } },
   { title: "Business calendar", where: "Extra tools", link: { screen: "calendar" } },
   { title: "Documents", where: "Extra tools", link: { screen: "ops", ops: "docs" } },
-  { title: "Partner money", where: "Documents", link: { screen: "ops", ops: "docs" } },
+  {
+    get title() {
+      return `${OwnerWord()} money`;
+    },
+    where: "Documents",
+    link: { screen: "ops", ops: "docs" },
+  },
   { title: "Mileage log", where: "Extra tools", link: { screen: "ops", ops: "miles" } },
   ...SETTINGS_TABS.map(([key, label]) => ({
     title: label,

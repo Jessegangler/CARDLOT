@@ -52,6 +52,8 @@ def test_the_update_fills_in_our_owners_with_the_accounts_they_had(tmp_path):
     init_db(engine)
     with Session(engine) as db:
         assert db.scalars(select(Owner)).all() == []  # a new CARDLOT has nobody of ours
+        db.add(User(username="lucas", role=Role.PARTNER))
+        db.commit()
     Base.metadata.drop_all(engine, tables=[OwnerShare.__table__, Owner.__table__])  # as an older CARDLOT left it
 
     init_db(engine)
@@ -61,6 +63,7 @@ def test_the_update_fills_in_our_owners_with_the_accounts_they_had(tmp_path):
         found = [(owner.key, owner.capital_code, owner.draws_code) for owner in owner_accounts.all_owners(db)]
         assert found == [("jesse", "3100", "3200"), ("lucas", "3110", "3210"), ("jaren", "3120", "3220")]
         assert set(names_and_shares(db, date(2020, 1, 1)).values()) == {"1/3"}
+        assert [owner.user is not None for owner in owner_accounts.all_owners(db)] == [False, True, False]
         assert business.profile(db).tax_treatment == "partnership"
     engine.dispose()
 
@@ -155,7 +158,7 @@ def test_the_owners_over_the_api(client):
     assert (renamed[2]["key"], renamed[2]["name"]) == ("jaren", "Ann")
     assert client.delete(f"{url}/shares?from_day=2026-07-01", headers=headers).status_code == 200
     assert client.delete(f"{url}/shares", headers=headers).status_code == 400  # the only one left
-    assert jesse["now"]
+    assert jesse["now"] and jesse["capital_account"] == "3100 Capital Account - Jesse Gangler"
 
 
 def earn(db, day, cents):

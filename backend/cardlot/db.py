@@ -41,6 +41,7 @@ from .models import (
     SalePileItem,
     ShippingWatchStart,
     ShowJob,
+    User,
 )
 
 # How long one change waits for another to be saved. An import of thousands of cards takes a while.
@@ -251,7 +252,8 @@ def add_our_owners(session: Session) -> None:
     from .services import business, owners  # imported here: the services import this module
 
     for name, (capital_code, draws_code) in OUR_OWNERS.items():
-        owner = Owner(key=name.lower(), name=name, capital_code=capital_code, draws_code=draws_code)
+        login = session.scalar(select(User.id).where(func.lower(User.username) == name.lower()))
+        owner = Owner(key=name.lower(), name=name, user_id=login, capital_code=capital_code, draws_code=draws_code)
         session.add(owner)
         session.flush()  # one by one: the odd cent of a split follows their order
         share = owners.WHOLE // len(OUR_OWNERS)
