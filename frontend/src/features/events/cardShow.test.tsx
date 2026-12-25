@@ -224,9 +224,17 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
+/** The browser's storage is full: nothing new fits, and nothing was kept before. */
+const fillStorage = () =>
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+/** Whether the browser would ask before it closes or reloads the page. */
+const asksBeforeLeaving = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -387,6 +395,62 @@ it("keeps selling without a connection, and sends everything by itself when it i
   await screen.findByText(/^Everything so far \(2\)/);
   expect(screen.queryByText(/No connection/)).toBeNull();
   expect(calls.map((call) => call.path)).toEqual(["/api/card-shows/4/sales", "/api/card-shows/4/buys"]);
+  vi.useRealTimers();
+});
+
+it("never says an entry is kept when the device couldn't keep it, and asks before the page closes", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const storage = fillStorage();
+  const page = render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  expect(asksBeforeLeaving()).toBe(false);
+  await add("judge", "TEST Judge");
+  type(TOTAL, "20");
+  expect(asksBeforeLeaving()).toBe(true);
+  offline = true;
+  press("Sold for $20.00");
+  await screen.findByText(/No connection, and this browser can't keep entries .* 1 entry is only on this screen/);
+  expect(screen.getByText("Only on this screen")).toBeTruthy();
+  expect(screen.queryByText(/kept on this device/i)).toBeNull();
+  expect(asksBeforeLeaving()).toBe(true);
+
+  // Another page of CARDLOT and back: it is still there.
+  page.unmount();
+  offline = false;
+  const again = render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByText(/^Everything so far \(1\)/);
+  expect(sent()).toHaveLength(1);
+  expect(asksBeforeLeaving()).toBe(false);
+
+  // There is room again: it is kept by itself, and the usual words are back.
+  offline = true;
+  type(TOTAL, "7");
+  await vi.advanceTimersByTimeAsync(5000);
+  await screen.findByText(/No connection, and this browser can't keep/);
+  storage.mockRestore();
+  press("Try to keep it here");
+  await screen.findByText(/it is kept on this device/);
+  expect(asksBeforeLeaving()).toBe(false);
+  again.unmount();
+  vi.useRealTimers();
+});
+
+it("keeps an offline entry through a reload, and sends it once", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const page = render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  await add("judge", "TEST Judge");
+  type(TOTAL, "20");
+  offline = true;
+  press("Sold for $20.00");
+  await screen.findByText("Kept on this device");
+  expect(asksBeforeLeaving()).toBe(false);
+  page.unmount();
+  offline = false;
+  render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByText(/^Everything so far \(1\)/);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent()).toHaveLength(1);
   vi.useRealTimers();
 });
 

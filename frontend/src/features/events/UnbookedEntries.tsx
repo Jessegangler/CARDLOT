@@ -24,6 +24,7 @@ export function UnbookedEntries({ entries, elsewhere, busy, offline, run, open }
   const typing = (kind: EntryKind) => isStarted(kind, entries.drafts);
   const hint = (kind: EntryKind) =>
     typing(kind) ? `Finish or clear the ${NAMES[kind]} you are typing first` : undefined;
+  const isOnlyHere = (entry: WaitingEntry) => entries.onlyHere.includes(entry.draft.id);
   return (
     <>
       {[...entries.waiting].reverse().map((entry) => (
@@ -31,6 +32,9 @@ export function UnbookedEntries({ entries, elsewhere, busy, offline, run, open }
           <small role={entry.problem ? "alert" : undefined}>
             {entry.problem ? `Not saved. ${entry.problem}` : offline ? "Waiting for the connection" : "Saving…"}
           </small>
+          {entry.problem || offline ? (
+            <small>{isOnlyHere(entry) ? "Only on this screen" : "Kept on this device"}</small>
+          ) : null}
           {entry.problem ? (
             <span className="show-mode-row">
               <button className="btn" onClick={() => entries.tryAgain(entry)}>
