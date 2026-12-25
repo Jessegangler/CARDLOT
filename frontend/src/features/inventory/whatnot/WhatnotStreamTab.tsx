@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
+import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
 import { dayLabel } from "../../performance/dateRange";
 import { sportIcon } from "../cards/cardEditLogic";
@@ -53,6 +54,7 @@ export function WhatnotStreamTab({ v }: ViewProps) {
     return () => clearInterval(timer);
   }, [look, v.cardsAdded]);
 
+  const canSell = can("sell");
   const show = shows?.find(({ id }) => id === pickedId) ?? shows?.[0];
   /** Sends a change and shows the server's answer. */
   const change = async (send: () => Promise<StreamShow>) => {
@@ -81,7 +83,7 @@ export function WhatnotStreamTab({ v }: ViewProps) {
               ))}
             </select>
           ) : null}
-          <button className={show ? "btn2" : "btn"} onClick={v.openWhatnot}>
+          <button className={show ? "btn2" : "btn"} hidden={!canSell} onClick={v.openWhatnot}>
             Plan a show
           </button>
         </div>
@@ -107,6 +109,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
   const [finishing, setFinishing] = useState(false);
   const stream = streamOf(show);
   const { current, next, marked, last } = stream;
+  const canSell = can("sell");
   const send = (request: () => Promise<StreamShow>) => void run(() => change(request));
   const mark = (row: ShowCard, to: Mark | null, cents: number | null = null, withRow: ShowCard | null = null) =>
     send(() => markCard(show.id, row.card.id, to, cents, withRow?.card.id ?? null));
@@ -149,7 +152,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
       ) : null}
       <div className="stream-stage">
         <div className="stream-main">
-          {current ? (
+          {!canSell ? null : current ? (
             <UpNow key={current.card.id} row={current} after={next[0] ?? null} busy={busy} mark={mark} />
           ) : (
             <section className="card stream-done">
@@ -161,14 +164,16 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
               </p>
             </section>
           )}
-          <PileSale
-            busy={busy}
-            sold={marked.length}
-            sell={(cards, cents, lot, after) =>
-              void run(() => change(() => sellFromPile(show.id, cards, cents, lot)), after)
-            }
-          />
-          <div className="stream-under">
+          {canSell ? (
+            <PileSale
+              busy={busy}
+              sold={marked.length}
+              sell={(cards, cents, lot, after) =>
+                void run(() => change(() => sellFromPile(show.id, cards, cents, lot)), after)
+              }
+            />
+          ) : null}
+          <div className="stream-under" hidden={!canSell}>
             <button className="btn2" disabled={!last || busy} onClick={() => last && mark(last, null)}>
               ↩ Go back{last ? ` to ${last.card.serial}` : ""}
             </button>
@@ -179,7 +184,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
           {finishing ? <Finish show={show} v={v} close={() => setFinishing(false)} /> : null}
         </div>
         <aside className="stream-side">
-          {show.giveaway_cards || show.giveaways_given ? (
+          {canSell && (show.giveaway_cards || show.giveaways_given) ? (
             <Giveaways show={show} busy={busy} count={(by) => send(() => countGiveaway(show.id, by))} />
           ) : null}
           <section className="card" aria-label="Coming up">
@@ -328,7 +333,7 @@ function Finish({ show, v, close }: { show: StreamShow; close: () => void } & Vi
   const save = (event: FormEvent) => {
     event.preventDefault();
     void run(
-      () => saveResults(show, Number(given), v.role === "approver"),
+      () => saveResults(show, Number(given), v.canPost),
       () => v.inventoryChanged(`Results saved: ${soldCount} sold for ${formatCents(soldCents)}.`),
     );
   };
@@ -386,7 +391,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
   const [dragged, setDragged] = useState<number | null>(null);
   return (
     <section className="card" aria-label="Running order">
-      <div className="lbl">Running order: drag to change it</div>
+      <div className="lbl">{can("sell") ? "Running order: drag to change it" : "Running order"}</div>
       <ol className="stream-order">
         {waiting.map((row, index) => {
           const { id, serial, description } = row.card;
@@ -394,7 +399,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
             <li
               key={id}
               className={dragged === id ? "stream-row dragged" : "stream-row"}
-              draggable
+              draggable={can("sell")}
               onDragStart={() => setDragged(id)}
               onDragEnd={() => setDragged(null)}
               onDragOver={(event) => dragged && event.preventDefault()}
@@ -405,7 +410,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
                 <span {...linkTo(row.card)}>{description}</span> <span className="stream-note">{serial}</span>
               </span>
               <span>{formatCents(row.listed_cents)}</span>
-              <span className="stream-row-buttons">
+              <span className="stream-row-buttons" hidden={!can("sell")}>
                 <button
                   className="btn2"
                   aria-label={`Move ${serial} up`}
@@ -451,6 +456,7 @@ function RunningOrder({ waiting, marked, busy, move, takeBack }: RunningOrderPro
             <span>{row.mark_cents === null ? "" : formatCents(row.mark_cents)}</span>
             <button
               className="btn2"
+              hidden={!can(row.pile_cards ? "refund" : "sell")}
               aria-label={`${row.pile_cards ? "Take back" : "Change"} ${row.card.serial}`}
               disabled={busy}
               onClick={() => takeBack(row)}

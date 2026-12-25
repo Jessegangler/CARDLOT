@@ -97,7 +97,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   });
   const tradeText = JSON.stringify({ cardsOut, cardsIn: typedCardsIn, direction, cash, cashMethod, toReseller });
   useEffect(() => typed.current?.(store, JSON.parse(tradeText) as TradeInput), [store, tradeText]);
-  const canPost = v.role === "approver";
+  const canPost = v.canPost;
   const storeMissing = !atShow && store.trim() === ""; // At a booth, people walk up.
 
   const save = async () => {

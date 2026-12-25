@@ -4,6 +4,7 @@
 // Home and the Mileage log remind everyone of it (ShowsWithoutDrive.tsx) until it is saved, or there was no trip.
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import { addDays, dayLabel } from "../../performance/dateRange";
@@ -63,7 +64,9 @@ export function LogTheDrive({ show, changed }: LogTheDriveProps) {
   }
   if (!drives.data) return null;
   const { logged, noTrip, legs } = drives.data;
-  const asking = open ?? !(logged.length || noTrip);
+  const canLog = can("log_own");
+  const asking = canLog && (open ?? !(logged.length || noTrip));
+  if (!canLog && !logged.length) return null;
   const saved = (stillOpen: boolean | null) => {
     drives.reload();
     setOpen(stillOpen);
@@ -95,7 +98,7 @@ export function LogTheDrive({ show, changed }: LogTheDriveProps) {
     <section className="card drive" aria-label="The drive">
       <div className="mileage-month-head">
         <b>{logged.length ? "The drive is in the Mileage log" : `Log the drive to ${show.name}?`}</b>
-        <div className="mileage-routes">
+        <div className="mileage-routes" hidden={!canLog}>
           {logged.length ? null : (
             <button className="btn2" disabled={busy} onClick={() => sayNoTrip(true)}>
               No trip to log

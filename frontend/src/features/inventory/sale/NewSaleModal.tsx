@@ -128,7 +128,7 @@ export function NewSaleModal({ v }: ViewProps) {
     run(async () => {
       // An opened waiting sale is saved as it is on screen first, so what is booked is what was shown.
       if (opened) await markWaitingPaid((await saveWaiting(input, payment, opened)).id, date, profit.feeCents);
-      else await postDirectSale(buildDirectSaleRequest(input, payment, date, v.role === "approver", profit.feeCents));
+      else await postDirectSale(buildDirectSaleRequest(input, payment, date, v.canPost, profit.feeCents));
       v.saveSale(buyerName.trim(), formatCents(preview.totalCents));
     });
 
@@ -205,7 +205,7 @@ export function NewSaleModal({ v }: ViewProps) {
           </div>
         ) : null}
 
-        <FeesToAdd canPost={v.role === "approver"} />
+        <FeesToAdd canPost={v.canPost} />
 
         <Step title="1. Buyer">
           <div className="purchase-grid">

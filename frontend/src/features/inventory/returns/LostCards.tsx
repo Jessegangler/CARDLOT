@@ -2,6 +2,7 @@
 // back when it turns up after all. A claim that is still to be filed is also a sticky note on Home (home/ClaimNotes.tsx).
 
 import { useState, type ReactNode } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { PARTNERS } from "../../home/todosApi";
 import { todayLocal } from "../../performance/dateRange";
@@ -41,7 +42,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
       <section className="card" aria-label="Lost cards">
         <div className="returns-sale-head">
           <span className="lbl">Lost cards</span>
-          <button className="btn" onClick={() => setAdding(true)}>
+          <button className="btn" hidden={!can("bulk_change")} onClick={() => setAdding(true)}>
             A card got lost in the mail
           </button>
         </div>
@@ -137,7 +138,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
           {claimStatus(card, todayLocal())}
         </span>
       </div>
-      <div className="returns-buttons">
+      <div className="returns-buttons" hidden={!can("bulk_change")}>
         {card.came_back_on ? null : (
           <button className="btn2" disabled={busy} onClick={() => setAsking(true)}>
             This card was returned

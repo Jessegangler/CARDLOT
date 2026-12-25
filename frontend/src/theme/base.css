@@ -1,5 +1,9 @@
 /* base.css: ported from the mockup. */
 /* Global styles and the four partner themes, ported from the mockup. */
+/* What a person may not use is hidden (lib/whoIsIn.ts), whatever else a class says about its display. */
+[hidden] {
+  display: none !important;
+}
 body {
   margin: 0;
   background: #eef1f7;
