@@ -37,3 +37,25 @@ keyboard and screen readers follow that order.
 - Each box is a component that stands alone, so #439 can leave one out or move it. The gaps come from the column, so
   nothing leaves a hole. Take a place out of `JumpTo` together with its part.
 - What Current listings and Total sales show waits for #268. Only their size changes here.
+
+## Notes, and what other screens can copy (#457)
+
+- **Every drag has a button that does the same.** An open note has "Give to …", "Make it a to-do" and "Throw away"
+  (`NoteActions`), on a desktop too.
+- **Subjects (#515)** show only when the shop has some: a row to filter by above the boards (`NoteFilters`), and a row to pick
+  one in an open note (`NoteSubject`). On a phone each is one line that slides.
+- **On a touch screen only a grip drags.** A finger anywhere else scrolls the page. The small trash next to "+ Note" can
+  be pressed or dropped on; the big can is the desktop's.
+- **What you edit opens in the page,** at full width and with its buttons right under it, and never in a bar fixed to the
+  bottom: that is where the keyboard is. `NoteEditor` scrolls itself into what `visualViewport` says is left. A long
+  choice (twelve people) takes one line that slides, so the buttons stay in sight.
+- **44 px to press**, also around something that has to look small (`::after` with a negative `inset`). Text fields are at
+  least 16 px, or the iPhone zooms in.
+- **Throwing away can be undone** for eight seconds, and the server is only told after that. When Home closes in between, the
+  note is still there next time.
+- **Two saves in a row: make the new thing first, delete the old one after.** If the first fails, the note goes back. If the
+  second fails, both are there. Nothing typed is ever dropped because a save failed: the note opens again.
+- **When what had the keyboard's focus disappears, the focus moves on** to what took its place (`useFocusIfLost`).
+- **The first screen of a phone is for today's work.** What there is to look at comes after, with `JumpTo` to get there.
+
+If #439 lets people switch sticky notes off: leave out `NotesPart`, or the right half of `TodoCard`, with the trash can.

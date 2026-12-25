@@ -7,6 +7,7 @@ import type { RecapNotesState } from "../performance/recap/useRecapNotes";
 import { ClaimNotes } from "./ClaimNotes";
 import type { HomeMember } from "./homeTeam";
 import { StickyNote } from "./StickyNote";
+import { ThrownNote } from "./ThrownNote";
 import { TodoRow } from "./TodoRow";
 
 export interface BoardProps {
@@ -49,7 +50,14 @@ export function TodoCard({ member: m, recaps, lost, openRecap }: BoardProps) {
           {"Sticky notes for "}
           {m.name}
         </span>
-        <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteHint}</span>
+        {m.isYou ? (
+          // For the keyboard: it does what the words say, without a spot to click.
+          <button className="note-hint" onClick={m.writeNote}>
+            {m.noteHint}
+          </button>
+        ) : (
+          <span className="note-hint">{m.noteHint}</span>
+        )}
       </div>
       <div className="board-top">
         <ClaimNotes lost={lost} person={m.id} canOpen={m.canOpenRecap} />
@@ -59,6 +67,7 @@ export function TodoCard({ member: m, recaps, lost, openRecap }: BoardProps) {
         {m.notes.map((n: Item) => (
           <StickyNote key={n.id} note={n} />
         ))}
+        {m.bringBack ? <ThrownNote bringBack={m.bringBack} /> : null}
       </div>
     </section>
   );
