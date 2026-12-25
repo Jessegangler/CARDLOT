@@ -87,3 +87,16 @@ export async function switchFeature(key: string, on: boolean): Promise<FeatureSw
   setFeaturesOff(features.filter((feature) => !feature.on).map((feature) => feature.key));
   return features;
 }
+
+/** Where a card goes after showings on Whatnot with no bids. */
+export interface BundleBox {
+  name: string;
+  /** 0: no card goes into a box. */
+  after_showings: number;
+}
+
+const BUNDLE_BOX = "/api/business/bundle-box";
+
+export const loadBundleBox = () => getJson<BundleBox>(BUNDLE_BOX);
+
+export const saveBundleBox = (box: BundleBox) => putJson<BundleBox>(BUNDLE_BOX, box);

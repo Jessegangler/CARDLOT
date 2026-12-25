@@ -4,6 +4,7 @@
  * marks are only notes. "Save results" turns them into results. Pure functions in whole cents.
  */
 
+import type { BundleBox } from "../../settings/businessApi";
 import type { ShowCard, StreamShow } from "./whatnotApi";
 
 export type Mark = "sold" | "no_bids" | "cancelled";
@@ -89,13 +90,15 @@ export function resultsOf(show: StreamShow): CardResult[] {
   }));
 }
 
+/** The box as CARDLOT starts, as in backend/cardlot/services/whatnot.py. */
+export const STARTING_BOX: BundleBox = { name: "Bundle box", after_showings: 3 };
+
 /** What "Save results" does to the card (B3 A, "No-bid path the app tracks"). */
-export function nextStep(mark: Mark | null, timesShownBefore: number): string {
+export function nextStep(mark: Mark | null, timesShownBefore: number, box: BundleBox = STARTING_BOX): string {
   if (mark === "sold") return "Waits for the payout";
   if (mark !== "no_bids") return "";
-  if (timesShownBefore === 0) return "Back of the pile";
-  if (timesShownBefore === 1) return "Try it in a 2-for-1";
-  return "Goes to the Bundle box";
+  if (box.after_showings && timesShownBefore + 1 >= box.after_showings) return `Goes to the ${box.name}`;
+  return timesShownBefore === 0 ? "Back of the pile" : "Try it in a 2-for-1";
 }
 
 const STORAGE_KEY = "cardlot_whatnot_show";

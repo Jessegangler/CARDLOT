@@ -64,6 +64,7 @@ APPROVER_ONLY = """
     PUT /business
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/bundle-box
     PUT /business/home-links
     GET /business/features
     PUT /business/features/{key}
