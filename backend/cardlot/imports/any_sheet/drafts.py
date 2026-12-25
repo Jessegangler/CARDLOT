@@ -26,7 +26,7 @@ TOTALS = re.compile(
 # What the cells of the columns about grading and the print run say besides a grade or "12/99" (#483).
 RAW = {"raw", "ungraded", "not graded", "no"}
 GRADED = {"graded", "slabbed", "yes", "y", "true"}
-NOT_NUMBERED = {"not numbered", "unnumbered", "no", "n", "false"}
+NOT_NUMBERED = {"not numbered", "unnumbered", "no", "n", "false", "0"}
 NUMBERED = {"numbered", "serial numbered", "yes", "y", "true"}
 NOT_KNOWN = {"unknown", "not known", "not sure", "?"}
 # A price paid that can't be read stops its row. In the others a slip only leaves that field blank.
@@ -382,6 +382,9 @@ class _SheetReader:
         for key in ("grade", "grader", "condition"):
             found = GRADE.search(str(details.get(key, "")))
             if found:
+                company, other = found.group(1).upper(), str(details.get("grader", "")).upper()
+                if other in GRADERS and GRADERS[other] != GRADERS.get(company, OTHER_GRADER):
+                    raise WrongCell(f"One cell says {found.group(1)}, and another says {other}.", key, "grader")
                 details["grader"] = GRADERS.get(found.group(1).upper(), OTHER_GRADER)
                 details["grade"] = found.group(2)
                 if key == "condition":

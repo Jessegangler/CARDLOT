@@ -320,6 +320,12 @@ def update_card(
 MAX_BULK_CARDS = 2000
 # Fields that have to agree with each other (#483).
 ANSWERED = {"graded_answer", "numbered_answer", "grader", "grade", "cert_number", "condition", "print_run"}
+# What a card is being marked as when the answer rules out this detail.
+MARKED = {
+    **dict.fromkeys(("grader", "grade", "cert_number"), "not graded"),
+    "condition": "graded",
+    "print_run": "not numbered",
+}
 BULK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED)
 NAMED_CARDS = 5
 
@@ -361,8 +367,9 @@ class BulkChanges(BaseModel):
 class BulkEdit(BaseModel):
     card_ids: list[int] = Field(min_length=1, max_length=MAX_BULK_CARDS)
     changes: BulkChanges
-    # A person agreed that details the new graded or numbered answer rules out go, such as 12/99 (#483).
-    clear_ruled_out: bool = False
+    # What a person saw and agreed to clear, because the new graded or numbered answer rules it out (#483):
+    # card id -> field -> its value, such as {7: {"print_run": "12/99"}}.
+    clear: dict[int, dict[str, str]] = Field(default_factory=dict)
 
 
 class BulkResult(BaseModel):
@@ -389,12 +396,23 @@ def _named(cards: list[Card]) -> str:
     return names + (f" and {len(cards) - NAMED_CARDS} more" if len(cards) > NAMED_CARDS else "")
 
 
-def _bulk_values(card: Card, changes: BulkChanges, clear_ruled_out: bool) -> dict[str, object]:
+def _agreed_to_clear(card: Card, values: dict[str, object], agreed: dict[str, str]) -> list[str]:
+    """The details that the new answers rule out. Refuses one that the person didn't see: the card may have changed
+    since they looked. A value sent along is never cleared: ``check_answers`` refuses it."""
+    held = {field: getattr(card, field) for field in ruled_out_by(values) if field not in values}
+    held = {field: value for field, value in held.items() if value}
+    for field, value in held.items():
+        if agreed.get(field) != value:
+            raise BookkeepingError(
+                f"{card.serial} has {value}, so it can't be marked {MARKED[field]} unless you agree to clear that. It "
+                "may have changed since you looked. Nothing was changed. Check again."
+            )
+    return list(held)
+
+
+def _bulk_values(card: Card, changes: BulkChanges, agreed: dict[str, str]) -> dict[str, object]:
     values = changes.model_dump(exclude_unset=True, exclude={"price_change_percent", "status"})
-    if clear_ruled_out:
-        # Only what the card has, so undo knows it. A value sent along is never dropped: ``check_answers`` refuses it.
-        cleared = [field for field in ruled_out_by(values) if getattr(card, field) and field not in values]
-        values |= dict.fromkeys(cleared, "")
+    values |= dict.fromkeys(_agreed_to_clear(card, values, agreed), "")
     if changes.status is not None:
         values["status"] = CardStatus(changes.status)
     if changes.price_change_percent is not None:
@@ -444,7 +462,7 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
     prices_before = [(card, card.listed_price_cents) for card in cards]
     undo, changed = [], 0
     for card in cards:
-        values = _bulk_values(card, body.changes, body.clear_ruled_out)
+        values = _bulk_values(card, body.changes, body.clear.get(card.id, {}))
         old = {field: _plain(getattr(card, field)) for field in values}
         applied = _apply(session, user, card, values)
         if ANSWERED & values.keys():
@@ -491,6 +509,8 @@ def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: Curren
             else:
                 back_with_us(session, [card])
         changed += _apply(session, user, card, values)
+        if ANSWERED & values.keys():
+            check_answers(card)  # a detail filled in since may contradict the old answer
     session.commit()
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()

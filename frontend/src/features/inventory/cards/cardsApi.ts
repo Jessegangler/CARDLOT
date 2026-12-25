@@ -6,7 +6,7 @@
  */
 
 import { getJson, getPage, patchJson, postJson, putJson } from "../../../lib/apiClient";
-import type { BulkChanges } from "./bulkEditLogic";
+import type { BulkChanges, Conflict } from "./bulkEditLogic";
 import type { CardChanges, CardRecord } from "./cardEditLogic";
 import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
 import { NO_FILTERS } from "./cardTableLogic";
@@ -287,9 +287,11 @@ export interface BulkResult {
 }
 
 /** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147).
- * `clearRuledOut` also clears what a new graded or numbered answer rules out, once a person agreed (#483). */
-export function bulkEdit(cardIds: number[], changes: BulkChanges, clearRuledOut = false): Promise<BulkResult> {
-  const body = { card_ids: cardIds, changes, ...(clearRuledOut ? { clear_ruled_out: true } : {}) };
+ * `agreed` is what a new graded or numbered answer rules out and a person agreed to clear (#483). The server refuses
+ * when a card holds anything else by now. */
+export function bulkEdit(cardIds: number[], changes: BulkChanges, agreed: Conflict[] = []): Promise<BulkResult> {
+  const clear = Object.fromEntries(agreed.map(({ id, held }) => [id, held]));
+  const body = { card_ids: cardIds, changes, ...(agreed.length ? { clear } : {}) };
   return patchJson<BulkResult>("/api/inventory/cards/bulk", body);
 }
 

@@ -110,9 +110,11 @@ describe("the edit bar", () => {
   it("finds what contradicts the graded and numbered answers in the whole selection (#483)", () => {
     const graded = [1, 2, 3, 4].map((id) => card(id, { graded_answer: "Yes", grader: "PSA", grade: "9" }));
     const cards = [...graded, card(5, { graded_answer: "No", print_run: "12/99" })];
-    expect(conflicts(cards, { grade: "10" })).toEqual([{ serial: "CL-000005", details: "Grade 10", canClear: false }]);
+    expect(conflicts(cards, { grade: "10" })).toMatchObject([
+      { serial: "CL-000005", details: "Grade 10", canClear: false },
+    ]);
     expect(conflicts(cards, { numbered_answer: "No" })).toEqual([
-      { serial: "CL-000005", details: "Numbered 12/99", canClear: true },
+      { id: 5, serial: "CL-000005", held: { print_run: "12/99" }, details: "Numbered 12/99", canClear: true },
     ]);
     expect(conflicts(cards, { condition: "Mint" })).toHaveLength(4);
     expect(conflicts(cards, { location: "Box 3" })).toEqual([]);

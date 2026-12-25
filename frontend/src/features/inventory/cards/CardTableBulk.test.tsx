@@ -23,11 +23,13 @@ const CARDS = [card(1), card(2), card(3), card(4, "listed"), { ...card(5), print
 let sent: { path: string; body: unknown }[] = [];
 const onImported = vi.fn();
 let refuse: string | null = null;
+let listed: object[] = CARDS;
 
 describe("changing many cards at once (#147)", () => {
   beforeEach(async () => {
     sent = [];
     refuse = null;
+    listed = CARDS;
     vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
       if (init.method === "PATCH" || init.method === "POST") {
         sent.push({ path, body: JSON.parse(String(init.body)) });
@@ -44,7 +46,7 @@ describe("changing many cards at once (#147)", () => {
       }
       if (path.includes("/title-suggestions")) return new Response("[]");
       if (path.endsWith("/contents")) return new Response(JSON.stringify({ cards: 5, sold_in_app: 0 }));
-      return new Response(JSON.stringify(CARDS), { headers: { "X-Total-Count": "5" } });
+      return new Response(JSON.stringify(listed), { headers: { "X-Total-Count": "5" } });
     });
     render(<CardTable onImported={onImported} />);
     await screen.findByText("TEST card 1");
@@ -126,7 +128,29 @@ describe("changing many cards at once (#147)", () => {
     expect(sent[0].body).toEqual({
       card_ids: [1, 2, 3, 4, 5],
       changes: { numbered_answer: "No" },
-      clear_ruled_out: true,
+      clear: { 5: { print_run: "12/99" } },
+    });
+  });
+
+  it("names a detail that a card got after everything was selected and saved once (#483)", async () => {
+    const table = screen.getByLabelText("Cards. Press ? for keys");
+    const form = () => screen.getByRole("form", { name: "Change the selected cards" });
+    const selectAllAndEdit = async () => {
+      fireEvent.keyDown(table, { key: "a", ctrlKey: true });
+      await screen.findByText("5 selected");
+      fireEvent.click(screen.getByRole("button", { name: "Change selected (E)" }));
+    };
+    await selectAllAndEdit();
+    listed = CARDS.map((each) => (each.id === 2 ? { ...each, print_run: "7/25" } : each));
+    refuse = "CL-000002 has 7/25, and you didn't agree to clear that.";
+    fireEvent.change(within(form()).getByLabelText("Serial numbered?"), { target: { value: "No" } });
+    fireEvent.submit(form());
+    fireEvent.click(screen.getByRole("button", { name: "Clear them when I save" }));
+    fireEvent.submit(form());
+    expect(await screen.findByRole("alert")).toHaveTextContent("CL-000002 has 7/25");
+    await waitFor(() => {
+      fireEvent.submit(form());
+      expect(screen.getByRole("alert")).toHaveTextContent("CL-000002 (Numbered 7/25), CL-000005 (Numbered 12/99)");
     });
   });
 

@@ -210,7 +210,10 @@ export function writtenOver(cards: CardRow[], changes: BulkChanges): string[] {
 
 /** A card that would say it isn't graded or numbered and still have those details, or the other way round (#483). */
 export interface Conflict {
+  id: number;
   serial: string;
+  /** The contradicting details as the card has them, by field. */
+  held: Record<string, string>;
   /** What contradicts the answer: 'Numbered 12/99'. */
   details: string;
   /** The new answer rules out what the card has already, so clearing that settles it. */
@@ -223,7 +226,10 @@ export function conflicts(cards: CardRow[], changes: BulkChanges): Conflict[] {
     const fields = contradicting(after);
     if (!fields.length) return [];
     const details = fields.map((field) => `${LABELS.get(field)} ${after[field]}`).join(", ");
-    return [{ serial: card.serial, details, canClear: fields.every((field) => !(field in changes)) }];
+    const held = Object.fromEntries(fields.map((field) => [field, after[field] ?? ""]));
+    return [
+      { id: card.id, serial: card.serial, held, details, canClear: fields.every((field) => !(field in changes)) },
+    ];
   });
 }
 

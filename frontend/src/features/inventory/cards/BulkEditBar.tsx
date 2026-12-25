@@ -15,6 +15,7 @@ import {
   writtenOver,
   type BulkChanges,
   type BulkForm,
+  type Conflict,
 } from "./bulkEditLogic";
 import { SPORTS } from "./cardEditLogic";
 import { cardLink } from "./cardLink";
@@ -33,14 +34,16 @@ interface BulkEditBarProps {
   choices: FilterChoices | null;
   close: () => void;
   saved: (result: BulkResult, summary: string) => void;
+  /** The server said no: a card may have changed since, so load the cards again. */
+  refresh: () => void;
 }
 
-export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) {
+export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditBarProps) {
   const [form, setForm] = useState<BulkForm>(EMPTY_FORM);
   const [checking, setChecking] = useState<BulkChanges | null>(null);
   /** What the new answers rule out: offered to clear, and then cleared with the save (#483). */
   const [canClear, setCanClear] = useState(false);
-  const [clearing, setClearing] = useState(false);
+  const [clearing, setClearing] = useState<Conflict[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const update = (changed: Partial<BulkForm>) => {
@@ -97,7 +100,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
       return;
     }
     setProblem(null);
-    setClearing(contradicting.length > 0);
+    setClearing(contradicting);
     setChecking(made.changes);
   };
 
@@ -120,6 +123,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Nothing was changed.");
       setChecking(null);
+      refresh();
     } finally {
       setBusy(false);
     }
@@ -268,7 +272,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
               </li>
             ))}
             {replacing.length ? <li>Replaces the {replacing.join(", ")}</li> : null}
-            {clearing ? <li>Clears {named(conflicts(cards, checking))}</li> : null}
+            {clearing.length ? <li>Clears {named(clearing)}</li> : null}
             {cards.length > PREVIEWED ? <li>and {cards.length - PREVIEWED} more</li> : null}
           </ul>
         </div>
