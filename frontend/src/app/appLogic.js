@@ -10,6 +10,7 @@
    - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
+import { currentAccount, setAccount } from "../lib/account";
 import { onRefused } from "../lib/apiClient";
 import { can, setPermissions } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
@@ -85,6 +86,10 @@ export class AppLogic {
       this.setState({ screen: "login" });
       return;
     }
+    if (this.isSomeoneElse(user)) {
+      window.location.reload();
+      return;
+    }
     this.takeAccess(user);
     this.setState({
       ...pageAt(window.location.hash, this.state),
@@ -107,9 +112,16 @@ export class AppLogic {
     );
   }
 
+  /** This page was opened by another person, or for another business, and may still hold what was theirs (#443). Then it
+   * has to load again. The one before is remembered after Log out for this. */
+  isSomeoneElse(user) {
+    return currentAccount() !== "" && currentAccount() !== (user.account ?? "");
+  }
+
   /** What this person may do, before the first page opens and after a change. */
   takeAccess(user) {
     setPermissions(user.permissions);
+    setAccount(user.account);
     this.setState({ meId: user.id, role: user.role, roleName: user.business_role || ROLE_NAMES[user.role] || "" });
   }
 
@@ -123,7 +135,7 @@ export class AppLogic {
       if (meId !== this.state.meId) return;
       // Someone else signed in from another tab: what is saved here would go under their name, so open as them.
       // Or a new role needs the second step first.
-      if (meId && (user.id !== meId || user.second_step_missing)) window.location.reload();
+      if (meId && (user.id !== meId || this.isSomeoneElse(user) || user.second_step_missing)) window.location.reload();
       else this.takeAccess(user);
     } catch {
       // Offline or signed out: the next answer, or the sign-in screen, puts it right.
@@ -161,6 +173,10 @@ export class AppLogic {
       const user = await signIn(s.loginName || "", s.loginPassword || "", s.loginCode || "");
       if (typeof user === "string") {
         this.setState({ loginStep: user });
+        return;
+      }
+      if (this.isSomeoneElse(user)) {
+        window.location.reload();
         return;
       }
       this.takeAccess(user);

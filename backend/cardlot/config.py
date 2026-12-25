@@ -14,6 +14,7 @@ CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the si
                     before go-live (docs/GO_LIVE.md).
 CARDLOT_ONLINE      "on" for a CARDLOT on the internet (docs/ONLINE.md): it refuses to start unless CARDLOT_SIGN_IN is
                     "on" too, and restarts itself for a restore. "off" is the default.
+CARDLOT_BUSINESS    this business's number on a server that holds several. Unset where it is the only one.
 CARDLOT_ADDRESS     where people open CARDLOT, such as https://cards.example.com, for the links it emails. The default
                     is this computer's own, http://localhost:5173.
 CARDLOT_MAIL_HOST, CARDLOT_MAIL_PORT, CARDLOT_MAIL_USERNAME, CARDLOT_MAIL_PASSWORD, CARDLOT_MAIL_FROM
@@ -75,6 +76,7 @@ class Settings:
     address: str = OWN_ADDRESS
     mailer: Mailer | None = None
     online: bool = False
+    business_id: str = ""
 
     @property
     def files_dir(self) -> Path:
@@ -109,6 +111,7 @@ def load_settings() -> Settings:
         address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
         mailer=_load_mailer(),
         online=online,
+        business_id=os.environ.get("CARDLOT_BUSINESS", "").strip(),
     )
 
 
