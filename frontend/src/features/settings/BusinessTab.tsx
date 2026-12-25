@@ -6,6 +6,7 @@ import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
 import { BusinessLogo } from "./BusinessLogo";
 import { NoteSubjects } from "./NoteSubjects";
+import { ShowJobs } from "./ShowJobs";
 
 const ZONES = [
   ["eastern", "Eastern"],
@@ -51,6 +52,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
       <NoteSubjects isApprover={isApprover} />
+      <ShowJobs isApprover={isApprover} say={say} />
     </>
   );
 }
