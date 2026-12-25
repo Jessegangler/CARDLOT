@@ -97,6 +97,20 @@ export function postReturn(
   });
 }
 
+/** Low-value cards that eBay sold by count: `cardsBack` of them are in their pile again. */
+export function postPileReturned(
+  pileItemId: number,
+  cardsBack: number,
+  entryDate: string,
+  postNow: boolean,
+): Promise<unknown> {
+  return postJson(`${EVENTS_PATH}/sale-pile-items/${pileItemId}/returned`, {
+    entry_date: entryDate,
+    cards_back: cardsBack,
+    post_now: postNow,
+  });
+}
+
 export function findStockCard(serial: string): Promise<CardRow> {
   return getJson<CardRow>(`/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim().toUpperCase())}`);
 }

@@ -137,22 +137,30 @@ def pile_refund_lines(session: Session, item: SalePileItem) -> list[LineInput]:
 
 def is_in_order(session: Session, order_number: str) -> bool:
     """An order with a card of someone else in it."""
-    theirs = select(SaleItem.id).join(Sale).where(Sale.order_number == order_number, SaleItem.owner_share_cents > 0)
-    return bool(order_number) and session.scalars(theirs).first() is not None
-
-
-def held_refund_lines(session: Session, item: SaleItem) -> list[LineInput]:
-    """eBay's refund on an order with a card of someone else waited in 9000 (ebay_payouts._price_parts). Now that we
-    know which card it was about, take it out of there. Call before the item is marked refunded."""
-    if not is_in_order(session, item.sale.order_number):
-        return []
-    left = item.price_cents - item.refunded_cents
-    words = f"eBay refund: {item.card.description}"
-    lines = [
-        LineInput(account, debit_cents=cents, description=words, card_id=item.card_id)
-        for account, cents in take_back(session, item, left)
+    if not order_number:
+        return False
+    of_order = [
+        select(item.id).join(Sale, Sale.id == item.sale_id).where(Sale.order_number == order_number)
+        for item in (SaleItem, SalePileItem)
     ]
-    return [*lines, LineInput(acct.account_id(session, acct.CLEARING), credit_cents=left, description=words)]
+    cards, piles = of_order
+    theirs = (cards.where(SaleItem.owner_share_cents > 0), piles.where(SalePileItem.owner_share_cents > 0))
+    return any(session.scalars(query).first() is not None for query in theirs)
+
+
+def held_refund_lines(session: Session, item: SaleItem | SalePileItem, refund_cents: int) -> list[LineInput]:
+    """eBay's refund on an order with a card of someone else waited in 9000 (ebay_payouts._price_parts). Now that we
+    know which cards it was about, take ``refund_cents`` out of there. Call before the item is marked refunded."""
+    if not is_in_order(session, session.get(Sale, item.sale_id).order_number):
+        return []
+    is_pile = isinstance(item, SalePileItem)
+    words = f"eBay refund: {item.description if is_pile else item.card.description}"[:255]
+    card_id = None if is_pile else item.card_id
+    lines = [
+        LineInput(account, debit_cents=cents, description=words, card_id=card_id)
+        for account, cents in take_back(session, item, refund_cents)
+    ]
+    return [*lines, LineInput(acct.account_id(session, acct.CLEARING), credit_cents=refund_cents, description=words)]
 
 
 def sale_undone(item: SaleItem) -> None:
