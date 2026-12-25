@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { emptyBatch, shareWithRows } from "../bulkAddLogic";
 import { BLANK_FACTS, titleFromFacts } from "../cards/cardFacts";
 import {
   applyReading,
   changeFact,
+  changeSport,
   changeTitle,
   entryProblems,
   newEntry,
   inPictureOrder,
+  keepTeam,
   pairSides,
   placeScans,
   purchaseCard,
@@ -43,6 +46,37 @@ describe("a card on the add-inventory forms", () => {
     const group = { ...newEntry(), title: "2024 Topps base", sport: "Baseball", price: "20", count: "40" };
     expect(entryProblems(group)).toEqual([]);
     expect(entryProblems({ ...group, title: "Sam", count: "x", listedPrice: "ten" })).toHaveLength(3);
+  });
+
+  it("won't save a grade on a card that isn't graded, and keeps each card's own answers (#483)", () => {
+    const ready = { ...newEntry(), title: "TEST", sport: "Hockey", price: "5" };
+    const player = changeFact(ready, "player", "Sam Testman");
+    const plain = changeFact(changeFact(player, "graded_answer", "No"), "numbered_answer", "No");
+    const graded = changeFact(changeFact(player, "graded_answer", "Yes"), "grade", "10");
+    expect([entryProblems(plain), entryProblems(graded)]).toEqual([[], []]);
+    expect(entryProblems(changeFact(plain, "grade", "10"))).toEqual(['"Grade" cleared, or another answer']);
+    expect(purchaseCard(plain).details).toMatchObject({ graded_answer: "No", numbered_answer: "No", grade: "" });
+    expect(purchaseCard(graded).details).toMatchObject({ graded_answer: "Yes", numbered_answer: "", grade: "10" });
+  });
+
+  it("asks about a team when its sport changes, until it is kept, cleared or replaced (#484)", () => {
+    const ready = { ...newEntry(), title: "TEST", sport: "Baseball", price: "5" };
+    const card = changeFact(changeFact(ready, "player", "Sam Testman"), "team", "Detroit Tigers");
+    const moved = changeSport(card, "Basketball");
+    const asked = ["team checked for the new sport"];
+    expect([entryProblems(card), entryProblems(moved)]).toEqual([[], asked]);
+    expect(moved.facts.team).toBe("Detroit Tigers");
+    for (const settled of [keepTeam(moved), changeFact(moved, "team", ""), changeFact(moved, "team", "TEST Owls")]) {
+      expect(entryProblems(settled)).toEqual([]);
+    }
+    const batch = { ...emptyBatch(), shared: { sport: "Baseball", assignedTo: "", location: "" } };
+    const rows = [card, changeFact(card, "team", ""), { ...card, sport: "Hockey" }];
+    const shared = shareWithRows({ ...batch, rows }, "sport", "Basketball");
+    expect(shared.rows.map((row) => [row.sport, row.teamToCheck])).toEqual([
+      ["Basketball", true],
+      ["Basketball", false],
+      ["Hockey", false],
+    ]);
   });
 
   it("sends every answer, with a blank listed price as none", () => {

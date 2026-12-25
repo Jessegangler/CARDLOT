@@ -10,9 +10,11 @@ variation,Parallel,text,parallel; variation; variant; parallel variation; variat
 sport,Sport,words,sport; sports; league
 team,Team,words,team; team name; club
 print_run,Serial number (like 20/25),print_run,print run; serial number; serial; serial numbered; numbered; numbered to; numbering; serial number run
+numbered_answer,"Serial numbered, yes or no",yes_no,is numbered; is it numbered; numbered yes number; numbered y n; serial numbered yes number; serial numbered y n; numbered; serial numbered
 grader,Graded by,words,grader; graded by; grading company; grade company; grading co; grading service; professional grader; slab
 grade,Grade,text,grade; card grade; grade number; graded; raw graded; graded raw
 cert_number,Certificate number,cert,cert number; cert; certification number; certificate number; certificate; certification; psa cert; psa cert number; slab number; serial number
+graded_answer,"Graded, yes or no",yes_no,graded; is graded; is it graded; graded yes number; graded y n; slabbed
 condition,Condition,text,condition; card condition; cond
 group_count,How many,count,quantity; count; how many; number of cards; card count; pieces; pcs; copies; units; quantity on hand; available quantity; quantity owned; in stock; on hand; stock
 cost_cents,Price paid,money,purchase price; price paid; paid; cost; buy price; bought for; amount paid; card cost; cost price; buy cost; purchase cost; purchased for; acquisition cost; acquisition price; bought; purchase; purchase amount; spent; investment; cost basis; buy in; paid price; item cost; what paid; cost of goods; cogs; buy

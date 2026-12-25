@@ -19,13 +19,13 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
-from ..imports.card_title import teams_by_sport
+from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
 from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
-from ..services.cards import back_with_us, card_leaving, check_answers, sold_in_app
+from ..services.cards import back_with_us, card_leaving, check_answers, ruled_out_by, sold_in_app
 from ..services.completed_sales import latest_sale
 from ..services.inventory_summary import inventory_summary
 from ..services.ledger import require_writer
@@ -320,6 +320,12 @@ def update_card(
 MAX_BULK_CARDS = 2000
 # Fields that have to agree with each other (#483).
 ANSWERED = {"graded_answer", "numbered_answer", "grader", "grade", "cert_number", "condition", "print_run"}
+# What a card is being marked as when the answer rules out this detail.
+MARKED = {
+    **dict.fromkeys(("grader", "grade", "cert_number"), "not graded"),
+    "condition": "graded",
+    "print_run": "not numbered",
+}
 BULK_STATUSES = (CardStatus.HOLD, CardStatus.LISTED)
 NAMED_CARDS = 5
 
@@ -361,6 +367,10 @@ class BulkChanges(BaseModel):
 class BulkEdit(BaseModel):
     card_ids: list[int] = Field(min_length=1, max_length=MAX_BULK_CARDS)
     changes: BulkChanges
+    # What a person saw and agreed to clear, because the new graded or numbered answer rules it out (#483),
+    # or because the team belongs to another sport than the new one (#484):
+    # card id -> field -> its value, such as {7: {"print_run": "12/99"}}.
+    clear: dict[int, dict[str, str]] = Field(default_factory=dict)
 
 
 class BulkResult(BaseModel):
@@ -387,8 +397,27 @@ def _named(cards: list[Card]) -> str:
     return names + (f" and {len(cards) - NAMED_CARDS} more" if len(cards) > NAMED_CARDS else "")
 
 
-def _bulk_values(card: Card, changes: BulkChanges) -> dict[str, object]:
+def _agreed_to_clear(card: Card, values: dict[str, object], agreed: dict[str, str]) -> list[str]:
+    """The details that the new answers rule out, and a team of another sport than the new one. Refuses one that the
+    person didn't see: the card may have changed since they looked. A value sent along is never cleared:
+    ``check_answers`` refuses it."""
+    marked = MARKED
+    held = {field: getattr(card, field) for field in ruled_out_by(values) if field not in values}
+    if "team" not in values and is_wrong_sport(str(values.get("sport") or ""), card.team):
+        held["team"], marked = card.team, MARKED | {"team": values["sport"]}
+    held = {field: value for field, value in held.items() if value}
+    for field, value in held.items():
+        if agreed.get(field) != value:
+            raise BookkeepingError(
+                f"{card.serial} has {value}, so it can't be marked {marked[field]} unless you agree to clear that. It "
+                "may have changed since you looked. Nothing was changed. Check again."
+            )
+    return list(held)
+
+
+def _bulk_values(card: Card, changes: BulkChanges, agreed: dict[str, str]) -> dict[str, object]:
     values = changes.model_dump(exclude_unset=True, exclude={"price_change_percent", "status"})
+    values |= dict.fromkeys(_agreed_to_clear(card, values, agreed), "")
     if changes.status is not None:
         values["status"] = CardStatus(changes.status)
     if changes.price_change_percent is not None:
@@ -436,22 +465,26 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
         raise NotFound(f"No card {', '.join(str(card_id) for card_id in missing[:NAMED_CARDS])}.")
     _check_bulk(session, cards, body.changes)
     prices_before = [(card, card.listed_price_cents) for card in cards]
-    undo, changed = [], 0
+    changed: list[tuple[Card, dict[str, object]]] = []  # with each card's own old values
     for card in cards:
-        values = _bulk_values(card, body.changes)
+        values = _bulk_values(card, body.changes, body.clear.get(card.id, {}))
         old = {field: _plain(getattr(card, field)) for field in values}
         applied = _apply(session, user, card, values)
         if ANSWERED & values.keys():
             check_answers(card)  # the request stops here with nothing committed: all of the cards or none
         if applied:
-            changed += 1
-            undo.append({"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in values}})
+            changed.append((card, old))
     use_one_spelling(session, user)
+    # Only now: a name may just have got another spelling, and undo compares the cards with what was saved.
+    undo = [
+        {"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in old}}
+        for card, old in changed
+    ]
     session.commit()
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()
     return BulkResult(
-        changed=changed, cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
+        changed=len(changed), cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
     )
 
 
@@ -460,7 +493,7 @@ def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: Curren
     """Put back each card's own old values from a bulk edit. Refuses, and changes nothing, if any of those cards
     was changed since (its value is no longer what the bulk edit saved)."""
     require_writer(user, "edit cards")
-    allowed = set(BulkChanges.model_fields) - {"price_change_percent"}
+    allowed = set(BulkChanges.model_fields) - {"price_change_percent"} | {"cert_number", "print_run"}
     cards = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_([i.id for i in body.items])))}
     moved = []
     for item in body.items:
@@ -485,6 +518,8 @@ def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: Curren
             else:
                 back_with_us(session, [card])
         changed += _apply(session, user, card, values)
+        if ANSWERED & values.keys():
+            check_answers(card)  # a detail filled in since may contradict the old answer
     session.commit()
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()

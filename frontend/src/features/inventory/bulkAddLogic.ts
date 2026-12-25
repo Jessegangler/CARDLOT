@@ -3,6 +3,7 @@
 import { todayLocal } from "../performance/dateRange";
 import {
   NOTHING_SHARED,
+  changeSport,
   entryProblems,
   purchaseCard,
   type CardEntry,
@@ -62,7 +63,10 @@ export function emptyBatch(): Batch {
 /** Changes what the batch has in common, on the cards that had nothing there or the old answer. */
 export function shareWithRows(batch: Batch, field: keyof SharedFields, value: string): Batch {
   const old = batch.shared[field];
-  const rows = batch.rows.map((row) => (row[field] === "" || row[field] === old ? { ...row, [field]: value } : row));
+  const rows = batch.rows.map((row) => {
+    if (row[field] !== "" && row[field] !== old) return row;
+    return field === "sport" ? changeSport(row, value) : { ...row, [field]: value };
+  });
   return { ...batch, shared: { ...batch.shared, [field]: value }, rows };
 }
 

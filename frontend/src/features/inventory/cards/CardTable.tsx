@@ -174,8 +174,9 @@ function LoadedCardTable({
       setKnown(new Map(items.map((card) => [card.id, card])));
       setSelected(new Set(items.map((card) => card.id)));
     });
-  const rowOf = (id: number) => known.get(id) ?? rows.find((card) => card.id === id);
-  const chosen = [...selected].map(rowOf).filter((card): card is CardRow => card !== undefined);
+  // The table's own rows are the latest: `known` is only for the cards it hasn't loaded.
+  const latest = new Map([...known, ...rows.map((card) => [card.id, card] as const)]);
+  const chosen = [...selected].map((id) => latest.get(id)).filter((card): card is CardRow => card !== undefined);
   const undoLast = () =>
     void bulk.run(async () => {
       if (!undo) return;
@@ -251,9 +252,15 @@ function LoadedCardTable({
       const { items } = await loadCards({ ...query, limit: Infinity });
       saveFile(new Blob([cardsCsv(items)], { type: "text/csv" }), `cardlot-inventory-${todayLocal()}.csv`);
     });
+  /** Cards that no longer match stay as they were, so that they don't drop out of the selection unnoticed. */
+  const refreshKnown = async () => {
+    const { items } = await loadCards({ ...query, limit: Infinity });
+    setKnown((before) => new Map([...before, ...items.map((card) => [card.id, card] as const)]));
+  };
   function saved() {
     cards.reload();
     choices.reload();
+    if (known.size) void bulk.run(refreshKnown);
   }
 
   return (
@@ -379,6 +386,7 @@ function LoadedCardTable({
             setEbayProblems(result.ebay_price_problems ?? []);
             saved();
           }}
+          refresh={saved}
         />
       ) : null}
 
