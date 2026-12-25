@@ -241,6 +241,10 @@ class InventoryImport(Base):
     cost_cents: Mapped[int] = mapped_column(Integer)
     sold_cards: Mapped[int] = mapped_column(Integer)
     rows_left_out: Mapped[int] = mapped_column(Integer)
+    # Rows whose card was in before, or looked like one that was.
+    rows_already_in: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # For each sheet, its headings and the field each one became, to read the same layout the same way next time.
+    layouts: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     undone_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 

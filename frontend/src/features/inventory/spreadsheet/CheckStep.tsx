@@ -2,10 +2,11 @@
 
 import { STATUS_LABELS } from "../cards/cardTableLogic";
 import { formatCents } from "../purchase/purchaseLogic";
+import { AlreadyIn } from "./AlreadyIn";
 import { ProblemRows } from "./ProblemRows";
 import { SheetColumns } from "./SheetColumns";
 import type { DraftCard, Preview } from "./spreadsheetApi";
-import { cardFacts, cardMoney, readyWords, toggleSheet, type Choices } from "./spreadsheetLogic";
+import { cardFacts, cardMoney, count, readyWords, toggleSheet, type Choices } from "./spreadsheetLogic";
 
 const CARDS_SHOWN = 6;
 
@@ -22,7 +23,7 @@ interface CheckStepProps {
 
 export function CheckStep(props: CheckStepProps) {
   const { preview, choices, isReading, isSaving, error, onChange, onSave, onStartAgain } = props;
-  const { sheets, totals } = preview;
+  const { sheets, totals, again } = preview;
   const warnings = [...preview.warnings, ...sheets.flatMap((sheet) => sheet.warnings)];
   const read = sheets.filter((sheet) => sheet.is_read);
   return (
@@ -94,14 +95,18 @@ export function CheckStep(props: CheckStepProps) {
         />
       ))}
 
-      <section>
-        <h3 className="lbl">Your first cards, as they will look</h3>
-        <ul className="sheet-list">
-          {preview.cards.slice(0, CARDS_SHOWN).map((card) => (
-            <CardAsItWillLook key={`${card.sheet} ${card.row}`} card={card} />
-          ))}
-        </ul>
-      </section>
+      {preview.already_in ? null : <AlreadyIn again={again} choices={choices} onChange={onChange} />}
+
+      {preview.cards.length ? (
+        <section>
+          <h3 className="lbl">Your first {again.left_out.cards ? "new " : ""}cards, as they will look</h3>
+          <ul className="sheet-list">
+            {preview.cards.slice(0, CARDS_SHOWN).map((card) => (
+              <CardAsItWillLook key={`${card.sheet} ${card.row}`} card={card} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {warnings.length ? (
         <section>
@@ -128,6 +133,13 @@ export function CheckStep(props: CheckStepProps) {
             <Total name="Shipping and fees, on top" value={formatCents(totals.purchase_fees_cents)} />
           ) : null}
         </dl>
+        {again.left_out.cards ? (
+          <p className="sheet-note">
+            Your whole sheet: {count(again.in_file.cards, "card")} for {formatCents(again.in_file.cost_cents)}. Left
+            out, because they are in or may be: {again.left_out.cards.toLocaleString("en-US")} for{" "}
+            {formatCents(again.left_out.cost_cents)}.
+          </p>
+        ) : null}
         {error || preview.already_in ? (
           <div role="alert" className="purchase-error">
             {error || preview.already_in}

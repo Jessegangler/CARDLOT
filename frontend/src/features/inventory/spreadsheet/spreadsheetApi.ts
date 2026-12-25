@@ -15,6 +15,8 @@ export interface SheetColumn {
   why: string;
   samples: string[];
   chosen_by_person: boolean;
+  /** A person said yes to it when a sheet with the same headings came in before. */
+  as_last_time: boolean;
 }
 
 export interface Sheet {
@@ -59,12 +61,40 @@ export interface ProblemRow {
   values: Record<string, string>;
 }
 
+export interface SomeCards {
+  cards: number;
+  cost_cents: number;
+}
+
+/** Why a row may be a card that is in already, or not. */
+export type DoubtKind = "other_card" | "shared_number" | "other_number" | "looks_the_same";
+
+export interface AskedRow {
+  sheet: string;
+  row: number;
+  title: string;
+  cost_cents: number;
+  /** The card that is in, and that it looks like. */
+  serial: string;
+  card_title: string;
+  card_cost_cents: number;
+  bring_in: boolean;
+}
+
+export interface Doubt extends SomeCards {
+  kind: DoubtKind;
+  rows: number;
+  bring_in: boolean;
+  first_rows: AskedRow[];
+}
+
 export interface Preview {
   file_name: string;
   /** Why this same file can't be saved again, or "". */
   already_in: string;
   fields: { key: string; label: string }[];
   sheets: Sheet[];
+  /** Of the cards that come in. */
   totals: {
     cards: number;
     cost_cents: number;
@@ -73,6 +103,10 @@ export interface Preview {
     listed: number;
     problem_rows: number;
   };
+  /** The cards of the file that are in already. `left_out` are the sure ones, and the asked ones that stay out. */
+  again: { in_file: SomeCards; sure: SomeCards; left_out: SomeCards; doubts: Doubt[] };
+  /** To send back with the save: it is refused when something about these cards changed since. */
+  seen: string;
   cards: DraftCard[];
   problems: ProblemRow[];
   more_problems: number;
@@ -88,6 +122,7 @@ export interface SheetImport {
   cost_cents: number;
   sold_cards: number;
   rows_left_out: number;
+  rows_already_in: number;
   undone_at: string | null;
   can_undo: boolean;
   why_not: string;
@@ -99,17 +134,21 @@ function formOf(file: File, choices: Choices): FormData {
   if (choices.sheets) form.append("sheets", JSON.stringify(choices.sheets));
   if (choices.corrections.length) form.append("corrections", JSON.stringify(choices.corrections));
   if (choices.dayFirst !== null) form.append("day_first", String(choices.dayFirst));
+  const { doubts, rows } = choices.bringIn;
+  if (doubts.length) form.append("bring_in_doubts", JSON.stringify(doubts));
+  if (rows.length) form.append("bring_in_rows", JSON.stringify(rows));
   return form;
 }
 
 export const readSpreadsheet = (file: File, choices: Choices) =>
   postForm<Preview>(`${INVENTORY}/import-previews`, formOf(file, choices));
 
-/** Saves it, if the file still gives the totals that are on the screen. */
-export function saveSpreadsheet(file: File, choices: Choices, seen: Preview["totals"]): Promise<SheetImport> {
+/** Saves it, if the file still gives what is on the screen. */
+export function saveSpreadsheet(file: File, choices: Choices, preview: Preview): Promise<SheetImport> {
   const form = formOf(file, choices);
-  form.append("cards", String(seen.cards));
-  form.append("cost_cents", String(seen.cost_cents));
+  form.append("cards", String(preview.totals.cards));
+  form.append("cost_cents", String(preview.totals.cost_cents));
+  form.append("seen", preview.seen);
   return postForm<SheetImport>(`${INVENTORY}/imports`, form);
 }
 

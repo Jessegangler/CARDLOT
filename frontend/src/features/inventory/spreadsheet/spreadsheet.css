@@ -69,6 +69,21 @@
   gap: 8px;
   align-items: center;
 }
+.sheet-doubt {
+  margin-top: 14px;
+}
+.sheet-doubt-all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.sheet-in-or-not {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .sheet-warnings li {
   padding: 5px 0;
 }

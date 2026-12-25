@@ -1,7 +1,8 @@
 """Bring in anyone's inventory sheet (#433).
 
 POST /api/inventory/import-previews   multipart ``file`` (CSV or .xlsx): how CARDLOT understands it. Saves nothing.
-POST /api/inventory/imports           the same, plus ``cards`` and ``cost_cents``, the totals the person said yes to
+POST /api/inventory/imports           the same, plus ``cards``, ``cost_cents`` and ``seen`` of the preview the person
+                                      said yes to
 GET  /api/inventory/imports           the latest ones, and whether each can be undone
 POST /api/inventory/imports/{id}/undo
 
@@ -11,6 +12,8 @@ Both uploads take these choices:
                      extra field on each card, and "leave_out" skips it
     ``day_first``    true when 3/4/2026 is April 3
     ``leave_out``    JSON list of {sheet, row}. Rows with a problem are always left out
+    ``bring_in_doubts``  JSON list of the kinds of doubt whose rows come in, though they may be in already
+    ``bring_in_rows``    JSON list of {sheet, row, bring_in}: the same for one row, whatever its kind says
 """
 
 from __future__ import annotations
@@ -31,12 +34,14 @@ from ..imports.any_sheet.files import MAX_SHEET_FILE_BYTES
 from ..imports.any_sheet.matching import ColumnMatch
 from ..models import CardStatus, InventoryImport, as_utc
 from ..services import inventory_imports
-from ..services.inventory_imports import Choices
+from ..services.cards_already_in import Asked, Doubt
+from ..services.inventory_imports import Choices, Reading
 from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 CARDS_SHOWN = 50
+ASKED_SHOWN = 20  # of each kind of doubt. A kind with no more than this is asked row by row
 PROBLEMS_SHOWN = 5_000  # the screen offers them as a file, so nearly always all of them
 
 
@@ -49,6 +54,10 @@ class CorrectionIn(BaseModel):
 class RowIn(BaseModel):
     sheet: str
     row: int
+
+
+class BringInRowIn(RowIn):
+    bring_in: bool
 
 
 class FieldOut(BaseModel):
@@ -80,12 +89,48 @@ class TotalsOut(BaseModel):
     problem_rows: int
 
 
+class SomeCardsOut(BaseModel):
+    rows: int
+    cards: int
+    cost_cents: int
+
+
+class AskedRowOut(BaseModel):
+    """A row that may be a card that is in already, and that card."""
+
+    sheet: str
+    row: int
+    title: str
+    cost_cents: int
+    serial: str
+    card_title: str
+    card_cost_cents: int
+    bring_in: bool
+
+
+class DoubtOut(SomeCardsOut):
+    kind: Doubt
+    bring_in: bool  # what was chosen for the whole kind
+    first_rows: list[AskedRowOut]
+
+
+class AgainOut(BaseModel):
+    """The cards of the file that are in already. ``left_out`` are the sure ones and the asked ones that stay out."""
+
+    in_file: SomeCardsOut
+    sure: SomeCardsOut
+    left_out: SomeCardsOut
+    doubts: list[DoubtOut]
+
+
 class PreviewOut(BaseModel):
     file_name: str
     already_in: str  # why this same file can't be saved again, or ""
     fields: list[FieldOut]
     sheets: list[SheetOut]
-    totals: TotalsOut
+    totals: TotalsOut  # of what comes in
+    again: AgainOut
+    seen: str  # to send back with the save
     cards: list[CardDraft]
     more_cards: int
     problems: list[ProblemRow]
@@ -105,6 +150,7 @@ class ImportOut(BaseModel):
     cost_cents: int
     sold_cards: int
     rows_left_out: int
+    rows_already_in: int
     undone_at: datetime | None
     can_undo: bool
     why_not: str
@@ -113,6 +159,8 @@ class ImportOut(BaseModel):
 SHEET_NAMES = TypeAdapter(list[str])
 CORRECTIONS = TypeAdapter(list[CorrectionIn])
 ROWS = TypeAdapter(list[RowIn])
+DOUBTS = TypeAdapter(list[Doubt])
+BRING_IN_ROWS = TypeAdapter(list[BringInRowIn])
 
 
 def _choices(
@@ -120,17 +168,28 @@ def _choices(
     corrections: Annotated[str | None, Form()] = None,
     day_first: Annotated[bool | None, Form()] = None,
     leave_out: Annotated[str | None, Form()] = None,
+    bring_in_doubts: Annotated[str | None, Form()] = None,
+    bring_in_rows: Annotated[str | None, Form()] = None,
 ) -> Choices:
     try:
         chosen = SHEET_NAMES.validate_json(sheets) if sheets else None
         changes = CORRECTIONS.validate_json(corrections) if corrections else []
         rows = ROWS.validate_json(leave_out) if leave_out else []
+        doubts = DOUBTS.validate_json(bring_in_doubts) if bring_in_doubts else []
+        answers = BRING_IN_ROWS.validate_json(bring_in_rows) if bring_in_rows else []
     except ValueError as problem:
         raise BookkeepingError("The chosen sheets, columns or rows could not be read.") from problem
     by_sheet: dict[str, dict[int, str | None]] = defaultdict(dict)
     for change in changes:
         by_sheet[change.sheet][change.column] = change.field
-    return Choices(chosen, by_sheet, day_first, frozenset((row.sheet, row.row) for row in rows))
+    return Choices(
+        chosen,
+        by_sheet,
+        day_first,
+        frozenset((row.sheet, row.row) for row in rows),
+        frozenset(doubts),
+        {(row.sheet, row.row): row.bring_in for row in answers},
+    )
 
 
 ChoicesForm = Annotated[Choices, Depends(_choices)]
@@ -142,7 +201,7 @@ def preview_import(file: UploadFile, session: DbSession, user: CurrentUser, choi
     require_writer(user, "bring in an inventory")
     file_name, data = _uploaded(file)
     found = inventory_imports.read(session, data, file_name, choices)
-    return _out(file_name, found, inventory_imports.already_in(session, data))
+    return _out(file_name, found, choices, inventory_imports.already_in(session, data))
 
 
 @router.post("/imports")
@@ -153,9 +212,12 @@ def save_import(
     choices: ChoicesForm,
     cards: Annotated[int, Form()],
     cost_cents: Annotated[int, Form()],
+    seen: Annotated[str, Form()],
 ) -> ImportOut:
     file_name, data = _uploaded(file)
-    made = inventory_imports.save(session, user, data, file_name, choices, seen_cards=cards, seen_cost_cents=cost_cents)
+    made = inventory_imports.save(
+        session, user, data, file_name, choices, seen_cards=cards, seen_cost_cents=cost_cents, seen=seen
+    )
     session.commit()
     return _import_out(made, "")
 
@@ -188,14 +250,16 @@ def _import_out(row: InventoryImport, why_not: str) -> ImportOut:
         cost_cents=row.cost_cents,
         sold_cards=row.sold_cards,
         rows_left_out=row.rows_left_out,
+        rows_already_in=row.rows_already_in,
         undone_at=as_utc(row.undone_at) if row.undone_at else None,
         can_undo=not why_not,
         why_not=why_not,
     )
 
 
-def _out(file_name: str, found: reader.FilePreview, already_in: str) -> PreviewOut:
-    cards, problems = found.cards, found.problems
+def _out(file_name: str, reading: Reading, choices: Choices, already_in: str) -> PreviewOut:
+    found, cards = reading.file, reading.cards
+    problems, seen = found.problems, reading.seen  # before the titles fill in the cards that are shown
     shown = cards[:CARDS_SHOWN]
     for card in shown:
         fill_in_from_title(card)
@@ -205,11 +269,54 @@ def _out(file_name: str, found: reader.FilePreview, already_in: str) -> PreviewO
         fields=[FieldOut(key=field.key, label=field.label) for field in FIELDS],
         sheets=[_sheet_out(sheet) for sheet in found.sheets],
         totals=_totals(cards, problems),
+        again=_again_out(reading, choices),
+        seen=seen,
         cards=shown,
         more_cards=len(cards) - len(shown),
         problems=problems[:PROBLEMS_SHOWN],
         more_problems=max(0, len(problems) - PROBLEMS_SHOWN),
         warnings=found.warnings,
+    )
+
+
+def _again_out(reading: Reading, choices: Choices) -> AgainOut:
+    again = reading.again
+    sure = [draft for draft, _card in again.sure]
+    return AgainOut(
+        in_file=_some_cards(reading.file.cards),
+        sure=_some_cards(sure),
+        left_out=_some_cards([*sure, *(each.draft for each in again.asked if not choices.brings_in(each))]),
+        doubts=[
+            DoubtOut(
+                **_some_cards([each.draft for each in asked]).model_dump(),
+                kind=doubt,
+                bring_in=doubt in choices.bring_in_doubts,
+                first_rows=[_asked_out(each, choices) for each in asked[:ASKED_SHOWN]],
+            )
+            for doubt in Doubt
+            if (asked := [each for each in again.asked if each.doubt == doubt])
+        ],
+    )
+
+
+def _some_cards(drafts: list[CardDraft]) -> SomeCardsOut:
+    return SomeCardsOut(
+        rows=len(drafts),
+        cards=inventory_imports.total_cards(drafts),
+        cost_cents=inventory_imports.total_cost_cents(drafts),
+    )
+
+
+def _asked_out(asked: Asked, choices: Choices) -> AskedRowOut:
+    return AskedRowOut(
+        sheet=asked.draft.sheet,
+        row=asked.draft.row,
+        title=str(asked.draft.details["description"]),
+        cost_cents=int(asked.draft.details["cost_cents"]),
+        serial=asked.card.serial,
+        card_title=asked.card.title,
+        card_cost_cents=asked.card.cost_cents,
+        bring_in=choices.brings_in(asked),
     )
 
 

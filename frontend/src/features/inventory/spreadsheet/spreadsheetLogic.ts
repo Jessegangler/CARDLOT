@@ -2,7 +2,7 @@
 
 import { toCsv } from "../cards/cardsCsv";
 import { formatCents } from "../purchase/purchaseLogic";
-import type { DraftCard, Preview, ProblemRow, Sheet } from "./spreadsheetApi";
+import type { AskedRow, Doubt, DoubtKind, DraftCard, Preview, ProblemRow, Sheet } from "./spreadsheetApi";
 
 export interface Choices {
   /** The sheets to read. Null: every sheet that looks like an inventory. */
@@ -10,9 +10,16 @@ export interface Choices {
   corrections: { sheet: string; column: number; field: string | null }[];
   /** Is 3/4/2026 April 3? Null: not asked, or not answered. */
   dayFirst: boolean | null;
+  /** Rows that may be in already, and come in all the same: a whole kind of doubt, or an answer for one row. */
+  bringIn: { doubts: DoubtKind[]; rows: { sheet: string; row: number; bring_in: boolean }[] };
 }
 
-export const NO_CHOICES: Choices = { sheets: null, corrections: [], dayFirst: null };
+export const NO_CHOICES: Choices = {
+  sheets: null,
+  corrections: [],
+  dayFirst: null,
+  bringIn: { doubts: [], rows: [] },
+};
 
 export const LEAVE_OUT = "leave_out";
 
@@ -28,6 +35,22 @@ export function changeColumn(choices: Choices, sheet: string, column: number, fi
 export function toggleSheet(choices: Choices, sheets: Sheet[], name: string): Choices {
   const read = choices.sheets ?? sheets.filter((sheet) => sheet.is_read).map((sheet) => sheet.name);
   return { ...choices, sheets: read.includes(name) ? read.filter((each) => each !== name) : [...read, name] };
+}
+
+const isRow = (one: { sheet: string; row: number }) => (other: { sheet: string; row: number }) =>
+  one.sheet === other.sheet && one.row === other.row;
+
+/** One answer for every row of a kind. It replaces the answers for its rows. */
+export function answerDoubt(choices: Choices, doubt: Doubt, bringIn: boolean): Choices {
+  const others = choices.bringIn.doubts.filter((kind) => kind !== doubt.kind);
+  const rows = choices.bringIn.rows.filter((row) => !doubt.first_rows.some(isRow(row)));
+  return { ...choices, bringIn: { doubts: bringIn ? [...others, doubt.kind] : others, rows } };
+}
+
+export function answerRow(choices: Choices, { sheet, row }: AskedRow, bringIn: boolean): Choices {
+  const answer = { sheet, row, bring_in: bringIn };
+  const others = choices.bringIn.rows.filter((each) => !isRow(answer)(each));
+  return { ...choices, bringIn: { ...choices.bringIn, rows: [...others, answer] } };
 }
 
 export const count = (number: number, one: string, many = `${one}s`) =>
@@ -83,6 +106,6 @@ export function problemsCsv(problems: ProblemRow[]): string {
 }
 
 export function readyWords({ cards, problem_rows }: Preview["totals"]): string {
-  const ready = `${count(cards, "card is", "cards are")} ready`;
+  const ready = cards ? `${count(cards, "card is", "cards are")} ready` : "No cards to bring in";
   return problem_rows ? `${ready}, ${count(problem_rows, "row needs", "rows need")} a look` : ready;
 }

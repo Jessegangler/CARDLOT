@@ -1,4 +1,5 @@
-"""Works out which CARDLOT field each column is, by plain rules: a known export, then the heading, then the cells.
+"""Works out which CARDLOT field each column is, by plain rules: what it was last time, a known export, then the
+heading, then the cells.
 
 Two columns never become the same field quietly: the better match gets it, and the other one says so.
 """
@@ -46,6 +47,8 @@ LISTED_WORDS = {"listed", "listing", "list", "asking", "ask"}
 SHORTEST_WORD_TO_GO_BY = 4
 NO_HEADING = re.compile(r"Column [A-Z]{1,3}")
 SECOND_OF_A_NAME = re.compile(r" \(\d+\)$")
+# Heading -> field, as a person said yes to it before.
+Layout = Mapping[str, str | None]
 
 
 class Sureness(StrEnum):
@@ -63,6 +66,7 @@ class ColumnMatch:
     why: str
     samples: list[str]
     chosen_by_person: bool = False
+    as_last_time: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,16 +80,21 @@ class SheetMatch:
         return {column.field: column.index for column in self.columns if column.field and column.field != LEAVE_OUT}
 
 
-def match_columns(table: Table, is_sold_sheet: bool, corrections: Mapping[int, str | None]) -> SheetMatch:
-    """``corrections`` are a person's own choices, by column. They always win."""
-    return _Matcher(table, is_sold_sheet, corrections).match()
+def match_columns(
+    table: Table, is_sold_sheet: bool, corrections: Mapping[int, str | None], last_time: Layout | None = None
+) -> SheetMatch:
+    """``corrections`` are a person's own choices, by column. They always win. ``last_time`` comes next."""
+    return _Matcher(table, is_sold_sheet, corrections, last_time or {}).match()
 
 
 class _Matcher:
-    def __init__(self, table: Table, is_sold_sheet: bool, corrections: Mapping[int, str | None]) -> None:
+    def __init__(
+        self, table: Table, is_sold_sheet: bool, corrections: Mapping[int, str | None], last_time: Layout
+    ) -> None:
         self.table = table
         self.is_sold_sheet = is_sold_sheet
         self.corrections = corrections
+        self.last_time = last_time
         self.plain = [plain_heading(SECOND_OF_A_NAME.sub("", heading)) for heading in table.headings]
         self.cells = [table.column(index)[:CELLS_TO_JUDGE_BY] for index in range(len(table.headings))]
         self.export = known_export(set(self.plain))
@@ -94,6 +103,7 @@ class _Matcher:
 
     def match(self) -> SheetMatch:
         self._take_corrections()
+        self._take_last_time()
         self._take_known_export()
         self._take_headings()
         self._take_unclear_headings()
@@ -116,6 +126,20 @@ class _Matcher:
             if key in self._taken():
                 raise ImportRefused(f"Two columns are set to {FIELD_BY_KEY[key].label}. Pick one of them.")
             self._set(index, key or None, Sureness.SURE, "You chose this.", by_person=True)
+
+    def _take_last_time(self) -> None:
+        for index in self._open():
+            heading = self.table.headings[index]
+            if heading not in self.last_time:
+                continue
+            key = self.last_time[heading]
+            if key in FIELD_BY_KEY:
+                self._claim(index, key, Sureness.SURE, "As last time.")
+            elif key in (None, LEAVE_OUT):  # else a field that CARDLOT no longer has
+                self._set(index, key, Sureness.SURE, "As last time.")
+            else:
+                continue
+            self.matches[index] = replace(self.matches[index], as_last_time=self.matches[index].field == key)
 
     def _take_known_export(self) -> None:
         if self.export is None:
@@ -334,7 +358,8 @@ def settle_price_per_card(match: SheetMatch, table: Table) -> SheetMatch:
     if "group_count" not in places or "cost_cents" not in places or "cost_each_cents" in places:
         return match
     column = match.columns[places["cost_cents"]]
-    if column.chosen_by_person:
+    settled_last_time = column.as_last_time and match.columns[places["group_count"]].as_last_time
+    if column.chosen_by_person or settled_last_time:
         return match
     several = [row for row in table.rows if _several(row[places["group_count"]])]
     if not several:

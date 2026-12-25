@@ -61,7 +61,7 @@ export function SpreadsheetModal({ v }: ViewProps) {
 
   const save = ({ file, choices, preview }: Read) =>
     saving.run(async () => {
-      const made = await saveSpreadsheet(file, choices, preview.totals);
+      const made = await saveSpreadsheet(file, choices, preview);
       setSaved(made);
       v.inventoryChanged(`${count(made.cards, "card")} brought in from ${made.file_name}.`);
     });
