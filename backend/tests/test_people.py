@@ -215,6 +215,19 @@ def test_their_open_todos_go_to_someone_else(client, approver, partner_id):
     assert owners == {still_open: "Test-accountant", done: "Test-partner", other: "Someone"}
 
 
+def test_a_first_name_like_someones_username_doesnt_mix_up_their_todos(client, approver):
+    smith, sam = add(client, "smith", Role.PARTNER), add(client, "sam", Role.PARTNER)
+    with session_scope(client.app.state.session_factory) as session:
+        session.get(User, smith).display_name = "Sam Smith"
+        session.get(User, sam).display_name = "Sam Jones"
+    for owner in ("Smith", "Sam"):
+        client.post("/api/tasks", json={"owner": owner, "text": "TEST"}, headers=approver)
+    boss = me(client, approver).json()["id"]
+    assert switch(client, approver, smith, "off", todos_to=boss).status_code == 200
+    owners = [each["owner"] for each in client.get("/api/tasks", headers=approver).json()]
+    assert owners == ["Test-approver", "Sam"]
+
+
 def test_nobody_switches_off_themselves_or_someone_above_them(client, approver, partner_id):
     boss = me(client, approver).json()["id"]
     assert switch(client, approver, boss, "off").status_code == 403

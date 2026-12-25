@@ -201,14 +201,18 @@ def add_note(
 
 
 def username_for(session: Session, name: str) -> str:
-    """The partner Home calls ``name`` ("Lucas"): by display name, its first word, or username. Empty if none."""
+    """The partner Home calls ``name`` ("Lucas"): by username, or else by display name or its first word. Empty if
+    none. Usernames go first, because only those are never the same for two people."""
     wanted = name.strip().lower()
     if not wanted:
         return ""
-    for found in session.scalars(select(User).order_by(User.id)):
-        names = {found.username.lower(), found.display_name.strip().lower()}
-        names.add(found.display_name.strip().lower().split(" ")[0] if found.display_name.strip() else "")
-        if wanted in names:
+    everyone = session.scalars(select(User).order_by(User.id)).all()
+    for found in everyone:
+        if found.username.lower() == wanted:
+            return found.username
+    for found in everyone:
+        shown = found.display_name.strip().lower()
+        if shown and wanted in (shown, shown.split(" ")[0]):
             return found.username
     return ""
 
