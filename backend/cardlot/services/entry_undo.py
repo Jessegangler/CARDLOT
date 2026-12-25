@@ -32,8 +32,9 @@ from ..models import (
     WhatnotShowCard,
 )
 from . import accounts as acct
-from . import consigned_sales, ledger, low_value_cards
+from . import consigned_sales, ledger
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, load_card, put_back, sold_in_app
+from .low_value_cards import require_possible_pool
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
 CARD_MOVING_SOURCES = {EntrySource.PURCHASE, EntrySource.PARTNER, EntrySource.WRITE_OFF}
@@ -48,7 +49,7 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry, *, at
         _delete_sales(session, entry)
     ledger.delete_draft(session, user, entry)
     if added_to_pile and not at_show:
-        low_value_cards.require_possible_pool(session)
+        require_possible_pool(session)
 
 
 def reverse_entry(
@@ -58,7 +59,7 @@ def reverse_entry(
     _undo_cards(session, entry)
     session.flush()
     if _added_to_pile(session, entry) and not at_show:
-        low_value_cards.require_possible_pool(session)
+        require_possible_pool(session)
     return reversal
 
 
