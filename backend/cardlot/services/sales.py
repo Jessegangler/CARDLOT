@@ -24,13 +24,6 @@ from .ledger import LineInput
 
 MICHIGAN = "MI"
 MICHIGAN_SALES_TAX_RATE = Decimal("0.06")
-SALE_PAYMENT_METHODS = {
-    acct.PaymentMethod.PAYPAL,
-    acct.PaymentMethod.VENMO,
-    acct.PaymentMethod.ZELLE,
-    acct.PaymentMethod.BANK,
-    acct.PaymentMethod.SHOW_CASH,
-}
 
 
 def michigan_sales_tax_cents(taxable_cents: int, buyer_state: str) -> int:
@@ -92,7 +85,7 @@ def record_direct_sale(
     ``fee_cents`` is what PayPal or Venmo kept, when known (#272, part 5): it goes to their fee account and comes off
     what landed in PayPal or Venmo. None leaves it for later (``add_fee``); the profit is then before fees."""
     require(user, "record sales", Permission.SELL)
-    _check_payment_method(payment_method)
+    _check_payment_method(session, payment_method)
     if fee_cents is not None and payment_method not in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD:
         raise BookkeepingError("Only PayPal and Venmo keep a fee.")
     if not cards and not from_pile:
@@ -186,7 +179,7 @@ def record_show_sale(
 ) -> JournalEntry:
     """One buyer at a show, booked when they pay (#233). The prices are without ``tax_cents``."""
     require(user, "record show sales", Permission.SELL)
-    _check_payment_method(payment_method)
+    _check_payment_method(session, payment_method)
     sale = Sale(
         channel=Channel.IN_PERSON,
         sale_date=show_date,
@@ -229,7 +222,7 @@ def record_show_sales(
     lines: list[LineInput] = []
     show_sale_records: list[Sale] = []
     for show_sale in sales:
-        _check_payment_method(show_sale.payment_method)
+        _check_payment_method(session, show_sale.payment_method)
         sale = Sale(
             channel=Channel.IN_PERSON,
             sale_date=show_date,
@@ -345,9 +338,9 @@ def _cash_count_lines(session: Session, expected_cents: int, counted_cents: int)
     ]
 
 
-def _check_payment_method(method: acct.PaymentMethod) -> None:
-    if method not in SALE_PAYMENT_METHODS:
-        raise BookkeepingError(f"A sale cannot be paid by {method.value}.")
+def _check_payment_method(session: Session, method: acct.PaymentMethod) -> None:
+    if not acct.can_be_paid_into(session, method):
+        raise BookkeepingError(f"A sale cannot be paid by {acct.payment_name(session, method)}.")
 
 
 def _book_sale(

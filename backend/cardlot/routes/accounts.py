@@ -47,6 +47,7 @@ class AccountOut(BaseModel):
     tax_rate: str
     bank_account_number: str
     is_bank: bool
+    is_credit_card: bool
     active: bool
     ytd_cents: int
     # False when entries, statement lines or bank rules point to it, or the posting rules use it.
@@ -209,6 +210,7 @@ def _out(account: Account, ytd: dict[int, int], in_use: set[int]) -> AccountOut:
         tax_rate=account.tax_rate,
         bank_account_number=account.bank_account_number,
         is_bank=account.is_bank,
+        is_credit_card=account.is_credit_card,
         active=account.active,
         ytd_cents=ytd.get(account.id, 0),
         can_delete=not used_by_rules and account.id not in in_use,

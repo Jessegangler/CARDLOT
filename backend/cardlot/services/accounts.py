@@ -6,6 +6,8 @@ Codes are Xero's (flowchart B9 B). Bank-type accounts without a Xero code are fo
 from __future__ import annotations
 
 import enum
+import re
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -46,8 +48,16 @@ PAYPAL_FEES = "8201"
 CLEARING = "9000"
 
 
+# "account:12" is the money account with id 12. At most nine digits, so nothing longer reaches the database.
+MONEY_ACCOUNT_PAYMENT = re.compile(r"account:([1-9]\d{0,8})", re.ASCII)
+
+
 class PaymentMethod(enum.StrEnum):
-    """How money left or came in (B1 A, B4 A). Zelle lands straight in the bank."""
+    """How money left or came in (B1 A, B4 A). Zelle lands straight in the bank.
+
+    The ones below have always been there. Any other money account, such as a credit card, is ``account:`` and its id
+    (#432), so it is saved and sent in the same field.
+    """
 
     BANK = "bank"
     SHOW_CASH = "show_cash"
@@ -55,6 +65,20 @@ class PaymentMethod(enum.StrEnum):
     VENMO = "venmo"
     ZELLE = "zelle"
     PARTNER_PERSONAL = "partner_personal"
+
+    @classmethod
+    def _missing_(cls, value: object) -> PaymentMethod | None:
+        """What ``PaymentMethod(value)`` gives for a value that isn't listed above; None refuses it."""
+        if not isinstance(value, str) or not MONEY_ACCOUNT_PAYMENT.fullmatch(value):
+            return None
+        method = str.__new__(cls, value)
+        method._name_, method._value_ = "MONEY_ACCOUNT", value
+        return method
+
+    @property
+    def money_account_id(self) -> int | None:
+        found = MONEY_ACCOUNT_PAYMENT.fullmatch(self.value)
+        return int(found.group(1)) if found else None
 
 
 ACCOUNT_BY_PAYMENT_METHOD: dict[PaymentMethod, str] = {
@@ -122,6 +146,8 @@ def payment_account_id(
     personal_choice: PersonalPaymentChoice | None = None,
 ) -> int:
     """The account money comes out of (or goes into) for a payment method. ``partner`` is an owner's key."""
+    if method.money_account_id is not None:
+        return _money_account(session, method).id
     if method != PaymentMethod.PARTNER_PERSONAL:
         return account_id(session, ACCOUNT_BY_PAYMENT_METHOD[method])
     if partner is None or personal_choice is None:
@@ -130,3 +156,45 @@ def payment_account_id(
     if personal_choice == PersonalPaymentChoice.PAY_BACK:
         return account_id(session, DUE_TO_MEMBER)
     return owner_accounts.capital_account_id(session, owner)
+
+
+def _money_account(session: Session, method: PaymentMethod) -> Account:
+    account = session.get(Account, method.money_account_id)
+    if account is None or not account.is_money_account:
+        raise BookkeepingError("The account picked for the payment is gone. Pick another one.")
+    return account
+
+
+def can_be_paid_into(session: Session, method: PaymentMethod) -> bool:
+    """Whether a buyer's money can land there. A credit card only pays, and a partner's own money isn't ours."""
+    if method.money_account_id is not None:
+        return _money_account(session, method).is_bank
+    return method != PaymentMethod.PARTNER_PERSONAL
+
+
+def payment_name(session: Session, method: PaymentMethod) -> str:
+    """In words: "Venmo", or the account's name."""
+    if method.money_account_id is not None:
+        account = session.get(Account, method.money_account_id)
+        return account.name if account else "an account that is gone"
+    return method.value.replace("_", " ").capitalize()
+
+
+@dataclass(frozen=True)
+class PaymentAccount:
+    """A money account to pay with or be paid into, beside the ways to pay that every business has."""
+
+    payment: str
+    name: str
+    is_credit_card: bool
+    active: bool
+
+
+def payment_accounts(session: Session) -> list[PaymentAccount]:
+    """Every money account that no fixed payment method stands for. Archived ones too: old sales name them."""
+    fixed = {find_account_id(session, name) for name in ACCOUNT_BY_PAYMENT_METHOD.values()}
+    return [
+        PaymentAccount(f"account:{account.id}", account.name, account.is_credit_card, account.active)
+        for account in session.scalars(select(Account).order_by(Account.name))
+        if account.is_money_account and account.id not in fixed
+    ]

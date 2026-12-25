@@ -2,6 +2,7 @@
 
 import { setFirstMonth } from "../../lib/businessYear";
 import { setFeaturesOff } from "../../lib/features";
+import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
 
 export interface Business {
@@ -29,6 +30,8 @@ export interface Business {
   logo_name?: string;
   /** What the business doesn't use (#492). */
   features_off?: string[];
+  /** To pay with or be paid into, beside bank, cash, PayPal and Venmo (#432). */
+  payment_accounts?: PaymentAccount[];
 }
 
 /** Shown until the owner has typed a name. */
@@ -38,10 +41,15 @@ export const NO_NAME = "Your business";
 function keep(business: Business): Business {
   setFirstMonth(business.first_month);
   setFeaturesOff(business.features_off);
+  setPaymentAccounts(business.payment_accounts);
   return business;
 }
 
 export const loadBusiness = () => getJson<Business>("/api/business").then(keep);
+
+/** After the chart of accounts changed, so the forms offer the new account too. The change itself is saved: a failure
+ * here only means they offer it after the next start. */
+export const refreshPaymentAccounts = () => void loadBusiness().catch(() => undefined);
 
 export const saveBusiness = (details: Business) => putJson<Business>("/api/business", details).then(keep);
 

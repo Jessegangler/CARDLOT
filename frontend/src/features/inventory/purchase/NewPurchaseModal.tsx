@@ -36,7 +36,6 @@ import { newClientId } from "../showMode/showModeLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
-  PAYMENT_LABELS,
   PURCHASE_CHANNELS,
   purchaseChannels,
   buildPurchasePreview,
@@ -45,13 +44,13 @@ import {
   type PaymentMethod,
   type PersonalPaymentChoice,
   type PurchaseChannel,
+  waysToPay,
 } from "./purchaseLogic";
 import { serverTime } from "../../../lib/serverTime";
 import { keptCard, resumedCards, usePurchaseDraft, type FoundDraft } from "./purchaseDraft";
 import { PurchaseDraftOffer } from "./PurchaseDraftOffer";
 import { resellProblems } from "./resellLogic";
 
-const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
 type PurchaseType = "cards" | "bulk_lot";
 
 /** Today's date on this device, as YYYY-MM-DD (the format a date input and the server both use). */
@@ -120,7 +119,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
     setPurchaseType(saved.purchaseType);
     setVendor(saved.vendor);
     setDate(saved.date);
-    setPayment(PAYMENT_ORDER.includes(saved.payment) ? saved.payment : "bank");
+    setPayment(waysToPay().some(([method]) => method === saved.payment) ? saved.payment : "bank");
     setPartner(currentOwners().some((owner) => owner.key === saved.partner) ? saved.partner : partner);
     setPersonalChoice(saved.personalChoice);
     setChannel(saved.channel in PURCHASE_CHANNELS ? saved.channel : "none");
@@ -256,9 +255,9 @@ export function NewPurchaseModal({ v }: ViewProps) {
           <label>
             <span className="lbl">Payment method *</span>
             <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as PaymentMethod)}>
-              {PAYMENT_ORDER.map((method) => (
+              {waysToPay().map(([method, label]) => (
                 <option key={method} value={method}>
-                  {PAYMENT_LABELS[method]}
+                  {label}
                 </option>
               ))}
             </select>
