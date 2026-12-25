@@ -5,12 +5,14 @@
  */
 
 import type { TaxRule } from "../../../lib/salesTax";
+import { type AccountPayment } from "../../../lib/moneyAccounts";
 import type { PartnerName, PaymentMethod, PersonalPaymentChoice } from "../purchase/purchaseLogic";
 import type { ShowIn } from "./showModeApi";
 
-export type ShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
+type NamedShowPayment = "show_cash" | "venmo" | "paypal" | "zelle";
+export type ShowPayment = NamedShowPayment | AccountPayment;
 
-export const SHOW_PAYMENT_LABELS: Record<ShowPayment, string> = {
+export const SHOW_PAYMENT_LABELS: Record<NamedShowPayment, string> = {
   show_cash: "Cash",
   venmo: "Venmo",
   paypal: "PayPal",
@@ -143,7 +145,8 @@ export interface ShowTotals {
 
 export function showTotals(show: OpenShow): ShowTotals {
   const total = (sales: ShowSale[]) => sales.reduce((sum, sale) => sum + sale.total_cents, 0);
-  const payments = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
+  const named = Object.keys(SHOW_PAYMENT_LABELS) as ShowPayment[];
+  const payments = [...new Set([...named, ...show.sales.map((sale) => sale.payment_method)])];
   const trades = show.buys.filter((buy) => buy.cards_out.length > 0);
   const buys = show.buys.filter((buy) => buy.cards_out.length === 0);
   const price = (some: ShowBuy[]) => some.reduce((sum, buy) => sum + buy.price_cents, 0);

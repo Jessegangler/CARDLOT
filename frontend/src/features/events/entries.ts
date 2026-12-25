@@ -5,6 +5,7 @@
  */
 
 import type { TaxRule } from "../../lib/salesTax";
+import { paymentName } from "../../lib/moneyAccounts";
 import { parseDollarsToCents } from "../inventory/purchase/purchaseLogic";
 import { checkBuy, emptyBuy, isTyped, type BuyDraft } from "../inventory/showMode/buyLogic";
 import { checkSale, emptyDraft, lineName, type Draft } from "../inventory/showMode/saleLogic";
@@ -87,13 +88,13 @@ export function describeEntry(
     return {
       what: draft.cards.map(lineName),
       cents: checkSale(draft, tax).buyerPaysCents,
-      paid: SHOW_PAYMENT_LABELS[draft.payment],
+      paid: paymentName(draft.payment, SHOW_PAYMENT_LABELS),
     };
   }
   if (kind === "buy") {
     const small = draft.pileCount.trim() ? [`${draft.pileCount.trim()} low-value cards`] : [];
     const what = [...draft.cards.map((card) => card.title.trim()).filter(Boolean), ...small];
-    return { what, cents: checkBuy(draft).totalCents, paid: BUY_PAYMENT_LABELS[draft.payment] };
+    return { what, cents: checkBuy(draft).totalCents, paid: paymentName(draft.payment, BUY_PAYMENT_LABELS) };
   }
   const { cardsIn, cardsOut, cash, direction } = draft.trade;
   const theirs = cardsIn.map((card) => card.description.trim()).filter(Boolean);

@@ -6,6 +6,7 @@
  */
 
 import { collectsSalesTax, tradeTax, type TaxRule } from "../../../lib/salesTax";
+import { paymentName } from "../../../lib/moneyAccounts";
 import type { CardRow } from "../cards/cardsApi";
 import { splitByWeight } from "../showMode/saleLogic";
 import {
@@ -132,7 +133,7 @@ export function buildTradePreview(input: TradeInput, tax: TaxRule | null): Trade
 
   if (cash) {
     lines.push({
-      account: PAYMENT_ACCOUNTS[input.cashMethod],
+      account: paymentName(input.cashMethod, PAYMENT_ACCOUNTS),
       memo: cash > 0 ? "Cash we pay them" : "Cash they pay us",
       debitCents: Math.max(-cash, 0),
       creditCents: Math.max(cash, 0),

@@ -6,6 +6,7 @@
 // At a card show (Show mode) the show books it: the date is the show's, and the cash goes through the box.
 // The store is typed as text, so `store_id` stays null.
 
+import { accountsToPayWith, paymentName } from "../../../lib/moneyAccounts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cardLinkAtShow } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
@@ -288,9 +289,9 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
                   value={cashMethod}
                   onChange={(e) => setCashMethod(e.target.value as PaymentMethod)}
                 >
-                  {CASH_METHODS.map((method) => (
+                  {[...CASH_METHODS, ...accountsToPayWith()].map((method) => (
                     <option key={method} value={method}>
-                      {PAYMENT_LABELS[method]}
+                      {paymentName(method, PAYMENT_LABELS)}
                     </option>
                   ))}
                 </select>

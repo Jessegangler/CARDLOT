@@ -2,6 +2,7 @@
  * each time it plays, so a sale that is corrected later shows right. A slide with nothing to say is left out. */
 
 import { collectsSalesTax } from "../../lib/salesTax";
+import { paymentName } from "../../lib/moneyAccounts";
 import { serverTime } from "../../lib/serverTime";
 import { BUY_PAYMENT_LABELS } from "../inventory/showMode/buyLogic";
 import { dayLabel } from "../performance/dateRange";
@@ -77,7 +78,10 @@ function moneySlide({ sales }: ShowResults): RecapSlide {
     text: sales.tax_cents
       ? `With ${exact(sales.tax_cents)} of sales tax, buyers paid us ${exact(sales.total_cents)}.`
       : "That is what buyers paid us.",
-    figures: sales.paid.map((paid) => ({ label: BUY_PAYMENT_LABELS[paid.payment_method], value: exact(paid.cents) })),
+    figures: sales.paid.map((paid) => ({
+      label: paymentName(paid.payment_method, BUY_PAYMENT_LABELS),
+      value: exact(paid.cents),
+    })),
   };
 }
 

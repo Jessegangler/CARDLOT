@@ -1,6 +1,7 @@
 // One buyer's sale: find the cards, type what the buyer pays for all of them, pick how, and "Sold". Everything works from
 // the keyboard: Enter adds a card, Enter in the empty search box goes to the price, and Enter there sells.
 
+import { accountsToBePaidInto, paymentName } from "../../../lib/moneyAccounts";
 import { useEffect, useRef } from "react";
 import { showTax, type TaxRule } from "../../../lib/salesTax";
 import { cardLinkAtShow } from "../cards/cardLink";
@@ -150,14 +151,14 @@ export function SellPanel(props: SellPanelProps) {
       <LiveOnEbayWarning cardIds={draft.cards.flatMap((card) => card.id ?? [])} />
 
       <div className="show-mode-tabs" role="group" aria-label="How they paid">
-        {PAYMENTS.map((each) => (
+        {[...PAYMENTS, ...accountsToBePaidInto()].map((each) => (
           <button
             key={each}
             className={draft.payment === each ? "btn show-mode-big" : "btn2 show-mode-big"}
             aria-pressed={draft.payment === each}
             onClick={() => setDraft({ payment: each })}
           >
-            {SHOW_PAYMENT_LABELS[each]}
+            {paymentName(each, SHOW_PAYMENT_LABELS)}
           </button>
         ))}
       </div>

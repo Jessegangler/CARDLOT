@@ -66,7 +66,7 @@ export function AccountTransactionsReport({
         emptyText={hasDates ? "Nothing booked in these dates." : "Pick the dates."}
       >
         <div className="rptScroll">
-          <table className="bkTable rptTable">
+          <table className="bkTable rptTable bkStack">
             <thead>
               <tr>
                 <th>Date</th>
@@ -128,15 +128,21 @@ function ActivityRows({
               </button>
             </td>
             <td>{row.contact}</td>
-            <td>
+            <td className="bkStackName">
               {row.reference}
               {row.description && !row.reference.includes(row.description) ? (
                 <div className="bkMuted">{row.description}</div>
               ) : null}
             </td>
-            <td className="num">{row.debit_cents ? accountingAmount(row.debit_cents) : ""}</td>
-            <td className="num">{row.credit_cents ? accountingAmount(row.credit_cents) : ""}</td>
-            <td className="num">{accountingAmount(row.running_balance_cents)}</td>
+            <td className="num" data-label="Debit">
+              {row.debit_cents ? accountingAmount(row.debit_cents) : ""}
+            </td>
+            <td className="num" data-label="Credit">
+              {row.credit_cents ? accountingAmount(row.credit_cents) : ""}
+            </td>
+            <td className="num" data-label="Balance">
+              {accountingAmount(row.running_balance_cents)}
+            </td>
             <td className="bkMuted" title={row.related_accounts.join(", ")}>
               {relatedAccounts(row.related_accounts)}
             </td>
@@ -154,8 +160,12 @@ function ActivityRows({
       ))}
       <tr className="rpt-total">
         <td colSpan={3}>Total {activity.label}</td>
-        <td className="num">{accountingAmount(activity.debit_cents)}</td>
-        <td className="num">{accountingAmount(activity.credit_cents)}</td>
+        <td className="num" data-label="Debit">
+          {accountingAmount(activity.debit_cents)}
+        </td>
+        <td className="num" data-label="Credit">
+          {accountingAmount(activity.credit_cents)}
+        </td>
         <td colSpan={2}></td>
       </tr>
       <BalanceRow label="Closing balance" cents={activity.closing_balance_cents} />

@@ -1,6 +1,7 @@
 // The show at a glance: how much was sold and how it was paid, the tax, what we spent, and the cash that should be in the box.
 
 import { collectsSalesTax } from "../../../lib/salesTax";
+import { paymentName } from "../../../lib/moneyAccounts";
 import { signedCents } from "../dashboard/summaryLogic";
 import { formatCents } from "../purchase/purchaseLogic";
 import { SHOW_PAYMENT_LABELS, showTotals, type OpenShow } from "./showModeLogic";
@@ -16,7 +17,7 @@ export function TotalsBar({ show }: { show: OpenShow }) {
       </div>
       {paid.map(({ payment, cents }) => (
         <div key={payment}>
-          <dt className="lbl">{SHOW_PAYMENT_LABELS[payment]}</dt>
+          <dt className="lbl">{paymentName(payment, SHOW_PAYMENT_LABELS)}</dt>
           <dd>{formatCents(cents)}</dd>
         </div>
       ))}

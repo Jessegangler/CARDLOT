@@ -15,7 +15,7 @@ import { savePictures } from "../addCards/cardScanApi";
 import "../inventory.css";
 import { requestCard } from "../purchase/purchaseApi";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { SALE_PAYMENT_LABELS, buildSalePreview, type SalePayment } from "../sale/saleLogic";
+import { buildSalePreview, waysToBePaid, type SalePayment } from "../sale/saleLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { Field } from "./FormCard";
 import { LotSelect } from "./LotSelect";
@@ -162,7 +162,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
               <label>
                 <span className="lbl">Paid with *</span>
                 <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
-                  {Object.entries(SALE_PAYMENT_LABELS).map(([method, label]) => (
+                  {waysToBePaid().map(([method, label]) => (
                     <option key={method} value={method}>
                       {label}
                     </option>

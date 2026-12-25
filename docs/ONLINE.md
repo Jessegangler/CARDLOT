@@ -27,6 +27,14 @@ server, and the rest of the user accounts (#438).
 5. **Right after, open the web address and sign in** with an authenticator app at hand. CARDLOT asks an owner to set it up at
    once, and until then the password alone is enough for anyone who has it.
 
+## Invite the others
+
+**Settings › Users and roles › Invite someone.** They get a link that works once, for 7 days, and pick their own username
+and password. Until email is set up (see below), CARDLOT shows you the link to send yourself. Make a second approver
+early: without one, nobody can help when the only approver can't get in.
+
+After putting a backup back, look at that page again: someone you switched off since the backup is on again.
+
 ## A forgotten password
 
 `cardlot-manage password-link <username>` prints a link to pick a new password. It works once, for an hour. Give it only

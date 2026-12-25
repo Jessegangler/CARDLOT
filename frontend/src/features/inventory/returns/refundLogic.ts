@@ -4,6 +4,7 @@
  * sales tax, out of the account the buyer paid into. Pure functions in whole cents.
  */
 
+import { paymentName } from "../../../lib/moneyAccounts";
 import { parseCards } from "../lowValue/lowValueLogic";
 import { ACCOUNT_CARD_INVENTORY, PAYMENT_ACCOUNTS, parseDollarsToCents } from "../purchase/purchaseLogic";
 import type { SaleRecord, SaleRecordItem, SaleRecordPileItem } from "./returnsApi";
@@ -159,7 +160,7 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
   }, 0);
   const costCents = pileCents + (cancelled ? items.reduce((sum, item) => sum + item.cost_cents, 0) : 0);
 
-  const paidInto = sale.payment_method === "ebay" ? "eBay" : PAYMENT_ACCOUNTS[sale.payment_method];
+  const paidInto = sale.payment_method === "ebay" ? "eBay" : paymentName(sale.payment_method, PAYMENT_ACCOUNTS);
   const feeAccount = FEE_ACCOUNTS[sale.payment_method] ?? "";
   const lines = [
     debit(ACCOUNT_SALES, priceCents),

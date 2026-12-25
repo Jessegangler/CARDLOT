@@ -41,7 +41,6 @@ import {
   type WaitingSale,
 } from "./saleApi";
 import {
-  SALE_PAYMENT_LABELS,
   buildSalePreview,
   fromPileOf,
   howToPay,
@@ -54,9 +53,8 @@ import {
   type SaleCard,
   type SalePayment,
   type SaleStep,
+  waysToBePaid,
 } from "./saleLogic";
-
-const PAYMENTS: SalePayment[] = ["show_cash", "paypal", "venmo", "zelle"];
 
 /** "today", "1 day", "3 days": how long a sale has waited. */
 function daysSince(created: string, now: number): string {
@@ -383,9 +381,9 @@ export function NewSaleModal({ v }: ViewProps) {
                   <label>
                     <span className="lbl">Buyer pays with *</span>
                     <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
-                      {PAYMENTS.map((each) => (
+                      {waysToBePaid().map(([each, label]) => (
                         <option key={each} value={each}>
-                          {SALE_PAYMENT_LABELS[each]}
+                          {label}
                         </option>
                       ))}
                     </select>
