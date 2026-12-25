@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import User, WeekReelSetting
-from .history import BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS
+from .history import BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, SHIPPING, TASKS
 from .ledger import require_writer
 
-AREAS = (BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS, "Mileage")
+AREAS = (BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, SHIPPING, TASKS, "Mileage")
 DAYS = 7
 MOST_DAYS = 31
 
