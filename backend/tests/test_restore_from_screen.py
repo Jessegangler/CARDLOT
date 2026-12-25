@@ -3,7 +3,7 @@
 import gc
 
 import pytest
-from conftest import sign_in
+from conftest import THIS_PC, THIS_PC_ADDRESS, sign_in
 from fastapi.testclient import TestClient
 
 from cardlot.api import create_app
@@ -28,7 +28,7 @@ def restart(client, tmp_path):
     client.app.state.session_factory.kw["bind"].dispose()
     gc.collect()  # on Windows a connection left for the collector keeps the file open
     app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", backups_dir=tmp_path / "backups")
-    return TestClient(app)
+    return TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
 
 
 def cards(client):
@@ -154,6 +154,19 @@ def test_a_restore_can_be_taken_back_before_the_restart_and_only_the_approver_as
     assert cards(client) == ["CL-000001"]  # nothing was restored
 
 
+def test_a_browser_on_another_device_never_restores(client):
+    headers = sign_in(client, "test-approver")
+    client.post("/api/backups", headers=headers)
+    backup = client.get("/api/backups", headers=headers).json()["zips"][0]["name"]
+    body = {"name": backup, "confirm": "RESTORE"}
+    # The website forwards /api, so only the address the browser was pointed at gives a phone or a tunnel away.
+    for elsewhere in ({"Host": "192.168.1.20:5173"}, {"X-Forwarded-For": "192.168.1.30"}):
+        for path in ("/api/backups/restore", "/api/backups/restore/undo"):
+            refused = client.post(path, json=body, headers=headers | elsewhere)
+            assert refused.status_code == 400 and "only done on the PC" in refused.json()["detail"]
+    assert client.get("/api/backups/restore", headers=headers).json()["pending"] is None
+
+
 def drop(client, headers, name, data):
     return client.post("/api/backups/restore/check", files={"file": (name, data)}, headers=headers)
 
@@ -230,3 +243,15 @@ def test_a_restore_with_cardlot_closed_ends_undo_for_the_one_before(client, tmp_
     assert client.get("/api/backups/restore", headers=headers).json()["last"] is None
     undo = client.post("/api/backups/restore/undo", json={"confirm": "RESTORE"}, headers=headers)
     assert undo.status_code == 400 and "no restore to undo" in undo.json()["detail"]
+
+
+def test_a_refused_restore_with_cardlot_open_keeps_the_books_undo_puts_back(client, tmp_path):
+    client, headers = restore_one_card_of_two(client, tmp_path)
+    plan = client.app.state.backup_plan
+    backup = back_up(plan)
+    for _ in range(3):  # three backup files are kept
+        with pytest.raises(BookkeepingError, match="in use|open|Close"):
+            restore_from_command_line(plan, backup.path)
+
+    undo = client.post("/api/backups/restore/undo", json={"confirm": "RESTORE"}, headers=headers)
+    assert undo.status_code == 200, undo.text

@@ -19,6 +19,7 @@ const LINE: FeedLine = {
   matched_entry_ids: [],
   suggestion: null,
   note: "",
+  flag: "",
 };
 const ACCOUNTS = [account(1, "Test Bank", true), account(5300, "Shipping")];
 const OTHER_BANKS = [account(2, "Test PayPal", true)];

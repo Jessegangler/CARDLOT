@@ -175,7 +175,7 @@ def restore_from_command_line(plan: BackupPlan, backup: Path) -> restore.Restore
     restore from the screen."""
     floor = _highest_serial(sqlite_path(plan.db_url))
     try:
-        saved = str(backup_zip.make_zip(plan, keep={backup}).path)
+        saved = str(backup_zip.make_zip(plan, keep={backup, *still_needed(plan)}).path)
     except Exception:  # noqa: BLE001 (books too damaged to back up are a reason to restore, not to stop)
         saved = ""
     restored = restore.restore(plan, backup)

@@ -869,13 +869,16 @@ class PurchaseForm(Base):
 
 class PurchaseDraft(Base):
     """A New Purchase that is half typed (#518), one per person and only for them. It is in no books and makes no cards.
-    ``content`` is what the screen had, as JSON; ``client_id`` becomes the ``PurchaseForm``'s once it is saved."""
+    ``content`` is what the screen had, as JSON; ``client_id`` becomes the ``PurchaseForm``'s once it is saved.
+    A finished or discarded one stays as a row with no ``content``, so a late autosave can't bring it back."""
 
     __tablename__ = "purchase_drafts"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     client_id: Mapped[str] = mapped_column(String(60))
     content: Mapped[str] = mapped_column(Text)
+    # Remembered here too, because the ``PurchaseForm`` goes when somebody deletes its entry.
+    was_saved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
@@ -1120,6 +1123,10 @@ class FeedLine(Base):
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Plaid's transaction id, once the live bank feed has seen this line (services/bank_connections.py).
     external_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    # PayPal and Venmo lines (#145): "fee" or "transfer" when the statement says so (imports/wallet.py LineRole).
+    role: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    # Why a person must look at the line before it is booked. Such a line is never matched by "OK every match".
+    flag: Mapped[str] = mapped_column(String(255), default="", server_default="")
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
@@ -1306,6 +1313,8 @@ class ShowJob(Base):
     job: Mapped[str] = mapped_column(String(120))
     owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
     due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
+    # Removed jobs stay, so their number is never given to another one: to-dos remember their job by it.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class NoteSubject(Base):

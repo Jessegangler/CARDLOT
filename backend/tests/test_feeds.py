@@ -8,7 +8,7 @@ from test_ebay_payouts import CASE_1, stock_card
 
 from cardlot.errors import BookkeepingError, PermissionDenied
 from cardlot.models import Contact, EntryStatus, FeedLine, FeedLineStatus, JournalEntry, PayoutStatus
-from cardlot.services import ebay_payouts, expenses, feeds, purchases, sales
+from cardlot.services import ebay_payouts, expenses, feeds, ledger, purchases, sales
 from cardlot.services.accounts import PaymentMethod
 
 BANK = "JLJCARDLOT LLC"
@@ -305,3 +305,23 @@ def test_a_cash_sale_in_person_books_to_cash_on_hand(session, approver):
     )
     entry = session.get(JournalEntry, sale.entry_id)
     assert lines_by_account(entry)["1280"] == 2650  # 1280 Cash-on-Hand: $25 plus 6% Michigan tax
+
+
+@pytest.mark.parametrize(("undone_on", "still_offered"), [(date(2026, 12, 15), False), (date(2026, 12, 17), True)])
+def test_a_voided_entry_is_not_matched_to_a_bank_line(session, approver, undone_on, still_offered):
+    entry = expenses.record_expense(
+        session,
+        approver,
+        entry_date=date(2026, 12, 15),
+        reference="TEST postage",
+        category=expenses.ExpenseCategory.POSTAGE_AND_LABELS,
+        amount_cents=600,
+        payment_method=PaymentMethod.BANK,
+        post_now=True,
+    )
+    ledger.reverse_entry(session, approver, entry, undone_on)
+    (line,) = feeds.import_bank_file(
+        session, approver, bank_file('"12/16/2026","USPS TEST","","","-$6.00","$994.00"')
+    ).added
+    assert bool(feeds.suggest(session, line)) == bool(feeds.match_candidates(session, line)) == still_offered
+    assert feeds.approve_suggested_matches(session, approver, line.account_id) == int(still_offered)
