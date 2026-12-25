@@ -2,10 +2,11 @@ import unittest
 
 from which_checks import checks_needed
 
-NOTHING = {"frontend": False, "backend": False}
-FRONTEND = {"frontend": True, "backend": False}
-BACKEND = {"frontend": False, "backend": True}
-EVERYTHING = {"frontend": True, "backend": True}
+NOTHING = {"frontend": False, "backend": False, "receiver": False}
+FRONTEND = {**NOTHING, "frontend": True}
+BACKEND = {**NOTHING, "backend": True}
+RECEIVER = {**NOTHING, "receiver": True}
+EVERYTHING = {"frontend": True, "backend": True, "receiver": True}
 
 
 class WhichChecks(unittest.TestCase):
@@ -14,7 +15,8 @@ class WhichChecks(unittest.TestCase):
             (["README.md", "docs/GO_LIVE.md", "backend/cardlot/development/README.md"], NOTHING),
             (["README.md", "frontend/src/main.tsx"], FRONTEND),
             (["backend/cardlot/money.py"], BACKEND),
-            (["backend/cardlot/money.py", "frontend/src/main.tsx"], EVERYTHING),
+            (["backend/cardlot/money.py", "frontend/src/main.tsx"], {**BACKEND, "frontend": True}),
+            (["receiver/src/index.js", "receiver/README.md"], RECEIVER),
         ]:
             with self.subTest(changed_files):
                 self.assertEqual(checks_needed(changed_files), expected)

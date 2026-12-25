@@ -361,6 +361,8 @@ class EbayConnection(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     environment: Mapped[str] = mapped_column(String(20))
     refresh_token_encrypted: Mapped[str] = mapped_column(Text)
+    # eBay's own id for the account, to know it when eBay says it was closed (#462). Empty on a sign-in from before.
+    ebay_user_id: Mapped[str] = mapped_column(String(80), default="", server_default="")
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     # eBay's ids for the seller's saved policies and the place cards ship from. Empty until chosen.
     payment_policy_id: Mapped[str] = mapped_column(String(40), default="")
@@ -581,6 +583,9 @@ class EbayHealth(Base):
     payouts_came_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     payouts_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     payouts_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    # Account deletion notices are picked up once an hour (#462).
+    notices_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notices_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # What the notice under the bell is about, so the same problem doesn't ring twice.
     said_kind: Mapped[str] = mapped_column(String(20), default="")
     said_row: Mapped[int] = mapped_column(Integer, default=0)

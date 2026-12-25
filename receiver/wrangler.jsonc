@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cardlot-ebay-notices",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "NOTICES",
+      "database_name": "cardlot-ebay-notices",
+      // Cloudflare's deploy page puts the new database's own id here.
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  // Notices name people, so nothing is logged.
+  "observability": { "enabled": false }
+}
