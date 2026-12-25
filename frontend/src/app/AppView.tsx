@@ -8,6 +8,7 @@ import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModa
 import { SaboSeller } from "../features/inventory/saboSeller/SaboSeller";
 import { NewSaleModal } from "../features/inventory/sale/NewSaleModal";
 import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
+import { SpreadsheetModal } from "../features/inventory/spreadsheet/SpreadsheetModal";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
 import { WhatnotShowModal } from "../features/inventory/whatnot/WhatnotShowModal";
 import { ExpenseModal } from "../features/operations/expense/ExpenseModal";
@@ -86,6 +87,7 @@ export function AppView({ v }: ViewProps) {
         />
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.resellCards?.length ? <SaboSeller only={v.resellCards} useListedPrice onClose={v.closeResell} /> : null}
+        {v.showSpreadsheet ? <SpreadsheetModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}
         {v.showSale ? <NewSaleModal v={v} /> : null}

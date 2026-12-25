@@ -1,11 +1,12 @@
 // The sticky notes of one person's board on a phone or tablet.
 
 import { RecapNotes } from "../performance/recap/RecapNotes";
+import { ClaimNotes } from "./ClaimNotes";
 import { StickyNote } from "./StickyNote";
 import type { BoardProps } from "./TodoCard";
 import "./home.css";
 
-export function NotesPart({ member, recaps, openRecap }: BoardProps) {
+export function NotesPart({ member, recaps, lost, openRecap }: BoardProps) {
   return (
     <div className="person-notes">
       <div className="todoNotesHead">
@@ -16,9 +17,12 @@ export function NotesPart({ member, recaps, openRecap }: BoardProps) {
           </span>
         ) : null}
       </div>
-      {/* A recap opens only for the person it is for, so nobody else's board spends room on it here. */}
+      {/* A claim or a recap opens only for the person it is for, so nobody else's board spends room on it here. */}
       {member.canOpenRecap ? (
-        <RecapNotes recaps={recaps} person={member.id} canOpen open={(period) => openRecap(period, member.id)} />
+        <div className="board-top">
+          <ClaimNotes lost={lost} person={member.id} canOpen />
+          <RecapNotes recaps={recaps} person={member.id} canOpen open={(period) => openRecap(period, member.id)} />
+        </div>
       ) : null}
       {member.isYou || member.notes.length ? (
         <div

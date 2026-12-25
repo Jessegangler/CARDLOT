@@ -115,6 +115,8 @@ class CardOut(CardFacts):
     has_front_photo: bool = False
     sold_on_ebay: bool = False  # sold there, waiting for the payout (#231)
     ebay_order_id: str = ""  # that order, while it waits
+    # Columns of someone's own spreadsheet that have no field here (#433): their heading and their words.
+    extra_fields: dict[str, str] = {}
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -141,6 +143,7 @@ class CardOut(CardFacts):
             ebay_url=f"{EBAY_ITEM_PAGE}{card.ebay_item_id}" if card.ebay_item_id else "",
             consignment=CardConsignmentOut.of(card),
             lowest_price_cents=card.lowest_price_cents,
+            extra_fields=card.extra_fields or {},
             **{name: getattr(card, name) for name in CardFacts.model_fields},
         )
 

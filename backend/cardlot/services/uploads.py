@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..errors import ImportRefused
-from ..imports import bank_csv, ebay_payout, inventory_sheet, paypal, xero_journals
+from ..imports import bank_csv, ebay_payout, inventory_sheet, paypal, venmo, xero_journals
 from ..imports.common import csv_rows, decode
 from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
@@ -40,6 +40,7 @@ KIND_NAMES = {
     "ebay_payout": "an eBay payout CSV",
     "bank_statement": "a bank statement CSV",
     "paypal_statement": "a PayPal statement CSV",
+    "venmo_statement": "a Venmo statement CSV",
     "xero_journal_report": "a Xero Journal Report",
     "inventory_sheet": "the inventory sheet",
 }
@@ -48,6 +49,7 @@ KIND_NAMES = {
 STATEMENT_ACCOUNTS = {
     "bank_statement": acct.BUSINESS_BANK,
     "paypal_statement": acct.PAYPAL,
+    "venmo_statement": acct.VENMO,
 }
 
 
@@ -67,11 +69,14 @@ def detect_kind(data: bytes) -> str:
             return "bank_statement"
         if paypal.looks_like(text):
             return "paypal_statement"
+        venmo.refuse_personal(text)
+        if venmo.looks_like(text):
+            return "venmo_statement"
         if inventory_sheet.looks_like(csv_rows(text)):
             return "inventory_sheet"
     raise ImportRefused(
-        "Not a file the app knows (eBay payout CSV, bank or PayPal statement CSV, Xero Journal Report or inventory "
-        "sheet). Nothing was imported."
+        "Not a file the app knows (eBay payout CSV, bank, PayPal or Venmo statement CSV, Xero Journal Report or "
+        "inventory sheet). Nothing was imported."
     )
 
 
@@ -91,7 +96,7 @@ def import_upload(
     if account_name and account_name not in STATEMENT_ACCOUNTS.values():
         raise ImportRefused(
             f"{file_name}: the app can't read {account_name} statements yet, only those of "
-            f"{' and '.join(STATEMENT_ACCOUNTS.values())}. Nothing was imported."
+            f"{', '.join(STATEMENT_ACCOUNTS.values())}. Nothing was imported."
         )
     try:
         kind = detect_kind(data)

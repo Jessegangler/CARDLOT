@@ -57,17 +57,18 @@ export function StatementLineRow({
   onReconciled,
   onOpenPayout,
 }: StatementLineRowProps) {
+  const isTransfer = line.suggestion?.kind === "transfer";
   const [tab, setTab] = useState<LineTab>(openingTab(line));
   const [picked, setPicked] = useState<number[]>(line.suggestion?.entry_ids ?? []);
   const [create, setCreate] = useState<CreateDraft>({
     who: "",
-    accountId: line.suggestion?.account_id ?? "",
+    accountId: isTransfer ? "" : (line.suggestion?.account_id ?? ""),
     why: line.description,
     rulePattern: "",
   });
   const [splitting, setSplitting] = useState(false);
   const [transfer, setTransfer] = useState<{ accountId: number | ""; reference: string }>({
-    accountId: "",
+    accountId: isTransfer ? (line.suggestion?.account_id ?? "") : "",
     reference: "",
   });
   const candidates = useLoad(

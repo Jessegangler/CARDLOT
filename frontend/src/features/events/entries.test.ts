@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { emptyBuy } from "../inventory/showMode/buyLogic";
 import { emptyDrafts, isStarted, keepEntries, keptEntries, openedHere, thisDevice } from "./entries";
 
@@ -54,4 +54,23 @@ it("leaves an entry it can't read on its own device", () => {
 
 it("knows this device again", () => {
   expect(thisDevice()).toEqual(thisDevice());
+});
+
+it("says which entries would be gone after a reload", () => {
+  const drafts = emptyDrafts();
+  const buy = (id: string) => ({ kind: "buy" as const, draft: { ...emptyBuy(), id, total: "15" }, problem: "" });
+  const before = { showId: 4, drafts, waiting: [buy("kept")], hideCosts: false };
+  expect(keepEntries(before)).toEqual({ isKept: true, onlyHere: [] });
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  const typed = { ...drafts, sale: { ...drafts.sale, id: "typed", total: "5" } };
+  const now = { ...before, drafts: typed, waiting: [buy("kept"), buy("new")] };
+  expect(keepEntries(now)).toEqual({ isKept: false, onlyHere: ["new", "typed"] });
+  // The server has the half typed one, but not the finished one.
+  expect(keepEntries(now, ["new", "typed"]).onlyHere).toEqual(["new"]);
+  expect(keptEntries(4)).toEqual(now);
+  full.mockRestore();
+  expect(keepEntries(now)).toEqual({ isKept: true, onlyHere: [] });
+  expect(keptEntries(4)).toEqual(now);
 });

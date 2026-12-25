@@ -1,0 +1,40 @@
+key,label,holds,names
+description,Card title,words,card title; title; card description; card details; card name; item title; item name; product name; listing title; description; card; cards; item; items; product; product title; item description; what; what it is; what is it
+player,Player,words,player; player name; players; athlete; subject; player or subject
+year,Year,text,year; card year; yr; season; year made
+manufacturer,Brand,words,brand; manufacturer; maker; company; card company; card brand
+set_name,Set,text,set; set name; card set; product set; set brand; brand set; release; series; expansion; expansion set; year set; set year; year and set; set and year
+insert_name,Insert,text,insert; insert name; insert set; subset
+card_number,Card number,text,card number; number on card; card no number; number; card id number
+variation,Parallel,text,parallel; variation; variant; parallel variation; variation parallel; color; colour; refractor; variance
+sport,Sport,words,sport; sports; league
+team,Team,words,team; team name; club
+print_run,Serial number (like 20/25),print_run,print run; serial number; serial; serial numbered; numbered; numbered to; numbering; serial number run
+grader,Graded by,words,grader; graded by; grading company; grade company; grading co; grading service; professional grader; slab
+grade,Grade,text,grade; card grade; grade number; graded; raw graded; graded raw
+cert_number,Certificate number,cert,cert number; cert; certification number; certificate number; certificate; certification; psa cert; psa cert number; slab number; serial number
+condition,Condition,text,condition; card condition; cond
+group_count,How many,count,quantity; count; how many; number of cards; card count; pieces; pcs; copies; units; quantity on hand; available quantity; quantity owned; in stock; on hand; stock
+cost_cents,Price paid,money,purchase price; price paid; paid; cost; buy price; bought for; amount paid; card cost; cost price; buy cost; purchase cost; purchased for; acquisition cost; acquisition price; bought; purchase; purchase amount; spent; investment; cost basis; buy in; paid price; item cost; what paid; cost of goods; cogs; buy
+cost_each_cents,Price paid for each one,money,cost each; price each; paid each; cost per card; price per card; cost per item; unit cost; unit price; each; price per; cost per; per card; paid per card; cost ea; price ea; average cost paid; cost per unit; buy price each; purchase price each
+total_cost_cents,"Total paid, with shipping and fees",money,total cost; total paid; all in; all in cost; all in price; total price paid; price after fees; cost after fees; total purchase price; total spent; cost with shipping; cost incl shipping; cost including shipping; landed cost; total investment; cost shipped; total amount paid; net cost; purchase total
+purchase_shipping_cents,Shipping paid when buying,money,shipping paid; purchase shipping; inbound shipping; shipping in; buy shipping
+purchase_tax_cents,Tax paid when buying,money,tax paid; sales tax paid; purchase tax
+purchase_fees_cents,Fees paid when buying,money,purchase fees; buyer premium; buyers premium; buying fees; fees paid; shipping and tax; tax and shipping; shipping tax; premium; shipping tax fees; shipping and fees
+lot,Lot,text,lot; lot name; lot number; lot id; collection; collection name; bought in lot; from lot; batch; break
+lot_price_cents,Price paid for the whole lot,money,lot price; lot cost; lot total; price of lot; cost of lot; total lot price; lot price paid; paid for lot; lot paid; lot purchase price; whole lot price; total lot cost
+purchase_date,Date bought,date,purchase date; date purchased; date bought; bought on; buy date; date acquired; acquired; acquisition date; purchased on; purchased; bought date; bought; date of purchase; when bought; paid on; acquired on; came in; date in; got it; date received; received; purchase
+bought_from,Bought from,words,bought from; purchased from; source; vendor; seller; store; from; supplier; bought at; purchased at; where bought; acquired from; purchase source; purchase location; shop; show; bought; purchase platform
+status,Status,words,status; state; card status; inventory status; availability; current status; disposition
+is_sold,"Sold, yes or no",yes_no,sold; is sold; sold yes number; sold y n
+is_listed,"Listed, yes or no",yes_no,listed; is listed; for sale; on ebay; listed y n; active
+location,Where it is,text,location; storage; box; bin; stored in; storage location; where is it; shelf; box number; kept; binder; physical location; bin location
+listed_price_cents,Listed price,money,listed price; list price; asking price; asking; ask; asking each; listing price; sale price asking; current price; ask price; listed for; listed at; sell price; selling price; retail price; sticker price; sticker; buy it now; bin price; bin; listed
+listed_date,Date listed,date,listed date; date listed; listing date; list date; listed on; listed; start date
+sheet_sold_price_cents,Sold price,money,sold price; sale price; sold for; price sold; sale amount; sold amount; sold; sold at; gross sale; gross sales; sales price; final price; sale; gross
+sheet_sold_date,Date sold,date,sold date; date sold; sale date; sold on; date of sale; sold; when sold; sales date
+sheet_sold_net_cents,Sold price after fees,money,sold price after fee; sold price after fees; net sale; net sales; net sold; net proceeds; net payout; payout; sold net; net; net price; net received; net amount; after fees; proceeds; sale after fees; net after fees; amount received
+sold_channel,Sold where,words,sold where; sold on; where sold; sold at; sale platform; sold platform; sold through; sold via; sales channel; sale channel; sold on platform; sold
+ebay_item_id,eBay item number,ebay_number,ebay item number; ebay item id; ebay number; ebay id; ebay listing number; ebay listing id; item number; item id; listing id; listing number; ebay
+own_number,Your own card number,text,our number; our card number; sku; custom label; custom label sku; id; inventory number; inventory id; item number; item id; card id; my number; own number; stock number; ref; reference; reference number; internal id; inv number; barcode; line; row; tag number
+notes,Notes,text,notes; note; comments; comment; remarks; memo; additional notes; details

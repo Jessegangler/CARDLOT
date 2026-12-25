@@ -1,0 +1,28 @@
+{
+  "purchases": [
+    {"id": "P1", "date": "2026-06-05", "cards": 50, "cost_cents": 10000, "paid": "statement", "what": "break leftovers", "by": "Arlo TEST"},
+    {"id": "P2", "date": "2026-06-20", "cards": 1, "cost_cents": 15000, "paid": "statement", "what": "Jackson Holliday auto", "by": "Dru TEST"}
+  ],
+  "sales": [
+    {"id": "S1", "date": "2026-06-02", "channel": "Whatnot", "items": [["FB-001", 1]], "price_cents": 7000, "fee_cents": 800},
+    {"id": "S2", "date": "2026-06-04", "channel": "Whatnot", "items": [["FB-005", 1]], "price_cents": 1400, "fee_cents": 210},
+    {"id": "S3", "date": "2026-06-09", "channel": "show", "items": [["FB-003", 1]], "price_cents": 8000, "tax_place": "Home county"},
+    {"id": "S4", "date": "2026-06-11", "channel": "Whatnot", "items": [["P1", 20]], "price_cents": 8000, "fee_cents": 1200},
+    {"id": "S5", "date": "2026-06-16", "channel": "Whatnot", "items": [["FB-002", 1]], "price_cents": 82000, "fee_cents": 9200},
+    {"id": "S6", "date": "2026-06-18", "channel": "Whatnot", "items": [["FB-004", 1]], "price_cents": 13500, "fee_cents": 1590},
+    {"id": "S7", "date": "2026-06-21", "channel": "show", "items": [["FB-012", 1]], "price_cents": 17500, "tax_place": "Harbor City show"},
+    {"id": "S8", "date": "2026-06-25", "channel": "Whatnot", "items": [["P2", 1]], "price_cents": 21000, "fee_cents": 2430},
+    {"id": "S9", "date": "2026-06-28", "channel": "show", "items": [["FB-008", 1]], "price_cents": 11500, "tax_place": "Home county"}
+  ],
+  "expenses": [
+    {"date": "2026-06-03", "what": "Supplies", "cents": 3650, "paid": "statement"},
+    {"date": "2026-06-12", "what": "Giveaway postage", "cents": 1400, "paid": "statement"},
+    {"date": "2026-06-21", "what": "Show table", "cents": 12500, "paid": "statement"},
+    {"date": "2026-06-30", "what": "Software", "cents": 2903, "paid": "statement"}
+  ],
+  "payouts": [
+    {"sales": ["S1", "S2"]}, {"sales": ["S3"]}, {"sales": ["S4"]}, {"sales": ["S5", "S6"]},
+    {"sales": ["S7"]}, {"sales": ["S8"]}, {"sales": ["S9"]}
+  ],
+  "other_lines": []
+}

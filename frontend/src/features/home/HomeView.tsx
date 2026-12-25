@@ -9,6 +9,8 @@ import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { ShowsToWrapUp } from "../events/ShowsToWrapUp";
 import { ShowsWithoutDrive } from "../operations/mileage/ShowsWithoutDrive";
+import { useLoad } from "../bookkeeping/useLoad";
+import { loadLostCards } from "../inventory/returns/lostCardsApi";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
@@ -46,13 +48,14 @@ export function HomeView({ v }: ViewProps) {
   const own = useOwnFigures(today);
   const highlights = [...(own.data ? ownHighlights(own.data, today) : []), ...outsideHighlights(outside)];
   const recaps = useRecapNotes();
+  const lost = useLoad(loadLostCards).data ?? [];
   const size = useHomeSize();
   const members: HomeMember[] = v.members ?? [];
   const { mine, others } = splitTeam(members);
   const hasTabs = members.length > MOST_OPEN_BOARDS;
   const workShape = hasTabs ? "home-work-team" : members.length === 1 ? "home-work-solo" : "";
   const board = (member: HomeMember) => (
-    <TodoCard key={member.id} member={member} recaps={recaps} openRecap={v.openRecap} />
+    <TodoCard key={member.id} member={member} recaps={recaps} lost={lost} openRecap={v.openRecap} />
   );
   const greeting = <Greeting v={v} />;
   const dates = <DateRangePicker range={range} today={today} change={setRange} />;
@@ -77,7 +80,7 @@ export function HomeView({ v }: ViewProps) {
   );
   if (size !== "desktop") {
     const parts = { greeting, dates, figures, sabo, headlines };
-    return <HomeCompact v={v} size={size} members={members} recaps={recaps} parts={parts} />;
+    return <HomeCompact v={v} size={size} members={members} recaps={recaps} lost={lost} parts={parts} />;
   }
   return (
     <>
