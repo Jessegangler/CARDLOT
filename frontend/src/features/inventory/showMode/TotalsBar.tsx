@@ -1,5 +1,6 @@
 // The show at a glance: how much was sold and how it was paid, the tax, what we spent, and the cash that should be in the box.
 
+import { collectsSalesTax } from "../../../lib/salesTax";
 import { signedCents } from "../dashboard/summaryLogic";
 import { formatCents } from "../purchase/purchaseLogic";
 import { SHOW_PAYMENT_LABELS, showTotals, type OpenShow } from "./showModeLogic";
@@ -19,10 +20,12 @@ export function TotalsBar({ show }: { show: OpenShow }) {
           <dd>{formatCents(cents)}</dd>
         </div>
       ))}
-      <div>
-        <dt className="lbl">Tax in it</dt>
-        <dd>{formatCents(taxCents)}</dd>
-      </div>
+      {collectsSalesTax() ? (
+        <div>
+          <dt className="lbl">Tax in it</dt>
+          <dd>{formatCents(taxCents)}</dd>
+        </div>
+      ) : null}
       <div>
         <dt className="lbl">Spent on buys</dt>
         <dd>{formatCents(spentCents)}</dd>

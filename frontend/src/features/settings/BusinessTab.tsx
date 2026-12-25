@@ -8,7 +8,9 @@ import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from 
 import { BusinessLogo } from "./BusinessLogo";
 import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
+import { SalesTaxCard } from "./SalesTaxCard";
 import { ShowJobs } from "./ShowJobs";
+import { STATES } from "./states";
 import { WhatWeUse } from "./WhatWeUse";
 
 const ZONES = [
@@ -20,12 +22,6 @@ const ZONES = [
   ["alaska", "Alaska"],
   ["hawaii", "Hawaii"],
 ];
-
-// The post office's letters, as backend/cardlot/services/business.py takes them.
-const STATES = (
-  "AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY " +
-  "OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY"
-).split(" ");
 
 const MONTHS = [
   "January",
@@ -60,6 +56,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
     <>
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
+      <SalesTaxCard isApprover={isApprover} say={say} />
       {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
       {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}
@@ -150,7 +147,7 @@ function BusinessForm(props: {
         ))}
         <p>
           <label>
-            <b>State the business is in (sales tax does not follow this yet)</b>
+            <b>State the business is in</b>
             <br />
             <select
               value={details.state || ""}

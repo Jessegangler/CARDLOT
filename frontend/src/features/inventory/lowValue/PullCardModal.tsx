@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction } from "../../bookkeeping/useLoad";
+import { useSalesTaxOn } from "../../settings/useSalesTaxOn";
 import { todayLocal } from "../../performance/dateRange";
 import type { Lot } from "../../performance/performanceApi";
 import { CardBasics, CardMore, ScanNote } from "../addCards/CardEntryFields";
@@ -44,9 +45,12 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
   const [sold, setSold] = useState(false);
   const [price, setPrice] = useState("");
   const [buyerName, setBuyerName] = useState("");
-  const [buyerState, setBuyerState] = useState("MI");
   const [payment, setPayment] = useState<SalePayment>("show_cash");
   const [date, setDate] = useState(todayLocal);
+  const taxOn = useSalesTaxOn(sold ? date : "");
+  // Our own state until someone types another.
+  const [typedState, setBuyerState] = useState<string | null>(null);
+  const buyerState = typedState ?? taxOn.homeState;
   const { busy, error, run } = useAction();
 
   const lot = find(lotName);
@@ -57,6 +61,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
     buyerName,
     buyerState,
     shipping: "",
+    tax: taxOn.ruleFor(buyerState),
     cards: [{ cardId: 0, serial: "The card", description: card.description, price }],
   });
   // One from the pile can have cost less than a cent. With a buyer waiting, the player and sport can come later.
@@ -68,6 +73,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
     ...(missing.length ? [`Still needs: ${missing.join(", ")}.`] : []),
     ...(cost !== null && cost > most ? [`Only ${formatCents(most)} is left ${where}.`] : []),
     ...(sold ? sale.problems : []),
+    ...(taxOn.error ? [taxOn.error] : []),
   ];
 
   const pickLot = (name: string) => {
@@ -152,7 +158,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
                 onChange={setBuyerName}
                 placeholder="Name or handle"
               />
-              <Field label="Buyer's state *" value={buyerState} onChange={setBuyerState} placeholder="MI" />
+              <Field label="Buyer's state *" value={buyerState} onChange={setBuyerState} placeholder="Two letters" />
               <label>
                 <span className="lbl">Paid with *</span>
                 <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as SalePayment)}>
@@ -167,8 +173,8 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
             </div>
             <div className="low-value-intro">
               The buyer pays {formatCents(sale.totalCents)}
-              {sale.taxCents ? `, ${formatCents(sale.taxCents)} of it Michigan sales tax` : ""}. At a card show, use
-              Show mode instead, because its price has the tax inside.
+              {sale.taxCents ? `, ${formatCents(sale.taxCents)} of it sales tax` : ""}. At a card show, use Show mode
+              instead.
             </div>
           </>
         ) : null}

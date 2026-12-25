@@ -46,6 +46,8 @@ export interface SaleRecord {
   shipping_cents: number;
   shipping_refunded_cents: number;
   tax_cents: number;
+  /** The tax is on the shipping too, so refunded shipping gives some back. */
+  shipping_taxed: boolean;
   /** False for eBay: its refunds come in with the payout. */
   can_refund: boolean;
   /** It was paid in a way that charges fees (PayPal, Venmo). */

@@ -1,7 +1,7 @@
 /**
  * What a refund books (flowchart B5 B and C), worked out the same way as the server's services/problems.py so that it
- * can be shown before it is saved. A refund goes against 4000, 4110 for shipping and 2230 for its share of the Michigan
- * tax, out of the account the buyer paid into. Pure functions in whole cents.
+ * can be shown before it is saved. A refund goes against 4000, 4110 for shipping and 2230 for its share of the
+ * sales tax, out of the account the buyer paid into. Pure functions in whole cents.
  */
 
 import { parseCards } from "../lowValue/lowValueLogic";
@@ -84,9 +84,16 @@ export function pileCostBack(item: SaleRecordPileItem, cards: number): number {
   return upTo(item.returned + cards) - upTo(item.returned);
 }
 
-/** The part of the sale's tax that belongs to the refunded price. A leftover cent goes to the bigger part. */
+/** What the tax was on: the price, and the shipping where the state taxes that. */
+function taxedCents(sale: SaleRecord, field: "price_cents" | "refunded_cents"): number {
+  const shipping = field === "price_cents" ? sale.shipping_cents : sale.shipping_refunded_cents;
+  const items = [...sale.items, ...sale.pile_items].reduce((sum, item) => sum + item[field], 0);
+  return items + (sale.shipping_taxed ? shipping : 0);
+}
+
+/** The part of the sale's tax that belongs to what is refunded of the taxed amount. A leftover cent goes to the bigger part. */
 export function taxShareCents(sale: SaleRecord, refundedCents: number): number {
-  const total = [...sale.items, ...sale.pile_items].reduce((sum, item) => sum + item.price_cents, 0);
+  const total = taxedCents(sale, "price_cents");
   if (sale.tax_cents === 0 || total === 0) return 0;
   const kept = total - refundedCents;
   const refundedShare = Math.floor((sale.tax_cents * refundedCents) / total);
@@ -142,8 +149,9 @@ export function buildRefundPreview(sale: SaleRecord, input: RefundInput): Refund
   const cardsBack = pileRefunds.reduce((sum, refund) => sum + refund.cards_back, 0);
   if (!cancelled && problems.length === 0 && priceCents + shippingCents + cardsBack === 0)
     problems.push("Enter what was refunded.");
-  const refundedBefore = [...sale.items, ...sale.pile_items].reduce((sum, item) => sum + item.refunded_cents, 0);
-  const taxCents = taxShareCents(sale, refundedBefore + priceCents) - taxShareCents(sale, refundedBefore);
+  const refundedBefore = taxedCents(sale, "refunded_cents");
+  const taxedNow = priceCents + (sale.shipping_taxed ? shippingCents : 0);
+  const taxCents = taxShareCents(sale, refundedBefore + taxedNow) - taxShareCents(sale, refundedBefore);
   const buyerGetsCents = priceCents + shippingCents + taxCents;
   const pileCents = pileRefunds.reduce((sum, refund) => {
     const item = pileItems.find((each) => each.id === refund.pile_item_id)!;

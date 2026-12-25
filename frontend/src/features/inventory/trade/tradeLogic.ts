@@ -5,9 +5,9 @@
  * cost 1290 -> 5000, debit 1290 for the new cards, and the cash. As record_trade on the server. Whole cents.
  */
 
+import { collectsSalesTax, tradeTax, type TaxRule } from "../../../lib/salesTax";
 import type { CardRow } from "../cards/cardsApi";
 import { splitByWeight } from "../showMode/saleLogic";
-import { taxInsideCents } from "../showMode/showModeLogic";
 import {
   ACCOUNT_CARD_INVENTORY,
   formatCents,
@@ -76,7 +76,8 @@ export function withKnownValue(trade: Pick<TradeInput, "cardsOut" | "cardsIn" | 
   return total > 0 ? [{ ...cardsIn[0], price: (total / 100).toFixed(2) }] : cardsIn;
 }
 
-export function buildTradePreview(input: TradeInput): TradePreview {
+/** `tax` is null while the server hasn't said what it is: then it can't be saved yet. */
+export function buildTradePreview(input: TradeInput, tax: TaxRule | null): TradePreview {
   const problems: string[] = [];
   const lines: JournalLinePreview[] = [];
   const cash = cashOnTopCents(input);
@@ -87,7 +88,10 @@ export function buildTradePreview(input: TradeInput): TradePreview {
   const out = input.cardsOut.map(({ card, credit }) => ({ card, credit: parseDollarsToCents(credit) ?? 0 }));
   for (const { card, credit } of out) if (credit <= 0) problems.push(`${card.serial} needs what it counts for.`);
   const creditTotalCents = out.reduce((sum, { credit }) => sum + Math.max(credit, 0), 0);
-  const taxCents = input.toReseller ? 0 : taxInsideCents(creditTotalCents);
+  if (tax === null) problems.push("Waiting for the sales tax.");
+  const taxed = tax === null || input.toReseller ? null : tradeTax(tax, creditTotalCents, Math.max(-(cash ?? 0), 0));
+  if (taxed?.problem) problems.push(taxed.problem);
+  const taxCents = taxed?.taxCents ?? 0;
   const prices = splitByWeight(
     creditTotalCents - taxCents,
     out.map(({ credit }) => Math.max(credit, 0)),
@@ -156,8 +160,9 @@ export function describeTrade(input: TradeInput, preview: TradePreview, hideCost
   const parts = [
     `They give you ${theirs} worth ${formatCents(preview.newCardsTotalCents)}` +
       (cash < 0 ? ` and ${formatCents(-cash)} in cash.` : cash > 0 ? `, and you pay them ${formatCents(cash)}.` : "."),
-    preview.taxCents > 0 ? `Sales tax inside: ${formatCents(preview.taxCents)}.` : "No sales tax.",
   ];
+  if (preview.taxCents > 0) parts.push(`Sales tax inside: ${formatCents(preview.taxCents)}.`);
+  else if (collectsSalesTax()) parts.push("No sales tax.");
   if (!hideCosts) {
     const { profitCents } = preview;
     parts.push(`You ${profitCents < 0 ? "lose" : "make"} ${formatCents(Math.abs(profitCents))}.`);

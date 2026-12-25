@@ -12,8 +12,10 @@ import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { can } from "../../../lib/whoIsIn";
+import type { TaxRule } from "../../../lib/salesTax";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
+import { useSalesTaxOn } from "../../settings/useSalesTaxOn";
 import { todayLocal } from "../../performance/dateRange";
 import { newLotFor } from "../purchase/purchaseApi";
 import { newClientId } from "../showMode/showModeLogic";
@@ -57,6 +59,8 @@ interface TradeModalProps extends ViewProps {
   /** Opened from a card show. `save` books it there, and closes this. */
   atShow?: {
     name: string;
+    /** The sales tax where the show is. */
+    tax: TaxRule;
     /** The other person can see the screen: leave out what our cards cost, and the entry. */
     hideCosts: boolean;
     close: () => void;
@@ -87,12 +91,23 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   const [cashMethod, setCashMethod] = useState<PaymentMethod>("show_cash");
   // At a show everyone counts as a collector.
   const [toReseller, setToReseller] = useState<boolean | null>(atShow ? false : null);
+  // Away from a show a trade is taxed where the business is.
+  const taxOn = useSalesTaxOn(atShow ? "" : date);
+  const tax = atShow ? atShow.tax : taxOn.ruleFor(taxOn.homeState);
+  const isTaxed = tax === null || tax.percent > 0;
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const cardsIn = withKnownValue({ cardsOut, cardsIn: typedCardsIn, direction, cash });
-  const trade: TradeInput = { cardsOut, cardsIn, direction, cash, cashMethod, toReseller };
-  const preview = buildTradePreview(trade);
+  const trade: TradeInput = {
+    cardsOut,
+    cardsIn,
+    direction,
+    cash,
+    cashMethod,
+    toReseller: isTaxed ? toReseller : false,
+  };
+  const preview = buildTradePreview(trade, tax);
   const typed = useRef(atShow?.onTyped);
   useEffect(() => {
     typed.current = atShow?.onTyped;
@@ -284,7 +299,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
           </div>
         )}
 
-        {atShow ? null : (
+        {atShow || !isTaxed ? null : (
           <>
             <div className="lbl trade-section">Who did we trade with? *</div>
             <div className="trade-choices" role="group" aria-label="Who did we trade with?">

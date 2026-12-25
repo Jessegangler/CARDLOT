@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { cardLink } from "../inventory/cards/cardLink";
 import type { ViewProps } from "../../app/types";
 import { serverTime } from "../../lib/serverTime";
+import { collectsSalesTax } from "../../lib/salesTax";
 import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { signedCents } from "../inventory/dashboard/summaryLogic";
@@ -48,7 +49,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
           {unsaved.length === 1 ? "1 entry on this device isn't" : `${unsaved.length} entries on this device aren't`}{" "}
           saved. Open the show again to save {unsaved.length === 1 ? "it" : "them"}, before you start another show.
           {unsaved.map((entry) => {
-            const { what, cents, paid } = describeEntry(entry);
+            const { what, cents, paid } = describeEntry(entry, show.tax);
             return (
               <div key={entry.draft.id}>
                 {what.join(", ")}: {formatCents(cents)}, {paid}
@@ -109,7 +110,8 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
       <div className="events-profit">
         {signedCents(made.profit_cents)}
         <small>
-          {made.profit_cents < 0 ? "loss" : "profit"} on what we sold{trades.count ? " and traded away" : ""}, after tax
+          {made.profit_cents < 0 ? "loss" : "profit"} on what we sold{trades.count ? " and traded away" : ""}
+          {collectsSalesTax() ? ", after tax" : ""}
           {refunds ? " and refunds" : ""}
           {made.table_fee ? ", before the table fee" : ""}
           {made.cards_without_cost > 0 ? `, without ${cards(made.cards_without_cost)} whose cost we don't know` : ""}
@@ -118,7 +120,9 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
       <div className="events-boxes">
         <Box title={`Sales (${sales.count})`} amount={formatCents(sales.total_cents)}>
           <PaidLines paid={sales.paid} />
-          <Line label="Sales tax in it" value={formatCents(sales.tax_cents)} />
+          {sales.tax_cents || collectsSalesTax() ? (
+            <Line label="Sales tax in it" value={formatCents(sales.tax_cents)} />
+          ) : null}
           <Line label={cards(sales.cards)} value={`${sales.from_pile.toLocaleString("en-US")} from the pile`} />
           {refunds ? (
             <>
@@ -137,7 +141,9 @@ function Stats({ made, hasCashBox, reload }: StatsProps) {
             <Line label={`They paid us (${trades.they_paid})`} value={formatCents(trades.cash_in_cents)} />
             <Line label={`We paid them (${trades.we_paid})`} value={formatCents(trades.cash_out_cents)} />
             <Line label="Even swaps" value={String(trades.even)} />
-            <Line label="Sales tax in it" value={formatCents(trades.tax_cents)} />
+            {trades.tax_cents || collectsSalesTax() ? (
+              <Line label="Sales tax in it" value={formatCents(trades.tax_cents)} />
+            ) : null}
           </Box>
         ) : null}
         {hasCashBox ? (

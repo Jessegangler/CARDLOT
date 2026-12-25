@@ -11,6 +11,7 @@ import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { LookOnly } from "../../../lib/LookOnly";
+import { collectsSalesTax } from "../../../lib/salesTax";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { can } from "../../../lib/whoIsIn";
 import { feeCents, splitNote } from "../consignment/consignmentLogic";
@@ -20,6 +21,7 @@ import { NameBox } from "../suggest/FormBoxes";
 import { money } from "../../bookkeeping/format";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadBusiness, NO_NAME } from "../../settings/businessApi";
+import { useSalesTaxOn } from "../../settings/useSalesTaxOn";
 import { BusinessLogo } from "../../settings/BusinessLogo";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
@@ -71,8 +73,12 @@ export function NewSaleModal({ v }: ViewProps) {
   // Without "sell" this window is only to look at the sales that wait for payment or for their fee.
   const mayOnlyLook = !can("sell");
   const [buyerName, setBuyerName] = useState("");
-  const [buyerState, setBuyerState] = useState("MI");
   const [date, setDate] = useState(todayLocal);
+  const taxOn = useSalesTaxOn(date);
+  // Our own state until someone types another.
+  const [typedState, setBuyerState] = useState<string | null>(null);
+  const buyerState = typedState ?? taxOn.homeState;
+  const tax = taxOn.ruleFor(buyerState);
   // Cards ticked in the inventory table come in filled in; the ones that can't be sold are named once.
   const [ticked] = useState(() => sellableCards((v.saleCards ?? []) as CardRow[]));
   const [cards, setCards] = useState<SaleCard[]>(ticked.cards);
@@ -92,7 +98,7 @@ export function NewSaleModal({ v }: ViewProps) {
   const [copied, setCopied] = useState("");
   const pile = useLoad(async () => (fromPile ? loadLowValueCards() : null), fromPile ? "pile" : "");
 
-  const input = { buyerName, buyerState, cards, fromPile, shipping };
+  const input = { buyerName, buyerState, cards, fromPile, shipping, tax };
   const preview = buildSalePreview(input);
   const namedPiles = pile.data?.piles ?? [];
   const namedPile = namedPiles.find((each) => each.id === fromPile?.pileId) ?? null;
@@ -247,7 +253,7 @@ export function NewSaleModal({ v }: ViewProps) {
                       value={buyerState}
                       onChange={(e) => setBuyerState(e.target.value)}
                       maxLength={2}
-                      placeholder="MI"
+                      placeholder="Two letters"
                     />
                   </label>
                 </div>
@@ -458,6 +464,11 @@ export function NewSaleModal({ v }: ViewProps) {
             )}
           </>
         )}
+        {taxOn.error ? (
+          <div role="alert" className="purchase-error">
+            {taxOn.error}
+          </div>
+        ) : null}
         {error ? (
           <div role="alert" className="purchase-error">
             {error}
@@ -469,7 +480,7 @@ export function NewSaleModal({ v }: ViewProps) {
             <span>
               Buyer pays <b>{formatCents(preview.totalCents)}</b>
             </span>
-            <span>Michigan tax in it {formatCents(preview.taxCents)}</span>
+            {collectsSalesTax() ? <span>Sales tax in it {formatCents(preview.taxCents)}</span> : null}
             {keepsFee(payment) ? (
               <span>{profit.feeCents === null ? "Fee not entered yet" : `Fee ${formatCents(profit.feeCents)}`}</span>
             ) : null}

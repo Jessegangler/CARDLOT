@@ -1,10 +1,11 @@
 /**
- * Direct sale rules (flowchart B4 A: a buyer agrees in a DM). Michigan buyer: 6% of the card prices, added on top;
- * shipping on its own line is never taxed; other states: no tax (B4 C). The invoice shows price, shipping and tax
+ * Direct sale rules (flowchart B4 A: a buyer agrees in a DM). The sales tax of the buyer's
+ * state comes on top, if we collect there (#431). The invoice shows price, shipping and tax
  * as separate lines. Once paid, the server books: debit what was paid into, credit 4000 per card, 4110 shipping,
  * 2230 tax, and moves each card's cost to 5000. Pure functions in whole cents.
  */
 
+import { directTax, type TaxRule } from "../../../lib/salesTax";
 import type { CardRow } from "../cards/cardsApi";
 import { feeCents as consignmentFee } from "../consignment/consignmentLogic";
 import type { NamedPile } from "../lowValue/lowValueApi";
@@ -86,6 +87,8 @@ export interface SaleInput {
   cards: SaleCard[];
   fromPile?: PileCards | null;
   shipping: string;
+  /** The buyer's state on the day of the sale. Null while the server hasn't said: then it can't be saved yet. */
+  tax: TaxRule | null;
 }
 
 export interface InvoiceLine {
@@ -107,17 +110,11 @@ export interface SalePreview {
   canSave: boolean;
 }
 
-/** 6% half up, the same as the server's `michigan_sales_tax_cents`, on the card prices only. */
-export function saleTaxCents(cardsCents: number, buyerState: string): number {
-  if (buyerState.trim().toUpperCase() !== "MI") return 0;
-  return Math.floor((cardsCents * 6 + 50) / 100);
-}
-
 export function buildSalePreview(input: SaleInput): SalePreview {
   const missing: SalePreview["missing"] = { buyer: [], cards: [], prices: [] };
   const state = input.buyerState.trim().toUpperCase();
   if (input.buyerName.trim() === "") missing.buyer.push("Enter the buyer's name.");
-  if (!/^[A-Z]{2}$/.test(state)) missing.buyer.push("Enter the buyer's state as two letters, like MI.");
+  if (!/^[A-Z]{2}$/.test(state)) missing.buyer.push("Enter the buyer's state as two letters.");
   if (input.cards.length === 0 && !input.fromPile) missing.cards.push("Add at least one card.");
   const invoice: InvoiceLine[] = [];
   let cardsCents = 0;
@@ -144,9 +141,15 @@ export function buildSalePreview(input: SaleInput): SalePreview {
   const shipping = parseDollarsToCents(input.shipping);
   if (shipping === null) missing.prices.push("Shipping is not a dollar amount.");
   const shippingCents = shipping ?? 0;
-  const taxCents = saleTaxCents(cardsCents, state);
+  const taxed = input.tax && directTax(input.tax, cardsCents, shippingCents);
+  if (!taxed) missing.prices.push("Waiting for the sales tax.");
+  else if (taxed.problem) missing.prices.push(taxed.problem);
+  const taxCents = taxed?.taxCents ?? 0;
   if (shippingCents > 0) invoice.push({ label: "Shipping", cents: shippingCents });
-  if (taxCents > 0) invoice.push({ label: `Michigan sales tax (6% of ${formatCents(cardsCents)})`, cents: taxCents });
+  if (input.tax && taxed && taxCents > 0) {
+    const label = `${input.tax.state} sales tax (${input.tax.percent}% of ${formatCents(taxed.taxableCents)})`;
+    invoice.push({ label, cents: taxCents });
+  }
   const problems = [...missing.buyer, ...missing.cards, ...missing.prices];
   return {
     missing,
