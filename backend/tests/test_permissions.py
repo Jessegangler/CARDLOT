@@ -154,6 +154,7 @@ FOR_ALL_THREE = """
     POST /auth/second-step/confirm
     POST /auth/second-step/recovery-codes
     POST /auth/second-step/off
+    POST /auth/password-again
     PUT /users/me/views/{view}
     PUT /home
     DELETE /home
