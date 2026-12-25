@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import Role, User
-from ..services import auth, notifications, profile_pictures, view_settings
+from ..services import auth, notifications, profile_pictures, roles, view_settings
 from ..services.card_photos import MAX_PHOTO_BYTES
 from .auth import UserOut
 
@@ -118,11 +118,11 @@ def put_notification_settings(
 
 @router.patch("/{user_id}")
 def change_role(user_id: int, body: RoleIn, session: DbSession, user: CurrentUser) -> UserOut:
-    """Settings › Users and roles: approver only, and never the last approver's role away."""
+    """Settings › Users and roles: a ready-made role. The rules are in services/roles.py."""
     person = session.get(User, user_id)
     if person is None:
         raise NotFound(f"No user {user_id}.")
-    auth.set_role(session, user, person, body.role)
+    roles.set_role(session, user, person, body.role)
     session.commit()
     return UserOut.of(person)
 

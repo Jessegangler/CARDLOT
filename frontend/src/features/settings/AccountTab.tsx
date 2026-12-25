@@ -6,6 +6,10 @@
 import { useState } from "react";
 import { ApiError, patchJson, postJson } from "../../lib/apiClient";
 import { NotConnected } from "../../lib/NotConnected";
+import { SignedInPlaces } from "./SignedInPlaces";
+
+/** The server checks it too (backend/cardlot/services/auth.py). */
+const MIN_PASSWORD_LENGTH = 15;
 
 interface Props {
   me: string;
@@ -23,6 +27,7 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
   const [current, setCurrent] = useState("");
   const [fresh, setFresh] = useState("");
   const [again, setAgain] = useState("");
+  const [passwordChanges, setPasswordChanges] = useState(0);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const saveName = async () => {
@@ -50,6 +55,7 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
       setCurrent("");
       setFresh("");
       setAgain("");
+      setPasswordChanges((count) => count + 1);
       say("Password changed. Your other sessions are signed out.");
     } catch (problem) {
       setPasswordError(problem instanceof ApiError ? problem.message : "Something went wrong. Try again.");
@@ -80,7 +86,7 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
           <b>Password</b>
           <div className="set-about">
             {signInOn
-              ? "Changing it signs you out everywhere else."
+              ? "A few words in a row is easy to remember. Changing it signs you out everywhere else."
               : "Sign-in is switched off while we test. Passwords come back with it."}
           </div>
         </div>
@@ -99,7 +105,7 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
               />
             </label>
             <label>
-              <span className="lbl">New password (10 characters or more)</span>
+              <span className="lbl">New password ({MIN_PASSWORD_LENGTH} characters or more)</span>
               <input
                 className="in"
                 type="password"
@@ -125,10 +131,12 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
             </div>
           ) : null}
           <div>
-            <button className="btn2" disabled={!current || fresh.length < 10} onClick={changePassword}>
+            <button className="btn2" disabled={!current || fresh.length < MIN_PASSWORD_LENGTH} onClick={changePassword}>
               Change password
             </button>
           </div>
+          {/* A new password ends the other sessions, so the list is read again. */}
+          <SignedInPlaces key={passwordChanges} say={say} />
         </>
       ) : (
         <div>

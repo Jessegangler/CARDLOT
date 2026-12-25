@@ -8,7 +8,9 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from ..deps import CurrentUser, DbSession
+from ..errors import NotFound
 from ..models import BankConnection
+from ..permissions import Permission, require
 from ..services import ebay_account
 
 router = APIRouter(prefix="/api/connections", tags=["connections"])
@@ -36,3 +38,20 @@ def list_connections(request: Request, session: DbSession, _user: CurrentUser) -
         ConnectionOut(key="whatnot", keys_on_pc=whatnot, connected=whatnot),
         ConnectionOut(key="youtube", keys_on_pc=youtube, connected=youtube),
     ]
+
+
+class EbayNoticesOut(BaseModel):
+    """What eBay's developer site asks for under "Marketplace account deletion" (#462)."""
+
+    address: str
+    verification_token: str
+
+
+@router.get("/ebay-notices")
+def ebay_notices(request: Request, user: CurrentUser) -> EbayNoticesOut:
+    """To copy and paste at eBay, once. The token only proves to eBay that the address is ours: it opens nothing."""
+    require(user, "see what to paste at eBay", Permission.CONNECT)
+    receiver = request.app.state.notice_receiver
+    if receiver is None:
+        raise NotFound("EBAY_NOTICES_URL and EBAY_NOTICES_PASSWORD are not set on the server yet.")
+    return EbayNoticesOut(address=receiver.address_for_ebay, verification_token=receiver.verification_token)

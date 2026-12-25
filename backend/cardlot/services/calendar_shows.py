@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import CalendarEvent, CardShow, User, WhatnotShow
+from ..permissions import Permission, require
 from . import business, calendar_events, card_shows
-from .ledger import require_writer
 from .show_events import Event, EventState, EventType, all_events, state_of, state_of_stream
 
 SHOW, STREAM = "show", "stream"
@@ -75,7 +75,7 @@ def _linked(session: Session, event_id: int) -> list[CardShow]:
 def show_for(session: Session, user: User, event_id: int, day: date) -> CardShow:
     """The card show of an event on one of its days, planned with the event's name, date and place if there is none yet.
     Starting it, with the cash in the box, is done on the show's own page."""
-    require_writer(user, "start card shows")
+    require(user, "start card shows", Permission.SELL)
     event = calendar_events.load_event(session, event_id)
     if event.type != SHOW:
         raise BookkeepingError(f"'{event.title}' isn't a card show.")

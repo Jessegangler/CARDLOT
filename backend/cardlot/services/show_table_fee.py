@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Account, CardShow, JournalEntry, JournalLine, User
+from ..permissions import Permission, require
 from .expenses import ACCOUNT_BY_CATEGORY, ExpenseCategory
-from .ledger import require_writer
 from .reports import BOOKED_STATUSES
 
 # The account also holds licenses, so a person says which one is the table fee.
@@ -47,7 +47,7 @@ def suggestions(session: Session, show: CardShow) -> list[TableFee]:
 
 def link(session: Session, user: User | None, show: CardShow, entry_id: int | None) -> None:
     """Without an ``entry_id`` the link goes away. The expense stays in the books either way."""
-    require_writer(user, "link a table fee")
+    require(user, "link a table fee", Permission.KEEP_BOOKS)
     if entry_id == show.table_fee_entry_id:
         return
     if entry_id is None:

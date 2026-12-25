@@ -19,6 +19,7 @@ class BusinessIn(BaseModel):
     address: str = Field(default="", max_length=255)
     phone: str = Field(default="", max_length=40)
     email: str = Field(default="", max_length=120)
+    state: str = Field(default="", max_length=2)
     time_zone: str = Field(default="", max_length=20)
     serial_prefix: str = Field(default="", max_length=5)
     first_month: int = Field(default=0, ge=0, le=12)  # of the business year; 0 keeps the one saved

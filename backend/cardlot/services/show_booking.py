@@ -14,10 +14,11 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Account, AccountKind, CardShow, JournalEntry, User
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import show_posting
 from .card_shows import standing_buys, standing_sales
-from .ledger import post_entry, require_writer
+from .ledger import post_entry
 from .show_changes import describe, time_of
 
 # What the accounts are called for someone who isn't a bookkeeper. Any other goes by its own name.
@@ -80,7 +81,7 @@ def booking(session: Session, show: CardShow) -> Booking:
 
 def book(session: Session, user: User | None, show: CardShow, version: str) -> None:
     """The final OK. All of it or nothing: one entry that can't be booked stops every one."""
-    require_writer(user, "book card shows")
+    require(user, "book card shows", Permission.KEEP_BOOKS)
     if show.closed_at is None:
         raise BookkeepingError("Finish the event first.")
     drafts = show_posting.waiting(session, show)

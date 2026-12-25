@@ -22,10 +22,15 @@ from ..models import (
     User,
     utcnow,
 )
+from ..permissions import Permission, require
 from . import accounts as acct
-from .ledger import require_approver
 
-FIELDS = ("legal_name", "display_name", "address", "phone", "email", "time_zone", "serial_prefix")
+FIELDS = ("legal_name", "display_name", "address", "phone", "email", "state", "time_zone", "serial_prefix")
+# The post office's letters for the states and Washington, DC.
+STATES = frozenset(
+    "AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY "
+    "OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY".split()
+)
 # Shown until the owner has typed a name.
 NO_NAME = "Your business"
 ROW_ID = 1
@@ -119,13 +124,16 @@ def serial_prefix(session: Session) -> str:
 
 def save(session: Session, user: User | None, details: dict[str, str | int]) -> BusinessProfile:
     """``first_month`` or ``bank_account_id`` 0 or left out keeps the one saved."""
-    require_approver(user, "change the business details")
+    require(user, "change the business details", Permission.BUSINESS)
     cleaned = {key: " ".join(details.get(key, "").split()) for key in FIELDS}
     if not cleaned["legal_name"]:
         raise BookkeepingError("The legal name can't be empty: reports print it.")
     cleaned["display_name"] = cleaned["display_name"] or cleaned["legal_name"]
     if cleaned["time_zone"] and cleaned["time_zone"] not in us_time.ZONES:
         raise BookkeepingError("Pick a time zone from the list.")
+    cleaned["state"] = cleaned["state"].upper()
+    if cleaned["state"] and cleaned["state"] not in STATES:
+        raise BookkeepingError("Pick a state from the list.")
     row = profile(session)
     prefix = cleaned["serial_prefix"].upper() or DEFAULT_SERIAL_PREFIX
     if not SERIAL_PREFIX_PATTERN.fullmatch(prefix):

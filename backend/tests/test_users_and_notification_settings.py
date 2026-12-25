@@ -23,7 +23,8 @@ def test_everyone_sees_the_logins_without_any_password_hash(client):
     partner = add_partner(client)
     users = client.get("/api/users", headers=partner).json()
     assert {u["username"] for u in users} == {"test-approver", "test-accountant", "test-partner"}
-    assert all(set(u) == {"id", "username", "display_name", "role", "picture_url"} for u in users)
+    shown = {"id", "username", "display_name", "role", "business_role_id", "business_role", "picture_url"}
+    assert all(set(u) == shown for u in users)
 
 
 def test_only_the_approver_changes_roles_and_it_is_audited(client):
@@ -38,8 +39,10 @@ def test_only_the_approver_changes_roles_and_it_is_audited(client):
     with client.app.state.session_factory() as session:
         details = list(session.scalars(select(AuditLog.detail).where(AuditLog.action == "user.role")))
     assert details == ["test-partner: partner -> approver"]
-    # The new role works on the token the person already has.
-    assert client.patch(f"/api/users/{target}", json={"role": "partner"}, headers=partner).status_code == 200
+    # The new role works on the token the person already has, but not on themselves (#437).
+    other = user_id(client, approver, "test-accountant")
+    assert client.patch(f"/api/users/{other}", json={"role": "partner"}, headers=partner).status_code == 200
+    assert client.patch(f"/api/users/{target}", json={"role": "partner"}, headers=partner).status_code == 403
 
 
 def test_the_last_approver_keeps_the_role(client):
@@ -111,6 +114,7 @@ def test_warnings_cant_be_switched_off_and_unknown_kinds_are_refused(client):
         "ebay_sold": False,
         "ebay_sold_twice": True,
         "ebay_payout": False,
+        "ebay_account_closed": True,
         "sabo_sales": False,
         "sabo_acquisitions": False,
         "sabo_bookkeeping": False,

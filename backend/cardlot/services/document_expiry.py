@@ -19,9 +19,9 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Document, User
 from ..money import dollars
+from ..permissions import Permission, require
 from . import notifications
 from .documents import document_to_change, folders_for, newest_versions, put_in_place
-from .ledger import require_writer
 
 # How many days before the date everyone is reminded, once each.
 REMIND_DAYS_BEFORE = (60, 30, 7, 0)
@@ -85,7 +85,7 @@ def checked(expiry: Expiry) -> Expiry:
 
 def set_expiry(session: Session, user: User, document_id: int, expiry: Expiry) -> Document:
     """Adds, changes or (without a date) removes it."""
-    require_writer(user, "say when documents expire")
+    require(user, "say when documents expire", Permission.DOCUMENTS)
     document = document_to_change(session, document_id)
     wanted = checked(expiry)
     if wanted == _expiry_of(document):
@@ -108,7 +108,7 @@ def renew(
     files_dir: Path | None,
 ) -> Document:
     """The new paper takes the old one's place, with its settings, the new date and what it cost this time."""
-    require_writer(user, "renew documents")
+    require(user, "renew documents", Permission.DOCUMENTS)
     before = document_to_change(session, document_id)
     if before.expires_on is None:
         raise BookkeepingError(f"{before.name} has no expiration date yet. Add one first.")

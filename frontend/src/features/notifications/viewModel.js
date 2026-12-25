@@ -2,6 +2,7 @@
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
 import saboAvatarUrl from "../../assets/sabo-avatar.svg";
+import { mayFollow, mayOpen } from "../../lib/access";
 import { cardsFor } from "../../lib/goTo";
 import { loadServerNotifications, saveRead } from "./serverNotifications";
 
@@ -11,7 +12,10 @@ export const notificationsMethods = {
   /** From sign-in to sign-out: fetch the server's notifications now and every minute. */
   startServerNotifications() {
     this.stopServerNotifications();
-    this._notificationTimer = setInterval(() => this.refreshServerNotifications(), CHECK_SERVER_EVERY_MS);
+    this._notificationTimer = setInterval(() => {
+      this.refreshServerNotifications();
+      this.refreshAccess();
+    }, CHECK_SERVER_EVERY_MS);
     this.refreshServerNotifications();
   },
 
@@ -56,7 +60,9 @@ export const notificationsMethods = {
 
     return {
       ...(() => {
-        const mine = s.notifs.filter((n) => n.for === "all" || n.for === s.me),
+        const mine = s.notifs
+            .filter((n) => n.for === "all" || n.for === s.me)
+            .map((n) => (n.link && !mayFollow(n.link) ? { ...n, link: null } : n)),
           unread = mine.filter((n) => !n.read).length;
         const IBG = {
           Tasks: "#fff4bf",
@@ -205,15 +211,18 @@ export const notificationsMethods = {
             });
             this.saveNotificationsRead(mine, true);
           },
+          canOpenHistory: mayOpen("notifs", "history"),
           openHistory: () => this.setState({ screen: "notifs", nTab: "history", bell: false }),
           nTabs: [
             ["inbox", "Inbox"],
             ["history", "History"],
-          ].map(([k, l]) => ({
-            l,
-            cls: s.nTab === k ? "btn" : "btn2",
-            go: () => this.setState({ nTab: k, confirmAll: false }),
-          })),
+          ]
+            .filter(([page]) => mayOpen("notifs", page))
+            .map(([k, l]) => ({
+              l,
+              cls: s.nTab === k ? "btn" : "btn2",
+              go: () => this.setState({ nTab: k, confirmAll: false }),
+            })),
           tabInbox: s.nTab === "inbox",
           tabHistory: s.nTab === "history",
           notifTop: mine.slice(0, 6).map(view),

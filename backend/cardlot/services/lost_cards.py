@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, EntrySource, JournalEntry, JournalLine, LostCard, LostCardClaim, User
+from ..permissions import Permission, require
 from . import trades
 from .cards import load_card, sold_in_app
-from .ledger import require_writer
 
 # eBay standard envelope: https://www.ebay.com/help/selling/shipping-items/setting-shipping-options/ebay-standard-envelope?id=5308
 # The 90 days run from making the label. We count them from the day it shipped, which is the same day or a little later.
@@ -67,7 +67,7 @@ def _row(card: Card, tracked: LostCard | None) -> LostCardRow:
 def mark_lost(session: Session, user: User, serial: str, shipped_on: date, owner: str = "") -> Card:
     """A card from the inventory sheet got lost on its way to the buyer. A sale in the app has its own button.
     ``owner`` files the claim."""
-    require_writer(user, "mark cards lost")
+    require(user, "mark cards lost", Permission.BULK_CHANGE)
     card = session.scalars(select(Card).where(Card.serial == serial.strip().upper())).first()
     if card is None:
         raise NotFound(f"There is no card {serial.strip()}.")
@@ -101,7 +101,7 @@ def update_claim(
     shipped_on: date | None = None,
     owner: str | None = None,
 ) -> None:
-    require_writer(user, "update claims")
+    require(user, "update claims", Permission.BULK_CHANGE)
     tracked = session.get(LostCard, card_id)
     if tracked is None:
         raise NotFound("There is no claim for this card.")
@@ -120,7 +120,7 @@ def came_back(session: Session, user: User, card_id: int) -> Card:
 
     When the books count it as gone, it stays Lost and only the day it came back is kept, because its cost has to go
     back to 1290 first."""
-    require_writer(user, "put cards back")
+    require(user, "put cards back", Permission.BULK_CHANGE)
     card = load_card(session, card_id)
     if card.status != CardStatus.LOST:
         raise BookkeepingError(f"{card.serial} is not marked Lost.")

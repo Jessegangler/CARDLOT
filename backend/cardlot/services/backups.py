@@ -1,8 +1,9 @@
 """Backups of the books (issue 138): the database and every uploaded file, checked before a copy counts.
 
 A backup is one file, ``cardlot-checked-<date-time>.db``. It gets that name only after it passed its check, so a
-half-written or damaged copy never looks like a backup. The uploaded files never change once saved, so all backups in
-a folder share one copy of them, in ``files`` next to the databases.
+half-written or damaged copy never looks like a backup. The uploaded files don't change once saved, so all backups in
+a folder share one copy of them, in ``files`` next to the databases. Only uploads.forget_buyers changes one, and the
+copy follows because the size differs.
 """
 
 from __future__ import annotations

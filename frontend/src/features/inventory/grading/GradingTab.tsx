@@ -3,6 +3,7 @@
 
 import { useState, type FormEvent } from "react";
 import type { ViewProps } from "../../../app/types";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
@@ -42,7 +43,7 @@ export function GradingTab({ v }: ViewProps) {
             </div>
           ) : null}
         </div>
-        <button className="btn" onClick={v.openGrading}>
+        <button className="btn" hidden={!can("buy")} onClick={v.openGrading}>
           Send cards for grading
         </button>
       </div>
@@ -113,7 +114,7 @@ function SubmissionCard({ submission, today, saved }: { submission: Submission; 
         />
       ) : null}
       {doing ? null : (
-        <div className="grading-buttons">
+        <div className="grading-buttons" hidden={!can("edit_cards")}>
           <button className="btn" onClick={() => setDoing("receiving")}>
             Mark received
           </button>
@@ -162,7 +163,7 @@ function WithoutDetailsCard({ group, today, saved }: { group: CardsWithoutDetail
         />
       ) : null}
       {doing ? null : (
-        <div className="grading-buttons">
+        <div className="grading-buttons" hidden={!can("edit_cards")}>
           <button className="btn" onClick={() => setDoing("details")}>
             Fill in details
           </button>

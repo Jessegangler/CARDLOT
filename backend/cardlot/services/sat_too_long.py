@@ -9,17 +9,16 @@ low-value pile are left out. Cards bought together (same purchase date and lot) 
 from __future__ import annotations
 
 from calendar import monthrange
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, SportSeason, User
-from .ledger import require_writer
+from ..permissions import Permission, require
 from .low_value_cards import BINDER_LOT
 
 NO_SEASON_DAYS = 365
@@ -112,7 +111,7 @@ class Purchase:
     cheap: bool  # every card under the cheap line: only in the weekly summary
 
 
-def _price(card: Card) -> int:
+def _price(card: Row) -> int:
     return (
         card.listed_price_cents if card.listed_price_cents is not None else card.cost_cents // max(card.group_count, 1)
     )
@@ -122,32 +121,60 @@ def sat_too_long(
     session: Session, today: date, no_season_days: int = NO_SEASON_DAYS, cheap_cents: int = CHEAP_CENTS
 ) -> list[Purchase]:
     """Each purchase with cards that have sat too long, oldest first."""
+    return [purchase for purchase, _rows in with_their_cards(session, today, no_season_days, cheap_cents)]
+
+
+def with_their_cards(
+    session: Session, today: date, no_season_days: int = NO_SEASON_DAYS, cheap_cents: int = CHEAP_CENTS
+) -> list[tuple[Purchase, list[CardRow]]]:
+    """``sat_too_long``, each purchase with its cards by serial."""
     by_sport = seasons(session)
-    cards: Iterable[Card] = session.scalars(
-        select(Card).where(
+    cards = session.execute(
+        select(
+            Card.id,
+            Card.serial,
+            Card.description,
+            Card.status,
+            Card.sport,
+            Card.lot,
+            Card.purchase_date,
+            Card.group_count,
+            Card.cost_cents,
+            Card.listed_price_cents,
+            Card.times_shown,
+        )
+        .where(
             Card.status.in_((CardStatus.HOLD, CardStatus.LISTED)),
             Card.purchase_date.is_not(None),
             Card.lot != BINDER_LOT,  # the low-value pile
         )
+        .order_by(Card.serial)
     )
-    groups: dict[tuple[date, str], list[Card]] = {}
+    ages: dict[tuple[date, str], Age] = {}  # the same for every card of a sport bought that day
+    groups: dict[tuple[date, str], list[Row]] = {}
     for card in cards:
-        if age(card.purchase_date, card.sport, today, by_sport, no_season_days).too_long:
+        alike = card.purchase_date, card.sport
+        if alike not in ages:
+            ages[alike] = age(*alike, today, by_sport, no_season_days)
+        if ages[alike].too_long:
             groups.setdefault((card.purchase_date, card.lot), []).append(card)
     return [
-        Purchase(
-            purchase_date=bought,
-            lot=lot,
-            card_ids=sorted(card.id for card in found),
-            cards=sum(card.group_count for card in found),
-            cheap=all(_price(card) < cheap_cents for card in found),
+        (
+            Purchase(
+                purchase_date=bought,
+                lot=lot,
+                card_ids=sorted(card.id for card in found),
+                cards=sum(card.group_count for card in found),
+                cheap=all(_price(card) < cheap_cents for card in found),
+            ),
+            [_card_row(card, ages[card.purchase_date, card.sport]) for card in found],
         )
         for (bought, lot), found in sorted(groups.items())
     ]
 
 
 def set_season(session: Session, user: User, sport: str, start: tuple[int, int], end: tuple[int, int]) -> None:
-    require_writer(user, "change sports seasons")
+    require(user, "change sports seasons", Permission.GOALS)
     for month, day in (start, end):
         try:
             date(2024, month, day)  # a leap year, so February 29 is allowed
@@ -173,7 +200,7 @@ class CardRow:
     suggestion: str
 
 
-def suggestion(card: Card) -> str:
+def suggestion(card: Row) -> str:
     """Sabo only suggests; it never changes a price, a status or a show."""
     if card.times_shown >= 2:
         return "Try a card show"
@@ -182,14 +209,7 @@ def suggestion(card: Card) -> str:
     return "List it, or take it to a show"
 
 
-def card_rows(
-    session: Session, card_ids: list[int], today: date, no_season_days: int = NO_SEASON_DAYS
-) -> list[CardRow]:
-    by_sport = seasons(session)
-    rows = []
-    for card in session.scalars(select(Card).where(Card.id.in_(card_ids)).order_by(Card.serial)):
-        owned = age(card.purchase_date, card.sport, today, by_sport, no_season_days).words()
-        rows.append(
-            CardRow(card.id, card.serial, card.description, card.status.value, _price(card), owned, suggestion(card))
-        )
-    return rows
+def _card_row(card: Row, owned: Age) -> CardRow:
+    return CardRow(
+        card.id, card.serial, card.description, card.status.value, _price(card), owned.words(), suggestion(card)
+    )

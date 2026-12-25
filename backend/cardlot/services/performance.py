@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import Select, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from ..models import (
     Account,
@@ -25,6 +25,7 @@ from ..models import (
 )
 from . import accounts as acct
 from .completed_sales import completed_sales
+from .ledger_reports import lines_by_entry
 from .reports import BOOKED_STATUSES
 
 
@@ -61,22 +62,21 @@ def period_label(day: date, length: PeriodLength) -> str:
 def purchases_summary(session: Session, date_from: date, date_to: date, length: PeriodLength) -> list[PurchaseRow]:
     """Booked purchases (B1 A and B) that were not reversed, summed by period, vendor and channel.
     Trades and contributed cards are not money spent, so they are left out."""
-    entries = session.scalars(
-        select(JournalEntry)
-        .where(
-            JournalEntry.source == EntrySource.PURCHASE,
-            JournalEntry.status.in_(BOOKED_STATUSES),
-            JournalEntry.reversed_by_entry_id.is_(None),
-            JournalEntry.entry_date.between(date_from, date_to),
-        )
-        .options(selectinload(JournalEntry.lines))
-    ).all()
+    booked = (
+        JournalEntry.source == EntrySource.PURCHASE,
+        JournalEntry.status.in_(BOOKED_STATUSES),
+        JournalEntry.reversed_by_entry_id.is_(None),
+        JournalEntry.entry_date.between(date_from, date_to),
+    )
+    entries = session.scalars(select(JournalEntry).where(*booked)).all()
     if not entries:
         return []  # nothing bought in the app yet, so the books may not be set up either
     inventory = acct.account_id(session, acct.CARD_INVENTORY)
     shipping = acct.account_id(session, acct.SHIPPING_AND_POSTAGE)
     sales_tax = acct.account_id(session, acct.SALES_TAX_PAID)
-    card_ids = [line.card_id for entry in entries for line in entry.lines if line.card_id]
+    lines = lines_by_entry(session, *booked)
+    # Asked for by query, not by a list of ids: the database takes no more than some thirty thousand of those.
+    card_ids = select(JournalLine.card_id).join(JournalEntry).where(*booked)
     group_counts = dict(session.execute(select(Card.id, Card.group_count).where(Card.id.in_(card_ids))).all())
     low_value_counts = dict(
         session.execute(
@@ -104,7 +104,7 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
             )
         row = rows[key]
         debits = defaultdict(int)
-        for line in entry.lines:
+        for line in lines[entry.id]:
             debits[line.account_id] += line.debit_cents
             if line.account_id == inventory and line.card_id:
                 row.cards += group_counts[line.card_id]
@@ -113,7 +113,7 @@ def purchases_summary(session: Session, date_from: date, date_to: date, length: 
         row.cards_cents += debits[inventory]
         row.shipping_cents += debits[shipping]
         row.sales_tax_cents += debits[sales_tax]
-        row.total_cents += entry.credit_total_cents
+        row.total_cents += sum(line.credit_cents for line in lines[entry.id])
     return sorted(rows.values(), key=lambda row: (row.period, row.vendor.lower(), row.channel))
 
 

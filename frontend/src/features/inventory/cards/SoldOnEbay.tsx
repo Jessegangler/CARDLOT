@@ -5,6 +5,7 @@
  */
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
 import type { CardRecord } from "./cardEditLogic";
 import { freeFromEbayOrder, markSoldOnEbay } from "./cardsApi";
@@ -34,6 +35,7 @@ export function SoldOnEbay({ card, onChanged }: Props) {
         <span className="card-field-value">
           Order {card.ebay_order_id}, waiting for the payout.{" "}
           <button
+            hidden={!can("refund")}
             className="btn2"
             disabled={busy}
             onClick={() => void run(async () => onChanged(await freeFromEbayOrder(card.id)))}
@@ -56,7 +58,7 @@ export function SoldOnEbay({ card, onChanged }: Props) {
         </>
       ) : (
         <span className="card-field-value">
-          <button className="btn2" onClick={() => setOpen(true)}>
+          <button className="btn2" hidden={!can("sell")} onClick={() => setOpen(true)}>
             {card.status === "hold" || card.status === "listed" ? "It sold on eBay" : "eBay sold it too"}
           </button>
         </span>
