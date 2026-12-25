@@ -4,6 +4,7 @@
 
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { CardPicker } from "../cards/CardPicker";
@@ -19,14 +20,13 @@ import type { ShowDraft } from "./whatnotLogic";
 export function WhatnotShowModal({ v }: ViewProps) {
   useEscapeToClose(v.closeWhatnot);
   const plan = useSharedPlan();
-  if (!plan.draft) {
-    return (
-      <div className="purchase-overlay">
-        <div className="card purchase-card">{plan.error || "Loading the plan…"}</div>
+  return (
+    <Overlay label="Plan a Whatnot show">
+      <div className="card purchase-card">
+        {plan.draft ? <PlanForm v={v} plan={plan} draft={plan.draft} /> : plan.error || "Loading the plan…"}
       </div>
-    );
-  }
-  return <PlanForm v={v} plan={plan} draft={plan.draft} />;
+    </Overlay>
+  );
 }
 
 function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draft: ShowDraft }) {
@@ -46,159 +46,156 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
     });
 
   return (
-    <div className="purchase-overlay">
-      <div className="card purchase-card">
-        <div className="purchase-head">
-          <h2 className="h2">Plan a Whatnot show</h2>
-          <button className="btn2" onClick={v.closeWhatnot} aria-label="Close">
-            ✕
+    <>
+      <div className="purchase-head">
+        <h2 className="h2">Plan a Whatnot show</h2>
+        <button className="btn2" onClick={v.closeWhatnot} aria-label="Close">
+          ✕
+        </button>
+      </div>
+      {plan.changedMeanwhile ? (
+        <div role="alert" className="purchase-error">
+          {plan.changedMeanwhile}{" "}
+          <button className="btn2" onClick={plan.loadLatest}>
+            Load the latest
           </button>
         </div>
-        {plan.changedMeanwhile ? (
-          <div role="alert" className="purchase-error">
-            {plan.changedMeanwhile}{" "}
-            <button className="btn2" onClick={plan.loadLatest}>
-              Load the latest
+      ) : null}
+      {plan.olderHere ? (
+        <div className="trade-section">
+          <div>
+            This computer also has a plan from before plans were shared: {plan.olderHere.name || "no name"}, with{" "}
+            {plan.olderHere.cards.length} card{plan.olderHere.cards.length === 1 ? "" : "s"}. Which one should stay?
+          </div>
+          <div className="purchase-actions">
+            <button className="btn2" onClick={plan.keepShared}>
+              Keep the shared plan
+            </button>
+            <button className="btn2" onClick={plan.takeOlderHere}>
+              Use this computer&apos;s plan
             </button>
           </div>
-        ) : null}
-        {plan.olderHere ? (
-          <div className="trade-section">
-            <div>
-              This computer also has a plan from before plans were shared: {plan.olderHere.name || "no name"}, with{" "}
-              {plan.olderHere.cards.length} card{plan.olderHere.cards.length === 1 ? "" : "s"}. Which one should stay?
-            </div>
-            <div className="purchase-actions">
-              <button className="btn2" onClick={plan.keepShared}>
-                Keep the shared plan
-              </button>
-              <button className="btn2" onClick={plan.takeOlderHere}>
-                Use this computer&apos;s plan
-              </button>
-            </div>
-          </div>
-        ) : null}
-        <div className="purchase-grid">
+        </div>
+      ) : null}
+      <div className="purchase-grid">
+        <label>
+          <span className="lbl">Show *</span>
+          <input
+            className="in"
+            value={draft.name}
+            maxLength={120}
+            onChange={(e) => update({ name: e.target.value })}
+            placeholder="Name of the show"
+          />
+        </label>
+        <label>
+          <span className="lbl">Date *</span>
+          <input className="in" type="date" value={draft.date} onChange={(e) => update({ date: e.target.value })} />
+        </label>
+      </div>
+
+      <CardPicker
+        label={`Cards for the show (${draft.cards.length})`}
+        picked={draft.cards.map((card) => card.cardId)}
+        onPick={({ id, serial, description, listed_price_cents: listed }) =>
+          update({
+            cards: [
+              ...draft.cards,
+              { cardId: id, serial, description, listed: listed ? (listed / 100).toFixed(2) : "" },
+            ],
+          })
+        }
+      />
+      {draft.cards.map((card) => (
+        <div key={card.cardId} className="purchase-card-row">
+          <span className="purchase-card-name">
+            <span {...cardLink({ id: card.cardId, title: card.description })}>{card.description}</span>
+            <span className="picked-card-note">{card.serial}</span>
+            {plan.gone[card.cardId] ? (
+              <span className="purchase-error">
+                {" "}
+                {goneWords(plan.gone[card.cardId])} since it was picked: remove it
+              </span>
+            ) : null}
+          </span>
+          <input
+            className="in purchase-card-price"
+            value={card.listed}
+            onChange={(e) =>
+              update({
+                cards: draft.cards.map((each) =>
+                  each.cardId === card.cardId ? { ...each, listed: e.target.value } : each,
+                ),
+              })
+            }
+            placeholder="Listed price"
+            aria-label={`${card.serial} listed price`}
+          />
+          <button
+            className="btn2"
+            aria-label={`Remove ${card.serial}`}
+            onClick={() => update({ cards: draft.cards.filter((each) => each.cardId !== card.cardId) })}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+
+      {pool && pool.cards > 0 && !draft.cards.length ? (
+        <div className="lbl">
+          Only selling low-value cards by count? Then save the show without cards, and sell from the pile on the stream.
+        </div>
+      ) : null}
+      <LiveOnEbayWarning cardIds={draft.cards.map((card) => card.cardId)} />
+
+      {pool && giveaways && (pool.cards > 0 || draft.giveawayCards > 0) ? (
+        <div className="trade-section">
           <label>
-            <span className="lbl">Show *</span>
+            <span className="lbl">Low-value cards to give away</span>
             <input
               className="in"
-              value={draft.name}
-              maxLength={120}
-              onChange={(e) => update({ name: e.target.value })}
-              placeholder="Name of the show"
+              inputMode="numeric"
+              value={draft.giveawayCards || ""}
+              onChange={(e) => update({ giveawayCards: Number(e.target.value.replace(/\D/g, "")) })}
+              placeholder="0"
             />
           </label>
-          <label>
-            <span className="lbl">Date *</span>
-            <input className="in" type="date" value={draft.date} onChange={(e) => update({ date: e.target.value })} />
-          </label>
+          <div className={giveaways.ok || draft.giveawayCards === 0 ? "lbl" : "purchase-error"}>
+            {giveaways.text || `${pool.cards.toLocaleString("en-US")} low-value cards left`}
+            {giveaways.ok ? ", booked as advertising. Whatnot charges you the shipping on each giveaway." : ""}
+          </div>
         </div>
+      ) : null}
 
-        <CardPicker
-          label={`Cards for the show (${draft.cards.length})`}
-          picked={draft.cards.map((card) => card.cardId)}
-          onPick={({ id, serial, description, listed_price_cents: listed }) =>
-            update({
-              cards: [
-                ...draft.cards,
-                { cardId: id, serial, description, listed: listed ? (listed / 100).toFixed(2) : "" },
-              ],
-            })
+      {unpriced.length ? (
+        <div className="lbl">Type a listed price for {unpriced.map((card) => card.serial).join(", ")}.</div>
+      ) : null}
+      {error || plan.error ? (
+        <div role="alert" className="purchase-error">
+          {error || plan.error}
+        </div>
+      ) : null}
+      <div className="purchase-actions">
+        <button className="btn2" onClick={v.closeWhatnot}>
+          Close
+        </button>
+        <button
+          className="btn"
+          disabled={
+            !draft.name.trim() ||
+            !draft.date ||
+            !(draft.cards.length || pool?.cards) ||
+            unpriced.length > 0 ||
+            goneCards.length > 0 ||
+            Boolean(plan.changedMeanwhile) ||
+            busy
           }
-        />
-        {draft.cards.map((card) => (
-          <div key={card.cardId} className="purchase-card-row">
-            <span className="purchase-card-name">
-              <span {...cardLink({ id: card.cardId, title: card.description })}>{card.description}</span>
-              <span className="picked-card-note">{card.serial}</span>
-              {plan.gone[card.cardId] ? (
-                <span className="purchase-error">
-                  {" "}
-                  {goneWords(plan.gone[card.cardId])} since it was picked: remove it
-                </span>
-              ) : null}
-            </span>
-            <input
-              className="in purchase-card-price"
-              value={card.listed}
-              onChange={(e) =>
-                update({
-                  cards: draft.cards.map((each) =>
-                    each.cardId === card.cardId ? { ...each, listed: e.target.value } : each,
-                  ),
-                })
-              }
-              placeholder="Listed price"
-              aria-label={`${card.serial} listed price`}
-            />
-            <button
-              className="btn2"
-              aria-label={`Remove ${card.serial}`}
-              onClick={() => update({ cards: draft.cards.filter((each) => each.cardId !== card.cardId) })}
-            >
-              Remove
-            </button>
-          </div>
-        ))}
-
-        {pool && pool.cards > 0 && !draft.cards.length ? (
-          <div className="lbl">
-            Only selling low-value cards by count? Then save the show without cards, and sell from the pile on the
-            stream.
-          </div>
-        ) : null}
-        <LiveOnEbayWarning cardIds={draft.cards.map((card) => card.cardId)} />
-
-        {pool && giveaways && (pool.cards > 0 || draft.giveawayCards > 0) ? (
-          <div className="trade-section">
-            <label>
-              <span className="lbl">Low-value cards to give away</span>
-              <input
-                className="in"
-                inputMode="numeric"
-                value={draft.giveawayCards || ""}
-                onChange={(e) => update({ giveawayCards: Number(e.target.value.replace(/\D/g, "")) })}
-                placeholder="0"
-              />
-            </label>
-            <div className={giveaways.ok || draft.giveawayCards === 0 ? "lbl" : "purchase-error"}>
-              {giveaways.text || `${pool.cards.toLocaleString("en-US")} low-value cards left`}
-              {giveaways.ok ? ", booked as advertising. Whatnot charges you the shipping on each giveaway." : ""}
-            </div>
-          </div>
-        ) : null}
-
-        {unpriced.length ? (
-          <div className="lbl">Type a listed price for {unpriced.map((card) => card.serial).join(", ")}.</div>
-        ) : null}
-        {error || plan.error ? (
-          <div role="alert" className="purchase-error">
-            {error || plan.error}
-          </div>
-        ) : null}
-        <div className="purchase-actions">
-          <button className="btn2" onClick={v.closeWhatnot}>
-            Close
-          </button>
-          <button
-            className="btn"
-            disabled={
-              !draft.name.trim() ||
-              !draft.date ||
-              !(draft.cards.length || pool?.cards) ||
-              unpriced.length > 0 ||
-              goneCards.length > 0 ||
-              Boolean(plan.changedMeanwhile) ||
-              busy
-            }
-            onClick={save}
-          >
-            {busy ? "Saving…" : "Save the show"}
-          </button>
-        </div>
+          onClick={save}
+        >
+          {busy ? "Saving…" : "Save the show"}
+        </button>
       </div>
-    </div>
+    </>
   );
 }
 

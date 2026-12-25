@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cardLinkAtShow } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
@@ -132,11 +133,12 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   const changeIn = (index: number, change: Partial<PurchaseCardInput>) =>
     setCardsIn(typedCardsIn.map((card, i) => (i === index ? { ...card, ...change } : card)));
 
+  const title = changing ? "Change the trade" : atShow ? `Trade at ${atShow.name}` : "Trade";
   return (
-    <div className="purchase-overlay">
+    <Overlay label={title}>
       <div className="card purchase-card">
         <div className="purchase-head">
-          <h2 className="h2">{changing ? "Change the trade" : atShow ? `Trade at ${atShow.name}` : "Trade"}</h2>
+          <h2 className="h2">{title}</h2>
           <button className="btn2" onClick={close} aria-label="Close">
             ✕
           </button>
@@ -347,6 +349,6 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
         </div>
         {storeMissing ? <div className="lbl purchase-hint">Type the vendor to save.</div> : null}
       </div>
-    </div>
+    </Overlay>
   );
 }

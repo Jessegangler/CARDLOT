@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { Overlay } from "../../lib/Overlay";
 import { useEscapeToClose } from "../../lib/useEscape";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadLowValueCards } from "../inventory/lowValue/lowValueApi";
@@ -57,7 +58,7 @@ export function ChangeEntry(props: ChangeProps<ShowSale | ShowBuy>) {
 function ChangeWindow({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) {
   useEscapeToClose(close);
   return (
-    <div className="purchase-overlay" role="dialog" aria-label={title}>
+    <Overlay label={title}>
       <div className="card purchase-card show-mode">
         <div className="purchase-head">
           <h2 className="h2">{title}</h2>
@@ -67,7 +68,7 @@ function ChangeWindow({ title, close, children }: { title: string; close: () => 
         </div>
         {children}
       </div>
-    </div>
+    </Overlay>
   );
 }
 

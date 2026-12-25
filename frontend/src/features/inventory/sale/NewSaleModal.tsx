@@ -8,6 +8,7 @@
 import { useState, type ReactNode } from "react";
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { splitNote } from "../consignment/consignmentLogic";
@@ -179,7 +180,7 @@ export function NewSaleModal({ v }: ViewProps) {
     });
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="Sell to a buyer">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">Sell to a buyer</h2>
@@ -437,7 +438,7 @@ export function NewSaleModal({ v }: ViewProps) {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
