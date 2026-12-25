@@ -1,0 +1,57 @@
+"""The signed-in person's own unfinished New Purchase (#518): /api/purchase-draft. Nobody else's can be asked for."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..deps import CurrentUser, DbSession
+from ..models import PurchaseDraft, as_utc
+from ..services import purchase_drafts
+
+router = APIRouter(prefix="/api/purchase-draft", tags=["inventory"])
+
+
+class DraftIn(BaseModel):
+    client_id: str = Field(min_length=8, max_length=60)
+    content: dict[str, Any]
+
+
+class DraftOut(DraftIn):
+    saved_at: datetime
+    # Set once the purchase itself was saved, and only its receipt or pictures may be missing.
+    entry_id: int | None
+
+    @classmethod
+    def of(cls, session: Session, draft: PurchaseDraft) -> DraftOut:
+        return cls(
+            client_id=draft.client_id,
+            content=json.loads(draft.content),
+            saved_at=as_utc(draft.updated_at),
+            entry_id=purchase_drafts.entry_made(session, draft.client_id),
+        )
+
+
+@router.get("")
+def my_draft(session: DbSession, user: CurrentUser) -> DraftOut | None:
+    draft = purchase_drafts.draft_of(session, user)
+    return DraftOut.of(session, draft) if draft else None
+
+
+@router.put("")
+def keep_draft(body: DraftIn, session: DbSession, user: CurrentUser) -> dict[str, datetime]:
+    draft = purchase_drafts.keep(session, user, body.client_id, body.content)
+    session.commit()
+    return {"saved_at": as_utc(draft.updated_at)}
+
+
+@router.delete("/{client_id}")
+def drop_draft(client_id: str, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    purchase_drafts.drop(session, user, client_id)
+    session.commit()
+    return {"deleted": True}
