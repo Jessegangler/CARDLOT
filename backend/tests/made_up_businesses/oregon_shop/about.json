@@ -1,0 +1,19 @@
+{
+  "business": "TEST Cedar Counter Cards Inc",
+  "state": "OR",
+  "type": "S corporation",
+  "month": "2026-11",
+  "year_ends": "12-31",
+  "owners": [{"name": "Sage TEST", "percent": 50}, {"name": "Juniper TEST", "percent": 50}],
+  "people": [
+    {"name": "Sage TEST", "role": "Owner"},
+    {"name": "Juniper TEST", "role": "Owner"},
+    {"name": "Pine TEST", "role": "Seller", "kind": "employee"},
+    {"name": "Fern TEST", "role": "Lister", "kind": "employee"},
+    {"name": "Moss TEST", "role": "Helper", "kind": "contractor", "paid_earlier_this_year_cents": 180000}
+  ],
+  "sells_on": ["shop counter", "eBay"],
+  "books_so_far": "QuickBooks",
+  "sales_tax": {"as_typed": "Oregon has no state sales tax. We don't collect any.", "places": []},
+  "accounts": [{"name": "TEST Bank business checking 0000000000", "kind": "bank", "opening_cents": 500000}]
+}

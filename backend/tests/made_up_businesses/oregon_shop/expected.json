@@ -1,0 +1,7 @@
+{
+  "inventory_file": {"cards": 2134, "cost_cents": 242300, "already_sold": 0, "in_stock": 2134},
+  "month": {"cards_bought": 401, "bought_cost_cents": 14500, "cards_sold": 301, "sales_cents": 268000, "shipping_charged_cents": 1100, "commission_cents": 0, "cost_of_sold_cents": 179450, "fees_cents": 17173, "expenses_cents": 265655, "profit_cents": -193178, "sales_tax_cents": 0},
+  "end_of_month": {"cards_left": 2234, "cost_left_cents": 77350},
+  "owner_shares_cents": null,
+  "statement": {"lines": 14, "money_in_cents": 251927, "money_out_cents": 280155, "closing_cents": 471772}
+}

@@ -4,6 +4,7 @@
 import { cardsFor } from "../../lib/goTo";
 import { PARTNER_COLORS } from "../../lib/partnerColors";
 import { addDays, todayLocal } from "../performance/dateRange";
+import { filterSubjects, loadSubjects, matchesSubject } from "./noteSubjectsApi";
 import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, PARTNERS, taskOf } from "./todosApi";
 
 /** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
@@ -25,6 +26,11 @@ export const homeMethods = {
   /** Every partner's to-dos and sticky notes, from the server (#149). Notes still being written or saved are only on
    * this screen, so they stay. */
   loadHomeBoard() {
+    // The board works without the subjects, so failing to read them doesn't stop it.
+    loadSubjects().then(
+      (noteSubjects) => this.setState({ noteSubjects }),
+      () => {},
+    );
     return loadBoard().then(
       (board) =>
         this.setState({ tasks: board.tasks, notes: board.notes.concat(this.state.notes.filter((n) => !saved(n.id))) }),
@@ -75,13 +81,16 @@ export const homeMethods = {
       return;
     }
     this.setNote(id, { text, editing: false, fresh: false });
-    if (saved(id)) changeNote(id, { text }).catch(failed(this, "The note was not saved."));
+    if (saved(id))
+      changeNote(id, { text, subject_id: note.subjectId ?? null }).catch(failed(this, "The note was not saved."));
     else this.keepNote(Object.assign({}, note, { text })).catch(failed(this, "The note was not saved."));
   },
 
   /** A new note on your own board, at this spot. It is for you until you say otherwise. */
   startNote(x, y) {
-    const me = this.state.me;
+    const { me, noteFilter, noteSubjects } = this.state;
+    // It takes the subject the boards are filtered to, or it would drop out of sight as soon as it is written.
+    const filtered = noteSubjects.find((each) => each.id === noteFilter && !each.archived);
     this.setState({
       notes: this.state.notes.concat([
         {
@@ -90,6 +99,7 @@ export const homeMethods = {
           to: me,
           from: me,
           text: "",
+          subjectId: filtered?.id ?? null,
           x,
           y,
           rot: Math.round(Math.random() * 6 - 3),
@@ -154,6 +164,7 @@ export const homeMethods = {
       y,
       editing: false,
       fresh: false,
+      handedFrom: saved(id) ? id : note.handedFrom,
     });
     // The partner it is for hears of it in their bell, from the server (#149).
     this.setState({ notes: s.notes.filter((n) => n.id !== id).concat([given]) });
@@ -409,7 +420,7 @@ export const homeMethods = {
           };
         });
         const notes = s.notes
-          .filter((n) => n.board === who)
+          .filter((n) => n.board === who && (n.editing || matchesSubject(n.subjectId, s.noteFilter)))
           .map((n) => {
             const L = n.text.length,
               w = n.editing ? NOTE_FORM_WIDTH : Math.max(130, Math.min(240, 110 + L * 1.4)),
@@ -419,6 +430,17 @@ export const homeMethods = {
               text: n.text,
               byline: n.to === who ? "— " + n.from : "For " + n.to + " · not given yet",
               editing: !!n.editing,
+              subject: s.noteSubjects.find((each) => each.id === n.subjectId)?.name ?? "",
+              // Nothing to pick in a shop with no subjects. A note keeps one that was archived until another is picked.
+              subjectChoices: s.noteSubjects.some((each) => !each.archived)
+                ? [{ id: null, name: "No subject" }]
+                    .concat(s.noteSubjects.filter((each) => !each.archived || each.id === n.subjectId))
+                    .map((each) => ({
+                      name: each.name,
+                      on: (n.subjectId ?? null) === each.id,
+                      pick: () => this.setNote(n.id, { subjectId: each.id }),
+                    }))
+                : [],
               forChoices: [who].concat(PARTNERS.filter((name) => name !== who)).map((name) => ({
                 name,
                 label: name === who ? "Me" : name,
@@ -473,6 +495,23 @@ export const homeMethods = {
           canOpenRecap: s.me === who || (canSwitchPartner && nobodyPicked),
         };
       }),
+      noteFilters: s.noteSubjects.length
+        ? [
+            { id: "all", name: "All" },
+            { id: "none", name: "No subject" },
+          ]
+            .concat(
+              filterSubjects(
+                s.noteSubjects,
+                s.notes.map((n) => n.subjectId),
+              ),
+            )
+            .map((each) => ({
+              name: each.name + (each.archived ? " (archived)" : ""),
+              on: s.noteFilter === each.id,
+              pick: () => this.setState({ noteFilter: each.id }),
+            }))
+        : [],
       isHome: s.screen === "home",
       // A recap's sticky note opens Performance, Goals with that recap playing (PerformanceView.tsx).
       openRecap: (period, viewer) =>

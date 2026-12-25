@@ -7,12 +7,13 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..models import Channel, GoalMetric, GoalPeriod
 from ..services import goals, performance
+from ..services.avoidable_costs import avoidable_costs
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -61,6 +62,12 @@ def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[in
     return [asdict(month) for month in beside_profit(session, year)]
 
 
+@router.get("/avoidable-costs")
+def get_avoidable_costs(session: DbSession, _user: CurrentUser) -> list[dict]:
+    """Lost cards and sales that fees ate, over all time. See services/avoidable_costs.py for the fields."""
+    return [asdict(cost) for cost in avoidable_costs(session)]
+
+
 @router.get("/data-check")
 def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
     """What there is to work with: ``{cards, recorded_sales, sold_without_sale, booked_expenses,
@@ -99,6 +106,22 @@ class Goals(BaseModel):
 def get_goals(session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
     """The goals for every month, quarter or year (``period``, monthly when left out). Shared by all partners."""
     return Goals(**goals.goals_for(session, period))
+
+
+class GoalTargetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    metric: GoalMetric
+    starts: date
+    target: int | None
+
+
+@router.get("/goals/history")
+def get_goal_history(
+    session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH
+) -> list[GoalTargetOut]:
+    """What each goal was from which period on (#516)."""
+    return [GoalTargetOut.model_validate(row) for row in goals.targets(session, period)]
 
 
 @router.put("/goals")

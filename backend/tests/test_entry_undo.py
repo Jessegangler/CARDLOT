@@ -125,6 +125,37 @@ def test_deleting_a_sale_draft_removes_the_sale(session, approver, buy, sell):
     assert session.query(Sale).count() == 0
 
 
+@pytest.mark.parametrize("posted", [True, False])
+@pytest.mark.parametrize("gone", [0, 60])
+def test_low_value_cards_that_left_the_pile_keep_their_purchase(session, approver, posted, gone):
+    bought = low_value_cards.add_cards(
+        session,
+        approver,
+        move_date=DAY,
+        cards=100,
+        cost_cents=1000,
+        payment=purchases.Payment(PaymentMethod.BANK),
+        post_now=posted,
+    )
+    if gone:
+        low_value_cards.give_away(session, approver, move_date=DAY, cards=gone, post_now=True)
+    session.commit()
+
+    def undo():
+        if posted:
+            entry_undo.reverse_entry(session, approver, bought.entry, DAY)
+        else:
+            entry_undo.delete_draft(session, approver, bought.entry)
+
+    if gone:
+        with pytest.raises(BookkeepingError, match="Undo those first"):
+            undo()
+        session.rollback()
+    else:
+        undo()
+    assert low_value_cards.pool(session).cards == (100 - gone if gone else 0)
+
+
 def test_a_refunded_sale_and_its_refund_stay(session, approver, buy, sell):
     entry = sell(buy().cards[0])
     sale = session.query(Sale).one()
@@ -139,6 +170,38 @@ def test_a_refunded_sale_and_its_refund_stay(session, approver, buy, sell):
     for each in (entry, refund):
         with pytest.raises(BookkeepingError, match="can't be undone here"), session.begin_nested():
             entry_undo.reverse_entry(session, approver, each, DAY)
+
+
+def test_a_sale_is_not_reversed_before_it_happened(session, approver, buy):
+    card = buy().cards[0]
+    sale = sales.record_direct_sale(
+        session,
+        approver,
+        entry_date=date(2027, 1, 5),
+        reference="TEST direct",
+        cards=[sales.SoldCard(card.id, 5000)],
+        payment_method=PaymentMethod.PAYPAL,
+        buyer_state="OH",
+        post_now=True,
+    )
+    december = reports.net_profit_cents(session, None, date(2026, 12, 31))
+    entry = session.get(JournalEntry, sale.entry_id)
+    with pytest.raises(BookkeepingError, match="before that"):
+        entry_undo.reverse_entry(session, approver, entry, date(2026, 12, 31))
+    assert reports.net_profit_cents(session, None, date(2026, 12, 31)) == december
+    entry_undo.reverse_entry(session, approver, entry, date(2027, 1, 5))
+    assert card.status == CardStatus.HOLD
+
+
+def test_a_profit_split_is_taken_back_on_its_own_date_so_a_year_is_never_split_twice(session, approver, books):
+    split = periods.split_year_profit(session, approver, 2026)
+    year_end = date(2026, 12, 31)
+    shared = reports.net_by_account(session, None, year_end)[account_id(session, "3000")]
+    with pytest.raises(BookkeepingError, match="on its own date"):
+        entry_undo.reverse_entry(session, approver, split, date(2027, 1, 3))
+    entry_undo.reverse_entry(session, approver, split, year_end)
+    periods.split_year_profit(session, approver, 2026)
+    assert reports.net_by_account(session, None, year_end)[account_id(session, "3000")] == shared
 
 
 def test_reversing_a_trade_swaps_the_cards_back(session, approver, buy, books_match_cards):
@@ -220,3 +283,33 @@ def test_the_screens_delete_button_takes_the_cards_too(client):
     entry_id = bought["entry"]["id"]
     assert client.delete(f"/api/bookkeeping/entries/{entry_id}", headers=headers).status_code == 200
     assert client.get("/api/inventory/cards", headers=headers).json() == []
+
+
+@pytest.mark.parametrize("posted", [True, False])
+def test_a_sale_is_not_undone_while_the_fee_added_later_stays_in_the_books(session, approver, buy, posted):
+    def undo(entry):
+        if posted:
+            entry_undo.reverse_entry(session, approver, entry, DAY)
+        else:
+            entry_undo.delete_draft(session, approver, entry)
+
+    card = buy().cards[0]
+    sale = sales.record_direct_sale(
+        session,
+        approver,
+        entry_date=DAY,
+        reference="TEST direct",
+        cards=[sales.SoldCard(card.id, 5000)],
+        payment_method=PaymentMethod.PAYPAL,
+        buyer_state="OH",
+        post_now=posted,
+    )
+    sale_entry = session.get(JournalEntry, sale.entry_id)
+    fee_entry = sales.add_fee(session, approver, sale, 200, DAY, post_now=posted)
+    session.commit()
+    with pytest.raises(BookkeepingError, match="Undo that entry first"):
+        undo(sale_entry)
+    session.rollback()
+    undo(fee_entry)
+    undo(sale_entry)
+    assert card.status == CardStatus.HOLD

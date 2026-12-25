@@ -43,10 +43,20 @@ CurrentUser = Annotated[User, Depends(current_user)]
 
 
 # "Only on the PC itself" is this one check, so the online version (#81) can change it in one place.
-LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+# Vite forwards /api, so the API always sees a local client address; the browser's own Host header (Vite passes it
+# through) shows where the browser was pointed. A phone on the Wi-Fi (npm run dev -- --host) or a tunnel arrives with
+# another Host, and a proxy that adds forwarding headers is relaying someone else, so both are refused.
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+FORWARDING_HEADERS = ("x-forwarded-for", "forwarded")
+
+
+def from_this_pc(request: Request) -> bool:
+    client_host = request.client.host if request.client else ""
+    addressed_to = request.url.hostname or ""
+    forwarded = any(header in request.headers for header in FORWARDING_HEADERS)
+    return client_host in LOCAL_HOSTS and addressed_to in LOCAL_HOSTS and not forwarded
 
 
 def on_this_pc(request: Request, what: str) -> None:
-    host = request.client.host if request.client else ""
-    if host not in LOCAL_HOSTS:
+    if not from_this_pc(request):
         raise BookkeepingError(f"{what} is only done on the PC that runs CARDLOT.")

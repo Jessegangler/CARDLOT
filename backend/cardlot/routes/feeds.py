@@ -39,6 +39,7 @@ class FeedLineOut(BaseModel):
     matched_entry_ids: list[int]
     suggestion: SuggestionOut | None
     note: str
+    flag: str  # why a person must look at it first; empty for most lines
 
 
 class MatchIn(BaseModel):
@@ -234,6 +235,7 @@ def _line_out(session: DbSession, line: FeedLine) -> FeedLineOut:
         status=line.status.value,
         matched_entry_ids=[match.entry_id for match in line.matches],
         note=line.note,
+        flag=line.flag,
         suggestion=SuggestionOut(
             kind=suggestion.kind,
             label=suggestion.label,

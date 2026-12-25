@@ -137,6 +137,17 @@ export function saveGoal(metric: GoalMetric, target: number | null, period: Goal
   return putJson<Goals>(goalsPath(period), { [metric]: target });
 }
 
+/** What a goal was from the period starting `starts` on (#516). A null target: it was taken away then. */
+export interface GoalTarget {
+  metric: GoalMetric;
+  starts: string;
+  target: number | null;
+}
+
+export function loadGoalTargets(period: GoalPeriod = "month"): Promise<GoalTarget[]> {
+  return getJson<GoalTarget[]>(`/api/performance/goals/history?period=${period}`);
+}
+
 export type OutsideSourceKey = "ebay" | "whatnot" | "youtube";
 
 /** What one outside service counts (backend/cardlot/services/outside_analytics.py). */

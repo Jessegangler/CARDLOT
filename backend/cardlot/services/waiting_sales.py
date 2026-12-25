@@ -20,7 +20,6 @@ from . import low_value_cards, pile_sales, sales
 from .cards import SELLABLE_STATUSES
 from .ledger import require_writer
 from .pile_sales import PileCards
-from .problems import FEE_ACCOUNT_BY_PAYMENT_METHOD
 
 PAYMENTS = (acct.PaymentMethod.SHOW_CASH, acct.PaymentMethod.PAYPAL, acct.PaymentMethod.VENMO, acct.PaymentMethod.ZELLE)
 FEE_DAYS = 90  # how long a sale without its fee stays on the list to fill in
@@ -222,7 +221,7 @@ def without_fee(session: Session, today: date) -> list[WithoutFee]:
         .join(JournalEntry, JournalEntry.id == Sale.entry_id)
         .where(
             Sale.channel == Channel.DIRECT,
-            Sale.payment_method.in_([method.value for method in FEE_ACCOUNT_BY_PAYMENT_METHOD]),
+            Sale.payment_method.in_([method.value for method in acct.FEE_ACCOUNT_BY_PAYMENT_METHOD]),
             Sale.fee_cents.is_(None),
             Sale.sale_date >= today - timedelta(days=FEE_DAYS),
             JournalEntry.reversed_by_entry_id.is_(None),

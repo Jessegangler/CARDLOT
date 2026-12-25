@@ -19,6 +19,7 @@ const LINE: FeedLine = {
   matched_entry_ids: [],
   suggestion: null,
   note: "",
+  flag: "",
 };
 const ACCOUNTS = [account(1, "Test Bank", true), account(5300, "Shipping")];
 const OTHER_BANKS = [account(2, "Test PayPal", true)];
@@ -62,6 +63,23 @@ describe("statement line on Reconcile", () => {
     expect(screen.getByRole("link", { name: "Wrap up that event" })).toHaveAttribute("href", "#/events/shows/4");
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Match", "Discuss"]);
     expect(screen.getByRole("button", { name: "OK" })).toBeDisabled();
+  });
+
+  it("opens a PayPal withdrawal as a transfer to the bank, never as an expense", async () => {
+    const book = vi.spyOn(booksApi, "createFromFeedLine").mockResolvedValue({} as never);
+    const transfer = {
+      kind: "transfer",
+      label: "Transfer to Test PayPal",
+      entry_ids: [],
+      rule_id: null,
+      account_id: 2,
+    };
+    const done = renderRow(vi.fn(), true, { ...LINE, flag: "TEST reason", suggestion: transfer });
+    expect(screen.getByText("Check first: TEST reason")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(book).toHaveBeenCalledWith(5, { account_id: 2, description: "Transfer to Test PayPal" });
   });
 
   it("codes the line to an account with a known contact", async () => {
