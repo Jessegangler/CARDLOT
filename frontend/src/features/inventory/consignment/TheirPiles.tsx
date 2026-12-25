@@ -1,5 +1,5 @@
-// Someone else's cards kept by count and not one by one (#481): taking a pile in, and what became of it. They are sold in
-// New sale, from the low-value piles. The rules live in the server's services/named_piles.py and low_value_cards.py.
+// Someone else's cards kept by count and not one by one (#481): taking a pile in, and what became of it. They are sold with
+// "Sell to a buyer", from the low-value piles. The rules live in the server's services/named_piles.py and low_value_cards.py.
 
 import { useState, type FormEvent } from "react";
 import { can } from "../../../lib/whoIsIn";

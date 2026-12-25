@@ -86,8 +86,8 @@ export function LowValueTab({ v }: ViewProps) {
         <>
           {owner ? (
             <div className="low-value-intro">
-              These belong to {owner}, so they have no cost and don&apos;t count as our stock. Sell them in New sale.
-              Give some back, or say that some are lost, under Inventory › Consignment.
+              These belong to {owner}, so they have no cost and don&apos;t count as our stock. Sell them with “Sell to a
+              buyer”. Give some back, or say that some are lost, under Inventory › Consignment.
             </div>
           ) : null}
           <PoolFigures pool={pool} askingCents={pile?.asking_price_cents ?? null} isOurs={!owner} />
