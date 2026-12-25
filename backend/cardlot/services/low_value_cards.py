@@ -431,6 +431,7 @@ def recount(
     require(user, "count the low-value cards", Permission.BULK_CHANGE)
     if counted < 0:
         raise BookkeepingError("The count can't be negative.")
+    check_pile(session, pile_id)
     expected = pool(session, count_date, pile_id=pile_id)
     missing = expected.cards - counted
     if not missing:

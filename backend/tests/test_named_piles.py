@@ -4,6 +4,9 @@ exactly as it was. Made-up data only, with the figures worked out by hand."""
 import pytest
 from conftest import sign_in
 
+from cardlot.db import session_scope
+from cardlot.services import export_sheets
+
 PILE, EVENTS = "/api/inventory/low-value", "/api/bookkeeping/events"
 BOUGHT, SOLD = "2026-12-01", "2026-12-10"
 
@@ -109,6 +112,34 @@ def test_more_than_the_pile_holds_or_a_lot_is_refused(ask, boxes):
     # A lot can't claim the cost of a box: only the $4.00 in no pile and no lot is free.
     ask("PUT", f"{PILE}/lots", {"lot": "TEST other lot", "cost_cents": 401}, refused="$4.00")
     ask("POST", f"{PILE}/piles", {"name": "test  Dollar box"}, refused="already")
+
+
+def test_a_count_of_a_pile_that_does_not_exist_says_so(client, boxes):
+    headers = sign_in(client, "test-approver")
+    for are_gone in (True, False):
+        body = {"count_date": SOLD, "counted": 5, "are_gone": are_gone, "pile_id": 999}
+        answer = client.post(f"{PILE}/count", json=body, headers=headers)
+        assert (answer.status_code, answer.json()["detail"]) == (404, "That pile does not exist.")
+    assert client.get(f"{PILE}/count", params={"on": SOLD, "pile_id": 999}, headers=headers).status_code == 404
+
+
+def test_download_everything_names_the_pile_of_every_row(client, ask, boxes):
+    dollar, _quarter = boxes
+    from_pile = [{"count": 2, "price_cents": 200, "pile_id": dollar}, {"count": 3, "price_cents": 30}]
+    body = {"entry_date": SOLD, "reference": "TEST sale", "cards": [], "from_pile": from_pile, "post_now": True}
+    ask("POST", f"{EVENTS}/direct-sale", body | {"payment_method": "zelle", "buyer_state": "OH"})
+
+    def rows(sheets, name, *headings):
+        sheet = next(sheet for sheet in sheets if sheet.name == name)
+        columns = {column.title: column.value for column in sheet.columns}
+        return [tuple(columns[heading](row) for heading in headings) for row in sheet.rows]
+
+    with session_scope(client.app.state.session_factory) as session:
+        moves = rows(export_sheets.low_value_cards(session), "Low-value cards", "Pile", "Cards in or out")
+        sold = rows(export_sheets.sales(session), "Low-value cards sold", "Pile", "Cards")
+    bought = [("", 60), ("", 40), ("TEST dollar box", 50), ("TEST quarter box", 200)]
+    assert sorted(moves) == sorted([*bought, ("TEST dollar box", -2), ("", -3)])
+    assert sold == [("TEST dollar box", 2), ("", 3)]
 
 
 def test_a_waiting_sale_leaves_its_own_pile_once_it_is_paid(ask, boxes):
