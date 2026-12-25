@@ -6,4 +6,4 @@ set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run this as root (put sudo in front)." >&2; exit 1; }
 umask 022 # Caddy, which is another user, has to read the screens this builds
 cd /opt/cardlot/backend
-exec .venv/bin/python -m cardlot.server_updater
+exec .venv/bin/python -m cardlot.server_updater "$@"

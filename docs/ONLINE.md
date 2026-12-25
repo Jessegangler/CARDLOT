@@ -40,7 +40,8 @@ in **Settings › Account**. Until this is set, no email is sent.
 
 `cardlot-update`, as root. It shows what changed and asks once, saves a checked backup, closes CARDLOT, updates it and
 opens it again. If anything fails, the version from before comes back, with its books. Was it cut off halfway? Run it
-again: it goes back first. People can't use CARDLOT for those minutes, so not during a show or an import.
+again: it keeps the new version if that had opened, and goes back if not. CARDLOT stays closed while it is half done.
+People can't use CARDLOT for those minutes, so not during a show or an import.
 
 ## Put a backup back
 

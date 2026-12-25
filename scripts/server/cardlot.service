@@ -3,6 +3,8 @@
 Description=CARDLOT
 After=network-online.target
 Wants=network-online.target
+# cardlot-update puts this file there while the code or the books are half done.
+ConditionPathExists=!/opt/cardlot/.git/cardlot-keep-closed
 
 [Service]
 User=cardlot
