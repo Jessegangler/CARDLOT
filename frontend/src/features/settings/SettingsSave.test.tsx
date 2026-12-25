@@ -7,6 +7,8 @@ import { setPermissions } from "../../lib/whoIsIn";
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+const ACTIVE = { switched_off: false, last_sign_in_at: null, open_todos: 0 };
+
 describe("Settings that save (#146)", () => {
   const say = vi.fn();
   let users: { id: number; username: string; display_name: string; role: string; business_role_id: null }[];
@@ -39,6 +41,7 @@ describe("Settings that save (#146)", () => {
         if (refuse) return reply({ detail: refuse }, 400);
         const body = init.body ? JSON.parse(String(init.body)) : null;
         if (path === "/api/users") return reply(users);
+        if (path === "/api/people") return reply({ people: users.map((u) => ({ ...u, ...ACTIVE })), invitations: [] });
         if (path === "/api/roles") return reply(roles);
         if (path === "/api/users/2/permissions" && init.method === "PUT") {
           users = users.map((u) => (u.id === 2 ? { ...u, role: body.role } : u));

@@ -1,11 +1,30 @@
-// Settings › Users and roles: every real login, and picking someone's role. The server checks every change too, and keeps
-// at least one approver (backend/cardlot/services/roles.py).
+// Settings › Users and roles: every login, picking someone's role, and for who adds people also inviting, switching off
+// and handing over (#581). The server checks every change too, and keeps at least one approver
+// (backend/cardlot/services/roles.py and people.py).
 
-import { can, hasAll } from "../../lib/whoIsIn";
+import { Fragment, useState } from "react";
+import { can } from "../../lib/whoIsIn";
 import type { Role } from "../../app/session";
 import { Avatar } from "../../lib/Avatar";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { changeRole, loadRoles, loadUsers, ROLE_NAMES, type Login } from "./usersApi";
+import { when } from "./backupTimes";
+import { HandOver } from "./HandOver";
+import { Invitations } from "./Invitations";
+import { RoleOptions } from "./RoleOptions";
+import { SwitchOff } from "./SwitchOff";
+import {
+  changeRole,
+  givenRole,
+  loadPeople,
+  loadRoles,
+  loadUsers,
+  ROLE_NAMES,
+  shownName,
+  switchOn,
+  type Login,
+  type Person,
+  type RoleChoice,
+} from "./usersApi";
 
 const ABOUT: Record<Role, string> = {
   approver: "can post, approve, reverse and lock in the books, and change roles",
@@ -19,83 +38,116 @@ const ABOUT: Record<Role, string> = {
 /** Shown to everyone. The others are for who gives them. */
 const FIRST_ROLES: Role[] = ["approver", "partner", "accountant"];
 
-const shownName = (login: Login) => login.display_name || login.username;
 /** What a login's picker shows: a ready-made role, or the business's own by its number. */
 const valueOf = (login: Login) => (login.business_role_id === null ? login.role : String(login.business_role_id));
 
-interface Choice {
-  value: string;
-  name: string;
-  permissions: string[];
-  available: boolean;
-}
+const about = (person: Person) =>
+  person.last_sign_in_at ? `last sign-in ${when(person.last_sign_in_at)}` : "never signed in";
 
 export function UsersTab({ me, say }: { me: number; say: (text: string) => void }) {
   const mayChange = can("people");
-  const users = useLoad(loadUsers);
+  const people = useLoad(async () => (mayChange ? loadPeople() : null));
+  const users = useLoad(async (): Promise<Login[] | null> => (mayChange ? null : loadUsers()));
   const roles = useLoad(async () => (mayChange ? loadRoles() : null));
   const save = useAction();
+  const [switchingOff, setSwitchingOff] = useState<number | null>(null);
 
-  if (!users.data) {
-    return <section className="card set-card">{users.error || "Loading the logins…"}</section>;
+  const logins: (Login | Person)[] | null = people.data?.people ?? users.data;
+  if (!logins) {
+    return <section className="card set-card">{people.error || users.error || "Loading the logins…"}</section>;
   }
-  const choices: Choice[] = [
+  const choices: RoleChoice[] = [
     ...(roles.data?.ready_made ?? []).map((each) => ({ ...each, value: each.role, name: ROLE_NAMES[each.role] })),
     ...(roles.data?.business_roles ?? []).map((each) => ({ ...each, value: String(each.id) })),
   ];
-  const pick = (login: Login, { value, name }: Choice) =>
+  const pick = (login: Login, { value, name }: RoleChoice) =>
     save.run(async () => {
-      await changeRole(login.id, value in ROLE_NAMES ? { role: value as Role } : { business_role_id: Number(value) });
+      await changeRole(login.id, givenRole(value));
       say(
         `${shownName(login)} is now ${/^[aeiou]/i.test(name) ? "an" : "a"} ${value in ROLE_NAMES ? name.toLowerCase() : name}.`,
       );
-    }, users.reload);
+    }, people.reload);
+  const turnOn = (person: Person) =>
+    save.run(async () => {
+      await switchOn(person.id);
+      say(`${shownName(person)} can sign in again.`);
+    }, people.reload);
   const described = roles.data?.ready_made.map(({ role }) => role) ?? FIRST_ROLES;
   const isLater = (role: Role) => choices.some(({ value, available }) => value === role && !available);
 
   return (
     <section className="card set-card">
-      {users.data.map((login) => (
-        <div key={login.id} className="set-row">
-          <div className="set-user">
-            <Avatar name={shownName(login)} url={login.picture_url} className="set-avatar" />
-            <div>
-              <b>{shownName(login)}</b>
-              <div className="set-about">Signs in as {login.username}</div>
-            </div>
-          </div>
-          <select
-            className="in set-select"
-            value={valueOf(login)}
-            disabled={!roles.data || save.busy || login.id === me}
-            title={mayChange && login.id === me ? "Nobody can change their own role." : undefined}
-            aria-label={`${shownName(login)}'s role`}
-            onChange={(e) => {
-              const picked = choices.find(({ value }) => value === e.target.value);
-              if (picked) void pick(login, picked);
-            }}
-          >
-            {choices.length ? (
-              choices.map((choice) => (
-                <option
-                  key={choice.value}
-                  value={choice.value}
-                  disabled={!choice.available || !hasAll(choice.permissions)}
+      {logins.map((login) => {
+        const person = "switched_off" in login ? login : null;
+        return (
+          <Fragment key={login.id}>
+            <div className="set-row">
+              <div className="set-user">
+                <Avatar name={shownName(login)} url={login.picture_url} className="set-avatar" />
+                <div>
+                  <b>{shownName(login)}</b>
+                  {person ? (person.switched_off ? " · Switched off" : " · Active") : null}
+                  <div className="set-about">
+                    Signs in as {login.username}
+                    {person ? ` · ${about(person)}` : null}
+                  </div>
+                </div>
+              </div>
+              <div className="set-row-buttons">
+                <select
+                  className="in set-select"
+                  value={valueOf(login)}
+                  disabled={!roles.data || save.busy || login.id === me}
+                  title={mayChange && login.id === me ? "Nobody can change their own role." : undefined}
+                  aria-label={`${shownName(login)}'s role`}
+                  onChange={(e) => {
+                    const picked = choices.find(({ value }) => value === e.target.value);
+                    if (picked) void pick(login, picked);
+                  }}
                 >
-                  {choice.name}
-                  {choice.available ? "" : " (not available yet)"}
-                </option>
-              ))
-            ) : (
-              <option value={valueOf(login)}>{login.business_role ?? ROLE_NAMES[login.role]}</option>
-            )}
-          </select>
-        </div>
-      ))}
+                  {choices.length ? (
+                    <RoleOptions choices={choices} />
+                  ) : (
+                    <option value={valueOf(login)}>{login.business_role ?? ROLE_NAMES[login.role]}</option>
+                  )}
+                </select>
+                {person && login.id !== me ? (
+                  <button
+                    className="btn2"
+                    disabled={save.busy}
+                    aria-label={`Switch ${person.switched_off ? "on" : "off"} ${shownName(login)}`}
+                    onClick={() => (person.switched_off ? turnOn(person) : setSwitchingOff(person.id))}
+                  >
+                    {person.switched_off ? "Switch on" : "Switch off"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            {person && people.data && switchingOff === person.id && !person.switched_off ? (
+              <SwitchOff
+                person={person}
+                people={people.data.people}
+                close={() => setSwitchingOff(null)}
+                done={() => {
+                  setSwitchingOff(null);
+                  say(`${shownName(person)} is switched off.`);
+                  people.reload();
+                }}
+              />
+            ) : null}
+          </Fragment>
+        );
+      })}
       {save.error || roles.error ? (
         <div role="alert" className="set-error">
           {save.error || roles.error}
         </div>
+      ) : null}
+      {people.data ? (
+        <>
+          <Invitations invitations={people.data.invitations} choices={choices} reload={people.reload} say={say} />
+          <HandOver me={me} people={people.data.people} done={() => window.location.reload()} />
+        </>
       ) : null}
       <ul className="set-roles">
         {described.map((role) => (
