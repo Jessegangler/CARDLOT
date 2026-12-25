@@ -89,7 +89,7 @@ build_cardlot() {
 
 start_cardlot() {
   install -m 644 "$SERVER_FILES/cardlot.service" /etc/systemd/system/cardlot.service
-  install -m 755 "$SERVER_FILES/cardlot-manage" /usr/local/bin/cardlot-manage
+  install -m 755 "$SERVER_FILES/cardlot-manage" "$SERVER_FILES/cardlot-update" /usr/local/bin/
   systemctl daemon-reload
   systemctl enable --quiet cardlot
   systemctl restart cardlot

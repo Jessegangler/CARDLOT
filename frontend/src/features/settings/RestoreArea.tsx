@@ -1,7 +1,7 @@
 // Settings › Backups, apart from "Save a backup now": putting a backup back (#263). Check it, see what would be lost,
 // type RESTORE. Today is saved first, and the swap happens when CARDLOT starts again; Undo puts today back.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "../../lib/apiClient";
 import { useLoad } from "../bookkeeping/useLoad";
 import { when } from "./backupTimes";
@@ -12,10 +12,12 @@ import {
   checkListed,
   liftEbayHold,
   loadRestoreStatus,
+  restoredAndOpenAgain,
   settleCard,
   undoRestore,
   type Checked,
   type RestoredCard,
+  type RestoreStatus,
 } from "./restoreApi";
 
 const COUNTED: [string, string][] = [
@@ -25,6 +27,8 @@ const COUNTED: [string, string][] = [
   ["card_photos", "photos"],
   ["receipts", "receipts"],
 ];
+
+const isRestarting = (status: RestoreStatus | null | undefined) => !!status?.pending && !!status.restarts_itself;
 
 function problemOf(problem: unknown): string {
   return problem instanceof ApiError ? problem.message : "Something went wrong. Nothing was changed.";
@@ -62,6 +66,11 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
     });
 
   const now = status.data;
+  const restarting = isRestarting(now);
+  useEffect(() => {
+    if (restarting) void restoredAndOpenAgain().then(() => window.location.reload());
+  }, [restarting]);
+
   return (
     <section className="card set-card set-restore" aria-label="Restore">
       <h2 className="h2">Restore a backup</h2>
@@ -70,7 +79,13 @@ export function RestoreArea({ zips, daily = [] }: { zips: string[]; daily?: { na
         CARDLOT saves a backup of today first, so you can undo it.
       </p>
 
-      {now?.pending ? (
+      {restarting ? (
+        <div className="set-warning" role="status">
+          Putting {now?.pending} back. CARDLOT closes and opens again by itself, which can take a few minutes. Leave
+          this page open: it loads again when it is done.
+        </div>
+      ) : null}
+      {now?.pending && !restarting ? (
         <div className="set-warning" role="status">
           {now.pending} goes back when CARDLOT starts again. Close both CARDLOT windows and start it again to finish.{" "}
           <button className="btn2" disabled={busy} onClick={() => run(cancelRestore)}>

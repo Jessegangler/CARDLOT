@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # systemd reads the settings the way the service gets them, so this can't end up with other ones.
-exec systemd-run --quiet --pty --collect --wait \
+exec systemd-run --quiet --pty --pipe --collect --wait \
   --uid=cardlot \
   --working-directory=/opt/cardlot/backend \
   --property=EnvironmentFile=/etc/cardlot/settings.env \
