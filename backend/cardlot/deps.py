@@ -28,14 +28,15 @@ TO_SET_UP_SECOND_STEP = {
     "/api/auth/second-step/start",
     "/api/auth/second-step/confirm",
 }
-# These wait for eBay or the bank, only read, or save through a connection of their own (backups, updates), and signing
-# in saves in steps. They must not keep everyone else from saving meanwhile.
+# These wait for eBay, the bank or another service, only read, or save through a connection of their own (backups,
+# updates), and signing in saves in steps. They must not keep everyone else from saving meanwhile.
 SAVES_IN_ITS_OWN_TIME = (
     "/api/auth/",
     "/api/backups",
     "/api/update",
     "/api/bookkeeping/bank-connections",
     "/api/bookkeeping/payouts/from-ebay",
+    "/api/connections/",
     "/api/person-data/find",
     "/api/sabo/cards/{card_id}/sold-on-ebay",
     "/api/sabo/double-sales/",
@@ -52,6 +53,7 @@ SAVES_IN_ITS_OWN_TIME = (
 ASKS_PASSWORD_AGAIN = {
     ("POST", "/api/bookkeeping/bank-connections/link"),
     ("POST", "/api/sabo/ebay/sign-in"),
+    ("POST", "/api/connections/youtube/key"),
     ("POST", "/api/roles"),
     ("PUT", "/api/roles/{role_id}"),
     ("DELETE", "/api/roles/{role_id}"),

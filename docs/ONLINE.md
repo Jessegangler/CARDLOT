@@ -79,7 +79,7 @@ opens again by itself, and everyone signs in again. Doesn't CARDLOT open at all?
 | What | Where |
 | --- | --- |
 | Database, uploads and the daily backups | `/var/lib/cardlot` |
-| CARDLOT's own key for the eBay and bank sign-ins | `/var/lib/cardlot-key` |
+| CARDLOT's own key for the eBay and bank sign-ins, and the keys typed on the Connections page | `/var/lib/cardlot-key` |
 | Settings and keys. Never in the repo or a chat | `/etc/cardlot/settings.env`, then `systemctl restart cardlot` |
 | The code. CARDLOT can't change it | `/opt/cardlot` |
 | What went wrong | `journalctl -u cardlot -n 50` for CARDLOT, `journalctl -u caddy -n 50` for the web address |
@@ -89,6 +89,6 @@ opens again by itself, and everyone signs in again. Doesn't CARDLOT open at all?
 
 - `CARDLOT_ONLINE=on`: CARDLOT refuses to start with sign-in switched off.
 - Only Caddy is on the internet, always with HTTPS. CARDLOT itself listens only inside the server, as a user that can
-  write in its data folder and the folder of its key, and nowhere else.
+  write in its data folder and the folder of its keys, and nowhere else.
 - Caddy passes on each visitor's own address. The limit on wrong passwords counts per address, so another web server or
   service in front of it has to do the same, or everybody shares one limit.

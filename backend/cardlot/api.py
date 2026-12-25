@@ -17,6 +17,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -43,6 +45,7 @@ from .errors import (
 from .leaked_passwords import is_leaked
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
+from .own_keys import OwnKeys
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
 from .routes import (
@@ -125,6 +128,7 @@ from .services.download_everything import DownloadMaker
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
+from .services.youtube_connection import YouTubeConnection
 from .sign_in_keys import KeyFileProblem, SignInKeys
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
@@ -177,7 +181,8 @@ def create_app(
     ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
     ``practice_copy`` tells the browser to say "Practice copy" on every page.
     ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md).
-    ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests)."""
+    ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests), and
+    the keys typed on the Connections page (own_keys.py; without it, it takes none)."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
         choice_allowed = not (practice_copy or online)
@@ -259,6 +264,9 @@ def create_app(
     app.state.notice_receiver = notice_receiver
     app.state.card_reader = card_reader
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
+    app.state.youtube_connection = YouTubeConnection(
+        OwnKeys(key_dir) if key_dir else None, app.state.outside_analytics, youtube_api
+    )
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
@@ -321,6 +329,7 @@ def create_app(
     app.include_router(updates.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
     app.add_exception_handler(OperationalError, _busy_response)
+    app.add_exception_handler(RequestValidationError, _malformed_request_response)
 
     app.state.update_checker = update_checker or UpdateChecker()
 
@@ -354,6 +363,12 @@ def _lock_sign_ins_with_newest_key(
 def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
     status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
     return JSONResponse(status_code=status, content={"detail": str(error)})
+
+
+def _malformed_request_response(_request: Request, error: Exception) -> JSONResponse:
+    """FastAPI's own answer, without what was sent: that can be a key or a password (#440)."""
+    problems = [{name: value for name, value in problem.items() if name != "input"} for problem in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(problems)})
 
 
 def _busy_response(_request: Request, error: Exception) -> JSONResponse:

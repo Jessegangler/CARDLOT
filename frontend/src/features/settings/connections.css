@@ -1,0 +1,254 @@
+/* Settings › Connections, and the guides behind its buttons (#440). */
+.connections-now,
+.connection-card,
+.guide {
+  display: grid;
+  gap: 12px;
+}
+.connections-now p,
+.connection-card p,
+.guide p {
+  margin: 0;
+  line-height: 1.5;
+}
+.connections-head,
+.guide-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.connections-lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connections-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--track);
+}
+.connections-lines .connection-line-broken {
+  margin: 0 -10px;
+  padding: 12px 10px;
+  border: 1px solid var(--warning);
+  border-radius: 10px;
+}
+.connection-words {
+  flex: 1 1 200px;
+  line-height: 1.45;
+}
+.connection-sign {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line2);
+  border-radius: 50%;
+  color: var(--muted);
+  font-weight: 800;
+}
+.connection-sign-connected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.connection-sign-broken {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+.connections-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+.connection-card {
+  align-content: start;
+  justify-items: start;
+}
+.connection-card > .connections-head {
+  width: 100%;
+}
+.connection-card h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.connection-card-broken {
+  border-color: var(--warning);
+}
+.connection-state {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.connection-card-connected .connection-state {
+  color: var(--accent);
+}
+.connection-card-broken .connection-state {
+  color: var(--warning);
+}
+.connection-ask {
+  display: grid;
+  gap: 8px;
+}
+
+.guide {
+  width: 100%;
+  max-width: 640px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  gap: 16px;
+}
+.guide .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.guide h2:focus {
+  outline: none;
+}
+.guide-done {
+  justify-items: center;
+  padding: 36px 18px;
+  text-align: center;
+}
+.guide-done .connection-sign {
+  width: 56px;
+  height: 56px;
+  font-size: 28px;
+}
+.guide-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.guide-progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.guide-list {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding-left: 20px;
+  line-height: 1.45;
+}
+.guide-open {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+.guide-box {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.guide-box-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.guide-box-row .in {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+}
+.guide-works {
+  color: var(--accent);
+  font-weight: 600;
+}
+.guide-stuck summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--link);
+  font-weight: 600;
+  cursor: pointer;
+}
+.guide-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.guide > .guide-buttons {
+  justify-content: space-between;
+}
+
+/* The drawing of the other site's page. */
+.step-picture {
+  margin: 0;
+}
+.step-picture figcaption {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.step-picture-page {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 420px;
+  padding: 0 14px 16px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.step-picture-bar {
+  display: flex;
+  gap: 5px;
+  justify-self: stretch;
+  margin: 0 -14px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.step-picture-bar i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line2);
+}
+.step-picture-row {
+  justify-self: stretch;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+}
+.step-picture-spot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.step-picture-spot span {
+  padding: 7px 14px;
+  border: 2px solid var(--danger);
+  border-radius: 6px;
+  background: var(--card);
+  font-weight: 700;
+}
+.step-picture-spot em {
+  color: var(--danger);
+  font-style: normal;
+  font-weight: 700;
+}
+
+@media (max-width: 619px) {
+  .connections-lines .btn,
+  .connection-card > .btn,
+  .guide-open,
+  .guide-box-row .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

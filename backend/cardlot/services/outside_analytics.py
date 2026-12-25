@@ -73,6 +73,29 @@ class OutsideAnalytics:
         self._kept: dict[Source, tuple[float, SourceFigures]] = {}
         self._locks = {source: threading.Lock() for source in Source}
 
+    def use_youtube(self, youtube: YouTubeClient | None) -> None:
+        """From now on, without a restart (#440). What the one before it answered is forgotten."""
+        with self._locks[Source.YOUTUBE]:
+            self._youtube = youtube
+            self._kept.pop(Source.YOUTUBE, None)
+
+    def has_key(self, source: Source) -> bool:
+        return {Source.EBAY: self._ebay, Source.WHATNOT: self._whatnot, Source.YOUTUBE: self._youtube}[
+            source
+        ] is not None
+
+    def last_look(self, source: Source) -> SourceFigures | None:
+        """What it answered last, however long ago. Asks for nothing."""
+        kept = self._kept.get(source)
+        return kept[1] if kept else None
+
+    def forget_failure(self, source: Source) -> None:
+        """Before a person's own "Try again", so it really asks again. Not for eBay, which counts every call."""
+        with self._locks[source]:
+            last = self.last_look(source)
+            if last is not None and last.state == State.ERROR:
+                del self._kept[source]
+
     def figures(self, session: Session, source: Source) -> SourceFigures:
         loaders: dict[Source, Callable[[], SourceFigures]] = {
             Source.EBAY: lambda: ebay_figures(session, self._ebay),

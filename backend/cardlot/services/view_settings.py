@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..models import User, ViewSettings
 
-VIEWS = frozenset({"inventory"})
+VIEWS = frozenset({"inventory", "connections"})
 MAX_SETTINGS_LENGTH = 20_000
 
 

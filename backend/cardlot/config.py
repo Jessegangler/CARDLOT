@@ -6,9 +6,10 @@ CARDLOT_DB_URL      SQLAlchemy URL; defaults to SQLite inside the data folder.
 CARDLOT_BACKUP_DIR  a second folder for the automatic backups, such as a private OneDrive or Google Drive folder that
                     syncs by itself (docs/GO_LIVE.md). It must exist already, outside the data folder and the repo.
                     Unset (the default): every backup is on this one computer.
-CARDLOT_KEY_DIR     where CARDLOT keeps its own key for the saved eBay and bank sign-ins (sign_in_keys.py). It must be
-                    outside the data folder, the backups and the repo, so a copy of those opens nothing. The default is
-                    a folder of this computer's user: %LOCALAPPDATA%\\CARDLOT on Windows, else ~/.config/cardlot.
+CARDLOT_KEY_DIR     where CARDLOT keeps its own key for the saved eBay and bank sign-ins (sign_in_keys.py), and the keys
+                    typed on the Connections page (own_keys.py). It must be outside the data folder, the backups and
+                    the repo, so a copy of those opens nothing. The default is a folder of
+                    this computer's user: %LOCALAPPDATA%\\CARDLOT on Windows, else ~/.config/cardlot.
 CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the sign-in screen, and browsers on this
                     computer are signed in as the approver. "on": everyone signs in with a password. Turn it on
                     before go-live (docs/GO_LIVE.md).
@@ -37,7 +38,8 @@ EBAY_NOTICES_URL, EBAY_NOTICES_PASSWORD
                     and eBay keeps the production keys off. Never commit the password.
 YOUTUBE_API_KEY, YOUTUBE_CHANNEL
                     a Google key for the YouTube Data API and the channel's @name, for Performance > Marketing.
-                    Unset (the default) leaves the YouTube boxes empty. Never commit the key.
+                    Unset (the default) leaves the YouTube boxes empty. Never commit the key. One entered on the
+                    Connections page is used in its place.
 WHATNOT_API_TOKEN   a Whatnot personal access token that can only read shows and reports, for the same page.
                     Unset (the default) leaves the Whatnot box empty. Never commit it.
 """

@@ -60,6 +60,9 @@ MAY = {
 # was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
 # was for all three. A new route that only the approver may use is added to this list.
 APPROVER_ONLY = """
+    POST /connections/youtube/key
+    POST /connections/youtube/channel
+    DELETE /connections/youtube
     POST /papers/agree
     GET /papers/agreements
     PATCH /users/{user_id}
@@ -165,6 +168,7 @@ FOR_ALL_THREE = """
     POST /auth/second-step/recovery-codes
     POST /auth/second-step/off
     POST /auth/password-again
+    POST /connections/{service}/check
     PUT /users/me/views/{view}
     PATCH /users/me
     PUT /users/me/picture

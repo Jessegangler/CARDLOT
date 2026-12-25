@@ -186,6 +186,7 @@ WRITES_FILES = {
     "routes/backups.py": "a backup dropped on the page to restore",
     "services/update_steps.py": "how far an update got",
     "services/update_note.py": "what the page says about an update (#257)",
+    "own_keys.py": "the keys to outside services, which no backup may hold (#440)",
     "data/made_up_businesses/new_york_big/inventory.py": "a dummy file, made in a temporary folder (#475)",
     "whole_files.py": "how the two below are written",
     "sign_in_keys.py": "the key for the saved sign-ins, in no backup on purpose (#584)",
