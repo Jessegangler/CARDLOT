@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { booksApi, type Account } from "../api";
+import { booksApi, type Account, type StatementPreview } from "../api";
 import { ImportsExportsScreen } from "./ImportsExportsScreen";
 
 describe("Imports and exports", () => {
@@ -53,6 +53,7 @@ describe("Imports and exports", () => {
   });
 
   it("sends a bank statement with its account, and without dates", async () => {
+    vi.spyOn(booksApi, "previewStatement").mockResolvedValue({ has_own_importer: true } as StatementPreview);
     const upload = vi.spyOn(booksApi, "upload").mockResolvedValue([]);
     render(<ImportsExportsScreen isApprover go={vi.fn()} />);
 

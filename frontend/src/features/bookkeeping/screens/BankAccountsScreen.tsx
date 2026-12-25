@@ -8,13 +8,13 @@ import { refreshPaymentAccounts } from "../../settings/businessApi";
 import { booksApi } from "../api";
 import type { ScreenProps } from "../navigation";
 import { ErrorNote, LoadState } from "../ui";
-import { useAction, useLoad } from "../useLoad";
+import { useLoad } from "../useLoad";
 import { BankAccountCard } from "./bank/BankAccountCard";
 import { BankFeedCard } from "./BankFeedCard";
 import { AccountFormModal } from "./chart/AccountFormModal";
-import { describeUpload } from "./describeUpload";
 import { useMoneyAccounts } from "./moneyAccounts";
 import { StatementAccountField } from "./StatementAccountField";
+import { STATEMENT_FILES, useStatementImport } from "./statement/useStatementImport";
 
 export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
   const banks = useMoneyAccounts();
@@ -22,17 +22,8 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [accountName, setAccountName] = useState("");
-  const [imported, setImported] = useState("");
-  const upload = useAction();
-
-  function importStatement(file: File | undefined) {
-    if (!file) return;
-    setImported("");
-    void upload.run(async () => {
-      const [result] = await booksApi.upload([file], { kind: "bank_statement", accountName });
-      setImported(describeUpload(result));
-    }, banks.reload);
-  }
+  const statement = useStatementImport(banks.reload);
+  const chosen = banks.data?.find((bank) => bank.account.name === accountName)?.account;
 
   return (
     <>
@@ -56,16 +47,16 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
             value={accountName}
             onChange={setAccountName}
           />
-          {accountName ? (
+          {chosen ? (
             <label className="btn2 bkFileButton">
-              {upload.busy ? "Importing…" : "Choose the statement CSV"}
+              {statement.busy ? "Reading…" : "Choose the statement file"}
               <input
                 type="file"
                 hidden
-                accept=".csv"
-                disabled={upload.busy}
+                accept={STATEMENT_FILES}
+                disabled={statement.busy}
                 onChange={(e) => {
-                  importStatement(e.target.files?.[0]);
+                  statement.start(Array.from(e.target.files ?? []), chosen);
                   e.target.value = "";
                 }}
               />
@@ -73,8 +64,13 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
           ) : null}
         </div>
       ) : null}
-      {imported ? <p className="bkMuted">{imported}</p> : null}
-      <ErrorNote text={upload.error || options.error} />
+      {statement.done.map((file) => (
+        <p key={file.fileName} className="bkMuted">
+          {file.text}
+        </p>
+      ))}
+      {statement.dialog}
+      <ErrorNote text={statement.error || options.error} />
       <LoadState
         loading={banks.loading}
         error={banks.error}
