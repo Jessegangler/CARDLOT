@@ -923,6 +923,10 @@ class LowValueMove(Base):
     owed_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # The spreadsheet they came in with, to take them out again with it (services/import_piles.py).
     inventory_import_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_imports.id"), nullable=True)
+    # Cards of a sale that came back after their money did, so without an entry (services/problems.py).
+    sale_pile_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sale_pile_items.id", ondelete="CASCADE"), nullable=True
+    )
     # The binder these cards became, or the card that was logged on its own.
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
     show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)

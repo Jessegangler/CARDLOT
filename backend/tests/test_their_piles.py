@@ -17,6 +17,7 @@ from cardlot.services import (
     named_piles,
     pile_sales,
     problems,
+    sale_changes,
 )
 from cardlot.services.accounts import PaymentMethod
 from cardlot.services.consignments import IN, NewPile, Terms
@@ -127,6 +128,23 @@ def test_cards_without_their_money_have_to_wait_for_it(session, approver, pile):
     sale = sell(session, approver, pile, 20, 1000)
     with pytest.raises(BookkeepingError, match="with the money"):
         refund(session, approver, sale, 0, 8)
+
+
+def test_cards_can_come_back_days_after_a_part_of_the_money_did(session, approver, pile):
+    """Nothing is booked for them, and once the rest is refunded, the owner is owed only for what stayed away."""
+    sale = sell(session, approver, pile, 20, 1000)
+    refund(session, approver, sale, 400, 0)
+    before = (owed(session), booked(session, "4010"))
+    assert refund(session, approver, sale, 0, 8) is None
+    assert (owed(session), booked(session, "4010")) == before == (420, 180)
+    assert left(session, pile) == 188
+    back = [(change.day, change.cards_back) for change in sale_changes.sale_changes(session) if change.cards_back]
+    assert back == [(LATER, 8)]
+    # The other 12 never come back: 12/20 of the owner's $7.00.
+    refund(session, approver, sale, 600, 0)
+    assert (owed(session), booked(session, "4010"), booked(session, "5000")) == (420, 0, -420)
+    changes = [change for change in sale_changes.sale_changes(session) if change.item]
+    assert (sum(each.cards_back for each in changes), sum(each.refunded_cents for each in changes)) == (8, 1000)
 
 
 def test_a_cancelled_or_undone_sale_owes_nothing(session, approver, pile):
