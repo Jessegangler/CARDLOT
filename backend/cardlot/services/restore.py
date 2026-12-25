@@ -11,9 +11,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from sqlalchemy import delete
+
 from .. import audit
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
+from ..models import AuthToken, PasswordLink
 from .backup_zip import unpack
 from .backups import (
     FILES_FOLDER,
@@ -67,7 +70,7 @@ def _restore_database(plan: BackupPlan, backup: Path, named: Path) -> Restored:
         raise BookkeepingError(f"The backup was not restored: {error}") from error
     finally:
         incoming.unlink(missing_ok=True)
-    _note_in_the_audit_log(plan.db_url, named)
+    _sign_everyone_out(plan.db_url, named)
     return Restored(contents, saved_first)
 
 
@@ -114,11 +117,14 @@ def _save_as_it_is(database: Path, backups_dir: Path) -> Path:
     return saved
 
 
-def _note_in_the_audit_log(db_url: str, backup: Path) -> None:
+def _sign_everyone_out(db_url: str, backup: Path) -> None:
+    """A backup can hold a session or password link that was ended since. It must not let anyone in again."""
     engine = make_engine(db_url)
     try:
         init_db(engine)  # the backup may be from before the newest columns
         with session_scope(make_session_factory(engine)) as session:
+            session.execute(delete(AuthToken))
+            session.execute(delete(PasswordLink))
             audit.log(session, None, "backup.restore", detail=backup.name)
     finally:
         engine.dispose()

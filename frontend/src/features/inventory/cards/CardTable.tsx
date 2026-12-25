@@ -38,17 +38,12 @@ import {
   type SaboCards,
   type Sort,
 } from "./cardsApi";
-import { NO_FILTERS, VIEWS, countFilters, filterChips, nextSort } from "./cardTableLogic";
+import { NO_FILTERS, VIEWS, countFilters, countLabel, filterChips, nextSort } from "./cardTableLogic";
 import { cleanSettings, loadViewSettings, makeSaver, type ViewSettings } from "./viewSettings";
 
 const PAGE = 100;
 /** How long to wait after the last key before searching. */
 const TYPING_PAUSE_MS = 250;
-/** "Showing 100 of 431 cards", or "431 cards" when they're all here. */
-function countLabel(shown: number, total: number | null): string {
-  if (total === null || total === shown) return `${shown} card${shown === 1 ? "" : "s"}`;
-  return `Showing ${shown} of ${total} cards`;
-}
 
 interface CardTableProps {
   /** Goes up when cards are added or cleared elsewhere, so the table loads again. */
@@ -419,7 +414,7 @@ function LoadedCardTable({
 
       <div className="card card-table" tabIndex={0} aria-label="Cards. Press ? for keys" onKeyDown={onKey}>
         <div className="card-table-count">
-          {cards.loading ? "Loading…" : countLabel(rows.length, total)}
+          {cards.loading ? "Loading…" : countLabel(rows.length, cards.data)}
           {total && selected.size === 0 ? (
             <button
               className="card-table-keys inv-select-all"

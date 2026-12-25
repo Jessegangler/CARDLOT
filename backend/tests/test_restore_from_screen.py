@@ -79,6 +79,17 @@ def test_restore_asked_on_screen_is_done_at_the_next_start_and_can_be_undone(cli
     assert client.get("/api/backups/restore", headers=sign_in(client, "test-approver")).json()["cards"] == []
 
 
+def test_nobody_is_signed_in_by_an_old_session_in_a_backup(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    plan = client.app.state.backup_plan
+    daily = back_up(plan).path  # a whole copy, sessions included
+    client.close()
+    client.app.state.session_factory.kw["bind"].dispose()
+    gc.collect()
+    restore_from_command_line(plan, daily)
+    assert restart(client, tmp_path).get("/api/auth/me", headers=headers).status_code == 401
+
+
 def test_saving_today_first_never_deletes_the_backup_picked_to_restore(client, tmp_path):
     headers = sign_in(client, "test-approver")
     for _ in range(3):  # three backup files are kept: the oldest is next to go
@@ -165,6 +176,24 @@ def test_a_browser_on_another_device_never_restores(client):
             refused = client.post(path, json=body, headers=headers | elsewhere)
             assert refused.status_code == 400 and "only done on the PC" in refused.json()["detail"]
     assert client.get("/api/backups/restore", headers=headers).json()["pending"] is None
+
+
+def test_online_it_restores_from_any_browser_and_restarts_itself(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    backup, _data = newest_zip(client, headers)
+    restarts = []
+    client.app.state.restart = lambda: restarts.append("restart")
+    elsewhere = TestClient(client.app, base_url="https://cards.example.com", client=("203.0.113.5", 50000))
+
+    wrong = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "yes"}, headers=headers)
+    accountant = sign_in(client, "test-accountant")
+    refused = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=accountant)
+    assert wrong.status_code == 400 and refused.status_code == 403
+    assert restarts == []
+
+    asked = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=headers)
+    assert asked.json()["pending"] == backup and asked.json()["restarts_itself"]
+    assert restarts == ["restart"]
 
 
 def drop(client, headers, name, data):

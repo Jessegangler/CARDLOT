@@ -113,6 +113,8 @@ class CardOut(CardFacts):
     # The buyer whose payment it waits for (#272), so nobody sells it to someone else.
     waiting_for: str = ""
     has_front_photo: bool = False
+    # The spreadsheet import it came in with (#481). Only on the inventory's lists.
+    came_in_with: str = ""
     sold_on_ebay: bool = False  # sold there, waiting for the payout (#231)
     ebay_order_id: str = ""  # that order, while it waits
     # Columns of someone's own spreadsheet that have no field here (#433): their heading and their words.

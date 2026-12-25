@@ -117,7 +117,11 @@ APPROVER_ONLY = """
     GET /backups/restore
     POST /backups/restore/cards/{row_id}/settle
     DELETE /backups/restore/ebay-hold
+    GET /download-everything
+    POST /download-everything
+    GET /download-everything/{name}
     POST /inventory/imports
+    PATCH /inventory/imports/{import_id}
     POST /inventory/imports/{import_id}/undo
     GET /beta-testing
     GET /beta-testing/dummy-files/{name}/download

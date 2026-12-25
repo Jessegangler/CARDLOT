@@ -50,6 +50,8 @@ export interface CardRow extends Partial<CardFacts> {
   /** The buyer whose payment it waits for (#272). Empty when it isn't in a waiting sale. */
   waiting_for?: string;
   has_front_photo?: boolean;
+  /** The name of the spreadsheet import it came in with (#481), or "". */
+  came_in_with?: string;
   sold_on_ebay?: boolean;
   /** Columns of someone's own spreadsheet that have no field here (#433): their heading and their words. */
   extra_fields?: Record<string, string>;
@@ -84,6 +86,7 @@ export type ListFilter =
   | "lot"
   | "assigned_to"
   | "location"
+  | "came_in_with"
   | Exclude<TextFact, "print_run" | "cert_number" | "condition" | "notes" | "graded_answer" | "numbered_answer">;
 /** Yes, no, or null for any. "numbered" is a card with a print run, such as /299. */
 export type FlagFilter = FlagFact | "numbered";
@@ -140,6 +143,8 @@ export interface FilterChoices {
   variations: string[];
   graders: string[];
   grades: string[];
+  /** The names of the spreadsheet imports that cards came in with (#481). */
+  imports?: string[];
   /** The names of the extra fields that cards have. */
   extra_fields?: string[];
 }
@@ -169,17 +174,27 @@ export function cardsPath(query: CardQuery, offset = 0): string {
   return `/api/inventory/cards?${params.toString()}`;
 }
 
-/** The first `limit` cards that match, and how many match in all (for "Showing 100 of 431"). */
-export async function loadCards(query: CardQuery): Promise<{ items: CardRow[]; total: number | null }> {
+export interface CardList {
+  items: CardRow[];
+  /** How many rows match in all (for "Showing 100 of 431"). */
+  total: number | null;
+  /** What they add up to, where a group counts as all its cards. */
+  totalCards?: number | null;
+  totalCostCents?: number | null;
+}
+
+/** The first `limit` cards that match, and the totals of all that do. */
+export async function loadCards(query: CardQuery): Promise<CardList> {
   const items: CardRow[] = [];
-  let total: number | null = null;
+  let totals: Omit<CardList, "items"> = { total: null };
   for (let offset = 0; offset < query.limit; offset += MAX_PER_REQUEST) {
     const page = await getPage<CardRow>(cardsPath(query, offset));
-    items.push(...page.items);
-    total = page.total;
+    const { items: more, ...found } = page;
+    items.push(...more);
+    totals = found;
     if (page.items.length < MAX_PER_REQUEST) break;
   }
-  return { items, total };
+  return { items, ...totals };
 }
 
 export function loadFilterChoices(): Promise<FilterChoices> {

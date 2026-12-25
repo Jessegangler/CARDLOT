@@ -8,6 +8,8 @@ Errors come back as {"detail": "<plain-English reason>"} with a 4xx status (docs
 from __future__ import annotations
 
 import logging
+import os
+import signal
 import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -49,6 +51,7 @@ from .routes import (
     contacts,
     dashboard,
     documents,
+    download_everything,
     events,
     feeds,
     grading,
@@ -100,6 +103,7 @@ from .services import (
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
+from .services.download_everything import DownloadMaker
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
@@ -134,6 +138,7 @@ def create_app(
     notice_receiver: NoticeReceiver | None = None,
     address: str = OWN_ADDRESS,
     mailer: Mailer | None = None,
+    online: bool = False,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -149,7 +154,8 @@ def create_app(
     ``leaked_password_check`` says whether a new password is known from a break-in (leaked_passwords.py).
     ``notice_receiver`` is where eBay's account deletion notices are picked up.
     ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
-    ``practice_copy`` tells the browser to say "Practice copy" on every page."""
+    ``practice_copy`` tells the browser to say "Practice copy" on every page.
+    ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md)."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
         backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
@@ -181,6 +187,10 @@ def create_app(
             ebay_health.keys_gone(session)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
+    download_maker = None
+    if backups_dir is not None:
+        download_maker = DownloadMaker(session_factory, files_dir, backups_dir.parent / "downloads")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
@@ -199,6 +209,8 @@ def create_app(
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
+        if download_maker is not None:
+            threading.Thread(target=download_maker.keep_tidy, args=(stop,), daemon=True).start()
         yield
         stop.set()
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
@@ -208,10 +220,12 @@ def create_app(
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
     app.state.backup_plan = backup_plan
+    app.state.download_maker = download_maker
     app.state.sign_in_required = sign_in_required
     app.state.practice_copy = practice_copy
     app.state.address = address
     app.state.mailer = mailer
+    app.state.restart = _close_to_be_opened_again if online else None
     app.state.leaked_password_check = leaked_password_check
     app.state.plaid = plaid
     app.state.ebay = ebay
@@ -255,6 +269,7 @@ def create_app(
     app.include_router(reports.router)
     app.include_router(notifications.router)
     app.include_router(backups.router)
+    app.include_router(download_everything.router)
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)
@@ -294,6 +309,11 @@ def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResp
     return JSONResponse(status_code=status, content={"detail": str(error)})
 
 
+def _close_to_be_opened_again() -> None:
+    """The server's service (scripts/server/cardlot.service) opens CARDLOT again whenever it closes."""
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 settings = load_settings()
 if settings.practice_copy:
     open_practice_folder(settings.data_dir)
@@ -313,4 +333,5 @@ app = create_app(
     notice_receiver=settings.notice_receiver,
     address=settings.address,
     mailer=settings.mailer,
+    online=settings.online,
 )

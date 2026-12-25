@@ -31,7 +31,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import Account
 from ..services import accounts as acct
 from ..services import business, chart_admin, chart_files
-from ..services.chart import TAX_EXEMPT, TAX_RATES
+from ..services.chart import TAX_EXEMPT
 
 router = APIRouter(prefix="/api/bookkeeping/accounts", tags=["chart of accounts"])
 
@@ -105,8 +105,8 @@ def list_accounts(session: DbSession, _user: CurrentUser) -> list[AccountOut]:
 
 
 @router.get("/options")
-def options(_user: CurrentUser) -> OptionsOut:
-    return OptionsOut(account_types=list(chart_admin.ACCOUNT_TYPES), tax_rates=list(TAX_RATES))
+def options(session: DbSession, _user: CurrentUser) -> OptionsOut:
+    return OptionsOut(account_types=list(chart_admin.ACCOUNT_TYPES), tax_rates=chart_admin.tax_rates(session))
 
 
 @router.get("/posting-rule-check")

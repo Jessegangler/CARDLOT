@@ -27,7 +27,7 @@ from ..models import Card, CardStatus, InventoryImport, User, as_utc, utcnow
 from ..money import Cents, dollars
 from ..permissions import Permission, require
 from ..us_time import EASTERN, local
-from . import cards_already_in
+from . import cards_already_in, import_names
 from .card_names import name_key, use_spellings_in_use
 from .card_traces import fingerprint_of_new, what_happened
 from .cards import next_serials
@@ -68,6 +68,7 @@ class Reading:
     file: reader.FilePreview  # every card in the file
     again: cards_already_in.Found
     cards: list[CardDraft]  # the ones that come in
+    known: list[str]  # serials of the cards that kept the others out
 
     @property
     def seen(self) -> str:
@@ -107,11 +108,11 @@ def _compare(session: Session, found: reader.FilePreview, choices: Choices) -> R
     """With the cards that are in now."""
     found.warnings.extend(_keep_lots_to_one_date(session, found.cards))
     again = cards_already_in.find(session, found.cards)
-    stay_out = {id(draft) for draft, _card in again.sure}
-    stay_out |= {id(asked.draft) for asked in again.asked if not choices.brings_in(asked)}
+    kept_out = [*again.sure, *((asked.draft, asked.card) for asked in again.asked if not choices.brings_in(asked))]
+    stay_out = {id(draft) for draft, _card in kept_out}
     cards = [card for card in found.cards if id(card) not in stay_out]
     found.warnings.extend(_hold_what_sellers_have(cards))
-    return Reading(found, again, cards)
+    return Reading(found, again, cards, [card.serial for _draft, card in kept_out])
 
 
 def total_cards(cards: Sequence[CardDraft]) -> int:
@@ -178,6 +179,13 @@ def save(
     made = InventoryImport(
         created_by=user,
         file_name=file_name[:255],
+        name=import_names.first_name(
+            session,
+            file_name[:255],
+            [sheet.name for sheet in found.sheets],
+            list(dict.fromkeys(draft.sheet for draft in drafts)),
+            reading.known,
+        ),
         file_hash=_hash(data),
         choices={
             "sheets": choices.sheets,
