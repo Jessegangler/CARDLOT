@@ -10,6 +10,7 @@ const IMPORTED: SheetImport = {
   created_at: "2026-12-23T12:00:00Z",
   created_by: "TEST",
   file_name: "TEST.csv",
+  name: "TEST",
   cards: 2,
   cost_cents: 1500,
   sold_cards: 0,

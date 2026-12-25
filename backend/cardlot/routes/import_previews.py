@@ -5,6 +5,7 @@ POST /api/inventory/imports           the same, plus ``cards``, ``cost_cents`` a
                                       said yes to
 GET  /api/inventory/imports           the latest ones, and whether each can be undone
 POST /api/inventory/imports/{id}/undo
+PATCH /api/inventory/imports/{id}     {name}: what its cards are found by in the inventory
 
 Both uploads take these choices:
     ``sheets``       JSON list of the sheet names to read; without it, every sheet that looks like an inventory
@@ -24,7 +25,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, UploadFile
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
@@ -34,7 +35,7 @@ from ..imports.any_sheet.fields import FIELDS
 from ..imports.any_sheet.files import MAX_SHEET_FILE_BYTES
 from ..imports.any_sheet.matching import ColumnMatch
 from ..models import CardStatus, InventoryImport, as_utc
-from ..services import inventory_imports
+from ..services import import_names, inventory_imports
 from ..services.cards_already_in import Asked, Doubt
 from ..services.inventory_imports import Choices, Reading
 from ..services.ledger import require_writer
@@ -154,6 +155,7 @@ class ImportOut(BaseModel):
     created_at: datetime
     created_by: str
     file_name: str
+    name: str
     cards: int
     rows: int
     cost_cents: int
@@ -250,6 +252,17 @@ def undo_import(import_id: int, session: DbSession, user: CurrentUser) -> Import
     return _import_out(row, "This import is already undone.")
 
 
+class ImportNameIn(BaseModel):
+    name: str = Field(max_length=import_names.LONGEST_NAME)
+
+
+@router.patch("/imports/{import_id}")
+def rename_import(import_id: int, body: ImportNameIn, session: DbSession, user: CurrentUser) -> dict[str, str]:
+    row = import_names.rename(session, user, import_id, body.name)
+    session.commit()
+    return {"name": row.name}
+
+
 def _uploaded(file: UploadFile) -> tuple[str, bytes]:
     # One byte past the limit is enough to see that a file is too big.
     return file.filename or "The file", file.file.read(MAX_SHEET_FILE_BYTES + 1)
@@ -261,6 +274,7 @@ def _import_out(row: InventoryImport, why_not: str) -> ImportOut:
         created_at=as_utc(row.created_at),
         created_by=(row.created_by.display_name or row.created_by.username) if row.created_by else "",
         file_name=row.file_name,
+        name=import_names.shown_name(row),
         cards=row.cards,
         rows=row.rows,
         cost_cents=row.cost_cents,

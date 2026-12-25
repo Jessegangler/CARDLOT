@@ -85,11 +85,23 @@ export function getJson<Response_>(path: string): Promise<Response_> {
   return send<Response_>(path, { method: "GET" });
 }
 
-/** A page of a list, with the total from the server's `X-Total-Count` header (null if it didn't send one). */
-export async function getPage<Item>(path: string): Promise<{ items: Item[]; total: number | null }> {
+/** A page of a list, with the totals from the server's `X-Total-…` headers (null for one it didn't send). */
+export async function getPage<Item>(path: string): Promise<Page<Item>> {
   const response = await request(path, { method: "GET" });
-  const header = response.headers.get("X-Total-Count");
-  return { items: (await response.json()) as Item[], total: header === null ? null : Number(header) };
+  const total = (name: string) => {
+    const header = response.headers.get(`X-Total-${name}`);
+    return header === null ? null : Number(header);
+  };
+  const items = (await response.json()) as Item[];
+  return { items, total: total("Count"), totalCards: total("Cards"), totalCostCents: total("Cost-Cents") };
+}
+
+interface Page<Item> {
+  items: Item[];
+  total: number | null;
+  /** For a list of cards: a group counts as all its cards. */
+  totalCards: number | null;
+  totalCostCents: number | null;
 }
 
 export function postJson<Response_>(path: string, body: unknown): Promise<Response_> {

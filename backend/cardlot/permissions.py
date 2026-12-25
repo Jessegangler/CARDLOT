@@ -240,6 +240,7 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/cards/bulk/undo
         P /inventory/import-previews
         P /inventory/imports
+        A /inventory/imports/{import_id}
         P /inventory/imports/{import_id}/undo
         P /inventory/low-value/giveaways
         P /inventory/low-value/lost

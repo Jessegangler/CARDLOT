@@ -3,6 +3,7 @@
 import type {
   CardConsignment,
   CardFilters,
+  CardList,
   CardRow,
   CardStatus,
   FilterChoices,
@@ -11,6 +12,7 @@ import type {
   Sort,
   SortKey,
 } from "./cardsApi";
+import { formatCents } from "../purchase/purchaseLogic";
 
 export const STATUS_LABELS: Record<CardStatus, string> = {
   hold: "Hold",
@@ -71,6 +73,16 @@ export function daysInStock(card: CardRow, today: Date = new Date()): number | n
   return Math.max(0, Math.round((now - bought) / DAY_MS));
 }
 
+/** "431 cards", or "Showing 100 of 431 cards". With groups, a row can be many cards: "3 rows, 6 cards". Then the cost. */
+export function countLabel(shown: number, list: Omit<CardList, "items"> | null): string {
+  const total = list?.total ?? shown;
+  const cards = list?.totalCards ?? total;
+  const showing = shown === total ? `${total}` : `Showing ${shown} of ${total}`;
+  const count = cards === total ? `${showing} card${total === 1 ? "" : "s"}` : `${showing} rows, ${cards} cards`;
+  const cost = list?.totalCostCents ?? null;
+  return cost === null ? count : `${count}, ${formatCents(cost)} total cost`;
+}
+
 const HIGHEST_FIRST: SortKey[] = [
   "cost_cents",
   "listed_price_cents",
@@ -103,6 +115,7 @@ export const NO_FILTERS: CardFilters = {
   lot: [],
   assigned_to: [],
   location: [],
+  came_in_with: [],
   player: [],
   team: [],
   year: [],
@@ -146,6 +159,7 @@ export const NO_CHOICES: FilterChoices = {
   variations: [],
   graders: [],
   grades: [],
+  imports: [],
   extra_fields: [],
 };
 
@@ -165,6 +179,7 @@ export const LIST_FILTERS: { key: ListFilter; label: string; choices: keyof Filt
   { key: "lot", label: "Lot", choices: "lots" },
   { key: "assigned_to", label: "Assigned to", choices: "assigned_to" },
   { key: "location", label: "Location", choices: "locations" },
+  { key: "came_in_with", label: "Came in with", choices: "imports" },
 ];
 
 export const FLAG_FILTERS: { key: FlagFilter; label: string }[] = [
