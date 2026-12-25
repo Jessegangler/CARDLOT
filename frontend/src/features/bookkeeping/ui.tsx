@@ -1,6 +1,7 @@
 /** Small building blocks shared by the bookkeeping screens. */
 
 import type { ReactNode } from "react";
+import { Overlay } from "../../lib/Overlay";
 import { useEscape } from "../../lib/useEscape";
 import type { Account } from "./api";
 import { accountLabel } from "./format";
@@ -95,8 +96,8 @@ export function Modal({
   useEscape(true, onClose);
 
   return (
-    <div className="bkOverlay">
-      <div className="bkModal" role="dialog" aria-modal="true" aria-label={title}>
+    <Overlay className="bkOverlay" label={title}>
+      <div className="bkModal">
         <div className="bkModalHead">
           <h2>{title}</h2>
           <button className="bkModalClose" aria-label="Close" onClick={onClose}>
@@ -106,7 +107,7 @@ export function Modal({
         <div className="bkModalBody">{children}</div>
         <div className="bkModalFoot">{footer}</div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
