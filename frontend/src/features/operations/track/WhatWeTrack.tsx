@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import {
@@ -84,7 +85,7 @@ function ThisWeek() {
           onChange={(e) => setDays(e.target.value)}
         />
       </label>{" "}
-      <button className="btn" onClick={() => void save()}>
+      <button className="btn" hidden={!can("team")} onClick={() => void save()}>
         Save
       </button>
       {said ? <div role="status">{said}</div> : null}
@@ -182,13 +183,18 @@ function Achievements() {
                 {row.username}: {row.done} of {row.target}
               </span>
             ))}
-            <button className="btn2" aria-label={`Remove ${each.name}`} onClick={() => void remove(each.id)}>
+            <button
+              className="btn2"
+              hidden={!can("team")}
+              aria-label={`Remove ${each.name}`}
+              onClick={() => void remove(each.id)}
+            >
               Remove
             </button>
           </div>
         );
       })}
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
+      <div hidden={!can("team")} style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
         <input
           className="in"
           aria-label="Achievement name"

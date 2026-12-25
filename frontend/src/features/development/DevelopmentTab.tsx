@@ -1,6 +1,5 @@
-// DEVELOPMENT TOOLS (#258): Settings › Development, the buttons that only help us build and test CARDLOT. This whole
-// folder goes before go-live (backend/cardlot/development/README.md). Only the approver sees it, and only while
-// sign-in is off; the server refuses the tools otherwise too.
+// DEVELOPMENT TOOLS (#258): Settings › Development, the buttons that only help us build and test CARDLOT. Only the
+// approver sees it, in the practice copy; the server refuses the tools anywhere else (backend/cardlot/development/README.md).
 
 import { CardlotVersion } from "../settings/CardlotVersion"; // stays in Settings › Backups when this page goes
 import { ClearInventoryButton } from "./ClearInventoryButton";
@@ -11,9 +10,7 @@ export function DevelopmentTab({ say }: { say: (text: string) => void }) {
     <>
       <CardlotVersion canUpdate />
       <section className="card set-card">
-        <p className="dev-intro">
-          Tools for building and testing CARDLOT. This page goes away before we use CARDLOT for real.
-        </p>
+        <p className="dev-intro">Tools for testing CARDLOT. They are only in the practice copy.</p>
         <div className="dev-tool">
           <ClearInventoryButton onCleared={say} />
           <p className="set-about">

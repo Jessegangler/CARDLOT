@@ -9,6 +9,7 @@ from datetime import date
 from sqlalchemy import (
     Column,
     ColumnElement,
+    Enum,
     MetaData,
     Table,
     and_,
@@ -75,6 +76,8 @@ def init_db(engine: Engine) -> None:
     had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
     had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
+    if engine.dialect.name == "postgresql":
+        _add_missing_choices(engine)
     added = _add_missing_columns(engine)
     if "sabo_findings.rang_at" in added:
         _mark_older_findings_rung(engine)
@@ -102,6 +105,12 @@ def _start_shipping_watch(engine: Engine) -> None:
             session.commit()
 
 
+def add_first_rows(session: Session) -> None:
+    """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
+    ``init_db`` adds the same to a new database."""
+    session.add_all([ShippingWatchStart(started_on=date.today()), *_first_show_jobs()])
+
+
 def _add_missing_columns(engine: Engine) -> set[str]:
     """Add columns that were added to the models after a database was created (``create_all`` skips them).
     Answers which ones, as "table.column"."""
@@ -116,6 +125,25 @@ def _add_missing_columns(engine: Engine) -> set[str]:
                     connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
                     added.add(str(column))
     return added
+
+
+def _add_missing_choices(engine: Engine) -> None:
+    """PostgreSQL keeps the choices of an ``Enum`` column, such as the roles, in a type of its own, and refuses one that
+    came after the type was made. SQLite keeps no list, so it needs nothing."""
+    existing = {each["name"]: each["labels"] for each in inspect(engine).get_enums()}
+    enums = {
+        column.type.name: column.type
+        for table in Base.metadata.sorted_tables
+        for column in table.columns
+        if isinstance(column.type, Enum)
+    }
+    quote = engine.dialect.identifier_preparer.quote
+    # A new choice can't be used in the transaction that adds it, so each is saved at once.
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        for name, enum in enums.items():
+            for choice in enum.enums:
+                if choice not in existing.get(name, enum.enums):
+                    connection.execute(text(f"ALTER TYPE {quote(name)} ADD VALUE IF NOT EXISTS '{choice}'"))
 
 
 def _add_missing_indexes(engine: Engine) -> None:
@@ -198,11 +226,15 @@ def _fill_our_state(engine: Engine) -> None:
 
 def _fill_show_jobs(engine: Engine) -> None:
     """Every shop starts with the usual jobs and picks who does them."""
+    with Session(engine) as session:
+        session.add_all(_first_show_jobs())
+        session.commit()
+
+
+def _first_show_jobs() -> list[ShowJob]:
     from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
 
-    with Session(engine) as session:
-        session.add_all(ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS)
-        session.commit()
+    return [ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS]
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:

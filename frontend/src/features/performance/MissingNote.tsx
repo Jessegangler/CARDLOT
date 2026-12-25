@@ -1,5 +1,6 @@
 // Says what a figure needs before it can be shown; opens to how to fix it, with a button to the right screen.
 
+import { can } from "../../lib/whoIsIn";
 import { NO_INVENTORY, type Missing } from "./missingData";
 
 /** Opens a bookkeeping screen, optionally on one thing (bookkeeping/navigation.ts, `Focus`). */
@@ -12,7 +13,7 @@ export function MissingNote({ missing, openBooks }: { missing: Missing; openBook
       <summary>{missing.short}</summary>
       <div>
         {missing.how}
-        {screen ? (
+        {screen && can("see_books") ? (
           <button className="btn2" onClick={() => openBooks(screen.tab)}>
             {screen.label}
           </button>
@@ -29,7 +30,7 @@ export function EmptyDatabase({ openBooks }: { openBooks: OpenBooks }) {
     <section className="card perf-empty-database">
       <b>{short}</b>
       <p>{how}</p>
-      {screen ? (
+      {screen && can("see_books") ? (
         <button className="btn2" onClick={() => openBooks(screen.tab)}>
           {screen.label}
         </button>

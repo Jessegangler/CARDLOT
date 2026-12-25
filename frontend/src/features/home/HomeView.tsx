@@ -37,6 +37,7 @@ import { UpNext } from "./UpNext";
 import { CalendarShowButtons } from "../calendar/CalendarShowButtons";
 import "../calendar/calendar.css";
 import { useScreenSize } from "../../lib/useScreenSize";
+import { can } from "../../lib/whoIsIn";
 import { useOutsideNow } from "./useOutsideNow";
 import { WeekReel } from "./WeekReel";
 
@@ -58,13 +59,13 @@ export function HomeView({ v }: ViewProps) {
     <TodoCard key={member.id} member={member} recaps={recaps} lost={lost} openRecap={v.openRecap} />
   );
   const greeting = <Greeting v={v} />;
-  const dates = <DateRangePicker range={range} today={today} change={setRange} />;
+  const dates = !can("see_cost") ? null : <DateRangePicker range={range} today={today} change={setRange} />;
   // Before changing what these two boxes show, settle issue #268 first: see HomeStats.tsx.
   const figures = (
     <HomeStatsRow
       range={range}
       today={today}
-      impressions={<OutsideImpressions now={outside} />}
+      impressions={can("see_cost") ? <OutsideImpressions now={outside} /> : null}
       openPerformance={() => v.goTo({ screen: "performance" })}
       openBooks={(tab: string) => v.goTo({ screen: "bookkeeping", books: { tab } })}
     />
@@ -75,7 +76,7 @@ export function HomeView({ v }: ViewProps) {
       highlights={highlights}
       error={own.error}
       isLoaded={own.data !== null}
-      unconnected={notConnected(outside)}
+      unconnected={can("see_cost") ? notConnected(outside) : null}
     />
   );
   if (size !== "desktop") {
@@ -126,7 +127,7 @@ export function HomeView({ v }: ViewProps) {
             {dates}
           </div>
           <ShowsToWrapUp v={v} />
-          <ShowsWithoutDrive />
+          {can("see_mileage") ? <ShowsWithoutDrive /> : null}
           {figures}
           {sabo}
           <Problem error={recaps.error} />
@@ -144,7 +145,7 @@ export function HomeView({ v }: ViewProps) {
             </div>
             <div className="home-work-side">
               <KeepingUp goTo={v.goTo} />
-              <WeekReel goTo={v.goTo} />
+              {can("see_books") ? <WeekReel goTo={v.goTo} /> : null}
               <TrashCan bump={Number(v.trashBump ?? 0)} />
             </div>
           </div>
@@ -161,8 +162,8 @@ export function HomeView({ v }: ViewProps) {
           }}
         >
           {headlines}
-          <div className="home-side-sales">
-            <RecentSales today={today} />
+          <div className="home-side-sales" hidden={!can("see_cost")}>
+            {can("see_cost") ? <RecentSales today={today} /> : null}
           </div>
           <SideDecor side="right" />
         </aside>

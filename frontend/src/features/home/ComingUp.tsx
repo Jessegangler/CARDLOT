@@ -2,6 +2,7 @@
 
 import { Fragment } from "react";
 import type { Item, ViewProps } from "../../app/types";
+import { can } from "../../lib/whoIsIn";
 
 export function ComingUp({ v }: ViewProps) {
   return (
@@ -46,7 +47,7 @@ export function ComingUp({ v }: ViewProps) {
           </button>
         </Fragment>
       ))}
-      <button className="btn2" onClick={v.goCal} style={{ width: "100%", marginTop: "12px" }}>
+      <button className="btn2" hidden={!can("team")} onClick={v.goCal} style={{ width: "100%", marginTop: "12px" }}>
         + Add event
       </button>
     </>

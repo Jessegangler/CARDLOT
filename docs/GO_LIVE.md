@@ -55,12 +55,11 @@ is signed in as the approver, and the audit log records each use. Other computer
 **Before going live, turn it on:** set `CARDLOT_SIGN_IN=on` (Windows: `set CARDLOT_SIGN_IN=on`) before starting the
 API, every time, and restart it. Everyone then needs a login from step 2.
 
-**Also before going live, remove the development tools**, once the final inventory sheet is in: the button "Test:
-empty inventory" is now in **Settings › Development**. Follow `backend/cardlot/development/README.md`. Until then
-the server refuses it whenever sign-in is on.
+**The tools for clearing data are only in the practice copy**, under **Settings › Development**. The server refuses
+them in the real CARDLOT, so there is nothing to remove before going live (`backend/cardlot/development/README.md`).
 
 **Updating CARDLOT on a Windows PC (#257):** click **Update CARDLOT**, on the "newer version" note, in **Settings ›
-Backups** or in **Settings › Development**, with the practice copy closed. The page says which step it is on and comes
+Backups**, with the practice copy closed. The page says which step it is on and comes
 back by itself. It works only on the PC itself, when CARDLOT was opened with `start-cardlot.bat`, and not during a card
 show or a Whatnot show. If CARDLOT won't open, `scripts\update-cardlot.bat` does the same with a double-click.
 It checks (right branch, no local changes, GitHub reachable, disk space), asks once, saves a checked backup, closes

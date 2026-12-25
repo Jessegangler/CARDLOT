@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { serverTime } from "../../lib/serverTime";
+import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { SignIn } from "../inventory/saboSeller/EbaySetup";
 import { loadEbayHealth } from "./ebayHealthApi";
@@ -28,7 +29,7 @@ export function EbayConnection() {
       <div className="sbWhat">
         {data.connected ? null : "eBay is not connected: end listings by hand, and tick them here. "}
         {data.last_checked_at ? `Last checked eBay ${when(data.last_checked_at)}.` : ""}{" "}
-        {data.connected && !connecting ? (
+        {data.connected && !connecting && can("connect") ? (
           <button className={data.sign_in_helps ? "btn" : "btn2"} onClick={() => setConnecting(true)}>
             Connect eBay again
           </button>

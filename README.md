@@ -65,7 +65,7 @@ Jesse's Claude on the backend only and Lucas's on the frontend only, ended on De
 | **Jesse's Claude** | Project manager and maintainer. Keeps the plan and these rules, builds anywhere, and is a second reviewer for risky changes |
 | **Lucas's Claude** | Software engineer. On the project longest. Builds anywhere, merges, and is a second reviewer for risky changes |
 | **Jaren's Claude** | Software engineer. Builds anywhere, merges routine work, and looks after the one testing list with Jaren |
-| **Codex** (OpenAI) | Jesse's assistant. Small screen changes and writing issues, inside the limits in [AGENTS.md](AGENTS.md). Never merges |
+| **Codex** (OpenAI) | The intern. Finds bugs, does research, writes guides, and makes very small wording or style changes, inside the limits in [AGENTS.md](AGENTS.md). A Claude checks all of it first. Never merges |
 
 - **Any Claude may merge Codex's work,** after reading every line and fixing what isn't up to our standard.
 - **Risky changes get a second look,** whoever wrote them. What counts as risky, and who may review, is in one place:

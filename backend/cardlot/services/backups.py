@@ -80,16 +80,6 @@ class Contents:
     cards: int
 
 
-def save_backup(database: Path, backups_dir: Path) -> Path:
-    """Copy only the database, for the copy taken before the inventory is emptied for testing."""
-    target = backups_dir / f"cardlot-{datetime.now(UTC):{STAMP_FORMAT}}.db"
-    with _plain_reasons("The backup was not made, so nothing was changed"):
-        backups_dir.mkdir(parents=True, exist_ok=True)
-        with _finished_or_gone(target) as unfinished:
-            _copy_database(database, unfinished)
-    return target
-
-
 def is_running() -> bool:
     return _one_at_a_time.locked()
 
@@ -158,7 +148,7 @@ def good_backups(folder: Path) -> list[Backup]:
 
 def all_copies(folder: Path) -> list[Backup]:
     """Good backups, and the copies that were never checked: from before backups were automatic, and from emptying the
-    inventory for testing. Newest first."""
+    inventory for testing before #475. Newest first."""
     good = good_backups(folder)
     checked = {backup.path for backup in good}
     unchecked = [

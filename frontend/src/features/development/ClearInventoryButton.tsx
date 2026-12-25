@@ -10,8 +10,6 @@ import "../inventory/inventory.css";
 import "./development.css";
 
 interface Cleared {
-  removed: number;
-  kept: number;
   backup: string;
 }
 
@@ -37,8 +35,8 @@ function AreYouSure({ close, onCleared }: { close: () => void; onCleared: (messa
   const removed = (contents.data?.cards ?? 0) - sold;
   const clear = () =>
     void clearing.run(async () => {
-      const done = await postJson<Cleared>("/api/inventory/clear", {});
-      onCleared(`Inventory emptied: ${cardsText(done.removed)} removed. Backup saved as ${done.backup}.`);
+      const done = await postJson<Cleared>("/api/beta-testing/clear", { what: "cards" });
+      onCleared(`Inventory emptied: ${cardsText(removed)} removed. Backup saved as ${done.backup}.`);
     }, close);
   return (
     <div className="purchase-overlay">

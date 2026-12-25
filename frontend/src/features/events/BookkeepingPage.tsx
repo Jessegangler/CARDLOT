@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { signedCents } from "../inventory/dashboard/summaryLogic";
 import type { OpenShow } from "../inventory/showMode/showModeLogic";
@@ -83,7 +84,7 @@ export function BookkeepingPage({ v, show, update, back }: BookkeepingPageProps)
           {booking.error || error}
         </div>
       ) : null}
-      {made && !made.booked ? (
+      {made && !made.booked && can("keep_books") ? (
         <button
           className="btn show-mode-big"
           disabled={busy || booking.loading}
