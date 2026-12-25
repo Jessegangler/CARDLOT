@@ -361,6 +361,8 @@ _ROUTES: dict[Permission, str] = {
         P /consignments/payments
         U /inventory/low-value/moves/{move_id}
         P /inventory/low-value/add
+        P /inventory/low-value/piles
+        U /inventory/low-value/piles/{pile_id}
         U /purchase-draft
         P /card-shows/{show_id}/buys
         U /card-shows/{show_id}/buys/{client_id}

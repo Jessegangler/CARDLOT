@@ -315,6 +315,7 @@ class PileCardsIn(BaseModel):
     count: int
     price_cents: int
     description: str = Field(default="", max_length=120)
+    pile_id: int | None = None
 
 
 class DirectSaleIn(EventIn):
@@ -407,7 +408,7 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         entry_date=body.entry_date,
         reference=body.reference,
         cards=[sales.SoldCard(card.card_id, card.price_cents) for card in body.cards],
-        from_pile=[pile_sales.PileCards(each.count, each.price_cents, each.description) for each in body.from_pile],
+        from_pile=[pile_sales.PileCards(**each.model_dump()) for each in body.from_pile],
         payment_method=body.payment_method,
         buyer_state=body.buyer_state,
         shipping_cents=body.shipping_cents,
