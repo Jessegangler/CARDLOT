@@ -17,8 +17,8 @@ ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --hos
 Restart=always
 RestartSec=5
 
-# It can write in its data folder and nowhere else.
-StateDirectory=cardlot
+# It can write in its data folder and the folder of its key (CARDLOT_KEY_DIR), and nowhere else.
+StateDirectory=cardlot cardlot-key
 StateDirectoryMode=0700
 UMask=0077
 ProtectSystem=strict
