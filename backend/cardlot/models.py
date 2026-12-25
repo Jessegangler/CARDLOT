@@ -99,6 +99,19 @@ class AuthToken(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     browser: Mapped[str | None] = mapped_column(String(80), nullable=True)
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # When they last typed their password again (deps.ASKS_PASSWORD_AGAIN). Empty: only when they signed in.
+    password_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KnownDevice(Base):
+    """A browser someone signed in from, so they hear of a new one. Only a hash of what its cookie holds is stored."""
+
+    __tablename__ = "known_devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class PasswordLink(Base):
@@ -135,6 +148,19 @@ class RecoveryCode(Base):
     code_hash: Mapped[str] = mapped_column(String(64))
 
 
+class PaperAgreement(Base):
+    """Who agreed to which version of a paper for the business (services/papers.py). Rows are never changed."""
+
+    __tablename__ = "paper_agreements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paper: Mapped[str] = mapped_column(String(40))
+    version: Mapped[date] = mapped_column(Date)  # the day that version counts from
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    username: Mapped[str] = mapped_column(String(80))  # as it was then
+    agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SignInTry(Base):
     """One try at a password, right or wrong, kept for 30 days to slow down guessing (services/sign_in_tries.py). Never
     the password. ``username`` is what was typed, so it may not be anyone's."""
@@ -153,7 +179,8 @@ class SignInTry(Base):
 
 
 class AuditLog(Base):
-    """Append-only: rows are never updated or deleted (B0)."""
+    """Append-only: rows are never updated or deleted (B0). One exception: the name of a person who asked to be deleted
+    goes out of ``detail`` (services/person_data.py)."""
 
     __tablename__ = "audit_log"
 
@@ -1064,7 +1091,8 @@ class EntrySource(enum.StrEnum):
 
 
 class JournalEntry(Base):
-    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0)."""
+    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0). Only the name
+    of a person who asked to be deleted goes out of its words (services/person_data.py)."""
 
     __tablename__ = "journal_entries"
 
