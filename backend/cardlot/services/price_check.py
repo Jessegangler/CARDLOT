@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from ..ebay import SPORTS_CARD_SINGLES_CATEGORY, EbayClient
 from ..models import Card, Channel
 from ..money import Cents
+from . import business
 from .card_details import price_facts
 from .card_match import CardFacts, read_title, same_card, search_words
 from .cards import cost_per_card_cents
@@ -92,7 +93,7 @@ def check_prices(
     session: Session, _ebay: EbayClient | None, cards: list[Card], today: date | None = None
 ) -> CheckResults:
     """Advice for every card from our own sales. eBay is never asked."""
-    own_sales = recent_own_sales(session, today or date.today())
+    own_sales = recent_own_sales(session, today or business.today(session))
     checks = []
     for card in cards:
         facts = price_facts(card)

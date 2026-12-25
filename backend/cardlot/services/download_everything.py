@@ -168,7 +168,9 @@ class DownloadMaker:
 
 def make_zip(factory: sessionmaker[Session], files_dir: Path | None, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"{ZIP_PREFIX}{datetime.now():{ZIP_STAMP}}.zip"
+    with factory() as session:
+        now = local(business.clock(session), datetime.now(UTC))
+    target = folder / f"{ZIP_PREFIX}{now:{ZIP_STAMP}}.zip"
     unfinished = target.with_name(target.name + UNFINISHED_SUFFIX)
     try:
         with factory() as session, tempfile.TemporaryDirectory(dir=folder, prefix=SCRATCH_PREFIX) as scratch:

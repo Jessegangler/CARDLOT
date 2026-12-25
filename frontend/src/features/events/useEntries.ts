@@ -3,7 +3,7 @@
 // themselves when it is back. What is half typed is saved on the server too, so another device can go on with it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "../../lib/apiClient";
+import { ApiError, isLost } from "../../lib/apiClient";
 import { buyToSend, emptyBuy, lotFor, spelledBefore } from "../inventory/showMode/buyLogic";
 import { emptyDraft, toSend } from "../inventory/showMode/saleLogic";
 import { bookBuy, bookSale, bookTrade } from "../inventory/showMode/showModeApi";
@@ -12,7 +12,6 @@ import { tradedCards } from "../inventory/trade/tradeApi";
 import type { Update } from "./CardShowPage";
 import {
   emptyTrade,
-  isLost,
   isStarted,
   keepEntries,
   keptEntries,

@@ -114,11 +114,6 @@ export function stillWaiting(waiting: WaitingEntry[], show: OpenShow): WaitingEn
   return waiting.filter((entry) => !hasSaved(show, entry.draft.id));
 }
 
-/** The connection is gone, or the server is starting again: the same thing sent later can still work. */
-export function isLost(status: number): boolean {
-  return [0, 502, 503, 504].includes(status);
-}
-
 /** Each show has its own place, so starting the next show can't wipe a sale that never reached the server. */
 const storageKey = (showId: number) => `cardlot_show_entries_${showId}`;
 /** Where the last show was kept before that. Still read, so an update in the middle of a show loses nothing. */
