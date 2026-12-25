@@ -126,8 +126,14 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             blocking=False,
         ),
         CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{dollars(owed)} owed", blocking=False),
-        *([_profit_split_check(session, year)] if last == business.year_bounds(session, year)[1] else []),
+        *([_profit_split_check(session, year)] if _split_is_due(session, year, last) else []),
     ]
+
+
+def _split_is_due(session: Session, year: int, last: date) -> bool:
+    if last != business.year_bounds(session, year)[1]:
+        return False
+    return _standing_split(session, year) is not None or not has_no_split(session, year)
 
 
 def _profit_split_check(session: Session, year: int) -> CloseCheck:
@@ -138,7 +144,8 @@ def _profit_split_check(session: Session, year: int) -> CloseCheck:
     split = _standing_split(session, year)
     if split is None:
         ok = profit == 0
-        detail = "nothing to split" if ok else f"not split yet: do it in Tax time, before you lock {year_end:%B}"
+        to_do = why_no_split(session, year) or f"not split yet: do it in Tax time, before you lock {year_end:%B}"
+        detail = "nothing to split" if ok else to_do
     else:
         retained_id = acct.account_id(session, reports.RETAINED_EARNINGS)
         shared = sum(line.debit_cents - line.credit_cents for line in split.lines if line.account_id == retained_id)
@@ -275,15 +282,53 @@ def _split_reference(year: int) -> str:
     return f"{business.PROFIT_SPLIT_REFERENCE}{year}"
 
 
-def owners_shares(session: Session, year: int, profit_cents: int) -> list[tuple[Owner, int]]:
-    """The year's profit or loss over its owners, to the cent. The odd cent goes to the largest share, and of equal
-    ones to the owner who was added first."""
+def owners_shares(session: Session, year: int) -> list[tuple[Owner, int]]:
+    """The year's profit or loss over its owners, to the cent. When the shares changed during the year, each part's own
+    profit goes by the shares it had. The odd cent goes to the largest share, and of equal ones to the owner who was
+    added first."""
+    totals: dict[int, int] = {}
+    for part in _parts_to_split(session, year):
+        owner_ids = sorted(part.shares)
+        profit = reports.net_profit_cents(session, part.first, part.last)
+        shares = split_proportional(profit, [part.shares[owner_id] for owner_id in owner_ids])
+        for owner_id, share in zip(owner_ids, shares, strict=True):
+            totals[owner_id] = totals.get(owner_id, 0) + share
+    return [(owner, totals[owner.id]) for owner in owner_accounts.all_owners(session) if owner.id in totals]
+
+
+def _parts_to_split(session: Session, year: int) -> list[owners.Part]:
+    """The year by its owners. Days before the first owner only matter when there is profit in them."""
     parts = owners.parts(session, *business.year_bounds(session, year))
-    if len(parts) > 1:
-        raise BookkeepingError(f"The owners' shares changed during {year}. Ask your accountant for the split.")
-    in_split = [owner for owner in owner_accounts.all_owners(session) if owner.id in parts[0].shares]
-    shares = split_proportional(profit_cents, [parts[0].shares[owner.id] for owner in in_split])
-    return list(zip(in_split, shares, strict=True))
+    return [part for part in parts if part.shares or reports.net_profit_cents(session, part.first, part.last)]
+
+
+def has_no_split(session: Session, year: int) -> str:
+    """Why this business has no profit split at all, or ""."""
+    if business.profile(session).tax_treatment in business.CORPORATIONS:
+        return "A corporation doesn't split its profit between the owners this way. Ask your accountant."
+    if len({owner_id for part in _parts_to_split(session, year) for owner_id in part.shares}) == 1:
+        return "The business has one owner, so there is no profit to split."
+    return ""
+
+
+def why_no_split(session: Session, year: int) -> str:
+    """Why the year's profit can't be split now, or "". Nothing is guessed: the wrong split is wrong on a tax return."""
+    if why := has_no_split(session, year):
+        return why
+    parts = _parts_to_split(session, year)
+    if not parts:
+        return "Say who owns the business in Settings › My business first."
+    if unowned := next((part for part in parts if not part.shares), None):
+        return (
+            f"There is profit or loss from {unowned.first} to {unowned.last}, when nobody was down as an owner. "
+            "Say in Settings › My business who owned the business then."
+        )
+    treatment = business.profile(session).tax_treatment
+    if not treatment or treatment in business.UNSURE:
+        return "Say in Settings › My business how the business files its taxes first. Not sure? Ask your accountant."
+    if treatment != business.PARTNERSHIP:
+        return "More than one owner, but not filed as a partnership: ask your accountant how to split the profit."
+    return ""
 
 
 def split_year_profit(session: Session, user: User | None, year: int) -> JournalEntry:
@@ -291,6 +336,8 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
     Earnings), and each owner's draws closed into their capital. Dated the business year's last day, so it comes before
     locking that month."""
     require(user, "split the year's profit", Permission.POST)
+    if why := why_no_split(session, year):
+        raise BookkeepingError(why)
     first, year_end = business.year_bounds(session, year)
     if _standing_split(session, year) is not None:
         raise BookkeepingError(f"The {year} profit is already split. Reverse that entry first to split it again.")
@@ -306,10 +353,12 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
         LineInput(retained_id, debit_cents=max(profit, 0), credit_cents=max(-profit, 0), description=f"{year} profit")
     ]
     year_totals = reports.net_by_account(session, None, year_end)
-    shares = owners_shares(session, year, profit)
-    if not shares:
-        raise BookkeepingError("Say who owns the business in Settings › My business first.")
-    for owner, share in shares:
+    shares = {owner.id: share for owner, share in owners_shares(session, year)}
+    for owner in owner_accounts.all_owners(session):
+        share = shares.get(owner.id, 0)
+        draws = year_totals.get(acct.find_account_id(session, owner.draws_code), 0)
+        if owner.id not in shares and draws <= 0:
+            continue  # they had left before the year began
         capital_id = owner_accounts.capital_account_id(session, owner)
         lines.append(
             LineInput(
@@ -320,7 +369,6 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
             )
         )
         draws_id = owner_accounts.draws_account_id(session, owner)
-        draws = year_totals.get(draws_id, 0)
         if draws > 0:
             lines += [
                 LineInput(capital_id, debit_cents=draws, description=f"{year} draws closed {owner.key}"),
