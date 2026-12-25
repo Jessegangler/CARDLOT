@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { uses } from "../../../../lib/features";
 import { booksApi, type StartInput, type StartingBalances } from "../../api";
 import { money, shortDate, todayIso } from "../../format";
 import { Card, ErrorNote, LoadState } from "../../ui";
@@ -201,8 +202,8 @@ function Started({ status, isApprover, onChanged }: Omit<ContentProps, "chart">)
       ) : null}
       <p className="bkMuted">
         Did you add a new bank account? Pick it in Settings › My business, so sales land there. Money from an earlier
-        sale that arrives now, such as an eBay payout, goes to Accounts Receivable in Reconcile. Don&apos;t add its
-        payout file, or the sale counts twice.
+        sale that arrives now, such as {uses("ebay") ? "an eBay payout" : "a late payout"}, goes to Accounts Receivable
+        in Reconcile. Don&apos;t add its payout file, or the sale counts twice.
       </p>
       {status.why_not ? <p className="bkMuted">{status.why_not}</p> : null}
       {isApprover && !status.why_not ? (

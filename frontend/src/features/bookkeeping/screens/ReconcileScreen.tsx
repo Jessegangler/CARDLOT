@@ -6,6 +6,7 @@
  */
 
 import { useState } from "react";
+import { uses } from "../../../lib/features";
 import { booksApi, type Account } from "../api";
 import { bankAccountLabel, money, shortDate } from "../format";
 import { focusedId, type ScreenProps } from "../navigation";
@@ -99,7 +100,8 @@ export function ReconcileScreen({ isApprover, focus, go }: ScreenProps) {
 
         {tab === "reconcile" ? (
           <>
-            {isApprover ? (
+            {/* It reads eBay's files only. A deposit still waiting takes its file on its own line. */}
+            {isApprover && uses("ebay") ? (
               <PayoutBatch onBooked={books.reload} onOpenPayout={(payoutId) => go("payouts", payoutId)} />
             ) : null}
             <input

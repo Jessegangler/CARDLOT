@@ -6,9 +6,10 @@
 
 import { useState } from "react";
 import { businessYear, getFirstMonth, yearEnd, yearStart } from "../../../lib/businessYear";
+import { usesChannel } from "../../../lib/features";
 import { booksApi } from "../api";
 import { money, shortDate, todayIso } from "../format";
-import type { ScreenProps } from "../navigation";
+import { payoutPlatforms, type ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
 
@@ -26,6 +27,10 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
   const yearAction = useAction();
   const [splitDone, setSplitDone] = useState("");
   const s = summary.data;
+  // A platform that is turned off (#492) is listed only for a year with income from it.
+  const platformSales = Object.entries(s?.platform_sales ?? {}).filter(
+    ([channel, cents]) => cents !== 0 || usesChannel(channel),
+  );
   const lastDay = new Date(`${yearEnd(year)}T12:00:00`);
   const lastMonth = lastDay.toLocaleString("en-US", { month: "long" });
   const splitDay = `${lastDay.toLocaleString("en-US", { month: "short" })} ${lastDay.getDate()}`;
@@ -87,25 +92,27 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
             ) : null}
           </LoadState>
         </Card>
-        <Card title="Platform sales for the 1099-Ks" flow="B8 C">
-          <LoadState {...summary}>
-            {s ? (
-              <table className="bkTable">
-                <tbody>
-                  {Object.entries(s.platform_sales).map(([channel, cents]) => (
-                    <tr key={channel}>
-                      <td>{PLATFORM_LABELS[channel] ?? channel}</td>
-                      <td className="num">{money(cents)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : null}
-          </LoadState>
-          <p className="bkMuted">
-            Income in the books. A 1099-K shows gross sales before fees and refunds, so expect it to be higher.
-          </p>
-        </Card>
+        {payoutPlatforms().length || platformSales.length ? (
+          <Card title="Platform sales for the 1099-Ks" flow="B8 C">
+            <LoadState {...summary}>
+              {s ? (
+                <table className="bkTable">
+                  <tbody>
+                    {platformSales.map(([channel, cents]) => (
+                      <tr key={channel}>
+                        <td>{PLATFORM_LABELS[channel] ?? channel}</td>
+                        <td className="num">{money(cents)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
+            </LoadState>
+            <p className="bkMuted">
+              Income in the books. A 1099-K shows gross sales before fees and refunds, so expect it to be higher.
+            </p>
+          </Card>
+        ) : null}
         <Card title="Profit split" flow="B10 F case 8">
           <p className="bkMuted">
             Books the year's profit or loss in equal thirds to the partners' capital accounts and closes each partner's

@@ -5,6 +5,7 @@
 import { uses, usesFor, type Feature } from "../../lib/features";
 import { useRef, useState } from "react";
 import "../settings/settings.css";
+import { payoutPlatforms } from "../bookkeeping/navigation";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { appLink, changeWatch, JOB_NAMES, loadWatches, type Job, type Watch } from "./saboWatchesApi";
 
@@ -28,6 +29,8 @@ export function SaboWatchesTab({ goTo, canChange }: Props) {
 
   if (!watches.data) return <div className="card">{watches.error || "Loading what Sabo watches…"}</div>;
   const jobs = Object.keys(JOB_NAMES) as Job[];
+  const notYet = NOT_YET.filter(([, feature]) => uses(feature));
+  const connections = payoutPlatforms().join(" or ");
   return (
     <>
       {save.error ? (
@@ -52,20 +55,23 @@ export function SaboWatchesTab({ goTo, canChange }: Props) {
             ))}
         </section>
       ))}
-      <section className="card sabo-watches" aria-label="Not yet">
-        <b>What Sabo can't watch yet</b>
-        <div className="sabo-box-note">
-          These need a connection to eBay or Whatnot that isn't built yet, so there is nothing to switch on.{" "}
-          <a href={PLAN} target="_blank" rel="noreferrer">
-            See the plan
-          </a>
-        </div>
-        <ul className="sabo-not-yet">
-          {NOT_YET.filter(([, feature]) => uses(feature)).map(([item]) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      </section>
+      {notYet.length ? (
+        <section className="card sabo-watches" aria-label="Not yet">
+          <b>What Sabo can't watch yet</b>
+          <div className="sabo-box-note">
+            These need a connection{connections ? ` to ${connections}` : ""} that isn't built yet, so there is nothing
+            to switch on.{" "}
+            <a href={PLAN} target="_blank" rel="noreferrer">
+              See the plan
+            </a>
+          </div>
+          <ul className="sabo-not-yet">
+            {notYet.map(([item]) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }
