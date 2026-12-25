@@ -6,13 +6,17 @@
 import { loadBusiness } from "../features/settings/businessApi";
 import { deleteJson, getAuthToken, getJson, onceServerIsUp, postJson, putForm, setAuthToken } from "../lib/apiClient";
 
-export type Role = "approver" | "partner" | "accountant";
+export type Role = "approver" | "partner" | "accountant" | "manager" | "seller" | "lister" | "helper";
 
 export interface SignedInUser {
   id: number;
   username: string;
   display_name: string;
   role: Role;
+  /** The name of the business's own role, for who has one. ``role`` is then the one it was started from. */
+  business_role?: string | null;
+  /** What they may do (lib/whoIsIn.ts). */
+  permissions?: string[];
   /** Their profile picture, for signed-in people only; null shows the first letter. */
   picture_url?: string | null;
 }

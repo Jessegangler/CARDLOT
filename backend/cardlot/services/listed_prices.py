@@ -11,8 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Card, CardStatus
-from .price_check import PriceCheck, check_prices
-from .sabo_watches import card_ids
+from .card_details import price_facts
+from .price_check import OwnSale, ebay_pages, recent_own_sales
+from .sabo_watches import is_too_high, is_too_low, number_of
+
+# The rest is only counted: nobody reads thousands of rows, and sending them all is slow (#480).
+NOTHING_TO_COMPARE_SHOWN = 25
 
 
 @dataclass(frozen=True)
@@ -32,39 +36,44 @@ class ListedPrice:
 class ListedPrices:
     too_low: list[ListedPrice]
     too_high: list[ListedPrice]
-    nothing_to_compare: list[ListedPrice]  # the most expensive first
+    nothing_to_compare: list[ListedPrice]  # the most expensive ones first, at most NOTHING_TO_COMPARE_SHOWN
+    nothing_to_compare_count: int  # all of them
 
 
 def listed_prices(session: Session, today: date) -> ListedPrices:
     """Too low and too high are exactly the cards Sabo's two watches mean, with their numbers as set."""
-    listed = [
-        card
-        for card in session.scalars(select(Card).where(Card.status == CardStatus.LISTED).order_by(Card.serial))
-        if not card.is_someone_elses
-    ]
+    listed = session.scalars(
+        select(Card).where(Card.status == CardStatus.LISTED, ~Card.is_someone_elses).order_by(Card.serial)
+    ).all()
     if not listed:
-        return ListedPrices([], [], [])
-    checks = {check.card_id: check for check in check_prices(session, None, listed, today).checks}
-    rows = {card.id: _row(card, checks[card.id]) for card in listed}
-    low, high = (set(card_ids(session, watch, today)) for watch in ("listed_too_low", "listed_too_high"))
-    unknown = [row for row in rows.values() if row.worth_cents is None]
-    return ListedPrices(
-        [row for row in rows.values() if row.id in low],
-        [row for row in rows.values() if row.id in high],
-        sorted(unknown, key=lambda row: -(row.price_cents or 0)),
-    )
+        return ListedPrices([], [], [], 0)
+    own_sales = recent_own_sales(session, today)
+    low, high = (number_of(session, watch) for watch in ("listed_too_low", "listed_too_high"))
+    too_low, too_high, unknown = [], [], []
+    for card in listed:
+        own = own_sales.newest_match(card, price_facts(card))
+        if own is None:
+            unknown.append(card)
+            continue
+        if is_too_low(card.listed_price_cents, own.price_cents, low):
+            too_low.append(_row(card, own))
+        if is_too_high(card.listed_price_cents, own.price_cents, high):
+            too_high.append(_row(card, own))
+    unknown.sort(key=lambda card: -(card.listed_price_cents or 0))
+    shown = [_row(card, None) for card in unknown[:NOTHING_TO_COMPARE_SHOWN]]
+    return ListedPrices(too_low, too_high, shown, len(unknown))
 
 
-def _row(card: Card, check: PriceCheck) -> ListedPrice:
-    own = check.own_sale
+def _row(card: Card, own: OwnSale | None) -> ListedPrice:
+    for_sale_now, sold = ebay_pages(card)
     return ListedPrice(
         card.id,
         card.serial,
         card.description,
         card.listed_price_cents,
-        check.market_cents,
+        own.price_cents if own else None,
         own.where if own else "",
         own.sold_on if own else "",
-        check.listed_search_url,
-        check.sold_search_url,
+        for_sale_now,
+        sold,
     )

@@ -9,6 +9,8 @@ CARDLOT_BACKUP_DIR  a second folder for the automatic backups, such as a private
 CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the sign-in screen, and browsers on this
                     computer are signed in as the approver. "on": everyone signs in with a password. Turn it on
                     before go-live (docs/GO_LIVE.md).
+CARDLOT_ONLINE      "on" for a CARDLOT on the internet (docs/ONLINE.md): it refuses to start unless CARDLOT_SIGN_IN is
+                    "on" too. "off" is the default.
 CARDLOT_PRACTICE_COPY
                     "on" makes this the practice copy (scripts/start-practice-copy.bat): it keeps to its own data
                     folder, says "Practice copy" on every page, and ignores CARDLOT_DB_URL and every key below, so it
@@ -23,6 +25,10 @@ EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_REDIRECT_NAME
                     Unset (the default) turns its eBay part off. Never commit them. EBAY_CLIENT_SECRET also encrypts
                     the saved eBay sign-in, so changing it means connecting eBay again.
 EBAY_ENV            "sandbox" (the default: eBay's pretend site) or "production" (real listings)
+EBAY_NOTICES_URL, EBAY_NOTICES_PASSWORD
+                    where eBay's account deletion notices wait for CARDLOT (receiver/README.md), and the password to
+                    pick them up. The password has 32 characters or more. Unset (the default): nothing is picked up,
+                    and eBay keeps the production keys off. Never commit the password.
 YOUTUBE_API_KEY, YOUTUBE_CHANNEL
                     a Google key for the YouTube Data API and the channel's @name, for Performance > Marketing.
                     Unset (the default) leaves the YouTube boxes empty. Never commit the key.
@@ -37,6 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .ebay import EbayClient
+from .ebay_notices import NoticeReceiver
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 
@@ -51,6 +58,7 @@ class Settings:
     second_backup_dir: Path | None = None
     plaid: PlaidClient | None = None
     ebay: EbayClient | None = None
+    notice_receiver: NoticeReceiver | None = None
     whatnot: WhatnotClient | None = None
     youtube: YouTubeClient | None = None
     practice_copy: bool = False
@@ -68,6 +76,8 @@ def load_settings() -> Settings:
     data_dir = Path(os.environ.get("CARDLOT_DATA_DIR", "data")).resolve()
     own_db_url = f"sqlite:///{data_dir / 'cardlot.db'}"
     sign_in_required = _load_on_or_off("CARDLOT_SIGN_IN")
+    if _load_on_or_off("CARDLOT_ONLINE") and not sign_in_required:
+        raise ValueError("CARDLOT_ONLINE is on, so CARDLOT_SIGN_IN must be on too, or anyone could open the books.")
     if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
     return Settings(
@@ -77,6 +87,7 @@ def load_settings() -> Settings:
         second_backup_dir=_load_second_backup_dir(data_dir),
         plaid=_load_plaid(),
         ebay=_load_ebay(),
+        notice_receiver=_load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
     )
@@ -117,6 +128,12 @@ def _load_ebay() -> EbayClient | None:
     if not client_id or not secret:
         return None
     return EbayClient(client_id, secret, redirect_name, os.environ.get("EBAY_ENV", "").strip().lower() or "sandbox")
+
+
+def _load_notice_receiver() -> NoticeReceiver | None:
+    address = os.environ.get("EBAY_NOTICES_URL", "").strip()
+    password = os.environ.get("EBAY_NOTICES_PASSWORD", "").strip()
+    return NoticeReceiver(address, password) if address and password else None
 
 
 def _load_whatnot() -> WhatnotClient | None:

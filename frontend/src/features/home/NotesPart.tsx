@@ -34,7 +34,7 @@ export function NotesPart({ member, recaps, lost, openRecap }: BoardProps) {
           {member.isYou ? "My sticky notes" : `Sticky notes for ${member.name}`}
           {member.notes.length ? ` · ${member.notes.length}` : ""}
         </h2>
-        {member.isYou ? (
+        {member.canWrite ? (
           <>
             <button ref={writeButton} className="notes-write" onClick={member.writeNote}>
               + Note

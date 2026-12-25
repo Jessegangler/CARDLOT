@@ -159,7 +159,7 @@ describe("returns tab", () => {
     vi.unstubAllGlobals();
   });
   const open = async (role = "approver") => {
-    render(<ReturnsTab v={{ role, inventoryChanged }} />);
+    render(<ReturnsTab v={{ role, canPost: role === "approver", inventoryChanged }} />);
     await screen.findByText("Direct sale to TEST buyer");
   };
 

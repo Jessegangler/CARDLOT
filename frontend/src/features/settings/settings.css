@@ -48,6 +48,12 @@
   color: var(--muted);
   margin-top: 2px;
 }
+.set-places {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+}
 .set-warning {
   font-size: 13px;
   font-weight: 600;

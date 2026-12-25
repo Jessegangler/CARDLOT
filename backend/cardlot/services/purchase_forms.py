@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import start_transaction
 from ..errors import BookkeepingError
 from ..models import Card, JournalEntry, PurchaseForm, User
-from .ledger import require_writer
+from ..permissions import Permission, require
 from .purchases import PurchaseResult
 
 
@@ -18,7 +18,7 @@ def saved_before(
 ) -> PurchaseResult | None:
     """The purchase or trade this form already made, or None. A second save waits here until the first is finished.
     Its cards are every card on the entry, so a trade's include the ones that went out."""
-    require_writer(user, f"record {what}s")
+    require(user, f"record {what}s", Permission.BUY)
     start_transaction(session)
     form = session.scalars(select(PurchaseForm).where(PurchaseForm.client_id == client_id)).first()
     if form is None:

@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { SlidingRow } from "../../../lib/SlidingRow";
-import { canEdit } from "../../../lib/whoIsIn";
+import { can, canSellOnEbay } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { saveFile } from "../../../lib/apiClient";
 import { todayLocal } from "../../performance/dateRange";
@@ -281,6 +281,7 @@ function LoadedCardTable({
             {filterCount ? <span className="inv-filter-count">{filterCount}</span> : null}
           </button>
           <button
+            hidden={!can("export")}
             className="inv-quiet"
             disabled={exported.busy}
             title="Every card that matches the search and filters, for Excel or Google Sheets"
@@ -332,7 +333,7 @@ function LoadedCardTable({
                   Select all {total} that match
                 </button>
               ) : null}
-              <button className="btn" onClick={() => setEditing(true)}>
+              <button className="btn" hidden={!can("bulk_change")} onClick={() => setEditing(true)}>
                 Change selected (E)
               </button>
               {onSell ? (
@@ -340,12 +341,12 @@ function LoadedCardTable({
                   Sell to a buyer
                 </button>
               ) : null}
-              {canEdit() && chosen.some((card) => card.status === "hold") ? (
+              {canSellOnEbay() && chosen.some((card) => card.status === "hold") ? (
                 <button className="btn2" onClick={() => setToEbay(chosen.filter((card) => card.status === "hold"))}>
                   Sell on eBay
                 </button>
               ) : null}
-              <button className="btn2" onClick={() => setLeaving(chosen)}>
+              <button className="btn2" hidden={!can("bulk_change")} onClick={() => setLeaving(chosen)}>
                 Lost, damaged or given away
               </button>
               <button className="btn2" onClick={() => setSelected(new Set())}>
@@ -375,7 +376,7 @@ function LoadedCardTable({
           ))}
         </div>
       ) : null}
-      {editing && chosen.length ? (
+      {editing && chosen.length && can("bulk_change") ? (
         <BulkEditBar
           cards={chosen}
           choices={choices.data}
@@ -419,7 +420,12 @@ function LoadedCardTable({
         <div className="card-table-count">
           {cards.loading ? "Loading…" : countLabel(rows.length, total)}
           {total && selected.size === 0 ? (
-            <button className="card-table-keys inv-select-all" disabled={bulk.busy} onClick={selectAllMatching}>
+            <button
+              className="card-table-keys inv-select-all"
+              hidden={!can("bulk_change")}
+              disabled={bulk.busy}
+              onClick={selectAllMatching}
+            >
               Select all {total} to change them
             </button>
           ) : null}
@@ -545,7 +551,7 @@ function LoadedCardTable({
                         {column.key === FIXED_COLUMN && !columnKeys.includes("serial") ? (
                           <small>{card.serial}</small>
                         ) : null}
-                        {column.key === FIXED_COLUMN && card.status === "hold" && canEdit() ? (
+                        {column.key === FIXED_COLUMN && card.status === "hold" && canSellOnEbay() ? (
                           <button
                             className="card-table-ebay"
                             aria-label={`Sell ${card.serial} on eBay`}

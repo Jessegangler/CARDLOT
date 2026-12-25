@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .. import audit
 from ..errors import BookkeepingError
@@ -29,6 +29,7 @@ from ..models import (
     User,
 )
 from ..money import dollars, split_even
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import business, feeds, ledger, reports, stock_on_date
 from .booking import book
@@ -147,7 +148,7 @@ def _profit_split_check(session: Session, year: int) -> CloseCheck:
 
 
 def lock_month(session: Session, user: User | None, month: str) -> PeriodLock:
-    ledger.require_approver(user, "lock a month")
+    require(user, "lock a month", Permission.POST)
     failing = [check.label for check in close_checks(session, month) if check.blocking and not check.ok]
     if failing:
         raise BookkeepingError("Cannot lock: " + "; ".join(failing))
@@ -162,7 +163,7 @@ def lock_month(session: Session, user: User | None, month: str) -> PeriodLock:
 
 def unlock_month(session: Session, user: User | None, month: str, reason: str) -> None:
     """B8 A: only Jesse unlocks, with a reason in the audit log."""
-    ledger.require_approver(user, "unlock a month")
+    require(user, "unlock a month", Permission.POST)
     if not reason.strip():
         raise BookkeepingError("Unlocking needs a reason.")
     lock = session.scalars(select(PeriodLock).where(PeriodLock.month == month)).first()
@@ -188,7 +189,9 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
     off the quarter it was given in, like the tax given back with it, so a quarter that is over never changes."""
     first, last = _quarter_bounds(quarter)
     sales = session.scalars(
-        select(Sale).where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+        select(Sale)
+        .where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+        .options(selectinload(Sale.items), selectinload(Sale.pile_items))
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:
@@ -238,7 +241,7 @@ def pay_sales_tax(
     session: Session, user: User | None, *, entry_date: date, quarter: str, amount_cents: int
 ) -> JournalEntry:
     """B8 B: Jesse pays the Treasury. Debit 2230, credit the bank; matched in the feed."""
-    ledger.require_approver(user, "pay sales tax")
+    require(user, "pay sales tax", Permission.POST)
     if amount_cents <= 0:
         raise BookkeepingError("The payment must be above zero.")
     description = f"Michigan sales tax {quarter}"
@@ -276,7 +279,7 @@ def split_year_profit(session: Session, user: User | None, year: int) -> Journal
     """B6 C / B8 C: the year's profit or loss in equal thirds to 3100, 3110 and 3120 (via 3000 Retained Earnings),
     and each partner's draws closed into their capital. Dated the business year's last day, so it comes before
     locking that month."""
-    ledger.require_approver(user, "split the year's profit")
+    require(user, "split the year's profit", Permission.POST)
     first, year_end = business.year_bounds(session, year)
     if _standing_split(session, year) is not None:
         raise BookkeepingError(f"The {year} profit is already split. Reverse that entry first to split it again.")

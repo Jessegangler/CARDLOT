@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { can } from "../../../lib/whoIsIn";
 import { todayLocal } from "../../performance/dateRange";
 import { dropPlan, loadPlan, savePlan, type SharedPlan } from "./whatnotApi";
 import { loadDraft, storeDraft, type ShowDraft } from "./whatnotLogic";
@@ -71,6 +72,12 @@ export function useSharedPlan(): PlanState {
     async (plan: Awaited<ReturnType<typeof loadPlan>>) => {
       try {
         setChangedMeanwhile("");
+        if (!can("sell")) {
+          // They only look: nothing is saved, and a plan of this browser stays for who can bring it over.
+          setGone(plan?.gone ?? {});
+          setDraft(plan?.draft ?? NEW_PLAN());
+          return;
+        }
         const here = loadDraft();
         if (plan) {
           took(plan);

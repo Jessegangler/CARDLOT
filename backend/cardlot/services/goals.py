@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..models import GoalMetric, GoalPeriod, GoalTarget, MonthlyGoal, PeriodGoal, User
+from ..permissions import Permission, require
 from . import business
-from .ledger import require_writer
 
 
 def goals_for(session: Session, period: GoalPeriod) -> dict[GoalMetric, int]:
@@ -43,7 +43,7 @@ def remember_current(session: Session) -> None:
 
 def set_goals(session: Session, user: User, period: GoalPeriod, targets: dict[GoalMetric, int | None]) -> None:
     """Set the goals given; None takes one away. Each change is in the audit log with its period."""
-    require_writer(user, "set goals")
+    require(user, "set goals", Permission.GOALS)
     for metric, target in targets.items():
         if period == GoalPeriod.MONTH:
             goal = session.get(MonthlyGoal, metric)

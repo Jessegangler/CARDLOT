@@ -3,6 +3,7 @@
 // by itself.
 
 import type { ReactNode } from "react";
+import { can } from "../../lib/whoIsIn";
 import { booksApi } from "../bookkeeping/api";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadCards } from "../inventory/cards/cardsApi";
@@ -15,18 +16,18 @@ interface Props {
   openTab: (tab: SaboTab) => void;
   openBooks: (tab: string) => void;
   goTo: (link: object) => void;
-  canChange: boolean;
 }
 
-export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) {
+export function SaboOverviewTab({ openTab, openBooks, goTo }: Props) {
+  const seesBooks = can("see_books");
   const hold = useLoad(() => loadCards({ ...HOLD_BY_COST, limit: 1 }));
-  const drafts = useLoad(() => booksApi.payouts("draft"));
+  const drafts = useLoad(async () => (seesBooks ? booksApi.payouts("draft") : null));
   const ebay = useLoad(loadEbayStatus);
   const problem = hold.error || drafts.error;
 
   return (
     <>
-      <SaboSuggestions goTo={goTo} openWatches={() => openTab("watches")} canChange={canChange} />
+      <SaboSuggestions goTo={goTo} openWatches={() => openTab("watches")} canChange={can("list_on_ebay")} />
       {problem ? (
         <div role="alert" className="purchase-error">
           {problem}
@@ -56,18 +57,20 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
         >
           Will find eBay auctions ending soon, and check asking prices at the table: buy, counter or pass.
         </Job>
-        <Job
-          name="Bookkeeping"
-          who="The approver approves"
-          color="#0e7c86"
-          count={drafts.data?.length}
-          countLabel={drafts.data?.length === 1 ? "payout to review" : "payouts to review"}
-          action="Open payouts"
-          onOpen={() => openBooks("payouts")}
-          today={{ works: "yes", text: "Payouts are filled in from the payout file, ready for the approver." }}
-        >
-          Fills in payouts and their cost of goods from the payout file. The approver checks and approves them.
-        </Job>
+        {seesBooks ? (
+          <Job
+            name="Bookkeeping"
+            who="The approver approves"
+            color="#0e7c86"
+            count={drafts.data?.length}
+            countLabel={drafts.data?.length === 1 ? "payout to review" : "payouts to review"}
+            action="Open payouts"
+            onOpen={() => openBooks("payouts")}
+            today={{ works: "yes", text: "Payouts are filled in from the payout file, ready for the approver." }}
+          >
+            Fills in payouts and their cost of goods from the payout file. The approver checks and approves them.
+          </Job>
+        ) : null}
         <Job
           name="Operations"
           who="Everyone"
@@ -76,10 +79,11 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
           onOpen={() => openTab("ops")}
           today={{
             works: "part",
-            text: "Show to-dos, deadlines, the run sheet, files and mileage work. Shipping isn't hooked up yet.",
+            text: "Show to-dos, deadlines, the run sheet, shipping, files and mileage work.",
           }}
         >
-          Drafts show to-dos and lists deadlines; will watch shipping. Company files and the mileage log are there too.
+          Drafts show to-dos, lists deadlines and watches what still has to ship. Company files and the mileage log are
+          there too.
         </Job>
       </div>
       <div className="card" style={{ display: "grid", gap: "10px" }}>
