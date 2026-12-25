@@ -185,6 +185,10 @@
   display: flex;
   gap: 8px;
 }
+.show-mode-row > button,
+.show-mode-top > button {
+  flex: none;
+}
 .show-mode-card {
   font-weight: 700;
 }
@@ -249,6 +253,18 @@
   min-width: 130px;
   text-align: right;
   font-size: 20px;
+}
+@media (max-width: 619px) {
+  .show-mode-tabs > button {
+    padding-inline: 4px;
+    font-size: 15px;
+  }
+  .show-mode .show-mode-count {
+    width: 100px;
+  }
+  .show-mode .show-mode-price {
+    width: 88px;
+  }
 }
 .show-totals {
   display: flex;
