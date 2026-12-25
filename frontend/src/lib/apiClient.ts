@@ -29,6 +29,11 @@ export class ApiError extends Error {
   }
 }
 
+/** The connection is gone, or the server is starting again: the same thing sent later can still work. */
+export function isLost(status: number): boolean {
+  return [0, 502, 503, 504].includes(status);
+}
+
 export function getAuthToken(): string | null {
   try {
     return sessionStorage.getItem(TOKEN_STORAGE_KEY);
