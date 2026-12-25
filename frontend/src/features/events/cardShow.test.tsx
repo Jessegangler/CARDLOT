@@ -420,7 +420,8 @@ it("never says an entry is kept when the device couldn't keep it, and asks befor
   const again = render(<CardShowPage v={{}} showId={4} />);
   await screen.findByText(/^Everything so far \(1\)/);
   expect(sent()).toHaveLength(1);
-  expect(asksBeforeLeaving()).toBe(false);
+  // A moment later: the page first shows the server's answer, then lets go of its own copy.
+  await waitFor(() => expect(asksBeforeLeaving()).toBe(false));
 
   // There is room again: it is kept by itself, and the usual words are back.
   offline = true;
