@@ -142,6 +142,10 @@ class DownloadMaker:
         audit.log(session, user, "everything.download", "download", "", name)
         return found
 
+    def delete_made(self) -> None:
+        """The file that is ready has the name of a person who was just deleted."""
+        _delete(iter(_downloads(self.folder)))
+
     def keep_tidy(self, stop: threading.Event) -> None:
         """Runs in its own thread until ``stop`` is set."""
         with self._busy:  # what is unfinished now was left behind when CARDLOT closed

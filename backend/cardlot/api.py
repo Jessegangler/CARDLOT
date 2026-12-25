@@ -80,6 +80,7 @@ from .routes import (
     payouts,
     performance,
     periods,
+    person_data,
     purchase_drafts,
     receipts,
     reports,
@@ -296,6 +297,7 @@ def create_app(
     app.include_router(notifications.router)
     app.include_router(backups.router)
     app.include_router(download_everything.router)
+    app.include_router(person_data.router)
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)
