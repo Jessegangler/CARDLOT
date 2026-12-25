@@ -25,9 +25,11 @@ from datetime import date
 from fastapi import APIRouter, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
+from sqlalchemy.orm import object_session
 
 from ..deps import CurrentUser, DbSession
 from ..models import Account
+from ..services import accounts as acct
 from ..services import business, chart_admin, chart_files
 from ..services.chart import TAX_EXEMPT, TAX_RATES
 
@@ -53,6 +55,8 @@ class AccountOut(BaseModel):
     can_delete: bool
     # True when the posting rules book to it: it can't be archived, and its code and name can't change.
     used_by_posting_rules: bool
+    # True for the account the business banks in.
+    business_bank: bool = False
 
 
 class AccountIn(BaseModel):
@@ -206,6 +210,7 @@ def _out(account: Account, ytd: dict[int, int], in_use: set[int]) -> AccountOut:
         ytd_cents=ytd.get(account.id, 0),
         can_delete=not used_by_rules and account.id not in in_use,
         used_by_posting_rules=used_by_rules,
+        business_bank=account.id == acct.find_account_id(object_session(account), acct.BUSINESS_BANK),
     )
 
 

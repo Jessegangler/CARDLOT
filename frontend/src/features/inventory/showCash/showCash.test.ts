@@ -28,7 +28,7 @@ describe("transferAmountProblem", () => {
 
 describe("transfers", () => {
   const accounts = findCashAccounts([
-    { id: 4, code: null, name: "JLJCARDLOT LLC", is_bank: true, active: true },
+    { id: 4, code: null, name: "JLJCARDLOT LLC", is_bank: true, active: true, business_bank: true },
     { id: 9, code: "1280", name: "Cash-on-Hand", is_bank: true, active: true },
   ]);
 

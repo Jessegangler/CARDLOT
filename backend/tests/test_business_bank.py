@@ -1,0 +1,53 @@
+"""#428: the business bank account is the one picked in Settings, not one found by its name."""
+
+from datetime import date
+
+import pytest
+from conftest import get_user
+
+from cardlot.errors import BookkeepingError
+from cardlot.models import EntrySource
+from cardlot.services import accounts as acct
+from cardlot.services import business, chart_admin, ledger
+from cardlot.services.accounts import PaymentMethod
+from cardlot.services.ledger import LineInput
+
+
+def _new_bank(session, approver):
+    return chart_admin.create_account(session, approver, chart_admin.AccountInput(name="Test Bank", xero_type="Bank"))
+
+
+def test_the_bank_picked_in_settings_takes_the_money(session):
+    approver = get_user(session, "test-approver")
+    old = acct.account_id(session, acct.BUSINESS_BANK)
+    bank = _new_bank(session, approver)
+    business.save(session, approver, {"legal_name": "Test Cards", "bank_account_id": bank.id})
+
+    assert acct.payment_account_id(session, PaymentMethod.BANK) == bank.id
+    assert acct.payment_account_id(session, PaymentMethod.ZELLE) == bank.id
+    assert chart_admin.is_used_by_posting_rules(bank)
+    assert not chart_admin.is_used_by_posting_rules(session.get(type(bank), old))
+    assert chart_admin.missing_posting_rule_accounts(session) == []
+
+
+def test_the_bank_is_fixed_once_money_is_booked_in_it(session):
+    approver = get_user(session, "test-approver")
+    lines = [
+        LineInput(acct.account_id(session, acct.BUSINESS_BANK), debit_cents=500),
+        LineInput(acct.account_id(session, acct.CASH_ON_HAND), credit_cents=500),
+    ]
+    ledger.create_draft(
+        session, approver, entry_date=date(2026, 1, 5), reference="Deposit", source=EntrySource.MANUAL, lines=lines
+    )
+    bank = _new_bank(session, approver)
+
+    with pytest.raises(BookkeepingError, match="can't change"):
+        business.save(session, approver, {"legal_name": "Test Cards", "bank_account_id": bank.id})
+
+
+def test_the_cash_box_cannot_be_the_bank(session):
+    approver = get_user(session, "test-approver")
+    cash = acct.account_id(session, acct.CASH_ON_HAND)
+
+    with pytest.raises(BookkeepingError, match="from the list"):
+        business.save(session, approver, {"legal_name": "Test Cards", "bank_account_id": cash})

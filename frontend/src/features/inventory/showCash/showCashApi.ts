@@ -12,8 +12,7 @@ const ACCOUNTS_PATH = "/api/bookkeeping/accounts";
 const TRANSFER_PATH = "/api/bookkeeping/events/transfer";
 /** Closes a buying show: over or short goes to 9000 Clearing. Answers null when the count matches. */
 const SHOW_CASH_COUNT_PATH = "/api/bookkeeping/events/show-cash-count";
-/** Names the backend uses (backend/cardlot/services/accounts.py: BUSINESS_BANK, CASH_ON_HAND). */
-const BUSINESS_BANK_NAME = "JLJCARDLOT LLC";
+/** backend/cardlot/services/accounts.py: CASH_ON_HAND. */
 const CASH_ON_HAND_CODE = "1280";
 
 export interface AccountRow {
@@ -22,6 +21,8 @@ export interface AccountRow {
   name: string;
   is_bank: boolean;
   active: boolean;
+  /** True for the account the business banks in. */
+  business_bank?: boolean;
 }
 
 export interface CashAccounts {
@@ -40,7 +41,7 @@ export interface TransferRequest {
 
 /** Picks the bank and cash-on-hand ids out of the chart of accounts. */
 export function findCashAccounts(accounts: AccountRow[]): CashAccounts {
-  const bank = accounts.find((account) => account.is_bank && account.name === BUSINESS_BANK_NAME);
+  const bank = accounts.find((account) => account.business_bank);
   const cash = accounts.find((account) => account.code === CASH_ON_HAND_CODE);
   if (accounts.length === 0) throw new ApiError(CHART_NOT_SET_UP, 0);
   if (!bank || !cash)
