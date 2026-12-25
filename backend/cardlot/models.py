@@ -1380,6 +1380,16 @@ class BusinessProfile(Base):
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class BusinessChoice(Base):
+    """Something the business set its own way (#494), one row per choice (services/business_choices.py). No row means
+    the way CARDLOT starts."""
+
+    __tablename__ = "business_choices"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[list | dict] = mapped_column(JSON)
+
+
 class ViewSettings(Base):
     """How one person set up a screen, such as the inventory database's filters and columns (#218, #221). The screen
     decides what is in ``settings`` (JSON); the server only keeps it."""
