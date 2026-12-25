@@ -10,7 +10,7 @@ CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the si
                     computer are signed in as the approver. "on": everyone signs in with a password. Turn it on
                     before go-live (docs/GO_LIVE.md).
 CARDLOT_ONLINE      "on" for a CARDLOT on the internet (docs/ONLINE.md): it refuses to start unless CARDLOT_SIGN_IN is
-                    "on" too. "off" is the default.
+                    "on" too, and restarts itself for a restore. "off" is the default.
 CARDLOT_PRACTICE_COPY
                     "on" makes this the practice copy (scripts/start-practice-copy.bat): it keeps to its own data
                     folder, says "Practice copy" on every page, and ignores CARDLOT_DB_URL and every key below, so it
@@ -62,6 +62,7 @@ class Settings:
     whatnot: WhatnotClient | None = None
     youtube: YouTubeClient | None = None
     practice_copy: bool = False
+    online: bool = False
 
     @property
     def files_dir(self) -> Path:
@@ -76,7 +77,8 @@ def load_settings() -> Settings:
     data_dir = Path(os.environ.get("CARDLOT_DATA_DIR", "data")).resolve()
     own_db_url = f"sqlite:///{data_dir / 'cardlot.db'}"
     sign_in_required = _load_on_or_off("CARDLOT_SIGN_IN")
-    if _load_on_or_off("CARDLOT_ONLINE") and not sign_in_required:
+    online = _load_on_or_off("CARDLOT_ONLINE")
+    if online and not sign_in_required:
         raise ValueError("CARDLOT_ONLINE is on, so CARDLOT_SIGN_IN must be on too, or anyone could open the books.")
     if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
@@ -90,6 +92,7 @@ def load_settings() -> Settings:
         notice_receiver=_load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
+        online=online,
     )
 
 
