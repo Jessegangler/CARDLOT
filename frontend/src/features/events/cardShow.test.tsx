@@ -694,7 +694,7 @@ it("asks which partner paid, and what for, before it books their own money", asy
 });
 
 it("trades cards at the show, with the cash on top from the box", async () => {
-  render(<CardShowPage v={{ role: "approver" }} showId={4} />);
+  render(<CardShowPage v={{ role: "approver", canPost: true }} showId={4} />);
   await screen.findByRole("heading", { name: "TEST show" });
   press("Trade");
   await screen.findByRole("heading", { name: "Trade at TEST show" });
@@ -731,7 +731,7 @@ it("changes a trade from cash on top to an even swap", async () => {
   const { serial, description } = judge;
   const cards_out = [{ card_id: 9, serial, description, was_listed: false, credit_cents: 2500 }];
   open = { ...show, buys: [{ ...trade, cards: [{ ...trade.cards[0], price_cents: 3000 }], cards_out }] };
-  render(<CardShowPage v={{ role: "approver" }} showId={4} />);
+  render(<CardShowPage v={{ role: "approver", canPost: true }} showId={4} />);
   fireEvent.click(await screen.findByRole("button", { name: "Change Trade, we paid them: TEST star" }));
   await screen.findByRole("heading", { name: "Change the trade" });
   expect(screen.getByLabelText("CL-000009 credit")).toHaveValue("25.00");

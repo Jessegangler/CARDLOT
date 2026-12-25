@@ -23,8 +23,8 @@ from ..ebay import (
 )
 from ..errors import BookkeepingError
 from ..models import EbayConnection, User, utcnow
+from ..permissions import Permission, require
 from . import token_cipher
-from .ledger import require_approver
 
 TOKEN_KEY_PURPOSE = b"cardlot ebay refresh token|"
 STATE_KEY_PURPOSE = b"cardlot ebay sign-in|"
@@ -83,7 +83,7 @@ def sign_in_url(
     listing needs, for when eBay refused the full sign-in because CARDLOT's keys lack one of the others.
     ``without_claims`` leaves out only the permission to see claims for lost mail, and ``without_cancelling`` leaves
     out that one and the permission to cancel orders."""
-    require_approver(user, "connect eBay")
+    require(user, "connect eBay", Permission.CONNECT)
     full = SIGN_IN_WITHOUT_CLAIMS if without_claims else SIGN_IN_SCOPES
     if without_cancelling:
         full = SIGN_IN_WITHOUT_CANCELLING
@@ -93,7 +93,7 @@ def sign_in_url(
 def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str) -> EbayConnection:
     """``address`` is what the browser shows after signing in. eBay only sends people back to an https page, which
     an app running on this computer does not have, so Jesse pastes that address in instead."""
-    require_approver(user, "connect eBay")
+    require(user, "connect eBay", Permission.CONNECT)
     answer = urllib.parse.parse_qs(urllib.parse.urlsplit(address.strip()).query)
     code, state = answer.get("code", [""])[0], answer.get("state", [""])[0]
     if answer.get("error", [""])[0] == "invalid_scope":
@@ -150,7 +150,7 @@ def save_listing_settings(
     session: Session, ebay: EbayClient, user: User, *, payment: str, returns: str, shipping: str, zip_code: str
 ) -> EbayConnection:
     """``zip_code`` is where cards ship from. It is only needed when eBay has no location saved yet."""
-    require_approver(user, "change the eBay listing settings")
+    require(user, "change the eBay listing settings", Permission.BUSINESS)
     token = seller_token(session, ebay)
     connected = connection(session, ebay)
     locations = ebay.locations(token)

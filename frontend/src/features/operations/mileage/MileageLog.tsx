@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { ApiError, postJson } from "../../../lib/apiClient";
+import { can } from "../../../lib/whoIsIn";
 import "../../inventory/inventory.css";
 import { PARTNER_LABELS, formatCents, type PartnerName } from "../../inventory/purchase/purchaseLogic";
 import "./mileage.css";
@@ -276,14 +277,19 @@ export function MileageLog({ v }: ViewProps) {
         <div className="card mileage-total">
           <span className="lbl">Not posted yet</span>
           <b>{formatCents(unpostedCents)}</b>
-          <button className="btn2" onClick={() => downloadYear(legs, year)} disabled={thisYear.length === 0}>
+          <button
+            className="btn2"
+            hidden={!can("export")}
+            onClick={() => downloadYear(legs, year)}
+            disabled={thisYear.length === 0}
+          >
             Download {year} for Schultz Tax
           </button>
         </div>
       </div>
       {!loaded && !error ? <div className="lbl">Loading the mileage log…</div> : null}
 
-      <div className="card mileage-form">
+      <div className="card mileage-form" hidden={!can("log_own")}>
         <b>Log a leg (one way)</b>
         <div className="lbl">
           From the meeting place to the show or shop, and back. Not from home to the meeting place.
@@ -430,7 +436,7 @@ export function MileageLog({ v }: ViewProps) {
             {group.posted ? (
               <span className="chip card-status card-status-listed">Posted</span>
             ) : (
-              <button className="btn" disabled={busy !== null} onClick={() => post(group)}>
+              <button className="btn" hidden={!can("keep_books")} disabled={busy !== null} onClick={() => post(group)}>
                 {busy === `${group.month}|${group.driver}` ? "Posting…" : "Post to the books"}
               </button>
             )}
@@ -450,6 +456,7 @@ export function MileageLog({ v }: ViewProps) {
                   <td className="amount">
                     {leg.postedEntryId === null ? (
                       <button
+                        hidden={!can("log_own")}
                         className="btn2"
                         onClick={() => void remove(leg.id)}
                         aria-label={`Remove leg ${leg.date}`}

@@ -22,8 +22,8 @@ from ..models import (
     User,
     utcnow,
 )
+from ..permissions import Permission, require
 from . import accounts as acct
-from .ledger import require_approver
 
 FIELDS = ("legal_name", "display_name", "address", "phone", "email", "state", "time_zone", "serial_prefix")
 # The post office's letters for the states and Washington, DC.
@@ -124,7 +124,7 @@ def serial_prefix(session: Session) -> str:
 
 def save(session: Session, user: User | None, details: dict[str, str | int]) -> BusinessProfile:
     """``first_month`` or ``bank_account_id`` 0 or left out keeps the one saved."""
-    require_approver(user, "change the business details")
+    require(user, "change the business details", Permission.BUSINESS)
     cleaned = {key: " ".join(details.get(key, "").split()) for key in FIELDS}
     if not cleaned["legal_name"]:
         raise BookkeepingError("The legal name can't be empty: reports print it.")

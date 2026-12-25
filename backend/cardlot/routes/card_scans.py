@@ -6,8 +6,8 @@ from fastapi import APIRouter, Request, UploadFile
 
 from ..card_reader import CardPicture, CardReading
 from ..deps import CurrentUser
+from ..permissions import Permission, require
 from ..services.card_photos import MAX_PHOTO_BYTES, web_picture
-from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
@@ -18,7 +18,7 @@ def read_card_scan(
 ) -> CardReading | None:
     """The card's details as far as the pictures show them, for the form to fill in. Null while no card reader is
     connected (see card_reader.py): the form then keeps the pictures and a person fills in the boxes."""
-    require_writer(user, "scan cards")
+    require(user, "scan cards", Permission.EDIT_CARDS)
     reader = request.app.state.card_reader
     if reader is None:
         return None

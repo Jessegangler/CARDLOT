@@ -169,7 +169,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
       const response = await postPurchase(
         buildPurchaseRequest(
           { ...form, clientId, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot, channel },
-          v.role === "approver",
+          v.canPost,
         ),
       );
       let receiptProblem: string | null = null;

@@ -132,7 +132,7 @@ describe("New purchase", () => {
 describe("Trade", () => {
   const saveTrade = vi.fn();
   const trade = async () => {
-    render(<TradeModal v={{ saveTrade }} />);
+    render(<TradeModal v={{ saveTrade, canPost: false }} />);
     type("Vendor *", "TEST Vendor");
     type("Our cards going out *", "test ours");
     fireEvent.click(await screen.findByRole("option", { name: /TEST ours/ }));

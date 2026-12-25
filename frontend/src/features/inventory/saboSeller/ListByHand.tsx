@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
 import { markListedByHand } from "../cards/cardsApi";
 
@@ -25,6 +26,7 @@ export function ListByHand({ cardId, serial, text, priceCents, justFailed, onLis
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState("");
   const { busy, error, run } = useAction();
+  const canList = can("list_on_ebay");
   const byHand = () => setCopied("Select the text and copy it by hand.");
   const copy = () => {
     // Browsers only allow copying on a secure address.
@@ -56,7 +58,7 @@ export function ListByHand({ cardId, serial, text, priceCents, justFailed, onLis
       <a href={NEW_LISTING} target="_blank" rel="noreferrer">
         Start a listing on eBay ↗
       </a>
-      <label>
+      <label hidden={!canList}>
         <span className="lbl">Then paste the finished listing&apos;s link</span>
         <input
           className="in"
@@ -65,10 +67,12 @@ export function ListByHand({ cardId, serial, text, priceCents, justFailed, onLis
           onChange={(e) => setLink(e.target.value)}
         />
       </label>
-      <button className="btn" disabled={busy || !link.trim() || !priceCents} onClick={save}>
+      <button className="btn" hidden={!canList} disabled={busy || !link.trim() || !priceCents} onClick={save}>
         It&apos;s listed
       </button>
-      {priceCents ? null : <div className="saboSeller-block">Type the price you listed it for in the price box.</div>}
+      {priceCents || !canList ? null : (
+        <div className="saboSeller-block">Type the price you listed it for in the price box.</div>
+      )}
       {error ? (
         <div role="alert" className="purchase-error">
           {error}

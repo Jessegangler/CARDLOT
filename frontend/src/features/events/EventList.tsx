@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { showOfEvent } from "../calendar/calendarApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
@@ -34,8 +35,10 @@ interface EventLineProps {
 
 function EventLine({ event, busy, onOpen }: EventLineProps) {
   const { type, id, name, place, date } = event;
+  // Opening a show that is only on the calendar makes it a show.
+  const cannotOpen = type === "card_show" && !id && !can("sell");
   return (
-    <button className="events-row" disabled={busy} onClick={onOpen}>
+    <button className="events-row" disabled={busy || cannotOpen} onClick={onOpen}>
       <span className="events-day">{dayLabel(date, true)}</span>
       <span className="events-name">
         <b>{name}</b>
@@ -86,7 +89,7 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
     <>
       <div className="sales-tab-head">
         <h1 className="h2">{onlyShows ? "Card shows" : "Events"}</h1>
-        {adding ? null : (
+        {adding || !can("sell") ? null : (
           <button className="btn" onClick={() => setAdding(true)}>
             New event
           </button>
@@ -115,7 +118,9 @@ export function EventList({ v, onlyShows }: ViewProps & { onlyShows: boolean }) 
       <ShowsToWrapUp v={v} />
       {events.loading && !events.data ? <div className="lbl">Loading…</div> : null}
       {events.data && shown.length === 0 ? (
-        <section className="card">No events yet. Make one with New event, today or ahead of time.</section>
+        <section className="card">
+          No events yet.{can("sell") ? " Make one with New event, today or ahead of time." : ""}
+        </section>
       ) : null}
       {GROUPS.map(({ state, title }) => {
         const group = shown.filter((event) => event.state === state);

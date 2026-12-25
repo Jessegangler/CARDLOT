@@ -3,6 +3,7 @@
 
 import { cardsFor } from "../../lib/goTo";
 import { serverTime } from "../../lib/serverTime";
+import { can } from "../../lib/whoIsIn";
 import { addDays, todayLocal } from "../performance/dateRange";
 import { homeTeam } from "./homeTeam";
 import { filterSubjects, loadSubjects, matchesSubject } from "./noteSubjectsApi";
@@ -147,6 +148,7 @@ export const homeMethods = {
 
   /** Only the person whose board it is uses the notes on it. Says so to anyone else. The server checks it too. */
   mayUse(owner) {
+    if (!can("team")) return false;
     if (this.state.me === owner) return true;
     this.say("Only " + nameOf(owner) + " can use " + nameOf(owner) + "'s sticky notes.");
     return false;
@@ -261,7 +263,7 @@ export const homeMethods = {
   },
 
   clickBoard(e, owner) {
-    if (!this.pressedEmptyBoard) return;
+    if (!this.pressedEmptyBoard || !can("team")) return;
     this.pressedEmptyBoard = false;
     const me = this.state.me;
     if (!isOnTeam(me)) {
@@ -527,7 +529,7 @@ export const homeMethods = {
               "; background: " +
               (t.isDone ? "#1f9d55" : "#fff") +
               "; color: #fff",
-            canEdit: s.me === who && !t.askDue && !t.isDone,
+            canEdit: can("team") && s.me === who && !t.askDue && !t.isDone,
             edit: () => setTask(t.id, { askDue: true }),
             formTitle: t.fromNote ? "New from " + nameOf(t.from) + "'s sticky note" : "Edit task",
             textStyle: t.isDone
@@ -558,6 +560,7 @@ export const homeMethods = {
               if (saved(t.id))
                 changeTodo(t.id, { text: t.text, due: t.due }).catch(failed(this, "The to-do was not saved."));
             },
+            canCrossOff: can("team"),
             done: () => {
               if (s.me !== who) {
                 this.say("Only " + name + " can cross off " + name + "'s tasks.");
@@ -639,17 +642,20 @@ export const homeMethods = {
           name,
           color,
           isYou: s.me === who,
+          canWrite: s.me === who && can("team"),
           youTag: s.me === who ? "(you)" : "",
           count: tasks.filter((t) => !t.isDone).length,
           tasks,
           notes,
           noteHint:
-            s.me === who
-              ? "Click your board to write a note"
-              : (notes.length ? notes.length + (notes.length === 1 ? " note · " : " notes · ") : "") +
-                "🔒 only " +
-                name +
-                " can use this",
+            s.me === who && !can("team")
+              ? ""
+              : s.me === who
+                ? "Click your board to write a note"
+                : (notes.length ? notes.length + (notes.length === 1 ? " note · " : " notes · ") : "") +
+                  "🔒 only " +
+                  name +
+                  " can use this",
           pressBoard: (e) => this.pressBoard(e),
           clickBoard: (e) => this.clickBoard(e, who),
           boardCls:
@@ -657,8 +663,9 @@ export const homeMethods = {
           writeNote: () => this.startNote(),
           sayHowToToss: () => this.say("Drag a note here, or press the note and then Throw away."),
           bringBack: s.me === who && s.thrownNote?.board === who ? () => this.bringBackNote() : null,
-          dropHint:
-            s.me === who
+          dropHint: !can("team")
+            ? ""
+            : s.me === who
               ? "Drag a sticky note up here to take it on."
               : "Only " + name + " can move notes into this list.",
           // While testing, nobody is picked at first: whoever clicks a recap note is then taken to be its owner.

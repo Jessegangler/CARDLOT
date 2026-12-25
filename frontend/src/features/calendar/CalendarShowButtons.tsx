@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadResults } from "../events/eventsApi";
 import { PlayRecap } from "../events/PlayRecap";
@@ -43,7 +44,7 @@ export function CalendarShowButtons({ show, viewer }: { show: ShowOnCalendar; vi
           <Results showId={show.id} viewer={viewer} />
           {go("Open the show", "btn2")}
         </>
-      ) : asking ? (
+      ) : !can("sell") ? null : asking ? (
         <>
           <span>It&apos;s on {dayLabel(show.day)}. Start it early?</span>
           {go("Yes, start it")}
@@ -62,7 +63,7 @@ export function CalendarShowButtons({ show, viewer }: { show: ShowOnCalendar; vi
 }
 
 function Results({ showId, viewer }: { showId: number; viewer: string }) {
-  const { data, error } = useLoad(() => loadResults(showId), String(showId));
+  const { data, error } = useLoad(async () => (can("see_cost") ? loadResults(showId) : null), String(showId));
   if (!data) return error ? <span>{error}</span> : null;
   const { cards, total_cents } = data.sales;
   return (
