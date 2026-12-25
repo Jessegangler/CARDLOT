@@ -36,6 +36,15 @@ settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASS
 `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Everyone then fills in their own email address
 in **Settings › Account**. Until this is set, no email is sent.
 
+## A lost phone
+
+Signing in takes a code from an authenticator app too, for owners and anyone who sees the bank. A recovery code gets
+someone in without the phone. Someone who lost both needs `cardlot-manage second-step-off <username>`: make sure it is
+really them, because the password alone then works until they set up the app again.
+
+The key that reads the apps' secrets is `/var/lib/cardlot/second-step.key`, and it is in no backup on purpose. After a
+restore on another server everyone uses a recovery code once and sets up the app again.
+
 ## Update it
 
 `cardlot-update`, as root. It shows what changed and asks once, saves a checked backup, closes CARDLOT, updates it and

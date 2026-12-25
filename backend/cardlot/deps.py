@@ -12,6 +12,7 @@ from .db import start_transaction
 from .errors import BookkeepingError, NotSignedIn, PermissionDenied
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
+from .services import second_step
 from .services.auth import user_for_token
 
 BEARER_PREFIX = "Bearer "
@@ -19,6 +20,13 @@ COOKIE_PATH = "/api"
 # What browsers put in Sec-Fetch-Site. Older ones, and http pages away from this computer, leave it out.
 OWN_PAGE, TYPED_ADDRESS = "same-origin", "none"
 ONLY_READS = "GET"
+# All that someone can do who still has to set up the second step.
+TO_SET_UP_SECOND_STEP = {
+    "/api/auth/me",
+    "/api/auth/second-step",
+    "/api/auth/second-step/start",
+    "/api/auth/second-step/confirm",
+}
 # These wait for eBay or the bank, or save through a connection of their own (backups, updates), and signing in saves
 # in steps. They must not keep everyone else from saving meanwhile.
 SAVES_IN_ITS_OWN_TIME = (
@@ -59,7 +67,7 @@ def session_cookie(request: Request) -> str:
 def keep_signed_in(request: Request, response: Response, token: str) -> None:
     """Gives the browser its session where no script on a page can read it (#438). It goes when the browser closes,
     and the server ends it before that when it runs out."""
-    secure = request.app.state.restart is not None  # online it is https only; a PC at home has no https
+    secure = is_online(request)  # online it is https only; a PC at home has no https
     response.set_cookie(
         session_cookie(request), token, path=COOKIE_PATH, httponly=True, samesite="strict", secure=secure
     )
@@ -94,6 +102,15 @@ def current_user(session: DbSession, token: SessionToken) -> User:
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def is_online(request: Request) -> bool:
+    return request.app.state.restart is not None
+
+
+def second_step_missing(request: Request, session: Session, user: User) -> bool:
+    """Online, owners and whoever sees the bank can't do without it (#438)."""
+    return is_online(request) and second_step.is_required(user) and not second_step.is_on(session, user)
+
+
 def check_permission(request: Request, session: DbSession) -> None:
     """Asked before every route (#437). A route that nobody gave a permission is refused, and so is a person who
     doesn't have the one it needs. Read from the database each time, so a change counts from the next click.
@@ -105,7 +122,10 @@ def check_permission(request: Request, session: DbSession) -> None:
     if needed is None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
-        require(current_user(session, session_token(request)), WORDS.get(needed, "do this"), needed)
+        user = current_user(session, session_token(request))
+        if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
+            raise PermissionDenied("Set up the second step at sign-in first.")
+        require(user, WORDS.get(needed, "do this"), needed)
         if request.method != ONLY_READS and not route.path.startswith(SAVES_IN_ITS_OWN_TIME):
             start_transaction(session)
 

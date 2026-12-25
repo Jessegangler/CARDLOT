@@ -77,6 +77,10 @@ export class AppLogic {
       return;
     }
     const user = await restoreSession();
+    if (user === "setUp") {
+      this.setState({ screen: "login", loginStep: "setUp" });
+      return;
+    }
     if (!user) {
       this.setState({ screen: "login" });
       return;
@@ -116,7 +120,11 @@ export class AppLogic {
     const { meId } = this.state;
     try {
       const user = await loadMe();
-      if (meId === this.state.meId) this.takeAccess(user);
+      if (meId !== this.state.meId) return;
+      // Someone else signed in from another tab: what is saved here would go under their name, so open as them.
+      // Or a new role needs the second step first.
+      if (meId && (user.id !== meId || user.second_step_missing)) window.location.reload();
+      else this.takeAccess(user);
     } catch {
       // Offline or signed out: the next answer, or the sign-in screen, puts it right.
     } finally {
@@ -150,7 +158,11 @@ export class AppLogic {
     if (s.loginBusy) return;
     this.setState({ loginBusy: true, loginError: "" });
     try {
-      const user = await signIn(s.loginName || "", s.loginPassword || "");
+      const user = await signIn(s.loginName || "", s.loginPassword || "", s.loginCode || "");
+      if (typeof user === "string") {
+        this.setState({ loginStep: user });
+        return;
+      }
       this.takeAccess(user);
       this.setState({
         screen: "home",
@@ -158,13 +170,21 @@ export class AppLogic {
         me: personKey(user),
         meName: displayName(user),
         loginPassword: "",
+        loginStep: "",
+        loginCode: "",
       });
       this.signedIn(user);
     } catch (error) {
-      this.setState({ loginError: error instanceof Error ? error.message : "Sign-in failed." });
+      this.setState({ loginCode: "", loginError: error instanceof Error ? error.message : "Sign-in failed." });
     } finally {
       this.setState({ loginBusy: false });
     }
+  }
+
+  /** The second step is set up, so everything opens. */
+  secondStepReady() {
+    this.setState({ screen: "starting", loginPassword: "", loginStep: "" });
+    return this.resumeSession();
   }
 
   async signOut() {
@@ -190,6 +210,8 @@ export class AppLogic {
       role: "",
       roleName: "",
       loginPassword: "",
+      loginStep: "",
+      loginCode: "",
     });
     await this.resumeSession();
   }
@@ -417,6 +439,9 @@ export class AppLogic {
       goHome: set({ screen: "home", menu: false }),
       setLoginName: (e) => this.setState({ loginName: e.target.value }),
       setLoginPassword: (e) => this.setState({ loginPassword: e.target.value }),
+      setLoginCode: (loginCode) => this.setState({ loginCode }),
+      backToPassword: () => this.setState({ loginStep: "", loginCode: "", loginPassword: "", loginError: "" }),
+      secondStepReady: () => this.secondStepReady(),
       submitSignIn: (e) => {
         e.preventDefault();
         this.signIn();
@@ -425,6 +450,8 @@ export class AppLogic {
       loginPassword: s.loginPassword,
       loginError: s.loginError,
       loginBusy: s.loginBusy,
+      loginStep: s.loginStep,
+      loginCode: s.loginCode,
     };
   }
 }

@@ -112,6 +112,29 @@ class PasswordLink(Base):
     made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class SecondStep(Base):
+    """A person's authenticator app (services/second_step.py). The secrets in it are encrypted with a key that is in no
+    backup. ``secret`` is empty until they typed a first code; ``new_secret`` is the one they are setting up."""
+
+    __tablename__ = "second_steps"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    secret: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    new_secret: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The half minute of the newest code that was used, so no code works twice.
+    last_used: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class RecoveryCode(Base):
+    """A printed code for who lost their phone. Using it deletes it. Only a hash of it is stored."""
+
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+
+
 class SignInTry(Base):
     """One try at a password, right or wrong, kept for 30 days to slow down guessing (services/sign_in_tries.py). Never
     the password. ``username`` is what was typed, so it may not be anyone's."""

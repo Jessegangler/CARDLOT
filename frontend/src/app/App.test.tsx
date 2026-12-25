@@ -152,6 +152,65 @@ describe("App", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Wrong username or password.");
   });
 
+  it("asks who has the second step for their code", async () => {
+    const codes: string[] = [];
+    const server = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== "/api/auth/sign-in") return fakeServer(input, init);
+      const { code } = JSON.parse(String(init?.body));
+      codes.push(code);
+      if (!code) return Promise.resolve(jsonResponse({ user: null, code_needed: true }));
+      return Promise.resolve(
+        code === "123456" ? jsonResponse({ user: TEST_USER }) : jsonResponse({ detail: "That code is wrong." }, 400),
+      );
+    });
+    vi.stubGlobal("fetch", server);
+    await signIn();
+    const type = (code: string) => {
+      fireEvent.change(screen.getByLabelText(/Code from your authenticator app/), { target: { value: code } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    };
+    await screen.findByText("One more step");
+    type("000000");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That code is wrong.");
+    type("123456");
+    expect(await screen.findByRole("button", { name: "Account menu for Test-approver" })).toBeInTheDocument();
+    expect(codes).toEqual(["", "000000", "123456"]);
+  });
+
+  it("lets who can't do without the second step set it up before anything opens", async () => {
+    const me = { ...TEST_USER, sign_in_on: true, second_step_missing: true };
+    const server = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/auth/me" ? Promise.resolve(jsonResponse(me)) : fakeServer(input, init),
+    );
+    vi.stubGlobal("fetch", server);
+    render(<App />);
+    expect(await screen.findByText("Set up the second step")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+  });
+
+  it("opens again when someone else signed in from another tab", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, hash: "", reload });
+    let id = TEST_USER.id;
+    const server = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === "/api/auth/me"
+        ? Promise.resolve(jsonResponse({ ...TEST_USER, id, sign_in_on: true }))
+        : fakeServer(input, init),
+    );
+    vi.stubGlobal("fetch", server);
+    render(<App />);
+    await screen.findByRole("button", { name: "Account menu for Test-approver" });
+    const asked = server.mock.calls.length;
+    fireEvent.focus(window);
+    await waitFor(() => expect(server.mock.calls.length).toBeGreaterThan(asked));
+    expect(reload).not.toHaveBeenCalled();
+    id = 2;
+    await waitFor(() => {
+      fireEvent.focus(window);
+      expect(reload).toHaveBeenCalled();
+    });
+  });
+
   it("skips the sign-in screen when sign-in is off on the server", async () => {
     vi.stubGlobal("fetch", vi.fn(serverWithSignInOff));
     render(<App />);

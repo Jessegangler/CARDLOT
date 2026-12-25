@@ -100,6 +100,7 @@ from .services import (
     ebay_orders,
     restore_pending,
     restored_cards,
+    second_step,
     uploads,
 )
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
@@ -228,6 +229,7 @@ def create_app(
     app.state.address = address
     app.state.mailer = mailer
     app.state.restart = _close_to_be_opened_again if online else None
+    app.state.second_step_key = second_step.load_key(files_dir.parent if files_dir else None)
     app.state.leaked_password_check = leaked_password_check
     app.state.plaid = plaid
     app.state.ebay = ebay

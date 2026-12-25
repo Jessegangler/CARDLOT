@@ -18,5 +18,13 @@ export function useAppLogic(): ViewModel {
     window.addEventListener(GO_EVENT, follow);
     return () => window.removeEventListener(GO_EVENT, follow);
   }, [logic]);
+  useEffect(() => {
+    // Back in this tab: someone else may have signed in from another one meanwhile (#438).
+    const look = () => {
+      if (logic.state.meId) logic.refreshAccess();
+    };
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [logic]);
   return logic.renderVals();
 }

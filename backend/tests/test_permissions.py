@@ -147,6 +147,10 @@ FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
     PUT /auth/email
+    POST /auth/second-step/start
+    POST /auth/second-step/confirm
+    POST /auth/second-step/recovery-codes
+    POST /auth/second-step/off
     PUT /users/me/views/{view}
     PATCH /users/me
     PUT /users/me/picture

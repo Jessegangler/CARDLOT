@@ -240,3 +240,21 @@
   position: absolute;
   inset: -10px -1px;
 }
+
+/* The second step at sign-in (#438). */
+.set-qr {
+  width: min(100%, 220px);
+  border-radius: 8px;
+}
+.set-key {
+  overflow-wrap: anywhere;
+}
+.set-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: monospace;
+}
