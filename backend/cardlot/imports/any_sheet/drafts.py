@@ -11,10 +11,10 @@ from datetime import date
 from ...errors import ImportRefused
 from ...models import Card, CardStatus
 from ...money import Cents, MoneyError, dollars, split_proportional
-from ..card_title import GRADE, GRADERS, OTHER_GRADER, read_card_title
+from ..card_title import GRADE, GRADERS, OTHER_GRADER, PRINT_RUN, read_card_title
 from .fields import COST_FIELDS, FIELD_BY_KEY, NAME_FIELDS, Holds
 from .matching import CERT, EBAY_NUMBER, LEAVE_OUT, SheetMatch
-from .statuses import is_a_place, read_channel, read_status, says_yes
+from .statuses import is_a_place, read_channel, read_status, says_no, says_yes
 from .tables import Row, Table
 from .values import day_order, is_blank, read_count, read_date, read_money, text_of
 
@@ -23,7 +23,12 @@ TOTALS = re.compile(
     r"\s*:?(?:\s*\d+)?",
     re.IGNORECASE,
 )
+# What the cells of the columns about grading and the print run say besides a grade or "12/99" (#483).
 RAW = {"raw", "ungraded", "not graded", "no"}
+GRADED = {"graded", "slabbed", "yes", "y", "true"}
+NOT_NUMBERED = {"not numbered", "unnumbered", "no", "n", "false", "0"}
+NUMBERED = {"numbered", "serial numbered", "yes", "y", "true"}
+NOT_KNOWN = {"unknown", "not known", "not sure", "?"}
 # A price paid that can't be read stops its row. In the others a slip only leaves that field blank.
 PRICES_THAT_MATTER = {
     "cost_cents",
@@ -48,7 +53,10 @@ STILL_WRONG = {
     "grade": "is not a grade from 1 to 10.",
     "ebay_item_id": "is not an eBay item number. It has 12 digits.",
     "cert_number": "is not a certificate number. It has 5 to 12 digits.",
+    "graded_answer": "is not a yes or no.",
+    "numbered_answer": "is not a yes or no.",
 }
+GRADE_FIELDS = ("grader", "grade", "cert_number")
 # What a person typed over the cells of one sheet: row -> column -> their words.
 TypedCells = Mapping[int, Mapping[int, str]]
 
@@ -114,15 +122,26 @@ def read_cards(
 
 
 def fill_in_from_title(draft: CardDraft) -> None:
-    """What the title says, where the row has no column for it."""
+    """What the title says, where the row has no column for it. A row that says it isn't graded or numbered keeps that,
+    and one with a grade or a print run surely is."""
     details = draft.details
     facts = vars(read_card_title(str(details["description"])))
     said = {key: value for key, value in facts.items() if value}
     if any(details.get(key) and details[key] != said.get(key) for key in ("grader", "grade")):
         said.pop("grader", None)  # their grade is another one than the title's: don't mix the two
         said.pop("grade", None)
+    if details.get("graded_answer") == "No":
+        said.pop("grader", None)
+        said.pop("grade", None)
+    if details.get("numbered_answer") == "No":
+        said.pop("print_run", None)
     for key, value in said.items():
         details[key] = details.get(key) or value
+    has_grade = any(details.get(key) for key in GRADE_FIELDS)
+    if has_grade and not details.get("graded_answer") and not details.get("condition"):
+        details["graded_answer"] = "Yes"
+    if details.get("print_run"):
+        details["numbered_answer"] = "Yes"
 
 
 class _SheetReader:
@@ -194,10 +213,12 @@ class _SheetReader:
             details[key] = self._date(draft, row, key) if holds == Holds.DATE else self._text(draft, row, key)
         draft.own_number = str(details.pop("own_number", ""))
         draft.bought_from = str(details.pop("bought_from", ""))
-        self._read_grade(draft, row)
+        not_graded = self._read_graded(draft, row)
+        not_numbered = self._read_numbered(draft, row)
         details["description"] = details.get("description") or _title_from(details)
         if not details["description"]:
             raise WrongCell("This row has no card title or player.", *NAME_FIELDS)
+        self._check_title(draft, row, not_graded, not_numbered)
         for key in ("listed_price_cents", "sheet_sold_price_cents", "sheet_sold_net_cents"):
             if key in self.places:
                 details[key] = self._money(draft, row, key)
@@ -279,12 +300,91 @@ class _SheetReader:
         details["status"] = status
         details["sold_channel"] = channel if status == CardStatus.SOLD else None
 
+    def _read_graded(self, draft: CardDraft, row: Row) -> str:
+        """The grade, and whether the sheet says the card is graded. Returns the column that says it isn't, or ""."""
+        details = draft.details
+        said = self._yes_or_no(draft, row, "graded_answer", GRADED, RAW, GRADE)
+        for key in ("grade", "grader", "condition"):
+            words = str(details.get(key, "")).casefold()
+            if words in RAW or words in GRADED:
+                said[key] = "No" if words in RAW else "Yes"
+                details[key] = ""
+        self._read_grade(draft, row)
+        if len(set(said.values())) > 1:
+            raise WrongCell("One cell says it is graded, and another says it isn't.", *said)
+        details["graded_answer"] = next(iter(said.values()), "")
+        grading = " ".join(str(details[key]) for key in GRADE_FIELDS if details.get(key))
+        if details["graded_answer"] == "No" and grading:
+            raise WrongCell(
+                f"It says it isn't graded, but it also has {grading}.", *{**said, **dict.fromkeys(GRADE_FIELDS)}
+            )
+        if details["graded_answer"] == "Yes" and details.get("condition"):
+            self._keep(draft, row, "condition", "a condition for a card that is graded, kept as an extra field")
+            details["condition"] = ""
+        return next(iter(said)) if details["graded_answer"] == "No" else ""
+
+    def _read_numbered(self, draft: CardDraft, row: Row) -> str:
+        """Whether the sheet says the card is numbered. Returns the column that says it isn't, or ""."""
+        details = draft.details
+        said = self._yes_or_no(draft, row, "numbered_answer", NUMBERED, NOT_NUMBERED, PRINT_RUN)
+        words = str(details.get("print_run", "")).casefold()
+        if words in NOT_NUMBERED or words in NUMBERED:
+            said["print_run"] = "No" if words in NOT_NUMBERED else "Yes"
+            details["print_run"] = ""
+        if len(set(said.values())) > 1:
+            raise WrongCell("One cell says it is numbered, and another says it isn't.", *said)
+        details["numbered_answer"] = next(iter(said.values()), "")
+        if details["numbered_answer"] != "No":
+            return ""
+        if details.get("print_run"):
+            reason = f"It says it isn't numbered, but it also has {details['print_run']}."
+            raise WrongCell(reason, "numbered_answer", "print_run")
+        return next(iter(said))
+
+    def _yes_or_no(
+        self, draft: CardDraft, row: Row, key: str, yes: set[str], no: set[str], detail: re.Pattern[str]
+    ) -> dict[str, str]:
+        """What the yes or no column says, under its key. Someone may type the grade or the print run there instead."""
+        cell = self._cell(row, key)
+        words = "" if is_blank(cell) else text_of(cell)
+        if not words or words.casefold() in NOT_KNOWN:
+            return {}
+        if words.casefold() in no or says_no(words):
+            return {key: "No"}
+        if words.casefold() in yes or says_yes(words):
+            return {key: "Yes"}
+        details = draft.details
+        detail_key = "grade" if key == "graded_answer" else "print_run"
+        if detail.fullmatch(words) and not isinstance(cell, date) and not details.get(detail_key):
+            details[detail_key] = words
+            return {key: "Yes"}
+        self._keep(draft, row, key, "a word that isn't yes or no, kept as an extra field")
+        return {}
+
+    def _check_title(self, draft: CardDraft, row: Row, not_graded: str, not_numbered: str) -> None:
+        """The sheet's own "No" wins from the title, but a person hears about it. Typed here, it is their answer."""
+        title = str(draft.details["description"])
+        if not (not_graded and GRADE.search(title)) and not (not_numbered and "/" in title):
+            return
+        facts = read_card_title(title)
+        for key, said, wrong in (
+            (not_graded, f"{facts.grader} {facts.grade}".strip(), "it isn't graded"),
+            (not_numbered, facts.print_run, "it isn't numbered"),
+        ):
+            if key and said and not self._is_typed(row, key):
+                what = f"the title says {said}, but the sheet says {wrong}. The sheet is used"
+                self._slip(row, what)
+                self.blank_cells[row.number][key] = what[0].upper() + what[1:]
+
     def _read_grade(self, draft: CardDraft, row: Row) -> None:
         """ "PSA 10" in one column is a company and a grade. In a Condition column it is a grade too."""
         details = draft.details
         for key in ("grade", "grader", "condition"):
             found = GRADE.search(str(details.get(key, "")))
             if found:
+                company, other = found.group(1).upper(), str(details.get("grader", "")).upper()
+                if other in GRADERS and GRADERS[other] != GRADERS.get(company, OTHER_GRADER):
+                    raise WrongCell(f"One cell says {found.group(1)}, and another says {other}.", key, "grader")
                 details["grader"] = GRADERS.get(found.group(1).upper(), OTHER_GRADER)
                 details["grade"] = found.group(2)
                 if key == "condition":
@@ -292,7 +392,7 @@ class _SheetReader:
                 return
         grader, grade = str(details.get("grader", "")), str(details.get("grade", ""))
         if grader:
-            known = "" if grader.casefold() in RAW else GRADERS.get(grader.upper(), OTHER_GRADER)
+            known = GRADERS.get(grader.upper(), OTHER_GRADER)
             if known == OTHER_GRADER:
                 self._keep(draft, row, "grader")
             details["grader"] = known
@@ -301,8 +401,7 @@ class _SheetReader:
             details["grade"] = number.group(1)
         elif grade:
             details["grade"] = ""
-            if grade.casefold() not in RAW:
-                self._keep(draft, row, "grade", "a grade that isn't 1 to 10, kept as an extra field")
+            self._keep(draft, row, "grade", "a grade that isn't 1 to 10, kept as an extra field")
 
     # One cell
 

@@ -35,6 +35,7 @@ CHANNELS = (
     (Channel.DIRECT, r"direct|instagram|facebook|fb|ig|private|venmo|paypal"),
 )
 YES = {"yes", "y", "x", "true", "✓", "1"}
+NO = {"no", "n", "false", "0"}
 
 
 def read_status(text: str) -> CardStatus | None:
@@ -49,6 +50,10 @@ def is_a_place(text: str) -> bool:
 
 def read_channel(text: str) -> Channel | None:
     return next((channel for channel, words in CHANNELS if _says(words, text)), None)
+
+
+def says_no(text: str) -> bool:
+    return text.casefold() in NO
 
 
 def says_yes(text: str) -> bool:

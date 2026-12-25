@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardTable } from "./CardTable";
 
@@ -18,16 +18,18 @@ const card = (id: number, status = "hold") => ({
   location: "",
   times_shown: 0,
 });
-const CARDS = [card(1), card(2), card(3), card(4, "listed")];
+const CARDS = [card(1), card(2), card(3), card(4, "listed"), { ...card(5), print_run: "12/99" }];
 
 let sent: { path: string; body: unknown }[] = [];
 const onImported = vi.fn();
 let refuse: string | null = null;
+let listed: object[] = CARDS;
 
 describe("changing many cards at once (#147)", () => {
   beforeEach(async () => {
     sent = [];
     refuse = null;
+    listed = CARDS;
     vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
       if (init.method === "PATCH" || init.method === "POST") {
         sent.push({ path, body: JSON.parse(String(init.body)) });
@@ -43,8 +45,8 @@ describe("changing many cards at once (#147)", () => {
         return new Response(JSON.stringify({ sports: [], lots: [], assigned_to: [], locations: [] }));
       }
       if (path.includes("/title-suggestions")) return new Response("[]");
-      if (path.endsWith("/contents")) return new Response(JSON.stringify({ cards: 4, sold_in_app: 0 }));
-      return new Response(JSON.stringify(CARDS), { headers: { "X-Total-Count": "4" } });
+      if (path.endsWith("/contents")) return new Response(JSON.stringify({ cards: 5, sold_in_app: 0 }));
+      return new Response(JSON.stringify(listed), { headers: { "X-Total-Count": "5" } });
     });
     render(<CardTable onImported={onImported} />);
     await screen.findByText("TEST card 1");
@@ -107,6 +109,49 @@ describe("changing many cards at once (#147)", () => {
     await waitFor(() => expect(onImported).toHaveBeenCalled());
     expect(sent[0].body).toMatchObject({ card_ids: [1, 4], given_away: true, reason: "TEST raffle", post_now: false });
     expect(onImported.mock.calls[0][0]).toContain("off eBay if they are still there: CL-000004");
+  });
+
+  it("clears a print run beyond the preview only after a person agrees (#483)", async () => {
+    fireEvent.click(screen.getByLabelText("Select CL-000001"));
+    fireEvent.click(screen.getByLabelText("Select CL-000005"), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Change selected (E)" }));
+    const form = screen.getByRole("form", { name: "Change the selected cards" });
+    fireEvent.change(within(form).getByLabelText("Serial numbered?"), { target: { value: "No" } });
+    fireEvent.submit(form);
+    expect(screen.getByRole("alert")).toHaveTextContent("CL-000005 (Numbered 12/99)");
+    expect(sent).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear them when I save" }));
+    expect(screen.getByText("Clears CL-000005 (Numbered 12/99)")).toBeInTheDocument();
+    fireEvent.submit(form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({
+      card_ids: [1, 2, 3, 4, 5],
+      changes: { numbered_answer: "No" },
+      clear: { 5: { print_run: "12/99" } },
+    });
+  });
+
+  it("names a detail that a card got after everything was selected and saved once (#483)", async () => {
+    const table = screen.getByLabelText("Cards. Press ? for keys");
+    const form = () => screen.getByRole("form", { name: "Change the selected cards" });
+    const selectAllAndEdit = async () => {
+      fireEvent.keyDown(table, { key: "a", ctrlKey: true });
+      await screen.findByText("5 selected");
+      fireEvent.click(screen.getByRole("button", { name: "Change selected (E)" }));
+    };
+    await selectAllAndEdit();
+    listed = CARDS.map((each) => (each.id === 2 ? { ...each, print_run: "7/25" } : each));
+    refuse = "CL-000002 has 7/25, and you didn't agree to clear that.";
+    fireEvent.change(within(form()).getByLabelText("Serial numbered?"), { target: { value: "No" } });
+    fireEvent.submit(form());
+    fireEvent.click(screen.getByRole("button", { name: "Clear them when I save" }));
+    fireEvent.submit(form());
+    expect(await screen.findByRole("alert")).toHaveTextContent("CL-000002 has 7/25");
+    await waitFor(() => {
+      fireEvent.submit(form());
+      expect(screen.getByRole("alert")).toHaveTextContent("CL-000002 (Numbered 7/25), CL-000005 (Numbered 12/99)");
+    });
   });
 
   it("clears the selection when the search changes", async () => {

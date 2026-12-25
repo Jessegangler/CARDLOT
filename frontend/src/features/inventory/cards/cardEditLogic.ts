@@ -5,7 +5,14 @@
  */
 
 import { parseDollarsToCents } from "../purchase/purchaseLogic";
-import { FLAG_FIELDS, TEXT_FACT_FIELDS, type CardFacts, type FlagFact, type TextFact } from "./cardFacts";
+import {
+  FLAG_FIELDS,
+  TEXT_FACT_FIELDS,
+  contradicting,
+  type CardFacts,
+  type FlagFact,
+  type TextFact,
+} from "./cardFacts";
 
 /** How a sold card did. `net_cents` is the price after fees, or the price itself when `fees_known` is false. */
 export interface CardSale {
@@ -158,6 +165,12 @@ export function draftProblems(draft: CardDraft): string[] {
   if (draft.description.trim() === "") problems.push("The card needs a title.");
   if (draft.listed_price.trim() !== "" && parseDollarsToCents(draft.listed_price) === null) {
     problems.push("Listed price is not a dollar amount.");
+  }
+  for (const field of contradicting(draft)) {
+    const question = field === "print_run" ? "numbered_answer" : "graded_answer";
+    problems.push(
+      `"${FIELD_LABELS[question]}" says ${draft[question]}, but "${FIELD_LABELS[field]}" is filled in. Change one of them.`,
+    );
   }
   for (const field of ["purchase_date", "listed_date"] as const) {
     if (draft[field] !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(draft[field])) {

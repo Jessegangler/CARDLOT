@@ -33,6 +33,19 @@ def next_serials(session: Session, count: int) -> list[str]:
     return [f"{prefix}{number:0{SERIAL_DIGITS}d}" for number in range(first, first + count)]
 
 
+# What each answer rules out (#483). ``notApplicable`` in the frontend's cardFacts.ts says the same.
+RULED_OUT = {
+    ("graded_answer", "No"): ("grader", "grade", "cert_number"),
+    ("graded_answer", "Yes"): ("condition",),
+    ("numbered_answer", "No"): ("print_run",),
+}
+
+
+def ruled_out_by(answers: Mapping[str, object]) -> list[str]:
+    """The fields that a card with these answers can't have."""
+    return [field for (name, answer), fields in RULED_OUT.items() if answers.get(name) == answer for field in fields]
+
+
 def check_answers(card: Card) -> None:
     """A card can't say it isn't graded or numbered and also hold those details (#483). Nothing is cleared for the
     person: they say which is right."""

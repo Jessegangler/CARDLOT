@@ -101,12 +101,27 @@ export const BLANK_FACTS: CardFacts = {
   notes: "",
 };
 
-/** A box the answers above it rule out (#483). One that holds something anyway stays open, to be cleared by hand. */
-export function notApplicable(facts: Partial<Record<TextFact, string>>, name: TextFact): boolean {
-  if (facts[name]) return false;
-  if (name === "grader" || name === "grade" || name === "cert_number") return facts.graded_answer === "No";
-  if (name === "condition") return facts.graded_answer === "Yes";
-  return name === "print_run" && facts.numbered_answer === "No";
+type SomeTextFacts = Partial<Record<TextFact, string>>;
+
+const ONLY_WHEN_GRADED: TextFact[] = ["grader", "grade", "cert_number"];
+
+/** The boxes that the answers rule out (#483), as the server has them (RULED_OUT in backend/cardlot/services/cards.py). */
+function ruledOutBy(facts: SomeTextFacts): TextFact[] {
+  const ruledOut: TextFact[] = [];
+  if (facts.graded_answer === "No") ruledOut.push(...ONLY_WHEN_GRADED);
+  if (facts.graded_answer === "Yes") ruledOut.push("condition");
+  if (facts.numbered_answer === "No") ruledOut.push("print_run");
+  return ruledOut;
+}
+
+/** A box the answers rule out. One that holds something anyway stays open, to be cleared by hand. */
+export function notApplicable(facts: SomeTextFacts, name: TextFact): boolean {
+  return !facts[name] && ruledOutBy(facts).includes(name);
+}
+
+/** The boxes that hold something the answers rule out. The card can't be saved until a person settles it. */
+export function contradicting(facts: SomeTextFacts): TextFact[] {
+  return ruledOutBy(facts).filter((name) => facts[name]?.trim());
 }
 
 /** Said in place of a box that is ruled out. */

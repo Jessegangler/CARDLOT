@@ -68,7 +68,7 @@ export function ProblemRows({ preview, choices, onChange }: ProblemRowsProps) {
       {blanks ? (
         <section>
           <details>
-            <summary>{count(blanks, "card comes in", "cards come in")} with a cell I couldn&apos;t read</summary>
+            <summary>{count(blanks, "card comes in", "cards come in")} with a cell to check</summary>
             <p>You can type it here, or leave it as it is.</p>
             <FixRows rows={left_blank} sheets={sheets} doneWords="Use this" onType={type} />
           </details>

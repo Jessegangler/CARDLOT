@@ -18,7 +18,7 @@ SOLD_SHEET_NAME = re.compile(r"(?<!not )(?<!for )\b(?:sold|sales)\b", re.IGNOREC
 # Fields that only a sheet of cards has. "Year" or "Set" alone can be anything.
 FIELDS_OF_A_CARD = {
     *("player", "set_name", "insert_name", "variation", "card_number", "sport", "print_run", "grader", "grade"),
-    "cert_number",
+    *("cert_number", "graded_answer", "numbered_answer"),
 }
 FIELDS_OF_STOCK = {
     *("group_count", "status", "location", "listed_price_cents", "listed_date", "sheet_sold_price_cents"),
