@@ -26,7 +26,7 @@ export const operationsMethods = {
       saveExpense: (total, receiptProblem = null) => {
         setO({ expenseOpen: false });
         const receipt = receiptProblem ? ` The receipt did not save: ${receiptProblem}` : "";
-        this.say(`Expense saved as a draft: ${total}. Jesse posts it.${receipt}`);
+        this.say(`Expense saved as a draft: ${total}. The approver posts it.${receipt}`);
       },
       showPartnerMoney: o.partnerMoneyOpen,
       openPartnerMoney: () => setO({ partnerMoneyOpen: true }),
@@ -34,7 +34,7 @@ export const operationsMethods = {
       savePartnerMoney: (what, partner, amount, posted, note = "") => {
         setO({ partnerMoneyOpen: false });
         this.say(
-          `${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for Jesse."} ${note}`.trim(),
+          `${what}: ${partner}, ${amount}. ${posted ? "Posted." : "Saved as a draft for the approver."} ${note}`.trim(),
         );
       },
       loadPaperDates: () => this.loadPaperDates(),

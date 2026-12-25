@@ -16,6 +16,8 @@ import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { money } from "../../bookkeeping/format";
 import { useLoad } from "../../bookkeeping/useLoad";
+import { loadBusiness, NO_NAME } from "../../settings/businessApi";
+import { BusinessLogo } from "../../settings/BusinessLogo";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import { loadCard, type CardRow } from "../cards/cardsApi";
@@ -76,6 +78,8 @@ export function NewSaleModal({ v }: ViewProps) {
   // The sale waiting for payment that is open here, if any (#272, part 4).
   const [opened, setOpened] = useState<WaitingSale | null>(null);
   const waitingList = useLoad(loadWaiting);
+  const business = useLoad(loadBusiness).data;
+  const seller = business?.display_name || NO_NAME;
   const [now] = useState(() => Date.now());
 
   const [fee, setFee] = useState("");
@@ -95,7 +99,7 @@ export function NewSaleModal({ v }: ViewProps) {
     ));
 
   const copy = () => {
-    const text = invoiceText(input, preview, payment);
+    const text = invoiceText(input, preview, payment, seller);
     navigator.clipboard.writeText(text).then(
       () => setCopied("Copied. Paste it in the DM."),
       () => setCopied("The browser didn't allow copying. Print or save it instead."),
@@ -347,8 +351,12 @@ export function NewSaleModal({ v }: ViewProps) {
 
         <Step title="5. Invoice">
           <div className="sale-invoice">
+            <BusinessLogo name={business?.logo_name} />
             <div className="sale-invoice-head">
-              <b>CARDLOT LLC</b>
+              <b>{seller}</b>
+              {[business?.address, business?.phone, business?.email].filter(Boolean).map((line) => (
+                <div key={line}>{line}</div>
+              ))}
               <span>Invoice · {date}</span>
             </div>
             <div className="sale-invoice-note">Bill to: {buyerName.trim() || "—"}</div>

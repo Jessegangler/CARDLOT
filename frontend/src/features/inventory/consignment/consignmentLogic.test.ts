@@ -95,7 +95,7 @@ it("groups deals by person, whoever still has something open first", () => {
 });
 
 it("writes a statement the owner can check", () => {
-  const text = statementText(peopleOf(page, "in")[0], "2026-12-10");
+  const text = statementText(peopleOf(page, "in")[0], "2026-12-10", "TEST Cards");
   expect(text).toContain("TEST card one, sold for $100.00, our fee $20.00, yours $80.00");
   expect(text).toContain("paid $30.00");
   expect(text).not.toContain("$9.99");

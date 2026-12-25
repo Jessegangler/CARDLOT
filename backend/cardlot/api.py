@@ -36,6 +36,7 @@ from .routes import (
     backups,
     bank_connections,
     bookkeeping,
+    business,
     calendar,
     card_scans,
     card_shows,
@@ -54,10 +55,12 @@ from .routes import (
     low_value_cards,
     mileage,
     names,
+    note_subjects,
     notifications,
     payouts,
     performance,
     periods,
+    purchase_drafts,
     receipts,
     reports,
     sabo,
@@ -66,6 +69,7 @@ from .routes import (
     search,
     setup,
     show_events,
+    show_jobs,
     tasks,
     todos,
     updates,
@@ -174,6 +178,7 @@ def create_app(
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(users.router)
+    app.include_router(business.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)
     app.include_router(tasks.router)
@@ -183,6 +188,9 @@ def create_app(
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
     app.include_router(todos.router)
+    app.include_router(note_subjects.router)
+    app.include_router(show_jobs.router)
+    app.include_router(purchase_drafts.router)
     app.include_router(setup.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)

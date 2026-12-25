@@ -9,7 +9,7 @@ from conftest import account_id, get_user
 
 from cardlot.errors import BookkeepingError, ImportRefused
 from cardlot.models import Account, FeedLine
-from cardlot.services import feeds
+from cardlot.services import business, feeds
 from cardlot.services.wallet_statements import import_file
 
 SAMPLE = '''Transaction ID,Date,Time (UTC),Type,Status,Note,From,To,Amount (total),Amount (tip),Amount (tax),Amount (net),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
@@ -140,6 +140,17 @@ def test_without_a_venmo_account_the_import_says_so(session, bring_in):
     session.flush()
     with pytest.raises(BookkeepingError, match="Account Venmo is missing from the chart"):
         bring_in(SAMPLE)
+
+
+@pytest.mark.parametrize(("zone", "day"), [("eastern", "2028-01-01"), ("pacific", "2027-12-31")])
+def test_a_line_has_the_day_of_the_business_own_clock(session, bring_in, zone, day):
+    """6:30 AM UTC on January 1 is 1:30 AM Eastern, and still the evening of December 31 on the Pacific coast."""
+    profile = business.profile(session)
+    profile.time_zone = zone
+    session.add(profile)
+    session.flush()
+    bring_in(venmo_file(venmo_row("1", "+ $5.00", Date="01/01/2028", **{"Time (UTC)": "06:30:00"})))
+    assert figures(session)[0][0] == day
 
 
 def test_a_summer_evening_is_on_daylight_time(session, bring_in):

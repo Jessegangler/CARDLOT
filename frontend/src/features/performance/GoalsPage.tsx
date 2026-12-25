@@ -9,7 +9,7 @@ import { GOALS, HISTORY_TITLES, goalHistory, progress, readTarget } from "./goal
 import { missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
 import { loadSales, type GoalMetric, type Sale } from "./performanceApi";
-import { loadPeriodGoals, savePeriodGoal } from "./periodGoals";
+import { loadGoalsWithPast, savePeriodGoal } from "./periodGoals";
 import { PERIOD_LENGTHS } from "./periods";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 import { RecapShelf } from "./recap/RecapShelf";
@@ -19,11 +19,11 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
   const today = todayLocal();
   const [length, setLength] = useState<PeriodLength>(recap?.length ?? "month");
   // The length is loaded with its goals, so the page never shows one period's goals against another's sales.
-  const goals = useLoad(async () => ({ length, targets: await loadPeriodGoals(length) }), length);
+  const goals = useLoad(async () => ({ length, ...(await loadGoalsWithPast(length)) }), length);
   const sales = useLoad(() => loadSales(BEGINNING, today), today);
   if (!goals.data || !sales.data) return <Problem error={goals.error || sales.error} />;
   const missing = missingSales(sales.data, check);
-  const { length: shown, targets } = goals.data;
+  const { length: shown, goals: targets, past } = goals.data;
   return (
     <>
       <Problem error={goals.error || sales.error} />
@@ -54,7 +54,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
           />
         ))}
       </div>
-      <RecapShelf length={shown} sales={sales.data} goals={targets} today={today} startWith={recap} viewer={viewer} />
+      <RecapShelf length={shown} sales={sales.data} past={past} today={today} startWith={recap} viewer={viewer} />
       <section className="card">
         <div className="lbl">{HISTORY_TITLES[shown]}</div>
         <div className="perf-table">
@@ -68,7 +68,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
               </tr>
             </thead>
             <tbody>
-              {goalHistory(sales.data, targets, today, shown).map((row) => (
+              {goalHistory(sales.data, past, today, shown).map((row) => (
                 <tr key={row.label}>
                   <td>{row.label}</td>
                   {GOALS.map(({ key }) => {

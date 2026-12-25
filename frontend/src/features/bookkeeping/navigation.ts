@@ -66,7 +66,7 @@ export const SCREEN_TITLES: Record<BooksTab, { title: string; subtitle: string; 
     subtitle: "Every journal, the cost of goods sold ones included. Click one to see its debits and credits.",
     flow: "B0",
   },
-  month: { title: "Month-end close", subtitle: "The app runs the checks. Jesse locks the month.", flow: "B8 A" },
+  month: { title: "Month-end close", subtitle: "The app runs the checks. The approver locks the month.", flow: "B8 A" },
   year: {
     title: "Tax time",
     subtitle: "Everything the accountant needs for the year, in one download, plus the partners' profit split.",

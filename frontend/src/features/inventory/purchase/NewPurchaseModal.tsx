@@ -27,6 +27,7 @@ import { savePictures } from "../addCards/cardScanApi";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadCard, type CardRow } from "../cards/cardsApi";
 import { loadRequiredDetails } from "../saboSeller/saboSellerApi";
+import { newClientId } from "../showMode/showModeLogic";
 import { NameBox } from "../suggest/FormBoxes";
 import { buildPurchaseRequest, newLotFor, postPurchase } from "./purchaseApi";
 import {
@@ -68,6 +69,7 @@ async function loadNewCards(cards: { id: number }[], warnings: string[]): Promis
 
 export function NewPurchaseModal({ v }: ViewProps) {
   useEscapeToClose(v.closePurchase);
+  const [clientId] = useState(newClientId);
   const [purchaseType, setPurchaseType] = useState<PurchaseType>("cards");
   const [vendor, setVendor] = useState("");
   const [date, setDate] = useState(todayLocal);
@@ -117,7 +119,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
       const lot = await newLotFor(vendor, countCards(form.cards));
       const response = await postPurchase(
         buildPurchaseRequest(
-          { ...form, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot, channel },
+          { ...form, clientId, entryDate: date, reference: `Purchase from ${vendor.trim()}`, lot, channel },
           v.role === "approver",
         ),
       );
@@ -131,8 +133,10 @@ export function NewPurchaseModal({ v }: ViewProps) {
       }
       const warnings = [...response.warnings, ...(await savePictures(entries, response.cards))];
       if (receiptProblem) warnings.push(`The receipt did not save: ${receiptProblem}`);
+      // Saved the first time after all? Then the cards are in the lot from that time.
+      const savedLot = response.cards[0]?.lot ?? lot;
       const resellCards = thenResell ? await loadNewCards(response.cards, warnings) : [];
-      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, lot, resellCards);
+      v.savePurchase(response.cards.length, formatCents(preview.totalPaidCents), warnings, savedLot, resellCards);
     } catch (error) {
       // Keep the screen open so nothing typed is lost. The server's own words say what to fix.
       setServerError(error instanceof ApiError ? error.message : "Something went wrong. Try again.");
