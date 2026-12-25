@@ -5,6 +5,9 @@ A file the app does not recognise is refused with the reason; nothing is ever ha
 
 from __future__ import annotations
 
+import csv
+import logging
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -20,9 +23,12 @@ from ..models import Payout, User
 from ..money import dollars
 from . import accounts as acct
 from . import ebay_payouts, feeds, go_live, wallet_statements
+from .backups import UNFINISHED_SUFFIX
 
 UPLOADS_FOLDER = "uploads"
 SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -178,9 +184,35 @@ def stored_name_for(file_name: str) -> str:
 
 def keep_copy(data: bytes, stored_name: str, files_dir: Path | None) -> None:
     """Store the original file once it imported, under ``stored_name`` from UploadResult (B2 B: the file is
-    stored on the payout)."""
+    stored on the payout). What an eBay file says about buyers is left out (#462)."""
     if files_dir is None:
         return
     folder = files_dir / UPLOADS_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / stored_name).write_bytes(data)
+    (folder / stored_name).write_bytes(_without_buyers(data))
+
+
+def _without_buyers(data: bytes) -> bytes:
+    if is_xlsx(data) or not ebay_payout.looks_like(decode(data)):
+        return data
+    return ebay_payout.without_buyers(data)
+
+
+def forget_buyers(files_dir: Path | None) -> None:
+    """At every start: take the buyers out of eBay files kept before #462, also when a backup brought one back. The
+    next daily backup then replaces its own copy too, because the size changed."""
+    if files_dir is None:
+        return
+    # Every file, whatever it is called: an eBay file is known by its header row.
+    for path in (files_dir / UPLOADS_FOLDER).glob("*"):
+        if not path.is_file() or path.name.endswith(UNFINISHED_SUFFIX):
+            continue
+        try:
+            data = path.read_bytes()
+            cleaned = _without_buyers(data)
+            if cleaned != data:
+                unfinished = path.with_name(path.name + UNFINISHED_SUFFIX)
+                unfinished.write_bytes(cleaned)
+                os.replace(unfinished, path)
+        except (OSError, csv.Error):  # open in Excel, for one, or damaged. CARDLOT must start all the same.
+            logger.warning("Could not take the buyers out of an uploaded eBay file; trying again at the next start.")

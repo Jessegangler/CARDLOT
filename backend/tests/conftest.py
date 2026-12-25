@@ -25,6 +25,12 @@ THIS_PC_ADDRESS = ("127.0.0.1", 50000)
 os.environ.pop("CARDLOT_PRACTICE_COPY", None)
 
 
+@pytest.fixture(autouse=True)
+def no_leaked_passwords(monkeypatch):
+    """Tests never ask the real list of leaked passwords. This stand-in knows of none."""
+    monkeypatch.setattr("cardlot.leaked_passwords.have_i_been_pwned", lambda _prefix: "")
+
+
 @pytest.fixture
 def session() -> Iterator[Session]:
     engine = make_engine("sqlite://")

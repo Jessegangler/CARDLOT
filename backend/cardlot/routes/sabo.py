@@ -30,6 +30,7 @@ from ..services import (
     price_check,
     sabo_watches,
     sat_too_long,
+    shipping,
     still_live,
 )
 from ..services.ledger import require_writer
@@ -276,14 +277,15 @@ def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLon
     today = date.today()
     days = sabo_watches.number_of(session, "sat_too_long")
     dollars = sabo_watches.number_of(session, "sat_too_long_cheap")
-    found = sat_too_long.sat_too_long(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    found = sat_too_long.with_their_cards(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    totals = sabo_watches.bought_together(session)
     return [
         SatTooLongOut(
             **vars(each),
-            words=sabo_watches.purchase_words(session, each),
-            rows=[SatCardOut(**vars(row)) for row in sat_too_long.card_rows(session, each.card_ids, today, days)],
+            words=sabo_watches.purchase_words(each, totals),
+            rows=[SatCardOut(**vars(row)) for row in rows],
         )
-        for each in found
+        for each, rows in found
     ]
 
 
@@ -440,7 +442,7 @@ def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) ->
         else None,
         sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
         at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
-        if problem and problem.kind not in (ebay_health.LISTING, ebay_health.PAYOUTS)
+        if problem and problem.kind not in (ebay_health.LISTING, *ebay_health.LISTINGS_ARE_FINE)
         else [],
     )
 
@@ -536,6 +538,51 @@ def tick_still_live(row_id: int, session: DbSession, user: CurrentUser) -> dict[
     still_live.mark_ended(session, user, row_id)
     session.commit()
     return {"ended": True}
+
+
+class ShippingCardOut(BaseModel):
+    serial: str  # empty for low-value cards sold by count
+    description: str
+
+
+class ShipmentOut(BaseModel):
+    """One sale, however many cards: ``kind`` ("sale" or "whatnot") and ``id`` name it when it's marked."""
+
+    kind: shipping.Kind
+    id: int
+    cards: list[ShippingCardOut]
+    channel: str
+    sold_date: date
+    days_waiting: int
+    note: str
+    shipped_at: datetime | None
+    shipped_by: str
+
+
+class ShippingOut(BaseModel):
+    since: date | None  # sales from before this day are left out
+    to_ship: list[ShipmentOut]
+    shipped: list[ShipmentOut]
+
+
+@router.get("/shipping")
+def list_shipping(session: DbSession, _user: CurrentUser) -> ShippingOut:
+    """Sold cards that still have to ship, oldest first, and what was marked shipped in the last week (#153)."""
+    return ShippingOut.model_validate(shipping.watch(session, date.today()), from_attributes=True)
+
+
+@router.post("/shipping/{kind}/{row_id}/shipped")
+def mark_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    shipping.mark_shipped(session, user, kind, row_id, date.today())
+    session.commit()
+    return {"shipped": True}
+
+
+@router.delete("/shipping/{kind}/{row_id}/shipped")
+def undo_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    shipping.undo_shipped(session, user, kind, row_id, date.today())
+    session.commit()
+    return {"shipped": False}
 
 
 def _ebay(request: Request) -> EbayClient:

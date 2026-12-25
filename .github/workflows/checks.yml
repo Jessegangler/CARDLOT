@@ -14,6 +14,7 @@ jobs:
     outputs:
       frontend: ${{ steps.pick.outputs.frontend }}
       backend: ${{ steps.pick.outputs.backend }}
+      receiver: ${{ steps.pick.outputs.receiver }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,6 +47,21 @@ jobs:
       # The one backend test that reads the screens. It needs nothing installed.
       - run: pipx run pytest -q --noconftest tests/development/test_kept_apart.py
         working-directory: backend
+
+  # Needs nothing installed.
+  receiver:
+    needs: changes
+    if: needs.changes.outputs.receiver == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: receiver
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
 
   backend:
     needs: changes

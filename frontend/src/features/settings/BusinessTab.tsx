@@ -18,6 +18,12 @@ const ZONES = [
   ["hawaii", "Hawaii"],
 ];
 
+// The post office's letters, as backend/cardlot/services/business.py takes them.
+const STATES = (
+  "AK AL AR AZ CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY " +
+  "OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY"
+).split(" ");
+
 const MONTHS = [
   "January",
   "February",
@@ -136,6 +142,24 @@ function BusinessForm(props: {
             </label>
           </p>
         ))}
+        <p>
+          <label>
+            <b>State the business is in (sales tax does not follow this yet)</b>
+            <br />
+            <select
+              value={details.state || ""}
+              disabled={!props.isApprover}
+              onChange={(event) => setDetails({ ...details, state: event.target.value })}
+            >
+              <option value="">Pick one</option>
+              {STATES.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
+          </label>
+        </p>
         <p>
           <label>
             <b>Time zone (decides what day it is for reminders and due dates)</b>

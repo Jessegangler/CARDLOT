@@ -1,8 +1,6 @@
-// Sabo's Operations: show to-dos and deadlines from the calendar, and the run sheet from inventory. Shipping waits.
+// Sabo's Operations: show to-dos and deadlines from the calendar, the run sheet from inventory, and what still has to ship.
 /* BACKEND (show day planner): still open is a floor and ask price per Hold card for a show. It can't come from
    eBay's data without eBay's written consent. */
-/* BACKEND (shipping watch): needs a shipped date on a sale. ship_by comes from the order (eBay handling time). Remind
-   Jaren 24 hours before. "Mark shipped" later uploads tracking to eBay (Fulfillment API) and saves shipped_at. */
 /* BACKEND (deadlines): calendar and paper dates show (Deadlines.tsx). Left: the oldest ended month that isn't locked
    needs a read of the locked months, and the year-end package has no date of its own. */
 
@@ -15,6 +13,7 @@ import { costLabel } from "../inventory/cards/cardTableLogic";
 import { loadCards } from "../inventory/cards/cardsApi";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { HOLD_BY_COST } from "./saboLogic";
+import { ShippingWatch } from "./ShippingWatch";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { EbayConnection } from "./EbayConnection";
 import { ListAgain } from "./ListAgain";
@@ -25,6 +24,7 @@ const ROWS_PER_STEP = 25;
 
 interface Props {
   openOperations: (tab: "miles" | "docs") => void;
+  /** The accountant only looks. */
   canChange: boolean;
   /** Home reads the to-dos at sign-in, so it has to be told to read them again. */
   refreshTodos: () => void;
@@ -48,8 +48,8 @@ export function SaboOperationsTab({ openOperations, canChange, refreshTodos }: P
         />
         <RunSheet />
       </Section>
-      <Section title="Shipping watch" about="Every sold card until it ships, with a reminder before it is late.">
-        <NotConnected kind="build" what="Sold cards that still have to ship will show here." plan={153} />
+      <Section title="Shipping watch" about="Sold cards that still have to go in the mail, oldest first.">
+        <ShippingWatch canChange={canChange} />
       </Section>
       <Section title="Deadlines" about="Tax, renewals and other dates from the calendar, with a checklist for each.">
         <Deadlines canChange={canChange} onTodosAdded={refreshTodos} />

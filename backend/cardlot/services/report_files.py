@@ -14,9 +14,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
-from ..models import JournalEntry
 from ..money import fmt
-from .ledger_reports import AccountActivity
+from .ledger_reports import AccountActivity, ReportedJournal
 from .statements import RowKind, Statement, StatementKey
 
 Table = list[list[str]]
@@ -112,7 +111,7 @@ def activity_grid(activities: Sequence[AccountActivity], date_from: date, date_t
     return grid
 
 
-def journal_grid(journals: Sequence[JournalEntry], date_from: date, date_to: date) -> Grid:
+def journal_grid(journals: Sequence[ReportedJournal], date_from: date, date_to: date) -> Grid:
     """Journal Report: every entry with its lines and totals."""
     columns = [
         GridColumn("Date", 11),
@@ -123,13 +122,14 @@ def journal_grid(journals: Sequence[JournalEntry], date_from: date, date_to: dat
         GridColumn("Credit", 13, is_money=True),
     ]
     grid = Grid("Journal Report", _dates(date_from, date_to), columns)
-    for entry in journals:
+    for journal in journals:
+        entry = journal.entry
         grid.rows.append(GridRow((f"ID {entry.id}  {entry.reference}", "", "", "", None, None), bold=True))
         day = entry.entry_date.isoformat()
-        for line in entry.lines:
-            text = (day, line.account.code or "", line.account.name, line.description)
+        for line in journal.lines:
+            text = (day, line.account_code or "", line.account_name, line.description)
             grid.rows.append(GridRow((*text, line.debit_cents or None, line.credit_cents or None)))
-        totals = (entry.debit_total_cents, entry.credit_total_cents)
+        totals = (journal.debit_total_cents, journal.credit_total_cents)
         grid.rows.append(GridRow(("", "", "Total", "", *totals), bold=True))
     return grid
 

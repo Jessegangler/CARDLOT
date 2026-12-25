@@ -11,6 +11,8 @@ The same parser reads the eBay monthly transaction report (same columns, several
 
 from __future__ import annotations
 
+import csv
+import io
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -42,6 +44,9 @@ DEFAULT_MAP: dict[str, str] = {
     "reference_id": "Reference ID",
     "description": "Description",
 }
+
+# Columns that say who bought a card and where they live. Only the state is needed, for sales tax.
+BUYER_COLUMN_STARTS = ("buyer", "ship to")
 
 # Every fee column in the real file: all go to 6041, one line each (B2 C).
 FEE_COLUMNS = [
@@ -112,6 +117,31 @@ class EbayFile:
 
 def looks_like(text: str) -> bool:
     return HEADER_FIRST in text[:5000]
+
+
+def without_buyers(data: bytes) -> bytes:
+    """The same file with what it says about buyers left empty, except their state (#462). Exactly the same bytes
+    when there is nothing to leave out."""
+    rows = csv_rows(decode(data))
+    header_row = find_header(rows, HEADER_FIRST)
+    if header_row < 0:
+        return data
+    about_buyers = [i for i, name in enumerate(rows[header_row]) if _is_about_buyers(name)]
+    found = False
+    for row in rows[header_row + 1 :]:
+        for i in about_buyers:
+            if i < len(row) and clean(row[i]):
+                row[i], found = "--", True
+    if not found:
+        return data
+    out = io.StringIO()
+    csv.writer(out).writerows(rows)
+    return out.getvalue().encode("utf-8-sig")  # with the mark that lets Excel read accents
+
+
+def _is_about_buyers(column: str) -> bool:
+    name = column.strip().lower()
+    return name.startswith(BUYER_COLUMN_STARTS) and name != DEFAULT_MAP["buyer_state"].lower()
 
 
 def parse(data: bytes | str, column_map: dict[str, str] | None = None) -> EbayFile:
