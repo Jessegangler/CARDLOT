@@ -28,6 +28,8 @@ import { NotificationsView } from "../features/notifications/NotificationsView";
 import { OperationsView } from "../features/operations/OperationsView";
 import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMoneyModal";
 import { PerformanceView } from "../features/performance/PerformanceView";
+import { AgreeToPapers } from "../features/papers/AgreeToPapers";
+import { PaperLinks } from "../features/papers/PaperLinks";
 import { PasswordAgain } from "./PasswordAgain";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
@@ -83,6 +85,7 @@ export function AppView({ v }: ViewProps) {
         {v.isPerf ? <PerformanceView v={v} /> : null}
         {v.isInv && !v.isTurnedOff ? <InventoryView v={v} /> : null}
         {v.isEvents && !v.isTurnedOff ? <EventsView v={v} /> : null}
+        {v.isStarting ? null : <PaperLinks />}
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}
@@ -100,6 +103,8 @@ export function AppView({ v }: ViewProps) {
         {/* Last, so a card opens over the window it was clicked in. */}
         <CardWindow say={v.saySettings} />
         <CardPeek />
+        {/* Again for each person who signs in. */}
+        {v.showChrome && can("account") ? <AgreeToPapers key={v.meId} logOut={v.goLogin} /> : null}
         <PasswordAgain />
       </div>
     </>

@@ -60,6 +60,8 @@ MAY = {
 # was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
 # was for all three. A new route that only the approver may use is added to this list.
 APPROVER_ONLY = """
+    POST /papers/agree
+    GET /papers/agreements
     PATCH /users/{user_id}
     PUT /business
     GET /home/roles
