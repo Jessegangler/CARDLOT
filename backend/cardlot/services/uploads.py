@@ -13,13 +13,13 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from ..errors import ImportRefused
-from ..imports import bank_csv, ebay_payout, inventory_sheet, xero_journals
+from ..imports import bank_csv, ebay_payout, inventory_sheet, paypal, venmo, xero_journals
 from ..imports.common import csv_rows, decode
 from ..imports.spreadsheet import is_xlsx, xlsx_rows
 from ..models import Payout, User
 from ..money import dollars
 from . import accounts as acct
-from . import ebay_payouts, feeds, go_live
+from . import ebay_payouts, feeds, go_live, wallet_statements
 
 UPLOADS_FOLDER = "uploads"
 SAFE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9._-]+")
@@ -39,8 +39,17 @@ class UploadResult:
 KIND_NAMES = {
     "ebay_payout": "an eBay payout CSV",
     "bank_statement": "a bank statement CSV",
+    "paypal_statement": "a PayPal statement CSV",
+    "venmo_statement": "a Venmo statement CSV",
     "xero_journal_report": "a Xero Journal Report",
     "inventory_sheet": "the inventory sheet",
+}
+
+# The form asks for "bank_statement" for any of these. Each layout belongs to one account, never to another.
+STATEMENT_ACCOUNTS = {
+    "bank_statement": acct.BUSINESS_BANK,
+    "paypal_statement": acct.PAYPAL,
+    "venmo_statement": acct.VENMO,
 }
 
 
@@ -58,11 +67,16 @@ def detect_kind(data: bytes) -> str:
             return "ebay_payout"
         if bank_csv.looks_like(text):
             return "bank_statement"
+        if paypal.looks_like(text):
+            return "paypal_statement"
+        venmo.refuse_personal(text)
+        if venmo.looks_like(text):
+            return "venmo_statement"
         if inventory_sheet.looks_like(csv_rows(text)):
             return "inventory_sheet"
     raise ImportRefused(
-        "Not a file the app knows (eBay payout CSV, bank CSV, Xero Journal Report or inventory sheet). "
-        "Nothing was imported."
+        "Not a file the app knows (eBay payout CSV, bank, PayPal or Venmo statement CSV, Xero Journal Report or "
+        "inventory sheet). Nothing was imported."
     )
 
 
@@ -79,19 +93,28 @@ def import_upload(
     """Import one file. ``expected_kind`` is what the Imports and exports form said it is: another kind of file
     is refused before anything is read in. ``covering`` is the Journal Report's date range from the same form,
     and ``account_name`` the account a statement is for."""
-    if account_name and account_name != acct.BUSINESS_BANK:
+    # The bank statement belongs to whichever account is picked in Settings.
+    bank = acct.business_bank_name(session)
+    accounts = {kind: bank if name == acct.BUSINESS_BANK else name for kind, name in STATEMENT_ACCOUNTS.items()}
+    if account_name and account_name not in accounts.values():
         raise ImportRefused(
-            f"{file_name}: the app can't read {account_name} statements yet, only those of {acct.BUSINESS_BANK}. "
-            "Nothing was imported."
+            f"{file_name}: the app can't read {account_name} statements yet, only those of "
+            f"{', '.join(accounts.values())}. Nothing was imported."
         )
     try:
         kind = detect_kind(data)
     except ImportRefused as refused:
         raise ImportRefused(f"{file_name}: {refused}") from refused
-    if expected_kind and kind != expected_kind:
+    any_statement = expected_kind == "bank_statement" and kind in STATEMENT_ACCOUNTS
+    if expected_kind and kind != expected_kind and not any_statement:
         raise ImportRefused(
             f"{file_name} is {KIND_NAMES[kind]}, not {KIND_NAMES.get(expected_kind, expected_kind)}. "
             "Nothing was imported."
+        )
+    if account_name and accounts.get(kind) != account_name:
+        belongs = f"It belongs to {accounts[kind]}. " if kind in accounts else ""
+        raise ImportRefused(
+            f"{file_name} is {KIND_NAMES[kind]}, not a statement of {account_name}. {belongs}Nothing was imported."
         )
     stored_name = stored_name_for(file_name)
     if kind == "ebay_payout":
@@ -100,9 +123,21 @@ def import_upload(
         feeds.auto_reconcile_payouts(session, user)
         return UploadResult(kind=kind, payouts=payouts, stored_name=stored_name)
     if kind == "bank_statement":
-        result = feeds.import_bank_file(session, user, decode(data), stored_name, account_name or acct.BUSINESS_BANK)
+        result = feeds.import_bank_file(session, user, decode(data), stored_name, acct.BUSINESS_BANK)
         keep_copy(data, stored_name, files_dir)
         return UploadResult(kind=kind, feed_lines_added=len(result.added), feed_lines_skipped=result.skipped_duplicates)
+    if kind in STATEMENT_ACCOUNTS:
+        try:
+            wallet = wallet_statements.import_file(session, user, decode(data), stored_name, STATEMENT_ACCOUNTS[kind])
+        except ImportRefused as refused:
+            raise ImportRefused(f"{file_name}: {refused}") from refused
+        keep_copy(data, stored_name, files_dir)
+        return UploadResult(
+            kind=kind,
+            feed_lines_added=len(wallet.added),
+            feed_lines_skipped=wallet.already_in,
+            summary=wallet.summary(),
+        )
     rows = xlsx_rows(data) if is_xlsx(data) else csv_rows(decode(data))
     if kind == "xero_journal_report":
         journals = go_live.import_xero_journals(session, user, rows, covering)

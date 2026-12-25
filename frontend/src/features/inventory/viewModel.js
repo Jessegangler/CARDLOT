@@ -44,6 +44,9 @@ export const inventoryMethods = {
           showPurchase: s.purchaseOpen,
           openPurchase: () => this.setState({ purchaseOpen: true }),
           closePurchase: () => this.setState({ purchaseOpen: false }),
+          showSpreadsheet: s.spreadsheetOpen,
+          openSpreadsheet: () => this.setState({ spreadsheetOpen: true }),
+          closeSpreadsheet: () => this.setState({ spreadsheetOpen: false }),
           showWhatnot: s.whatnotOpen,
           openWhatnot: () => this.setState({ whatnotOpen: true }),
           closeWhatnot: () => this.setState({ whatnotOpen: false }),
@@ -150,11 +153,13 @@ export const inventoryMethods = {
               const serials = saved.cards.map((card) => card.serial);
               const range = serials.length > 1 ? `${serials[0]} to ${serials.at(-1)}` : serials[0];
               const cards = `${serials.length} card${serials.length === 1 ? "" : "s"}`;
+              // Saved by an earlier try after all? Then the cards are in the lot from that time.
+              const savedLot = saved.cards[0]?.lot ?? lot;
+              const inLot = savedLot ? `, in the lot ${savedLot}` : "";
               this.say(
-                [
-                  `${cards} added (${range}), bought for ${formatCents(check.totalCents)}${lot ? `, in the lot ${lot}` : ""}.`,
-                  ...warnings,
-                ].join(" "),
+                [`${cards} added (${range}), bought for ${formatCents(check.totalCents)}${inLot}.`, ...warnings].join(
+                  " ",
+                ),
               );
             } catch (problem) {
               const error = problem instanceof ApiError ? problem.message : "Something went wrong. Try again.";

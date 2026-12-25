@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import ShowJob, User
+from ..models import ShowJob, User, utcnow
 from .ledger import require_approver
 
 # What a new shop starts with: the job, and how many days after the show it is due.
@@ -33,7 +33,8 @@ class JobInput:
 
 def jobs(session: Session) -> list[ShowJob]:
     """In the order they are due."""
-    return list(session.scalars(select(ShowJob).order_by(ShowJob.due_after, ShowJob.id)))
+    listed = select(ShowJob).where(ShowJob.removed_at.is_(None))
+    return list(session.scalars(listed.order_by(ShowJob.due_after, ShowJob.id)))
 
 
 def save(session: Session, user: User | None, wanted: Sequence[JobInput]) -> list[ShowJob]:
@@ -55,7 +56,7 @@ def save(session: Session, user: User | None, wanted: Sequence[JobInput]) -> lis
         kept.add(each.id)
     for job_id, row in known.items():
         if job_id not in kept:
-            session.delete(row)
+            row.removed_at = utcnow()
     session.flush()
     saved = jobs(session)
     said = "; ".join(f"{each.job} ({each.owner or 'nobody yet'}, day {each.due_after:+d})" for each in saved)

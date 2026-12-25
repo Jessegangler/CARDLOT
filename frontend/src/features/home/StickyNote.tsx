@@ -1,76 +1,70 @@
-// One sticky note on a Home board. Its owner clicks an empty spot on their board to write one, says who it is for, and
-// drags it onto that partner's board, or presses "Give to" (easier on a phone). The rules are in viewModel.js.
+// One sticky note on a cork board (the desktop). Its owner clicks an empty spot on their board to write one, says who it
+// is for, and drags it: onto that person's board, their own to-do list or the trash can. Pressing a note opens it, with
+// a button for each of those. The rules are in viewModel.js.
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { css } from "../../lib/css";
 import type { Item } from "../../app/types";
-
-/** Keeps the cursor in the note's text while a button on the same note is pressed. */
-const keepWriting = (event: React.MouseEvent) => event.preventDefault();
+import { keepWriting } from "./keepWriting";
+import { NoteActions, NoteFor, NoteSubject } from "./NoteActions";
 
 export function StickyNote({ note }: { note: Item }) {
-  const text = useRef<HTMLTextAreaElement>(null);
-  const giveButton = note.giveTo ? (
-    <button className="noteButton noteGive" onMouseDown={keepWriting} onClick={note.give}>
-      Give to {note.giveTo}
-    </button>
-  ) : null;
+  const root = useRef<HTMLDivElement>(null);
+  const isActive = Boolean(note.isActive);
+  const wasActive = useRef(isActive);
+
+  useEffect(() => {
+    if (isActive) {
+      if (!note.editing) root.current?.querySelector<HTMLElement>(".noteActions button")?.focus();
+    } else if (wasActive.current && document.activeElement === document.body) {
+      root.current?.querySelector<HTMLElement>(".noteText")?.focus({ preventScroll: true });
+    }
+    wasActive.current = isActive;
+  }, [isActive, note.editing]);
+
   return (
-    <div className={`sticky ${note.cls}`} data-note={note.id} onPointerDown={note.down} style={css(note.style)}>
+    <div
+      ref={root}
+      className={`sticky ${note.cls}`}
+      data-note={note.id}
+      onPointerDown={note.down}
+      // Writing is done once the note is left, not when going from its text to one of its buttons.
+      onBlur={(event) => {
+        if (isActive && !event.currentTarget.contains(event.relatedTarget)) note.close();
+      }}
+      onKeyDown={(event) => {
+        if (isActive && event.key === "Escape") note.close();
+      }}
+      style={css(note.style)}
+    >
+      {note.subject && !note.editing ? <div className="noteSubject">{note.subject}</div> : null}
       {note.editing ? (
         <>
-          <div className="noteFor" role="group" aria-label="Who is this note for?">
-            <span>For</span>
-            {note.forChoices.map((choice: Item) => (
-              <button
-                key={choice.name}
-                className="noteButton"
-                aria-pressed={choice.on}
-                onMouseDown={keepWriting}
-                onClick={choice.pick}
-              >
-                {choice.label}
-              </button>
-            ))}
-          </div>
-          {note.subjectChoices.length ? (
-            <div className="noteFor" role="group" aria-label="Subject">
-              {note.subjectChoices.map((choice: Item) => (
-                <button
-                  key={choice.name}
-                  className="noteButton"
-                  aria-pressed={choice.on}
-                  onMouseDown={keepWriting}
-                  onClick={choice.pick}
-                >
-                  {choice.name}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <NoteFor note={note} />
+          <NoteSubject note={note} />
           <textarea
-            ref={text}
             autoFocus
             value={note.text}
             onChange={note.setText}
-            onBlur={note.finish}
             placeholder="Write a note…"
             aria-label="Note text"
           />
-          <div className="noteActions">
-            <button className="noteButton" onMouseDown={keepWriting} onClick={() => text.current?.blur()}>
-              Done
-            </button>
-            {giveButton}
-          </div>
         </>
+      ) : note.isMine && !isActive ? (
+        // The mouse and a finger press the note itself, which can also be dragged. This click is the keyboard's.
+        <button className="noteText" onClick={(event) => event.detail === 0 && note.openIt()}>
+          {note.text}
+        </button>
       ) : (
-        <>
-          {note.subject ? <div className="noteSubject">{note.subject}</div> : null}
-          <div className="noteText">{note.text}</div>
-          {giveButton}
-        </>
+        <div className="noteText">{note.text}</div>
       )}
+      {isActive ? (
+        <NoteActions note={note} close={note.close} />
+      ) : note.giveTo ? (
+        <button className="noteButton noteGive" onMouseDown={keepWriting} onClick={note.give}>
+          Give to {note.giveTo}
+        </button>
+      ) : null}
       <div className="noteFrom">{note.byline}</div>
     </div>
   );

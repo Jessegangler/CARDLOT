@@ -1,12 +1,12 @@
 /**
  * The card list: GET /api/inventory/cards (backend/cardlot/routes/inventory.py). The server searches, filters and
  * sorts, so it covers every card. `status` repeats (?status=hold&status=listed); each word of `search` must be in the
- * serial, title or lot, ignoring case.
+ * serial, title, lot, player or an extra field, ignoring case.
  * The `X-Total-Count` header says how many cards match in all.
  */
 
 import { getJson, getPage, patchJson, postJson, putJson } from "../../../lib/apiClient";
-import type { BulkChanges } from "./bulkEditLogic";
+import type { BulkChanges, Conflict } from "./bulkEditLogic";
 import type { CardChanges, CardRecord } from "./cardEditLogic";
 import type { CardFacts, FlagFact, TextFact } from "./cardFacts";
 import { NO_FILTERS } from "./cardTableLogic";
@@ -51,6 +51,8 @@ export interface CardRow extends Partial<CardFacts> {
   waiting_for?: string;
   has_front_photo?: boolean;
   sold_on_ebay?: boolean;
+  /** Columns of someone's own spreadsheet that have no field here (#433): their heading and their words. */
+  extra_fields?: Record<string, string>;
 }
 
 /** The columns the server can sort by (CardSort in backend/cardlot/services/card_search.py). */
@@ -97,6 +99,10 @@ export type CardFilters = Record<ListFilter, string[]> &
     purchased_to: string | null;
     listed_from: string | null;
     listed_to: string | null;
+    /** The name of an extra field. Alone: the cards that have it. */
+    extra_field: string | null;
+    /** Words in that extra field, or in any when no name is picked. */
+    extra_contains: string | null;
   };
 
 /** Only the cards one of Sabo's watches means, or those of one purchase among them (#264). Never saved. */
@@ -134,6 +140,8 @@ export interface FilterChoices {
   variations: string[];
   graders: string[];
   grades: string[];
+  /** The names of the extra fields that cards have. */
+  extra_fields?: string[];
 }
 
 /** The most cards the server sends at once (MAX_CARDS_PER_PAGE in backend/cardlot/routes/inventory.py). */
@@ -278,9 +286,13 @@ export interface BulkResult {
   ebay_price_problems?: string[];
 }
 
-/** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147). */
-export function bulkEdit(cardIds: number[], changes: BulkChanges): Promise<BulkResult> {
-  return patchJson<BulkResult>("/api/inventory/cards/bulk", { card_ids: cardIds, changes });
+/** All the cards or none: the server refuses the lot, naming the cards, if any one can't change (#147).
+ * `agreed` is what a new graded or numbered answer (#483) or a new sport (#484) rules out and a person agreed to clear.
+ * The server refuses when a card holds anything else by now. */
+export function bulkEdit(cardIds: number[], changes: BulkChanges, agreed: Conflict[] = []): Promise<BulkResult> {
+  const clear = Object.fromEntries(agreed.map(({ id, held }) => [id, held]));
+  const body = { card_ids: cardIds, changes, ...(agreed.length ? { clear } : {}) };
+  return patchJson<BulkResult>("/api/inventory/cards/bulk", body);
 }
 
 /** Puts back each card's own old values; refused, with nothing changed, if any card was changed since. */

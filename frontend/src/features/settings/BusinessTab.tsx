@@ -6,6 +6,7 @@ import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
 import { BusinessLogo } from "./BusinessLogo";
 import { NoteSubjects } from "./NoteSubjects";
+import { ShowJobs } from "./ShowJobs";
 
 const ZONES = [
   ["eastern", "Eastern"],
@@ -51,6 +52,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
       <NoteSubjects isApprover={isApprover} />
+      <ShowJobs isApprover={isApprover} say={say} />
     </>
   );
 }
@@ -171,6 +173,29 @@ function BusinessForm(props: {
             <span className="set-about"> {props.saved.first_month_fixed_because}</span>
           ) : null}
         </p>
+        {props.saved.bank_choices?.length ? (
+          <p>
+            <label>
+              <b>Bank account the business uses</b>
+              <br />
+              <select
+                value={details.bank_account_id || ""}
+                disabled={!props.isApprover || Boolean(props.saved.bank_fixed_because)}
+                onChange={(event) => setDetails({ ...details, bank_account_id: Number(event.target.value) })}
+              >
+                {details.bank_account_id ? null : <option value="">Pick one</option>}
+                {props.saved.bank_choices.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {props.saved.bank_fixed_because ? (
+              <span className="set-about"> {props.saved.bank_fixed_because}</span>
+            ) : null}
+          </p>
+        ) : null}
         <div className="set-about">
           {props.isApprover
             ? "Changing a name affects reports and invoices made from now on. The books stay as they are."

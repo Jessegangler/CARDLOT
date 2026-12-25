@@ -160,7 +160,7 @@ describe("goals", () => {
     expect([months.length, months[0].label, months[5].label]).toEqual([6, "Dec 2026", "Jul 2026"]);
     expect(months.slice(0, 2).map((month) => month.values.sales.reached)).toEqual([null, true]);
     expect(months[5].values.sales.reached).toBe(false);
-    expect(months[0].values.profit).toEqual({ value: 3200, reached: null });
+    expect(months[0].values.profit).toEqual({ value: 3200, hadGoal: false, reached: null });
   });
 
   it("judges each period by the goal it had, and guesses none", () => {

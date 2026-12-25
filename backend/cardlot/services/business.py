@@ -10,7 +10,19 @@ from sqlalchemy.orm import Session
 
 from .. import audit, us_time
 from ..errors import BookkeepingError
-from ..models import BusinessProfile, Card, EntrySource, JournalEntry, PeriodLock, User, utcnow
+from ..models import (
+    Account,
+    BusinessProfile,
+    Card,
+    EntrySource,
+    FeedLine,
+    JournalEntry,
+    JournalLine,
+    PeriodLock,
+    User,
+    utcnow,
+)
+from . import accounts as acct
 from .ledger import require_approver
 
 FIELDS = ("legal_name", "display_name", "address", "phone", "email", "time_zone", "serial_prefix")
@@ -26,7 +38,7 @@ PROFIT_SPLIT_REFERENCE = "Profit split "
 def profile(session: Session) -> BusinessProfile:
     """The saved details, or an empty set that is not saved."""
     return session.get(BusinessProfile, ROW_ID) or BusinessProfile(
-        id=ROW_ID, logo_name="", first_month=1, **dict.fromkeys(FIELDS, "")
+        id=ROW_ID, logo_name="", first_month=1, bank_account_id=0, **dict.fromkeys(FIELDS, "")
     )
 
 
@@ -79,13 +91,34 @@ def first_month_fixed_because(session: Session) -> str:
     return ""
 
 
+def bank_account_id(session: Session) -> int:
+    """The account the business banks in, or 0 while the books have none."""
+    return acct.find_account_id(session, acct.BUSINESS_BANK) or 0
+
+
+def bank_choices(session: Session) -> list[Account]:
+    """The accounts that can be the business bank: not the cash box, PayPal or Venmo, which have their own rules."""
+    others = (acct.PAYPAL, acct.VENMO)
+    rows = session.scalars(select(Account).where(Account.active).order_by(Account.name))
+    return [row for row in rows if row.is_bank and row.name not in others and row.code != acct.CASH_ON_HAND]
+
+
+def bank_fixed_because(session: Session) -> str:
+    """Why the business bank can't change any more, or "". Month closes and matching follow it."""
+    current = bank_account_id(session)
+    for model in (JournalLine, FeedLine):
+        if session.scalar(select(model.id).where(model.account_id == current).limit(1)) is not None:
+            return "Money is already booked in this bank account, so it can't change."
+    return ""
+
+
 def serial_prefix(session: Session) -> str:
     """What every card number starts with, dash included: "CL-"."""
     return f"{profile(session).serial_prefix or DEFAULT_SERIAL_PREFIX}-"
 
 
 def save(session: Session, user: User | None, details: dict[str, str | int]) -> BusinessProfile:
-    """``first_month`` 0 or left out keeps the one saved."""
+    """``first_month`` or ``bank_account_id`` 0 or left out keeps the one saved."""
     require_approver(user, "change the business details")
     cleaned = {key: " ".join(details.get(key, "").split()) for key in FIELDS}
     if not cleaned["legal_name"]:
@@ -105,6 +138,13 @@ def save(session: Session, user: User | None, details: dict[str, str | int]) -> 
     if month != row.first_month and (why := first_month_fixed_because(session)):
         raise BookkeepingError(why)
     cleaned["first_month"] = month
+    bank = details.get("bank_account_id")
+    if bank and bank != bank_account_id(session):
+        if why := bank_fixed_because(session):
+            raise BookkeepingError(why)
+        if bank not in [account.id for account in bank_choices(session)]:
+            raise BookkeepingError("Pick a bank account from the list.")
+        cleaned["bank_account_id"] = bank
     changed = [key.replace("_", " ") for key, value in cleaned.items() if getattr(row, key) != value]
     for key, value in cleaned.items():
         setattr(row, key, value)

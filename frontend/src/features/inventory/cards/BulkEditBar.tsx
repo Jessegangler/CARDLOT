@@ -7,12 +7,15 @@ import {
   BULK_TEXTS,
   EMPTY_FORM,
   changesFrom,
+  conflicts,
   describe,
+  named,
   preview,
   refused,
   writtenOver,
   type BulkChanges,
   type BulkForm,
+  type Conflict,
 } from "./bulkEditLogic";
 import { SPORTS } from "./cardEditLogic";
 import { cardLink } from "./cardLink";
@@ -31,16 +34,22 @@ interface BulkEditBarProps {
   choices: FilterChoices | null;
   close: () => void;
   saved: (result: BulkResult, summary: string) => void;
+  /** The server said no: a card may have changed since, so load the cards again. */
+  refresh: () => void;
 }
 
-export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) {
+export function BulkEditBar({ cards, choices, close, saved, refresh }: BulkEditBarProps) {
   const [form, setForm] = useState<BulkForm>(EMPTY_FORM);
   const [checking, setChecking] = useState<BulkChanges | null>(null);
+  /** What the new answers rule out: offered to clear, and then cleared with the save (#483). */
+  const [canClear, setCanClear] = useState(false);
+  const [clearing, setClearing] = useState<Conflict[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const update = (changed: Partial<BulkForm>) => {
     setForm({ ...form, ...changed });
     setChecking(null);
+    setCanClear(false);
     setProblem(null);
   };
   const set = (field: Exclude<keyof BulkForm, "texts" | "flags">) => (value: string) => update({ [field]: value });
@@ -49,10 +58,12 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
   // The sport the Team box lists: the one being set, or the one every picked card has already (#484).
   const sports = new Set(cards.map((card) => card.sport));
   const teamSport = form.sport || (sports.size === 1 ? [...sports][0] : "");
+  const clearedTeams = clearing.filter(({ held }) => "team" in held).length;
   const count = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
 
   /** The first Enter: read the form and show what will change, or why it can't. */
-  const check = () => {
+  const check = (clear = false) => {
+    setCanClear(false);
     const made = changesFrom(form);
     if ("problem" in made) {
       setProblem(made.problem);
@@ -68,19 +79,25 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
       setProblem(`These can't change, so nothing will: ${named}${more}. Unselect them first.`);
       return;
     }
-    const { sport, team } = made.changes;
-    const misfits =
-      sport || team
-        ? cards.filter((card) => wrongSport(teams.data, sport || (card.sport ?? ""), team || (card.team ?? "")))
-        : [];
-    if (misfits.length) {
-      const some = misfits.slice(0, 5).map((card) => card.serial);
-      const others = misfits.length > 5 ? ` and ${misfits.length - 5} more` : "";
-      setProblem(
-        `The team doesn't fit the sport on ${some.join(", ")}${others}. Pick a team for them, or unselect them.`,
-      );
+    const { team } = made.changes;
+    if (team && !teamSport) {
+      setProblem("Pick one sport for these cards before you change their team, or clear the team.");
       return;
     }
+    if (team && wrongSport(teams.data, teamSport, team)) {
+      setProblem(`${team} isn't a ${teamSport} team. Pick another or clear it.`);
+      return;
+    }
+    const contradicting = conflicts(cards, made.changes, teams.data);
+    const clearSettlesIt = contradicting.every((conflict) => conflict.canClear);
+    if (contradicting.length && !(clear && clearSettlesIt)) {
+      const what = `The answers and the details don't fit together on ${named(contradicting)}.`;
+      setProblem(`${what} ${clearSettlesIt ? "Clear those details, or unselect them." : "Unselect them first."}`);
+      setCanClear(clearSettlesIt);
+      return;
+    }
+    setProblem(null);
+    setClearing(contradicting);
     setChecking(made.changes);
   };
 
@@ -97,11 +114,13 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
       const result = await bulkEdit(
         cards.map((card) => card.id),
         checking,
+        clearing,
       );
       saved(result, describe(checking));
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Nothing was changed.");
       setChecking(null);
+      refresh();
     } finally {
       setBusy(false);
     }
@@ -201,6 +220,7 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
                   value={value}
                   maxLength={60}
                   ariaLabel={label}
+                  review={Boolean(form.sport)}
                   noSport={sports.size > 1 ? "Pick one sport above, or cards of one sport." : undefined}
                   onChange={change}
                 />
@@ -250,13 +270,24 @@ export function BulkEditBar({ cards, choices, close, saved }: BulkEditBarProps) 
               </li>
             ))}
             {replacing.length ? <li>Replaces the {replacing.join(", ")}</li> : null}
+            {clearing.length ? <li>Clears {named(clearing)}</li> : null}
+            {clearedTeams ? (
+              <li>
+                Clears the team on {clearedTeams} card{clearedTeams === 1 ? "" : "s"}
+              </li>
+            ) : null}
             {cards.length > PREVIEWED ? <li>and {cards.length - PREVIEWED} more</li> : null}
           </ul>
         </div>
       ) : null}
       {problem ? (
         <div role="alert" className="purchase-error">
-          {problem}
+          {problem}{" "}
+          {canClear ? (
+            <button className="btn2" type="button" onClick={() => check(true)}>
+              Clear them when I save
+            </button>
+          ) : null}
         </div>
       ) : null}
       <div className="bulk-actions">

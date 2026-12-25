@@ -3,8 +3,16 @@
  * status only moves between Hold and Listed. Pure functions. */
 
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
-import { FLAG_FIELDS, GRADING_FIELDS, TEXT_FACT_FIELDS, type FlagFact, type TextFact } from "./cardFacts";
+import {
+  FLAG_FIELDS,
+  GRADING_FIELDS,
+  TEXT_FACT_FIELDS,
+  contradicting,
+  type FlagFact,
+  type TextFact,
+} from "./cardFacts";
 import type { CardRow, FilterChoices } from "./cardsApi";
+import { wrongSport, type TeamsBySport } from "./teams";
 
 /** What the server takes. A price is either set or moved by a percentage, not both. */
 export interface BulkChanges extends Partial<Record<BulkText, string> & Record<FlagFact, boolean>> {
@@ -20,22 +28,26 @@ export interface BulkChanges extends Partial<Record<BulkText, string> & Record<F
 
 /** What is on the card that many cards can share. The print run and cert number differ on every card. */
 type BulkText = Exclude<TextFact, "print_run" | "cert_number" | "notes">;
+/** Picked to make an answer unknown again (#483). The server keeps that as a blank. Not the same as leaving it. */
+export const UNKNOWN = "Unknown";
+const ANSWERS = ["", "Yes", "No", UNKNOWN];
 export const BULK_TEXTS: { name: BulkText; label: string; suggest?: keyof FilterChoices; choices?: string[] }[] = [
-  { name: "player", label: "Player", suggest: "players" },
   { name: "team", label: "Team", suggest: "teams" },
+  { name: "player", label: "Player", suggest: "players" },
   { name: "year", label: "Year", suggest: "years" },
   { name: "manufacturer", label: "Brand", suggest: "manufacturers" },
   { name: "set_name", label: "Set", suggest: "set_names" },
   { name: "insert_name", label: "Insert", suggest: "insert_names" },
   { name: "variation", label: "Parallel", suggest: "variations" },
   { name: "card_number", label: "Card number" },
-  { name: "numbered_answer", label: "Serial numbered?", choices: ["", "Yes", "No"] },
+  { name: "numbered_answer", label: "Serial numbered?", choices: ANSWERS },
   ...GRADING_FIELDS.flatMap(({ name, label, choices }) =>
     name === "graded_answer" || name === "grader" || name === "grade" || name === "condition"
-      ? [{ name, label, choices }]
+      ? [{ name, label, choices: name === "graded_answer" ? ANSWERS : choices }]
       : [],
   ),
 ];
+const LABELS = new Map(TEXT_FACT_FIELDS.map(({ name, label }) => [name, label]));
 const LONGEST = new Map(TEXT_FACT_FIELDS.map(({ name, maxLength }) => [name, maxLength]));
 
 /** The edit bar as typed. Empty means "leave it". */
@@ -81,6 +93,8 @@ export function toggled(selected: Set<number>, id: number): Set<number> {
   return next;
 }
 
+const isAnswer = (name: BulkText) => name === "graded_answer" || name === "numbered_answer";
+
 /** The changes, or a plain reason they can't be sent yet. */
 export function changesFrom(form: BulkForm): { changes: BulkChanges } | { problem: string } {
   const changes: BulkChanges = {};
@@ -113,6 +127,10 @@ export function changesFrom(form: BulkForm): { changes: BulkChanges } | { proble
   for (const { name, label } of BULK_TEXTS) {
     const text = form.texts[name]?.trim();
     if (!text) continue;
+    if (text === UNKNOWN && isAnswer(name)) {
+      changes[name] = "";
+      continue;
+    }
     const longest = LONGEST.get(name) ?? Infinity;
     if (text.length > longest) return { problem: `${label} can have ${longest} letters at most.` };
     changes[name] = text;
@@ -141,7 +159,9 @@ export function describe(changes: BulkChanges): string {
   if (changes.lot) parts.push(`lot to ${changes.lot}`);
   if (changes.sport) parts.push(`sport to ${changes.sport}`);
   if (changes.status) parts.push(`status to ${STATUS_WORDS[changes.status]}`);
-  for (const { name, label } of BULK_TEXTS) if (changes[name]) parts.push(`${inText(label)} to ${changes[name]}`);
+  for (const { name, label } of BULK_TEXTS) {
+    if (changes[name] !== undefined) parts.push(`${inText(label)} to ${changes[name] || UNKNOWN}`);
+  }
   for (const { name, label } of FLAG_FIELDS) {
     if (changes[name] !== undefined) parts.push(`${inText(label)} to ${yesNo(changes[name])}`);
   }
@@ -168,7 +188,9 @@ export function preview(card: CardRow, changes: BulkChanges): string[] {
   if (changes.sport) lines.push(`sport ${shown(card.sport)} → ${changes.sport}`);
   if (changes.status) lines.push(`status ${card.status} → ${changes.status}`);
   for (const { name, label } of BULK_TEXTS) {
-    if (changes[name]) lines.push(`${inText(label)} ${shown(card[name])} → ${changes[name]}`);
+    if (changes[name] !== undefined) {
+      lines.push(`${inText(label)} ${shown(card[name])} → ${changes[name] || UNKNOWN}`);
+    }
   }
   for (const { name, label } of FLAG_FIELDS) {
     if (changes[name] !== undefined) lines.push(`${inText(label)} ${yesNo(card[name])} → ${yesNo(changes[name])}`);
@@ -180,9 +202,48 @@ export function preview(card: CardRow, changes: BulkChanges): string[] {
 export function writtenOver(cards: CardRow[], changes: BulkChanges): string[] {
   const texts = [{ name: "sport" as const, label: "Sport" }, ...BULK_TEXTS];
   return texts.flatMap(({ name, label }) => {
-    const count = cards.filter((card) => changes[name] && card[name] && card[name] !== changes[name]).length;
+    const count = cards.filter(
+      (card) => changes[name] !== undefined && card[name] && card[name] !== changes[name],
+    ).length;
     return count ? [`${inText(label)} on ${count} card${count === 1 ? "" : "s"}`] : [];
   });
+}
+
+/** A card that would say it isn't graded or numbered and still have those details, or the other way round (#483), or
+ * that would have another sport's team (#484). */
+export interface Conflict {
+  id: number;
+  serial: string;
+  /** The contradicting details as the card has them, by field. */
+  held: Record<string, string>;
+  /** What contradicts the answer: 'Numbered 12/99'. */
+  details: string;
+  /** The new answer rules out what the card has already, so clearing that settles it. */
+  canClear: boolean;
+}
+
+export function conflicts(cards: CardRow[], changes: BulkChanges, teams: TeamsBySport | null = null): Conflict[] {
+  return cards.flatMap((card) => {
+    const after = { ...card, ...changes };
+    const fields: TextFact[] = contradicting(after);
+    // Only for a new sport: an old pair that doesn't fit never stops an unrelated change.
+    if (changes.sport && wrongSport(teams, changes.sport, after.team ?? "")) fields.push("team");
+    if (!fields.length) return [];
+    const details = fields.map((field) => `${LABELS.get(field)} ${after[field]}`).join(", ");
+    const held = Object.fromEntries(fields.map((field) => [field, after[field] ?? ""]));
+    return [
+      { id: card.id, serial: card.serial, held, details, canClear: fields.every((field) => !(field in changes)) },
+    ];
+  });
+}
+
+const CONFLICTS_NAMED = 5;
+
+/** "CL-000005 (Numbered 12/99) and 3 more". */
+export function named(found: Conflict[]): string {
+  const some = found.slice(0, CONFLICTS_NAMED).map(({ serial, details }) => `${serial} (${details})`);
+  const more = found.length - some.length;
+  return `${some.join(", ")}${more ? ` and ${more} more` : ""}`;
 }
 
 /** Cards the server will refuse, so the check can name them before anything is sent. */

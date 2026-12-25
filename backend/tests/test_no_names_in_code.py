@@ -31,9 +31,8 @@ ALLOWED: dict[str, dict[str, int]] = {
         "sposato": 1,
     },
     "backend/cardlot/db.py": {"jljcardlot": 1, "cardlot llc": 1},
-    # The business bank account is still found by its name (#428, waits for #485 and #486).
+    # Our bank account's name is the default until one is picked in Settings (#428).
     "backend/cardlot/services/accounts.py": {"jljcardlot": 1, "jesse": 4, "lucas": 4, "jaren": 4},  # also the partners
-    f"{SCREENS}/inventory/showCash/showCashApi.ts": {"jljcardlot": 1},
     # Michigan and its sales tax (the state, #428, and sales tax, #431).
     "backend/cardlot/models.py": {"mi": 1},
     "backend/cardlot/routes/events.py": {"michigan": 1},
@@ -55,7 +54,6 @@ ALLOWED: dict[str, dict[str, int]] = {
     # business type and owners (#429) and workers (#434).
     "frontend/src/app/LoginView.tsx": {"jesse": 1},  # the example in the Username box
     "frontend/src/lib/partnerColors.ts": EACH,
-    f"{SCREENS}/home/WeekReel.tsx": EACH,
     f"{SCREENS}/home/initialState.js": EACH,
     f"{SCREENS}/home/todosApi.ts": EACH,
     f"{SCREENS}/inventory/bulkAddLogic.ts": {"lucas": 1},

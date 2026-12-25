@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..imports import bank_csv
+from ..imports.wallet import LineRole
 from ..models import (
     Account,
     BankConnection,
@@ -35,7 +36,7 @@ from ..models import (
     as_utc,
 )
 from . import accounts as acct
-from . import ledger, show_posting
+from . import ledger, show_posting, wallet_matching
 from .booking import book
 from .ledger import LineInput
 
@@ -56,7 +57,7 @@ class FeedImportResult:
 
 @dataclass(frozen=True)
 class Suggestion:
-    """B7 B: what the app thinks a line is. ``kind`` is payout, entry, show or rule."""
+    """B7 B: what the app thinks a line is. ``kind`` is payout, entry, show, transfer, fee or rule."""
 
     kind: str
     label: str
@@ -139,11 +140,13 @@ def unclaimed_twin(
 
 def suggest(session: Session, line: FeedLine) -> Suggestion | None:
     """B7 B, in this order: 1. a payout ID in the text; 2. a booked entry with the same amount within 3 days;
-    3. a payment at a card show that isn't in the books yet; 4. a saved rule."""
+    3. a payment at a card show that isn't in the books yet; 4. a transfer or a fee, when a PayPal or Venmo statement
+    says so (#145); 5. a saved rule."""
     payout = _payout_named_in(session, line)
     if payout is not None and payout.entry_id is not None:
         return Suggestion("payout", f"eBay Payout {payout.payout_ref}", entry_ids=(payout.entry_id,))
-    entries = _same_amount_entries(session, line)
+    typed_fee = wallet_matching.sale_fee_entry(session, line)
+    entries = _same_amount_entries(session, line) or ([typed_fee] if _confirms(session, typed_fee, line) else [])
     if entries:
         others = len(entries) - 1
         also = f" ({others} {'other fits' if others == 1 else 'others fit'} too: check Find & Match)" if others else ""
@@ -151,6 +154,14 @@ def suggest(session: Session, line: FeedLine) -> Suggestion | None:
     show = _show_to_wrap_up(session, line)
     if show is not None:
         return Suggestion("show", show.name, show_id=show.id)
+    transfer = _account_suggested(session, wallet_matching.transfer_account_id(session, line))
+    if transfer is not None:
+        towards = "to" if line.amount_cents < 0 else "from"
+        return Suggestion("transfer", f"Transfer {towards} {transfer.name}", account_id=transfer.id)
+    if line.role == LineRole.FEE:
+        fee_account = _account_suggested(session, wallet_matching.fee_account_id(session, line))
+        if fee_account is not None:
+            return Suggestion("fee", f"{fee_account.code} {fee_account.name}", account_id=fee_account.id)
     rule = _matching_rule(session, line)
     if rule is not None:
         code = rule.account.code or rule.account.name
@@ -158,6 +169,10 @@ def suggest(session: Session, line: FeedLine) -> Suggestion | None:
             "rule", f"{code} {rule.account.name}: {rule.description}", rule_id=rule.id, account_id=rule.account_id
         )
     return None
+
+
+def _account_suggested(session: Session, account_id: int | None) -> Account | None:
+    return None if account_id is None else session.get(Account, account_id)
 
 
 def match_line(session: Session, user: User | None, line: FeedLine, entry_ids: list[int]) -> FeedLine:
@@ -170,14 +185,18 @@ def match_line(session: Session, user: User | None, line: FeedLine, entry_ids: l
     if any(entry is None for entry in entries):
         raise BookkeepingError("One of the entries does not exist.")
     for entry in entries:
-        if not _is_matchable(session, entry):
+        if not _is_matchable(session, entry, line.account_id):
             raise BookkeepingError(
                 f"Entry {entry.id} is {entry.status.value}: only posted, unreconciled entries match."
             )
-    total = sum(_amount_on_account(entry, line.account_id) for entry in entries)
+    wallet_matching.require_transfer_entries(session, line, entries)
+    total = sum(_amount_for_line(session, entry, line) for entry in entries)
     if total != line.amount_cents:
         raise BookkeepingError(f"The entries come to {total} cents on this account; the line is {line.amount_cents}.")
+    also = [(half, entry) for entry in entries if (half := wallet_matching.half_in_same_entry(session, line, entry))]
     _reconcile(session, user, line, entries)
+    for half, entry in also:
+        _reconcile(session, user, half, [entry])
     return line
 
 
@@ -234,10 +253,16 @@ def create_split_from_line(
             raise BookkeepingError("Pick the accounts this line belongs to (not the bank account itself).")
         if not split.description.strip() or split.amount_cents == 0:
             raise BookkeepingError("Every part needs a description and an amount.")
+    wallet_matching.require_right_accounts(session, line, {split.account_id for split in splits})
     if sum(split.amount_cents for split in splits) != abs(line.amount_cents):
         raise BookkeepingError(
             f"The parts add up to {sum(s.amount_cents for s in splits)} cents; the line is {abs(line.amount_cents)}."
         )
+    if len(splits) == 1:
+        sale_fee = wallet_matching.book_fee_on_sale(session, user, line, splits[0].account_id)
+        if sale_fee is not None:
+            _reconcile(session, user, line, [sale_fee])
+            return sale_fee
     money_in = line.amount_cents > 0
     lines = [_signed_line(line.account_id, line.amount_cents, splits[0].description)]
     lines += [
@@ -291,9 +316,9 @@ def match_candidates(session: Session, line: FeedLine) -> list[MatchCandidate]:
         .distinct()
     ).all()
     candidates = [
-        MatchCandidate(entry.id, entry.entry_date, entry.reference, _amount_on_account(entry, line.account_id))
+        MatchCandidate(entry.id, entry.entry_date, entry.reference, _amount_for_line(session, entry, line))
         for entry in entries
-        if _is_matchable(session, entry)
+        if _is_matchable(session, entry, line.account_id)
     ]
     candidates.sort(
         key=lambda c: (abs(c.amount_cents - line.amount_cents), abs((c.entry_date - line.line_date).days), c.entry_id)
@@ -310,19 +335,21 @@ def set_note(session: Session, user: User | None, line: FeedLine, note: str) -> 
 
 
 def approve_suggested_matches(session: Session, user: User | None, account_id: int) -> int:
-    """One click: confirm every unmatched line whose suggestion is a booked entry or payout. Returns the count."""
+    """One click: confirm every unmatched line whose suggestion is a booked entry or payout. Returns the count.
+    A flagged line waits for a person to look at it by itself."""
     ledger.require_approver(user, "reconcile")
-    confirmed = 0
-    for line in unmatched_lines(session, account_id):
-        suggestion = suggest(session, line)
+    waiting = unmatched_lines(session, account_id)
+    for line in waiting:
+        if line.status != FeedLineStatus.UNMATCHED:
+            continue  # its other half's entry confirmed it too
+        suggestion = suggest(session, line) if not line.flag else None
         if suggestion is None or not suggestion.entry_ids:
             continue
         try:
             match_line(session, user, line, list(suggestion.entry_ids))
         except BookkeepingError:
             continue  # amounts differ or the entry is still a draft: it stays on the list for Jesse
-        confirmed += 1
-    return confirmed
+    return sum(1 for line in waiting if line.status == FeedLineStatus.RECONCILED)
 
 
 def auto_reconcile_payouts(session: Session, user: User | None) -> int:
@@ -334,7 +361,9 @@ def auto_reconcile_payouts(session: Session, user: User | None) -> int:
         if payout is None or payout.status != PayoutStatus.POSTED or payout.net_cents != line.amount_cents:
             continue
         entry = session.get(JournalEntry, payout.entry_id)
-        if entry is not None and entry.status == EntryStatus.POSTED:
+        # Only a line on an account the payout is booked to: not one on a bank the business has since left.
+        booked = entry is not None and line.account_id in {part.account_id for part in entry.lines}
+        if booked and entry.status == EntryStatus.POSTED:
             _reconcile(session, user, line, [entry])
             matched += 1
     return matched
@@ -526,28 +555,45 @@ def _payout_named_in(session: Session, line: FeedLine) -> Payout | None:
 
 
 def _same_amount_entries(session: Session, line: FeedLine) -> list[JournalEntry]:
-    """The nearest date first."""
+    """The nearest date first. A transfer the other account's statement confirmed may be a few days further away."""
+    window = wallet_matching.TRANSFER_WINDOW
     candidates = session.scalars(
         select(JournalEntry)
         .join(JournalLine)
         .where(
             JournalLine.account_id == line.account_id,
-            JournalEntry.status.in_((EntryStatus.POSTED, EntryStatus.LOCKED)),
-            JournalEntry.entry_date.between(line.line_date - SAME_AMOUNT_WINDOW, line.line_date + SAME_AMOUNT_WINDOW),
+            JournalEntry.status.in_(BOOKED_STATUSES),
+            JournalEntry.entry_date.between(line.line_date - window, line.line_date + window),
         )
         .distinct()
     ).all()
     matching = [
         entry
         for entry in candidates
-        if _is_matchable(session, entry) and _amount_on_account(entry, line.account_id) == line.amount_cents
+        if _confirms(session, entry, line)
+        and (
+            abs(entry.entry_date - line.line_date) <= SAME_AMOUNT_WINDOW
+            or wallet_matching.waits_for_other_side(session, entry, line.account_id)
+        )
     ]
     matching.sort(key=lambda entry: abs((entry.entry_date - line.line_date).days))
     return matching
 
 
+def _confirms(session: Session, entry: JournalEntry | None, line: FeedLine) -> bool:
+    return (
+        entry is not None
+        and _is_matchable(session, entry, line.account_id)
+        and _amount_for_line(session, entry, line) == line.amount_cents
+        and wallet_matching.may_suggest(session, line, entry)
+    )
+
+
 def _show_to_wrap_up(session: Session, line: FeedLine) -> CardShow | None:
-    """The card show without its final OK where the same amount was paid, on this account and around this date."""
+    """The card show without its final OK where the same amount was paid, on this account and around this date.
+    A fee or a transfer is no payment, whatever its amount."""
+    if line.role:
+        return None
     for show in show_posting.shows_to_wrap_up(session):
         if abs(show.show_date - line.line_date) <= SAME_AMOUNT_WINDOW and any(
             _amount_on_account(entry, line.account_id) == line.amount_cents
@@ -563,14 +609,30 @@ def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:
     return next((rule for rule in rules if rule.pattern in text), None)
 
 
-def _is_matchable(session: Session, entry: JournalEntry) -> bool:
+def _is_matchable(session: Session, entry: JournalEntry, account_id: int) -> bool:
     """Posted entries, and Xero history entries no feed line has matched yet: bank lines from before go-live
-    confirm journals that came over from Xero (B10 D)."""
+    confirm journals that came over from Xero (B10 D). And a transfer that only the other account has confirmed."""
     if entry.status == EntryStatus.POSTED:
+        return not _is_voided(session, entry)
+    if wallet_matching.waits_for_other_side(session, entry, account_id):
         return True
     if entry.source != EntrySource.XERO_HISTORY:
         return False
     return session.scalar(select(func.count(FeedMatch.id)).where(FeedMatch.entry_id == entry.id)) == 0
+
+
+def _is_voided(session: Session, entry: JournalEntry) -> bool:
+    """Taken back on its own date, or the mirror image that did so: together they never happened, so no bank line is
+    about either. A reversal on another date can be money that really came back, so both still match."""
+    other_id = entry.reversed_by_entry_id or entry.reverses_entry_id
+    return other_id is not None and session.get(JournalEntry, other_id).entry_date == entry.entry_date
+
+
+def _amount_for_line(session: Session, entry: JournalEntry, line: FeedLine) -> int:
+    """What the entry says about this line: its amount on the account, or the line's own part of a sale and its fee."""
+    if wallet_matching.half_in_same_entry(session, line, entry) is not None:
+        return line.amount_cents
+    return _amount_on_account(entry, line.account_id)
 
 
 def _amount_on_account(entry: JournalEntry, account_id: int) -> int:

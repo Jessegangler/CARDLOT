@@ -18,6 +18,10 @@ SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
 def next_serial(session: Session) -> str:
+    return next_serials(session, 1)[0]
+
+
+def next_serials(session: Session, count: int) -> list[str]:
     """Inventory serials run CL-000001, CL-000002, ..., with the business's own letters (#428)."""
     prefix = business.serial_prefix(session)
     highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{prefix}%")))
@@ -25,7 +29,21 @@ def next_serial(session: Session) -> str:
     floors = session.scalars(select(RestoreNote.serial_floor)).all()
     # Numbers are compared, not text: a floor saved under other letters still counts.
     used = [int(serial.rsplit("-", 1)[-1]) for serial in (highest, *floors) if serial]
-    return f"{prefix}{max(used, default=0) + 1:0{SERIAL_DIGITS}d}"
+    first = max(used, default=0) + 1
+    return [f"{prefix}{number:0{SERIAL_DIGITS}d}" for number in range(first, first + count)]
+
+
+# What each answer rules out (#483). ``notApplicable`` in the frontend's cardFacts.ts says the same.
+RULED_OUT = {
+    ("graded_answer", "No"): ("grader", "grade", "cert_number"),
+    ("graded_answer", "Yes"): ("condition",),
+    ("numbered_answer", "No"): ("print_run",),
+}
+
+
+def ruled_out_by(answers: Mapping[str, object]) -> list[str]:
+    """The fields that a card with these answers can't have."""
+    return [field for (name, answer), fields in RULED_OUT.items() if answers.get(name) == answer for field in fields]
 
 
 def check_answers(card: Card) -> None:

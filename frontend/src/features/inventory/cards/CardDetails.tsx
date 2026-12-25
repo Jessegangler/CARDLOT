@@ -318,6 +318,12 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             <span className="lbl">Times shown on Whatnot</span>
             <span className="card-field-value">{card.times_shown}</span>
           </div>
+          {Object.entries(card.extra_fields ?? {}).map(([heading, words]) => (
+            <div key={heading} className="card-field">
+              <span className="lbl">{heading}</span>
+              <span className="card-field-value card-extra-field">{words}</span>
+            </div>
+          ))}
         </div>
 
         {flash.run > 0 && !editing ? (

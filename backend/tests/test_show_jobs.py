@@ -62,3 +62,17 @@ def test_a_suggestion_is_added_once_whoever_has_it_now(client):
     assert (again["id"], again["owner"], again["text"]) == (made["id"], "Test B", "TEST job")
     assert again["done_at"]
     assert len(client.get("/api/tasks", headers=headers).json()) == 1
+
+
+def test_a_new_job_never_gets_the_number_of_a_removed_one(session):
+    """A to-do remembers its job by number, so a reused number would pass the new job off as already added."""
+    approver = get_user(session, "test-approver")
+    kept = [JobInput(each.job, each.owner, each.due_after, each.id) for each in show_jobs.jobs(session)]
+    newest = max(kept, key=lambda each: each.id)
+    show_jobs.save(session, approver, [each for each in kept if each is not newest])
+    left = [each for each in kept if each is not newest]
+
+    saved = show_jobs.save(session, approver, [*left, JobInput("Pack TEST table", "Test A", 0)])
+
+    added = next(each for each in saved if each.job == "Pack TEST table")
+    assert added.id > newest.id

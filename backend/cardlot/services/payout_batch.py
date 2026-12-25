@@ -193,7 +193,7 @@ def _find_deposits(session: Session, payout: Payout) -> tuple[tuple[FeedLine, ..
         select(FeedLine)
         .join(Account)
         .where(
-            Account.name == acct.BUSINESS_BANK,
+            Account.id == acct.find_account_id(session, acct.BUSINESS_BANK),
             FeedLine.status == FeedLineStatus.UNMATCHED,
             FeedLine.amount_cents == payout.net_cents,
         )

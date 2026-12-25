@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
@@ -42,9 +42,10 @@ class AccountInput:
     bank_account_number: str = ""
 
 
-def posting_rule_accounts() -> frozenset[str]:
+def posting_rule_accounts(session: Session) -> frozenset[str]:
     """Codes (or names, for uncoded bank accounts) that the posting rules book to automatically."""
-    return frozenset(
+    bank = acct.business_bank_name(session)
+    names = frozenset(
         {
             acct.BUSINESS_BANK,
             acct.PAYPAL,
@@ -82,6 +83,7 @@ def posting_rule_accounts() -> frozenset[str]:
             *partners.DEBIT_ACCOUNT_BY_CONTRIBUTION.values(),
         }
     )
+    return frozenset(bank if name == acct.BUSINESS_BANK else name for name in names)
 
 
 def missing_posting_rule_accounts(session: Session) -> list[str]:
@@ -89,7 +91,7 @@ def missing_posting_rule_accounts(session: Session) -> list[str]:
     no Venmo or Whatnot accounts). Events that need one are refused until it is added."""
     present = set(session.scalars(select(Account.code).where(Account.code.is_not(None))))
     present |= set(session.scalars(select(Account.name).where(Account.code.is_(None))))
-    needed = posting_rule_accounts() - ADDED_WHEN_NEEDED
+    needed = posting_rule_accounts(session) - ADDED_WHEN_NEEDED
     return [
         f"{row.code} {row.name}" if row.code else row.name
         for row in recommended_chart()
@@ -100,14 +102,18 @@ def missing_posting_rule_accounts(session: Session) -> list[str]:
 def add_recommended(session: Session, user: User, posting_rule_accounts_only: bool) -> list[Account]:
     """Fill the chart from the recommended chart: every missing account, or only those the posting rules need."""
     require_approver(user, "change the chart of accounts")
-    added = add_recommended_accounts(session, posting_rule_accounts() if posting_rule_accounts_only else None)
+    added = add_recommended_accounts(session, posting_rule_accounts(session) if posting_rule_accounts_only else None)
     for account in added:
         audit.log(session, user, "account.create", "account", account.id, f"{account_label(account)} (recommended)")
     return added
 
 
 def is_used_by_posting_rules(account: Account) -> bool:
-    return (account.code or account.name) in posting_rule_accounts()
+    session = object_session(account)
+    chosen = acct.chosen_bank(session)
+    if chosen is not None and account.id == chosen.id:  # by id: it may have a code
+        return True
+    return (account.code or account.name) in posting_rule_accounts(session)
 
 
 def ytd_by_account(session: Session, today: date) -> dict[int, int]:
@@ -163,6 +169,9 @@ def update_account(session: Session, user: User, account_id: int, data: AccountI
     _check_input(session, data, existing=account)
     if is_used_by_posting_rules(account) and (data.code, data.name) != (account.code, account.name):
         raise BookkeepingError(f"The posting rules use {account_label(account)}: its code and name can't change.")
+    chosen = acct.chosen_bank(session)
+    if chosen is not None and account.id == chosen.id and data.xero_type != account.xero_type:
+        raise BookkeepingError(f"The business banks in {account_label(account)}: it has to stay a bank account.")
     new_kind = KIND_BY_XERO_TYPE[data.xero_type]
     if new_kind != account.kind and account.id in accounts_with_activity(session):
         raise BookkeepingError(

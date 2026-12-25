@@ -1,0 +1,23 @@
+{
+  "purchases": [
+    {"id": "P1", "date": "2026-11-07", "cards": 100, "cost_cents": 5000, "paid": "cash", "what": "walk-up collection"},
+    {"id": "P2", "date": "2026-11-21", "cards": 1, "cost_cents": 6000, "paid": "statement", "what": "2020 Prizm Justin Herbert RC"}
+  ],
+  "sales": [
+    {"id": "S1", "date": "2026-11-07", "channel": "show", "items": [["dollar box - football rookies", 30]], "price_cents": 3000, "tax_place": "Shows", "paid": "cash"},
+    {"id": "S2", "date": "2026-11-07", "channel": "show", "items": [["2019 Prizm Zion Williamson RC", 1]], "price_cents": 11000, "fee_cents": 303, "tax_place": "Shows"},
+    {"id": "S3", "date": "2026-11-08", "channel": "show", "items": [["dollar box - baseball", 45]], "price_cents": 4500, "tax_place": "Shows", "paid": "cash"},
+    {"id": "S4", "date": "2026-11-14", "channel": "show", "items": [["five dollar box", 12]], "price_cents": 6000, "tax_place": "Shows", "paid": "cash"},
+    {"id": "S5", "date": "2026-11-14", "channel": "show", "items": [["2011 Topps Update Mike Trout #US175", 1]], "price_cents": 47500, "fee_cents": 1306, "tax_place": "Shows"},
+    {"id": "S6", "date": "2026-11-15", "channel": "show", "items": [["2018 Prizm Josh Allen RC #205 PSA 9", 1]], "price_cents": 18500, "tax_place": "Shows", "paid": "cash"},
+    {"id": "S7", "date": "2026-11-21", "channel": "show", "items": [["P2", 1]], "price_cents": 9500, "tax_place": "Shows", "paid": "cash"},
+    {"id": "S8", "date": "2026-11-22", "channel": "show", "items": [["2022 Donruss CeeDee Lamb Downtown", 1]], "price_cents": 7000, "fee_cents": 193, "tax_place": "Shows"}
+  ],
+  "expenses": [
+    {"date": "2026-11-07", "what": "Show table", "cents": 8000, "paid": "cash"},
+    {"date": "2026-11-14", "what": "Show table", "cents": 8000, "paid": "statement"},
+    {"date": "2026-11-21", "what": "Show table", "cents": 8000, "paid": "cash"}
+  ],
+  "payouts": [{"sales": ["S2"]}, {"sales": ["S5"]}, {"sales": ["S8"]}],
+  "other_lines": [{"what": "Cash Out to their bank (a transfer)", "cents": -50000}]
+}

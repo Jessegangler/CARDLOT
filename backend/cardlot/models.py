@@ -209,6 +209,11 @@ class Card(Base):
     consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
     # The lowest price its owner takes, or the lowest one the seller may take for ours.
     lowest_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Brought in with a spreadsheet (#433). ``extra_fields`` are the columns we have no place for, their heading and
+    # their words. ``import_fingerprint`` is what the card was then, so an undo can see that it was changed since.
+    inventory_import_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_imports.id"), nullable=True)
+    import_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    extra_fields: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     consignment: Mapped[Consignment | None] = relationship()
 
@@ -216,6 +221,34 @@ class Card(Base):
     def is_someone_elses(self) -> bool:
         """We only sell it for its owner: it has no cost and stays out of every figure about our own cards."""
         return self.consignment is not None and self.consignment.direction == ConsignmentDirection.IN
+
+
+class InventoryImport(Base):
+    """One spreadsheet of cards brought in (#433, services/inventory_imports.py). The file itself is never kept, only
+    its SHA-256, to know it again. The counts are what came in, whatever happened to the cards since."""
+
+    __tablename__ = "inventory_imports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    file_hash: Mapped[str] = mapped_column(String(64), index=True)
+    # What a person chose: the sheets, the columns they changed, the rows left out and which number is the day.
+    choices: Mapped[dict] = mapped_column(JSON, default=dict)
+    cards: Mapped[int] = mapped_column(Integer)
+    rows: Mapped[int] = mapped_column(Integer)
+    cost_cents: Mapped[int] = mapped_column(Integer)
+    sold_cards: Mapped[int] = mapped_column(Integer)
+    rows_left_out: Mapped[int] = mapped_column(Integer)
+    # Rows whose card was in before, or looked like one that was.
+    rows_already_in: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # For each sheet, its headings and the field each one became, to read the same layout the same way next time.
+    layouts: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    undone_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    created_by: Mapped[User | None] = relationship(foreign_keys=[created_by_id])
 
 
 class ConsignmentDirection(enum.StrEnum):
@@ -330,6 +363,26 @@ class MonthlyGoal(Base):
     target: Mapped[int] = mapped_column(Integer)
 
 
+class ExpenseNoteKind(enum.StrEnum):
+    COST = "cost"  # money we could have kept
+    LESSON = "lesson"  # what we do differently because of it
+
+
+class ExpenseNote(Base):
+    """Something a partner wrote down on Performance, Fees and expenses. Never booked: it changes no figure."""
+
+    __tablename__ = "expense_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[ExpenseNoteKind] = mapped_column(Enum(ExpenseNoteKind))
+    text: Mapped[str] = mapped_column(String(300))
+    amount_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The written cost that a lesson answers.
+    about_id: Mapped[int | None] = mapped_column(ForeignKey("expense_notes.id"), nullable=True)
+    added_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class GoalPeriod(enum.StrEnum):
     MONTH = "month"
     QUARTER = "quarter"
@@ -345,6 +398,30 @@ class PeriodGoal(Base):
     period: Mapped[GoalPeriod] = mapped_column(Enum(GoalPeriod), primary_key=True)
     metric: Mapped[GoalMetric] = mapped_column(Enum(GoalMetric), primary_key=True)
     target: Mapped[int] = mapped_column(Integer)
+
+
+class LostCardClaim(enum.StrEnum):
+    TO_FILE = "to_file"
+    FILED = "filed"
+    PAID = "paid"
+    NOT_PAID = "not_paid"  # turned down, or there was nothing to claim
+
+
+class LostCard(Base):
+    """A sold card that got lost in the mail, and the claim for it. Gone again once the card comes back. Never booked:
+    eBay's payment comes in with a payout."""
+
+    __tablename__ = "lost_cards"
+
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True)
+    shipped_on: Mapped[date] = mapped_column(Date)
+    claim: Mapped[LostCardClaim] = mapped_column(Enum(LostCardClaim), default=LostCardClaim.TO_FILE)
+    # Who files it, as Todo.owner; "" is everyone.
+    owner: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Set only when the books count the card as gone, so it stays Lost until its cost is put back there.
+    came_back_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    card: Mapped[Card] = relationship()
 
 
 class GoalTarget(Base):
@@ -871,6 +948,21 @@ class PurchaseForm(Base):
     entry: Mapped[JournalEntry] = relationship()
 
 
+class PurchaseDraft(Base):
+    """A New Purchase that is half typed (#518), one per person and only for them. It is in no books and makes no cards.
+    ``content`` is what the screen had, as JSON; ``client_id`` becomes the ``PurchaseForm``'s once it is saved.
+    A finished or discarded one stays as a row with no ``content``, so a late autosave can't bring it back."""
+
+    __tablename__ = "purchase_drafts"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60))
+    content: Mapped[str] = mapped_column(Text)
+    # Remembered here too, because the ``PurchaseForm`` goes when somebody deletes its entry.
+    was_saved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class JournalLine(Base):
     """One side of an entry. Exactly one of debit_cents / credit_cents is above zero."""
 
@@ -1126,6 +1218,10 @@ class FeedLine(Base):
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Plaid's transaction id, once the live bank feed has seen this line (services/bank_connections.py).
     external_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    # PayPal and Venmo lines (#145): "fee" or "transfer" when the statement says so (imports/wallet.py LineRole).
+    role: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    # Why a person must look at the line before it is booked. Such a line is never matched by "OK every match".
+    flag: Mapped[str] = mapped_column(String(255), default="", server_default="")
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
@@ -1208,6 +1304,8 @@ class BusinessProfile(Base):
     serial_prefix: Mapped[str] = mapped_column(String(5), default="", server_default="")  # "" means CL
     logo_name: Mapped[str] = mapped_column(String(80), default="", server_default="")  # the file, or "" for none
     first_month: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # of the business year, 1 to 12
+    # The account the business banks in (accounts.id). 0: the one our own books have always used.
+    bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class ViewSettings(Base):
@@ -1312,6 +1410,8 @@ class ShowJob(Base):
     job: Mapped[str] = mapped_column(String(120))
     owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
     due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
+    # Removed jobs stay, so their number is never given to another one: to-dos remember their job by it.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class NoteSubject(Base):

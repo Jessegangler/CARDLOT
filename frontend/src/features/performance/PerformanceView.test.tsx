@@ -72,6 +72,17 @@ const LOW_VALUE = {
   ],
 };
 
+const AVOIDABLE = {
+  costs: [
+    { kind: "lost_card", card_id: 8, description: "TEST lost card", on: "2026-12-05", amount_cents: 750 },
+    { kind: "high_fees", card_id: 9, description: "TEST cheap card", on: "2026-12-01", amount_cents: 410 },
+  ].map((cost, index) => ({ ...cost, price_cents: index ? 600 : null, note: index ? "" : "lost in mail" })),
+  notes: [
+    { id: 1, kind: "lesson", text: "TEST thin envelopes", amount_cents: null, about_id: null },
+    { id: 2, kind: "cost", text: "TEST something new", amount_cents: 100, about_id: null },
+  ],
+};
+
 let sales = SALES;
 let check = CHECK;
 let sent: unknown[] = [];
@@ -90,6 +101,10 @@ describe("performance", () => {
     vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
       const url = new URL(path, "http://test");
       const period = url.searchParams.get("period") ?? "month";
+      if (init?.method === "POST" && path.endsWith("/expense-notes")) {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response("{}");
+      }
       if (init?.method === "PUT") {
         const body = JSON.parse(String(init.body));
         sent.push(body);
@@ -103,6 +118,7 @@ describe("performance", () => {
       const { date_from: from, date_to: to } = Object.fromEntries(url.searchParams);
       if (url.pathname.endsWith("/summary")) return new Response(JSON.stringify(SUMMARY));
       if (url.pathname.endsWith("/low-value")) return new Response(JSON.stringify(LOW_VALUE));
+      if (url.pathname.endsWith("/avoidable-costs")) return new Response(JSON.stringify(AVOIDABLE));
       if (url.pathname.endsWith("/data-check")) return new Response(JSON.stringify(check));
       if (url.pathname.endsWith("/goals")) return new Response(JSON.stringify(goals[period] ?? NO_GOALS));
       if (url.pathname.endsWith("/expenses") && check.booked_expenses) return new Response(JSON.stringify(EXPENSES));
@@ -172,6 +188,23 @@ describe("performance", () => {
     expect(screen.queryByText("TEST card 2")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Open inventory" }));
     expect(openInventory).toHaveBeenCalledWith("db");
+  });
+
+  it("charts the rates per bar, and lists the sales inside one", async () => {
+    sales = [sale(1, 0, "TEST A"), { ...sale(2, 0, "TEST A"), price_cents: 3000, net_cents: 2800, profit_cents: 2500 }];
+    await open();
+    fireEvent.click(tile("Profit margin"));
+    expect(tile("Profit margin")).toHaveAttribute("aria-pressed", "true");
+    // $30 profit on $40 of sales, not the two cards' 50% and 83% added up or averaged.
+    fireEvent.click(screen.getByRole("button", { name: / 75%$/ }));
+    expect(screen.getByText(/2 sold · 75% margin/)).toBeInTheDocument();
+    expect(screen.getByText("Net profit split by")).toBeInTheDocument();
+    fireEvent.click(tile("Profit per sale"));
+    expect(screen.getByText(/2 sold · \$15\.00 profit per sale/)).toBeInTheDocument();
+    fireEvent.click(tile("Fee rate"));
+    expect(screen.getByText(/2 sold · 10% fee rate/)).toBeInTheDocument();
+    fireEvent.click(tile("Days to sell"));
+    expect(screen.getByText(/2 sold · 10 d on average to sell/)).toBeInTheDocument();
   });
 
   it("has no made-up figures: an empty app says what to import or connect everywhere", async () => {
@@ -296,6 +329,41 @@ describe("performance", () => {
     expect(screen.getByText(/Selling fees come from your inventory spreadsheet/)).toBeInTheDocument();
     // The other expenses are still missing.
     expect(screen.getByText("Requires booked expenses")).toBeInTheDocument();
+  });
+
+  it("lists avoidable costs and lessons, and saves new ones", async () => {
+    await open();
+    openPage("Fees and expenses");
+    const list = within(await screen.findByRole("region", { name: "Avoidable costs" }));
+    expect(list.getByText("TEST lost card").closest(".perf-listed")).toHaveTextContent(
+      "Dec 5, 2026 · lost in mail$7.50",
+    );
+    expect(list.getByText("TEST lost card").closest(".perf-listed")).toHaveAttribute("data-open-card", "8");
+    expect(list.getByText("TEST cheap card").closest(".perf-listed")).toHaveTextContent("on a $6.00 sale$4.10");
+    expect(screen.getByText(/1 lost card that cost us \$7\.50/)).toBeInTheDocument();
+    expect(screen.getByText("TEST thin envelopes")).toBeInTheDocument();
+    const lesson = screen.getByText("Track every card, and insure the ones over $20").closest(".perf-listed");
+    expect(lesson).toHaveTextContent("From 1 cost, $7.50");
+
+    const add = screen.getByRole("button", { name: "Add an avoidable cost" });
+    fireEvent.change(screen.getByLabelText("Add an avoidable cost", { selector: "input" }), {
+      target: { value: "TEST bubble mailers" },
+    });
+    fireEvent.change(screen.getByLabelText("What it cost"), { target: { value: "a lot" } });
+    expect(add).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("What it cost"), { target: { value: "12.50" } });
+    fireEvent.click(add);
+    const mailers = { kind: "cost", text: "TEST bubble mailers", amount_cents: 1250, about_id: null };
+    await waitFor(() => expect(sent).toEqual([mailers]));
+
+    // A cost that no built-in lesson fits asks for one, and the answer is saved with that cost.
+    expect(screen.getByText("What do we do differently about “TEST something new”?")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Save this lesson", { selector: "input" }), {
+      target: { value: "TEST ask first" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save this lesson" }));
+    const answer = { kind: "lesson", text: "TEST ask first", amount_cents: null, about_id: 2 };
+    await waitFor(() => expect(sent).toEqual([mailers, answer]));
   });
 
   it("has nothing to compare all time with on Fees and expenses", async () => {

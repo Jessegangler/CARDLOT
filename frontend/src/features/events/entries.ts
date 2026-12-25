@@ -1,6 +1,7 @@
 /**
  * What is typed at a card show and isn't in the books yet (#233): the sale, buy and trade on the screen, and the ones
- * waiting to be sent. This browser keeps them, so a refresh or a lost connection loses nothing.
+ * waiting to be sent. This browser keeps them, so a refresh or a lost connection loses nothing. When it can't, the screen
+ * says so (#558).
  */
 
 import { parseDollarsToCents } from "../inventory/purchase/purchaseLogic";
@@ -123,15 +124,63 @@ const storageKey = (showId: number) => `cardlot_show_entries_${showId}`;
 /** Where the last show was kept before that. Still read, so an update in the middle of a show loses nothing. */
 const OLD_STORAGE_KEY = "cardlot_show_entries";
 
-export function keepEntries(kept: KeptEntries): void {
+/** The shows this browser couldn't keep, because its storage is blocked or full (#558): what the screen has, and the ids
+ * of the entries that neither the device nor the server has. Opening another page of CARDLOT doesn't lose these, and
+ * the browser asks before it closes or reloads the page. */
+const onlyInMemory = new Map<number, { kept: KeptEntries; onlyHere: string[] }>();
+
+const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+
+export interface KeepResult {
+  /** The browser kept everything on this device. */
+  isKept: boolean;
+  /** The ids of what would be gone after a reload. */
+  onlyHere: string[];
+}
+
+/** Keeps the entries on this device, and says which of them it couldn't. `onServer` are half typed ones the server has as
+ * they are now. */
+export function keepEntries(kept: KeptEntries, onServer: string[] = []): KeepResult {
+  let result: KeepResult = { isKept: true, onlyHere: [] };
   try {
     localStorage.setItem(storageKey(kept.showId), JSON.stringify(kept));
+    onlyInMemory.delete(kept.showId);
   } catch {
-    // Storage blocked: it is still on the screen.
+    // An earlier copy can still be there, so what hasn't changed since is safe. The server's copy of a half typed one is
+    // safe too, unless the device has an older one: after a reload that one would be saved over it.
+    const stored = entriesIn(storedEntries(kept.showId));
+    const same = new Set(stored.map((entry) => JSON.stringify(entry)));
+    const older = new Set(stored.map((entry) => entry.draft.id));
+    const isOnServer = ({ draft, isTyping }: (typeof stored)[number]) =>
+      isTyping && onServer.includes(draft.id) && !older.has(draft.id);
+    const onlyHere = entriesIn(kept)
+      .filter((entry) => !same.has(JSON.stringify(entry)) && !isOnServer(entry))
+      .map((entry) => entry.draft.id);
+    onlyInMemory.set(kept.showId, { kept, onlyHere });
+    result = { isKept: false, onlyHere };
   }
+  if ([...onlyInMemory.values()].some((each) => each.onlyHere.length > 0)) {
+    window.addEventListener("beforeunload", askBeforeLeaving);
+  } else window.removeEventListener("beforeunload", askBeforeLeaving);
+  return result;
+}
+
+/** Everything that would be missed: what waits to be sent, and what is half typed. */
+function entriesIn(kept: KeptEntries | null) {
+  if (!kept) return [];
+  const typed = KINDS.filter((kind) => isStarted(kind, kept.drafts));
+  return [
+    ...kept.waiting.map(({ kind, draft }) => ({ kind, draft, isTyping: false })),
+    ...typed.map((kind) => ({ kind, draft: kept.drafts[kind], isTyping: true })),
+  ];
 }
 
 export function keptEntries(showId: number): KeptEntries {
+  const kept = onlyInMemory.get(showId)?.kept ?? storedEntries(showId);
+  return kept ?? { showId, drafts: emptyDrafts(), waiting: [], hideCosts: false };
+}
+
+function storedEntries(showId: number): KeptEntries | null {
   try {
     const stored = localStorage.getItem(storageKey(showId)) ?? localStorage.getItem(OLD_STORAGE_KEY);
     const kept = JSON.parse(stored ?? "null") as KeptEntries | null;
@@ -141,7 +190,7 @@ export function keptEntries(showId: number): KeptEntries {
   } catch {
     // Storage blocked or holding junk.
   }
-  return { showId, drafts: emptyDrafts(), waiting: [], hideCosts: false };
+  return null;
 }
 
 const DEVICE_KEY = "cardlot_device";

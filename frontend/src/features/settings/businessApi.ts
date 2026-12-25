@@ -17,6 +17,11 @@ export interface Business {
   first_month?: number;
   /** Why the first month can't change any more; "" while it can. */
   first_month_fixed_because?: string;
+  /** The account the business banks in; 0 while the books have none. */
+  bank_account_id?: number;
+  bank_choices?: { id: number; name: string }[];
+  /** Why the bank account can't change any more; "" while it can. */
+  bank_fixed_because?: string;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
 }
