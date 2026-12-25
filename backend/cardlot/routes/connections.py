@@ -10,8 +10,8 @@ from sqlalchemy import func, select
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
 from ..models import BankConnection
+from ..permissions import Permission, require
 from ..services import ebay_account
-from ..services.ledger import require_approver
 
 router = APIRouter(prefix="/api/connections", tags=["connections"])
 
@@ -50,7 +50,7 @@ class EbayNoticesOut(BaseModel):
 @router.get("/ebay-notices")
 def ebay_notices(request: Request, user: CurrentUser) -> EbayNoticesOut:
     """To copy and paste at eBay, once. The token only proves to eBay that the address is ours: it opens nothing."""
-    require_approver(user, "see what to paste at eBay")
+    require(user, "see what to paste at eBay", Permission.CONNECT)
     receiver = request.app.state.notice_receiver
     if receiver is None:
         raise NotFound("EBAY_NOTICES_URL and EBAY_NOTICES_PASSWORD are not set on the server yet.")

@@ -16,8 +16,8 @@ from .. import audit
 from ..db import one_of
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, InventoryImport, User
+from ..permissions import Permission, require
 from .card_names import name_key
-from .ledger import require_approver
 
 LONGEST_NAME = InventoryImport.name.type.length
 ROOM_FOR_NUMBER = 10  # " (2)" behind a name that is taken
@@ -56,7 +56,7 @@ def _same_sheet(session: Session, file_name: str, known: list[str]) -> str | Non
 
 
 def rename(session: Session, user: User | None, import_id: int, name: str) -> InventoryImport:
-    require_approver(user, "rename an import")
+    require(user, "rename an import", Permission.IMPORT_CARDS)
     row = session.get(InventoryImport, import_id)
     if row is None:
         raise NotFound("That import does not exist.")

@@ -35,10 +35,10 @@ from ..imports.any_sheet.fields import FIELDS
 from ..imports.any_sheet.files import MAX_SHEET_FILE_BYTES
 from ..imports.any_sheet.matching import ColumnMatch
 from ..models import CardStatus, InventoryImport, as_utc
+from ..permissions import Permission, require
 from ..services import import_names, inventory_imports
 from ..services.cards_already_in import Asked, Doubt
 from ..services.inventory_imports import Choices, Reading
-from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
@@ -216,7 +216,7 @@ ChoicesForm = Annotated[Choices, Depends(_choices)]
 @router.post("/import-previews")
 def preview_import(file: UploadFile, session: DbSession, user: CurrentUser, choices: ChoicesForm) -> PreviewOut:
     """Not ``async``: reading 10,000 rows takes seconds, and the other screens must not wait for it."""
-    require_writer(user, "bring in an inventory")
+    require(user, "bring in an inventory", Permission.BULK_CHANGE)
     file_name, data = _uploaded(file)
     found = inventory_imports.read(session, data, file_name, choices)
     return _out(file_name, found, choices, inventory_imports.already_in(session, data))

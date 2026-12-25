@@ -37,12 +37,13 @@ from ..models import (
     WhatnotShowCard,
 )
 from ..money import dollars
+from ..permissions import Permission, require
 from . import accounts as acct
 from .booking import book
 from .card_names import same_name
-from .cards import SELLABLE_STATUSES, card_leaving, create_card, load_own_card, take_one_sold
+from .cards import SELLABLE_STATUSES, card_leaving, check_lowest_price, create_card, load_own_card, take_one_sold
 from .consigned_sales import BASIS_POINTS, account_id, fee_cents, leave, open_row
-from .ledger import LineInput, require_writer
+from .ledger import LineInput
 from .sales import SALE_PAYMENT_METHODS
 
 IN, OUT = ConsignmentDirection.IN, ConsignmentDirection.OUT
@@ -84,7 +85,7 @@ def take_in(
     cards: list[NewConsignedCard],
 ) -> Consignment:
     """Someone's cards come in to be sold for them. Nothing is booked: they are not ours."""
-    require_writer(user, "take in consigned cards")
+    require(user, "take in consigned cards", Permission.EDIT_CARDS)
     if not cards or any(not card.description.strip() for card in cards):
         raise BookkeepingError("Name at least one card, and give each one a title.")
     deal = _new_deal(session, IN, owner, reach, start_date, terms)
@@ -109,7 +110,7 @@ def hand_over(
 ) -> tuple[Consignment, list[Card]]:
     """Our cards go to someone who sells them for us. They stay in 1290. Also gives back the cards that were Listed, so
     their eBay listing can be ended."""
-    require_writer(user, "hand over cards")
+    require(user, "hand over cards", Permission.EDIT_CARDS)
     if not cards:
         raise BookkeepingError("Pick at least one card.")
     if len({each.card_id for each in cards}) < len(cards):
@@ -128,7 +129,7 @@ def hand_over(
 
 def change(session: Session, user: User | None, deal: Consignment, *, reach: str, terms: Terms) -> None:
     """A new end date, fee or note. The fee counts for sales from now on; what is already sold keeps its own."""
-    require_writer(user, "change consignments")
+    require(user, "change consignments", Permission.EDIT_CARDS)
     _check_terms(deal.start_date, terms)
     deal.contact.reach = reach.strip()
     _set_terms(deal, terms)
@@ -139,7 +140,7 @@ def change(session: Session, user: User | None, deal: Consignment, *, reach: str
 def give_back(session: Session, user: User | None, deal: Consignment, card_ids: list[int], day: date) -> list[Card]:
     """Unsold cards go back: theirs leave our inventory, ours are on Hold again. All of them or none, and nothing is
     booked. Gives back the ones that were Listed, so their eBay listing can be ended."""
-    require_writer(user, "give back consigned cards")
+    require(user, "give back consigned cards", Permission.EDIT_CARDS)
     rows = _open_rows(session, deal, card_ids)
     if day < deal.start_date:
         raise BookkeepingError("A card can't go back before it was handed over.")
@@ -170,7 +171,7 @@ def lost(
     post_now: bool = False,
 ) -> JournalEntry | None:
     """We lost or damaged someone else's card. What we agreed to pay its owner is a loss, and money we owe them."""
-    require_writer(user, "write off cards")
+    require(user, "write off cards", Permission.BULK_CHANGE)
     if deal.direction != IN:
         raise BookkeepingError("Write off a card of ours under Returns.")
     [row] = _open_rows(session, deal, [card_id])
@@ -213,7 +214,7 @@ def sold_by_seller(
     """A seller sold our card: the whole price is our sale, their fee is 6070, the cost goes 1290 -> 5000, and what
     they owe us waits in 1200. No sales tax: the one who sells to the buyer collects it. ``fee`` is what they really
     kept, when it isn't what the deal says."""
-    require_writer(user, "record sales")
+    require(user, "record sales", Permission.SELL)
     if deal.direction != OUT:
         raise BookkeepingError("Sell this card like our own: the owner's part is worked out by itself.")
     [row] = _open_rows(session, deal, [card_id])
@@ -223,6 +224,7 @@ def sold_by_seller(
     if price_cents <= 0 or not 0 <= kept <= price_cents:
         raise BookkeepingError("Type what it sold for, and a fee that is not more than that.")
     card = row.card
+    check_lowest_price(user, card, price_cents)
     cost = take_one_sold(card, Channel.CONSIGNMENT)
     words = f"{card.description}, sold by {deal.contact.name}"[:255]
 
@@ -280,7 +282,7 @@ def pay(
 ) -> ConsignmentPayment:
     """In: we pay an owner what we owe them. Out: a seller pays us. The entry is on the money account, so the bank line
     is matched to it in Reconcile."""
-    require_writer(user, "record consignment payments")
+    require(user, "record consignment payments", Permission.BUY)
     contact = session.get(Contact, contact_id)
     if contact is None:
         raise NotFound(f"No contact {contact_id}.")

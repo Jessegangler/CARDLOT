@@ -15,8 +15,8 @@ from sqlalchemy.orm import Bundle, Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, SaleItemOutcome, User
+from ..permissions import Permission, require
 from .accounts import FEE_ACCOUNT_BY_PAYMENT_METHOD
-from .ledger import require_writer
 from .trades import TradedOut, traded_out
 
 # The sheet does not say where a card sold (blueprint: 'Imported, unknown').
@@ -115,7 +115,7 @@ def latest_sale(session: Session, card: Card) -> CompletedSale | None:
 
 def set_sheet_channel(session: Session, user: User, card_ids: list[int], channel: Channel) -> int:
     """Say where cards from the inventory sheet sold, which the sheet does not. Returns how many changed."""
-    require_writer(user, "edit cards")
+    require(user, "edit cards", Permission.BULK_CHANGE)
     cards = list(session.scalars(select(Card).where(Card.id.in_(card_ids), Card.sheet_sold_date.is_not(None))))
     if len(cards) != len(set(card_ids)):
         raise BookkeepingError("Only sales that came in with the inventory sheet can be given a channel here.")

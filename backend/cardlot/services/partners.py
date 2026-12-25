@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..errors import BookkeepingError, NotFound
 from ..models import Account, EntrySource, JournalEntry, User
+from ..permissions import Permission, require
 from . import accounts as acct
 from .booking import book
 from .card_names import use_one_spelling
-from .ledger import LineInput, require_approver, require_writer
+from .ledger import LineInput
 from .purchases import NewCard, create_new_card
 from .replace_entry import replace_entry, take_back
 
@@ -50,7 +51,7 @@ def record_contribution(
     post_now: bool = False,
 ) -> JournalEntry:
     """B6 C: every contribution names the partner, the type, the value and how the value was set."""
-    require_writer(user, "record contributions")
+    require(user, "record contributions", Permission.KEEP_BOOKS)
     lines = _contribution_lines(session, partner, contribution_type, value_cents, how_valued)
     return _book_partner(session, user, entry_date, _contribution_words(contribution_type, partner), lines, post_now)
 
@@ -126,7 +127,7 @@ def change_contribution(
     value_cents: int,
     how_valued: str,
 ) -> JournalEntry:
-    require_writer(user, "change contributions")
+    require(user, "change contributions", Permission.KEEP_BOOKS)
     entry = _load_contribution(session, entry_id)
     lines = _contribution_lines(session, partner, contribution_type, value_cents, how_valued)
     words = _contribution_words(contribution_type, partner)
@@ -134,7 +135,7 @@ def change_contribution(
 
 
 def undo_contribution(session: Session, user: User | None, entry_id: int) -> None:
-    require_writer(user, "undo contributions")
+    require(user, "undo contributions", Permission.KEEP_BOOKS)
     take_back(session, user, _load_contribution(session, entry_id))
 
 
@@ -172,7 +173,7 @@ def contribute_cards(
 ) -> JournalEntry:
     """B6 C, type Cards: each card enters inventory at what the partner paid for it (Jesse's rule, not today's
     value); credit the partner's capital."""
-    require_writer(user, "record contributions")
+    require(user, "record contributions", Permission.KEEP_BOOKS)
     total = sum(card.price_cents for card in cards)
     _check_value_and_reason(total, how_valued)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
@@ -195,7 +196,7 @@ def record_draw(
     agreement_note: str,
 ) -> JournalEntry:
     """B6 C: Jesse posts a draw and notes that all three agreed. Debit 3200/3210/3220, credit the bank."""
-    require_approver(user, "record draws")
+    require(user, "record draws", Permission.POST)
     _check_value_and_reason(amount_cents, agreement_note)
     lines = [
         LineInput(
@@ -218,7 +219,7 @@ def pay_back_partner(
     post_now: bool = False,
 ) -> JournalEntry:
     """B6 B / B1 A: pay back mileage or out-of-pocket costs. Debit 2220, credit the bank."""
-    require_writer(user, "record pay-backs")
+    require(user, "record pay-backs", Permission.KEEP_BOOKS)
     if amount_cents <= 0:
         raise BookkeepingError("A pay-back must be above zero.")
     description = f"Paid back to {partner.value}"
@@ -240,7 +241,7 @@ def record_transfer(
     post_now: bool = False,
 ) -> JournalEntry:
     """B7 C and B1 C: PayPal or Venmo to bank, bank to cash on hand and back. Never income or expense."""
-    require_writer(user, "record transfers")
+    require(user, "record transfers", Permission.KEEP_BOOKS)
     from_account, to_account = session.get(Account, from_account_id), session.get(Account, to_account_id)
     if not from_account or not to_account or not (from_account.is_bank and to_account.is_bank):
         raise BookkeepingError("A transfer moves money between our own money accounts only.")

@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import CardShow, MileageLeg, User, utcnow
+from ..permissions import Permission, require
 from . import notifications
-from .ledger import require_writer
 from .mileage_legs import NewLeg, add_leg
 
 
@@ -55,7 +55,7 @@ def without_drive(session: Session) -> list[CardShow]:
 
 def say_no_drive(session: Session, user: User | None, show: CardShow, no_drive: bool) -> None:
     """``no_drive`` False undoes it."""
-    require_writer(user, "say there was no drive")
+    require(user, "say there was no drive", Permission.LOG_OWN)
     if show.closed_at is None:
         raise BookkeepingError("Finish the event first.")
     if no_drive == (show.no_drive_at is not None):

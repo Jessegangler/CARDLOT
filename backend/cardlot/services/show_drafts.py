@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import CardShow, CardShowBuy, CardShowDraft, CardShowSale, User
-from .ledger import require_writer
+from ..permissions import Permission, require
 
 MAX_CONTENT_CHARS = 200_000  # hundreds of cards in one sale
 
@@ -39,7 +39,7 @@ def save(
     take_over: bool,
 ) -> None:
     """Keep what is typed. Once another device took a draft over, the first one can't save over it any more."""
-    require_writer(user, "save an unfinished sale")
+    require(user, "save an unfinished sale", Permission.SELL)
     text = json.dumps(content)
     if len(text) > MAX_CONTENT_CHARS:
         raise BookkeepingError("This is too much for one entry. Split it in two.")
@@ -60,7 +60,7 @@ def save(
 
 def drop(session: Session, user: User | None, show: CardShow, client_id: str, device_id: str) -> None:
     """Its boxes were emptied. Nothing happens to one that another device took over."""
-    require_writer(user, "delete an unfinished sale")
+    require(user, "delete an unfinished sale", Permission.SELL)
     ours = CardShowDraft.show_id == show.id, CardShowDraft.device_id == device_id
     session.execute(delete(CardShowDraft).where(CardShowDraft.client_id == client_id, *ours))
 

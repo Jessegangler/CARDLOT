@@ -22,6 +22,7 @@ from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
+from ..permissions import Permission, require
 from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
@@ -30,7 +31,6 @@ from ..services.cards import back_with_us, card_leaving, check_answers, ruled_ou
 from ..services.completed_sales import latest_sale
 from ..services.import_names import names_by_card
 from ..services.inventory_summary import inventory_summary
-from ..services.ledger import require_writer
 from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
 from ..services.waiting_sales import waiting_for
@@ -305,7 +305,9 @@ def update_card(
 ) -> CardDetailsOut:
     """Save the card details screen, and a new sport on the player's other cards when ``sport_for_player`` is sent.
     Each change is written to the audit log with its old and new value."""
-    require_writer(user, "edit cards")
+    require(user, "edit cards", Permission.EDIT_CARDS)
+    if body.sport_for_player:
+        require(user, "change many cards at once", Permission.BULK_CHANGE)
     card = _card(session, card_id)
     price_before = card.listed_price_cents
     new_values = body.model_dump(exclude_unset=True, exclude={"sport_for_player"})
@@ -470,7 +472,7 @@ def _check_bulk(session: Session, cards: list[Card], changes: BulkChanges) -> No
 def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: CurrentUser) -> BulkResult:
     """Change many cards at once: all of them or none. One audit log entry per card, as a single edit makes.
     Nothing here touches the books."""
-    require_writer(user, "edit cards")
+    require(user, "edit cards", Permission.BULK_CHANGE)
     ids = list(dict.fromkeys(body.card_ids))
     cards = list(session.scalars(select(Card).where(Card.id.in_(ids))))
     missing = sorted(set(ids) - {card.id for card in cards})
@@ -505,7 +507,7 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
 def bulk_undo(body: BulkUndo, request: Request, session: DbSession, user: CurrentUser) -> BulkResult:
     """Put back each card's own old values from a bulk edit. Refuses, and changes nothing, if any of those cards
     was changed since (its value is no longer what the bulk edit saved)."""
-    require_writer(user, "edit cards")
+    require(user, "edit cards", Permission.BULK_CHANGE)
     allowed = set(BulkChanges.model_fields) - {"price_change_percent"} | {"cert_number", "print_run"}
     cards = {card.id: card for card in session.scalars(select(Card).where(Card.id.in_([i.id for i in body.items])))}
     moved = []
