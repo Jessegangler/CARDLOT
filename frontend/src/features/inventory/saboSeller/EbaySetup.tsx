@@ -1,6 +1,7 @@
 // Connecting eBay, once: sign in on eBay's page, paste the address it ends on, then pick the policies to list with.
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import {
   finishEbaySignIn,
@@ -33,7 +34,13 @@ export function EbaySetup({ status, onChanged }: EbaySetupProps) {
   }
   return (
     <div className="saboSeller-setup">
-      {status.connected ? <PickPolicies onSaved={onChanged} /> : <SignIn onDone={onChanged} />}
+      {!can(status.connected ? "business" : "connect") ? (
+        <div>eBay isn&apos;t set up yet. The approver does that here.</div>
+      ) : status.connected ? (
+        <PickPolicies onSaved={onChanged} />
+      ) : (
+        <SignIn onDone={onChanged} />
+      )}
     </div>
   );
 }

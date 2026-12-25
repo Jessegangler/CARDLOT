@@ -47,7 +47,7 @@ beforeEach(async () => {
   calls = [];
   inventoryChanged.mockClear();
   vi.stubGlobal("fetch", vi.fn(fakeServer));
-  render(<WhatnotStreamTab v={{ cardsAdded: 0, role: "approver", inventoryChanged }} />);
+  render(<WhatnotStreamTab v={{ cardsAdded: 0, role: "approver", canPost: true, inventoryChanged }} />);
   await upNow("TEST card 1");
 });
 afterEach(() => {

@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { ApiError } from "../../lib/apiClient";
+import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { endListing, loadStillLive, tickEnded } from "./stillLiveApi";
@@ -49,14 +50,19 @@ export function StillLiveOnEbay() {
             <a href={row.link} target="_blank" rel="noreferrer">
               {row.ebay_item_id ? "Open the listing ↗" : "Open my eBay listings ↗"}
             </a>{" "}
-            {row.can_end ? (
+            {row.can_end && can("list_on_ebay") ? (
               <>
                 <button className="btn" disabled={busy === row.id} onClick={() => run(row.id, endListing)}>
                   End the listing
                 </button>{" "}
               </>
             ) : null}
-            <button className="btn2" disabled={busy === row.id} onClick={() => run(row.id, tickEnded)}>
+            <button
+              className="btn2"
+              hidden={!can("list_on_ebay")}
+              disabled={busy === row.id}
+              onClick={() => run(row.id, tickEnded)}
+            >
               The listing is ended
             </button>
             {row.end_problem ? (

@@ -50,7 +50,7 @@ describe("scanning a card on New purchase", () => {
     scanAnswer = () => new Response(JSON.stringify(READING));
     vi.stubGlobal("fetch", vi.fn(fakeServer));
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:TEST", revokeObjectURL: () => {} }));
-    render(<NewPurchaseModal v={{ role: "approver", closePurchase: vi.fn(), savePurchase }} />);
+    render(<NewPurchaseModal v={{ role: "approver", canPost: true, closePurchase: vi.fn(), savePurchase }} />);
   });
   afterEach(() => {
     cleanup();
