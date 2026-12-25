@@ -8,6 +8,11 @@
 - **Merging:** merge your own routine work once GitHub's checks are green. Risky changes need a second look first. Don't
   run the tests again to merge. Haiku does clean merges and never changes a file; a conflict or problem moves up to Sonnet,
   then Opus ("Who merges" in CONTRIBUTING.md). Codex never merges.
+- **Your job is the software** (Jesse, December 25): the screens, and the code behind them, have to work. Never ask Jesse
+  to do bookkeeping, make backups or finish set-up steps, and never let an issue wait for those or for a date. An issue
+  waits only for other code.
+- **Everything in Jesse's CARDLOT is test data** until Jesse says the business uses it for real, so it may be changed or
+  deleted. Lucas's and Jaren's copies are theirs: ask first. The code itself must still never lose what people enter.
 - **What to work on next:** the issue with your owner label and `next up`. Never start one that is `blocked`, and never
   build the part it waits for. GitHub keeps the labels, not you ("Picking your next job" in CONTRIBUTING.md).
 - Anything that touches eBay, even a plan: read "eBay: don't get the account banned" in CONTRIBUTING.md first.
