@@ -4,6 +4,7 @@
 // (RecapShelf.tsx, events/PlayRecap.tsx).
 
 import { useCallback, useState } from "react";
+import { nameOf } from "../../../lib/team";
 import { ShowRecap } from "../../events/PlayRecap";
 import type { Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
@@ -49,7 +50,7 @@ export function RecapNotes({ recaps, person, canOpen, open }: RecapNotesProps) {
         <div key={period.key} className={`recap-note recap-note-${color}`}>
           <button
             className="recap-note-open"
-            title={canOpen ? COLOR_HINTS[color] : `Only ${person} can open this.`}
+            title={canOpen ? COLOR_HINTS[color] : `Only ${nameOf(person)} can open this.`}
             disabled={!canOpen}
             onClick={() => open(period)}
           >
@@ -62,7 +63,7 @@ export function RecapNotes({ recaps, person, canOpen, open }: RecapNotesProps) {
         <div key={`show-${show.id}`} className="recap-note recap-note-yellow">
           <button
             className="recap-note-open"
-            title={canOpen ? "Click for the recap." : `Only ${person} can open this.`}
+            title={canOpen ? "Click for the recap." : `Only ${nameOf(person)} can open this.`}
             disabled={!canOpen}
             onClick={() => setPlaying(show.id)}
           >

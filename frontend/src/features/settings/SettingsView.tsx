@@ -7,6 +7,7 @@ import { mayOpen } from "../../lib/access";
 import { SlidingRow } from "../../lib/SlidingRow";
 import { can } from "../../lib/whoIsIn";
 import { AccountTab } from "./AccountTab";
+import { BoardColors } from "./BoardColors";
 import { BackupsTab } from "./BackupsTab";
 import { BusinessTab } from "./BusinessTab";
 import { CardlotVersion } from "./CardlotVersion";
@@ -59,6 +60,7 @@ export function SettingsView({ v }: ViewProps) {
       {tab === "account" ? (
         <AccountTab me={String(v.meName ?? "")} say={say} renamed={v.setMeName} signInOn={!!v.signInOn} />
       ) : null}
+      {tab === "account" ? <BoardColors me={String(v.me ?? "")} say={say} /> : null}
       {tab === "users" ? <UsersTab me={v.meId} say={say} /> : null}
       {tab === "business" ? <BusinessTab isApprover={can("business")} say={say} /> : null}
 

@@ -1390,6 +1390,17 @@ class ViewSettings(Base):
     settings: Mapped[dict] = mapped_column(JSON)
 
 
+class BoardPerson(Base):
+    """What is kept about someone's board on Home (#439), beside their login. ``person_id`` is as ``Todo.owner``.
+    ``position`` is only for a board from before boards followed the logins: it stays, also without a login."""
+
+    __tablename__ = "board_people"
+
+    person_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class NotificationRead(Base):
     """Each person reads their own notifications. No row means unread."""
 

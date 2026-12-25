@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { nameOf } from "../../../lib/team";
 import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
@@ -116,7 +117,7 @@ function KeepingUp() {
           <tbody>
             {board.data.map((score) => (
               <tr key={score.owner}>
-                <td>{score.owner}</td>
+                <td>{nameOf(score.owner)}</td>
                 <td>{score.early}</td>
                 <td>{score.on_time}</td>
                 <td>{score.late}</td>

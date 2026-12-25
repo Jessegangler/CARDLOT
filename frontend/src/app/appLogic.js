@@ -15,7 +15,7 @@ import { can, setPermissions } from "../lib/whoIsIn";
 import { ROLE_NAMES } from "../features/settings/usersApi";
 import { appInitialState } from "./initialState.js";
 import { addressOf, hasOpenPage, insteadOf, pageAt } from "./pageAddress";
-import { PARTNER_COLORS } from "../lib/partnerColors";
+import { colorOf, nameOf, setTeam } from "../lib/team";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
 import { operationsInitialState } from "../features/operations/initialState.js";
@@ -167,6 +167,7 @@ export class AppLogic {
     onRefused(null);
     await signOut();
     setPermissions(undefined);
+    setTeam(null);
     this.setState({
       screen: "starting",
       menu: false,
@@ -323,8 +324,8 @@ export class AppLogic {
       meId: s.meId,
       canPost: can("post"),
       // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.
-      accountName: s.tryingAs || s.meName || s.me,
-      accountColor: PARTNER_COLORS[s.me],
+      accountName: (s.tryingAs && nameOf(s.tryingAs)) || s.meName || s.me,
+      accountColor: colorOf(s.me),
       accountPicture: s.tryingAs ? null : s.mePicture,
       canChangePicture: !s.tryingAs,
       meRole: s.roleName,
@@ -350,7 +351,10 @@ export class AppLogic {
       isSettings: s.screen === "settings",
       settingsTab: s.settingsTab || "notifications",
       saySettings: (text) => this.say(text),
-      setMeName: (name) => this.setState({ meName: name }),
+      setMeName: (name) => {
+        this.setState({ meName: name });
+        this.loadHomeBoard(); // your board has your name on it
+      },
       // Search from anywhere (features/search): what a result opens.
       openFound: (found) => this.openFound(found),
       openPage: (link) => this.openPage(link),

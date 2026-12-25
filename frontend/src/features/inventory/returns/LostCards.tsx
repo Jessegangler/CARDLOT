@@ -2,9 +2,9 @@
 // back when it turns up after all. A claim that is still to be filed is also a sticky note on Home (home/ClaimNotes.tsx).
 
 import { useState, type ReactNode } from "react";
+import { homeTeam, nameOf } from "../../../lib/team";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
-import { PARTNERS } from "../../home/todosApi";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
 import { Field, FormCard } from "../lowValue/FormCard";
@@ -68,7 +68,7 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
 }
 
 function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose: () => void }) {
-  const [owner, setOwner] = useState(PARTNERS.some((name) => name === me) ? me : "");
+  const [owner, setOwner] = useState(homeTeam().some((member) => member.id === me) ? me : "");
   const [serial, setSerial] = useState("");
   const [shippedOn, setShippedOn] = useState("");
   const { busy, error, run } = useAction();
@@ -76,7 +76,7 @@ function LostInMailForm({ me, onSaved, onClose }: LostCardsTabProps & { onClose:
     run(async () => {
       const card = await postLostInMail(serial, shippedOn, owner);
       onSaved(
-        `${card.serial} is marked Lost. A note to file the claim is on ${owner ? `${owner}'s` : "everyone's"} board.`,
+        `${card.serial} is marked Lost. A note to file the claim is on ${owner ? `${nameOf(owner)}'s` : "everyone's"} board.`,
       );
     });
   return (
@@ -141,7 +141,7 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
       {due && !can("bulk_change") ? (
         <div className="low-value-intro">
           {card.shipped_on ? `Shipped ${dayLabel(card.shipped_on, true)}. ` : ""}
-          {card.owner || "Everyone"} files the claim.
+          {nameOf(card.owner ?? "") || "Everyone"} files the claim.
         </div>
       ) : null}
       <div className="returns-buttons" hidden={!can("bulk_change")}>
@@ -206,8 +206,10 @@ function OwnerSelect({ owner, change }: { owner: string; change: (owner: string)
   return (
     <select className="in" value={owner} onChange={(e) => change(e.target.value)}>
       <option value="">Everyone</option>
-      {PARTNERS.map((name) => (
-        <option key={name}>{name}</option>
+      {homeTeam().map(({ id, name }) => (
+        <option key={id} value={id}>
+          {name}
+        </option>
       ))}
     </select>
   );

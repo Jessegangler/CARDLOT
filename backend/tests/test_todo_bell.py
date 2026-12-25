@@ -58,7 +58,7 @@ def test_with_sign_in_only_the_partner_a_note_is_for_uses_it(client, headers):
     client.app.state.sign_in_required = True
     note = {"to_name": "Testy", "from_name": "Someone Else", "text": "TEST", "x": 30, "y": 24, "rot": 0}
     made = client.post("/api/notes", json=note, headers=headers).json()
-    assert made["from_name"] == "test-approver"  # the signed-in partner, whatever the request said
+    assert made["from_name"] == "Test-approver"  # the signed-in partner's id, whatever the request said
     move = {"x": 99, "y": 99}
     assert client.patch(f"/api/notes/{made['id']}", json=move, headers=headers).status_code == 403
     assert client.delete(f"/api/notes/{made['id']}", headers=headers).status_code == 403

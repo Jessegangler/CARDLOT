@@ -3,9 +3,10 @@
 
 import { useState } from "react";
 import { goTo } from "../../lib/goTo";
+import { homeTeam } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadEvents, loadPaperDates } from "../calendar/calendarApi";
-import { addTodo, loadBoard, PARTNERS, type HomeTask } from "../home/todosApi";
+import { addTodo, loadBoard, type HomeTask } from "../home/todosApi";
 import { DAYS_AHEAD, DAYS_BACK, deadlinesAround, onList, stepsFor, type Deadline } from "./deadlinesLogic";
 
 const loadDates = () => Promise.all([loadEvents(), loadPaperDates()]);
@@ -117,8 +118,10 @@ function Checklist({ deadline, lists, canChange, onAdded }: ChecklistProps) {
             style={{ width: "auto" }}
           >
             <option value="">Pick who</option>
-            {PARTNERS.map((name) => (
-              <option key={name}>{name}</option>
+            {homeTeam().map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
             ))}
           </select>
           <button className="btn" disabled={!owner || !lists || allAdded || add.busy} onClick={addMissing}>

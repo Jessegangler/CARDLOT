@@ -193,6 +193,7 @@ _ROUTES: dict[Permission, str] = {
         P /calendar/events
         A /calendar/events/{event_id}
         D /calendar/events/{event_id}
+        U /team/{person_id}/color
         P /tasks
         A /tasks/{todo_id}
         D /tasks/{todo_id}
@@ -534,6 +535,7 @@ _ROUTES: dict[Permission, str] = {
         G /notes
         G /note-subjects
         G /show-jobs
+        G /team
         G /names/suggestions
     """,
     Permission.GOALS: """

@@ -4,14 +4,13 @@ For whoever changes Home (#439) or carries its patterns to the other screens (#4
 
 ## The people: what Home expects
 
-`frontend/src/features/home/homeTeam.ts` is the only place Home gets its people from. `homeTeam()` returns a list of
-`{ id, name, color }`, and today that is the three partners. **#439 replaces what this function returns.** Everything
-under it works for 1 to 12 people.
+`homeTeam()` in `frontend/src/lib/team.ts` is the only place a screen gets the people from: a list of `{ id, name, color }`,
+read from `GET /api/team` at sign-in (`backend/cardlot/services/team.py`). Everything works for 1 to 12 people.
 
-- **`id`** is what notes and to-dos are saved under (`owner`, `to_name`, `from_name`) and what `state.me` holds. It is
-  never shown, so a name can change or be used twice. If #439 saves under something other than today's username,
-  existing notes and to-dos have to move with it. The server also signs a note with the display name when sign-in is on;
-  that has to become the same `id` first.
+- **Who has a board:** everyone with a login who may change to-dos, and anyone who still has an open to-do or a note. In our
+  own books the three boards from before stay, also without a login.
+- **`id`** is what notes and to-dos are saved under (`owner`, `to_name`, `from_name`) and what `state.me` holds: the username
+  with a capital first letter. It is never shown, so a name can change or be used twice.
 - **`name`** may be long: it wraps, and is cut after two lines on a person's card. **`color`** needs to be readable on
   white.
 - The view model (`homeVals`) turns each into a `HomeMember`: the open count, to-dos, notes, `isYou`, and the handlers.

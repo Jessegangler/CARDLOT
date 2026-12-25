@@ -28,6 +28,7 @@ from sqlalchemy.schema import CreateTable
 
 from .models import (
     Base,
+    BoardPerson,
     BusinessProfile,
     CardShowSale,
     EntrySource,
@@ -74,6 +75,7 @@ def init_db(engine: Engine) -> None:
     had_books = inspect(engine).has_table(JournalEntry.__tablename__)
     had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
     had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
+    had_board_people = inspect(engine).has_table(BoardPerson.__tablename__)
     had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
@@ -91,6 +93,8 @@ def init_db(engine: Engine) -> None:
         _fill_our_business(engine)
     elif "business_profile.state" in added:
         _fill_our_state(engine)
+    if had_books and not had_board_people:
+        _keep_our_boards(engine)
     if not had_show_jobs:
         _fill_show_jobs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
@@ -216,6 +220,21 @@ def _fill_our_state(engine: Engine) -> None:
     ours = BusinessProfile.legal_name == OUR_NAMES["legal_name"]
     with engine.begin() as connection:
         connection.execute(update(BusinessProfile).where(ours).values(state=OUR_NAMES["state"]))
+
+
+def _keep_our_boards(engine: Engine) -> None:
+    """Our Home had a board for each partner before boards followed the logins (#439). They stay, with their colors."""
+    from .services.accounts import Partner  # imported here: the services import this module
+    from .services.team import COLORS
+
+    with Session(engine) as session:
+        if session.scalar(select(BusinessProfile.legal_name)) != OUR_NAMES["legal_name"]:
+            return
+        session.add_all(
+            BoardPerson(person_id=partner.value.capitalize(), color=color, position=position)
+            for position, (partner, color) in enumerate(zip(Partner, COLORS, strict=False))
+        )
+        session.commit()
 
 
 def _fill_show_jobs(engine: Engine) -> None:

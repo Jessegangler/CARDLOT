@@ -1,8 +1,8 @@
 // Settings › My business: the jobs Sabo suggests for every card show (#517). Only the approver changes them.
 
 import { useState, type FormEvent } from "react";
+import { homeTeam, nameOf } from "../../lib/team";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
-import { PARTNERS } from "../home/todosApi";
 import { loadShowJobs, saveShowJobs, type ShowJobInput } from "../sabo/showJobsApi";
 
 const MOST_DAYS = 30;
@@ -46,8 +46,10 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
             onChange={(e) => change(index, { owner: e.target.value })}
           >
             <option value="">Pick for each show</option>
-            {[...new Set([...PARTNERS, job.owner])].filter(Boolean).map((name) => (
-              <option key={name}>{name}</option>
+            {[...new Set([...homeTeam().map((member) => member.id), job.owner])].filter(Boolean).map((id) => (
+              <option key={id} value={id}>
+                {nameOf(id)}
+              </option>
             ))}
           </select>
           <select

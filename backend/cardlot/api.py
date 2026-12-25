@@ -77,6 +77,7 @@ from .routes import (
     show_events,
     show_jobs,
     tasks,
+    team,
     todos,
     updates,
     users,
@@ -227,6 +228,7 @@ def create_app(
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
     app.include_router(todos.router)
+    app.include_router(team.router)
     app.include_router(note_subjects.router)
     app.include_router(show_jobs.router)
     app.include_router(purchase_drafts.router)

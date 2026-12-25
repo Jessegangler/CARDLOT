@@ -214,3 +214,27 @@
   max-height: 90px;
   margin: 6px 0;
 }
+
+/* The colors to pick from for a board on Home (BoardColors.tsx). */
+.set-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.set-color {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.set-color[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+@media (pointer: coarse) {
+  .set-color {
+    width: 44px;
+    height: 44px;
+  }
+}

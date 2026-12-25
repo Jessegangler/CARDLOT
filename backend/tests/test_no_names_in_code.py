@@ -53,9 +53,6 @@ ALLOWED: dict[str, dict[str, int]] = {
     # The three partners as fixed choices: saved values, their accounts, colors and default picks. Going away needs
     # business type and owners (#429) and workers (#434).
     "frontend/src/app/LoginView.tsx": {"jesse": 1},  # the example in the Username box
-    "frontend/src/lib/partnerColors.ts": EACH,
-    f"{SCREENS}/home/initialState.js": EACH,
-    f"{SCREENS}/home/todosApi.ts": EACH,
     f"{SCREENS}/inventory/bulkAddLogic.ts": {"lucas": 1},
     f"{SCREENS}/inventory/grading/GradingModal.tsx": {**EACH, "lucas": 2},
     f"{SCREENS}/inventory/lowValue/AddCardsForm.tsx": {"jesse": 1},

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadEvents, loadPaperDates } from "../calendar/calendarApi";
 import { BLANK_FORM, dayKey } from "../calendar/events";
+import { setTeam } from "../../lib/team";
 import { addTodo, loadBoard } from "../home/todosApi";
 import { Deadlines } from "./Deadlines";
 
@@ -10,7 +11,7 @@ vi.mock("../calendar/calendarApi", async (original) => ({
   loadEvents: vi.fn(),
   loadPaperDates: vi.fn(),
 }));
-vi.mock("../home/todosApi", () => ({ addTodo: vi.fn(), loadBoard: vi.fn(), PARTNERS: ["Jesse", "Lucas", "Jaren"] }));
+vi.mock("../home/todosApi", () => ({ addTodo: vi.fn(), loadBoard: vi.fn() }));
 
 describe("Deadlines", () => {
   afterEach(() => {
@@ -19,6 +20,7 @@ describe("Deadlines", () => {
   });
 
   it("adds nothing until a partner is picked and the button pressed", async () => {
+    setTeam({ members: [{ id: "Lucas", name: "Lucas T.", color: "#1f4fd1" }] });
     const now = new Date();
     const start = dayKey(now.getFullYear(), now.getMonth(), now.getDate());
     vi.mocked(loadEvents).mockResolvedValue([{ ...BLANK_FORM, title: "Test filing", type: "tax", start }]);

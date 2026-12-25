@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppLogic } from "../../app/appLogic.js";
+import { setTeam } from "../../lib/team";
 
 const DRAFT = { id: "n1", board: "Jaren", to: "Lucas", from: "Jaren", text: "TEST note", x: 10, y: 10, rot: 0 };
 const GIVEN = { ...DRAFT, board: "Lucas" };
@@ -26,6 +27,7 @@ describe("Sticky notes belong to one partner", () => {
         return new Response(JSON.stringify(change ? { id: 7 } : []));
       }),
     );
+    setTeam({ members: ["Jesse", "Lucas", "Jaren"].map((name) => ({ id: name, name, color: "#475569" })) });
     logic = new AppLogic(() => {});
     logic.setState({ me: "Jaren", notes: [DRAFT], signInOn: true });
     document.body.innerHTML = `
@@ -85,6 +87,19 @@ describe("Sticky notes belong to one partner", () => {
     logic.setState({ notes: [], noteFilter: 2 });
     clickBoard("Jaren");
     expect(logic.state.notes[0].subjectId).toBeNull();
+  });
+
+  it("works for a team of any size, with people who have the same name", () => {
+    for (const size of [1, 3, 5, 12]) {
+      const people = Array.from({ length: size }, (_, at) => ({ id: `Test-${at}`, name: "Sam", color: "#475569" }));
+      setTeam({ members: people });
+      const note = { ...DRAFT, board: "Test-0", to: "Test-0", from: "Test-0" };
+      logic.setState({ me: "Test-0", notes: [note], signInOn: false });
+      const { members, meBtns } = logic.homeVals();
+      expect(members.map((member: { isYou: boolean }) => member.isYou)).toEqual(people.map((_, at) => at === 0));
+      expect(members[0].notes[0].forChoices).toHaveLength(size);
+      expect(meBtns).toHaveLength(size === 1 ? 0 : size); // alone, there is nobody else to try the app as
+    }
   });
 
   it("makes a given note its new owner's alone", () => {

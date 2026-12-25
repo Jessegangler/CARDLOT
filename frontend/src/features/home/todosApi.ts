@@ -1,9 +1,7 @@
-// Home's to-do lists and sticky notes, kept on the server so every partner sees them:
+// Home's to-do lists and sticky notes, kept on the server so everyone sees them:
 // backend/cardlot/routes/todos.py (#149). The mappers turn the server's rows into the shapes Home draws.
 
 import { deleteJson, getJson, patchJson, postJson } from "../../lib/apiClient";
-
-export const PARTNERS = ["Jesse", "Lucas", "Jaren"] as const;
 
 export interface ServerTodo {
   id: number;
@@ -97,9 +95,9 @@ export function noteOf(note: ServerNote): HomeNote {
   };
 }
 
-/** Every partner's list, each with its to-dos in the order they were made. */
+/** Everyone's list, each with its to-dos in the order they were made. */
 export function tasksByOwner(todos: ServerTodo[]): Record<string, HomeTask[]> {
-  const lists: Record<string, HomeTask[]> = Object.fromEntries(PARTNERS.map((name) => [name, []]));
+  const lists: Record<string, HomeTask[]> = {};
   for (const todo of todos) (lists[todo.owner] ??= []).push(taskOf(todo));
   return lists;
 }

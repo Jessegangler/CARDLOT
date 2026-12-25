@@ -3,6 +3,7 @@
 // card comes back.
 
 import { goTo } from "../../lib/goTo";
+import { nameOf } from "../../lib/team";
 import { claimDue } from "../inventory/returns/lostCardLogic";
 import type { LostCard } from "../inventory/returns/lostCardsApi";
 import { todayLocal } from "../performance/dateRange";
@@ -29,7 +30,7 @@ export function ClaimNotes({ lost, person, canOpen }: ClaimNotesProps) {
         <div key={card.card_id} className={`recap-note recap-note-${due.state === "early" ? "yellow" : "red"}`}>
           <button
             className="recap-note-open"
-            title={canOpen ? `${card.serial} ${card.description}` : `Only ${person} can open this.`}
+            title={canOpen ? `${card.serial} ${card.description}` : `Only ${nameOf(person)} can open this.`}
             disabled={!canOpen}
             onClick={() => goTo({ screen: "inventory", tab: "returns" })}
           >
