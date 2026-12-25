@@ -193,3 +193,24 @@ def test_a_numbered_column_of_zeros_and_ones_says_no_with_a_zero(client):
     file = {"file": ("TEST.csv", sheet.encode())}
     preview = client.post("/api/inventory/import-previews", headers=headers, files=file).json()
     assert [card["details"]["numbered_answer"] for card in preview["cards"]] == ["No", "Yes"]
+
+
+def test_undo_works_when_the_edit_put_another_spelling_on_a_name(client):
+    headers = sign_in(client, "test-approver")
+    with session_scope(client.app.state.session_factory) as session:
+        for _ in range(3):
+            _new(session, location="Box 3")
+        card_id = _new(session, print_run="12/99", location="Box 1").id
+    path = f"/api/inventory/cards/{card_id}"
+    before = client.get(path, headers=headers).json()
+    edit = {
+        "card_ids": [card_id],
+        "changes": {"numbered_answer": "No", "location": "box 3"},
+        "clear": {str(card_id): {"print_run": "12/99"}},
+    }
+    done = client.patch(BULK, json=edit, headers=headers).json()
+    saved = client.get(path, headers=headers).json()
+    assert (saved["print_run"], saved["location"]) == ("", "Box 3")
+    undone = client.post(f"{BULK}/undo", json={"items": done["undo"]}, headers=headers)
+    assert undone.status_code == 200, undone.text
+    assert client.get(path, headers=headers).json() == before
