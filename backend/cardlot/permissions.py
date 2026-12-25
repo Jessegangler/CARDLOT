@@ -168,6 +168,8 @@ _ROUTES: dict[Permission, str] = {
         P /auth/accept-invitation
         G /version
         G /health
+        G /papers
+        G /papers/{key}
     """,
     Permission.OWN: """
         D /purchase-draft/{client_id}
@@ -184,6 +186,7 @@ _ROUTES: dict[Permission, str] = {
         P /auth/second-step/recovery-codes
         P /auth/second-step/off
         P /auth/password-again
+        G /papers/to-agree
         G /users
         G /users/me/views/{view}
         U /users/me/views/{view}
@@ -534,6 +537,8 @@ _ROUTES: dict[Permission, str] = {
         U /sabo/ebay-auto-end
     """,
     Permission.ACCOUNT: """
+        P /papers/agree
+        G /papers/agreements
         G /backups/{name}/download
         G /backups/zips/{name}/download
         G /backups
