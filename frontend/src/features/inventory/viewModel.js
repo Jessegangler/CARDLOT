@@ -154,10 +154,9 @@ export const inventoryMethods = {
               const savedLot = saved.cards[0]?.lot ?? lot;
               const inLot = savedLot ? `, in the lot ${savedLot}` : "";
               this.say(
-                [
-                  `${cards} added (${range}), bought for ${formatCents(check.totalCents)}${inLot}.`,
-                  ...warnings,
-                ].join(" "),
+                [`${cards} added (${range}), bought for ${formatCents(check.totalCents)}${inLot}.`, ...warnings].join(
+                  " ",
+                ),
               );
             } catch (problem) {
               const error = problem instanceof ApiError ? problem.message : "Something went wrong. Try again.";

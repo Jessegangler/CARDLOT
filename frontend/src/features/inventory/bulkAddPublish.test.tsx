@@ -18,7 +18,9 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
       loseAnswer = false;
       throw new TypeError("Failed to fetch");
     }
-    return new Response(JSON.stringify({ entry: { id: 1 }, cards: [{ serial: "CL-000001", lot: savedLot }], warnings: [] }));
+    return new Response(
+      JSON.stringify({ entry: { id: 1 }, cards: [{ serial: "CL-000001", lot: savedLot }], warnings: [] }),
+    );
   }
   return new Response(JSON.stringify({ detail: "Not in this test." }), { status: 404 });
 }
