@@ -390,6 +390,7 @@ _ROUTES: dict[Permission, str] = {
         G /bookkeeping/accounts
         G /bookkeeping/accounts/options
         G /bookkeeping/accounts/posting-rule-check
+        G /bookkeeping/accounts/uses
         G /bookkeeping/dashboard
         G /bookkeeping/sales
         G /bookkeeping/tasks
@@ -576,6 +577,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.SET_UP_BOOKS: """
         P /bookkeeping/accounts/recommended
+        U /bookkeeping/accounts/uses
         P /bookkeeping/accounts
         U /bookkeeping/accounts/{account_id}
         P /bookkeeping/accounts/archive

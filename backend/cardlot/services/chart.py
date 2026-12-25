@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import resources
+from itertools import count
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ XERO_CHART_FILE = "chart_of_accounts.csv"
 XERO_BANK_TYPE = "Bank"
 CREDIT_CARD_TYPE = "Credit Card"
 MONEY_ACCOUNT_TYPES = (XERO_BANK_TYPE, CREDIT_CARD_TYPE)
+NOT_OURS = "-"  # ``Account.used_for`` of an account whose code is one of ours by coincidence
 
 # Xero's account type -> the six kinds our reports group by (B9 A).
 KIND_BY_XERO_TYPE: dict[str, AccountKind] = {
@@ -99,19 +101,41 @@ def add_recommended_accounts(session: Session, only: frozenset[str] | None = Non
     for row in rows:
         if row.name in existing_names or (row.code and row.code in existing_codes):
             continue
-        account = Account(
-            code=row.code,
-            name=row.name,
-            kind=KIND_BY_XERO_TYPE[row.xero_type],
-            xero_type=row.xero_type,
-            description=row.description,
-            tax_rate=row.tax_rate,
-            active=row.code not in INACTIVE_CODES,
-        )
-        session.add(account)
+        account = _add(session, row)
         added.append(account)
     session.flush()
     return added
+
+
+def add_for_posting(session: Session, code: str) -> Account:
+    """The recommended account with ``code``, for what the posting rules book there. A chart of its own may have that
+    code or name on something else already: then the new one gets the next free code, or a
+    name that says whose it is."""
+    row = next(row for row in recommended_chart() if row.code == code)
+    for account in session.scalars(select(Account).where(Account.books_as == code)):
+        account.used_for = NOT_OURS  # it has our code for something of its own
+    taken_codes = set(session.scalars(select(Account.code)))
+    taken_names = {name.casefold() for name in session.scalars(select(Account.name))}
+    free_code = next(str(number) for number in count(int(code)) if str(number) not in taken_codes)
+    name = row.name if row.name.casefold() not in taken_names else f"{row.name} (CARDLOT)"
+    account = _add(session, replace(row, code=free_code, name=name))
+    account.used_for = code if free_code != code else ""
+    session.flush()
+    return account
+
+
+def _add(session: Session, row: ChartRow) -> Account:
+    account = Account(
+        code=row.code,
+        name=row.name,
+        kind=KIND_BY_XERO_TYPE[row.xero_type],
+        xero_type=row.xero_type,
+        description=row.description,
+        tax_rate=row.tax_rate,
+        active=row.code not in INACTIVE_CODES,
+    )
+    session.add(account)
+    return account
 
 
 def fill_missing_tax_rates(session: Session) -> None:

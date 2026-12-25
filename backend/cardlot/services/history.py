@@ -61,6 +61,7 @@ WORDINGS = {
     "account.archive": Wording(BOOKKEEPING, "Archived the account"),
     "account.create": Wording(BOOKKEEPING, "Added the account"),
     "account.delete": Wording(BOOKKEEPING, "Deleted the account"),
+    "account.match": Wording(BOOKKEEPING, "Picked the account CARDLOT books to:"),
     "account.restore": Wording(BOOKKEEPING, "Restored the account"),
     "account.tax_rate": Wording(BOOKKEEPING, "Changed the tax rate of"),
     "account.update": Wording(BOOKKEEPING, "Changed the account"),

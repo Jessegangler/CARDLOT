@@ -18,6 +18,8 @@ const CASH_ON_HAND_CODE = "1280";
 export interface AccountRow {
   id: number;
   code: string | null;
+  /** Our own code for what is booked here, whatever code this chart gives it. */
+  books_as?: string;
   name: string;
   is_bank: boolean;
   active: boolean;
@@ -42,7 +44,7 @@ export interface TransferRequest {
 /** Picks the bank and cash-on-hand ids out of the chart of accounts. */
 export function findCashAccounts(accounts: AccountRow[]): CashAccounts {
   const bank = accounts.find((account) => account.business_bank);
-  const cash = accounts.find((account) => account.code === CASH_ON_HAND_CODE);
+  const cash = accounts.find((account) => (account.books_as ?? account.code) === CASH_ON_HAND_CODE);
   if (accounts.length === 0) throw new ApiError(CHART_NOT_SET_UP, 0);
   if (!bank || !cash)
     throw new ApiError("The bank or cash-on-hand account is missing from the books. Tell the approver.", 0);

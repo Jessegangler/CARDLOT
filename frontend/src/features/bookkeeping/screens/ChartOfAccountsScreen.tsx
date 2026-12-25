@@ -24,8 +24,10 @@ import {
   type SortColumn,
 } from "./chart/chartView";
 import { ImportChartModal } from "./chart/ImportChartModal";
+import { MatchAccountsModal } from "./chart/MatchAccountsModal";
 
-type OpenDialog = AccountFormMode | { kind: "import" } | { kind: "tax-rate" } | { kind: "delete" } | null;
+type OpenDialog =
+  AccountFormMode | { kind: "import" } | { kind: "match" } | { kind: "tax-rate" } | { kind: "delete" } | null;
 
 const COLUMNS: { column: SortColumn; label: string; numeric?: boolean }[] = [
   { column: "code", label: "Code" },
@@ -98,6 +100,11 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
             Import
           </button>
         ) : null}
+        {isApprover && !chartIsEmpty ? (
+          <button className="btn2" onClick={() => setDialog({ kind: "match" })}>
+            What goes where
+          </button>
+        ) : null}
         <button className="btn2" disabled={action.busy} onClick={() => action.run(booksApi.exportChart)}>
           Export
         </button>
@@ -107,6 +114,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
         <MissingAccountsWarning
           missing={postingRuleCheck.data?.missing ?? []}
           isApprover={isApprover}
+          onMatch={() => setDialog({ kind: "match" })}
           onAdded={afterChange}
         />
       )}
@@ -232,6 +240,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
 
       <ChartDialog
         dialog={dialog}
+        accounts={all}
         selected={selected}
         taxRates={options.data?.tax_rates ?? []}
         accountTypes={options.data?.account_types ?? []}
@@ -283,6 +292,7 @@ function AccountRow({
 /** Whichever dialog is open: add or edit an account, import, change tax rate, or delete. */
 function ChartDialog({
   dialog,
+  accounts,
   selected,
   taxRates,
   accountTypes,
@@ -290,6 +300,7 @@ function ChartDialog({
   onDone,
 }: {
   dialog: OpenDialog;
+  accounts: Account[];
   selected: Account[];
   taxRates: string[];
   accountTypes: string[];
@@ -300,6 +311,8 @@ function ChartDialog({
   switch (dialog.kind) {
     case "import":
       return <ImportChartModal onClose={onClose} onImported={onDone} />;
+    case "match":
+      return <MatchAccountsModal accounts={accounts} onClose={onClose} onDone={onDone} />;
     case "tax-rate":
       return <ChangeTaxRateModal accounts={selected} taxRates={taxRates} onClose={onClose} onDone={onDone} />;
     case "delete":
