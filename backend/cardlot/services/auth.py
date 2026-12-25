@@ -222,11 +222,16 @@ def _end_other_sessions(session: Session, user: User, keep_token: str) -> int:
     return ended
 
 
-def user_for_token(session: Session, token: str) -> User:
+def open_session(session: Session, token: str) -> AuthToken:
     found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).first()
     if found is None or as_utc(found.expires_at) < datetime.now(UTC):
         raise NotSignedIn("Please sign in again.")
-    return session.get(User, found.user_id)
+    return found
+
+
+def user_for_token(session: Session, token: str) -> User:
+    """Who signed in. What they get to see can be someone else's CARDLOT (services/see_as.py)."""
+    return session.get(User, open_session(session, token).user_id)
 
 
 def password_typed(session: Session, token: str) -> None:

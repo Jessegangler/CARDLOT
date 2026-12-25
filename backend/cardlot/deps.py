@@ -12,7 +12,7 @@ from .db import start_transaction
 from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
-from .services import second_step
+from .services import second_step, see_as
 from .services.auth import DEVICE_KEPT_FOR, typed_password_lately, user_for_token
 
 BEARER_PREFIX = "Bearer "
@@ -64,6 +64,12 @@ ASKS_PASSWORD_AGAIN = {
     ("POST", "/api/backups/restore"),
     ("POST", "/api/backups/restore/undo"),
 }
+
+
+# The rest of this is the login itself, which stays its owner's: their email address, sessions and second step.
+LOGIN = "/api/auth/"
+STOP_SEEING_AS = ("DELETE", "/api/auth/see-as")
+WHILE_SEEING_AS = {("GET", "/api/auth/me"), STOP_SEEING_AS}
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -134,10 +140,19 @@ SessionToken = Annotated[str, Depends(session_token)]
 
 
 def current_user(session: DbSession, token: SessionToken) -> User:
-    return user_for_token(session, token)
+    """Whose CARDLOT this is: the signed-in person, or who they see it as. Nothing can be saved then."""
+    return see_as.person_shown(session, token)
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def person_signed_in(session: DbSession, token: SessionToken) -> User:
+    """Always who signed in themselves. Only for what is about seeing CARDLOT as someone else."""
+    return user_for_token(session, token)
+
+
+PersonSignedIn = Annotated[User, Depends(person_signed_in)]
 
 
 def is_online(request: Request) -> bool:
@@ -147,6 +162,14 @@ def is_online(request: Request) -> bool:
 def second_step_missing(request: Request, session: Session, user: User) -> bool:
     """Online, owners and whoever sees the bank can't do without it (#438)."""
     return is_online(request) and second_step.is_required(user) and not second_step.is_on(session, user)
+
+
+def only_looks(method: str, path: str) -> bool:
+    """What works while someone sees CARDLOT as another person: reading, but not their login, nor what is so risky
+    that it asks for a password, such as a backup. History would say the other person did that."""
+    if (method, path) in WHILE_SEEING_AS:
+        return True
+    return method == ONLY_READS and not path.startswith(LOGIN) and (method, path) not in ASKS_PASSWORD_AGAIN
 
 
 def check_permission(request: Request, session: DbSession) -> None:
@@ -161,9 +184,15 @@ def check_permission(request: Request, session: DbSession) -> None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
         token = session_token(request)
-        user = current_user(session, token)
-        if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
+        signed_in = user_for_token(session, token)
+        if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, signed_in):
             raise PermissionDenied("Set up the second step at sign-in first.")
+        if (request.method, route.path) == STOP_SEEING_AS:
+            return
+        user = current_user(session, token)
+        if see_as.is_on(session, token) and not only_looks(request.method, route.path):
+            name = user.display_name or user.username
+            raise PermissionDenied(f"You are looking at CARDLOT as {name}, so nothing is saved. Go back first.")
         require(user, WORDS.get(needed, "do this"), needed)
         asks = request.app.state.sign_in_required and (request.method, route.path) in ASKS_PASSWORD_AGAIN
         if asks and not typed_password_lately(session, token):

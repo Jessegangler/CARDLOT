@@ -1,0 +1,18 @@
+/* The strip while someone looks at CARDLOT as another person. It stays in view while scrolling and above every window. */
+.seeingAsBanner {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: 6px 16px;
+  border-bottom: 2px solid #1b1f2a;
+  background: #cfe3ff;
+  color: #1b1f2a;
+  font:
+    500 13px Inter,
+    sans-serif;
+}

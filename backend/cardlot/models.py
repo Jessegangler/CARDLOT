@@ -101,6 +101,8 @@ class AuthToken(Base):
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # When they last typed their password again (deps.ASKS_PASSWORD_AGAIN). Empty: only when they signed in.
     password_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # While they look at CARDLOT as someone else, and can't save anything (services/see_as.py).
+    seeing_as_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
 class KnownDevice(Base):

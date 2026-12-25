@@ -141,11 +141,13 @@ APPROVER_ONLY = """
     DELETE /roles/{role_id}
     GET /users/{user_id}/permissions
     PUT /users/{user_id}/permissions
+    POST /users/{user_id}/see-as
 """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
+    DELETE /auth/see-as
     PUT /auth/email
     POST /auth/second-step/start
     POST /auth/second-step/confirm
@@ -180,7 +182,9 @@ def _routes(routes):
 
 
 def _needs_sign_in(dependant) -> bool:
-    return dependant.call is deps.current_user or any(_needs_sign_in(each) for each in dependant.dependencies)
+    return dependant.call in (deps.current_user, deps.person_signed_in) or any(
+        _needs_sign_in(each) for each in dependant.dependencies
+    )
 
 
 def test_every_route_is_in_the_list_and_nothing_else_is(tmp_path):
