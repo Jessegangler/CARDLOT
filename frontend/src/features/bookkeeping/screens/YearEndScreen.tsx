@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { businessYear, getFirstMonth, yearEnd, yearStart } from "../../../lib/businessYear";
+import { NotAdvice } from "../../papers/NotAdvice";
 import { booksApi } from "../api";
 import { money, shortDate, todayIso } from "../format";
 import type { ScreenProps } from "../navigation";
@@ -133,6 +134,7 @@ export function YearEndScreen({ isApprover }: ScreenProps) {
           <ErrorNote text={yearAction.error} />
         </Card>
       </div>
+      <NotAdvice />
     </>
   );
 }

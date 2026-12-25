@@ -396,6 +396,7 @@ def _cover_sheet(summary: TaxSummary, structure: str, first: date, last: date) -
         for name, purpose in FILE_GUIDE.items()
         if name != PARTNER_SHARES or summary.partner_shares
     ]
+    lines += ["", "Made by CARDLOT from what was entered in it. Not tax or legal advice: check it before you file."]
     return "\r\n".join(lines) + "\r\n"
 
 

@@ -43,6 +43,7 @@ from .models import (
     ShowJob,
     User,
 )
+from .sign_in_keys import SESSION_INFO, SignInKeys
 
 # How long one change waits for another to be saved. An import of thousands of cards takes a while.
 SAVE_WAIT_SECONDS = 30
@@ -328,8 +329,10 @@ def start_transaction(session: Session) -> None:
         connection.exec_driver_sql("BEGIN IMMEDIATE")
 
 
-def make_session_factory(engine: Engine) -> sessionmaker[Session]:
-    return sessionmaker(bind=engine, expire_on_commit=False)
+def make_session_factory(engine: Engine, sign_in_keys: SignInKeys | None = None) -> sessionmaker[Session]:
+    """``sign_in_keys`` open the saved sign-ins to eBay and the bank. Only the running app needs them."""
+    info = {SESSION_INFO: sign_in_keys or SignInKeys(None)}
+    return sessionmaker(bind=engine, expire_on_commit=False, info=info)
 
 
 @contextmanager
