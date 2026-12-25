@@ -22,12 +22,17 @@ const READING = {
   unsure: ["card_number"],
 };
 let scanAnswer: () => Response;
+let loseAnswer = false;
 let calls: { path: string; init?: RequestInit }[];
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   calls.push({ path, init });
   if (path === "/api/inventory/card-scans") return scanAnswer();
   if (path === "/api/bookkeeping/events/purchase") {
+    if (loseAnswer) {
+      loseAnswer = false;
+      throw new TypeError("Failed to fetch");
+    }
     return new Response(JSON.stringify({ entry: { id: 1 }, cards: [{ id: 9, serial: "CL-000009" }], warnings: [] }));
   }
   return new Response("{}");
@@ -72,6 +77,24 @@ describe("scanning a card on New purchase", () => {
     ]);
     const saved = calls.filter(({ init }) => init?.method === "PUT").map(({ path }) => path);
     expect(saved).toEqual(["/api/sabo/cards/9/photos/front", "/api/sabo/cards/9/photos/back"]);
+  });
+
+  it("sends the same id when saving again after a lost answer (#524)", async () => {
+    scanTwoSides();
+    await screen.findByText("Filled in from the picture. Check the yellow boxes.");
+    fireEvent.change(screen.getByLabelText("Card 1 price"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Card total on the receipt *"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Vendor *"), { target: { value: "TEST show" } });
+    loseAnswer = true;
+    fireEvent.click(screen.getByRole("button", { name: "Save purchase" }));
+    await screen.findByText(/Could not reach the server/);
+    fireEvent.click(screen.getByRole("button", { name: "Save purchase" }));
+    await waitFor(() => expect(savePurchase).toHaveBeenCalled());
+
+    const sent = calls.filter(({ path }) => path.endsWith("/purchase"));
+    const [first, second] = sent.map(({ init }) => JSON.parse(String(init?.body)).client_id);
+    expect(first).toHaveLength(32);
+    expect(second).toBe(first);
   });
 
   it("keeps the picture and says why when the scan can't be read", async () => {

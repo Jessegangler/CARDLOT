@@ -10,23 +10,36 @@ from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, PayoutLine, RestoreNote, SaleItem, StillLiveOnEbay, utcnow
-from . import ebay_ending
+from . import business, ebay_ending
 
-SERIAL_PREFIX = "CL-"
 SERIAL_DIGITS = 6
 GONE_STATUSES = (CardStatus.SOLD, CardStatus.LOST, CardStatus.GIVEN_AWAY)
 SELLABLE_STATUSES = {CardStatus.HOLD, CardStatus.LISTED}
 
 
 def next_serial(session: Session) -> str:
-    """Inventory serials run CL-000001, CL-000002, ... (backend notes, Inventory)."""
-    highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{SERIAL_PREFIX}%")))
-    # After a restore, never a serial again that was used before it (#263): eBay knows serials as Custom Labels.
-    floor = session.scalar(select(func.max(RestoreNote.serial_floor)))
-    if floor and (highest is None or floor > highest):
-        highest = floor
-    number = int(highest.removeprefix(SERIAL_PREFIX)) + 1 if highest else 1
-    return f"{SERIAL_PREFIX}{number:0{SERIAL_DIGITS}d}"
+    """Inventory serials run CL-000001, CL-000002, ..., with the business's own letters (#428)."""
+    prefix = business.serial_prefix(session)
+    highest = session.scalar(select(func.max(Card.serial)).where(Card.serial.like(f"{prefix}%")))
+    # After a restore, never a number again that was used before it (#263): eBay knows serials as Custom Labels.
+    floors = session.scalars(select(RestoreNote.serial_floor)).all()
+    # Numbers are compared, not text: a floor saved under other letters still counts.
+    used = [int(serial.rsplit("-", 1)[-1]) for serial in (highest, *floors) if serial]
+    return f"{prefix}{max(used, default=0) + 1:0{SERIAL_DIGITS}d}"
+
+
+def check_answers(card: Card) -> None:
+    """A card can't say it isn't graded or numbered and also hold those details (#483). Nothing is cleared for the
+    person: they say which is right."""
+    wrong = ""
+    if card.graded_answer == "No" and (card.grader or card.grade or card.cert_number):
+        wrong = "is marked not graded, but has a grading company, grade or cert number"
+    elif card.graded_answer == "Yes" and card.condition:
+        wrong = "is marked graded, but has a condition for a card that isn't"
+    elif card.numbered_answer == "No" and card.print_run:
+        wrong = "is marked not numbered, but has a print run"
+    if wrong:
+        raise BookkeepingError(f"{card.serial or card.description} {wrong}. Clear one or the other. Nothing was saved.")
 
 
 def create_card(
@@ -51,6 +64,7 @@ def create_card(
         status=CardStatus.LISTED if details.get("listed_date") else CardStatus.HOLD,
         **details,
     )
+    check_answers(card)
     session.add(card)
     session.flush()
     return card

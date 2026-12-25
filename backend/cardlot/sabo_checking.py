@@ -9,9 +9,8 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import us_time
 from .db import session_scope
-from .services import achievements, calendar_events, document_expiry, sabo_watches, todos
+from .services import achievements, business, calendar_events, document_expiry, sabo_watches, todos
 
 CHECK_EVERY_SECONDS = 60 * 60
 
@@ -41,7 +40,7 @@ def keep_reminding(session_factory: sessionmaker[Session], stop: threading.Event
             with session_scope(session_factory) as session:
                 now = datetime.now(UTC)
                 calendar_events.announce_reminders(session, now)
-                today = us_time.local(us_time.EASTERN, now).date()
+                today = business.today(session, now)
                 todos.announce_overdue(session, today)
                 document_expiry.announce_expiring(session, today)
         except Exception:

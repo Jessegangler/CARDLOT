@@ -126,7 +126,7 @@ def _purchase_warnings(session: Session, vendor_id: int | None, sales_tax_cents:
     if vendor and vendor.accepts_resale_certificate and sales_tax_cents:
         warnings.append(f"{vendor.name} accepts Michigan Form 3372: sales tax should not have been paid.")
     if payment.method == acct.PaymentMethod.PARTNER_PERSONAL:
-        warnings.append("A partner paid personally. Flagged for Jesse.")
+        warnings.append("A partner paid personally. Flagged for the approver.")
     return warnings
 
 

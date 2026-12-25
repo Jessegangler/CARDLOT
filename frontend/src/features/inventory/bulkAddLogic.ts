@@ -17,8 +17,11 @@ import {
   type PersonalPaymentChoice,
   type PurchaseChannel,
 } from "./purchase/purchaseLogic";
+import { newClientId } from "./showMode/showModeLogic";
 
 export interface Batch {
+  /** Sent with every publish of this batch, so a lost answer can't book it twice (#524). */
+  id: string;
   date: string;
   from: string;
   /** For the cards alone. Shipping and sales tax are booked separately. */
@@ -39,6 +42,7 @@ export interface Batch {
 
 export function emptyBatch(): Batch {
   return {
+    id: newClientId(),
     date: todayLocal(),
     from: "",
     paid: "",
@@ -121,6 +125,7 @@ function sumNote(sumCents: number, paidCents: number): string {
 export function batchRequest(batch: Batch, lot: string, postNow: boolean): PurchaseRequest {
   return buildPurchaseRequest(
     {
+      clientId: batch.id,
       entryDate: batch.date,
       reference: `Purchase from ${batch.from.trim()}`,
       lot,

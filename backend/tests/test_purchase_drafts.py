@@ -1,0 +1,73 @@
+"""A New Purchase that is half typed (#518). Made-up cards and names only."""
+
+import pytest
+from conftest import TEST_PASSWORD, sign_in
+from sqlalchemy import func, select
+
+from cardlot.models import Card, JournalEntry, Role
+from cardlot.services.auth import create_user
+
+URL = "/api/purchase-draft"
+FORM = "test-form-0001"
+CARDS = [{"description": f"TEST card {n}", "price_cents": 1000} for n in range(50)]
+PURCHASE = {
+    "client_id": FORM,
+    "entry_date": "2026-12-01",
+    "reference": "Purchase from TEST vendor",
+    "cards": CARDS,
+    "cards_total_cents": 50_000,
+    "payment": {"method": "bank"},
+}
+
+
+@pytest.fixture
+def mine(client):
+    with client.app.state.session_factory() as session:
+        create_user(session, "test-partner", TEST_PASSWORD, Role.PARTNER)
+        session.commit()
+    return sign_in(client, "test-partner")
+
+
+def count(client, table):
+    with client.app.state.session_factory() as session:
+        return session.scalar(select(func.count()).select_from(table))
+
+
+def test_a_draft_comes_back_only_to_the_person_who_typed_it_and_books_nothing(client, mine):
+    entries_before = count(client, JournalEntry)
+    assert client.get(URL, headers=mine).json() is None
+    kept = client.put(URL, json={"client_id": FORM, "content": {"cards": CARDS[:49]}}, headers=mine)
+    assert kept.status_code == 200, kept.text
+
+    found = client.get(URL, headers=mine).json()
+    assert (found["client_id"], len(found["content"]["cards"]), found["entry_id"]) == (FORM, 49, None)
+    assert (count(client, Card), count(client, JournalEntry)) == (0, entries_before)
+
+    other = sign_in(client, "test-approver")
+    assert client.get(URL, headers=other).json() is None
+    client.delete(f"{URL}/{FORM}", headers=other)
+    assert client.get(URL, headers=mine).json() is not None
+    assert client.get(URL).status_code == 401
+
+
+def test_a_second_form_does_not_overwrite_the_first(client, mine):
+    client.put(URL, json={"client_id": FORM, "content": {"vendor": "TEST"}}, headers=mine)
+    refused = client.put(URL, json={"client_id": "test-form-0002", "content": {}}, headers=mine)
+    assert refused.status_code == 400 and "another unfinished purchase" in refused.json()["detail"]
+    client.delete(f"{URL}/{FORM}", headers=mine)
+    assert client.get(URL, headers=mine).json() is None
+
+
+def test_a_resumed_purchase_is_booked_once_and_says_so_until_its_receipt_is_in(client, mine):
+    client.put(URL, json={"client_id": FORM, "content": {"cards": CARDS}}, headers=mine)
+    entries = [
+        client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=mine).json()["entry"]["id"]
+        for _ in range(2)
+    ]
+    assert entries[0] == entries[1] and count(client, Card) == 50
+    assert client.get(URL, headers=mine).json()["entry_id"] == entries[0]
+
+    client.delete(f"{URL}/{FORM}", headers=mine)
+    late = client.put(URL, json={"client_id": FORM, "content": {}}, headers=mine)
+    assert late.status_code == 400
+    assert client.get(URL, headers=mine).json() is None

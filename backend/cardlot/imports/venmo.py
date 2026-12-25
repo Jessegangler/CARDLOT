@@ -65,7 +65,8 @@ def refuse_personal(text: str) -> None:
             )
 
 
-def parse(text: str) -> WalletStatement:
+def parse(text: str, clock: int) -> WalletStatement:
+    """``clock`` is the business's time zone (``business.clock``): Venmo's own times are in UTC."""
     refuse_personal(text)
     sheet_rows = read_rows(text, MARKER_COLUMN, REQUIRED, "Venmo statement")
     without_id = [sheet for sheet in sheet_rows if not _transaction_id(sheet)]
@@ -79,7 +80,7 @@ def parse(text: str) -> WalletStatement:
             coming_in.append(row)
         else:
             statement.left_out[row.sheet.text("Status") or "without a status"] += 1
-    statement.rows = [_line(row) for row in coming_in]
+    statement.rows = [_line(row, clock) for row in coming_in]
     require_own_ids(statement.rows)
     _fill_balances(coming_in, statement.rows, _balance(without_id, "Beginning"), _balance(without_id[::-1], "Ending"))
     return statement
@@ -113,14 +114,14 @@ def _read(sheet: SheetRow) -> _Row:
     )
 
 
-def _line(row: _Row) -> WalletRow:
+def _line(row: _Row, clock: int) -> WalletRow:
     sheet = row.sheet
     role, flag = _what_it_is(row)
     other = sheet.text("Destination") if role == LineRole.TRANSFER else sheet.text("From" if row.total > 0 else "To")
     return WalletRow(
         row_number=sheet.number,
         transaction_id=_transaction_id(sheet),
-        date=_our_day(row.at),
+        date=_our_day(row.at, clock),
         description=words(sheet.text("Type"), other, sheet.text("Note")),
         gross_cents=row.total,
         fee_cents=row.fee,
@@ -129,9 +130,9 @@ def _line(row: _Row) -> WalletRow:
     )
 
 
-def _our_day(at: datetime) -> date:
+def _our_day(at: datetime, clock: int) -> date:
     """An evening sale has the next day's date in UTC."""
-    return us_time.local(us_time.EASTERN, at).date()
+    return us_time.local(clock, at).date()
 
 
 def _what_it_is(row: _Row) -> tuple[LineRole, str]:

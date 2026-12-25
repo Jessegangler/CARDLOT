@@ -77,7 +77,14 @@ def may_suggest(session: Session, line: FeedLine, entry: JournalEntry) -> bool:
         if sale is not None:
             return entry.id == sale.fee_entry_id
         return _net_on(entry, fee_account_id(session, line)) != 0
+    if _is_payment_in_statement(line):  # a buyer's $50 is not the $50 we moved from the bank that same week
+        return entry.source != EntrySource.TRANSFER
     return True
+
+
+def _is_payment_in_statement(line: FeedLine) -> bool:
+    """A live feed says nothing about what its lines are, so there a transfer can still be suggested."""
+    return line.account.name in FEE_ACCOUNT_BY_WALLET and line.dedup_key.endswith(f"|{GROSS}") and not line.role
 
 
 def sale_fee_entry(session: Session, line: FeedLine) -> JournalEntry | None:

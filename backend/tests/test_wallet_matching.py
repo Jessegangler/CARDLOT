@@ -142,6 +142,22 @@ def test_a_payment_pulled_from_the_bank_counts_once(session, approver, paypal):
     assert net_profit_cents(session, date(2027, 1, 1), date(2027, 1, 31)) == -2000
 
 
+def test_a_buyers_payment_is_not_taken_for_a_transfer_that_waits(session, approver, paypal):
+    """$50 of supplies bought with PayPal but paid from the bank leaves a transfer PayPal has no line for. A buyer's $50
+    two days later is a sale still to be booked, not that transfer."""
+    supplies = paypal(paypal_row("T1", "General Payment", "-50.00", day="01/05/2027"))[""]
+    feeds.create_from_line(session, approver, supplies, account_id(session, "6350"), "TEST supplies")
+    text = bank_file('"01/06/2027","PAYPAL INST XFER","","","-$50.00",""')
+    (from_bank,) = feeds.import_bank_file(session, approver, text).added
+    transfer = feeds.create_from_line(session, approver, from_bank, account_id(session, "PayPal"), "TEST to PayPal")
+
+    from_buyer = paypal(paypal_row("T2", "Mobile Payment", "50.00", day="01/08/2027"))[""]
+    assert feeds.suggest(session, from_buyer) is None
+    assert feeds.approve_suggested_matches(session, approver, from_buyer.account_id) == 0
+    assert from_buyer.status == FeedLineStatus.UNMATCHED
+    assert transfer.id in [found.entry_id for found in feeds.match_candidates(session, from_buyer)]  # by hand only
+
+
 def test_a_transfer_line_is_not_matched_to_an_expense(session, approver, paypal):
     expense = expenses.record_expense(
         session,

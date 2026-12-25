@@ -108,6 +108,23 @@
   outline: 3px dashed #c9a227;
   outline-offset: -6px;
 }
+/* Room for the note being written: with subjects to pick it is taller than the board. */
+.board:has([aria-label="Subject"]) {
+  min-height: 360px;
+}
+.noteSubject {
+  font: 700 10px Inter;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.noteFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font: 700 11px Inter;
+  margin-bottom: 8px;
+}
 .noteText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

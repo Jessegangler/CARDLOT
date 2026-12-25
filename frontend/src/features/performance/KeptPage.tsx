@@ -2,6 +2,7 @@
 // usual month or for a year. The figures are the Profit and Loss's; what people mix up with a cost stands beside them.
 
 import { useState } from "react";
+import { businessYear, monthsIntoYear, yearEnd } from "../../lib/businessYear";
 import { booksApi } from "../bookkeeping/api";
 import { transactionsFocus } from "../bookkeeping/screens/reports/reportList";
 import { useLoad } from "../bookkeeping/useLoad";
@@ -23,9 +24,9 @@ import { Problem, type PageProps } from "./page";
 import { loadBesideProfit, type MonthBeside } from "./performanceApi";
 import { money } from "./salesLogic";
 
-/** January up to `last`, a month like "2026-10". */
+/** The business year's first month up to `last`, a month like "2026-10". */
 async function loadYear(last: string): Promise<{ year: KeptYear; beside: MonthBeside[] }> {
-  const months = Number(last.slice(5, 7));
+  const months = monthsIntoYear(last) + 1;
   const [statement, beside] = await Promise.all([
     booksApi.statement("profit-and-loss", {
       date_from: `${last}-01`,
@@ -33,7 +34,7 @@ async function loadYear(last: string): Promise<{ year: KeptYear; beside: MonthBe
       compare: months - 1,
       by: "month",
     }),
-    loadBesideProfit(Number(last.slice(0, 4))),
+    loadBesideProfit(businessYear(last)),
   ]);
   return { year: readKeptYear(statement), beside: beside.slice(0, months) };
 }
@@ -42,16 +43,17 @@ export function KeptPage({ openBooks, openPage }: PageProps) {
   const thisMonth = todayLocal().slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
   const [wholeYear, setWholeYear] = useState(false);
-  const yearNumber = month.slice(0, 4);
+  const yearNumber = businessYear(month);
   // The whole year up to today, so that going from month to month loads nothing.
-  const last = yearNumber === thisMonth.slice(0, 4) ? thisMonth : `${yearNumber}-12`;
+  const thisYear = yearNumber === businessYear(thisMonth);
+  const last = thisYear ? thisMonth : yearEnd(yearNumber).slice(0, 7);
   const loaded = useLoad(() => loadYear(last), last);
 
   const step = (steps: number) => {
     const next = monthAfter(month, wholeYear ? steps * 12 : steps);
     setMonth(next > thisMonth ? thisMonth : next);
   };
-  const atTheEnd = wholeYear ? yearNumber === thisMonth.slice(0, 4) : month === thisMonth;
+  const atTheEnd = wholeYear ? thisYear : month === thisMonth;
   const unit = wholeYear ? "year" : "month";
   return (
     <>
@@ -68,7 +70,7 @@ export function KeptPage({ openBooks, openPage }: PageProps) {
           <button className="btn2" aria-label={`The ${unit} before`} onClick={() => step(-1)}>
             ‹
           </button>
-          <b className="kept-shown">{wholeYear ? yearNumber : `${monthName(month)} ${yearNumber}`}</b>
+          <b className="kept-shown">{wholeYear ? yearNumber : `${monthName(month)} ${month.slice(0, 4)}`}</b>
           <button className="btn2" aria-label={`The ${unit} after`} disabled={atTheEnd} onClick={() => step(1)}>
             ›
           </button>
@@ -105,7 +107,7 @@ interface ShownProps extends Pick<PageProps, "openBooks" | "openPage"> {
 
 function Shown({ year, beside, month, thisMonth, openMonth, openBooks, openPage }: ShownProps) {
   const index = month === null ? undefined : year.months.indexOf(month);
-  const period = month === null ? year.months[0].slice(0, 4) : monthName(month);
+  const period = month === null ? String(businessYear(year.months[0])) : monthName(month);
   const soFar = (month ?? year.months[year.months.length - 1]) === thisMonth;
   const usual = index === undefined ? null : usualMonth(year, beside, index);
   const shownBeside = index === undefined ? beside : [beside[index]];

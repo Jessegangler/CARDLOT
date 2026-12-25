@@ -7,7 +7,7 @@ goes to the fee account. Both carry the transaction ID in their ``dedup_key``, s
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -20,10 +20,9 @@ from ..imports.wallet import FEE, GROSS, LineRole, WalletRow, WalletStatement
 from ..models import FeedLine, User
 from ..money import dollars
 from . import accounts as acct
-from . import ledger
+from . import business, ledger
 from .feeds import LIVE_FEED_KEY_PREFIX
 
-READERS: dict[str, Callable[[str], WalletStatement]] = {acct.PAYPAL: paypal.parse, acct.VENMO: venmo.parse}
 DESCRIPTION_MAX_LENGTH = FLAG_MAX_LENGTH = 255
 
 
@@ -47,7 +46,7 @@ class WalletImport:
 def import_file(session: Session, user: User | None, text: str, file_name: str, account_name: str) -> WalletImport:
     ledger.require_writer(user, "import statements")
     account_id = acct.account_id(session, account_name)
-    statement = READERS[account_name](text)
+    statement = venmo.parse(text, business.clock(session)) if account_name == acct.VENMO else paypal.parse(text)
     _refuse_beside_live_feed(session, account_id, account_name, statement)
     known = dict(
         session.execute(

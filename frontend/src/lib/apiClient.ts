@@ -46,7 +46,7 @@ async function errorMessage(response: Response): Promise<string> {
   } catch {
     // The body was not JSON. Fall through to the generic message.
   }
-  return `The server answered ${response.status}. Try again, or tell Jesse.`;
+  return `The server answered ${response.status}. Try again, or tell the approver.`;
 }
 
 /** On a new install the server names the first missing account ("Account 1290 is missing from the chart of
