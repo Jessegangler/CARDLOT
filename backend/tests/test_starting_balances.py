@@ -259,7 +259,7 @@ def test_only_the_approver_starts_the_books(session):
         starting_balances.start(session, get_user(session, "test-partner"), DAY, [], rest_to_owners=True)
 
 
-def test_two_starts_at_the_same_moment_save_once(client, monkeypatch):
+def test_two_starts_at_the_same_moment_save_once(client):
     headers = sign_in(client, "test-approver")
     accounts = client.get("/api/bookkeeping/accounts", headers=headers).json()
     has, owes = (next(each["id"] for each in accounts if each["kind"] == kind) for kind in ("asset", "liability"))
@@ -269,15 +269,11 @@ def test_two_starts_at_the_same_moment_save_once(client, monkeypatch):
         {"debit_cents": 0, "credit_cents": 100_00, "account_id": owes, **new},
     ]
     body = {"balance_date": "2026-11-30", "lines": lines, "rest_to_owners": False}
-    both_ready, real_start = Barrier(2), starting_balances.start
+    both_ready = Barrier(2)
 
-    def start_together(*args, **kwargs):
+    def press_start(_person):
         both_ready.wait(timeout=10)
-        return real_start(*args, **kwargs)
+        return client.post("/api/bookkeeping/starting-balances", headers=headers, json=body).status_code
 
-    monkeypatch.setattr(starting_balances, "start", start_together)
-    with ThreadPoolExecutor(2) as pool:
-        sent = [
-            pool.submit(client.post, "/api/bookkeeping/starting-balances", headers=headers, json=body) for _ in range(2)
-        ]
-        assert sorted(each.result().status_code for each in sent) == [201, 400]
+    with ThreadPoolExecutor(2) as people:
+        assert sorted(people.map(press_start, range(2))) == [201, 400]

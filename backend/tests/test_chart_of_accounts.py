@@ -187,8 +187,7 @@ def client(tmp_path, monkeypatch):
         add_recommended_accounts(db)
         create_user(db, "test-approver", TEST_PASSWORD, Role.APPROVER)
     test_client = TestClient(app)
-    token = test_client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
-    test_client.headers["Authorization"] = f"Bearer {token.json()['token']}"
+    test_client.post("/api/auth/sign-in", json={"username": "test-approver", "password": TEST_PASSWORD})
     return test_client
 
 

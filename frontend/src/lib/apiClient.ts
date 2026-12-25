@@ -1,14 +1,11 @@
 /**
  * The one place the frontend talks to the FastAPI backend.
  *
- * Every call sends the signed-in user's token as `Authorization: Bearer <token>` (backend/cardlot/deps.py).
+ * The browser sends the session by itself, in a cookie that no script on a page can read (backend/cardlot/deps.py).
  * Errors come back from the server as `{"detail": "<plain-English reason>"}` and are thrown as `ApiError`, so a
  * screen can show the reason as it is.
- *
- * The sign-in screen stores the token here (src/app/session.ts); it lasts for the browser tab.
  */
 
-const TOKEN_STORAGE_KEY = "cardlot_auth_token";
 const SERVER_RETRY_MS = 1000;
 const REFUSED = 403;
 
@@ -29,21 +26,9 @@ export class ApiError extends Error {
   }
 }
 
-export function getAuthToken(): string | null {
-  try {
-    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setAuthToken(token: string | null): void {
-  try {
-    if (token === null) sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    else sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } catch {
-    // Storage can be blocked (private windows). The user then signs in again on the next page load.
-  }
+/** The connection is gone, or the server is starting again: the same thing sent later can still work. */
+export function isLost(status: number): boolean {
+  return [0, 502, 503, 504].includes(status);
 }
 
 /** Pulls the plain-English reason out of an error response, with a fallback for responses that have none. */
@@ -67,12 +52,10 @@ export function plainer(detail: string): string {
 export const CHART_NOT_SET_UP =
   "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts.";
 
-/** Sends the request with the signed-in user's token. JSON bodies get their content type; form data sets its own. */
+/** Sends the request. JSON bodies get their content type; form data sets its own. */
 async function request(path: string, init: RequestInit): Promise<Response> {
   const headers: Record<string, string> = {};
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
-  const token = getAuthToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
@@ -139,7 +122,7 @@ export function putForm<Response_>(path: string, form: FormData): Promise<Respon
   return send<Response_>(path, { method: "PUT", body: form });
 }
 
-/** A file to show on screen, e.g. a card photo: an <img> cannot send the sign-in token itself. */
+/** A file to show on screen, e.g. a card photo. */
 export async function fetchBlob(path: string): Promise<Blob> {
   return (await request(path, { method: "GET" })).blob();
 }
@@ -152,7 +135,7 @@ export async function fetchFile(path: string, fallbackName: string): Promise<Fil
   return new File([await response.blob()], name);
 }
 
-/** Downloads a file (CSV report, year-end zip) with the token, and hands it to the browser to save. */
+/** Downloads a file (CSV report, year-end zip) and hands it to the browser to save. */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
   const file = await fetchFile(path, fallbackName);
   saveFile(file, file.name);

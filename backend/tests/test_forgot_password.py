@@ -20,7 +20,7 @@ class PretendMailer:
         self.sent.append((to, text))
 
     def newest_token(self):
-        return self.sent[-1][1].split(PAGE)[1].split()[0]
+        return next(text for _to, text in reversed(self.sent) if PAGE in text).split(PAGE)[1].split()[0]
 
 
 @pytest.fixture
@@ -99,8 +99,19 @@ def test_the_email_address_needs_the_password_and_is_nobody_elses(client, mailer
     assert save_email(client, EMAIL, username="test-accountant").status_code == 400
     assert save_email(client, "a@example.com\nBcc: b@example.com").status_code == 400
     forgot(client)
+    link = mailer.newest_token()
     save_email(client, "new@example.com")  # a link sent to the old address stops working
-    assert pick(client, mailer.newest_token()).status_code == 400
+    assert pick(client, link).status_code == 400
+    assert mailer.sent[-1][0] == EMAIL and "email address was changed" in mailer.sent[-1][1]  # the old one hears of it
+
+
+def test_changing_the_password_cancels_unused_links_and_says_so_by_email(client, mailer):
+    forgot(client)
+    link = mailer.newest_token()
+    body = {"current_password": TEST_PASSWORD, "new_password": NEW_PASSWORD}
+    assert client.post("/api/auth/change-password", json=body, headers=sign_in(client, "test-approver")).json()
+    assert mailer.sent[-1][0] == EMAIL and "password was changed" in mailer.sent[-1][1]
+    assert pick(client, link, "another-password-789").status_code == 400
 
 
 def test_without_a_mail_service_it_says_so(client):

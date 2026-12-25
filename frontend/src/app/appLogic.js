@@ -168,9 +168,14 @@ export class AppLogic {
   }
 
   async signOut() {
+    try {
+      await signOut();
+    } catch {
+      this.say("You are still signed in: the server can't be reached. Try again when it can.");
+      return;
+    }
     this.stopServerNotifications();
     onRefused(null);
-    await signOut();
     setPermissions(undefined);
     this.setState({
       screen: "starting",

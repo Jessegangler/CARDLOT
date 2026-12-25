@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from conftest import THIS_PC, THIS_PC_ADDRESS, sign_in
+from conftest import THIS_PC, THIS_PC_ADDRESS, session_of, sign_in
 from fastapi.testclient import TestClient
 from test_inventory_imports import whole_database
 from test_made_up_businesses import BUSINESSES, ROOT
@@ -160,7 +160,7 @@ def real_folder(tmp_path_factory):
 def as_practice_copy(database, files_dir, backups_dir):
     app = create_app(f"sqlite:///{database}", files_dir, False, backups_dir=backups_dir, practice_copy=True)
     client = TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
-    return client, {"Authorization": f"Bearer {client.post('/api/auth/auto-sign-in').json()['token']}"}
+    return client, session_of(client, client.post("/api/auth/auto-sign-in"))
 
 
 @pytest.mark.parametrize(("method", "path"), ROUTES)

@@ -490,7 +490,7 @@ def time_pages(path: Path, save_to: Path | None, only: str) -> None:
         base_url="http://localhost:5173",
         client=("127.0.0.1", 50000),
     )
-    client.headers["Authorization"] = f"Bearer {client.post('/api/auth/auto-sign-in').json()['token']}"
+    client.post("/api/auth/auto-sign-in")
     results = []
     for address, params in pages(client, only):
         if only not in address:

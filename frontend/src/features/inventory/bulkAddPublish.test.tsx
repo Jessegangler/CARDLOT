@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
-import { setAuthToken } from "../../lib/apiClient";
 
 const USER = { id: 1, username: "test-approver", display_name: "", role: "approver" };
 const PURCHASE = "/api/bookkeeping/events/purchase";
@@ -10,7 +9,7 @@ let loseAnswer = false;
 let savedLot: string | undefined;
 
 async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
-  if (path === "/api/auth/auto-sign-in") return new Response(JSON.stringify({ token: "TEST-TOKEN", user: USER }));
+  if (path === "/api/auth/auto-sign-in") return new Response(JSON.stringify({ user: USER }));
   if (path.endsWith("/filter-choices")) return new Response(JSON.stringify({ lots: ["", "TEST show, Dec 14"] }));
   if (path === PURCHASE) {
     sent.push(JSON.parse(String(init?.body)));
@@ -30,7 +29,6 @@ describe("publishing a bulk add", () => {
     sent = [];
     loseAnswer = false;
     savedLot = undefined;
-    setAuthToken(null);
     vi.stubGlobal("fetch", vi.fn(fakeServer));
   });
   afterEach(() => {

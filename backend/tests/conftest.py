@@ -1,6 +1,7 @@
 """Shared test fixtures: a fresh in-memory database with the chart of accounts and three synthetic users."""
 
 import os
+import time
 from collections.abc import Iterator
 from datetime import date
 
@@ -24,6 +25,11 @@ THIS_PC_ADDRESS = ("127.0.0.1", 50000)
 # Tests give the same result on a PC that has practice mode on (#425). Done here, before any test file is loaded:
 # loading the app reads the settings. Tests about practice mode switch it on themselves.
 os.environ.pop("CARDLOT_PRACTICE_COPY", None)
+# Tests say date.today() and CARDLOT asks the business, which is on Eastern time until it picks another. On a computer
+# with another clock, such as GitHub's, the two are different days for a few hours. Windows can't do this.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
 
 
 @pytest.fixture(autouse=True)
@@ -132,7 +138,14 @@ def app_client(tmp_path, monkeypatch, *, practice_copy):
 def sign_in(client, username):
     response = client.post("/api/auth/sign-in", json={"username": username, "password": TEST_PASSWORD})
     assert response.status_code == 200
-    return {"Authorization": f"Bearer {response.json()['token']}"}
+    return session_of(client, response)
+
+
+def session_of(client, response):
+    """The session a sign-in started, as a header: so one test can be several people, each with their own."""
+    [token] = [value for name, value in response.cookies.items() if name.startswith("cardlot_")]
+    client.cookies.clear()
+    return {"Authorization": f"Bearer {token}"}
 
 
 def account_ids(client, headers):
