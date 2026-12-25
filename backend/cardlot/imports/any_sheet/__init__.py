@@ -6,4 +6,7 @@ fields.py    the CARDLOT fields a column can be, and the headings people use for
 known_exports.py  the headings of the exports we know
 tables.py    a sheet -> its heading row and the rows under it
 matching.py  each column -> a field, how sure, and why
+drafts.py    each row -> a card that is ready to add, or a problem in plain words
+statuses.py  their words for listed, sold or in the safe
+preview.py   all of it together
 """
