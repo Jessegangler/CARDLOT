@@ -3,6 +3,7 @@
 
 import { useState, type FormEvent } from "react";
 import type { ViewProps } from "../../../app/types";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { useCardSaved } from "../cards/cardLink";
 import "../inventory.css";
@@ -17,13 +18,15 @@ export function ReturnsTab({ v }: ViewProps) {
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [writingOff, setWritingOff] = useState(false);
-  const waiting = useLoad(loadWaitingSales);
-  const found = useLoad(() => findSales(search), search);
+  // The sales to refund come from the books.
+  const canFind = can("see_books");
+  const waiting = useLoad(async () => (canFind ? loadWaitingSales() : null));
+  const found = useLoad(async () => (canFind ? findSales(search) : null), search);
   useCardSaved(() => {
     waiting.reload();
     found.reload();
   });
-  const canPost = v.role === "approver";
+  const canPost = v.canPost;
 
   const saved = (message: string) => {
     setWritingOff(false);
@@ -51,7 +54,7 @@ export function ReturnsTab({ v }: ViewProps) {
     <>
       <div className="sales-tab-head">
         <h1 className="h2">Returns and lost cards</h1>
-        <button className="btn2" onClick={() => setWritingOff(true)}>
+        <button className="btn2" hidden={!can("bulk_change")} onClick={() => setWritingOff(true)}>
           Write off a lost or damaged card
         </button>
       </div>
@@ -59,14 +62,14 @@ export function ReturnsTab({ v }: ViewProps) {
 
       <LostCards me={v.me} onSaved={saved} />
 
-      <section className="card" aria-label="Waiting to come back">
+      <section className="card" aria-label="Waiting to come back" hidden={!canFind}>
         <div className="lbl">Refunded, waiting for the card</div>
         <Problem text={waiting.error} />
         {waiting.data ? list(waiting.data, true) : null}
         {waiting.data?.length === 0 ? <div className="low-value-intro">No cards are on their way back.</div> : null}
       </section>
 
-      <section className="card" aria-label="Find a sale">
+      <section className="card" aria-label="Find a sale" hidden={!canFind}>
         <form className="returns-search" onSubmit={submit}>
           <label>
             <span className="lbl">Find the sale</span>

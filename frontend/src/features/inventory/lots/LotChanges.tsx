@@ -1,6 +1,7 @@
 // The lots that were split, joined or renamed, with an Undo for each.
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, type Loaded } from "../../bookkeeping/useLoad";
 import { undoLotChange, type LotChange } from "./lotChangesApi";
 import { describeChange } from "./lotChangeLogic";
@@ -45,6 +46,7 @@ export function LotChanges({ loaded, onUndone }: { loaded: Loaded<LotChange[]>; 
                   </>
                 ) : (
                   <button
+                    hidden={!can("bulk_change")}
                     className="btn2"
                     aria-label={`Undo ${describeChange(change)}`}
                     onClick={() => setAsking(change.id)}

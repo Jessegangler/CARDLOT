@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { serverTime } from "../../lib/serverTime";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import {
@@ -86,10 +87,15 @@ function OneSale({ sale, cancelsLastYear, canCancel, reload }: OneSaleProps) {
         />
       ) : (
         <div className="double-sale-buttons">
-          <button className="btn" onClick={() => setCancelling(true)}>
+          <button className="btn" hidden={!can("refund")} onClick={() => setCancelling(true)}>
             Cancel and refund the eBay order
           </button>
-          <button className="btn2" disabled={busy} onClick={() => void run(() => keepEbayOrder(sale.id), reload)}>
+          <button
+            className="btn2"
+            hidden={!can("list_on_ebay")}
+            disabled={busy}
+            onClick={() => void run(() => keepEbayOrder(sale.id), reload)}
+          >
             We still have the card: keep the eBay order
           </button>
         </div>

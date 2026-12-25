@@ -3,8 +3,10 @@
 
 import type { ViewProps } from "../../app/types";
 import { BetaTestingTab, BetaTestingTabButton } from "../development/BetaTestingTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
+import { mayOpen } from "../../lib/access";
 import { SlidingRow } from "../../lib/SlidingRow";
 import { usePracticeCopy } from "../../lib/usePracticeCopy"; // DEVELOPMENT TOOLS
+import { can } from "../../lib/whoIsIn";
 import { AccountTab } from "./AccountTab";
 import { BackupsTab } from "./BackupsTab";
 import { BusinessTab } from "./BusinessTab";
@@ -22,12 +24,13 @@ export const SETTINGS_TABS = [
   ["backups", "Backups"],
   ["connections", "Connections"],
 ] as const;
+/** What the Backups page is called for someone who only sees the version on it. */
+const VERSION_ONLY = "CARDLOT version";
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 
 export function SettingsView({ v }: ViewProps) {
   const say = v.saySettings as (text: string) => void;
-  const isApprover = String(v.role ?? "") === "approver";
-  const canBetaTest = usePracticeCopy() && isApprover; // DEVELOPMENT TOOLS: the approver, in the practice copy (#475)
+  const canBetaTest = usePracticeCopy() && can("account"); // DEVELOPMENT TOOLS: for whoever may clear it, in the practice copy (#475)
   const betaTesting = canBetaTest && v.settingsTab === "beta-testing"; // DEVELOPMENT TOOLS
   // Any other address opens the first page, such as Beta testing's in the normal CARDLOT.
   const isPage = betaTesting || SETTINGS_TABS.some(([key]) => key === v.settingsTab);
@@ -39,7 +42,7 @@ export function SettingsView({ v }: ViewProps) {
         <h1 className="h2">Settings</h1>
       </div>
       <SlidingRow className="tab-row" role="tablist" open={tab}>
-        {SETTINGS_TABS.map(([key, label]) => (
+        {SETTINGS_TABS.filter(([key]) => mayOpen("settings", key)).map(([key, label]) => (
           <button
             key={key}
             role="tab"
@@ -47,7 +50,7 @@ export function SettingsView({ v }: ViewProps) {
             className={tab === key ? "acctTab acctTabOn" : "acctTab"}
             onClick={() => v.openSettings(key)}
           >
-            {label}
+            {key === "backups" && !can("account") ? VERSION_ONLY : label}
           </button>
         ))}
         {/* DEVELOPMENT TOOLS: this button and the page below go with features/development/ */}
@@ -58,11 +61,11 @@ export function SettingsView({ v }: ViewProps) {
       {tab === "account" ? (
         <AccountTab me={String(v.meName ?? "")} say={say} renamed={v.setMeName} signInOn={!!v.signInOn} />
       ) : null}
-      {tab === "users" ? <UsersTab isApprover={isApprover} say={say} /> : null}
-      {tab === "business" ? <BusinessTab isApprover={isApprover} say={say} /> : null}
+      {tab === "users" ? <UsersTab me={v.meId} say={say} /> : null}
+      {tab === "business" ? <BusinessTab isApprover={can("business")} say={say} /> : null}
 
-      {tab === "backups" ? <CardlotVersion canUpdate={v.role !== "accountant"} /> : null}
-      {tab === "backups" ? <BackupsTab say={say} /> : null}
+      {tab === "backups" ? <CardlotVersion canUpdate={can("update")} /> : null}
+      {tab === "backups" && can("account") ? <BackupsTab say={say} /> : null}
       {tab === "connections" ? <ConnectionsTab /> : null}
       {/* DEVELOPMENT TOOLS */}
       {betaTesting ? <BetaTestingTab v={v} /> : null}

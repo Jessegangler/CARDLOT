@@ -10,9 +10,11 @@
    - Never store account, card or ID numbers in code or fixtures.
    ========================================================================== */
 
-import { setSignedInRole } from "../lib/whoIsIn";
+import { onRefused } from "../lib/apiClient";
+import { can, setPermissions } from "../lib/whoIsIn";
+import { ROLE_NAMES } from "../features/settings/usersApi";
 import { appInitialState } from "./initialState.js";
-import { addressOf, pageAt } from "./pageAddress";
+import { addressOf, hasOpenPage, insteadOf, pageAt } from "./pageAddress";
 import { PARTNER_COLORS } from "../lib/partnerColors";
 import { inventoryInitialState } from "../features/inventory/initialState.js";
 import { calendarInitialState } from "../features/calendar/initialState.js";
@@ -74,19 +76,19 @@ export class AppLogic {
       this.setState({ screen: "login" });
       return;
     }
+    this.takeAccess(user);
     this.setState({
       ...pageAt(window.location.hash, this.state),
       me: personKey(user),
       meName: displayName(user),
-      role: user.role,
     });
     this.signedIn(user);
   }
 
   /** After any sign-in: the picture, and whether sign-in is on, which decides if Log out shows. */
   signedIn(user) {
-    setSignedInRole(user.role);
     this.setState({ mePicture: user.picture_url || null });
+    onRefused(() => this.refreshAccess());
     this.startServerNotifications();
     this.loadHomeBoard();
     this.loadCalendar();
@@ -94,6 +96,27 @@ export class AppLogic {
       (me) => this.setState({ signInOn: !!me.sign_in_on, mePicture: me.picture_url || null }),
       () => undefined, // Without an answer, Log out stays hidden: the safe side while testing.
     );
+  }
+
+  /** What this person may do, before the first page opens and after a change. */
+  takeAccess(user) {
+    setPermissions(user.permissions);
+    this.setState({ meId: user.id, role: user.role, roleName: user.business_role || ROLE_NAMES[user.role] || "" });
+  }
+
+  /** Their role may have changed while CARDLOT was open: the menus follow, and a page they lost closes. */
+  async refreshAccess() {
+    if (this._refreshingAccess) return;
+    this._refreshingAccess = true;
+    const { meId } = this.state;
+    try {
+      const user = await loadMe();
+      if (meId === this.state.meId) this.takeAccess(user);
+    } catch {
+      // Offline or signed out: the next answer, or the sign-in screen, puts it right.
+    } finally {
+      this._refreshingAccess = false;
+    }
   }
 
   async changePicture(file) {
@@ -123,12 +146,12 @@ export class AppLogic {
     this.setState({ loginBusy: true, loginError: "" });
     try {
       const user = await signIn(s.loginName || "", s.loginPassword || "");
+      this.takeAccess(user);
       this.setState({
         screen: "home",
         menu: false,
         me: personKey(user),
         meName: displayName(user),
-        role: user.role,
         loginPassword: "",
       });
       this.signedIn(user);
@@ -141,7 +164,9 @@ export class AppLogic {
 
   async signOut() {
     this.stopServerNotifications();
+    onRefused(null);
     await signOut();
+    setPermissions(undefined);
     this.setState({
       screen: "starting",
       menu: false,
@@ -151,7 +176,9 @@ export class AppLogic {
       tryingAs: "",
       mePicture: null,
       signInOn: null,
+      meId: null,
       role: "",
+      roleName: "",
       loginPassword: "",
     });
     await this.resumeSession();
@@ -183,11 +210,15 @@ export class AppLogic {
     window.scrollTo?.(0, 0);
   }
 
-  /** Merge a partial state, like React's class setState. */
+  /** Merge a partial state, like React's class setState. Every way to a page comes through here, so a page this person
+   * may not open never does. */
   setState(patch) {
     this.state = { ...this.state, ...patch };
+    const instead = insteadOf(this.state);
+    if (instead) this.state = { ...this.state, ...instead };
     this.keepAddress();
     this._onChange();
+    if (instead?.screen === "home") this.say("Your role can't open that page.");
   }
 
   /** Puts the open page in the address bar (pageAddress.ts). A new page adds a step for the browser's back button. */
@@ -205,6 +236,8 @@ export class AppLogic {
       if (addressOf(this.state) === null) return;
       const page = pageAt(window.location.hash, this.state);
       this._address = addressOf({ ...this.state, ...page });
+      // Going back to a page they may not open any more: this step becomes the page they get.
+      if (insteadOf({ ...this.state, ...page })) this._address = undefined;
       this.setState({
         ...page,
         ops: { ...(page.ops ?? this.state.ops), expenseOpen: false, partnerMoneyOpen: false },
@@ -272,12 +305,14 @@ export class AppLogic {
       ["ops", "Operations"],
       ["sabo", "Sabo"],
     ];
-    const nav = navDefs.map(([k, l]) => ({
-      label: l,
-      isOpen: s.screen === k,
-      cls: s.screen === k ? "nb nbOn" : "nb",
-      go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
-    }));
+    const nav = navDefs
+      .filter(([screen]) => hasOpenPage(screen))
+      .map(([k, l]) => ({
+        label: l,
+        isOpen: s.screen === k,
+        cls: s.screen === k ? "nb nbOn" : "nb",
+        go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
+      }));
     return {
       nav,
       screenKey: s.screen,
@@ -285,12 +320,14 @@ export class AppLogic {
       me: s.me,
       meName: s.meName || s.me,
       role: s.role,
+      meId: s.meId,
+      canPost: can("post"),
       // Who the account circle shows. A partner picked on Home has no picture there: the picture is the login's.
       accountName: s.tryingAs || s.meName || s.me,
       accountColor: PARTNER_COLORS[s.me],
       accountPicture: s.tryingAs ? null : s.mePicture,
       canChangePicture: !s.tryingAs,
-      meRole: { approver: "Approver", partner: "Partner", accountant: "Accountant" }[s.role] || "",
+      meRole: s.roleName,
       signInOn: !!s.signInOn,
       changePicture: (file) => this.changePicture(file),
       dropPicture: () => this.dropPicture(),

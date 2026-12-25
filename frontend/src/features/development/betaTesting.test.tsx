@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setPermissions } from "../../lib/whoIsIn";
 import { SettingsView } from "../settings/SettingsView";
 import type { InHere } from "./betaTestingApi";
 
@@ -48,11 +49,12 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  setPermissions(undefined);
 });
 
-function openPage(role = "approver") {
+function openPage(permissions = ["account"]) {
+  setPermissions(permissions);
   const v = {
-    role,
     settingsTab: "beta-testing",
     openSettings: vi.fn(),
     openPage: vi.fn(),
@@ -68,11 +70,11 @@ const paths = () => posted.map(({ path }) => path);
 
 describe("Settings › Beta testing (#475)", () => {
   it.each([
-    ["the normal CARDLOT", false, "approver"],
-    ["the practice copy, for someone else than the approver", true, "partner"],
-  ])("is not in %s, and its address opens the first page", async (_where, isPractice, role) => {
+    ["the normal CARDLOT", false, ["account"]],
+    ["the practice copy, for someone who may not manage backups", true, ["export"]],
+  ])("is not in %s, and its address opens the first page", async (_where, isPractice, permissions) => {
     practiceCopy = isPractice;
-    openPage(role);
+    openPage(permissions);
     await waitFor(() => expect(screen.getByRole("tab", { name: "Notification settings" })).toBeInTheDocument());
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("tab", { name: "Beta testing" })).not.toBeInTheDocument();

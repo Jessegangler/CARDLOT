@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from ..deps import CurrentUser, DbSession, bearer_token, from_this_pc
 from ..errors import NotFound
 from ..models import User
+from ..permissions import Permission, permissions_of
 from ..services import auth, sign_in_tries
 from ..services.browser_names import name_of
 
@@ -24,12 +25,14 @@ class SignInRequest(BaseModel):
 
 class UserOut(BaseModel):
     """``picture_url``: their profile picture, for signed-in people only; it changes with each new picture. None
-    means show the first letter."""
+    means show the first letter. ``business_role`` is the name of the business's own role, for who has one."""
 
     id: int
     username: str
     display_name: str
     role: str
+    business_role_id: int | None = None
+    business_role: str | None = None
     picture_url: str | None = None
 
     @classmethod
@@ -40,11 +43,23 @@ class UserOut(BaseModel):
             username=user.username,
             display_name=user.display_name,
             role=user.role.value,
+            business_role_id=user.business_role_id,
+            business_role=user.business_role.name if user.business_role else None,
             picture_url=picture_url,
         )
 
 
-class MeOut(UserOut):
+class SignedInOut(UserOut):
+    """``permissions``: what they may do, so the screens leave out the rest (#437). The server asks again each time."""
+
+    permissions: list[Permission]
+
+    @classmethod
+    def of(cls, user: User) -> SignedInOut:
+        return cls(**UserOut.of(user).model_dump(), permissions=sorted(permissions_of(user)))
+
+
+class MeOut(SignedInOut):
     """``sign_in_on``: the CARDLOT_SIGN_IN setting. While it is off the browser signs itself in, so the app shows no
     Log out and no password form; both appear by themselves at go-live."""
 
@@ -53,7 +68,7 @@ class MeOut(UserOut):
 
 class SignInResponse(BaseModel):
     token: str
-    user: UserOut
+    user: SignedInOut
 
 
 def _address(request: Request) -> str:
@@ -73,7 +88,7 @@ def sign_in(body: SignInRequest, request: Request, session: DbSession) -> SignIn
     token, user = auth.sign_in(session, body.username, body.password, _signed_in_from(request))
     attempt.worked = True
     session.commit()
-    return SignInResponse(token=token, user=UserOut.of(user))
+    return SignInResponse(token=token, user=SignedInOut.of(user))
 
 
 @router.post("/auto-sign-in")
@@ -84,7 +99,7 @@ def auto_sign_in(request: Request, session: DbSession) -> SignInResponse:
         raise NotFound("Automatic sign-in is off.")
     token, user = auth.auto_sign_in(session, _signed_in_from(request))
     session.commit()
-    return SignInResponse(token=token, user=UserOut.of(user))
+    return SignInResponse(token=token, user=SignedInOut.of(user))
 
 
 @router.post("/sign-out")
@@ -161,4 +176,4 @@ def sign_out_others(
 
 @router.get("/me")
 def me(request: Request, user: CurrentUser) -> MeOut:
-    return MeOut(**UserOut.of(user).model_dump(), sign_in_on=bool(request.app.state.sign_in_required))
+    return MeOut(**SignedInOut.of(user).model_dump(), sign_in_on=bool(request.app.state.sign_in_required))

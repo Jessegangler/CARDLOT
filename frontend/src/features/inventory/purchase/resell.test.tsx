@@ -74,7 +74,7 @@ describe("the Save and resell button", () => {
       return new Response("{}");
     });
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:TEST", revokeObjectURL: () => {} }));
-    render(<NewPurchaseModal v={{ role: "approver", closePurchase: vi.fn(), savePurchase }} />);
+    render(<NewPurchaseModal v={{ role: "approver", canPost: true, closePurchase: vi.fn(), savePurchase }} />);
   });
   afterEach(() => {
     cleanup();

@@ -20,8 +20,11 @@ class PermissionOut(BaseModel):
 
 
 class ReadyMadeOut(BaseModel):
+    """``available``: false while CARDLOT can't give it to anyone yet (services/roles.py)."""
+
     role: Role
     permissions: list[Permission]
+    available: bool
 
 
 class BusinessRoleOut(BaseModel):
@@ -29,11 +32,18 @@ class BusinessRoleOut(BaseModel):
     name: str
     started_from: Role
     permissions: list[Permission]
+    available: bool
 
     @classmethod
     def of(cls, row: BusinessRole) -> BusinessRoleOut:
-        shown = _in_order(known(row.permissions))
-        return cls(id=row.id, name=row.name, started_from=row.started_from, permissions=shown)
+        has = known(row.permissions)
+        return cls(
+            id=row.id,
+            name=row.name,
+            started_from=row.started_from,
+            permissions=_in_order(has),
+            available=roles.is_available(has),
+        )
 
 
 class RolesOut(BaseModel):
@@ -85,7 +95,10 @@ class AccessOut(BaseModel):
 def list_roles(session: DbSession, _user: CurrentUser) -> RolesOut:
     return RolesOut(
         permissions=[PermissionOut(permission=each, words=words) for each, words in WORDS.items()],
-        ready_made=[ReadyMadeOut(role=role, permissions=_in_order(has)) for role, has in READY_MADE.items()],
+        ready_made=[
+            ReadyMadeOut(role=role, permissions=_in_order(has), available=roles.is_available(has))
+            for role, has in READY_MADE.items()
+        ],
         business_roles=[BusinessRoleOut.of(row) for row in roles.business_roles(session)],
     )
 
