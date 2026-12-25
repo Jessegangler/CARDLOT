@@ -3,6 +3,7 @@
 import { serverTime } from "../../../lib/serverTime";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { formatCents } from "../purchase/purchaseLogic";
+import { ImportName } from "./ImportName";
 import { loadImports, type SheetImport } from "./spreadsheetApi";
 import { count } from "./spreadsheetLogic";
 import { SpreadsheetDrop } from "./SpreadsheetDrop";
@@ -13,9 +14,10 @@ interface DropStepProps {
   error: string;
   onFile: (file: File) => void;
   onUndone: (row: SheetImport) => void;
+  onRenamed: (row: SheetImport, name: string) => void;
 }
 
-export function DropStep({ isReading, error, onFile, onUndone }: DropStepProps) {
+export function DropStep({ isReading, error, onFile, onUndone, onRenamed }: DropStepProps) {
   const imports = useLoad(loadImports);
 
   return (
@@ -40,6 +42,15 @@ export function DropStep({ isReading, error, onFile, onUndone }: DropStepProps) 
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
+                  {row.undone_at ? null : (
+                    <ImportName
+                      row={row}
+                      onRenamed={(name) => {
+                        imports.reload();
+                        onRenamed(row, name);
+                      }}
+                    />
+                  )}
                   {row.undone_at || row.can_undo ? null : <span className="sheet-note">{row.why_not}</span>}
                 </span>
                 {row.undone_at ? <span className="chip card-status-hold">Undone</span> : null}

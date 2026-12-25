@@ -551,6 +551,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.IMPORT_CARDS: """
         P /inventory/imports
+        A /inventory/imports/{import_id}
         P /inventory/imports/{import_id}/undo
     """,
     Permission.UPDATE: """

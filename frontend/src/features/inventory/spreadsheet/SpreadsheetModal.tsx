@@ -101,6 +101,10 @@ export function SpreadsheetModal({ v, firstFile, onSeeCards = v.closeSpreadsheet
             made={saved}
             problems={read?.preview.problems ?? []}
             onUndone={undone}
+            onRenamed={(name) => {
+              setSaved({ ...saved, name });
+              v.inventoryChanged(`The cards from ${saved.file_name} are found under ${name} now.`);
+            }}
             onAnother={startAgain}
             onSeeCards={onSeeCards}
           />
@@ -121,6 +125,9 @@ export function SpreadsheetModal({ v, firstFile, onSeeCards = v.closeSpreadsheet
             error={readError}
             onFile={(file) => void readFile(file, NO_CHOICES)}
             onUndone={undone}
+            onRenamed={(row, name) =>
+              v.inventoryChanged(`The cards from ${row.file_name} are found under ${name} now.`)
+            }
           />
         )}
       </div>

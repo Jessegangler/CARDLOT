@@ -310,6 +310,8 @@ class InventoryImport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     file_name: Mapped[str] = mapped_column(String(255))
+    # What its cards are found by in the inventory (services/import_names.py). Empty on imports from before #481.
+    name: Mapped[str] = mapped_column(String(120), default="", server_default="")
     file_hash: Mapped[str] = mapped_column(String(64), index=True)
     # What a person chose: the sheets, the columns they changed, the rows left out and which number is the day.
     choices: Mapped[dict] = mapped_column(JSON, default=dict)
