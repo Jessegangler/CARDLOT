@@ -23,9 +23,14 @@ let health = WORKING;
 beforeEach(() => {
   setFeaturesOff(["ebay"]);
   vi.stubGlobal("fetch", async (url: string) => {
-    const answers: Record<string, unknown> = { "/api/sabo/ebay-health": health, "/api/sabo/still-live": [] };
-    return new Response(JSON.stringify(answers[url] ?? { items: [], total: 0 }), {
-      status: url in answers ? 200 : 404,
+    const answers: Record<string, unknown> = {
+      "/api/sabo/ebay-health": health,
+      "/api/sabo/still-live": [],
+      "/api/inventory/cards": [],
+    };
+    const answer = answers[url.split("?")[0]];
+    return new Response(JSON.stringify(answer ?? {}), {
+      status: answer ? 200 : 404,
       headers: { "Content-Type": "application/json" },
     });
   });
