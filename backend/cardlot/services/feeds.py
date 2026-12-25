@@ -270,7 +270,7 @@ def create_split_from_line(
         _signed_line(split.account_id, -split.amount_cents if money_in else split.amount_cents, split.description)
         for split in splits
     ]
-    only_transfers = all(session.get(Account, split.account_id).is_bank for split in splits)
+    only_transfers = all(session.get(Account, split.account_id).is_money_account for split in splits)
     entry = book(
         session,
         user,

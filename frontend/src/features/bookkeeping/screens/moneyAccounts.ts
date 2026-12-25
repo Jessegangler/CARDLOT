@@ -8,10 +8,13 @@ export interface MoneyAccount {
   books: Reconcile;
 }
 
-/** Every active bank account with its reconcile figures. The dashboard shows the same table. */
+/** Has statements to reconcile: a bank account, cash box, payment app or credit card. */
+export const isMoneyAccount = (account: Account) => (account.is_bank || account.is_credit_card) && account.active;
+
+/** Every active money account with its reconcile figures. The dashboard shows the same table. */
 export function useMoneyAccounts(): Loaded<MoneyAccount[]> {
   return useLoad(async () => {
-    const accounts = (await booksApi.accounts()).filter((account) => account.is_bank && account.active);
+    const accounts = (await booksApi.accounts()).filter(isMoneyAccount);
     return Promise.all(accounts.map(async (account) => ({ account, books: await booksApi.reconcile(account.id) })));
   });
 }

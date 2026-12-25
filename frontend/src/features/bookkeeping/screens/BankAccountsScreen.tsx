@@ -4,6 +4,7 @@
  */
 
 import { useState } from "react";
+import { refreshPaymentAccounts } from "../../settings/businessApi";
 import { booksApi } from "../api";
 import type { ScreenProps } from "../navigation";
 import { ErrorNote, LoadState } from "../ui";
@@ -38,7 +39,7 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
       <div className="bkRow bkActionBar">
         {isApprover ? (
           <button className="btn" disabled={!options.data} onClick={() => setAdding(true)}>
-            + Add Bank Account
+            + Add bank account or credit card
           </button>
         ) : null}
         <button className="btn2" aria-expanded={importing} onClick={() => setImporting(!importing)}>
@@ -94,6 +95,7 @@ export function BankAccountsScreen({ go, isApprover }: ScreenProps) {
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
+            refreshPaymentAccounts();
             banks.reload();
           }}
         />

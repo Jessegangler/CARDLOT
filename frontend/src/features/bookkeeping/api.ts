@@ -19,6 +19,8 @@ export interface Account {
   tax_rate: string;
   bank_account_number: string;
   is_bank: boolean;
+  /** What is bought on it is owed until it is paid off (#432). */
+  is_credit_card?: boolean;
   active: boolean;
   /** Booked since the business year began, positive in the account's normal direction. */
   ytd_cents: number;
