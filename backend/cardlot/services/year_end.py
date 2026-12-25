@@ -55,6 +55,7 @@ from . import (
     statements,
     stock_on_date,
 )
+from .kept_files import kept_file
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
 from .sale_changes import SaleChange, SalesOnDay, sale_changes
@@ -363,8 +364,8 @@ def _receipts_of_year(session: Session, files_dir: Path | None, first: date, las
     )
     found = []
     for receipt_id, entry_id, file_name, stored_name in rows:
-        path = files_dir / RECEIPTS_FOLDER / stored_name
-        if path.is_file():
+        path = kept_file(files_dir, RECEIPTS_FOLDER, stored_name)
+        if path is not None:
             found.append((path, f"{entry_id}-{receipt_id}-{Path(file_name).name}"))
     return found
 
