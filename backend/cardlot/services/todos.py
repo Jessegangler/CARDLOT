@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import Notification, StickyNote, Todo, User, as_utc, utcnow
+from ..permissions import Permission, require
 from . import business, note_subjects
-from .ledger import require_writer
 from .notifications import STICKY_NOTE, TODO_OVERDUE
 
 BOARD_LIMIT = 5000  # how far a note may sit on the board, either way
@@ -59,7 +59,7 @@ def add_todo(
     made_for: str | None = None,
 ) -> Todo:
     """``made_for`` names the suggestion it comes from. One already made from it is given back as it is (#517)."""
-    require_writer(user, "add to-dos")
+    require(user, "add to-dos", Permission.TEAM)
     if made_for:
         made = session.scalars(select(Todo).where(Todo.made_for == made_for, Todo.deleted_at.is_(None))).first()
         if made is not None:
@@ -81,7 +81,7 @@ def add_todo(
 
 def change_todo(session: Session, user: User, todo_id: int, changes: dict) -> Todo:
     """``changes`` may hold text, due, done and owner."""
-    require_writer(user, "change to-dos")
+    require(user, "change to-dos", Permission.TEAM)
     todo = _todo(session, todo_id)
     said = []
     if "text" in changes:
@@ -102,7 +102,7 @@ def change_todo(session: Session, user: User, todo_id: int, changes: dict) -> To
 
 
 def delete_todo(session: Session, user: User, todo_id: int) -> None:
-    require_writer(user, "delete to-dos")
+    require(user, "delete to-dos", Permission.TEAM)
     todo = _todo(session, todo_id)
     todo.deleted_at = utcnow()
     audit.log(session, user, "todo.delete", "todo", todo.id, f"{todo.owner}: {todo.text}")
@@ -144,7 +144,7 @@ def add_note(
     handed_from: int | None = None,
 ) -> StickyNote:
     """Anyone can leave anyone a note. With real sign-in it is from the signed-in partner, whatever the request says."""
-    require_writer(user, "write sticky notes")
+    require(user, "write sticky notes", Permission.TEAM)
     if subject_id is not None:
         # A note handed on keeps its subject, also one archived since.
         old = session.get(StickyNote, handed_from) if handed_from is not None else None
@@ -218,7 +218,7 @@ def announce_overdue(session: Session, today: date) -> int:
 
 def change_note(session: Session, user: User, note_id: int, changes: dict, signed_in: bool = False) -> StickyNote:
     """``changes`` may hold text, subject_id, and x, y and rot for where it sits."""
-    require_writer(user, "change sticky notes")
+    require(user, "change sticky notes", Permission.TEAM)
     note = _note(session, note_id)
     if signed_in:
         _only_on_own_board(session, user, note, "change")
@@ -242,7 +242,7 @@ def change_note(session: Session, user: User, note_id: int, changes: dict, signe
 
 def delete_note(session: Session, user: User, note_id: int, signed_in: bool = False) -> None:
     """Thrown away, or taken on as a to-do: with real sign-in only by the partner it is for."""
-    require_writer(user, "throw sticky notes away")
+    require(user, "throw sticky notes away", Permission.TEAM)
     note = _note(session, note_id)
     if signed_in:
         _only_on_own_board(session, user, note, "throw away or take on")

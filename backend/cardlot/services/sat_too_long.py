@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, SportSeason, User
-from .ledger import require_writer
+from ..permissions import Permission, require
 from .low_value_cards import BINDER_LOT
 
 NO_SEASON_DAYS = 365
@@ -174,7 +174,7 @@ def with_their_cards(
 
 
 def set_season(session: Session, user: User, sport: str, start: tuple[int, int], end: tuple[int, int]) -> None:
-    require_writer(user, "change sports seasons")
+    require(user, "change sports seasons", Permission.GOALS)
     for month, day in (start, end):
         try:
             date(2024, month, day)  # a leap year, so February 29 is allowed

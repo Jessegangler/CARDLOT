@@ -39,9 +39,9 @@ from ..models import (
     utcnow,
 )
 from ..money import split_proportional
+from ..permissions import Permission, require
 from . import ebay_ending, low_value_cards
-from .cards import back_with_us, card_leaving, load_card, load_sellable_card
-from .ledger import require_writer
+from .cards import back_with_us, card_leaving, check_lowest_price, load_card, load_sellable_card
 
 BUNDLE_BOX = "Bundle box"
 SHOWINGS_BEFORE_BUNDLE_BOX = 3
@@ -64,7 +64,7 @@ class CardResult:
 def create_show(
     session: Session, user: User | None, name: str, show_date: date, cards: list[PickedCard], giveaway_cards: int = 0
 ) -> WhatnotShow:
-    require_writer(user, "plan Whatnot shows")
+    require(user, "plan Whatnot shows", Permission.SELL)
     if not name.strip():
         raise BookkeepingError("Give the show a name.")
     if len({picked.card_id for picked in cards}) != len(cards):
@@ -184,7 +184,7 @@ def count_giveaway(session: Session, user: User | None, show: WhatnotShow, chang
 
 def require_open(user: User | None, show: WhatnotShow) -> None:
     """Nothing in a show changes once its results are saved."""
-    require_writer(user, "run Whatnot shows")
+    require(user, "run Whatnot shows", Permission.SELL)
     if show.status != ShowStatus.OPEN:
         raise BookkeepingError(f"The results for '{show.name}' are already saved.")
 
@@ -208,7 +208,7 @@ def record_results(
 
     ``giveaway_cards`` is how many low-value cards were really given away, which may differ from the plan.
     ``post_now`` posts their entry at once (approver only)."""
-    require_writer(user, "save Whatnot results")
+    require(user, "save Whatnot results", Permission.SELL)
     if show.status != ShowStatus.OPEN:
         raise BookkeepingError(f"The results for '{show.name}' are already saved.")
     by_card = {row.card_id: row for row in show.cards}
@@ -219,6 +219,8 @@ def record_results(
         if result.result == ShowResult.SOLD and (result.sold_cents is None or result.sold_cents < 0):
             card = load_card(session, result.card_id)
             raise BookkeepingError(f"{card.serial} is sold: enter its price.")
+        if result.result == ShowResult.SOLD:
+            check_lowest_price(user, load_card(session, result.card_id), result.sold_cents)
     if giveaway_cards is None and show.giveaway_cards:
         raise BookkeepingError("Say how many giveaway cards went out, 0 if none did.")
     for result in results:

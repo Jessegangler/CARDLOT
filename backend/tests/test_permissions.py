@@ -1,13 +1,154 @@
-"""#437: every route is named in the one list of permissions, and one that isn't is refused."""
+"""#437: every route is named in the one list of permissions, and only who may gets through."""
 
 from __future__ import annotations
 
+import re
+
+import pytest
+from conftest import THIS_PC
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from cardlot import deps
 from cardlot.api import create_app
-from cardlot.permissions import ROUTE_PERMISSIONS, Permission
+from cardlot.db import session_scope
+from cardlot.models import Role, User
+from cardlot.permissions import READY_MADE, ROUTE_PERMISSIONS, WORDS, Permission
+from cardlot.services.auth import _start_session
+
+# The table of #437, one line per permission: approver (its Owner), partner, accountant, manager, seller, lister and
+# helper. "asks" in the table is "-" until there are approvals.
+TABLE = """
+                       app par acc man sel lis hel
+    own                 x   x   x   x   x   x   x
+    see_team            x   x   x   x   x   x   x
+    team                x   x   -   x   x   x   -
+    see_cards           x   x   x   x   x   x   x
+    see_cost            x   x   x   x   -   -   -
+    edit_cards          x   x   -   x   -   x   -
+    sell                x   x   -   x   x   -   -
+    sell_below_lowest   x   x   -   x   -   -   -
+    refund              x   x   -   x   -   -   -
+    list_on_ebay        x   x   -   x   -   x   -
+    bulk_change         x   x   -   x   -   -   -
+    import_cards        x   -   -   -   -   -   -
+    buy                 x   x   -   x   -   -   -
+    goals               x   x   -   x   -   -   -
+    see_books           x   x   x   -   -   -   -
+    keep_books          x   x   -   -   -   -   -
+    set_up_books        x   -   -   -   -   -   -
+    post                x   -   -   -   -   -   -
+    see_mileage         x   x   x   x   x   x   -
+    log_own             x   x   -   x   x   x   -
+    export              x   x   x   x   -   -   -
+    tax_documents       x   x   x   -   -   -   -
+    documents           x   x   -   -   -   -   -
+    connect             x   -   -   -   -   -   -
+    people              x   -   -   -   -   -   -
+    business            x   -   -   -   -   -   -
+    update              x   x   -   -   -   -   -
+    account             x   -   -   -   -   -   -
+"""
+ROLES = (Role.APPROVER, Role.PARTNER, Role.ACCOUNTANT, Role.MANAGER, Role.SELLER, Role.LISTER, Role.HELPER)
+MAY = {
+    (role, Permission(line.split()[0])): mark == "x"
+    for line in TABLE.strip().splitlines()[1:]
+    for role, mark in zip(ROLES, line.split()[1:], strict=True)
+}
+
+# What the three roles from before #437 could do: recorded by sending every route, as each of them, to CARDLOT as it
+# was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
+# was for all three. A new route that only the approver may use is added to this list.
+APPROVER_ONLY = """
+    PATCH /users/{user_id}
+    PUT /business
+    PUT /business/logo
+    DELETE /business/logo
+    POST /bookkeeping/accounts/recommended
+    POST /bookkeeping/accounts
+    PUT /bookkeeping/accounts/{account_id}
+    POST /bookkeeping/accounts/archive
+    POST /bookkeeping/accounts/restore
+    POST /bookkeeping/accounts/delete
+    POST /bookkeeping/accounts/tax-rate
+    POST /bookkeeping/accounts/import
+    POST /note-subjects
+    PUT /note-subjects/order
+    PATCH /note-subjects/{subject_id}
+    PUT /show-jobs
+    POST /bookkeeping/entries
+    PUT /bookkeeping/entries/{entry_id}
+    POST /bookkeeping/entries/{entry_id}/post
+    POST /bookkeeping/entries/{entry_id}/reverse
+    POST /bookkeeping/events/draw
+    POST /bookkeeping/payout-batch/review
+    POST /bookkeeping/payout-batch/approve
+    POST /bookkeeping/feed-lines/{line_id}/payout-file
+    POST /bookkeeping/payouts/{payout_id}/approve
+    POST /bookkeeping/feed-lines/{line_id}/match
+    POST /bookkeeping/feed-lines/{line_id}/create
+    POST /bookkeeping/feed-lines/{line_id}/create-split
+    POST /bookkeeping/feed-lines/approve-matched
+    POST /bookkeeping/rules
+    PUT /bookkeeping/rules/{rule_id}
+    DELETE /bookkeeping/rules/{rule_id}
+    POST /bookkeeping/bank-connections/link
+    POST /bookkeeping/bank-connections/finish
+    POST /bookkeeping/bank-connections/{connection_id}/bank-account
+    DELETE /bookkeeping/bank-connections/{connection_id}
+    POST /bookkeeping/periods/{month}/lock
+    POST /bookkeeping/periods/{month}/unlock
+    POST /bookkeeping/tax-quarters/{quarter}/payment
+    POST /bookkeeping/year-end/{year}/profit-split
+    GET /backups
+    PUT /backups/second-folder
+    DELETE /backups/second-folder
+    POST /backups
+    GET /backups/zips/{name}/download
+    GET /backups/{name}/download
+    POST /backups/restore/check
+    GET /backups/{name}/check
+    POST /backups/restore
+    POST /backups/restore/undo
+    DELETE /backups/restore
+    GET /backups/restore
+    POST /backups/restore/cards/{row_id}/settle
+    DELETE /backups/restore/ebay-hold
+    POST /inventory/imports
+    POST /inventory/imports/{import_id}/undo
+    GET /beta-testing
+    GET /beta-testing/dummy-files/{name}/download
+    POST /beta-testing/clear
+    POST /sabo/ebay/sign-in
+    POST /sabo/ebay/finish
+    PUT /sabo/ebay/listing-settings
+    PUT /sabo/ebay-auto-end
+    POST /bookkeeping/xero-comparison
+    GET /connections/ebay-notices
+    GET /roles
+    POST /roles
+    PUT /roles/{role_id}
+    DELETE /roles/{role_id}
+    GET /users/{user_id}/permissions
+    PUT /users/{user_id}/permissions
+"""
+# Not reading, and the accountant could do it too.
+FOR_ALL_THREE = """
+    POST /auth/change-password
+    POST /auth/sign-out-others
+    PUT /users/me/views/{view}
+    PATCH /users/me
+    PUT /users/me/picture
+    DELETE /users/me/picture
+    PUT /users/me/notification-settings
+    POST /notifications/read
+    DELETE /purchase-draft/{client_id}
+    POST /sabo/price-checks
+"""
+
+
+def _named(lines):
+    return {(method, f"/api{path}") for method, path in (line.split() for line in lines.strip().splitlines())}
 
 
 def _app(tmp_path):
@@ -44,3 +185,53 @@ def test_a_route_nobody_named_is_refused(tmp_path):
 
     assert answer.status_code == 403
     assert "no permission is set" in answer.json()["detail"]
+
+
+def test_the_ready_made_roles_are_the_table():
+    assert set(ROLES) == set(Role)
+    assert {permission for _, permission in MAY} == set(Permission) - {Permission.OPEN}
+    for (role, permission), allowed in MAY.items():
+        assert (permission in READY_MADE[role]) == allowed, (role, permission)
+    assert set(WORDS) == set(Permission) - {Permission.OPEN, Permission.OWN}
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_every_route_lets_in_exactly_who_the_table_says(tmp_path, role):
+    """Really asked, one by one. The rows asked for aren't there, so nothing much happens to those let in."""
+    app = _app(tmp_path)
+    with session_scope(app.state.session_factory) as session:
+        person = User(username="test-person", role=role)
+        session.add(person)
+        session.flush()
+        headers = {"Authorization": f"Bearer {_start_session(session, person, None)}"}
+    client = TestClient(app, raise_server_exceptions=False)
+
+    wrong = []
+    for (method, path), permission in ROUTE_PERMISSIONS.items():
+        if permission is Permission.OPEN:
+            continue
+        answer = client.request(method, re.sub(r"\{\w+\}", "999", path), headers=headers)
+        assert answer.status_code != 401, (method, path)
+        # Beta testing is for the practice copy, so here it refuses everyone (tests/development/).
+        let_in = MAY[role, permission] and not path.startswith("/api/beta-testing")
+        if (answer.status_code != 403) != let_in:
+            wrong.append((method, path, permission.value, answer.status_code))
+    assert not wrong
+
+
+def test_the_three_roles_from_before_can_do_what_they_could():
+    approver_only, for_all = _named(APPROVER_ONLY), _named(FOR_ALL_THREE)
+    assert approver_only | for_all <= set(ROUTE_PERMISSIONS)
+    for route, permission in ROUTE_PERMISSIONS.items():
+        if permission is Permission.OPEN:
+            continue
+        accountant = route in for_all or (route[0] == "GET" and route not in approver_only)
+        could = {Role.APPROVER: True, Role.PARTNER: route not in approver_only, Role.ACCOUNTANT: accountant}
+        assert {role: MAY[role, permission] for role in could} == could, route
+
+
+def test_nobody_gets_in_without_signing_in(tmp_path):
+    client = TestClient(_app(tmp_path), base_url=THIS_PC)
+    for (method, path), permission in ROUTE_PERMISSIONS.items():
+        if permission is not Permission.OPEN:
+            assert client.request(method, re.sub(r"\{\w+\}", "999", path)).status_code == 401, path

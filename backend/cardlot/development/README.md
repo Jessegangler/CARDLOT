@@ -1,8 +1,8 @@
 # Beta testing: the tools of the practice copy (#258, #475)
 
 **Settings › Beta testing** is a page for testers: load a made-up business or your own spreadsheet through the normal
-import, clear the data, and load something else. It is only in the practice copy, for the approver. The normal CARDLOT
-has no such page, and "Test: empty inventory", which it used to have, is "Cards only" here.
+import, clear the data, and load something else. It is only in the practice copy, for whoever may manage
+backups. The normal CARDLOT has no such page, and "Test: empty inventory", which it used to have, is "Cards only" here.
 
 ## Why it can't touch the real books
 

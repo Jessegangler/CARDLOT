@@ -32,6 +32,7 @@ from ..models import (
     WaitingSale,
     WhatnotShowCard,
 )
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import business, consigned_sales, ledger
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, load_card, put_back, sold_in_app
@@ -45,7 +46,8 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry, *, at
     """``at_show``: card_shows.py checks the low-value pile itself, once a corrected buy is in it."""
     added_to_pile = _added_to_pile(session, entry)
     if entry.status == EntryStatus.DRAFT:
-        ledger.require_writer(user, "delete drafts")
+        if not at_show:
+            require(user, "delete drafts", Permission.KEEP_BOOKS)
         _undo_cards(session, entry)
         _delete_sales(session, entry)
     ledger.delete_draft(session, user, entry)
