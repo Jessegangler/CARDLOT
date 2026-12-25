@@ -97,7 +97,7 @@ def ask(session: Session, plan: BackupPlan, user: User, backup: Path, confirm: s
     if waiting:
         raise BookkeepingError(f"{waiting} Nothing was changed.")
     try:
-        saved = backup_zip.make_zip(plan, keep=backup)
+        saved = backup_zip.make_zip(plan, keep={backup, *still_needed(plan)})
     except Exception as error:  # noqa: BLE001 (any failure here must stop the restore)
         raise BookkeepingError(f"Today's books couldn't be saved first, so nothing was changed: {error}") from error
     asked = Asked(
@@ -109,7 +109,6 @@ def ask(session: Session, plan: BackupPlan, user: User, backup: Path, confirm: s
         undo=undo,
     )
     (plan.backups_dir / PENDING).write_text(json.dumps(asdict(asked)), encoding="utf-8")
-    (plan.backups_dir / DONE).unlink(missing_ok=True)
     audit.log(session, user, "backup.restore_asked", "backups", "", backup.name)
     return asked
 
@@ -119,6 +118,13 @@ def pending(plan: BackupPlan) -> Asked | None:
         return Asked(**json.loads((plan.backups_dir / PENDING).read_text(encoding="utf-8")))
     except (OSError, ValueError, TypeError):
         return None
+
+
+def still_needed(plan: BackupPlan) -> set[Path]:
+    """The files that must not be cleared out: the backup waiting for the next start, and the books that Undo of the
+    last restore puts back."""
+    asked, last = pending(plan), last_done(plan) or {}
+    return {Path(file) for file in (asked.backup if asked else "", last.get("saved_first")) if file}
 
 
 def cancel(plan: BackupPlan) -> None:
@@ -159,7 +165,7 @@ def _saved_again(plan: BackupPlan, asked: Asked) -> Asked:
     database = sqlite_path(plan.db_url)
     if not database.exists():
         return asked
-    saved = backup_zip.make_zip(plan, keep=Path(asked.backup))
+    saved = backup_zip.make_zip(plan, keep={Path(asked.backup)})
     floor = _higher(asked.serial_floor, _highest_serial(database))
     return replace(asked, saved_first=str(saved.path), serial_floor=floor)
 
@@ -169,7 +175,7 @@ def restore_from_command_line(plan: BackupPlan, backup: Path) -> restore.Restore
     restore from the screen."""
     floor = _highest_serial(sqlite_path(plan.db_url))
     try:
-        saved = str(backup_zip.make_zip(plan, keep=backup).path)
+        saved = str(backup_zip.make_zip(plan, keep={backup}).path)
     except Exception:  # noqa: BLE001 (books too damaged to back up are a reason to restore, not to stop)
         saved = ""
     restored = restore.restore(plan, backup)

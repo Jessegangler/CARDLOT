@@ -120,8 +120,7 @@ def make_backup(plan: ApproversPlan, request: Request) -> BackedUpOut:
     ``problems`` says in plain words what went wrong, if anything did."""
     problems = back_up_now(plan, request.app.state.session_factory)
     try:
-        waiting = restore_pending.pending(plan)  # its file must still be there at the next start
-        made = backup_zip.make_zip(plan, keep=Path(waiting.backup) if waiting else None)
+        made = backup_zip.make_zip(plan, keep=restore_pending.still_needed(plan))
         if plan.second_folder is not None:
             backup_zip.copy_zip(made, plan.second_folder)
     except BookkeepingError as problem:
@@ -186,6 +185,11 @@ async def check_uploaded(file: UploadFile, plan: ApproversPlan) -> dict:
     if not name.lower().endswith((".zip", ".db")):
         raise BookkeepingError("That isn't a CARDLOT backup. Use a CARDLOT-backup ZIP, or a backup's .db file.")
     folder = plan.backups_dir / UPLOADED_FOLDER
+    waiting = restore_pending.pending(plan)
+    if waiting and Path(waiting.backup).parent == folder:
+        raise BookkeepingError(
+            "The file dropped before goes back when CARDLOT starts again. Finish or cancel that first."
+        )
     folder.mkdir(parents=True, exist_ok=True)
     # Only the newest drop is kept: older ones would fill a small drive with leftovers of up to 8 GB each.
     for older in folder.iterdir():

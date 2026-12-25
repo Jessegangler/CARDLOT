@@ -150,3 +150,65 @@ def test_a_restore_can_be_taken_back_before_the_restart_and_only_the_approver_as
     client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
     client = restart(client, tmp_path)
     assert cards(client) == ["CL-000001"]  # nothing was restored
+
+
+def drop(client, headers, name, data):
+    return client.post("/api/backups/restore/check", files={"file": (name, data)}, headers=headers)
+
+
+def newest_zip(client, headers):
+    """Save a backup now, and return the name and the bytes of its ZIP."""
+    assert client.post("/api/backups", headers=headers).status_code == 200
+    name = client.get("/api/backups", headers=headers).json()["zips"][0]["name"]
+    return name, client.get(f"/api/backups/zips/{name}/download", headers=headers).content
+
+
+def test_dropping_another_file_never_replaces_the_one_waiting_to_go_back(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+    _, one_card = newest_zip(client, headers)
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+    _, two_cards = newest_zip(client, headers)
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+    assert drop(client, headers, "TEST backup.zip", one_card).status_code == 200
+    asked = client.post("/api/backups/restore", json={"confirm": "RESTORE"}, headers=headers)
+    assert asked.json()["pending"] == "TEST backup.zip"
+
+    drop(client, headers, "TEST backup.zip", two_cards)  # only looked at, never asked for
+
+    client = restart(client, tmp_path)
+    assert cards(client) == ["CL-000001"]
+    # With nothing waiting any more, the next file can be dropped.
+    assert drop(client, sign_in(client, "test-approver"), "TEST backup.zip", two_cards).status_code == 200
+
+
+def restore_one_card_of_two(client, tmp_path):
+    """Two cards in the books, and a backup from when there was one put back. Returns the client and headers."""
+    headers = sign_in(client, "test-approver")
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+    backup, _ = newest_zip(client, headers)
+    client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
+    client.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=headers)
+    client = restart(client, tmp_path)
+    assert cards(client) == ["CL-000001"]
+    return client, sign_in(client, "test-approver")
+
+
+def test_saving_backups_after_a_restore_never_deletes_the_books_undo_puts_back(client, tmp_path):
+    client, headers = restore_one_card_of_two(client, tmp_path)
+    for _ in range(3):  # three backup files are kept
+        assert client.post("/api/backups", headers=headers).status_code == 200
+
+    undo = client.post("/api/backups/restore/undo", json={"confirm": "RESTORE"}, headers=headers)
+    assert undo.status_code == 200, undo.text
+    assert cards(restart(client, tmp_path)) == ["CL-000001", "CL-000002"]
+
+
+def test_taking_back_a_restore_keeps_undo_for_the_one_before(client, tmp_path):
+    client, headers = restore_one_card_of_two(client, tmp_path)
+    backup = client.get("/api/backups", headers=headers).json()["zips"][0]["name"]
+    client.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=headers)
+    assert client.delete("/api/backups/restore", headers=headers).json()["last"]["ok"] is True
+
+    undo = client.post("/api/backups/restore/undo", json={"confirm": "RESTORE"}, headers=headers)
+    assert undo.status_code == 200, undo.text
