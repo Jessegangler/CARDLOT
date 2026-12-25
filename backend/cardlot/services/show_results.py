@@ -289,7 +289,9 @@ def _by_way_of_paying(amounts: Iterable[tuple[str, int]]) -> list[Paid]:
         counts[method] += 1
         cents[method] += amount
     order = [PaymentMethod.SHOW_CASH, *PaymentMethod]
-    return [Paid(method, counts[method], cents[method]) for method in sorted(counts, key=order.index)]
+    place = {method.value: number for number, method in enumerate(order)}
+    ordered = sorted(counts, key=lambda method: (place.get(method, len(order)), method))
+    return [Paid(method, counts[method], cents[method]) for method in ordered]
 
 
 def _best_sale(session: Session, sales: list[CardShowSale]) -> BestSale | None:

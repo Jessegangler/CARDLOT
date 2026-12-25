@@ -7,18 +7,20 @@ interface OverlayProps {
   /** Closes it on a click beside the window. Leave it out where typed work could be lost. */
   onClickBeside?: () => void;
   ref?: RefObject<HTMLDivElement | null>;
+  /** The darkened layer's look, where it isn't the usual one (Bookkeeping's is its own). */
+  className?: string;
   children: ReactNode;
 }
 
 /** A window over the page, with the page darkened behind it. It keeps the keyboard: see useKeepFocus. */
-export function Overlay({ label, onClickBeside, ref, children }: OverlayProps) {
+export function Overlay({ label, onClickBeside, ref, className = "purchase-overlay", children }: OverlayProps) {
   const own = useRef<HTMLDivElement>(null);
   const box = ref ?? own;
   useKeepFocus(box);
   return (
     <div
       ref={box}
-      className="purchase-overlay"
+      className={className}
       role="dialog"
       aria-modal="true"
       aria-label={label}

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setFeaturesOff } from "../../lib/features";
 import { todayLocal } from "../performance/dateRange";
 import { ShowDayTodos } from "./ShowDayTodos";
 
@@ -68,4 +69,20 @@ describe("ShowDayTodos", () => {
     expect(saved.map((todo) => todo.owner)).toEqual(["Lucas", "Lucas", "Lucas", "Lucas", "Jaren"]);
     expect(screen.queryByRole("button")).toBeNull();
   });
+});
+
+it("leaves out a job about something the business has turned off", async () => {
+  setFeaturesOff(["mileage"]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const jobs = [...JOBS.slice(0, 4), { ...JOBS[4], needs: "mileage" }];
+      const body = String(input) === "/api/calendar/events" ? [SHOW] : String(input) === "/api/show-jobs" ? jobs : [];
+      return new Response(JSON.stringify(body));
+    }),
+  );
+  render(<ShowDayTodos onTodosAdded={() => undefined} canChange />);
+  expect(await screen.findByText("Deposit (TEST show)")).toBeInTheDocument();
+  expect(screen.queryByText("Mileage (TEST show)")).toBeNull();
+  setFeaturesOff([]);
 });

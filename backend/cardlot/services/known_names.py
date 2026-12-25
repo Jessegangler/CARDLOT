@@ -35,6 +35,10 @@ CONTACT_KINDS = {
 }
 
 
+# Stands where the name of a person we deleted was (services/person_data.py). Never suggested.
+DELETED_NAME = "deleted customer"
+
+
 @dataclass(frozen=True)
 class KnownName:
     name: str
@@ -49,7 +53,7 @@ def matching_names(session: Session, kind: NameKind, text: str, limit: int) -> l
         return []
     spellings: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for name, times in _contacts(session, kind) + _names_in_references(session, kind):
-        if wanted in name.casefold():
+        if wanted in name.casefold() and name.casefold() != DELETED_NAME:
             spellings[name.casefold()][name] += times
     names = [
         KnownName(
