@@ -261,6 +261,7 @@ export interface PayoutLine {
   fees_cents: Record<string, number>;
   net_cents: number;
   card: Card | null;
+  cards_sold: number;
   match_method: string | null;
   net_after_fees_cents: number | null;
   profit_cents: number | null;

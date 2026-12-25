@@ -2,7 +2,8 @@
 
 Every few minutes CARDLOT asks eBay for new and changed orders, which only reads. A card eBay sold is locked: it
 can't be sold, traded or put in a show until the payout books it. Nothing is posted here; cost and inventory move with
-the payout. A cancelled order frees the card again. Only the order number is kept, never anything about the buyer.
+the payout. A cancelled order frees the card again. Of a group, only as many cards wait as eBay sold (#476). Only the
+order number is kept, never anything about the buyer.
 
 An order for a card that already left another way is a double sale (step 4, services/double_sales.py). To hear about one
 fast, eBay is asked every minute for WATCH_MINUTES after a listed card is sold elsewhere.
@@ -27,7 +28,16 @@ from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Sale, SaleItem, StillLiveOnEbay, User, WhatnotShowPlan, utcnow
 from ..permissions import Permission, require
-from . import double_sales, ebay_account, ebay_ending, ebay_health, notifications, payout_fetch, sabo_watches
+from . import (
+    double_sales,
+    ebay_account,
+    ebay_ending,
+    ebay_group_orders,
+    ebay_health,
+    notifications,
+    payout_fetch,
+    sabo_watches,
+)
 from .cards import SELLABLE_STATUSES
 
 CHECK_EVERY_SECONDS = 5 * 60
@@ -76,11 +86,12 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
         for card in session.scalars(select(Card).where(Card.ebay_order_id == order_id)):
             card.ebay_order_id, card.ebay_order_by_hand = "", False
             audit.log(session, None, "card.ebay_order_cancelled", "card", card.id, card.serial)
+        for card in ebay_group_orders.cancelled(session, order_id):
+            audit.log(session, None, "card.ebay_order_cancelled", "card", card.id, card.serial)
         return
-    for line in order.get("lineItems", []):
-        card = _card_of(session, line)
-        # A group sells one card at a time and can't be locked as a whole: the payout takes its one card.
-        if card is None or card.group_count > 1:
+    for card, count in _cards_in(session, order).items():
+        if card.group_count > 1 or ebay_group_orders.is_known(session, card, order_id):
+            _take_from_group(session, card, order_id, count, sold)
             continue
         if card.ebay_order_id and (card.ebay_order_id == order_id or card.ebay_order_by_hand):
             # Known already. A number a person typed gives way to eBay's own: it may have had a typo.
@@ -107,6 +118,30 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
             _lock(session, card, order_id)
             sold.append(card.serial)
             audit.log(session, None, "card.sold_on_ebay", "card", card.id, f"{card.serial}, order {order_id}")
+
+
+def _cards_in(session: Session, order: dict[str, Any]) -> dict[Card, int]:
+    """The cards CARDLOT knows in this order, and how many of each. One card can be on several lines."""
+    counts: dict[Card, int] = {}
+    for line in order.get("lineItems", []):
+        card = _card_of(session, line)
+        if card is not None:
+            counts[card] = counts.get(card, 0) + line.get("quantity", 1)
+    return counts
+
+
+def _take_from_group(session: Session, card: Card, order_id: str, count: int, sold: list[str]) -> None:
+    """Once per order, and not when its payout came in first: that asks about any card it couldn't place."""
+    if card.status not in SELLABLE_STATUSES or ebay_group_orders.is_known(session, card, order_id):
+        return
+    if double_sales.already_booked(session, order_id):
+        return
+    missing = ebay_group_orders.keep(session, card, order_id, count)
+    if missing:
+        notifications.sold_on_ebay_too_many(session, card.serial, count, missing)
+    else:
+        sold.append(card.serial if count == 1 else f"{count} x {card.serial}")
+    audit.log(session, None, "card.sold_on_ebay", "card", card.id, f"{count} x {card.serial}, order {order_id}")
 
 
 def _booked(session: Session, card: Card, order_id: str) -> bool:

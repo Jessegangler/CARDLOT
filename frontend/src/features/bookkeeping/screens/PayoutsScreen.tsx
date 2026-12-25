@@ -148,6 +148,7 @@ function PayoutCard({
                         {line.card ? (
                           <>
                             {line.card.serial}
+                            {line.cards_sold > 1 ? ` × ${line.cards_sold}` : null}
                             <div className="bkMuted">{line.card.description}</div>
                           </>
                         ) : null}

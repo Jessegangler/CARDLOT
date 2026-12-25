@@ -176,6 +176,13 @@ def sold_on_ebay(session: Session, serials: list[str], gone: list[str]) -> None:
         session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
 
 
+def sold_on_ebay_too_many(session: Session, serial: str, sold: int, missing: int) -> None:
+    """eBay sold more cards of a group than are left (#476). Said once: the order is kept from then on."""
+    title = f"eBay sold {sold} of {serial}, but {sold - missing} {'is' if sold - missing == 1 else 'are'} left"
+    body = "Count the cards. If they aren't there, cancel the order on eBay today, or send the buyer what you have."
+    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
 def ebay_payout_came_in(session: Session, payout_ref: str, net_cents: int, needs_a_look: bool) -> None:
     """CARDLOT fetched it by itself (#229): a draft until Jesse approves it."""
     body = "Some of its lines need a look first. " if needs_a_look else ""
