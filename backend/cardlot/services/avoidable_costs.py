@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, ExpenseNote, ExpenseNoteKind, User
+from ..permissions import Permission, require
 from .completed_sales import completed_sales
-from .ledger import require_writer
 
 # Fees and postage above this share of the price are listed. Ordinary fees are far below it.
 HIGH_FEES_PERCENT = 50
@@ -88,7 +88,7 @@ def add_note(
     about_id: int | None = None,
 ) -> ExpenseNote:
     """``about_id`` is the written cost that a lesson answers."""
-    require_writer(user, "add notes")
+    require(user, "add notes", Permission.KEEP_BOOKS)
     if not text.strip():
         raise BookkeepingError("Write something first.")
     if about_id is not None and session.get(ExpenseNote, about_id) is None:
@@ -102,7 +102,7 @@ def add_note(
 
 def delete_note(session: Session, user: User, note_id: int) -> None:
     """A lesson stays when the cost it answers is deleted."""
-    require_writer(user, "delete notes")
+    require(user, "delete notes", Permission.KEEP_BOOKS)
     note = session.get(ExpenseNote, note_id)
     if note is None:
         raise NotFound("That note is already gone.")

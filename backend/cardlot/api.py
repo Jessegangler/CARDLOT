@@ -23,6 +23,7 @@ from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
 from .config import OWN_ADDRESS, load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
+from .deps import check_permission
 from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
@@ -30,7 +31,6 @@ from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, P
 from .leaked_passwords import is_leaked
 from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
-from .permissions import require_named_route
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
 from .routes import (
@@ -69,6 +69,7 @@ from .routes import (
     purchase_drafts,
     receipts,
     reports,
+    roles,
     sabo,
     sabo_watches,
     sale_records,
@@ -202,7 +203,7 @@ def create_app(
         stop.set()
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
 
-    app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(require_named_route)])
+    app = FastAPI(title="CARDLOT", version=__version__, lifespan=lifespan, dependencies=[Depends(check_permission)])
     app.state.session_factory = session_factory
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
@@ -221,6 +222,7 @@ def create_app(
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(users.router)
+    app.include_router(roles.router)
     app.include_router(business.router)
     app.include_router(accounts.router)
     app.include_router(dashboard.router)

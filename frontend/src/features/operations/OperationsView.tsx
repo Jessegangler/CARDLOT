@@ -4,7 +4,9 @@
 
 import { useState } from "react";
 import type { Item, ViewProps } from "../../app/types";
+import { mayOpen } from "../../lib/access";
 import { SlidingRow } from "../../lib/SlidingRow";
+import { can } from "../../lib/whoIsIn";
 import { DocumentsTab } from "./DocumentsTab";
 import { RunsOutSoon } from "./documents/RunsOutSoon";
 import { BusinessHistory } from "./history/BusinessHistory";
@@ -26,13 +28,20 @@ export function OperationsView({ v }: ViewProps) {
             Company files, the mileage log, and the history of everything done in the business.
           </div>
         </div>
-        <RunsOutSoon
-          changes={paperChanges}
-          open={(name) => {
-            setPaper({ name, times: paper.times + 1 });
-            v.goOps("docs");
-          }}
-        />
+        {mayOpen("ops", "docs") ? (
+          <RunsOutSoon
+            changes={paperChanges}
+            open={(name) => {
+              setPaper({ name, times: paper.times + 1 });
+              v.goOps("docs");
+            }}
+          />
+        ) : can("log_own") ? (
+          // On Documents for who may open that. Everyone else who has expenses logs them here.
+          <button className="btn2" style={{ justifySelf: "start", alignSelf: "start" }} onClick={v.openExpense}>
+            + New expense
+          </button>
+        ) : null}
         <SlidingRow className="tab-row" open={v.opsTab}>
           {(v.opsTabs ?? []).map((t: Item) => (
             <button key={t.l} className={t.cls} aria-current={t.isOpen ? "page" : undefined} onClick={t.go}>

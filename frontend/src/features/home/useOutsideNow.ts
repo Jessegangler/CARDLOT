@@ -12,6 +12,6 @@ export function useOutsideNow(): OutsideNow {
 }
 
 /** A server that could not be reached reads the same as a service that could not. */
-function figuresOf({ data, error }: Loaded<OutsideFigures>): OutsideFigures | null {
+function figuresOf({ data, error }: Loaded<OutsideFigures | null>): OutsideFigures | null {
   return error ? { state: "error", error, figures: {}, show_title: "", show_date: "" } : data;
 }

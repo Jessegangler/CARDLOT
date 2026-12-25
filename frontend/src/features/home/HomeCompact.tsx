@@ -23,6 +23,7 @@ import { SideDecor } from "./SideDecor";
 import { TeamTabs } from "./TeamTabs";
 import { UpNext } from "./UpNext";
 import type { ScreenSize } from "../../lib/useScreenSize";
+import { can } from "../../lib/whoIsIn";
 import { WeekList } from "./WeekList";
 
 interface HomeCompactProps {
@@ -38,6 +39,7 @@ interface HomeCompactProps {
 export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompactProps) {
   const today = todayLocal();
   const month = today.slice(0, 7);
+  const seesSales = can("see_cost");
   const scores = useLoad(() => loadScoreboard(month), month);
   const { mine, others } = splitTeam(members);
   const next: Item | undefined = v.upcoming?.[0];
@@ -59,10 +61,10 @@ export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompa
         {parts.greeting}
         <span className="home-hello-day">{weekdayOf(today)}</span>
       </div>
-      <JumpTo places={[teamTitle, "Figures", "Calendar", "Sales", "News"]} />
+      <JumpTo places={[teamTitle, "Figures", "Calendar", ...(seesSales ? ["Sales"] : []), "News"]} />
       <div className="home-alerts">
         <ShowsToWrapUp v={v} />
-        <ShowsWithoutDrive />
+        {can("see_mileage") ? <ShowsWithoutDrive /> : null}
         <Problem error={recaps.error} />
         {next ? (
           <div className="home-next">
@@ -80,7 +82,7 @@ export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompa
             {board}
           </TeamTabs>
         ) : null}
-        <WeekList team={members} goTo={v.goTo} />
+        {can("see_books") ? <WeekList team={members} goTo={v.goTo} /> : null}
       </Part>
       <Part title="Figures" beside={parts.dates}>
         {parts.figures}
@@ -92,9 +94,11 @@ export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompa
           </div>
           <HomeShortcuts />
         </Part>
-        <Part title="Sales" isPlain>
-          <RecentSales today={today} />
-        </Part>
+        {seesSales ? (
+          <Part title="Sales" isPlain>
+            <RecentSales today={today} />
+          </Part>
+        ) : null}
         <Part title="News" isPlain>
           <div className="card">{parts.headlines}</div>
         </Part>

@@ -208,6 +208,8 @@ WORDINGS = {
     "user.picture": Wording(SYSTEM, "Changed their picture:"),
     "user.sign_out_others": Wording(SYSTEM, "Signed out everywhere else:"),
     "user.role": Wording(SYSTEM, "Changed a role:"),
+    "role.save": Wording(SYSTEM, "Saved the role"),
+    "role.delete": Wording(SYSTEM, "Deleted the role"),
     "user.rename": Wording(SYSTEM, "Changed a name:"),
     "user.sign_in": Wording(SYSTEM, "Signed in"),
 }

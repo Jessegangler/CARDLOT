@@ -1,6 +1,7 @@
 // View model for calendar: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { can } from "../../lib/whoIsIn";
 import {
   dateOfKey,
   dropEvent,
@@ -102,7 +103,7 @@ export const calendarMethods = {
             shows.find((x) => x.calendar_event_id === r.id && x.day === dateOfKey(key(y, m, d))),
             r.id,
           ),
-          canEdit: !r.from,
+          canEdit: !r.from && can("team"),
           title: r.title,
           short: r.title.length > 22 ? r.title.slice(0, 21) + "…" : r.title,
           time: timeText(r),
@@ -189,6 +190,7 @@ export const calendarMethods = {
     };
     const startAdd = (y, m, d) => (e) => {
       if (e && e.stopPropagation) e.stopPropagation();
+      if (!can("team")) return;
       clearTimeout(this._grow);
       this.setState({
         cal: Object.assign({}, c, { y, m, d, view: c.view === "week" ? "week" : "month" }),

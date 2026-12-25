@@ -25,13 +25,13 @@ from ..imports.any_sheet.drafts import CardDraft, TypedCells, fill_in_from_title
 from ..imports.any_sheet.fields import FIELD_BY_KEY
 from ..models import Card, CardStatus, InventoryImport, User, as_utc, utcnow
 from ..money import Cents, dollars
+from ..permissions import Permission, require
 from ..us_time import EASTERN, local
 from . import cards_already_in
 from .card_names import name_key, use_spellings_in_use
 from .card_traces import fingerprint_of_new, what_happened
 from .cards import next_serials
 from .cards_already_in import Asked, Doubt
-from .ledger import require_approver
 
 IMPORTS_SHOWN = 10
 CARDS_NAMED = 5
@@ -150,7 +150,7 @@ def save(
     seen_cost_cents: Cents,
     seen: str,
 ) -> InventoryImport:
-    require_approver(user, "bring in an inventory")
+    require(user, "bring in an inventory", Permission.IMPORT_CARDS)
     found = _read_file(session, data, file_name, choices)
     # From here no other save can add cards, take the same serials, or bring in the same file.
     start_transaction(session)
@@ -218,7 +218,7 @@ def recent(session: Session) -> list[RecentImport]:
 
 def undo(session: Session, user: User | None, import_id: int) -> InventoryImport:
     """Take its cards out again. Cards that are gone already are no reason to refuse."""
-    require_approver(user, "undo an import")
+    require(user, "undo an import", Permission.IMPORT_CARDS)
     start_transaction(session)
     row = session.get(InventoryImport, import_id)
     if row is None:
