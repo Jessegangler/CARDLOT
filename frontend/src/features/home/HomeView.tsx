@@ -14,6 +14,7 @@ import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
+import { CLAIMS_PARTNER, ClaimNotes } from "./ClaimNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { KeepingUp } from "./KeepingUp";
 import { OutsideImpressions } from "./OutsideImpressions";
@@ -331,12 +332,15 @@ export function HomeView({ v }: ViewProps) {
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteHint}</span>
                     </div>
-                    <RecapNotes
-                      recaps={recaps}
-                      person={m.name}
-                      canOpen={m.canOpenRecap}
-                      open={(period) => v.openRecap(period, m.name)}
-                    />
+                    <div className="board-top">
+                      {m.name === CLAIMS_PARTNER ? <ClaimNotes canOpen={m.canOpenRecap} /> : null}
+                      <RecapNotes
+                        recaps={recaps}
+                        person={m.name}
+                        canOpen={m.canOpenRecap}
+                        open={(period) => v.openRecap(period, m.name)}
+                      />
+                    </div>
                     <div className={m.boardCls} data-board={m.name} onPointerDown={m.pressBoard} onClick={m.clickBoard}>
                       {(m.notes ?? []).map((n: Item) => (
                         <StickyNote key={n.id} note={n} />
