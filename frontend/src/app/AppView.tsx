@@ -35,6 +35,7 @@ import { SettingsView } from "../features/settings/SettingsView";
 import { UpdateNote } from "../features/update/UpdateNote";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
+import { TurnedOff } from "./TurnedOff";
 import { can } from "../lib/whoIsIn";
 
 export function AppView({ v }: ViewProps) {
@@ -60,7 +61,8 @@ export function AppView({ v }: ViewProps) {
   OPERATIONS HUB (screen 'ops')  ·  company files + mileage log.
   Flowchart: not drawn yet (WIP in the sync log). Linked from Sabo > Operations.
 ====================================================================== */}
-        {v.isOps ? <OperationsView v={v} /> : null}
+        {v.isTurnedOff ? <TurnedOff openSettings={v.openSettings} openAnyway={v.openAnyway} /> : null}
+        {v.isOps && !v.isTurnedOff ? <OperationsView v={v} /> : null}
         {v.isSettings ? <SettingsView v={v} /> : null}
         {/* =====================================================================
   S.A.B.O. AI (screen 'sabo')  ·  Sales, Acquisitions, Bookkeeping, Operations  ·  concept doc "Sabo AI concept"
@@ -69,7 +71,7 @@ export function AppView({ v }: ViewProps) {
   Bookkeeping Sabo (payout drop-in, bank line coding) lives in the Bookkeeping hub, not here.
   CHANNELS: eBay is the one selling channel for now (one-stop eBay). Whatnot = groundwork only (tab "Whatnot (later)").
 ====================================================================== */}
-        {v.isSabo ? <SaboView v={v} /> : null}
+        {v.isSabo && !v.isTurnedOff ? <SaboView v={v} /> : null}
         {/* =====================================================================
   BOOKKEEPING (screen 'bookkeeping')  ·  flowchart pages B0 to B11 in "CARDLOT Future App Blueprint v5.drawio"
   LOOK AND FLOW: plain accounting-software layout on purpose (Jesse is used to Xero's flow):
@@ -79,8 +81,8 @@ export function AppView({ v }: ViewProps) {
 ====================================================================== */}
         {v.isBooks ? <BookkeepingView v={v} /> : null}
         {v.isPerf ? <PerformanceView v={v} /> : null}
-        {v.isInv ? <InventoryView v={v} /> : null}
-        {v.isEvents ? <EventsView v={v} /> : null}
+        {v.isInv && !v.isTurnedOff ? <InventoryView v={v} /> : null}
+        {v.isEvents && !v.isTurnedOff ? <EventsView v={v} /> : null}
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}

@@ -1,6 +1,7 @@
 // Which permission each page needs (#437). Menus, tabs, links, search and the address bar all ask here, so none of them
 // leads to a page the person can't open. app/menusFollowPermissions.test.tsx opens every page as every role.
 
+import { uses, type Feature } from "./features";
 import { can, type Permission } from "./whoIsIn";
 
 /** What every page of a screen needs, and what single pages need on top of it. One that isn't here is for everyone. */
@@ -15,6 +16,23 @@ const NEEDS: Record<string, { all?: Permission; pages?: Record<string, Permissio
   notifs: { pages: { history: "see_books" } },
   settings: { pages: { connections: "see_books" } },
 };
+
+/** The parts of the business a page is about (#492). It is out of the menus once every one of them is turned off. */
+const ABOUT: Record<string, Record<string, Feature[]>> = {
+  inventory: { grading: ["grading"], consignment: ["consignment"], low: ["low_value"] },
+  events: { all: ["in_person", "whatnot"], shows: ["in_person"], whatnot: ["whatnot"] },
+  ops: { miles: ["mileage"] },
+  sabo: { sell: ["ebay"], deals: ["ebay"], wn: ["whatnot"] },
+};
+
+/** Whether the business turned off everything this page is about. */
+export function isTurnedOff(screen: string, page?: string): boolean {
+  const parts = (page !== undefined && ABOUT[screen]?.[page]) || [];
+  return parts.length > 0 && !parts.some(uses);
+}
+
+/** Whether a menu shows the page. An old link to one that is turned off still opens, and says so (TurnedOff.tsx). */
+export const inMenu = (screen: string, page?: string): boolean => mayOpen(screen, page) && !isTurnedOff(screen, page);
 
 export function mayOpen(screen: string, page?: string): boolean {
   const { all, pages = {} } = NEEDS[screen] ?? {};
@@ -32,9 +50,15 @@ export interface LinkShape {
   settingsTab?: unknown;
 }
 
-export function mayFollow(link: LinkShape): boolean {
+/** The page a link opens, when it names one. */
+function pageOf(link: LinkShape): string | undefined {
   const { screen, tab, ops, sabo, settings, settingsTab } = link;
   const pages: Record<string, unknown> = { ops, sabo: sabo ?? tab, settings: settings ?? settingsTab, inventory: tab };
   const page = pages[screen];
-  return mayOpen(screen, typeof page === "string" ? page : undefined);
+  return typeof page === "string" ? page : undefined;
 }
+
+export const mayFollow = (link: LinkShape): boolean => mayOpen(link.screen, pageOf(link));
+
+/** Whether search offers the page. */
+export const suggests = (link: LinkShape): boolean => inMenu(link.screen, pageOf(link));

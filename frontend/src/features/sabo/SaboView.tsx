@@ -3,6 +3,7 @@
 
 import "./sabo.css";
 import type { ViewProps } from "../../app/types";
+import { inMenu } from "../../lib/access";
 import { SlidingRow } from "../../lib/SlidingRow";
 import { can } from "../../lib/whoIsIn";
 import { SaboSeller } from "../inventory/saboSeller/SaboSeller";
@@ -43,16 +44,18 @@ export function SaboView({ v }: ViewProps) {
         </div>
       </div>
       <SlidingRow className="tab-row" open={tab}>
-        {(Object.keys(TABS) as SaboTab[]).map((key) => (
-          <button
-            key={key}
-            className={key === tab ? "acctTab acctTabOn" : "acctTab"}
-            aria-current={key === tab ? "page" : undefined}
-            onClick={() => v.openSaboTab(key)}
-          >
-            {TABS[key]}
-          </button>
-        ))}
+        {(Object.keys(TABS) as SaboTab[])
+          .filter((key) => inMenu("sabo", key))
+          .map((key) => (
+            <button
+              key={key}
+              className={key === tab ? "acctTab acctTabOn" : "acctTab"}
+              aria-current={key === tab ? "page" : undefined}
+              onClick={() => v.openSaboTab(key)}
+            >
+              {TABS[key]}
+            </button>
+          ))}
       </SlidingRow>
       {tab === "home" ? <SaboOverviewTab openTab={v.openSaboTab} openBooks={v.openBooks} goTo={v.goTo} /> : null}
       {tab === "sell" ? (

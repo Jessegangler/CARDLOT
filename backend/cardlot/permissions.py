@@ -508,6 +508,8 @@ _ROUTES: dict[Permission, str] = {
         U /business/logo
         D /business/logo
         U /business/home-links
+        G /business/features
+        U /business/features/{key}
         U /show-jobs
         U /sabo/ebay/listing-settings
         U /sabo/ebay-auto-end
