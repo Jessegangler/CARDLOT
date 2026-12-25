@@ -563,7 +563,7 @@
   }
   .inv-db .card-table tbody .card-table-title {
     order: -1;
-    flex: 1 1 calc(100% - 50px);
+    flex: 1 1 calc(100% - 60px);
   }
   .inv-db .card-table tbody .card-table-tick {
     order: -2;
@@ -618,9 +618,6 @@
   }
 }
 @media (max-width: 619px) {
-  .inv-db .card-table tbody .card-table-title {
-    flex-basis: calc(100% - 60px);
-  }
   .inv-tabs {
     flex-wrap: nowrap;
   }
