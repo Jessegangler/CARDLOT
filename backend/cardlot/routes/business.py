@@ -22,6 +22,14 @@ class BusinessIn(BaseModel):
     time_zone: str = Field(default="", max_length=20)
     serial_prefix: str = Field(default="", max_length=5)
     first_month: int = Field(default=0, ge=0, le=12)  # of the business year; 0 keeps the one saved
+    bank_account_id: int = Field(default=0, ge=0)  # where the business banks; 0 keeps the one saved
+
+
+class BankChoice(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
 
 
 class BusinessOut(BusinessIn):
@@ -29,11 +37,16 @@ class BusinessOut(BusinessIn):
 
     logo_name: str = ""  # changes with every new logo; "" for none
     first_month_fixed_because: str = ""  # why it can't change any more; "" while it can
+    bank_choices: list[BankChoice] = []
+    bank_fixed_because: str = ""
 
 
 def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
     out = BusinessOut.model_validate(row)
     out.first_month_fixed_because = business.first_month_fixed_because(session)
+    out.bank_account_id = business.bank_account_id(session)
+    out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
+    out.bank_fixed_because = business.bank_fixed_because(session)
     return out
 
 
