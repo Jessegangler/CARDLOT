@@ -58,4 +58,13 @@ keyboard and screen readers follow that order.
 - **When what had the keyboard's focus disappears, the focus moves on** to what took its place (`useFocusIfLost`).
 - **The first screen of a phone is for today's work.** What there is to look at comes after, with `JumpTo` to get there.
 
-If #439 lets people switch sticky notes off: leave out `NotesPart`, or the right half of `TodoCard`, with the trash can.
+## Which boxes are on, and in what order (#439)
+
+`homeBoxes.ts` has the list: every box, the permission it needs, and its place on a computer and on a phone or tablet. **A new
+box goes there too.** `HomeView` and `HomeCompact` draw what `shownBoxes()` gives them.
+
+- A box moves within its place. To-dos and sticky notes move together, because they are one card per person. A computer
+  and a phone each keep their own order, and a box that is off is off on both.
+- The server (`services/home_layout.py`) keeps each person's own choice, and what the owner set for a role. A lock means the
+  role's counts. It never decides what someone may see: a box they may not have isn't offered, whatever is saved.
+- Current listings and Total sales are not on the list until #268 is settled.

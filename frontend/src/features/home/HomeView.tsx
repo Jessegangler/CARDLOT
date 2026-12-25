@@ -4,7 +4,7 @@
 // The view only renders; every value and handler comes from the view model (v).
 
 import { uses } from "../../lib/features";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import "./home.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
@@ -16,8 +16,10 @@ import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
+import { ChangeHome } from "./ChangeHome";
 import { ComingUp } from "./ComingUp";
 import { Headlines } from "./Headlines";
+import { kindOf, shownBoxes, STANDARD_LAYOUT } from "./homeBoxes";
 import { HomeCompact } from "./HomeCompact";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { MOST_OPEN_BOARDS, splitTeam, type HomeMember } from "./homeTeam";
@@ -53,12 +55,7 @@ export function HomeView({ v }: ViewProps) {
   const lost = useLoad(loadLostCards).data ?? [];
   const size = useScreenSize();
   const members: HomeMember[] = v.members ?? [];
-  const { mine, others } = splitTeam(members);
-  const hasTabs = members.length > MOST_OPEN_BOARDS;
-  const workShape = hasTabs ? "home-work-team" : members.length === 1 ? "home-work-solo" : "";
-  const board = (member: HomeMember) => (
-    <TodoCard key={member.id} member={member} recaps={recaps} lost={lost} openRecap={v.openRecap} />
-  );
+  const { shows, places } = shownBoxes(v.homeSettings?.layout ?? STANDARD_LAYOUT, kindOf(size), can);
   const greeting = <Greeting v={v} />;
   const dates = !can("see_cost") ? null : <DateRangePicker range={range} today={today} change={setRange} />;
   // Before changing what these two boxes show, settle issue #268 first: see HomeStats.tsx.
@@ -82,28 +79,48 @@ export function HomeView({ v }: ViewProps) {
   );
   if (size !== "desktop") {
     const parts = { greeting, dates, figures, sabo, headlines };
-    return <HomeCompact v={v} size={size} members={members} recaps={recaps} lost={lost} parts={parts} />;
+    return <HomeCompact {...{ v, size, members, recaps, lost, parts, shows, places }} />;
   }
+  const next = v.upcoming?.[0];
+  const boxes: Record<string, ReactNode> = {
+    calendar: <ComingUp v={v} />,
+    next: next ? (
+      <>
+        <UpNext next={next} />
+        {next.show ? <CalendarShowButtons show={next.show} viewer={v.me} /> : null}
+      </>
+    ) : null,
+    shortcuts: <HomeShortcuts />,
+    sabo,
+    keeping_up: <KeepingUp goTo={v.goTo} />,
+    week: <WeekReel goTo={v.goTo} />,
+    news: headlines,
+    sales: <RecentSales today={today} />,
+  };
+  const [left, middle, beside, right] = places;
+  const work = (
+    <HomeWork
+      key="boards"
+      v={v}
+      members={members}
+      shows={{ todos: shows("todos"), notes: shows("notes") }}
+      beside={beside.map((id) => (
+        <Fragment key={id}>{boxes[id]}</Fragment>
+      ))}
+      board={(member) => (
+        <TodoCard
+          key={member.id}
+          {...{ member, recaps, lost }}
+          shows={{ todos: shows("todos"), notes: shows("notes") }}
+          openRecap={v.openRecap}
+        />
+      )}
+    />
+  );
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
-        <aside
-          className="home-side"
-          style={{
-            flex: "1 1 240px",
-            maxWidth: "280px",
-            background: "var(--card)",
-            borderRight: "1px solid var(--line)",
-            padding: "18px 16px",
-            boxSizing: "border-box",
-          }}
-        >
-          <ComingUp v={v} />
-          <UpNext next={(v.upcoming ?? [])[0]} />
-          {v.upcoming?.[0]?.show ? <CalendarShowButtons show={v.upcoming[0].show} viewer={v.me} /> : null}
-          <HomeShortcuts />
-          <SideDecor side="left" />
-        </aside>
+        <SideColumn side="left" ids={left.filter((id) => boxes[id])} boxes={boxes} hasPictures={shows("pictures")} />
         <main
           style={{
             flex: "999 1 520px",
@@ -130,48 +147,90 @@ export function HomeView({ v }: ViewProps) {
           <ShowsToWrapUp v={v} />
           {uses("mileage") && can("see_mileage") ? <ShowsWithoutDrive /> : null}
           {figures}
-          {sabo}
           <Problem error={recaps.error} />
-          <div className={`home-work ${workShape}`}>
-            {uses("todos") ? (
-              <div className="todoGrid">
-                <NoteFilters filters={v.noteFilters} />
-                {hasTabs ? (
-                  <>
-                    {mine ? board(mine) : null}
-                    <TeamTabs members={others}>{board}</TeamTabs>
-                  </>
-                ) : (
-                  members.map(board)
-                )}
-              </div>
-            ) : null}
-            <div className="home-work-side">
-              {uses("todos") ? <KeepingUp goTo={v.goTo} /> : null}
-              {can("see_books") ? <WeekReel goTo={v.goTo} /> : null}
-              {uses("todos") ? <TrashCan bump={Number(v.trashBump ?? 0)} /> : null}
-            </div>
-          </div>
+          {/* The boxes beside the boards stay when the boards are off. */}
+          {(middle.includes("boards") ? middle : [...middle, "boards"]).map((id) =>
+            id === "boards" ? work : <Fragment key={id}>{boxes[id]}</Fragment>,
+          )}
         </main>
-        <aside
-          className="home-side"
-          style={{
-            flex: "1 1 260px",
-            maxWidth: "320px",
-            background: "var(--card)",
-            borderLeft: "1px solid var(--line)",
-            padding: "18px 16px",
-            boxSizing: "border-box",
-          }}
-        >
-          {headlines}
-          <div className="home-side-sales" hidden={!can("see_cost")}>
-            {can("see_cost") ? <RecentSales today={today} /> : null}
-          </div>
-          <SideDecor side="right" />
-        </aside>
+        <SideColumn side="right" ids={right} boxes={boxes} hasPictures={shows("pictures")} />
       </div>
     </>
+  );
+}
+
+interface SideColumnProps {
+  side: "left" | "right";
+  ids: string[];
+  boxes: Record<string, ReactNode>;
+  hasPictures: boolean;
+}
+
+const SIDE_WIDTHS = { left: { flex: "1 1 240px", maxWidth: "280px" }, right: { flex: "1 1 260px", maxWidth: "320px" } };
+
+/** Left out when nothing is in it, so the middle gets the room. */
+function SideColumn({ side, ids, boxes, hasPictures }: SideColumnProps) {
+  if (!ids.length && !hasPictures) return null;
+  return (
+    <aside
+      className="home-side"
+      style={{
+        ...SIDE_WIDTHS[side],
+        background: "var(--card)",
+        [side === "left" ? "borderRight" : "borderLeft"]: "1px solid var(--line)",
+        padding: "18px 16px",
+        boxSizing: "border-box",
+      }}
+    >
+      {ids.map((id) => (
+        <div key={id} className={`home-side-box home-side-${id}`}>
+          {boxes[id]}
+        </div>
+      ))}
+      {hasPictures ? <SideDecor side={side} /> : null}
+    </aside>
+  );
+}
+
+interface HomeWorkProps extends ViewProps {
+  members: HomeMember[];
+  shows: { todos: boolean; notes: boolean };
+  beside: ReactNode[];
+  board: (member: HomeMember) => ReactNode;
+}
+
+/** The boards, and the boxes beside them. When there is only one of the two, it gets the whole width. */
+function HomeWork({ v, members, shows, beside, board }: HomeWorkProps) {
+  const { mine, others } = splitTeam(members);
+  const hasTabs = members.length > MOST_OPEN_BOARDS;
+  const hasBoards = shows.todos || shows.notes;
+  if (!hasBoards && !beside.length) return null;
+  const isInOneColumn = members.length === 1 || !hasBoards || !beside.length;
+  const shape = isInOneColumn ? "home-work-solo" : hasTabs ? "home-work-team" : "";
+  return (
+    <div className={`home-work ${shape}`}>
+      {hasBoards ? (
+        <div className="todoGrid">
+          {shows.notes ? <NoteFilters filters={v.noteFilters} /> : null}
+          {hasTabs ? (
+            <>
+              {mine ? board(mine) : null}
+              <TeamTabs members={others} shows={shows}>
+                {board}
+              </TeamTabs>
+            </>
+          ) : (
+            members.map(board)
+          )}
+        </div>
+      ) : null}
+      {beside.length || shows.notes ? (
+        <div className="home-work-side">
+          {beside}
+          {shows.notes ? <TrashCan bump={Number(v.trashBump ?? 0)} /> : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -194,6 +253,7 @@ function Greeting({ v }: ViewProps) {
           ))}
         </div>
       ) : null}
+      <ChangeHome home={v.homeSettings ?? null} changed={v.changeHomeSettings} />
     </div>
   );
 }

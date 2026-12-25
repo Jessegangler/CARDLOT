@@ -57,6 +57,7 @@ from .routes import (
     feeds,
     grading,
     history,
+    home_layout,
     import_previews,
     inventory,
     journals,
@@ -251,6 +252,7 @@ def create_app(
     app.include_router(what_we_track.router)
     app.include_router(calendar.router)
     app.include_router(todos.router)
+    app.include_router(home_layout.router)
     app.include_router(note_subjects.router)
     app.include_router(show_jobs.router)
     app.include_router(purchase_drafts.router)

@@ -62,6 +62,9 @@ MAY = {
 APPROVER_ONLY = """
     PATCH /users/{user_id}
     PUT /business
+    GET /home/roles
+    PUT /home/roles/{role_key}
+    DELETE /home/roles/{role_key}
     PUT /business/logo
     DELETE /business/logo
     PUT /business/home-links
@@ -152,6 +155,8 @@ FOR_ALL_THREE = """
     POST /auth/second-step/recovery-codes
     POST /auth/second-step/off
     PUT /users/me/views/{view}
+    PUT /home
+    DELETE /home
     PATCH /users/me
     PUT /users/me/picture
     DELETE /users/me/picture

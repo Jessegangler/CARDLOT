@@ -533,8 +533,12 @@ button.note-hint {
 .home-sport-ball.ball-2 {
   transform: rotate(10deg);
 }
-.home-side-sales {
+/* The first box of a side starts at its top edge, whichever it is (homeBoxes.ts). */
+.home-side-box:not(:first-child):is(.home-side-calendar, .home-side-news, .home-side-sales) {
   margin-top: 16px;
+}
+.home-side-box:first-child > :first-child {
+  margin-top: 0;
 }
 .recent-sale-channel {
   white-space: nowrap;
@@ -2014,7 +2018,7 @@ button.note-card-open .note-card-words {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
 }
-.home-tablet .home-more > :last-child {
+.home-tablet .home-more > .home-wide {
   grid-column: 1 / -1;
 }
 .home-phone .sabo-banner {
@@ -2041,4 +2045,69 @@ button.note-card-open .note-card-words {
   width: auto;
   height: 100%;
   aspect-ratio: auto;
+}
+
+/* One half of a board is switched off (homeBoxes.ts): the other gets the whole width. */
+.todoCard.todoCard-half,
+.home-tablet .person-board-half {
+  grid-template-columns: minmax(0, 1fr);
+}
+.todoCard-half .todoNotesHead {
+  border-top: 0;
+}
+.todoCard-half .todoNotesHead,
+.todoCard-half .board {
+  border-left: 0;
+}
+
+/* "Change my Home" (ChangeHome.tsx) and Settings, Home for each role. */
+.home-change {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.home-change-window {
+  max-width: 460px;
+}
+.home-change-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.box-list h3 {
+  margin: 12px 0 4px;
+}
+.box-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--track);
+}
+.box-row[draggable="true"] {
+  cursor: grab;
+}
+.box-row-dragged {
+  opacity: 0.5;
+}
+.box-ticks {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.box-ticks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.box-row .btn2 {
+  min-width: 40px;
+}
+@media (pointer: coarse) {
+  .box-ticks label,
+  .box-row .btn2 {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

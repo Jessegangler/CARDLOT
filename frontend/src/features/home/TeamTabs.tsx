@@ -11,13 +11,15 @@ interface TeamTabsProps {
   members: HomeMember[];
   /** How each person keeps up with their due dates. Left out where that has a box of its own. */
   scores?: Score[];
+  /** Which half of the boards is on. */
+  shows: { todos: boolean; notes: boolean };
   /** Draws the board of the chosen person. */
   children: (member: HomeMember) => ReactNode;
 }
 
 const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export function TeamTabs({ members, scores, children }: TeamTabsProps) {
+export function TeamTabs({ members, scores, shows, children }: TeamTabsProps) {
   const [chosenId, setChosenId] = useState("");
   const tabs = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -56,6 +58,7 @@ export function TeamTabs({ members, scores, children }: TeamTabsProps) {
             panelId={`${prefix}-board`}
             member={member}
             score={scores?.find((score) => score.owner === member.id)}
+            shows={shows}
             isChosen={member === chosen}
             choose={() => choose(member)}
           />
@@ -79,13 +82,14 @@ interface TeamTabProps {
   panelId: string;
   member: HomeMember;
   score?: Score;
+  shows: TeamTabsProps["shows"];
   isChosen: boolean;
   choose: () => void;
 }
 
-function TeamTab({ id, panelId, member, score, isChosen, choose }: TeamTabProps) {
-  const late = member.tasks.filter((task) => task.overdue).length;
-  const notes = member.notes.length;
+function TeamTab({ id, panelId, member, score, shows, isChosen, choose }: TeamTabProps) {
+  const late = !shows.todos ? 0 : member.tasks.filter((task) => task.overdue).length;
+  const notes = shows.notes ? member.notes.length : 0;
   return (
     <button
       id={id}
@@ -100,7 +104,7 @@ function TeamTab({ id, panelId, member, score, isChosen, choose }: TeamTabProps)
     >
       <span className="team-tab-name">{member.name}</span>
       <span className="team-tab-counts">
-        <span>{member.count ? `${member.count} open` : "Nothing open"}</span>
+        {shows.todos ? <span>{member.count ? `${member.count} open` : "Nothing open"}</span> : null}
         {late ? <span className="team-tab-late">{late} overdue</span> : null}
         {notes ? <span className="team-tab-notes">{notes === 1 ? "1 note" : `${notes} notes`}</span> : null}
       </span>

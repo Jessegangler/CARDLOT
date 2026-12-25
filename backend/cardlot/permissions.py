@@ -176,6 +176,9 @@ _ROUTES: dict[Permission, str] = {
         U /auth/email
         P /auth/sign-out-others
         G /auth/me
+        G /home
+        U /home
+        D /home
         G /auth/second-step
         P /auth/second-step/start
         P /auth/second-step/confirm
@@ -505,6 +508,9 @@ _ROUTES: dict[Permission, str] = {
         P /roles
         U /roles/{role_id}
         D /roles/{role_id}
+        G /home/roles
+        U /home/roles/{role_key}
+        D /home/roles/{role_key}
         G /users/{user_id}/permissions
         U /users/{user_id}/permissions
         A /users/{user_id}

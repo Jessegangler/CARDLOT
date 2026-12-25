@@ -6,6 +6,7 @@ import { serverTime } from "../../lib/serverTime";
 import { can } from "../../lib/whoIsIn";
 import { addDays, todayLocal } from "../performance/dateRange";
 import { homeTeam } from "./homeTeam";
+import { loadHomeSettings } from "./homeLayoutApi";
 import { filterSubjects, loadSubjects, matchesSubject } from "./noteSubjectsApi";
 import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, taskOf } from "./todosApi";
 
@@ -38,6 +39,13 @@ const contentOf = (note) => note.text.trim() + "\n" + (note.subjectId ?? "");
 const saved = (id) => typeof id === "number";
 
 export const homeMethods = {
+  loadHomeSettings() {
+    return loadHomeSettings().then(
+      (homeSettings) => this.setState({ homeSettings }),
+      () => undefined, // Without an answer, Home has every box, and no button to change that.
+    );
+  },
+
   /** Every partner's to-dos and sticky notes, from the server (#149). Notes still being written or saved are only on
    * this screen, so they stay. */
   loadHomeBoard() {
@@ -482,6 +490,8 @@ export const homeMethods = {
       refreshTodos: () => this.loadHomeBoard(),
       cardSerial: s.cardSerial || "",
       closeCardSerial: () => this.setState({ cardSerial: "" }),
+      homeSettings: s.homeSettings,
+      changeHomeSettings: (homeSettings) => this.setState({ homeSettings }),
       trashBump: s.trashBump || 0,
       meBtns: (canSwitchPartner ? homeTeam() : []).map(({ id: n, name, color }) => ({
         name,
@@ -592,8 +602,9 @@ export const homeMethods = {
               openIt: () => this.openNote(n.id),
               save: () => this.saveNote(n.id),
               close: () => this.closeNotes(),
-              // Not one that is still to be given to someone else.
-              takeOn: n.to === who ? () => this.takeNote(n.id) : null,
+              // Not one that is still to be given to someone else, and not with the to-dos off: it would drop out of sight.
+              takeOn:
+                n.to === who && !s.homeSettings?.layout.hidden.includes("todos") ? () => this.takeNote(n.id) : null,
               throwAway: () => this.throwAwayNote(n.id),
               subject: s.noteSubjects.find((each) => each.id === n.subjectId)?.name ?? "",
               // Nothing to pick in a shop with no subjects. A note keeps one that was archived until another is picked.

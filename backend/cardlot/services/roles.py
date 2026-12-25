@@ -19,6 +19,7 @@ from ..db import start_transaction
 from ..errors import BookkeepingError, NotFound, PermissionDenied
 from ..models import BusinessRole, Role, User
 from ..permissions import READY_MADE, WORDS, Permission, known, permissions_of, require, shows_figures
+from . import home_layout
 
 MAX_ROLE_NAME = 60
 # Until part 3 of #437 leaves cost, profit and bank figures out of what the server sends, nobody gets a role that may
@@ -130,6 +131,7 @@ def delete_role(session: Session, actor: User, role_id: int) -> None:
         names = ", ".join(person.display_name or person.username for person in holders)
         raise BookkeepingError(f'"{row.name}" is still the role of {names}. Give them another one first.')
     audit.log(session, actor, "role.delete", "business_role", row.id, row.name)
+    home_layout.forget_role(session, actor, row)
     session.delete(row)
     session.flush()
 
