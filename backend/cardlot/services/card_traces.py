@@ -25,7 +25,7 @@ NOT_COMPARED = {"id", "serial", "inventory_import_id", "import_fingerprint"}
 NAMES = {column.key for column in NAME_COLUMNS}
 # Some tables keep their cards inside JSON, by id or by serial.
 CARD_IDS_IN_JSON = re.compile(r'"(?:card_id|cardId)": ?(\d+)|"card_ids": ?\[([\d, ]*)\]')
-SERIALS_IN_JSON = re.compile(r'"serial": ?"(CL-\d+)"')
+SERIALS_IN_JSON = re.compile(r'"serial": ?"([^"]+)"')  # whatever letters the business has picked for them
 
 WHAT_HAPPENED = {
     "sale_items": "sold",
