@@ -23,7 +23,7 @@ export function StickyNote({ note }: { note: Item }) {
             <span>For</span>
             {note.forChoices.map((choice: Item) => (
               <button
-                key={choice.name}
+                key={choice.id}
                 className="noteButton"
                 aria-pressed={choice.on}
                 onMouseDown={keepWriting}

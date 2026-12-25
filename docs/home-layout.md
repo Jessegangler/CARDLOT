@@ -1,0 +1,39 @@
+# How Home is laid out
+
+For whoever changes Home (#439) or carries its patterns to the other screens (#457). Built in #456.
+
+## The people: what Home expects
+
+`frontend/src/features/home/homeTeam.ts` is the only place Home gets its people from. `homeTeam()` returns a list of
+`{ id, name, color }`, and today that is the three partners. **#439 replaces what this function returns.** Everything
+under it works for 1 to 12 people.
+
+- **`id`** is what notes and to-dos are saved under (`owner`, `to_name`, `from_name`) and what `state.me` holds. It is
+  never shown, so a name can change or be used twice. If #439 saves under something other than today's username,
+  existing notes and to-dos have to move with it. The server also signs a note with the display name when sign-in is on;
+  that has to become the same `id` first.
+- **`name`** may be long: it wraps, and is cut after two lines on a person's card. **`color`** needs to be readable on
+  white.
+- The view model (`homeVals`) turns each into a `HomeMember`: the open count, to-dos, notes, `isYou`, and the handlers.
+  Exactly one is `isYou`, or none while nobody is picked. Components take `HomeMember`s and never look up people.
+- Who may do what is decided in the view model and on the server, not by the layout: only the owner of a board uses its
+  notes and to-dos, everyone can read every board, and a note that was given is its new owner's.
+
+## Three layouts
+
+`useHomeSize()` picks one by the width of the window. It is asked in code, because the order of the page differs and the
+keyboard and screen readers follow that order.
+
+|                                                            | Up to 4 people                                                                                             | 5 or more                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| **Desktop**, from 1040 px (`HomeView.tsx`)                 | Every board open, one under the other (`TodoCard`). One person: the side boxes go in a row under the board | Your own board, then `TeamTabs` |
+| **Tablet**, from 620 px, and **phone** (`HomeCompact.tsx`) | Your own board (`PersonBoard`), then `TeamTabs`                                                            | The same                        |
+
+- **`TeamTabs`** shows a small card for every person, never behind a dropdown or off to the side, and one board under
+  them. A card is also a place to drop a note (`data-board`).
+- **Order on a phone:** what is up, my notes and to-dos, the team with "who's keeping up" (the bar on each card) and
+  "this week", the figures, then calendar, sales, news and Sabo.
+- **An empty board takes one line.** A long list shows its six most urgent to-dos and a "Show all" button.
+- Each box is a component that stands alone, so #439 can leave one out or move it. The gaps come from the column, so
+  nothing leaves a hole. Take a place out of `JumpTo` together with its part.
+- What Current listings and Total sales show waits for #268. Only their size changes here.

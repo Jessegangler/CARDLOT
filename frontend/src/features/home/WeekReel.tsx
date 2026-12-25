@@ -1,43 +1,17 @@
 // "This week": a slideshow under Who's keeping up that cycles through every step the partners took in the last
-// seven days, read from the server's audit log (operations/history/historyApi.ts), like Operations › History. One person
-// repeating one step within the hour is one slide. Click a slide to open the page it
+// seven days (useWeekSlides.ts). One person repeating one step within the hour is one slide. Click a slide to open the page it
 // happened on (operations/history/historyLinks.ts). Pauses while the pointer is over it; dots and arrows jump.
 
 import { useEffect, useState } from "react";
 import { PARTNER_COLORS } from "../../lib/partnerColors";
-import { useLoad } from "../bookkeeping/useLoad";
-import { loadHistory } from "../operations/history/historyApi";
 import { areaInfo, linkFor, type AppLink } from "../operations/history/historyLinks";
-import { groupEvents, timeLabel, type HistoryEvent } from "../operations/history/historyLogic";
-import { loadWeekReel } from "../operations/track/trackApi";
-import { addDays, todayLocal } from "../performance/dateRange";
 import "./home.css";
+import { useWeekSlides, whatOf, whenOf } from "./useWeekSlides";
 
-/** Signing in and app settings are in History, but they are not steps in the business. */
-const LEFT_OUT = "System";
 const SECONDS = 4;
-const MOST = 12;
-const DAYS = 7;
-/** The most the server sends at once. */
-const EVENTS_READ = 200;
-
-function weekday(ts: string): string {
-  const [year, month, day] = ts.slice(0, 10).split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-US", { weekday: "short" });
-}
-
-/** Newest first, repeats grouped. ``areas`` empty: every area but System (Operations › What we track sets it). */
-function slidesOf(events: HistoryEvent[], areas: string[]) {
-  const shown = events.filter((event) => (areas.length ? areas.includes(event.cat) : event.cat !== LEFT_OUT));
-  return groupEvents(shown).slice(0, MOST);
-}
 
 export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
-  const today = todayLocal();
-  const setting = useLoad(() => loadWeekReel().catch(() => ({ areas: [], days: DAYS, choices: [] })));
-  const days = setting.data?.days ?? DAYS;
-  const week = useLoad(() => loadHistory({ from: addDays(today, 1 - days) }, EVENTS_READ), `${today} ${days}`);
-  const slides = slidesOf(week.data?.events ?? [], setting.data?.areas ?? []);
+  const { slides, emptyText } = useWeekSlides();
   const [shown, setShown] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = slides.length;
@@ -57,12 +31,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
             What feeds this?
           </button>
         </div>
-        <p className="week-reel-empty">
-          {week.error ||
-            (week.loading
-              ? "Loading…"
-              : `Nothing has been done in CARDLOT in the last ${days === DAYS ? "seven" : days} days.`)}
-        </p>
+        <p className="week-reel-empty">{emptyText}</p>
       </section>
     );
   }
@@ -72,7 +41,6 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
   const info = areaInfo(slide.cat);
   const { cardShowId } = slide.events[0];
   const step = (by: number) => setShown((at + by + count) % count);
-  const text = /^[A-Z][a-z]/.test(slide.text) ? slide.text[0].toLowerCase() + slide.text.slice(1) : slide.text;
   return (
     <section
       className="card week-reel home-box"
@@ -109,10 +77,10 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
         </span>
         <div>
           <div className="week-reel-what">
-            <b style={{ color: color ?? "var(--ink)" }}>{slide.who}</b> {text}
+            <b style={{ color: color ?? "var(--ink)" }}>{slide.who}</b> {whatOf(slide)}
           </div>
           <div className="week-reel-extra">
-            {weekday(slide.ts)} {timeLabel(slide.ts)}
+            {whenOf(slide)}
             <span className="week-reel-open">Open {cardShowId ? "Event" : info.opens} ›</span>
           </div>
         </div>
