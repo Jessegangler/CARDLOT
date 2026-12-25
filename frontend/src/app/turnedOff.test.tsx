@@ -50,8 +50,8 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-/** Without a page of its own: only boxes. */
-const NO_PAGE = ["youtube"];
+/** Without a page of their own: only buttons and boxes. */
+const NO_PAGE = ["youtube", "direct", "trades", "todos"];
 
 it("takes pages away for every switch, and gives the same ones back", () => {
   const all = everyPage();
@@ -98,13 +98,15 @@ it("says what is still open before it turns something off", async () => {
   await waitFor(() => expect(off).toEqual(["grading"]));
 });
 
-it("shows no word about eBay, Whatnot, card shows or YouTube on any page once they are off", async () => {
-  off = ["ebay", "whatnot", "in_person", "youtube"];
+it("shows no word on any page about what is off", async () => {
+  off = FEATURES;
   render(<App />);
   await screen.findByText(/game day/i);
-  const names = /ebay|whatnot|card shows?|streams?\b|youtube/i;
+  const names =
+    /ebay|whatnot|card shows?|streams?\b|youtube|sell to a buyer|unpaid|trade cards|grading|at grader|consign|low-value|mileage|to-do|sticky/i;
   const found: string[] = [];
-  const pages = everyPage().filter((page) => !page.startsWith("bookkeeping/") && page !== "settings/business");
+  // History keeps what was done, the switches are on My business, and Bookkeeping has its own menu.
+  const pages = everyPage().filter((page) => !/^bookkeeping|history$|business$/.test(page));
   for (const page of ["", "calendar", ...pages]) {
     await act(async () => {
       window.history.pushState(null, "", `#/${page}`);

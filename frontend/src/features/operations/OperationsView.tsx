@@ -2,6 +2,7 @@
 // Operations hub: documents vault, mileage log and the business history.
 // The view only renders; every value and handler comes from the view model (v).
 
+import { uses } from "../../lib/features";
 import { useState } from "react";
 import type { Item, ViewProps } from "../../app/types";
 import { mayOpen } from "../../lib/access";
@@ -25,7 +26,8 @@ export function OperationsView({ v }: ViewProps) {
             Operations
           </h1>
           <div style={{ color: "var(--muted)", fontSize: "13px", marginTop: "2px" }}>
-            Company files, the mileage log, and the history of everything done in the business.
+            Company files, {uses("mileage") ? "the mileage log, " : ""}and the history of everything done in the
+            business.
           </div>
         </div>
         {mayOpen("ops", "docs") ? (

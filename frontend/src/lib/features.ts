@@ -4,7 +4,17 @@
  */
 
 export type Feature =
-  "ebay" | "whatnot" | "in_person" | "youtube" | "grading" | "consignment" | "low_value" | "mileage";
+  | "ebay"
+  | "whatnot"
+  | "in_person"
+  | "youtube"
+  | "direct"
+  | "trades"
+  | "todos"
+  | "grading"
+  | "consignment"
+  | "low_value"
+  | "mileage";
 
 /** Everything is on until the business turns it off. */
 let off: ReadonlySet<string> = new Set();
@@ -16,14 +26,14 @@ export function setFeaturesOff(features: readonly string[] | undefined): void {
 export const uses = (feature: Feature): boolean => !off.has(feature);
 
 /** Channels and outside services that have a switch of their own. The others are always used. */
-const SWITCHED = ["ebay", "whatnot", "in_person", "youtube"] satisfies Feature[];
+const SWITCHED = ["ebay", "whatnot", "in_person", "youtube", "direct"] satisfies Feature[];
 
 /** Whether a channel or an outside service, by its key on the server, is one the business uses. */
 export const usesChannel = (key: string): boolean => !(SWITCHED as string[]).includes(key) || !off.has(key);
 
 /** What Sabo watches, the notices under the bell, and the steps of an achievement, by their key on the server
  * (services/sabo_watches.py, notifications.py and achievements.py), when they are about one of these. */
-const ABOUT: Record<string, Feature> = {
+const ABOUT: Record<string, Feature | "drive"> = {
   listed_too_low: "ebay",
   listed_too_high: "ebay",
   still_live_on_ebay: "ebay",
@@ -36,16 +46,22 @@ const ABOUT: Record<string, Feature> = {
   low_value_count: "low_value",
   show_entries: "in_person",
   show_money: "in_person",
-  show_drive: "in_person",
+  show_drive: "drive",
   ebay_listing_not_ended: "ebay",
   ebay_sold: "ebay",
   ebay_sold_twice: "ebay",
   ebay_payout: "ebay",
   ebay_account_closed: "ebay",
+  sticky_note: "todos",
+  todo_overdue: "todos",
   "card.list_ebay": "ebay",
   "whatnot.results_saved": "whatnot",
   "card_show.close": "in_person",
 };
 
 /** Whether a list offers one of those. News about something still open comes all the same. */
-export const usesFor = (key: string): boolean => !(key in ABOUT) || uses(ABOUT[key]);
+export const usesFor = (key: string): boolean => {
+  const about = ABOUT[key];
+  // The drive to a card show is about both.
+  return about === "drive" ? uses("in_person") && uses("mileage") : !about || uses(about);
+};

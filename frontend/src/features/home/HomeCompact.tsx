@@ -1,6 +1,7 @@
 // Home on a phone or tablet, in the order a day goes: what is up, my own to-dos and notes, the team with how it keeps up
 // and what it did this week, and then the figures and everything to look at. The desktop is in HomeView.tsx.
 
+import { uses } from "../../lib/features";
 import type { ReactNode } from "react";
 import type { Item, ViewModel } from "../../app/types";
 import { useLoad } from "../bookkeeping/useLoad";
@@ -41,7 +42,8 @@ export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompa
   const month = today.slice(0, 7);
   const seesSales = can("see_cost");
   const scores = useLoad(() => loadScoreboard(month), month);
-  const { mine, others } = splitTeam(members);
+  // Without to-dos and notes nobody has a board (#492), and "This week" stands alone.
+  const { mine, others } = splitTeam(uses("todos") ? members : []);
   const next: Item | undefined = v.upcoming?.[0];
   const teamTitle = others.length ? "The team" : "This week";
   const board = (member: HomeMember) => (
@@ -64,7 +66,7 @@ export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompa
       <JumpTo places={[teamTitle, "Figures", "Calendar", ...(seesSales ? ["Sales"] : []), "News"]} />
       <div className="home-alerts">
         <ShowsToWrapUp v={v} />
-        {can("see_mileage") ? <ShowsWithoutDrive /> : null}
+        {uses("mileage") && can("see_mileage") ? <ShowsWithoutDrive /> : null}
         <Problem error={recaps.error} />
         {next ? (
           <div className="home-next">
@@ -73,7 +75,7 @@ export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompa
           </div>
         ) : null}
       </div>
-      <NoteFilters filters={v.noteFilters} />
+      {uses("todos") ? <NoteFilters filters={v.noteFilters} /> : null}
       {mine ? board(mine) : null}
       <Part title={teamTitle} isPlain={!others.length}>
         <Problem error={scores.error} />

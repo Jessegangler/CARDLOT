@@ -1,5 +1,6 @@
 /** Card database rules: the status views, the filters, and which way a column sorts first. Pure functions. */
 
+import { uses } from "../../../lib/features";
 import { can } from "../../../lib/whoIsIn";
 import type {
   CardConsignment,
@@ -57,6 +58,12 @@ export const VIEWS: { key: string; label: string; statuses: CardStatus[] }[] = [
   { key: "lost", label: "Lost / gone", statuses: ["lost", "given_away"] },
   { key: "all", label: "All", statuses: [] },
 ];
+
+/** The views to pick from: what the business uses (#492), and the open one. */
+export const viewsToPick = (open: string) =>
+  VIEWS.filter(({ key }) =>
+    key === open ? true : key === "at_grader" ? uses("grading") : key !== "with_seller" || uses("consignment"),
+  );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

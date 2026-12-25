@@ -20,15 +20,17 @@ from ..models import (
     CardShow,
     CardStatus,
     Channel,
+    EbayConnection,
     Payout,
     PayoutStatus,
     ShowStatus,
     StillLiveOnEbay,
+    Todo,
     User,
     WhatnotShow,
 )
 from ..permissions import Permission, require
-from . import business_choices, consignments, low_value_cards
+from . import business_choices, consignments, low_value_cards, waiting_sales
 
 FEATURES_OFF = "features_off"
 
@@ -48,10 +50,12 @@ def _payouts(session: Session, channel: Channel, name: str) -> list[str]:
 
 def _ebay(session: Session) -> list[str]:
     ended = _count(session, StillLiveOnEbay.ended_at.is_(None))
+    is_connected = session.scalar(select(EbayConnection.id).limit(1)) is not None
     return [
         *_counted(_count(session, Card.status == CardStatus.LISTED), "card is listed", "cards are listed"),
         *_counted(ended, "old listing has to be ended on eBay", "old listings have to be ended on eBay"),
         *_payouts(session, Channel.EBAY, "eBay"),
+        *(["eBay is still connected, so its sales keep coming in"] if is_connected else []),
     ]
 
 
@@ -82,6 +86,16 @@ def _low_value(session: Session) -> list[str]:
     return _counted(low_value_cards.pool(session).cards, "low-value card is left", "low-value cards are left")
 
 
+def _direct(session: Session) -> list[str]:
+    waiting = len(waiting_sales.waiting(session))
+    return _counted(waiting, "sale waits for its payment", "sales wait for their payment")
+
+
+def _todos(session: Session) -> list[str]:
+    waiting = _count(session, Todo.done_at.is_(None), Todo.deleted_at.is_(None))
+    return _counted(waiting, "to-do isn't done", "to-dos aren't done")
+
+
 def _nothing(_session: Session) -> list[str]:
     return []
 
@@ -91,11 +105,14 @@ FEATURES: dict[str, tuple[str, Callable[[Session], list[str]]]] = {
     "ebay": ("eBay", _ebay),
     "whatnot": ("Whatnot", _whatnot),
     "in_person": ("Selling in person", _in_person),
+    "direct": ("Direct sales", _direct),
+    "trades": ("Trades", _nothing),
     "grading": ("Grading", _grading),
     "consignment": ("Consignment", _consignment),
     "low_value": ("Low-value cards", _low_value),
     "youtube": ("YouTube", _nothing),
     "mileage": ("Mileage", _nothing),
+    "todos": ("To-dos and sticky notes", _todos),
 }
 
 
