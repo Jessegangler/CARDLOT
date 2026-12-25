@@ -1,40 +1,54 @@
-"""Read anyone's inventory sheet and say how CARDLOT understands it (#433). Nothing is saved, kept or logged.
+"""Bring in anyone's inventory sheet (#433).
 
-POST /api/inventory/import-previews   multipart ``file`` (CSV or .xlsx), and optionally:
+POST /api/inventory/import-previews   multipart ``file`` (CSV or .xlsx): how CARDLOT understands it. Saves nothing.
+POST /api/inventory/imports           the same, plus ``cards`` and ``cost_cents``, the totals the person said yes to
+GET  /api/inventory/imports           the latest ones, and whether each can be undone
+POST /api/inventory/imports/{id}/undo
+
+Both uploads take these choices:
     ``sheets``       JSON list of the sheet names to read; without it, every sheet that looks like an inventory
     ``corrections``  JSON list of {sheet, column, field}: a person's own choices. ``field`` null keeps the column as an
                      extra field on each card, and "leave_out" skips it
     ``day_first``    true when 3/4/2026 is April 3
+    ``leave_out``    JSON list of {sheet, row}. Rows with a problem are always left out
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Form, UploadFile
+from fastapi import APIRouter, Depends, Form, UploadFile
 from pydantic import BaseModel, TypeAdapter
 
-from ..deps import CurrentUser
+from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
 from ..imports.any_sheet import preview as reader
 from ..imports.any_sheet.drafts import CardDraft, ProblemRow, fill_in_from_title
 from ..imports.any_sheet.fields import FIELDS
 from ..imports.any_sheet.files import MAX_SHEET_FILE_BYTES
 from ..imports.any_sheet.matching import ColumnMatch
-from ..models import CardStatus
+from ..models import CardStatus, InventoryImport, as_utc
+from ..services import inventory_imports
+from ..services.inventory_imports import Choices
 from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 
 CARDS_SHOWN = 50
-PROBLEMS_SHOWN = 200
+PROBLEMS_SHOWN = 5_000  # the screen offers them as a file, so nearly always all of them
 
 
 class CorrectionIn(BaseModel):
     sheet: str
     column: int
     field: str | None
+
+
+class RowIn(BaseModel):
+    sheet: str
+    row: int
 
 
 class FieldOut(BaseModel):
@@ -52,6 +66,7 @@ class SheetOut(BaseModel):
     rows_skipped: list[int]
     cards: int
     columns: list[ColumnMatch]
+    asks_day_first: bool
     warnings: list[str]
 
 
@@ -67,6 +82,7 @@ class TotalsOut(BaseModel):
 
 class PreviewOut(BaseModel):
     file_name: str
+    already_in: str  # why this same file can't be saved again, or ""
     fields: list[FieldOut]
     sheets: list[SheetOut]
     totals: TotalsOut
@@ -77,41 +93,115 @@ class PreviewOut(BaseModel):
     warnings: list[str]
 
 
+class ImportOut(BaseModel):
+    """One spreadsheet that was brought in, and whether it can be undone."""
+
+    id: int
+    created_at: datetime
+    created_by: str
+    file_name: str
+    cards: int
+    rows: int
+    cost_cents: int
+    sold_cards: int
+    rows_left_out: int
+    undone_at: datetime | None
+    can_undo: bool
+    why_not: str
+
+
 SHEET_NAMES = TypeAdapter(list[str])
 CORRECTIONS = TypeAdapter(list[CorrectionIn])
+ROWS = TypeAdapter(list[RowIn])
 
 
-@router.post("/import-previews")
-def preview_import(
-    file: UploadFile,
-    user: CurrentUser,
+def _choices(
     sheets: Annotated[str | None, Form()] = None,
     corrections: Annotated[str | None, Form()] = None,
     day_first: Annotated[bool | None, Form()] = None,
-) -> PreviewOut:
-    """Not ``async``: reading 10,000 rows takes seconds, and the other screens must not wait for it."""
-    require_writer(user, "bring in an inventory")
+    leave_out: Annotated[str | None, Form()] = None,
+) -> Choices:
     try:
         chosen = SHEET_NAMES.validate_json(sheets) if sheets else None
         changes = CORRECTIONS.validate_json(corrections) if corrections else []
+        rows = ROWS.validate_json(leave_out) if leave_out else []
     except ValueError as problem:
-        raise BookkeepingError("The chosen sheets or columns could not be read.") from problem
+        raise BookkeepingError("The chosen sheets, columns or rows could not be read.") from problem
     by_sheet: dict[str, dict[int, str | None]] = defaultdict(dict)
     for change in changes:
         by_sheet[change.sheet][change.column] = change.field
-    file_name = file.filename or "The file"
+    return Choices(chosen, by_sheet, day_first, frozenset((row.sheet, row.row) for row in rows))
+
+
+ChoicesForm = Annotated[Choices, Depends(_choices)]
+
+
+@router.post("/import-previews")
+def preview_import(file: UploadFile, session: DbSession, user: CurrentUser, choices: ChoicesForm) -> PreviewOut:
+    """Not ``async``: reading 10,000 rows takes seconds, and the other screens must not wait for it."""
+    require_writer(user, "bring in an inventory")
+    file_name, data = _uploaded(file)
+    found = inventory_imports.read(session, data, file_name, choices)
+    return _out(file_name, found, inventory_imports.already_in(session, data))
+
+
+@router.post("/imports")
+def save_import(
+    file: UploadFile,
+    session: DbSession,
+    user: CurrentUser,
+    choices: ChoicesForm,
+    cards: Annotated[int, Form()],
+    cost_cents: Annotated[int, Form()],
+) -> ImportOut:
+    file_name, data = _uploaded(file)
+    made = inventory_imports.save(session, user, data, file_name, choices, seen_cards=cards, seen_cost_cents=cost_cents)
+    session.commit()
+    return _import_out(made, "")
+
+
+@router.get("/imports")
+def recent_imports(session: DbSession, _user: CurrentUser) -> list[ImportOut]:
+    return [_import_out(each.row, each.why_not) for each in inventory_imports.recent(session)]
+
+
+@router.post("/imports/{import_id}/undo")
+def undo_import(import_id: int, session: DbSession, user: CurrentUser) -> ImportOut:
+    row = inventory_imports.undo(session, user, import_id)
+    session.commit()
+    return _import_out(row, "This import is already undone.")
+
+
+def _uploaded(file: UploadFile) -> tuple[str, bytes]:
     # One byte past the limit is enough to see that a file is too big.
-    found = reader.read_file(file.file.read(MAX_SHEET_FILE_BYTES + 1), file_name, chosen, by_sheet, day_first)
-    return _out(file_name, found)
+    return file.filename or "The file", file.file.read(MAX_SHEET_FILE_BYTES + 1)
 
 
-def _out(file_name: str, found: reader.FilePreview) -> PreviewOut:
+def _import_out(row: InventoryImport, why_not: str) -> ImportOut:
+    return ImportOut(
+        id=row.id,
+        created_at=as_utc(row.created_at),
+        created_by=(row.created_by.display_name or row.created_by.username) if row.created_by else "",
+        file_name=row.file_name,
+        cards=row.cards,
+        rows=row.rows,
+        cost_cents=row.cost_cents,
+        sold_cards=row.sold_cards,
+        rows_left_out=row.rows_left_out,
+        undone_at=as_utc(row.undone_at) if row.undone_at else None,
+        can_undo=not why_not,
+        why_not=why_not,
+    )
+
+
+def _out(file_name: str, found: reader.FilePreview, already_in: str) -> PreviewOut:
     cards, problems = found.cards, found.problems
     shown = cards[:CARDS_SHOWN]
     for card in shown:
         fill_in_from_title(card)
     return PreviewOut(
         file_name=file_name,
+        already_in=already_in,
         fields=[FieldOut(key=field.key, label=field.label) for field in FIELDS],
         sheets=[_sheet_out(sheet) for sheet in found.sheets],
         totals=_totals(cards, problems),
@@ -125,9 +215,9 @@ def _out(file_name: str, found: reader.FilePreview) -> PreviewOut:
 
 def _totals(cards: list[CardDraft], problems: list[ProblemRow]) -> TotalsOut:
     return TotalsOut(
-        cards=sum(card.cards for card in cards),
+        cards=inventory_imports.total_cards(cards),
         rows=len(cards),
-        cost_cents=sum(int(card.details["cost_cents"]) for card in cards),
+        cost_cents=inventory_imports.total_cost_cents(cards),
         purchase_fees_cents=sum(int(card.details["purchase_fees_cents"] or 0) for card in cards),
         sold=sum(card.cards for card in cards if card.is_sold),
         listed=sum(card.cards for card in cards if card.details["status"] == CardStatus.LISTED),
@@ -146,5 +236,6 @@ def _sheet_out(sheet: reader.SheetPreview) -> SheetOut:
         rows_skipped=sheet.result.rows_skipped,
         cards=sum(card.cards for card in sheet.result.cards),
         columns=sheet.match.columns if sheet.match else [],
+        asks_day_first=sheet.result.asks_day_first,
         warnings=[*(sheet.match.warnings if sheet.is_read and sheet.match else []), *sheet.result.warnings],
     )
