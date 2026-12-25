@@ -347,6 +347,30 @@ class PeriodGoal(Base):
     target: Mapped[int] = mapped_column(Integer)
 
 
+class LostCardClaim(enum.StrEnum):
+    TO_FILE = "to_file"
+    FILED = "filed"
+    PAID = "paid"
+    NOT_PAID = "not_paid"  # turned down, or there was nothing to claim
+
+
+class LostCard(Base):
+    """A sold card that got lost in the mail, and the claim for it. Gone again once the card comes back. Never booked:
+    eBay's payment comes in with a payout."""
+
+    __tablename__ = "lost_cards"
+
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True)
+    shipped_on: Mapped[date] = mapped_column(Date)
+    claim: Mapped[LostCardClaim] = mapped_column(Enum(LostCardClaim), default=LostCardClaim.TO_FILE)
+    # Who files it, as Todo.owner; "" is everyone.
+    owner: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Set only when the books count the card as gone, so it stays Lost until its cost is put back there.
+    came_back_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    card: Mapped[Card] = relationship()
+
+
 class GoalTarget(Base):
     """The goal as it was from the period starting ``starts`` on (#516), so an old period is judged by its own target.
     ``target`` None: the goal was taken away. No row for a period or any before it: nothing reliable was saved."""

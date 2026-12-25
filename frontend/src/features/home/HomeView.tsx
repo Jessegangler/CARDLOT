@@ -9,11 +9,14 @@ import { NotConnected } from "../../lib/NotConnected";
 import { css } from "../../lib/css";
 import { ShowsToWrapUp } from "../events/ShowsToWrapUp";
 import { ShowsWithoutDrive } from "../operations/mileage/ShowsWithoutDrive";
+import { useLoad } from "../bookkeeping/useLoad";
+import { loadLostCards } from "../inventory/returns/lostCardsApi";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { firstRange, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import { RecapNotes } from "../performance/recap/RecapNotes";
 import { useRecapNotes } from "../performance/recap/useRecapNotes";
+import { ClaimNotes } from "./ClaimNotes";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { KeepingUp } from "./KeepingUp";
 import { OutsideImpressions } from "./OutsideImpressions";
@@ -41,6 +44,7 @@ export function HomeView({ v }: ViewProps) {
   const unconnected = notConnected(outside);
   const highlights = [...(own.data ? ownHighlights(own.data, today) : []), ...outsideHighlights(outside)];
   const recaps = useRecapNotes();
+  const lost = useLoad(loadLostCards);
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1", alignItems: "stretch" }}>
@@ -331,12 +335,15 @@ export function HomeView({ v }: ViewProps) {
                       </span>
                       <span style={{ fontSize: "12px", color: "#8a6d1a" }}>{m.noteHint}</span>
                     </div>
-                    <RecapNotes
-                      recaps={recaps}
-                      person={m.name}
-                      canOpen={m.canOpenRecap}
-                      open={(period) => v.openRecap(period, m.name)}
-                    />
+                    <div className="board-top">
+                      <ClaimNotes lost={lost.data ?? []} person={m.name} canOpen={m.canOpenRecap} />
+                      <RecapNotes
+                        recaps={recaps}
+                        person={m.name}
+                        canOpen={m.canOpenRecap}
+                        open={(period) => v.openRecap(period, m.name)}
+                      />
+                    </div>
                     <div className={m.boardCls} data-board={m.name} onPointerDown={m.pressBoard} onClick={m.clickBoard}>
                       {(m.notes ?? []).map((n: Item) => (
                         <StickyNote key={n.id} note={n} />
