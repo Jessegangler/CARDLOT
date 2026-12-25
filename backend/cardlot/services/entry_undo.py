@@ -55,18 +55,6 @@ def reverse_entry(
     return reversal
 
 
-def _check_reversal_date(entry: JournalEntry, reversal_date: date) -> None:
-    """Undoing something before it happened would take money out of an earlier month. And a year's profit split stands
-    on the year's last day until it is taken back on that same day: any later, and that year is split twice."""
-    if reversal_date < entry.entry_date:
-        raise BookkeepingError(
-            f"'{entry.reference}' is dated {entry.entry_date}, so it can't be reversed on {reversal_date}, before that."
-        )
-    is_split = entry.source == EntrySource.PARTNER and entry.reference.startswith(business.PROFIT_SPLIT_REFERENCE)
-    if is_split and reversal_date != entry.entry_date:
-        raise BookkeepingError(f"Reverse '{entry.reference}' on its own date, {entry.entry_date}.")
-
-
 def _undo_cards(session: Session, entry: JournalEntry) -> None:
     if entry.source == EntrySource.REFUND:
         raise BookkeepingError(
@@ -87,6 +75,18 @@ def _undo_cards(session: Session, entry: JournalEntry) -> None:
         _undo_card_lines(session, entry)
     elif entry.source == EntrySource.CONSIGNMENT:
         consigned_sales.undo_lost(session, entry)
+
+
+def _check_reversal_date(entry: JournalEntry, reversal_date: date) -> None:
+    """Undoing something before it happened would take money out of an earlier month. And a year's profit split stands
+    on the year's last day until it is taken back on that same day: any later, and that year is split twice."""
+    if reversal_date < entry.entry_date:
+        raise BookkeepingError(
+            f"'{entry.reference}' is dated {entry.entry_date}, so it can't be reversed on {reversal_date}, before that."
+        )
+    is_split = entry.source == EntrySource.PARTNER and entry.reference.startswith(business.PROFIT_SPLIT_REFERENCE)
+    if is_split and reversal_date != entry.entry_date:
+        raise BookkeepingError(f"Reverse '{entry.reference}' on its own date, {entry.entry_date}.")
 
 
 def _undo_sales(session: Session, entry: JournalEntry) -> None:
