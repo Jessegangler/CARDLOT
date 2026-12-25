@@ -9,11 +9,11 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from ..deps import CurrentUser, DbSession, address_of, from_this_pc
+from ..deps import CurrentUser, DbSession, from_this_pc
 from ..errors import BookkeepingError, NotFound
 from ..models import User
 from ..permissions import Permission, require
-from ..services import auth, connections
+from ..services import connections
 from ..services.outside_analytics import Source
 
 router = APIRouter(prefix="/api/connections", tags=["connections"])
@@ -88,24 +88,19 @@ def _may_connect(request: Request, user: User) -> None:
 
 
 class KeyIn(BaseModel):
-    """Both have a default, so an answer about a missing one can't repeat the other. ``password`` is the person's own,
-    asked for again while sign-in is on."""
-
-    key: str = ""
-    password: str = ""
+    key: str
 
 
 @router.post("/youtube/key")
 def save_youtube_key(body: KeyIn, request: Request, session: DbSession, user: CurrentUser) -> ConnectionOut:
-    """Tried at YouTube first. Not connected yet: the channel's name comes next."""
+    """Tried at YouTube first. Not connected yet: the channel's name comes next. While sign-in is on, the password is
+    asked for again before this (deps.ASKS_PASSWORD_AGAIN)."""
     _may_connect(request, user)
     if not (from_this_pc(request) or request.url.scheme == "https"):
         raise BookkeepingError(
             "This connection isn't private, so the key wasn't used. Open CARDLOT on the computer it runs on, or at "
             "an address that starts with https."
         )
-    if request.app.state.sign_in_required:
-        auth.confirm_password(session, user, body.password, address_of(request))
     request.app.state.youtube_connection.save_key(session, user, body.key)
     session.commit()
     return _youtube(request)

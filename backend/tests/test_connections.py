@@ -9,6 +9,7 @@ import pytest
 from conftest import TEST_PASSWORD, THIS_PC, THIS_PC_ADDRESS, sign_in
 from fastapi.testclient import TestClient
 from test_outside_analytics import server  # noqa: F401  (a fixture: the stand-in for YouTube)
+from test_password_again import ten_minutes_later
 
 from cardlot.api import create_app
 from cardlot.db import session_scope
@@ -121,7 +122,7 @@ def test_the_key_is_nowhere_to_be_read(youtube, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     answers = [youtube.post(KEY_PATH, json={"key": KEY}).text, connect(youtube).text]
     answers += [youtube.get("/api/connections").text, youtube.get("/api/audit-log").text]
-    answers.append(youtube.post(KEY_PATH, json={"key": [KEY[:-1]], "password": "TEST"}).text)  # a broken request
+    answers.append(youtube.post(KEY_PATH, json={"key": [KEY[:-1]]}).text)  # a broken request
     assert KEY not in "".join(answers) + caplog.text
     in_data = [path for path in (tmp_path / "data").rglob("*") if path.is_file()]
     assert in_data and all(KEY.encode() not in path.read_bytes() for path in in_data)
@@ -198,10 +199,9 @@ def test_who_may_enter_a_key_and_from_where(youtube, server):  # noqa: F811
 def test_with_sign_in_on_the_password_is_asked_again(youtube, tmp_path, server):  # noqa: F811
     client = youtube_app(tmp_path, server, sign_in_required=True)
     client.headers = youtube.headers
-    refused = client.post(KEY_PATH, json={"key": KEY, "password": "TEST-wrong"})
-    assert refused.status_code == 400 and "password is wrong" in refused.json()["detail"]
+    ten_minutes_later(client)
+    assert client.post(KEY_PATH, json={"key": KEY}).status_code == 428
     assert server.asked == []
-    assert client.post(KEY_PATH, json={"key": KEY, "password": TEST_PASSWORD}).status_code == 200
 
 
 def test_the_practice_copy_connects_to_nothing(youtube, tmp_path, server):  # noqa: F811
