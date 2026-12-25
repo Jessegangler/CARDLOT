@@ -3,11 +3,13 @@
     python -m cardlot.manage add-user <username> <approver|partner|accountant> [--name "Display Name"]
     python -m cardlot.manage backup
     python -m cardlot.manage restore <file>
+    python -m cardlot.manage ebay-notices
 
 add-user asks for the password on the terminal, so it never lands in shell history.
 backup makes a checked backup now, in data/backups and in the second folder if there is one (safe while the app is
 running, which also makes one a day by itself).
 restore puts a backup in place of the books, with CARDLOT closed. The books as they were are saved first.
+ebay-notices shows what to paste at eBay for its account deletion notices (receiver/README.md).
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ def main() -> None:
     commands.add_parser("backup", help="back up the database and files now")
     restore_command = commands.add_parser("restore", help="put a backup in place of the books, with CARDLOT closed")
     restore_command.add_argument("file", type=Path)
+    commands.add_parser("ebay-notices", help="show what to paste at eBay for its account deletion notices")
     args = parser.parse_args()
 
     settings = load_settings()
@@ -43,6 +46,9 @@ def main() -> None:
         return
     if args.command == "restore":
         print(restore_backup(settings, args.file))
+        return
+    if args.command == "ebay-notices":
+        print(what_to_paste_at_ebay(settings))
         return
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     engine = make_engine(settings.db_url)
@@ -77,6 +83,13 @@ def restore_backup(settings: Settings, backup: Path) -> str:
         done += f"\nThe books as they were are in {restored.saved_first}."
     done += "\nOn a new PC, set the same bank and eBay keys as before: then both work without connecting them again."
     return done
+
+
+def what_to_paste_at_ebay(settings: Settings) -> str:
+    receiver = settings.notice_receiver
+    if receiver is None:
+        raise SystemExit("Set EBAY_NOTICES_URL and EBAY_NOTICES_PASSWORD first (receiver/README.md).")
+    return f"Address: {receiver.address_for_ebay}\nVerification token: {receiver.verification_token}"
 
 
 def _backup_plan(settings: Settings) -> BackupPlan:

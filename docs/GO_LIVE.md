@@ -183,8 +183,8 @@ Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBa
 
 1. Join the [eBay Developers Program](https://developer.ebay.com) and create a **Production** keyset. eBay turns the
    keys on after you subscribe to its account deletion notices, under Application Keys. **Don't apply for the exemption:**
-   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. The address eBay asks for is
-   issue #462, so wait for that one.
+   it is only for apps that keep no eBay data, and CARDLOT keeps order numbers and payouts. Follow
+   [receiver/README.md](../receiver/README.md) for the address eBay asks for: it is set up once.
 2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
    (RuName).
 3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
@@ -260,7 +260,8 @@ more than a day old. Each backup is the whole database and every uploaded file (
 counts only after it passed a check. They are in `$CARDLOT_DATA_DIR/backups/`:
 
 - `cardlot-checked-<date-time>.db` (UTC) is one backup of the database.
-- `files` holds the uploaded files. Files never change once saved, so all backups share it.
+- `files` holds the uploaded files. Files don't change once saved, so all backups share it. The one
+  exception: buyers' names are taken out of old eBay payout files ([why](EBAY_CLOSED_ACCOUNTS.md)).
 
 When a backup fails, or the second folder below can't be reached, everyone gets a notification under the bell.
 

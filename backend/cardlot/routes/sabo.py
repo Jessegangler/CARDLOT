@@ -442,7 +442,7 @@ def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) ->
         else None,
         sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
         at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
-        if problem and problem.kind not in (ebay_health.LISTING, ebay_health.PAYOUTS)
+        if problem and problem.kind not in (ebay_health.LISTING, *ebay_health.LISTINGS_ARE_FINE)
         else [],
     )
 

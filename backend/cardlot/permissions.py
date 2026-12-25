@@ -391,6 +391,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.CONNECT: """
         G /connections
+        G /connections/ebay-notices
         P /bookkeeping/bank-connections/link
         P /bookkeeping/bank-connections/finish
         P /bookkeeping/bank-connections/{connection_id}/bank-account

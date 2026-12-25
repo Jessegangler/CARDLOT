@@ -172,6 +172,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
 WRITES_FILES = {
     "services/business_logo.py": "files_dir",
     "services/card_photos.py": "files_dir",
+    "services/closed_ebay_accounts.py": "files_dir",
     "services/documents.py": "files_dir",
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",
