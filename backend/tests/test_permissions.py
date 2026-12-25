@@ -123,6 +123,8 @@ APPROVER_ONLY = """
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}
+    POST /person-data/find
+    POST /person-data/delete
     POST /inventory/imports
     PATCH /inventory/imports/{import_id}
     POST /inventory/imports/{import_id}/undo

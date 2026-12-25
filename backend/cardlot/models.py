@@ -153,7 +153,8 @@ class SignInTry(Base):
 
 
 class AuditLog(Base):
-    """Append-only: rows are never updated or deleted (B0)."""
+    """Append-only: rows are never updated or deleted (B0). One exception: the name of a person who asked to be deleted
+    goes out of ``detail`` (services/person_data.py)."""
 
     __tablename__ = "audit_log"
 
@@ -1048,7 +1049,8 @@ class EntrySource(enum.StrEnum):
 
 
 class JournalEntry(Base):
-    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0)."""
+    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0). Only the name
+    of a person who asked to be deleted goes out of its words (services/person_data.py)."""
 
     __tablename__ = "journal_entries"
 

@@ -201,6 +201,7 @@ WORDINGS = {
     "user.create": Wording(SYSTEM, "Added the user"),
     "backups.second_folder": Wording(SYSTEM, "Changed where the second copy of the backups goes:"),
     "everything.make": Wording(SYSTEM, "Asked for a file with everything to download"),
+    "person.delete": Wording(SYSTEM, "Deleted a person's data:"),
     "everything.download": Wording(SYSTEM, "Downloaded everything:"),
     "mileage.leg_add": Wording("Mileage", "Logged a drive:"),
     "mileage.leg_delete": Wording("Mileage", "Deleted a drive:"),

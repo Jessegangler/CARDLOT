@@ -541,6 +541,8 @@ _ROUTES: dict[Permission, str] = {
         G /download-everything
         P /download-everything
         G /download-everything/{name}
+        P /person-data/find
+        P /person-data/delete
         G /beta-testing
         P /beta-testing/clear
         G /beta-testing/dummy-files/{name}/download
