@@ -138,7 +138,14 @@ def app_client(tmp_path, monkeypatch, *, practice_copy):
 def sign_in(client, username):
     response = client.post("/api/auth/sign-in", json={"username": username, "password": TEST_PASSWORD})
     assert response.status_code == 200
-    return {"Authorization": f"Bearer {response.json()['token']}"}
+    return session_of(client, response)
+
+
+def session_of(client, response):
+    """The session a sign-in started, as a header: so one test can be several people, each with their own."""
+    [token] = [value for name, value in response.cookies.items() if name.startswith("cardlot_")]
+    client.cookies.clear()
+    return {"Authorization": f"Bearer {token}"}
 
 
 def account_ids(client, headers):

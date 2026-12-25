@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotSignedIn
 from ..leaked_passwords import is_leaked
-from ..models import AuthToken, Role, User, as_utc
+from ..models import AuthToken, PasswordLink, Role, User, as_utc
 from ..permissions import READY_MADE
 from .roles import check_figures
 
@@ -176,6 +176,7 @@ def change_password(
         raise BookkeepingError("The new password is the same as the current one.")
     check_new_password(new, leaked)
     user.password_hash = hash_password(new)
+    session.execute(delete(PasswordLink).where(PasswordLink.user_id == user.id))  # an unused one worked for an hour
     ended = _end_other_sessions(session, user, keep_token)
     audit.log(session, user, "user.password_change", "user", user.id, f"signed out {ended} other session(s)")
 

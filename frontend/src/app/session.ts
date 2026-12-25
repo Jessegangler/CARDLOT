@@ -1,10 +1,10 @@
 /**
  * Sign in and out against /api/auth (backend/cardlot/routes/auth.py).
- * The token is kept by apiClient for the browser tab; the server ends sessions after 12 hours.
+ * The session is a cookie that only the server can read. It lasts until the browser closes, or 12 hours.
  */
 
 import { loadBusiness } from "../features/settings/businessApi";
-import { deleteJson, getAuthToken, getJson, onceServerIsUp, postJson, putForm, setAuthToken } from "../lib/apiClient";
+import { ApiError, deleteJson, getJson, isLost, onceServerIsUp, postJson, putForm } from "../lib/apiClient";
 
 export type Role = "approver" | "partner" | "accountant" | "manager" | "seller" | "lister" | "helper";
 
@@ -38,7 +38,6 @@ export function uploadPicture(file: File): Promise<SignedInUser> {
 export const removePicture = () => deleteJson<SignedInUser>("/api/users/me/picture");
 
 interface SignInResponse {
-  token: string;
   user: SignedInUser;
 }
 
@@ -55,11 +54,10 @@ export function displayName(user: SignedInUser): string {
 }
 
 export async function signIn(username: string, password: string): Promise<SignedInUser> {
-  const { token, user } = await postJson<SignInResponse>("/api/auth/sign-in", {
+  const { user } = await postJson<SignInResponse>("/api/auth/sign-in", {
     username: username.trim().toLowerCase(),
     password,
   });
-  setAuthToken(token);
   return withBusinessYear(user);
 }
 
@@ -69,26 +67,25 @@ async function withBusinessYear(user: SignedInUser): Promise<SignedInUser> {
   return user;
 }
 
-/** Ends the session on the server. The local token is dropped even if the server cannot be reached. */
+/** Ends the session on the server, and drops the cookie. Only the server can do that, so without a connection this
+ * throws: on a shared computer nobody may think they are signed out while they aren't. */
 export async function signOut(): Promise<void> {
   try {
-    if (getAuthToken()) await postJson("/api/auth/sign-out", {});
-  } catch {
-    // The server could not be reached or the session had already ended: signing out here is enough.
+    await postJson("/api/auth/sign-out", {});
+  } catch (problem) {
+    if (problem instanceof ApiError && isLost(problem.status)) throw problem;
+    // Anything else means the session had ended already.
   }
-  setAuthToken(null);
 }
 
 /**
- * The user for a token kept from earlier in this tab. Without one, the server signs the browser in by itself while
- * sign-in is off (CARDLOT_SIGN_IN on the server). Null means sign-in is on: show the sign-in screen.
+ * Who is signed in in this browser. When nobody is, the server signs the browser in by itself while sign-in is off
+ * (CARDLOT_SIGN_IN on the server). Null means sign-in is on: show the sign-in screen.
  */
 export async function restoreSession(): Promise<SignedInUser | null> {
-  if (!getAuthToken()) return autoSignIn();
   try {
-    return await withBusinessYear(await getJson<SignedInUser>("/api/auth/me"));
+    return await withBusinessYear(await onceServerIsUp(() => getJson<SignedInUser>("/api/auth/me")));
   } catch {
-    setAuthToken(null);
     return autoSignIn();
   }
 }
@@ -96,8 +93,7 @@ export async function restoreSession(): Promise<SignedInUser | null> {
 async function autoSignIn(): Promise<SignedInUser | null> {
   try {
     // Only the server knows if sign-in is on, so wait for it.
-    const { token, user } = await onceServerIsUp(() => postJson<SignInResponse>("/api/auth/auto-sign-in", {}));
-    setAuthToken(token);
+    const { user } = await onceServerIsUp(() => postJson<SignInResponse>("/api/auth/auto-sign-in", {}));
     return await withBusinessYear(user);
   } catch {
     return null;
