@@ -63,8 +63,14 @@ def stock_on(session: Session, day: date) -> Stock:
     came_in_by_entry = _came_in_by_entry(session)
     sold_later = _sold_without_entry_after(session, day)
     cards = []
-    for card in session.scalars(select(Card).order_by(Card.serial)):
-        if card.is_someone_elses or card.id in made_later:
+    # Only the columns it needs: loading whole cards takes seconds with a big inventory.
+    ours = (
+        select(Card.id, Card.serial, Card.description, Card.purchase_date, Card.cost_cents, Card.status)
+        .where(~Card.is_someone_elses)
+        .order_by(Card.serial)
+    )
+    for card in session.execute(ours):
+        if card.id in made_later:
             continue
         bought_later = card.purchase_date is not None and card.purchase_date > day
         if bought_later and card.id not in came_in_by_entry:

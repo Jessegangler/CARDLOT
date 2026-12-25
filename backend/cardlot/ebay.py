@@ -42,9 +42,10 @@ SCOPE_ORDERS_CHANGE = "https://api.ebay.com/oauth/api_scope/sell.fulfillment"
 SCOPE_PAYOUTS = "https://api.ebay.com/oauth/api_scope/sell.finances"  # payouts and fees (#229)
 SCOPE_MESSAGES = "https://api.ebay.com/oauth/api_scope/commerce.message"  # a note to the buyer (#231)
 SCOPE_CANCEL = "https://api.ebay.com/oauth/api_scope/sell.cancellation"  # cancel an order (#231, step 4)
+SCOPE_IDENTITY = "https://api.ebay.com/oauth/api_scope/commerce.identity.readonly"  # whose account it is (#462)
 SCOPE_CLAIMS = "https://api.ebay.com/oauth/api_scope/sell.inquiry.read"  # see "item not received" (#318)
 # What listing needs. If eBay refuses a sign-in over a permission our keys don't have, this is offered instead.
-BASIC_SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS)
+BASIC_SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS, SCOPE_IDENTITY)
 # Everything the seller agrees to when signing in. Each token then asks only for what it needs, so a sign-in from
 # before a scope was added can still list cards, and a missing one never breaks listing.
 SIGN_IN_SCOPES = (
@@ -80,6 +81,7 @@ FINANCES_PAGE_SIZE = 200
 FINANCES_PAGES = 10
 # Fetch a new token a little early, so it cannot run out in the middle of a request.
 TOKEN_SAFETY_SECONDS = 60
+NOTICE_KEY_KEPT_SECONDS = 60 * 60  # eBay asks apps to keep it about an hour
 
 CONNECTION_FAILED = "CONNECTION_FAILED"
 HTTP_TOO_MANY_REQUESTS = 429
@@ -88,6 +90,7 @@ SIGN_IN_AGAIN = "invalid_grant"
 NO_CANCELLING_HERE = "NO_CANCELLING_HERE"
 CANCEL_NOT_UNDERSTOOD = "CANCEL_NOT_UNDERSTOOD"
 HTTP_FORBIDDEN = 403
+NO_SUCH_KEY = (400, 404)
 
 
 @dataclass(frozen=True)
@@ -119,6 +122,14 @@ ADDRESSES_BY_ENVIRONMENT = {
 }
 
 
+@dataclass(frozen=True)
+class NoticeKey:
+    """The public key eBay's notices are signed with, and the digest that goes with it."""
+
+    pem: str
+    digest: str
+
+
 class EbayError(BookkeepingError):
     """eBay refused a request or could not be reached. ``code`` is eBay's error id, or one of the names above."""
 
@@ -147,6 +158,7 @@ class EbayClient:
         self._addresses = addresses or ADDRESSES_BY_ENVIRONMENT[environment]
         self._app_tokens: dict[str, tuple[str, float]] = {}
         self._app_token_lock = threading.Lock()
+        self._notice_keys: dict[str, tuple[NoticeKey, float]] = {}
         self.limits = CallLimits()  # eBay's daily call limits and "slow down" answers (#275)
 
     # Signing in
@@ -170,6 +182,34 @@ class EbayClient:
     def seller_token(self, refresh_token: str, scopes: Sequence[str] = SELLER_SCOPES) -> str:
         form = {"grant_type": "refresh_token", "refresh_token": refresh_token, "scope": " ".join(scopes)}
         return self._token(form)["access_token"]
+
+    def signed_in_user(self, token: str) -> str:
+        """eBay's own id for whoever signed in, which never changes. ``token`` needs SCOPE_IDENTITY."""
+        host = self._addresses.finances or self._addresses.api  # payouts and this one share a host
+        answer = self._send("GET", f"{host}/commerce/identity/v1/user/", {"Authorization": f"Bearer {token}"})
+        if not answer.get("userId"):
+            raise EbayError("NO_USER_ID", "eBay did not say whose account this is. Try again.")
+        return answer["userId"]
+
+    # Notices (#462)
+
+    def notice_key(self, key_id: str) -> NoticeKey | None:
+        """The key behind the signature of an account deletion notice (Notification API, getPublicKey). None when eBay
+        has no such key."""
+        key, kept_until = self._notice_keys.get(key_id, (None, 0.0))
+        if key is None or time.monotonic() >= kept_until:
+            url = f"{self._addresses.api}/commerce/notification/v1/public_key/{urllib.parse.quote(key_id, safe='')}"
+            # Outside the try: a refusal of our own keys says nothing about this one.
+            headers = {"Authorization": f"Bearer {self._app_token(SCOPE_PUBLIC)}"}
+            try:
+                answer = self._send("GET", url, headers)
+            except EbayError as refused:
+                if refused.status in NO_SUCH_KEY:
+                    return None
+                raise
+            key = NoticeKey(answer.get("key", ""), answer.get("digest", ""))
+            self._notice_keys[key_id] = (key, time.monotonic() + NOTICE_KEY_KEPT_SECONDS)
+        return key
 
     # Prices
 

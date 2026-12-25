@@ -49,6 +49,8 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.OWN: """
         P /auth/change-password
+        G /auth/sessions
+        P /auth/sign-out-others
         G /auth/me
         G /users
         G /users/me/views/{view}
@@ -389,6 +391,7 @@ _ROUTES: dict[Permission, str] = {
     """,
     Permission.CONNECT: """
         G /connections
+        G /connections/ebay-notices
         P /bookkeeping/bank-connections/link
         P /bookkeeping/bank-connections/finish
         P /bookkeeping/bank-connections/{connection_id}/bank-account
