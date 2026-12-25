@@ -1,6 +1,6 @@
 /** Sales and profit: what a click on a graph picks, and the figures behind the graphs. Pure functions, whole cents. */
 
-import { PRICE_GROUPS } from "../../../lib/priceGroups";
+import { getPriceGroups } from "../../../lib/priceGroups";
 import { inPriceBand } from "../breakdownLogic";
 import type { Bucket } from "../dateRange";
 import type { Sale } from "../performanceApi";
@@ -87,7 +87,7 @@ export interface PriceSplit {
 
 /** What became of every $100, for each price the cards sold at. */
 export function splitByPrice(sales: Sale[]): PriceSplit[] {
-  return PRICE_GROUPS.map(({ label }) => {
+  return getPriceGroups().map(({ label }) => {
     const inBand = sales.filter((sale) => inPriceBand(sale, label));
     const sold = partOf(inBand, "sales");
     const share = (part: Part) => (sold ? (100 * partOf(inBand, part)) / sold : 0);

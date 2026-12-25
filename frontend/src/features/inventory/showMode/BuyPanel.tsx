@@ -1,6 +1,7 @@
 // Everything bought from one person: the cards, one price for all of them, and how we pay. Enter in a title adds the next
 // card, Enter in an empty one goes to the price, and Enter there books it.
 
+import { accountsToPayWith, paymentName } from "../../../lib/moneyAccounts";
 import { useEffect, useRef } from "react";
 import {
   formatCents,
@@ -131,14 +132,14 @@ export function BuyPanel({ draft, setDraft, suggestedLot, busy, onBook, changing
       </label>
 
       <div className="show-mode-tabs show-mode-pay" role="group" aria-label="How we pay">
-        {PAYMENTS.map((each) => (
+        {[...PAYMENTS, ...accountsToPayWith()].map((each) => (
           <button
             key={each}
             className={draft.payment === each ? "btn show-mode-big" : "btn2 show-mode-big"}
             aria-pressed={draft.payment === each}
             onClick={() => setDraft({ payment: each })}
           >
-            {BUY_PAYMENT_LABELS[each]}
+            {paymentName(each, BUY_PAYMENT_LABELS)}
           </button>
         ))}
       </div>

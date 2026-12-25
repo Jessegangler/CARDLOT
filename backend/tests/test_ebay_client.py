@@ -13,12 +13,15 @@ from cardlot.db import session_scope
 from cardlot.ebay import (
     CANCEL_NOT_UNDERSTOOD,
     CONNECTION_FAILED,
+    LISTINGS_NOT_UNDERSTOOD,
     NO_CANCELLING_HERE,
+    NO_LISTINGS_HERE,
     NOT_APPROVED,
     SCOPE_SOLD_PRICES,
     EbayAddresses,
     EbayClient,
     EbayError,
+    OwnListing,
 )
 from cardlot.ebay_limits import SLOW_DOWN, CallLimits
 from cardlot.services import business
@@ -259,3 +262,68 @@ def test_the_pretend_site_cancels_nothing(client, server):
     with pytest.raises(EbayError) as refused:
         client.cancel_order("TEST-token", "TEST-ORDER-1")
     assert refused.value.code == NO_CANCELLING_HERE and server.asked == []
+
+
+# Our own live listings (#474)
+
+
+def listings_page(rows, cursor=None):
+    found = {"__typename": "SellerListings", "listings": rows, "pagination": {"nextCursor": cursor}}
+    return {"data": {"sellerListingSearch": {"activeListings": found}}}
+
+
+def live_listing(item_id, title, *skus):
+    listing = {"items": [{"sku": sku} for sku in skus], "sellerProduct": {"title": title}}
+    return {"listingId": item_id, "listing": listing}
+
+
+class Pages(dict):
+    """Gives the next page at every question."""
+
+    def __init__(self, *pages):
+        super().__init__()
+        self.pages = list(pages)
+
+    def get(self, *_):
+        return 200, self.pages.pop(0)
+
+
+def test_all_pages_of_our_live_listings_are_read(cancelling, server):
+    server.answers = Pages(
+        listings_page([live_listing("110000000001", "TEST one", " CL-000001 ")], "TEST-next"),
+        listings_page([live_listing("110000000002", "TEST choices", None, "B"), {"listingId": "110000000003"}]),
+    )
+    assert cancelling.live_listings("TEST-token") == [
+        OwnListing("110000000001", "TEST one", ("CL-000001",), has_choices=False),
+        OwnListing("110000000002", "TEST choices", ("B",), has_choices=True),
+        OwnListing("110000000003", "", (), has_choices=False),
+    ]
+    first, second = (json.loads(body)["variables"]["input"] for _, _, _, body in server.asked)
+    assert first["pagination"] == {"maxPageSize": 200} and first["filters"] == {"marketplaces": ["EBAY_US"]}
+    assert second["pagination"] == {"pageCursor": "TEST-next", "pageIndex": 1}
+    query = json.loads(server.asked[0][3])["query"].lower()
+    assert "mutation" not in query and "price" not in query and "buyer" not in query
+    # Counted by itself, so that it never uses up the few cancellations of a day.
+    assert cancelling.limits.used_today("/graphql/sellerListingSearch") == 2
+    assert cancelling.limits.used_today("/graphql") == 0
+
+
+@pytest.mark.parametrize(
+    ("second_page", "code"),
+    [
+        ({"errors": [{"message": "Too many requests"}]}, SLOW_DOWN),
+        ({**listings_page([]), "errors": [{"message": "TEST a part is missing"}]}, LISTINGS_NOT_UNDERSTOOD),
+        ({"data": None}, LISTINGS_NOT_UNDERSTOOD),
+    ],
+)
+def test_half_a_list_of_listings_is_refused(cancelling, server, second_page, code):
+    server.answers = Pages(listings_page([live_listing("110000000001", "TEST")], "TEST-next"), second_page)
+    with pytest.raises(EbayError) as refused:
+        cancelling.live_listings("TEST-token")
+    assert refused.value.code == code
+
+
+def test_the_pretend_site_has_no_listings_to_match(client, server):
+    with pytest.raises(EbayError) as refused:
+        client.live_listings("TEST-token")
+    assert refused.value.code == NO_LISTINGS_HERE and server.asked == []
