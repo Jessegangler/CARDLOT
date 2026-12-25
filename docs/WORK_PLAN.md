@@ -106,7 +106,7 @@ The endpoints (fill in the fields as each lands; replaces the `BACKEND` notes in
 
 | Endpoint                                              | For screen                    | Backend item | Status  |
 | ----------------------------------------------------- | ----------------------------- | ------------ | ------- |
-| `POST /api/auth/sign-in` `{username, password}` -> `{token, user}`; `POST /api/auth/sign-out`; `GET /api/auth/me` | Login (send `Authorization: Bearer <token>` on every other call) | 1 | **live** |
+| `POST /api/auth/sign-in` `{username, password}` -> `{user}`, and the session in a cookie; `POST /api/auth/sign-out`; `GET /api/auth/me` | Login (the browser sends the cookie by itself) | 1 | **live** |
 | `GET /api/auth/sessions` -> `[{id, browser, address, started_at, this_one}]`; `POST /api/auth/sign-out-others` -> `{signed_out}` | Settings › Account: where you're signed in. Too many wrong passwords answer 429 with how long to wait | #438 | **live** |
 | `POST /api/auth/forgot-password` `{email}` -> always `{asked}` (400 while no email service is set); `POST /api/auth/new-password` `{token, new_password}`; `GET` and `PUT /api/auth/email` `{email, current_password}` | Login: forgot your password. Settings › Account: your email address | #438 | **live** |
 | `GET /api/bookkeeping/accounts` -> `[{id, code, name, kind, xero_type, description, tax_rate, bank_account_number, is_bank, active, ytd_cents, can_delete, used_by_posting_rules}]`; `GET .../accounts/options` -> `{account_types, tax_rates}` | Chart of accounts, dashboard | 1, Xero rework | **live** |

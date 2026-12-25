@@ -3,7 +3,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import featureList from "../../../backend/cardlot/services/features.py?raw";
-import { setAuthToken } from "../lib/apiClient";
 import { setFeaturesOff } from "../lib/features";
 import { setPermissions } from "../lib/whoIsIn";
 import { WhatWeUse } from "../features/settings/WhatWeUse";
@@ -18,14 +17,13 @@ const everyPage = () => SCREENS.flatMap((name) => openPages(name).map((page) => 
 
 let off: string[];
 beforeEach(() => {
-  setAuthToken(null);
   window.location.hash = "";
   off = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init: RequestInit = {}) => {
-      if (input === "/api/auth/auto-sign-in")
-        return reply({ token: "TEST-TOKEN", user: { id: 1, username: "test", display_name: "" } });
+      if (input === "/api/auth/me") return new Response("{}", { status: 401 });
+      if (input === "/api/auth/auto-sign-in") return reply({ user: { id: 1, username: "test", display_name: "" } });
       if (input === "/api/business") return reply({ features_off: off });
       if (input.startsWith("/api/business/features")) {
         if (init.method === "PUT") off = [input.split("/").pop()!];

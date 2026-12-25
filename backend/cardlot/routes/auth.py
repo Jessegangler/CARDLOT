@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel
 
-from ..deps import CurrentUser, DbSession, bearer_token, from_this_pc
+from ..deps import CurrentUser, DbSession, SessionToken, forget_session, from_this_pc, keep_signed_in
 from ..errors import BookkeepingError, NotFound
 from ..models import User
 from ..permissions import Permission, permissions_of
@@ -16,6 +15,12 @@ from ..services import auth, password_links, sign_in_tries
 from ..services.browser_names import name_of
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+PASSWORD_CHANGED = "The password was changed"
+WASNT_YOU = """Was this you? Then there is nothing to do.
+
+If not, someone else got in. Ask for a new password with "Forgot your password?" on the sign-in page, and tell whoever
+set CARDLOT up."""
 
 
 class SignInRequest(BaseModel):
@@ -67,7 +72,8 @@ class MeOut(SignedInOut):
 
 
 class SignInResponse(BaseModel):
-    token: str
+    """The session itself is in a cookie (deps.keep_signed_in), so no script on a page ever sees it."""
+
     user: SignedInOut
 
 
@@ -81,31 +87,34 @@ def _signed_in_from(request: Request) -> auth.SignedInFrom:
 
 
 @router.post("/sign-in")
-def sign_in(body: SignInRequest, request: Request, session: DbSession) -> SignInResponse:
+def sign_in(body: SignInRequest, request: Request, response: Response, session: DbSession) -> SignInResponse:
     """Answers 429 when there were too many wrong passwords, with how long to wait."""
     attempt = sign_in_tries.start(session, body.username, _address(request))
     session.commit()
     token, user = auth.sign_in(session, body.username, body.password, _signed_in_from(request))
     attempt.worked = True
     session.commit()
-    return SignInResponse(token=token, user=SignedInOut.of(user))
+    keep_signed_in(request, response, token)
+    return SignInResponse(user=SignedInOut.of(user))
 
 
 @router.post("/auto-sign-in")
-def auto_sign_in(request: Request, session: DbSession) -> SignInResponse:
+def auto_sign_in(request: Request, response: Response, session: DbSession) -> SignInResponse:
     """While sign-in is off (CARDLOT_SIGN_IN), sign this computer's browser in without a password.
     Answers 404 when sign-in is on or the request comes from another computer."""
     if request.app.state.sign_in_required or not from_this_pc(request):
         raise NotFound("Automatic sign-in is off.")
     token, user = auth.auto_sign_in(session, _signed_in_from(request))
     session.commit()
-    return SignInResponse(token=token, user=SignedInOut.of(user))
+    keep_signed_in(request, response, token)
+    return SignInResponse(user=SignedInOut.of(user))
 
 
 @router.post("/sign-out")
-def sign_out(session: DbSession, token: Annotated[str, Depends(bearer_token)]) -> dict[str, bool]:
+def sign_out(request: Request, response: Response, session: DbSession, token: SessionToken) -> dict[str, bool]:
     auth.sign_out(session, token)
     session.commit()
+    forget_session(request, response)
     return {"signed_out": True}
 
 
@@ -114,13 +123,22 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
+def _tell(request: Request, afterwards: BackgroundTasks, to: str | None, user: User, what: str) -> None:
+    """An email about a change to someone's login, in case it wasn't them (#438). Only once email is set up."""
+    mailer = request.app.state.mailer
+    if mailer is not None and to:
+        text = f"{what} for your CARDLOT login, {user.username}.\n\n{WASNT_YOU}\n"
+        afterwards.add_task(mailer.send_or_log, to, what, text)
+
+
 @router.post("/change-password")
 def change_password(
     body: ChangePasswordRequest,
     request: Request,
     user: CurrentUser,
     session: DbSession,
-    token: Annotated[str, Depends(bearer_token)],
+    token: SessionToken,
+    afterwards: BackgroundTasks,
 ) -> dict[str, bool]:
     """Settings › Account. Needs the current password; signs out this person's other sessions. Wrong tries wait as at
     sign-in, so a browser left open can't be used to guess it."""
@@ -133,6 +151,7 @@ def change_password(
         session, user, body.current_password, body.new_password, token, request.app.state.leaked_password_check
     )
     session.commit()
+    _tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
     return {"changed": True}
 
 
@@ -169,10 +188,13 @@ def forgot_password(
 
 
 @router.post("/new-password")
-def new_password(body: NewPasswordIn, request: Request, session: DbSession) -> dict[str, bool]:
+def new_password(
+    body: NewPasswordIn, request: Request, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, bool]:
     """The page behind the link. It doesn't sign anyone in: they do that with the new password."""
-    password_links.use(session, body.token, body.new_password, request.app.state.leaked_password_check)
+    user = password_links.use(session, body.token, body.new_password, request.app.state.leaked_password_check)
     session.commit()
+    _tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
     return {"changed": True}
 
 
@@ -182,15 +204,21 @@ def my_email(user: CurrentUser) -> dict[str, str]:
 
 
 @router.put("/email")
-def save_my_email(body: EmailIn, request: Request, user: CurrentUser, session: DbSession) -> dict[str, str]:
-    """Settings › Account. Empty takes it away. Wrong passwords wait as at sign-in."""
+def save_my_email(
+    body: EmailIn, request: Request, user: CurrentUser, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, str]:
+    """Settings › Account. Empty takes it away. Wrong passwords wait as at sign-in.
+    The address from before hears of it."""
     attempt = sign_in_tries.start(session, user.username, _address(request))
     session.commit()
     auth.check_current_password(user, body.current_password)
     attempt.worked = True
     session.commit()
+    before = user.email
     password_links.save_email(session, user, body.email)
     session.commit()
+    if user.email != before:
+        _tell(request, afterwards, before, user, "The email address was changed")
     return {"email": user.email or ""}
 
 
@@ -206,9 +234,7 @@ class SessionOut(BaseModel):
 
 
 @router.get("/sessions")
-def list_sessions(
-    user: CurrentUser, session: DbSession, token: Annotated[str, Depends(bearer_token)]
-) -> list[SessionOut]:
+def list_sessions(user: CurrentUser, session: DbSession, token: SessionToken) -> list[SessionOut]:
     """Settings › Account, "Where you're signed in": only your own."""
     return [
         SessionOut(
@@ -223,9 +249,7 @@ def list_sessions(
 
 
 @router.post("/sign-out-others")
-def sign_out_others(
-    user: CurrentUser, session: DbSession, token: Annotated[str, Depends(bearer_token)]
-) -> dict[str, int]:
+def sign_out_others(user: CurrentUser, session: DbSession, token: SessionToken) -> dict[str, int]:
     """Signs you out everywhere but here. Works on their next click."""
     ended = auth.sign_out_others(session, user, token)
     session.commit()
