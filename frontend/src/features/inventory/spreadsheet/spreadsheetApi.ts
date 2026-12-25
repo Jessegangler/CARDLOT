@@ -1,0 +1,118 @@
+/** Bringing in a spreadsheet of cards (#433): backend/cardlot/routes/import_previews.py. */
+
+import { getJson, postForm, postJson } from "../../../lib/apiClient";
+import type { CardStatus } from "../cards/cardsApi";
+import type { Choices } from "./spreadsheetLogic";
+
+const INVENTORY = "/api/inventory";
+
+export interface SheetColumn {
+  index: number;
+  heading: string;
+  /** A field's key, "leave_out", or null: kept on each card as an extra field. */
+  field: string | null;
+  sureness: "sure" | "guess" | "none";
+  why: string;
+  samples: string[];
+  chosen_by_person: boolean;
+}
+
+export interface Sheet {
+  name: string;
+  is_read: boolean;
+  /** Why it is not read, or "". */
+  reason: string;
+  recognised_as: string | null;
+  cards: number;
+  columns: SheetColumn[];
+  /** Nothing in the sheet settles whether 3/4/2026 is March 4 or April 3. */
+  asks_day_first: boolean;
+  warnings: string[];
+}
+
+export interface DraftCard {
+  sheet: string;
+  row: number;
+  /** By the names of the server's Card columns. What the title says is only filled in where the file is silent. */
+  details: {
+    description: string;
+    status: CardStatus;
+    cost_cents: number;
+    group_count: number;
+    purchase_fees_cents?: number | null;
+    purchase_date?: string | null;
+    listed_price_cents?: number | null;
+    sheet_sold_price_cents?: number | null;
+    sheet_sold_date?: string | null;
+    [field: string]: string | number | boolean | null | undefined;
+  };
+  own_number: string;
+  bought_from: string;
+  extras: Record<string, string>;
+}
+
+export interface ProblemRow {
+  sheet: string;
+  row: number;
+  reason: string;
+  /** The whole row, by heading. */
+  values: Record<string, string>;
+}
+
+export interface Preview {
+  file_name: string;
+  /** Why this same file can't be saved again, or "". */
+  already_in: string;
+  fields: { key: string; label: string }[];
+  sheets: Sheet[];
+  totals: {
+    cards: number;
+    cost_cents: number;
+    purchase_fees_cents: number;
+    sold: number;
+    listed: number;
+    problem_rows: number;
+  };
+  cards: DraftCard[];
+  problems: ProblemRow[];
+  more_problems: number;
+  warnings: string[];
+}
+
+export interface SheetImport {
+  id: number;
+  created_at: string;
+  created_by: string;
+  file_name: string;
+  cards: number;
+  cost_cents: number;
+  sold_cards: number;
+  rows_left_out: number;
+  undone_at: string | null;
+  can_undo: boolean;
+  why_not: string;
+}
+
+function formOf(file: File, choices: Choices): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  if (choices.sheets) form.append("sheets", JSON.stringify(choices.sheets));
+  if (choices.corrections.length) form.append("corrections", JSON.stringify(choices.corrections));
+  if (choices.dayFirst !== null) form.append("day_first", String(choices.dayFirst));
+  return form;
+}
+
+export const readSpreadsheet = (file: File, choices: Choices) =>
+  postForm<Preview>(`${INVENTORY}/import-previews`, formOf(file, choices));
+
+/** Saves it, if the file still gives the totals that are on the screen. */
+export function saveSpreadsheet(file: File, choices: Choices, seen: Preview["totals"]): Promise<SheetImport> {
+  const form = formOf(file, choices);
+  form.append("cards", String(seen.cards));
+  form.append("cost_cents", String(seen.cost_cents));
+  return postForm<SheetImport>(`${INVENTORY}/imports`, form);
+}
+
+export const loadImports = () => getJson<SheetImport[]>(`${INVENTORY}/imports`);
+
+export const undoImport = (id: number) => postJson<SheetImport>(`${INVENTORY}/imports/${id}/undo`, {});
