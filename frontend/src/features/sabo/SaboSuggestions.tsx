@@ -1,6 +1,7 @@
 // Sabo's box on its Overview (issue 202, part 2): what Sabo found, and what was done with Sabo. Real data only:
 // the lines come from Sabo's checks on the server, and "Done with Sabo" from History.
 
+import { uses } from "../../lib/features";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadHistory } from "../operations/history/historyApi";
 import { serverTime } from "../../lib/serverTime";
@@ -21,7 +22,7 @@ interface Props {
 
 export function SaboSuggestions({ goTo, openWatches, canChange }: Props) {
   const found = useLoad(loadSuggestions);
-  const seesHistory = can("see_books");
+  const seesHistory = can("see_books") && uses("ebay"); // it only lists what went on eBay
   const done = useLoad(async () => (seesHistory ? loadHistory({ q: DONE_WITH_SABO }, DONE_SHOWN) : null));
   const act = useAction();
   const shown = found.data;

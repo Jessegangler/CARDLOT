@@ -1,3 +1,4 @@
+import { usesChannel } from "../../lib/features";
 import { useEffect } from "react";
 import { can } from "../../lib/whoIsIn";
 import { useLoad, type Loaded } from "../bookkeeping/useLoad";
@@ -9,7 +10,7 @@ const REFRESH_MS = 5 * 60 * 1000;
 
 /** What eBay, Whatnot or YouTube counts, kept up to date while the page is open. */
 export function useOutsideFigures(source: OutsideSourceKey): Loaded<OutsideFigures | null> {
-  const loaded = useLoad(async () => (can("see_cost") ? loadOutsideFigures(source) : null));
+  const loaded = useLoad(async () => (can("see_cost") && usesChannel(source) ? loadOutsideFigures(source) : null));
   const { reload } = loaded;
   useEffect(() => {
     const timer = setInterval(reload, REFRESH_MS);

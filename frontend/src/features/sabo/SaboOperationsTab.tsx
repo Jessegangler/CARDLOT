@@ -4,6 +4,7 @@
 /* BACKEND (deadlines): calendar and paper dates show (Deadlines.tsx). Left: the oldest ended month that isn't locked
    needs a read of the locked months, and the year-end package has no date of its own. */
 
+import { uses } from "../../lib/features";
 import { useState, type ReactNode } from "react";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import { inMenu } from "../../lib/access";
@@ -21,6 +22,7 @@ import { EbayConnection } from "./EbayConnection";
 import { ListAgain } from "./ListAgain";
 import { ShowDayTodos } from "./ShowDayTodos";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
+import { loadStillLive } from "./stillLiveApi";
 
 const ROWS_PER_STEP = 25;
 
@@ -33,21 +35,18 @@ interface Props {
 export function SaboOperationsTab({ openOperations, refreshTodos }: Props) {
   return (
     <>
-      <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
-        <EbayConnection />
-        <EbayAutoEndSwitch />
-        <StillLiveOnEbay />
-        <ListAgain />
-      </Section>
-      <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards to bring to the table.">
-        <ShowDayTodos canChange={can("team")} onTodosAdded={refreshTodos} />
-        <NotConnected
-          kind="build"
-          what="The asking and lowest price per card for a show will be drafted here."
-          plan={153}
-        />
-        <RunSheet />
-      </Section>
+      <StillLiveSection />
+      {uses("in_person") ? (
+        <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards to bring to the table.">
+          <ShowDayTodos canChange={can("team")} onTodosAdded={refreshTodos} />
+          <NotConnected
+            kind="build"
+            what="The asking and lowest price per card for a show will be drafted here."
+            plan={153}
+          />
+          <RunSheet />
+        </Section>
+      ) : null}
       <Section title="Shipping watch" about="Sold cards that still have to go in the mail, oldest first.">
         <ShippingWatch canChange={can("sell")} />
       </Section>
@@ -79,6 +78,20 @@ function Section({ title, about, children }: { title: string; about: string; chi
       </div>
       {children}
     </section>
+  );
+}
+
+/** With eBay turned off (#492), only while a card that left us may still be for sale there. */
+function StillLiveSection() {
+  const list = useLoad(async () => (uses("ebay") ? null : loadStillLive()));
+  if (!uses("ebay") && !list.data?.length && !list.error) return null;
+  return (
+    <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
+      <EbayConnection />
+      <EbayAutoEndSwitch />
+      <StillLiveOnEbay />
+      <ListAgain />
+    </Section>
   );
 }
 

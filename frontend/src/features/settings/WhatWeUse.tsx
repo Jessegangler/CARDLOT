@@ -8,12 +8,13 @@ import { Toggle } from "./Toggle";
 
 /** What each one takes along, so nobody has to try it to find out. */
 const HIDES: Record<string, string> = {
-  ebay: "Sabo's pages for selling on eBay",
-  whatnot: "The Whatnot pages under Events and Sabo",
-  in_person: "The card shows under Events",
+  ebay: "Listing cards with Sabo, eBay's figures and its connection",
+  whatnot: "Streams, Whatnot's figures and its connection",
+  in_person: "Card shows, and planning them with Sabo and on the calendar",
   grading: "Inventory › At grader",
   consignment: "Inventory › Consignment",
   low_value: "Inventory › Low-value cards",
+  youtube: "YouTube's figures and its connection",
   mileage: "Operations › Mileage log",
 };
 
@@ -37,8 +38,8 @@ export function WhatWeUse({ say }: { say: (text: string) => void }) {
       <div>
         <b>What we use</b>
         <div className="set-about">
-          Turning one off hides it from the menus and search, for everyone. Nothing is deleted, no figure changes, and
-          turning it on brings it back.
+          Turning one off hides it for everyone. Nothing is deleted, no figure changes, and turning it on brings it
+          back.
         </div>
       </div>
       {(features.data ?? []).map((feature) => (
