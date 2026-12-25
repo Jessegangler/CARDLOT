@@ -15,18 +15,17 @@ import { useLoad } from "../../bookkeeping/useLoad";
 import "../../inventory/inventory.css";
 import {
   PARTNER_LABELS,
-  PAYMENT_LABELS,
   formatCents,
   type PartnerName,
   type PaymentMethod,
   type PersonalPaymentChoice,
+  waysToPay,
 } from "../../inventory/purchase/purchaseLogic";
 import { NameBox } from "../../inventory/suggest/FormBoxes";
 import { buildExpenseRequest, postExpense } from "./expenseApi";
 import { loadExpenseKinds } from "./expenseKindsApi";
 import { buildExpensePreview } from "./expenseLogic";
 
-const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
 const PARTNER_ORDER: PartnerName[] = ["jesse", "lucas", "jaren"];
 
 /** Today's date on this device, as YYYY-MM-DD. */
@@ -137,9 +136,9 @@ export function ExpenseModal({ v }: ViewProps) {
           <label>
             <span className="lbl">Paid with *</span>
             <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as PaymentMethod)}>
-              {PAYMENT_ORDER.map((method) => (
+              {waysToPay().map(([method, label]) => (
                 <option key={method} value={method}>
-                  {PAYMENT_LABELS[method]}
+                  {label}
                 </option>
               ))}
             </select>

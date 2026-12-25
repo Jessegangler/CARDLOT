@@ -79,8 +79,10 @@ from .routes import (
     notifications,
     papers,
     payouts,
+    people,
     performance,
     periods,
+    person_data,
     purchase_drafts,
     receipts,
     reports,
@@ -93,6 +95,7 @@ from .routes import (
     show_events,
     show_jobs,
     starting_balances,
+    statements,
     tasks,
     todos,
     updates,
@@ -178,7 +181,8 @@ def create_app(
     ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests)."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
-        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
+        choice_allowed = not (practice_copy or online)
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed)
     # A restore asked for on the screen is done now, before anything opens the database (#263).
     restore_pending.at_start(backup_plan)
 
@@ -260,6 +264,7 @@ def create_app(
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(users.router)
+    app.include_router(people.router)
     app.include_router(papers.router)
     app.include_router(roles.router)
     app.include_router(business.router)
@@ -278,6 +283,7 @@ def create_app(
     app.include_router(purchase_drafts.router)
     app.include_router(setup.router)
     app.include_router(starting_balances.router)
+    app.include_router(statements.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
     app.include_router(consignments.router)
@@ -297,6 +303,7 @@ def create_app(
     app.include_router(notifications.router)
     app.include_router(backups.router)
     app.include_router(download_everything.router)
+    app.include_router(person_data.router)
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)

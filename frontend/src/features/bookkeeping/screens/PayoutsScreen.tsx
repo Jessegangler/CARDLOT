@@ -9,6 +9,7 @@ import { money, shortDate } from "../format";
 import { focusedId, type ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState, StatusPill } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { pickedSerials } from "./pickedSerials";
 
 export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
   const payouts = useLoad(() => booksApi.payouts());
@@ -64,7 +65,7 @@ export function PayoutsScreen({ isApprover, focus, go }: ScreenProps) {
           emptyText="No payouts yet. Drop an eBay payout CSV on the dashboard."
         >
           <div className="wide-table">
-            <table className="bkTable">
+            <table className="bkTable bkStack">
               <tbody>
                 {(payouts.data ?? []).map((payout) => (
                   <tr
@@ -128,7 +129,7 @@ function PayoutCard({
               </div>
             ))}
             <div className="wide-table">
-              <table className="bkTable">
+              <table className="bkTable bkStack">
                 <thead>
                   <tr>
                     <th>Line</th>
@@ -140,23 +141,30 @@ function PayoutCard({
                 <tbody>
                   {p.lines.map((line) => (
                     <tr key={line.id}>
-                      <td>
+                      <td className="bkStackName">
                         {line.raw_type} {line.order_number}
                         <div className="bkMuted">{line.title || line.description}</div>
                       </td>
-                      <td>
+                      <td className="bkStackName">
                         {line.card ? (
                           <>
-                            {line.card.serial}
-                            <div className="bkMuted">{line.card.description}</div>
+                            {line.serials.join(", ")}
+                            {line.cards_sold > line.serials.length ? ` · ${line.cards_sold} cards` : null}
+                            <div className="bkMuted">
+                              {line.serials.length > 1 ? "Sold as a lot" : line.card.description}
+                            </div>
                           </>
                         ) : null}
                         {line.review_reason ? (
                           <LineFix payoutId={p.id} line={line} canFix={p.status === "draft"} onFixed={changed} />
                         ) : null}
                       </td>
-                      <td className="num">{money(line.net_cents)}</td>
-                      <td className="num">{money(line.profit_cents)}</td>
+                      <td className="num" data-label="Net">
+                        {money(line.net_cents)}
+                      </td>
+                      <td className="num" data-label="Profit">
+                        {money(line.profit_cents)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -203,6 +211,21 @@ function LineFix({
   const [suggestions, setSuggestions] = useState<CardRow[] | null>(null);
   const action = useAction();
   const pick = (cardId: number) => action.run(() => booksApi.matchPayoutLine(payoutId, line.id, cardId), onFixed);
+  const matchTyped = () =>
+    action.run(async () => {
+      const cards: { card_id: number; count: number }[] = [];
+      for (const typed of pickedSerials(serial)) {
+        const card = await getJson<CardRow>(`/api/inventory/cards/by-serial/${encodeURIComponent(typed.serial)}`);
+        cards.push({ card_id: card.id, count: typed.count ?? 1 });
+      }
+      const [first] = cards;
+      // One card without a number beside it: the line itself says how many were sold.
+      if (cards.length === 1 && first && !pickedSerials(serial)[0]?.count) {
+        await booksApi.matchPayoutLine(payoutId, line.id, first.card_id);
+      } else {
+        await booksApi.matchPayoutLot(payoutId, line.id, cards);
+      }
+    }, onFixed);
   const isSale = line.kind === "order";
 
   return (
@@ -222,9 +245,19 @@ function LineFix({
       {open ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "4px" }}>
           {(suggestions ?? []).map((card) => (
-            <button key={card.id} className="acctLink" disabled={action.busy} onClick={() => pick(card.id)}>
-              {card.serial} · {card.description} · cost {money(card.cost_cents)}
-            </button>
+            <div key={card.id} className="bkRow">
+              <button className="acctLink" disabled={action.busy} onClick={() => pick(card.id)}>
+                {card.serial} · {card.description} · cost {money(card.cost_cents)}
+              </button>
+              <button
+                className="acctLink"
+                aria-label={`Add ${card.serial} to the lot`}
+                disabled={action.busy || pickedSerials(serial).some((typed) => typed.serial === card.serial)}
+                onClick={() => setSerial(`${serial.trim()} ${card.serial}`.trim())}
+              >
+                + lot
+              </button>
+            </div>
           ))}
           {suggestions?.length === 0 ? <span className="bkMuted">No card with a similar title.</span> : null}
           <div className="bkRow">
@@ -234,23 +267,13 @@ function LineFix({
               aria-label="Card serial"
               value={serial}
               onChange={(e) => setSerial(e.target.value)}
-              style={{ width: "160px" }}
+              style={{ flex: "1 1 160px" }}
             />
-            <button
-              className="btn2"
-              disabled={action.busy || !serial.trim()}
-              onClick={() =>
-                action.run(async () => {
-                  const card = await getJson<CardRow>(
-                    `/api/inventory/cards/by-serial/${encodeURIComponent(serial.trim())}`,
-                  );
-                  await booksApi.matchPayoutLine(payoutId, line.id, card.id);
-                }, onFixed)
-              }
-            >
-              Use this serial
+            <button className="btn2" disabled={action.busy || !serial.trim()} onClick={() => void matchTyped()}>
+              {pickedSerials(serial).length > 1 ? "Use these cards" : "Use this serial"}
             </button>
           </div>
+          <span className="bkMuted">Sold as a lot? Type every serial. Several out of a group: CL-000412 x3.</span>
           <ErrorNote text={action.error} />
         </div>
       ) : null}

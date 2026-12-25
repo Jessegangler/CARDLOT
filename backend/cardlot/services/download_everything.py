@@ -34,6 +34,7 @@ from .backups import UNFINISHED_SUFFIX
 from .card_photos import PHOTOS_FOLDER
 from .documents import DOCUMENTS_FOLDER
 from .export_sheets import Column, Sheet
+from .kept_files import kept_file
 from .receipts import RECEIPTS_FOLDER
 
 ZIP_PREFIX = "CARDLOT-everything-"
@@ -141,6 +142,10 @@ class DownloadMaker:
         audit.log(session, user, "everything.download", "download", "", name)
         return found
 
+    def delete_made(self) -> None:
+        """The file that is ready has the name of a person who was just deleted."""
+        _delete(iter(_downloads(self.folder)))
+
     def keep_tidy(self, stop: threading.Event) -> None:
         """Runs in its own thread until ``stop`` is set."""
         with self._busy:  # what is unfinished now was left behind when CARDLOT closed
@@ -227,28 +232,20 @@ def _kept_files(session: Session, files_dir: Path | None) -> Iterator[KeptFile]:
     photos = select(Card.serial, CardPhoto.side, CardPhoto.stored_name).join(Card, Card.id == CardPhoto.card_id)
     for serial, side, stored_name in session.execute(photos.order_by(Card.serial, CardPhoto.side)):
         name = f"photos/{_safe(f'{serial}-{side.value}{Path(stored_name).suffix}')}"
-        yield KeptFile(name, _on_disk(files_dir, PHOTOS_FOLDER, stored_name), f"Card {serial}", "")
+        yield KeptFile(name, kept_file(files_dir, PHOTOS_FOLDER, stored_name), f"Card {serial}", "")
     receipts = select(
         Receipt.id, Receipt.entry_id, Receipt.file_name, Receipt.stored_name, JournalEntry.entry_date
     ).join(JournalEntry, JournalEntry.id == Receipt.entry_id)
     for row in session.execute(receipts.order_by(JournalEntry.entry_date, Receipt.id)):
         name = f"receipts/{_safe(f'{row.entry_date} entry {row.entry_id} ({row.id}) {row.file_name}')}"
-        source = _on_disk(files_dir, RECEIPTS_FOLDER, row.stored_name)
+        source = kept_file(files_dir, RECEIPTS_FOLDER, row.stored_name)
         yield KeptFile(name, source, f"Entry {row.entry_id}", row.file_name)
     documents = select(Document.id, Document.folder, Document.name, Document.file_key, Document.deleted_at)
     replaced = set(session.scalars(select(Document.replaces_id).where(Document.replaces_id.is_not(None))))
     for row in session.execute(documents.order_by(Document.folder, Document.id)):
         where = "Deleted" if row.deleted_at else "Earlier versions" if row.id in replaced else row.folder
         name = f"documents/{_safe(where)}/{_safe(f'{row.id} {row.name}')}"
-        yield KeptFile(name, _on_disk(files_dir, DOCUMENTS_FOLDER, row.file_key), row.folder, row.name)
-
-
-def _on_disk(files_dir: Path | None, folder: str, stored_name: str) -> Path | None:
-    """None too for a link that leads out of the folder: what it points to isn't CARDLOT's to hand out."""
-    if files_dir is None:
-        return None
-    path = (files_dir / folder / stored_name).resolve()
-    return path if path.is_file() and path.is_relative_to((files_dir / folder).resolve()) else None
+        yield KeptFile(name, kept_file(files_dir, DOCUMENTS_FOLDER, row.file_key), row.folder, row.name)
 
 
 def _safe(name: str) -> str:
