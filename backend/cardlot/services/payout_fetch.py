@@ -272,7 +272,8 @@ def _money(cents: int) -> str:
 
 
 def _day(moment: str) -> str:
+    """The day in Pacific time, taken to be what eBay US writes in its own payout file; not yet checked against one."""
     if not moment:
         return "--"
     when = datetime.fromisoformat(moment.replace("Z", "+00:00"))
-    return f"{us_time.local(us_time.EASTERN, when):%b %d, %Y}"
+    return f"{us_time.local(us_time.PACIFIC, when):%b %d, %Y}"

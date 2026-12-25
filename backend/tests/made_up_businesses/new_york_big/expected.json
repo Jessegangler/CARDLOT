@@ -1,0 +1,7 @@
+{
+  "inventory_file": {"cards": 15000, "cost_cents": 2760000, "already_sold": 600, "in_stock": 14400},
+  "month": {"cards_bought": 2010, "bought_cost_cents": 50000, "cards_sold": 1657, "sales_cents": 611000, "shipping_charged_cents": 9100, "commission_cents": 0, "cost_of_sold_cents": 352000, "fees_cents": 61725, "expenses_cents": 162885, "profit_cents": 43490, "sales_tax_cents": 10742},
+  "end_of_month": {"cards_left": 14753, "cost_left_cents": 2338000},
+  "owner_shares_cents": {"Indigo TEST": 23920, "Jett TEST": 19570},
+  "statement": {"lines": 14, "money_in_cents": 569117, "money_out_cents": 212885, "closing_cents": 1556232}
+}

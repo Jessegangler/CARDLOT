@@ -2,6 +2,7 @@
 // Selling fees that are not booked yet come from the inventory sheet's sales. Every box shows even with nothing to count.
 
 import { useLoad } from "../bookkeeping/useLoad";
+import { AvoidableCosts } from "./AvoidableCosts";
 import { ExpensesCard } from "./ExpensesCard";
 import { compareAccounts, unbookedFees, usualExpensesNotIn } from "./breakdownLogic";
 import type { DateRange } from "./dateRange";
@@ -65,6 +66,7 @@ export function FeesPage({ sales, check, range, before, openBooks }: PageProps) 
         />
         <Compared now={now} earlier={before ? earlier : null} />
       </div>
+      <AvoidableCosts />
     </>
   );
 }

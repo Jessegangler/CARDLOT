@@ -15,6 +15,7 @@ import sqlite3
 import tempfile
 import time
 import zipfile
+from collections.abc import Collection
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -43,9 +44,9 @@ class ZipBackup:
     files: int
 
 
-def make_zip(plan: BackupPlan, keep: Path | None = None) -> ZipBackup:
-    """Make the ZIP in the backups folder, check it, and keep the newest three. ``keep`` is a backup about to be
-    restored: it stays however old it is."""
+def make_zip(plan: BackupPlan, keep: Collection[Path] = ()) -> ZipBackup:
+    """Make the ZIP in the backups folder, check it, and keep the newest three. ``keep`` are backups a restore
+    or its Undo still needs: they stay however old they are."""
     database = sqlite_path(plan.db_url)
     made_at = datetime.now(UTC)
     target = plan.backups_dir / f"{ZIP_PREFIX}{made_at.astimezone():{ZIP_STAMP}}.zip"
@@ -183,7 +184,8 @@ def _files(files_dir: Path | None) -> list[tuple[Path, str]]:
     )
 
 
-def _keep_newest(folder: Path, keep: Path | None = None) -> None:
+def _keep_newest(folder: Path, keep: Collection[Path] = ()) -> None:
+    kept = {path.resolve() for path in keep}
     for old in zips(folder)[ZIPS_KEPT:]:
-        if keep is None or old.resolve() != keep.resolve():
+        if old.resolve() not in kept:
             old.unlink(missing_ok=True)

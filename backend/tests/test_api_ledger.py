@@ -193,6 +193,19 @@ BANK_STATEMENT = (
     '"Date","Description","Comments","Check Number","Amount","Balance"\n'
     '"12/16/2026","USPS TEST","","","-$6.00","$994.00"\n'
 )
+PAYPAL_STATEMENT = (
+    "Date,Type,Status,Currency,Gross,Fee,Net,Transaction ID,Balance Impact\n"
+    "12/16/2026,Mobile Payment,Completed,USD,50.00,-2.00,48.00,TEST1,Credit\n"
+)
+VENMO_STATEMENT = (
+    "Transaction ID,Date,Time (UTC),Type,Status,Amount (total),Amount (net),Amount (fee)\n"
+    "4000000000000000001,12/16/2026,18:00:00,Payment,Complete,+ $50.00,$48.95,$1.05\n"
+)
+PERSONAL_VENMO = (
+    "Account Statement - (@test),,,\nAccount Activity,,,\n"
+    ",ID,Datetime,Type,Status,Note,From,To,Amount (total)\n"
+    ",4000000000000000001,2026-12-16T18:00:00,Payment,Complete,TEST,TEST,TEST,+ $50.00\n"
+)
 
 
 def upload_statement(client, headers, text, account_name):
@@ -207,8 +220,16 @@ def upload_statement(client, headers, text, account_name):
 def test_a_statement_goes_to_the_account_it_is_for_or_is_refused(client):
     headers = sign_in(client, "test-approver")
     for text, account_name, reason in [
-        (BANK_STATEMENT, "PayPal", "can't read PayPal statements yet"),
-        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "Venmo", "can't read Venmo statements yet"),
+        (BANK_STATEMENT, "PayPal", "It belongs to JLJCARDLOT LLC"),
+        (PAYPAL_STATEMENT, BANK, "It belongs to PayPal"),
+        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "PayPal", "Not a file the app knows"),
+        ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", "Venmo", "Not a file the app knows"),
+        (BANK_STATEMENT, "Cash-on-Hand", "can't read Cash-on-Hand statements yet"),
+        (VENMO_STATEMENT, BANK, "It belongs to Venmo"),
+        (VENMO_STATEMENT, "PayPal", "It belongs to Venmo"),
+        (PAYPAL_STATEMENT, "Venmo", "It belongs to PayPal"),
+        (PERSONAL_VENMO, BANK, "This is a personal Venmo statement"),
+        (PERSONAL_VENMO, "Venmo", "This is a personal Venmo statement"),
         ("Date,Description,Amount\n12/16/2026,TEST,1.00\n", BANK, "Not a file the app knows"),
     ]:
         refused = upload_statement(client, headers, text, account_name)
@@ -218,6 +239,15 @@ def test_a_statement_goes_to_the_account_it_is_for_or_is_refused(client):
     assert upload_statement(client, headers, BANK_STATEMENT, BANK).json()[0]["feed_lines_added"] == 1
     (line,) = client.get("/api/bookkeeping/feed-lines", headers=headers).json()
     assert line["account_id"] == account_ids(client, headers)[BANK]
+
+
+def test_a_paypal_statement_lands_in_paypal_even_when_no_account_is_chosen(client):
+    headers = sign_in(client, "test-approver")
+    files = [("files", ("TEST.csv", PAYPAL_STATEMENT.encode(), "text/csv"))]
+    (uploaded,) = client.post("/api/bookkeeping/uploads", files=files, headers=headers).json()
+    assert uploaded["kind"] == "paypal_statement" and uploaded["feed_lines_added"] == 2
+    lines = client.get("/api/bookkeeping/feed-lines", headers=headers).json()
+    assert {line["account_name"] for line in lines} == {"PayPal"}
 
 
 def test_bank_upload_and_reconcile_over_http(client):

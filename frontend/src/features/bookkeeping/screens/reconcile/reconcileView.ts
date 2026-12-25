@@ -26,6 +26,7 @@ export function tabsFor(line: FeedLine): { key: LineTab; label: string }[] {
 
 /** Match when the app already found the booked entry, Create otherwise (like Xero's default). */
 export function openingTab(line: FeedLine): LineTab {
+  if (line.suggestion?.kind === "transfer") return "transfer";
   return line.suggestion?.entry_ids.length || waitsForShow(line) ? "match" : "create";
 }
 
