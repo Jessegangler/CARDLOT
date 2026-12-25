@@ -1,0 +1,29 @@
+# The web server in front of CARDLOT online (docs/ONLINE.md). setup.sh puts the web address in and copies this to
+# /etc/caddy/Caddyfile. Caddy gets the HTTPS certificate by itself and keeps it valid.
+CARDLOT_ADDRESS {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		# Nobody may show CARDLOT inside their own page to trick someone into clicking.
+		Content-Security-Policy "frame-ancestors 'none'"
+		-Server
+	}
+
+	# Only /api: the server's other pages, such as its list of endpoints, stay private. Caddy sends the visitor's own
+	# address along and throws away one the visitor made up, which the limit on wrong passwords relies on.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		root * /opt/cardlot/frontend/dist
+		# The files in assets/ get a new name when they change. The page that names them must always be asked for.
+		@page not path /assets/*
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}
