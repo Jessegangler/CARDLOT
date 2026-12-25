@@ -15,7 +15,7 @@ from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String
 import cardlot
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import AuditLog, AuthToken, Base, Card, Role, User
+from cardlot.models import AuditLog, AuthToken, Base, Card, Role, SignInTry, User
 from cardlot.services import backup_zip
 from cardlot.services.backups import BackupPlan
 from cardlot.services.restore import restore
@@ -65,6 +65,7 @@ def test_the_zip_holds_the_whole_database_and_every_file_but_no_sign_in(plan):
     assert (manifest["cards"], manifest["files"]) == (1, 2) and manifest["cardlot_version"]
     with closing(sqlite3.connect(plan.backups_dir / "look" / "cardlot.db")) as copy:
         assert copy.execute("SELECT COUNT(*) FROM auth_tokens").fetchone() == (0,)
+        assert copy.execute("SELECT COUNT(*) FROM sign_in_tries").fetchone() == (0,)
         assert copy.execute("SELECT username FROM users").fetchall() == [("test-partner",)]
     assert b"TEST-token-hash" not in (plan.backups_dir / "look" / "cardlot.db").read_bytes()
 
@@ -160,8 +161,9 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
     fresh_install.dispose()
     restore(new_pc, backup_zip.make_zip(old_pc).path)
     after = rows_of_every_table(new_pc.db_url)
-    assert after.pop(AuthToken.__tablename__) == []
-    del before[AuthToken.__tablename__]
+    for left_out in (AuthToken, SignInTry):
+        assert after.pop(left_out.__tablename__) == []
+        del before[left_out.__tablename__]
     del after[AuditLog.__tablename__][1:]  # the restore itself is noted there
     assert after == before
 
@@ -170,6 +172,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
 WRITES_FILES = {
     "services/business_logo.py": "files_dir",
     "services/card_photos.py": "files_dir",
+    "services/closed_ebay_accounts.py": "files_dir",
     "services/documents.py": "files_dir",
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",

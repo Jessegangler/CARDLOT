@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setPermissions } from "../../../lib/whoIsIn";
 import { InventoryDatabase } from "../InventoryDatabase";
 import { SpreadsheetModal } from "./SpreadsheetModal";
 import type { Preview, SheetImport } from "./spreadsheetApi";
@@ -187,10 +188,13 @@ describe("Bring in a spreadsheet", () => {
   it("has a button in Inventory for who may save it, and not for the accountant", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const button = () => screen.queryByRole("button", { name: "Bring in a spreadsheet" });
+    setPermissions(["see_cards", "see_cost"]);
     const { rerender } = render(<InventoryDatabase v={{ role: "accountant" }} />);
     expect(button()).toBeNull();
+    setPermissions(["see_cards", "import_cards"]);
     rerender(<InventoryDatabase v={{ role: "approver" }} />);
     expect(button()).toBeVisible();
+    setPermissions(undefined);
   });
 
   it("gives a field to one column, and never writes a formula in the file of problem rows", () => {

@@ -7,6 +7,7 @@ done, nothing has changed. The corrected one keeps the time of the first, and wh
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -19,6 +20,7 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, CardPhoto, CardShow, CardShowBuy, CardShowSale, EntryStatus, User, as_utc, utcnow
 from ..money import dollars
+from ..permissions import Permission, require
 from . import low_value_cards, show_posting
 from .accounts import PaymentMethod
 from .card_shows import (
@@ -63,6 +65,7 @@ def change(
     was_posted = old.entry is not None and old.entry.status != EntryStatus.DRAFT
     kept: list[KeptCard] = []
     if isinstance(old, CardShowSale):
+        total_before, cards_before = sale_total_cents(old), _cards_sold(old)
         take_back_sale(session, user, show, old)
     else:
         kept = _keep_cards(session, old)
@@ -72,6 +75,8 @@ def change(
     new = _standing(show, new_id)
     if new is None:
         raise BookkeepingError("Nothing was changed. Try again.")
+    if isinstance(new, CardShowSale) and (sale_total_cents(new) < total_before or cards_before - _cards_sold(new)):
+        require(user, "take cards or money off a sale", Permission.REFUND)
     if was_posted and new.entry is not None:
         post_entry(session, user, new.entry, at_show=True)
     if isinstance(new, CardShowBuy):
@@ -82,6 +87,14 @@ def change(
     count_again(session, user, show, booked=booked)
     audit.log(session, user, "card_show.change", "card_show", show.id, f"{show.name}: {was}. Now: {describe(new)}")
     session.flush()
+
+
+def _cards_sold(sale: CardShowSale) -> Counter[int | None]:
+    """How many of each card, with the ones from the low-value pile together."""
+    sold: Counter[int | None] = Counter()
+    for line in sale.lines:
+        sold[line.card_id] += line.count
+    return sold
 
 
 def time_of(row: CardShowSale | CardShowBuy) -> datetime:

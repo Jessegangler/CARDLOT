@@ -9,7 +9,7 @@ from datetime import date
 
 from fastapi import APIRouter
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Row, func, select
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
@@ -70,14 +70,19 @@ def list_entries(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> list[EntrySummaryOut]:
-    query = select(JournalEntry).order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
+    total = (
+        select(func.coalesce(func.sum(JournalLine.debit_cents), 0))
+        .where(JournalLine.entry_id == JournalEntry.id)
+        .scalar_subquery()
+    )
+    query = select(JournalEntry, total).order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
     if status is not None:
         query = query.where(JournalEntry.status == status)
     if date_from is not None:
         query = query.where(JournalEntry.entry_date >= date_from)
     if date_to is not None:
         query = query.where(JournalEntry.entry_date <= date_to)
-    return [_summary(entry) for entry in session.scalars(query)]
+    return [entry_summary(entry, total_cents) for entry, total_cents in session.execute(query)]
 
 
 @router.get("/entries/{entry_id}")
@@ -137,7 +142,7 @@ def load_entry(session: DbSession, entry_id: int) -> JournalEntry:
     return entry
 
 
-def _summary(entry: JournalEntry) -> EntrySummaryOut:
+def entry_summary(entry: JournalEntry, total_cents: int) -> EntrySummaryOut:
     return EntrySummaryOut(
         id=entry.id,
         entry_date=entry.entry_date,
@@ -145,14 +150,21 @@ def _summary(entry: JournalEntry) -> EntrySummaryOut:
         source=entry.source.value,
         channel=entry.channel.value,
         status=entry.status.value,
-        total_cents=entry.debit_total_cents,
+        total_cents=total_cents,
         reverses_entry_id=entry.reverses_entry_id,
         reversed_by_entry_id=entry.reversed_by_entry_id,
     )
 
 
 def entry_detail(entry: JournalEntry) -> EntryOut:
-    return EntryOut(**_summary(entry).model_dump(), lines=[line_out(line) for line in entry.lines])
+    return EntryOut(
+        **entry_summary(entry, entry.debit_total_cents).model_dump(), lines=[line_out(line) for line in entry.lines]
+    )
+
+
+def line_out_of_row(line: Row) -> LineOut:
+    """One of ``ledger_reports.lines_by_entry``."""
+    return LineOut.model_validate(line._asdict())
 
 
 def line_out(line: JournalLine) -> LineOut:

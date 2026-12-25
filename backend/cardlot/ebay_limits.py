@@ -47,6 +47,9 @@ LIMITS = (
     Limit("/sell/finances", "eBay payouts", 5_000, important=True),  # not on that page either: kept low
     Limit("/graphql", "eBay cancellations", 300, important=True),  # only createOrderCancellation goes there (#231)
     Limit("/commerce/taxonomy", "eBay categories", 5_000),
+    # Not on that page: kept low. One call per sign-in, and a few an hour (#462).
+    Limit("/commerce/identity", "eBay account names", 5_000, important=True),
+    Limit("/commerce/notification", "eBay's keys for its notices", 5_000, important=True),
 )
 
 

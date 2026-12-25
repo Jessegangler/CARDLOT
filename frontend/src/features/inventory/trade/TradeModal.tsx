@@ -11,6 +11,7 @@ import { cardLinkAtShow } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
+import { can } from "../../../lib/whoIsIn";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
 import { todayLocal } from "../../performance/dateRange";
@@ -98,7 +99,7 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
   });
   const tradeText = JSON.stringify({ cardsOut, cardsIn: typedCardsIn, direction, cash, cashMethod, toReseller });
   useEffect(() => typed.current?.(store, JSON.parse(tradeText) as TradeInput), [store, tradeText]);
-  const canPost = v.role === "approver";
+  const canPost = v.canPost;
   const storeMissing = !atShow && store.trim() === ""; // At a booth, people walk up.
 
   const save = async () => {
@@ -343,7 +344,12 @@ export function TradeModal({ v, atShow }: TradeModalProps) {
           <button className="btn2" onClick={atShow?.clear ?? close}>
             {atShow?.clear ? "Clear this trade" : "Cancel"}
           </button>
-          <button className="btn" disabled={!preview.canSave || storeMissing || saving} onClick={save}>
+          <button
+            className="btn"
+            hidden={!can("buy")}
+            disabled={!preview.canSave || storeMissing || saving}
+            onClick={save}
+          >
             {saving ? "Saving…" : changing ? "Save the change" : canPost ? "Save and post trade" : "Save trade"}
           </button>
         </div>

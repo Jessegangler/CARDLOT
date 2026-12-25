@@ -12,7 +12,6 @@ const PLAN = "https://github.com/Jessegangler/CARDLOT/issues/153";
 const NOT_YET = [
   "eBay auctions ending soon, and deal alerts",
   "A buy check on asking prices at a show",
-  "Shipping: cards sold but not sent",
   "Whatnot listings",
 ];
 

@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, StillLiveOnEbay, User, utcnow
+from ..permissions import Permission, require
 from . import ebay_health
 from .ebay_ending import can_end, on_open_whatnot_show
-from .ledger import require_writer
 
 EBAY_ITEM_PAGE = "https://www.ebay.com/itm/"
 # The seller's own active listings on eBay, for a card CARDLOT has no item number for.
@@ -87,7 +87,7 @@ def count_still_live(session: Session) -> int:
 
 def mark_ended(session: Session, user: User, row_id: int) -> None:
     """A person ended the listing on eBay and ticks it off. Shows in History."""
-    require_writer(user, "tick off eBay listings")
+    require(user, "tick off eBay listings", Permission.LIST_ON_EBAY)
     row = session.get(StillLiveOnEbay, row_id)
     if row is None:
         raise NotFound(f"Nothing on the list has number {row_id}.")
@@ -144,7 +144,7 @@ def to_list_again(session: Session) -> list[StillLiveOnEbay]:
 
 def keep_off_ebay(session: Session, user: User, row_id: int) -> None:
     """A person said no to listing it again."""
-    require_writer(user, "decide about eBay listings")
+    require(user, "decide about eBay listings", Permission.LIST_ON_EBAY)
     row = session.get(StillLiveOnEbay, row_id)
     if row is None:
         raise NotFound(f"Nothing on the list has number {row_id}.")

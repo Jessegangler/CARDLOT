@@ -2,13 +2,16 @@
 // Ctrl+K (Cmd+K) or "/" opens it. It waits a moment after typing, and an answer that arrives late is dropped.
 // Arrows move, Enter opens, Escape closes.
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { peekRow } from "../inventory/cards/CardPeek";
+import { mayFollow } from "../../lib/access";
+import { can } from "../../lib/whoIsIn";
 import { getJson } from "../../lib/apiClient";
 import { useClickAway } from "../../lib/useClickAway";
 import {
   matchingPages,
   opensSearch,
+  PAGES,
   rowsInOrder,
   shownGroups,
   type Found,
@@ -18,6 +21,7 @@ import {
 } from "./searchLogic";
 import "./search.css";
 
+const IN_BOOKS = new Set(["payout", "entry", "receipt"]);
 /** How long to wait after the last key before asking the server. */
 const TYPING_PAUSE_MS = 200;
 
@@ -75,11 +79,19 @@ export function GlobalSearch({ openFound, openPage, allCards }: SearchActions) {
     return () => clearTimeout(timer);
   }, [text]);
 
-  const pages = useMemo(() => matchingPages(text), [text]);
+  const pages = matchingPages(
+    text,
+    PAGES.filter((page) => mayFollow(page.link)),
+  );
   const current = text && result.query === text ? result : null;
   const searching = !!text && current === null;
   const error = current?.error ?? "";
-  const shownAnswer = current?.answer ?? null;
+  const answer = current?.answer ?? null;
+  // These open in Bookkeeping, so someone without it doesn't get them.
+  const shownAnswer =
+    answer && !can("see_books")
+      ? { ...answer, groups: answer.groups.filter(({ kind }) => !IN_BOOKS.has(kind)) }
+      : answer;
   const groups = shownGroups(text, shownAnswer, pages);
   const rows = rowsInOrder(groups);
   const at = Math.min(cursor, Math.max(0, rows.length - 1));

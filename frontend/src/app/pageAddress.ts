@@ -2,6 +2,7 @@
 // before. Only the page is in it: what was typed or filtered there, and any open window, is not.
 
 import { SCREEN_TITLES } from "../features/bookkeeping/navigation";
+import { mayOpen } from "../lib/access";
 
 /** A tab of Events, or with `showId` the page of that card show, or of that finished Whatnot stream. */
 export interface EventsPage {
@@ -36,6 +37,9 @@ const PAGES: Record<string, string[]> = {
   settings: ["notifications", "account", "users", "business", "backups", "connections"],
 };
 
+/** Every screen with pages of its own. */
+export const SCREENS = Object.keys(PAGES).filter((screen) => PAGES[screen].length);
+
 function openPage(state: PageState): string | undefined {
   switch (state.screen) {
     case "performance":
@@ -55,6 +59,22 @@ function openPage(state: PageState): string | undefined {
     case "settings":
       return state.settingsTab ?? "notifications";
   }
+}
+
+/** The pages of a screen this person may open, in the order of its menu. */
+export const openPages = (screen: string): string[] => PAGES[screen].filter((page) => mayOpen(screen, page));
+
+/** Whether a menu has anything to open there. */
+export const hasOpenPage = (screen: string): boolean =>
+  PAGES[screen].length ? openPages(screen).length > 0 : mayOpen(screen);
+
+/** What to change in the state when its page isn't one this person may open: to the first one of that screen that is,
+ * and otherwise to Home. Null when the page is fine. */
+export function insteadOf(state: PageState): Partial<PageState> | null {
+  if (!(state.screen in PAGES) || mayOpen(state.screen, openPage(state))) return null;
+  return hasOpenPage(state.screen)
+    ? pageAt(`${state.screen}/${openPages(state.screen)[0]}`, state)
+    : { screen: "home" };
 }
 
 /** The address of the open page, or null before the app is open (starting, or the sign-in screen). */

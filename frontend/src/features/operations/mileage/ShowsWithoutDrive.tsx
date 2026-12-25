@@ -2,6 +2,7 @@
 // card as the show's page, and stays for everyone until the drive is logged or there was no trip.
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../../events/events.css";
 import { dayLabel } from "../../performance/dateRange";
@@ -29,9 +30,10 @@ export function ShowsWithoutDrive({ version, changed }: ShowsWithoutDriveProps) 
         .map((show) => (
           <div key={show.id} role="status" className="events-wrap-up">
             <span>
-              Log the drive to <b>{show.name}</b> ({dayLabel(show.show_date, true)}).
+              {can("log_own") ? "Log the drive to" : "No drive is logged yet to"} <b>{show.name}</b> (
+              {dayLabel(show.show_date, true)}).
             </span>
-            <button className="btn" onClick={() => setOpened(show)}>
+            <button className="btn" hidden={!can("log_own")} onClick={() => setOpened(show)}>
               Log the drive
             </button>
           </div>

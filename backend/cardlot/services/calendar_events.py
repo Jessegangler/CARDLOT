@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 from .. import audit, us_time
 from ..errors import BookkeepingError, NotFound
 from ..models import CalendarEvent, EventReminder, Notification, ReminderSent, User, utcnow
+from ..permissions import Permission, require
 from . import business
-from .ledger import require_writer
 from .notifications import CALENDAR_REMINDER
 
 TYPES = ("show", "stream", "dead", "tax", "renew", "meet")
@@ -158,7 +158,7 @@ def events(session: Session) -> list[CalendarEvent]:
 
 
 def add_event(session: Session, user: User, fields: EventFields) -> CalendarEvent:
-    require_writer(user, "add calendar events")
+    require(user, "add calendar events", Permission.TEAM)
     event = CalendarEvent(created_by_id=user.id)
     _fill(event, _checked(fields))
     session.add(event)
@@ -169,7 +169,7 @@ def add_event(session: Session, user: User, fields: EventFields) -> CalendarEven
 
 def change_event(session: Session, user: User, event_id: int, fields: EventFields) -> CalendarEvent:
     """Saves the whole form again, as the screen sends it."""
-    require_writer(user, "change calendar events")
+    require(user, "change calendar events", Permission.TEAM)
     event = load_event(session, event_id)
     _fill(event, _checked(fields))
     session.flush()
@@ -179,7 +179,7 @@ def change_event(session: Session, user: User, event_id: int, fields: EventField
 
 def delete_event(session: Session, user: User, event_id: int) -> None:
     """The whole series."""
-    require_writer(user, "delete calendar events")
+    require(user, "delete calendar events", Permission.TEAM)
     event = load_event(session, event_id)
     event.deleted_at = utcnow()
     audit.log(session, user, "calendar.delete", "calendar_event", event.id, f"{event.title}, {event.start_date}")

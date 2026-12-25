@@ -9,6 +9,7 @@ import { ApiError } from "../../../lib/apiClient";
 import { useClickAway } from "../../../lib/useClickAway";
 import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import "../inventory.css";
 import { playerInTitle } from "../playerInTitle";
@@ -81,7 +82,8 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
   const ready = loaded.data !== null;
   const card = shown ?? loaded.data;
   const newSport = card && draft && draft.sport !== card.sport ? draft.sport : "";
-  const spreadTo = playerToUpdate(newSport, player);
+  // Their other cards too is changing many cards at once.
+  const spreadTo = can("bulk_change") ? playerToUpdate(newSport, player) : null;
   const playerCards = useLoad(async () => (spreadTo ? countPlayerCards(spreadTo) : null), spreadTo ?? "");
 
   // Open out of the row once the card has loaded.
@@ -227,12 +229,12 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
               </button>
             ) : (
               <>
-                {onLeaving && canWriteOff(card) ? (
+                {onLeaving && canWriteOff(card) && can("bulk_change") ? (
                   <button className="btn2" onClick={() => onLeaving(card)}>
                     Lost or given away
                   </button>
                 ) : null}
-                <button className="btn2" onClick={unlock}>
+                <button className="btn2" hidden={!can("edit_cards")} onClick={unlock}>
                   🔒 Edit
                 </button>
               </>
@@ -275,7 +277,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
             />,
             card.team,
           )}
-          {newSport && newSport !== MULTI_SPORT ? (
+          {newSport && newSport !== MULTI_SPORT && can("bulk_change") ? (
             <div className="card-field">
               <PlayerBox label="Player (all their cards get this sport)" value={player} onChange={setPlayer} />
               <span className="lbl">{spreadLabel(spreadTo, playerCards.loading ? null : playerCards.data)}</span>

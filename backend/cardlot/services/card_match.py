@@ -54,6 +54,7 @@ class CardFacts:
     print_run: str
     grade: Grade | None
     words: frozenset[str]
+    one_card: bool = True  # not a lot, a reprint or "pick your card"
 
     @property
     def variant(self) -> frozenset[str]:
@@ -63,6 +64,11 @@ class CardFacts:
     def identity(self) -> frozenset[str]:
         """The words a matching title must have: the player, and the insert's name."""
         return self.words - VARIANT_WORDS - FILLER_WORDS
+
+    @property
+    def must_be_equal(self) -> tuple:
+        """Two titles that differ in any of these are never the same card."""
+        return self.year, self.grade, self.print_run, self.variant
 
     @property
     def clear_enough(self) -> bool:
@@ -84,19 +90,12 @@ def read_title(title: str) -> CardFacts:
         print_run=print_run.group(1) if print_run else "",
         grade=Grade(grade.group(1).upper(), grade.group(2)) if grade else None,
         words=frozenset(_words(rest)),
+        one_card=not NOT_ONE_CARD.search(title),
     )
 
 
-def same_card(ours: CardFacts, their_title: str) -> bool:
-    if NOT_ONE_CARD.search(their_title):
-        return False
-    theirs = read_title(their_title)
-    if (ours.year, ours.grade, ours.print_run, ours.variant) != (
-        theirs.year,
-        theirs.grade,
-        theirs.print_run,
-        theirs.variant,
-    ):
+def same_card(ours: CardFacts, theirs: CardFacts) -> bool:
+    if not theirs.one_card or ours.must_be_equal != theirs.must_be_equal:
         return False
     # Many sellers leave the card number out, so only a different number rules a listing out.
     if ours.number and theirs.number and ours.number != theirs.number:
@@ -112,6 +111,8 @@ def search_words(facts: CardFacts) -> str:
 
 def _plain(text: str) -> str:
     """Accents off, so "Jokić" and "Jokic" are the same name."""
+    if text.isascii():
+        return text
     return "".join(char for char in unicodedata.normalize("NFKD", text) if not unicodedata.combining(char))
 
 

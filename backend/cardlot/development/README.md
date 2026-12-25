@@ -1,7 +1,7 @@
 # Development tools (#258)
 
-Tools that only help us build and test CARDLOT. They go before we use CARDLOT for real (go-live list, #92), and
-**not before the final inventory sheet is in**, because that step uses "Test: empty inventory".
+Tools that only help us build and test CARDLOT. They go before we use CARDLOT for real (#475 moves them to the
+practice copy).
 
 Today there is one tool: **Settings › Development › Test: empty inventory** (`POST /api/inventory/clear`). Only the
 approver sees the page, and only while sign-in is off. The server refuses the tool whenever sign-in is on.

@@ -137,6 +137,9 @@ Checked: clicked through the steps above in a practice copy with made-up data, a
   under "What you may change".
 - **Test lightly:** GitHub runs the full checks on your pull request, so don't run them all yourself. Do only
   what "How much to test" in CONTRIBUTING.md asks for, once. Use made-up data in a new, empty `CARDLOT_DATA_DIR`.
+- **Your job is the software** (Jesse, December 25). Never ask Jesse to do bookkeeping, make backups or finish set-up
+  steps, and never write an issue that waits for those or for a date. What is in Jesse's CARDLOT is test data until Jesse
+  says otherwise. Your off-limits list stays as it is.
 - **This repo is public.** No real names, orders, bank lines, files or keys in code, issues or pull requests.
 - **Jesse doesn't read code.** Use plain words and a few sentences. Do allowed work without asking first, then report.
 - **Leave a trail.** The pull request says what is done, what is left and what you checked, because the Claudes can't

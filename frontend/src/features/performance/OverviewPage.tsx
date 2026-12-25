@@ -1,6 +1,7 @@
 // Performance › Overview: the headline boxes, the chart, the split, and what needs attention today.
 
 import { useState } from "react";
+import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
 import { ExpensesCard } from "./ExpensesCard";
@@ -36,7 +37,10 @@ import {
 
 export function OverviewPage(props: PageProps) {
   const { range, check, openBooks, openInventory } = props;
-  const expenses = useLoad(() => loadExpenses(range.from, range.to), `${range.from} ${range.to}`);
+  const expenses = useLoad(
+    async () => (can("see_books") ? loadExpenses(range.from, range.to) : null),
+    `${range.from} ${range.to}`,
+  );
   const inventory = useLoad(loadInventorySummary);
   return (
     <>

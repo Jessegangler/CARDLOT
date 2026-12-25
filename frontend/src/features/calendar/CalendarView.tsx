@@ -8,6 +8,7 @@ import { css } from "../../lib/css";
 import { useClickAway } from "../../lib/useClickAway";
 import { useKeepFocus } from "../../lib/useKeepFocus";
 import { useScreenSize } from "../../lib/useScreenSize";
+import { can } from "../../lib/whoIsIn";
 import { CalendarShowButtons } from "./CalendarShowButtons";
 import { ReminderFields } from "./ReminderFields";
 
@@ -263,6 +264,7 @@ export function CalendarView({ v }: ViewProps) {
                                 </>
                               ) : null}
                               <button
+                                hidden={!can("team")}
                                 className={d.addCls}
                                 onClick={d.add}
                                 style={{ marginTop: "auto", position: "relative", overflow: "hidden" }}
@@ -698,7 +700,11 @@ export function CalendarView({ v }: ViewProps) {
               </>
             ) : null}
           </section>
-          <section className="card" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <section
+            className="card"
+            hidden={!can("team")}
+            style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+          >
             <div>
               <div className="lbl" style={{ color: "#d7263d" }}>
                 Add event

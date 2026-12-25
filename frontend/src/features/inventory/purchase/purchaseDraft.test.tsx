@@ -41,7 +41,7 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
 
 const closePurchase = vi.fn();
 const savePurchase = vi.fn();
-const open = () => render(<NewPurchaseModal v={{ role: "approver", closePurchase, savePurchase }} />);
+const open = () => render(<NewPurchaseModal v={{ role: "approver", canPost: true, closePurchase, savePurchase }} />);
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const pickReceipt = () =>
   fireEvent.change(screen.getByLabelText("Receipt photo"), {
