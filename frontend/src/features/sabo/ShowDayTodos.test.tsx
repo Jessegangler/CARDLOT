@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setTeam } from "../../lib/team";
 import { todayLocal } from "../performance/dateRange";
 import { ShowDayTodos } from "./ShowDayTodos";
 
@@ -37,6 +38,7 @@ describe("ShowDayTodos", () => {
   it("adds nothing until clicked, and Add all after a failure adds only what is missing", async () => {
     const saved: { id: number; owner: string; text: string; due: string; done_at: null }[] = [];
     let posts = 0;
+    setTeam({ members: ["Lucas", "Jaren"].map((name) => ({ id: name, name, color: "#475569" })) });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

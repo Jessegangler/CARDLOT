@@ -26,7 +26,7 @@ export function BinderForm({ pool, lots, onSaved, onClose }: TakeOutProps & { lo
   const note = takeOutNote(pool, cards);
   const save = () =>
     run(async () => {
-      const move = await makeBinder(date, cards!, name.trim(), lot);
+      const move = await makeBinder(date, cards!, name.trim(), lot, pool.pile_id);
       onSaved(`${move.binder_serial} is in the inventory, ready to sell.`);
     });
   return (
@@ -40,13 +40,21 @@ export function BinderForm({ pool, lots, onSaved, onClose }: TakeOutProps & { lo
       <div className="purchase-grid">
         <Field label="Cards in it *" value={count} onChange={setCount} placeholder="How many" />
         <Field label="Name *" value={name} onChange={setName} placeholder="What to call the binder" />
-        <LotSelect label="Lot" none="Mixed, from several lots" lots={withLowValue(lots)} value={lot} onPick={setLot} />
+        {pool.pile_id ? null : (
+          <LotSelect
+            label="Lot"
+            none="Mixed, from several lots"
+            lots={withLowValue(lots)}
+            value={lot}
+            onPick={setLot}
+          />
+        )}
         <Field label="Date *" type="date" value={date} onChange={setDate} />
       </div>
       <div className={note.ok ? "low-value-intro" : "purchase-error"}>{note.text}</div>
       <div className="low-value-intro">
         The binder becomes one card in the inventory. Sell it like any other: New sale, a card show, Whatnot or eBay.
-        With a lot picked, what it sells for counts as money back for that lot.
+        {pool.pile_id ? "" : "With a lot picked, what it sells for counts as money back for that lot."}
       </div>
     </FormCard>
   );
@@ -61,7 +69,7 @@ export function GiveawayForm({ pool, canPost, onSaved, onClose }: TakeOutProps &
   const note = takeOutNote(pool, cards);
   const save = () =>
     run(async () => {
-      await giveAway(date, cards!, reason.trim(), canPost);
+      await giveAway(date, cards!, reason.trim(), canPost, pool.pile_id);
       onSaved(`${cards!.toLocaleString("en-US")} cards given away, booked as advertising.`);
     });
   return (
@@ -94,7 +102,7 @@ export function LostForm({ pool, canPost, onSaved, onClose }: TakeOutProps & { c
   const note = takeOutNote(pool, cards);
   const save = () =>
     run(async () => {
-      await writeOffLowValue(date, cards!, reason.trim(), canPost);
+      await writeOffLowValue(date, cards!, reason.trim(), canPost, pool.pile_id);
       onSaved(`${cards!.toLocaleString("en-US")} low-value cards written off.`);
     });
   return (

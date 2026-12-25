@@ -55,12 +55,11 @@ is signed in as the approver, and the audit log records each use. Other computer
 **Before going live, turn it on:** set `CARDLOT_SIGN_IN=on` (Windows: `set CARDLOT_SIGN_IN=on`) before starting the
 API, every time, and restart it. Everyone then needs a login from step 2.
 
-**Also before going live, remove the development tools**, once the final inventory sheet is in: the button "Test:
-empty inventory" is now in **Settings › Development**. Follow `backend/cardlot/development/README.md`. Until then
-the server refuses it whenever sign-in is on.
+**The tools for clearing data are only in the practice copy**, under **Settings › Beta testing**. The server refuses
+them in the real CARDLOT, so there is nothing to remove before going live (`backend/cardlot/development/README.md`).
 
 **Updating CARDLOT on a Windows PC (#257):** click **Update CARDLOT**, on the "newer version" note, in **Settings ›
-Backups** or in **Settings › Development**, with the practice copy closed. The page says which step it is on and comes
+Backups**, with the practice copy closed. The page says which step it is on and comes
 back by itself. It works only on the PC itself, when CARDLOT was opened with `start-cardlot.bat`, and not during a card
 show or a Whatnot show. If CARDLOT won't open, `scripts\update-cardlot.bat` does the same with a double-click.
 It checks (right branch, no local changes, GitHub reachable, disk space), asks once, saves a checked backup, closes
@@ -71,6 +70,12 @@ switches off halfway, the next `start-cardlot.bat` goes back first. The first up
 by hand: close both windows, `git pull` on `claude/restructure-app`, run the installs from step 1, and start again.
 
 ## 4. Bring the history in (once)
+
+**Not coming from Xero, or starting without the old entries?** Use **Start your books**, on **Imports and exports**. It
+takes a trial balance from QuickBooks, Xero or another program, a spreadsheet with a balance per account, or, for a
+business without books, a few typed amounts. All of it becomes one entry, dated the day before the first day in CARDLOT.
+Bring in the chart and the cards first, and after it only statements from the first day on. The steps below are for
+bringing in every past entry from Xero; a business does one or the other.
 
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
@@ -84,6 +89,7 @@ books: it can come in first, last, or on its own. Do the others in this order.
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
    today, and export it to Excel. Give the same dates in the form; a journal outside them refuses the file. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
+   When your chart doesn't show what kind one was, the app asks you to add it first.
 2. **Inventory sheet** (the Google Sheet downloaded as Excel or CSV). Every column comes in, and sold cards keep their
    sold date, price and price after fees, for Performance. The app also reads the year, maker, set, player, parallel,
    grade and more from each card's title. What it is not sure of stays blank. Importing the sheet again adds no cards
@@ -114,7 +120,7 @@ Double-click `scripts\start-practice-copy.bat`. It opens a second CARDLOT at <ht
 - Its web address is its own, so the mileage legs, open shows and goals that the browser keeps are its own too.
 - The bank, eBay, Whatnot and YouTube connections are off in it, even when their keys are set.
 
-To stop it, close its two black windows. To start over, delete `CARDLOT-practice-data`.
+To stop it, close its two black windows. To start over, or to load a made-up business, use **Settings › Beta testing**.
 
 ## 5. Every week
 

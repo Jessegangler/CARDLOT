@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from .. import audit
@@ -23,15 +23,16 @@ from ..errors import BookkeepingError, ImportRefused, NotFound
 from ..imports.any_sheet import preview as reader
 from ..imports.any_sheet.drafts import CardDraft, TypedCells, fill_in_from_title
 from ..imports.any_sheet.fields import FIELD_BY_KEY
-from ..models import Card, CardStatus, InventoryImport, User, as_utc, utcnow
+from ..models import Card, CardStatus, InventoryImport, LowValueMove, User, as_utc, utcnow
 from ..money import Cents, dollars
 from ..permissions import Permission, require
 from ..us_time import EASTERN, local
-from . import cards_already_in
+from . import cards_already_in, import_names, import_piles
 from .card_names import name_key, use_spellings_in_use
 from .card_traces import fingerprint_of_new, what_happened
 from .cards import next_serials
 from .cards_already_in import Asked, Doubt
+from .import_piles import Becomes, Box
 
 IMPORTS_SHOWN = 10
 CARDS_NAMED = 5
@@ -51,6 +52,8 @@ class Choices:
     # Cards that may be in already, and come in all the same: a whole kind of doubt, or one (sheet, row).
     bring_in_doubts: frozenset[Doubt] = frozenset()
     bring_in_rows: Mapping[tuple[str, int], bool] = field(default_factory=dict)
+    # What a row with many cards becomes (import_piles.py).
+    boxes: Mapping[tuple[str, int], Becomes] = field(default_factory=dict)
 
     def brings_in(self, asked: Asked) -> bool:
         row = (asked.draft.sheet, asked.draft.row)
@@ -68,6 +71,12 @@ class Reading:
     file: reader.FilePreview  # every card in the file
     again: cards_already_in.Found
     cards: list[CardDraft]  # the ones that come in
+    known: list[str]  # serials of the cards that kept the others out
+    boxes: list[Box]  # the rows that are asked about: a group of cards, or a pile kept by count
+
+    @property
+    def piles(self) -> list[Box]:
+        return [box for box in self.boxes if box.becomes == Becomes.PILE]
 
     @property
     def seen(self) -> str:
@@ -75,7 +84,8 @@ class Reading:
         cards = [vars(card) for card in self.cards]
         sure = [(draft.sheet, draft.row, card.serial) for draft, card in self.again.sure]
         asked = [(each.draft.sheet, each.draft.row, each.doubt, each.card.serial) for each in self.again.asked]
-        return hashlib.sha256(json.dumps([cards, sure, asked], default=str).encode()).hexdigest()
+        boxes = [(each.draft.sheet, each.draft.row, each.becomes, each.cards_in_pile) for each in self.boxes]
+        return hashlib.sha256(json.dumps([cards, sure, asked, boxes], default=str).encode()).hexdigest()
 
 
 def read(session: Session, data: bytes, file_name: str, choices: Choices) -> Reading:
@@ -107,11 +117,14 @@ def _compare(session: Session, found: reader.FilePreview, choices: Choices) -> R
     """With the cards that are in now."""
     found.warnings.extend(_keep_lots_to_one_date(session, found.cards))
     again = cards_already_in.find(session, found.cards)
-    stay_out = {id(draft) for draft, _card in again.sure}
-    stay_out |= {id(asked.draft) for asked in again.asked if not choices.brings_in(asked)}
+    kept_out = [*again.sure, *((asked.draft, asked.card) for asked in again.asked if not choices.brings_in(asked))]
+    stay_out = {id(draft) for draft, _card in kept_out}
     cards = [card for card in found.cards if id(card) not in stay_out]
+    boxes = import_piles.boxes_in(session, cards, choices.boxes)
+    stay_out = {id(box.draft) for box in boxes if box.becomes == Becomes.OUT}
+    cards = [card for card in cards if id(card) not in stay_out]
     found.warnings.extend(_hold_what_sellers_have(cards))
-    return Reading(found, again, cards)
+    return Reading(found, again, cards, [card.serial for _draft, card in kept_out], boxes)
 
 
 def total_cards(cards: Sequence[CardDraft]) -> int:
@@ -127,7 +140,12 @@ def already_in(session: Session, data: bytes) -> str:
     earlier = session.scalar(
         select(InventoryImport)
         .where(InventoryImport.file_hash == _hash(data), InventoryImport.undone_at.is_(None))
-        .where(select(Card.id).where(Card.inventory_import_id == InventoryImport.id).exists())
+        .where(
+            or_(
+                select(Card.id).where(Card.inventory_import_id == InventoryImport.id).exists(),
+                select(LowValueMove.id).where(LowValueMove.inventory_import_id == InventoryImport.id).exists(),
+            )
+        )
         .limit(1)
     )
     if earlier is None:
@@ -170,7 +188,8 @@ def save(
         raise ImportRefused(
             "Your cards, or how this file is read, changed since you looked. Look at it once more. Nothing was saved."
         )
-    cards = [_new_card(draft) for draft in drafts]
+    in_piles = {id(box.draft) for box in reading.piles}
+    cards = [_new_card(draft) for draft in drafts if id(draft) not in in_piles]
     use_spellings_in_use(session, cards)
     for card in cards:
         card.import_fingerprint = fingerprint_of_new(card)
@@ -178,6 +197,13 @@ def save(
     made = InventoryImport(
         created_by=user,
         file_name=file_name[:255],
+        name=import_names.first_name(
+            session,
+            file_name[:255],
+            [sheet.name for sheet in found.sheets],
+            list(dict.fromkeys(draft.sheet for draft in drafts)),
+            reading.known,
+        ),
         file_hash=_hash(data),
         choices={
             "sheets": choices.sheets,
@@ -192,10 +218,12 @@ def save(
             ],
             "bring_in_doubts": sorted(choices.bring_in_doubts),
             "bring_in_rows": [[*row, comes_in] for row, comes_in in sorted(choices.bring_in_rows.items())],
+            "boxes": [[*row, becomes] for row, becomes in sorted(choices.boxes.items())],
         },
         cards=count,
-        rows=len(cards),
+        rows=len(drafts),
         cost_cents=cost_cents,
+        pile_cards=sum(box.draft.cards for box in reading.piles),
         sold_cards=sum(draft.cards for draft in drafts if draft.is_sold),
         rows_left_out=len(choices.leave_out) + problems,
         rows_already_in=len(found.cards) - len(drafts),
@@ -207,6 +235,7 @@ def save(
         card.serial, card.inventory_import_id = serial, made.id
     session.add_all(cards)
     session.flush()
+    import_piles.save(session, user, made, reading.piles)
     audit.log(session, user, "cards.spreadsheet", "inventory_import", made.id, _in_words(made))
     return made
 
@@ -226,6 +255,7 @@ def undo(session: Session, user: User | None, import_id: int) -> InventoryImport
     if why_not := _why_not(session, row):
         raise BookkeepingError(why_not)
     session.execute(delete(Card).where(Card.inventory_import_id == row.id))
+    import_piles.take_out(session, row.id)
     row.undone_at, row.undone_by_id = utcnow(), user.id
     audit.log(session, user, "cards.spreadsheet_undo", "inventory_import", row.id, _in_words(row))
     return row
@@ -234,7 +264,7 @@ def undo(session: Session, user: User | None, import_id: int) -> InventoryImport
 def _why_not(session: Session, row: InventoryImport) -> str:
     if row.undone_at is not None:
         return "This import is already undone."
-    touched = what_happened(session, row.id)
+    touched = import_piles.used_since(session, row.id) | what_happened(session, row.id)
     if not touched:
         return ""
     named = [f"{serial} ({what})" for serial, what in list(touched.items())[:CARDS_NAMED]]

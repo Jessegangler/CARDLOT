@@ -6,10 +6,10 @@
 import { useState } from "react";
 import { ApiError, patchJson, postJson } from "../../lib/apiClient";
 import { NotConnected } from "../../lib/NotConnected";
+import { MIN_PASSWORD_LENGTH } from "../../lib/passwordRules";
+import { EmailAddress } from "./EmailAddress";
+import { SecondStep } from "./SecondStep";
 import { SignedInPlaces } from "./SignedInPlaces";
-
-/** The server checks it too (backend/cardlot/services/auth.py). */
-const MIN_PASSWORD_LENGTH = 15;
 
 interface Props {
   me: string;
@@ -135,6 +135,8 @@ export function AccountTab({ me, say, renamed, signInOn }: Props) {
               Change password
             </button>
           </div>
+          <SecondStep say={say} />
+          <EmailAddress say={say} />
           {/* A new password ends the other sessions, so the list is read again. */}
           <SignedInPlaces key={passwordChanges} say={say} />
         </>

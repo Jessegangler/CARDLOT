@@ -108,6 +108,15 @@ def test_one_click_updates_and_installs_only_what_changed(repos):
     assert not (pc / ".git" / STEP_FILE).exists()
 
 
+def test_on_a_server_any_change_to_the_screens_builds_them_again(repos):
+    github, pc = repos
+    commit(github, "frontend/src/TEST.tsx", "TEST a new screen\n", "TEST change a screen (#3)")
+    machine = PretendPc()
+    server = Updater(machine, repo=pc, source=str(github), frontend_needs="frontend/")
+    assert server.update(server.check(), report=lambda _: None).updated
+    assert machine.done == ["stop", "back up", "install frontend", "start"]
+
+
 def test_the_newest_version_needs_nothing(repos):
     github, pc = repos
     assert updater(pc, github, PretendPc()).check() is None

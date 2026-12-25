@@ -44,9 +44,7 @@ def start(session: Session, username: str, address: str) -> SignInTry:
     wait = max(_waits(session, login, place, now))
     if wait > timedelta(0):
         minutes = math.ceil(wait / timedelta(minutes=1))
-        raise TooManyTries(
-            f"Too many wrong passwords. Wait {minutes} minute{'' if minutes == 1 else 's'}, then try again."
-        )
+        raise TooManyTries(f"Too many wrong tries. Wait {minutes} minute{'' if minutes == 1 else 's'}, then try again.")
     session.execute(delete(SignInTry).where(SignInTry.at < now - KNOWN_ADDRESS_FOR))
     attempt = SignInTry(at=now, username=login, address=place, worked=False)
     session.add(attempt)

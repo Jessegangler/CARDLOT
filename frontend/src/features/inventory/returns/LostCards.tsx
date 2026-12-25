@@ -1,6 +1,7 @@
 // Every lost card on the Returns and lost cards tab: mark one lost in the mail, keep its claim up to date, and put it
 // back when it turns up after all. A claim that is still to be filed is also a sticky note on Home (home/ClaimNotes.tsx).
 
+import { uses } from "../../../lib/features";
 import { useState, type ReactNode } from "react";
 import { homeTeam, nameOf } from "../../../lib/team";
 import { can } from "../../../lib/whoIsIn";
@@ -50,13 +51,15 @@ export function LostCards({ me, onSaved }: LostCardsTabProps) {
           For cards we sold that never reached the buyer. One that got lost or damaged while we still had it is a
           write-off, at the top of this page.
         </div>
-        <div className="low-value-intro">
-          A card sent by eBay standard envelope is covered up to $20: file from 30 to 90 days after shipping. Have ready
-          the tracking number, the item number, and screenshots of the order details and the buyer's message.{" "}
-          <a href={CLAIM_HELP} target="_blank" rel="noreferrer">
-            File a claim at eBay
-          </a>
-        </div>
+        {uses("ebay") ? (
+          <div className="low-value-intro">
+            A card sent by eBay standard envelope is covered up to $20: file from 30 to 90 days after shipping. Have
+            ready the tracking number, the item number, and screenshots of the order details and the buyer's message.{" "}
+            <a href={CLAIM_HELP} target="_blank" rel="noreferrer">
+              File a claim at eBay
+            </a>
+          </div>
+        ) : null}
         <Problem text={lost.error} />
         {lost.data?.map((card) => (
           <LostCardRow key={card.card_id} card={card} onSaved={saved} onClaimSaved={lost.reload} />

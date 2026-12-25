@@ -1,6 +1,7 @@
 """Shared test fixtures: a fresh in-memory database with the chart of accounts and three synthetic users."""
 
 import os
+import time
 from collections.abc import Iterator
 from datetime import date
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.models import Account, Role, User
+from cardlot.practice_copy import open_practice_folder
 from cardlot.services import manual_journals
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
@@ -23,6 +25,11 @@ THIS_PC_ADDRESS = ("127.0.0.1", 50000)
 # Tests give the same result on a PC that has practice mode on (#425). Done here, before any test file is loaded:
 # loading the app reads the settings. Tests about practice mode switch it on themselves.
 os.environ.pop("CARDLOT_PRACTICE_COPY", None)
+# Tests say date.today() and CARDLOT asks the business, which is on Eastern time until it picks another. On a computer
+# with another clock, such as GitHub's, the two are different days for a few hours. Windows can't do this.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
 
 
 @pytest.fixture(autouse=True)
@@ -101,10 +108,26 @@ TEST_PASSWORD = "test-password-123"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    return app_client(tmp_path, monkeypatch, practice_copy=False)
+
+
+@pytest.fixture
+def practice_client(tmp_path, monkeypatch):
+    """The practice copy, in the folder it made itself."""
+    open_practice_folder(tmp_path)
+    return app_client(tmp_path, monkeypatch, practice_copy=True)
+
+
+def app_client(tmp_path, monkeypatch, *, practice_copy):
     monkeypatch.setenv("CARDLOT_DATA_DIR", str(tmp_path))
     from cardlot.api import create_app
 
-    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", backups_dir=tmp_path / "backups")
+    app = create_app(
+        f"sqlite:///{tmp_path / 'test.db'}",
+        tmp_path / "files",
+        backups_dir=tmp_path / "backups",
+        practice_copy=practice_copy,
+    )
     with session_scope(app.state.session_factory) as session:
         add_recommended_accounts(session)
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
@@ -115,7 +138,14 @@ def client(tmp_path, monkeypatch):
 def sign_in(client, username):
     response = client.post("/api/auth/sign-in", json={"username": username, "password": TEST_PASSWORD})
     assert response.status_code == 200
-    return {"Authorization": f"Bearer {response.json()['token']}"}
+    return session_of(client, response)
+
+
+def session_of(client, response):
+    """The session a sign-in started, as a header: so one test can be several people, each with their own."""
+    [token] = [value for name, value in response.cookies.items() if name.startswith("cardlot_")]
+    client.cookies.clear()
+    return {"Authorization": f"Bearer {token}"}
 
 
 def account_ids(client, headers):

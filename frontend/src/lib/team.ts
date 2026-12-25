@@ -33,6 +33,11 @@ export const nameOf = (id: string): string => team.members.find((member) => memb
 
 export const colorOf = (id: string): string | undefined => team.members.find((member) => member.id === id)?.color;
 
+/** After someone changed the name shown for them. */
+export function rename(id: string, name: string): void {
+  setTeam({ ...team, members: team.members.map((member) => (member.id === id ? { ...member, name } : member)) });
+}
+
 export async function loadTeam(): Promise<void> {
   setTeam(await getJson<Team>("/api/team"));
 }

@@ -1,6 +1,7 @@
 // Goals: the recaps of every month, quarter or year that is over, back to the first sale, and of every card show. Watching one to the end takes
 // its sticky note down from the board of whoever watched it.
 
+import { uses } from "../../../lib/features";
 import { useCallback, useState } from "react";
 import { ShowRecapShelf } from "../../events/PlayRecap";
 import { addDays, dayLabel } from "../dateRange";
@@ -45,7 +46,8 @@ export function RecapShelf({ length, sales, past, today, startWith, viewer }: Re
           ))}
         </div>
         <div className="perf-note">
-          The next one is ready on {nextDay}, and leaves a sticky note on everyone's board on Home.
+          The next one is ready on {nextDay}
+          {uses("todos") ? ", and leaves a sticky note on everyone's board on Home" : ""}.
         </div>
         <ShowRecapShelf viewer={viewer} />
       </section>

@@ -105,7 +105,8 @@ def _check_reversal_date(entry: JournalEntry, reversal_date: date) -> None:
             f"'{entry.reference}' is dated {entry.entry_date}, so it can't be reversed on {reversal_date}, before that."
         )
     is_split = entry.source == EntrySource.PARTNER and entry.reference.startswith(business.PROFIT_SPLIT_REFERENCE)
-    if is_split and reversal_date != entry.entry_date:
+    # Starting balances taken out later would stand in the reports of the days between.
+    if (is_split or entry.source == EntrySource.OPENING) and reversal_date != entry.entry_date:
         raise BookkeepingError(f"Reverse '{entry.reference}' on its own date, {entry.entry_date}.")
 
 
@@ -126,7 +127,7 @@ def _undo_sales(session: Session, entry: JournalEntry) -> None:
             consigned_sales.sale_undone(item)
             item.outcome, item.refunded_cents = SaleItemOutcome.CANCELLED, item.price_cents
         for item in sale.pile_items:  # the cards go back by themselves: their move goes with the entry
-            item.returned, item.refunded_cents = item.count, item.price_cents
+            item.returned, item.refunded_cents, item.owner_cents = item.count, item.price_cents, 0
         sale.shipping_refunded_cents = sale.shipping_cents
 
 

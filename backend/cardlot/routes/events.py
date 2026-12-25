@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Card, CardStatus, Channel, JournalEntry, Sale
+from ..models import Card, CardStatus, Channel, JournalEntry, LowValuePile, Sale
 from ..services import accounts as acct
 from ..services import (
     expenses,
@@ -74,8 +74,8 @@ class CardConsignmentOut(BaseModel):
     fee_per_card_cents: int | None
 
     @classmethod
-    def of(cls, card: Card) -> CardConsignmentOut | None:
-        deal = card.consignment
+    def of(cls, cards: Card | LowValuePile) -> CardConsignmentOut | None:
+        deal = cards.consignment
         if deal is None:
             return None
         return cls(
@@ -113,6 +113,8 @@ class CardOut(CardFacts):
     # The buyer whose payment it waits for (#272), so nobody sells it to someone else.
     waiting_for: str = ""
     has_front_photo: bool = False
+    # The spreadsheet import it came in with (#481). Only on the inventory's lists.
+    came_in_with: str = ""
     sold_on_ebay: bool = False  # sold there, waiting for the payout (#231)
     ebay_order_id: str = ""  # that order, while it waits
     # Columns of someone's own spreadsheet that have no field here (#433): their heading and their words.
@@ -313,6 +315,7 @@ class PileCardsIn(BaseModel):
     count: int
     price_cents: int
     description: str = Field(default="", max_length=120)
+    pile_id: int | None = None
 
 
 class DirectSaleIn(EventIn):
@@ -405,7 +408,7 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         entry_date=body.entry_date,
         reference=body.reference,
         cards=[sales.SoldCard(card.card_id, card.price_cents) for card in body.cards],
-        from_pile=[pile_sales.PileCards(each.count, each.price_cents, each.description) for each in body.from_pile],
+        from_pile=[pile_sales.PileCards(**each.model_dump()) for each in body.from_pile],
         payment_method=body.payment_method,
         buyer_state=body.buyer_state,
         shipping_cents=body.shipping_cents,
@@ -479,8 +482,9 @@ def cancel_sale(sale_id: int, body: CancelIn, session: DbSession, user: CurrentU
 
 
 @router.post("/sales/{sale_id}/refund")
-def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentUser) -> EventOut:
-    """B5: refund (card back or not), lost in the mail, chargeback (with dispute_fee_cents), partial refund."""
+def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentUser) -> EventOut | None:
+    """B5: refund (card back or not), lost in the mail, chargeback (with dispute_fee_cents), partial refund.
+    Returns null when nothing is booked: someone else's low-value cards came back after a part of their money did."""
     entry = problems.refund_sale(
         session,
         user,
@@ -495,7 +499,7 @@ def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentU
         post_now=body.post_now,
     )
     session.commit()
-    return EventOut(entry=entry_detail(entry))
+    return EventOut(entry=entry_detail(entry)) if entry else None
 
 
 @router.post("/sale-items/{sale_item_id}/return-received")

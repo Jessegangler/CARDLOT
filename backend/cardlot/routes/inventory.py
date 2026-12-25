@@ -23,12 +23,13 @@ from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import is_wrong_sport, teams_by_sport
 from ..models import Card, CardPhoto, CardStatus, Channel, PhotoSide, User
 from ..permissions import Permission, require
-from ..services import ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
+from ..services import business, ebay_ending, ebay_listing, price_check, sabo_watches, show_posting
 from ..services.card_names import use_one_spelling
 from ..services.card_photos import photos_of
 from ..services.card_search import CardFilters, CardSort, filter_choices, in_order, matching_cards
 from ..services.cards import back_with_us, card_leaving, check_answers, ruled_out_by, sold_in_app
 from ..services.completed_sales import latest_sale
+from ..services.import_names import names_by_card
 from ..services.inventory_summary import inventory_summary
 from ..services.lots import check_lot_date
 from ..services.text_search import contains_text, match_rank
@@ -44,12 +45,14 @@ MAX_TITLE_SUGGESTIONS = 100
 # Anything shorter would match far too many titles.
 SHORTEST_PLAYER_NAME = 3
 TOTAL_COUNT_HEADER = "X-Total-Count"
+# Of every card that matches: a group counts as all its cards, where the count above is one for its row.
+TOTAL_CARDS_HEADER, TOTAL_COST_HEADER = "X-Total-Cards", "X-Total-Cost-Cents"
 
 
 @router.get("/summary")
 def get_summary(session: DbSession, _user: CurrentUser) -> dict:
     """The inventory dashboard's figures, as of today. See services/inventory_summary.py for the fields."""
-    return asdict(inventory_summary(session, date.today()))
+    return asdict(inventory_summary(session, business.today(session)))
 
 
 # A filter that can repeat in the address: ?sport=Hockey&sport=Baseball.
@@ -73,6 +76,7 @@ def _card_filters(
     variation: Values = None,
     grader: Values = None,
     grade: Values = None,
+    came_in_with: Values = None,
     is_rookie: bool | None = None,
     is_autographed: bool | None = None,
     is_relic: bool | None = None,
@@ -118,6 +122,7 @@ def _card_filters(
         statuses=status or [],
         values={name: chosen for name, chosen in values.items() if chosen},
         flags={name: ticked for name, ticked in flags.items() if ticked is not None},
+        imports=came_in_with or [],
         numbered=numbered,
         cost_min_cents=cost_min_cents,
         cost_max_cents=cost_max_cents,
@@ -149,19 +154,25 @@ def list_cards(
     """The cards that match every filter. ``status`` and the filters typed ``Values`` can repeat
     (``?status=hold&status=listed`` = cards in stock) and an empty one means not filled in. Each word of ``search``
     must be in the serial, description, lot, player or an extra field, ignoring case. The ``X-Total-Count`` header
-    holds how many cards match in all, for "showing 100 of 562". ``watch`` leaves only the cards one of Sabo's watches
-    means (#264), and ``watch_bought`` with ``watch_lot`` only those from one purchase."""
+    holds how many cards match in all, for "showing 100 of 562", and two more headers what they add up to. ``watch``
+    leaves only the cards one of Sabo's watches means (#264), and ``watch_bought`` with ``watch_lot`` only those from
+    one purchase."""
     matching = matching_cards(filters)
     if watch:
-        meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)
+        meant = sabo_watches.card_ids(session, watch, business.today(session), watch_bought, watch_lot)
         matching = matching.where(one_of(Card.id, meant))
-    response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
+    every = matching.subquery()
+    figures = select(func.count(), func.sum(every.c.group_count), func.sum(every.c.cost_cents)).select_from(every)
+    headers = (TOTAL_COUNT_HEADER, TOTAL_CARDS_HEADER, TOTAL_COST_HEADER)
+    for header, figure in zip(headers, session.execute(figures).one(), strict=True):
+        response.headers[header] = str(figure or 0)
     page = in_order(matching, sort, descending).limit(limit).offset(offset)
     return _with_shows(session, [CardOut.of(card) for card in session.scalars(page)])
 
 
 def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
     ids = [card.id for card in cards]
+    sheets = names_by_card(session, ids)
     names, buyers = show_posting.names_by_card(session, ids), waiting_for(session)
     fronts = select(CardPhoto.card_id).where(CardPhoto.card_id.in_(ids), CardPhoto.side == PhotoSide.FRONT)
     pictured = set(session.scalars(fronts))
@@ -171,6 +182,7 @@ def _with_shows(session: Session, cards: list[CardOut]) -> list[CardOut]:
                 "show_to_wrap_up": names.get(card.id, ""),
                 "waiting_for": buyers.get(card.id, ""),
                 "has_front_photo": card.id in pictured,
+                "came_in_with": sheets.get(card.id, ""),
             }
         )
         for card in cards

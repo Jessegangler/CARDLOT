@@ -80,55 +80,57 @@ export function ShowDayTodos({ canChange, onTodosAdded }: Props) {
           Not every to-do was added. The ones marked Added are saved. {saving.error}
         </div>
       ) : null}
-      <table>
-        <thead>
-          <tr>
-            <th>Who</th>
-            <th>What</th>
-            <th>Due</th>
-            <th aria-label="On the list"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {drafts.map((draft) => {
-            const has = addedTo(draft, lists);
-            return (
-              <tr key={draft.key} className="tr">
-                <td style={{ fontWeight: "700" }}>
-                  {has || !canChange ? (
-                    nameOf(has || draft.owner) || "Nobody yet"
-                  ) : (
-                    <select
-                      className="in"
-                      aria-label={`Who does: ${draft.text}`}
-                      value={draft.owner}
-                      onChange={(e) => setPicked({ ...picked, [draft.key]: e.target.value })}
-                    >
-                      <option value="">Pick who</option>
-                      {homeTeam().map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </td>
-                <td style={{ fontSize: "13px" }}>{draft.text}</td>
-                <td style={{ fontSize: "13px", whiteSpace: "nowrap" }}>{dayWords(draft.due)}</td>
-                <td>
-                  {has ? (
-                    <span style={{ color: "var(--muted)", fontSize: "13px" }}>Added</span>
-                  ) : canChange ? (
-                    <button className="btn2" disabled={busy || !draft.owner} onClick={() => add([draft])}>
-                      Add
-                    </button>
-                  ) : null}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="wide-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Who</th>
+              <th>What</th>
+              <th>Due</th>
+              <th aria-label="On the list"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {drafts.map((draft) => {
+              const has = addedTo(draft, lists);
+              return (
+                <tr key={draft.key} className="tr">
+                  <td style={{ fontWeight: "700" }}>
+                    {has || !canChange ? (
+                      nameOf(has || draft.owner) || "Nobody yet"
+                    ) : (
+                      <select
+                        className="in"
+                        aria-label={`Who does: ${draft.text}`}
+                        value={draft.owner}
+                        onChange={(e) => setPicked({ ...picked, [draft.key]: e.target.value })}
+                      >
+                        <option value="">Pick who</option>
+                        {homeTeam().map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </td>
+                  <td style={{ fontSize: "13px" }}>{draft.text}</td>
+                  <td style={{ fontSize: "13px", whiteSpace: "nowrap" }}>{dayWords(draft.due)}</td>
+                  <td>
+                    {has ? (
+                      <span style={{ color: "var(--muted)", fontSize: "13px" }}>Added</span>
+                    ) : canChange ? (
+                      <button className="btn2" disabled={busy || !draft.owner} onClick={() => add([draft])}>
+                        Add
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

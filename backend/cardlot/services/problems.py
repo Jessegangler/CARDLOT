@@ -34,7 +34,7 @@ from . import accounts as acct
 from . import consigned_sales, low_value_cards
 from .booking import book
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, card_leaving, load_card, put_back, take_one_sold
-from .ledger import LineInput
+from .ledger import LineInput, require_open_period
 from .lost_cards import track_claim
 
 OWN_SALE_CHANNELS = {Channel.DIRECT, Channel.IN_PERSON}
@@ -109,13 +109,14 @@ def refund_sale(
     fee_returned_cents: int = 0,
     dispute_fee_cents: int = 0,
     post_now: bool = False,
-) -> JournalEntry:
+) -> JournalEntry | None:
     """B5 B: refund, return, lost in the mail and chargeback.
 
     A full refund with the card coming back waits for return_received to move the cost back. A full refund where
     the buyer keeps the card (or it was lost) leaves the cost in 5000 and marks the card Lost. A partial refund
     leaves the card Sold. ``pile_refunds`` say themselves how many low-value cards are back in the pile. A chargeback
-    adds ``dispute_fee_cents`` to the fee account.
+    adds ``dispute_fee_cents`` to the fee account. None when nothing is booked: someone else's low-value cards that came
+    back after a part of their money did.
     """
     require(user, "refund sales", Permission.REFUND)
     sale = _load_own_sale(session, sale_id)
@@ -135,6 +136,10 @@ def refund_sale(
     _check_pile_refunds(sale, pile_refunds)
     lines = _give_back(session, sale, refunds, pile_refunds, shipping_refund_cents)
     lines += _fee_lines(session, sale, fee_returned_cents, dispute_fee_cents)
+    if pile_refunds and not any(line.debit_cents or line.credit_cents for line in lines):
+        require_open_period(session, entry_date)
+        _put_in_pile(session, user, sale, pile_refunds, entry_date, None)
+        return None
     for refund in refunds:
         item = items_by_id[refund.sale_item_id]
         if item.refunded_cents == item.price_cents and not card_coming_back:
@@ -336,6 +341,9 @@ def _check_pile_refunds(sale: Sale, refunds: Sequence[PileRefund]) -> None:
             raise BookkeepingError(f"Only {item.count - item.returned:,} of {item.description} can still come back.")
         if not refund.amount_cents and not refund.cards_back:
             raise BookkeepingError(f"Say what was refunded on {item.description}, or how many cards came back.")
+        if item.consignment and not refund.amount_cents and not item.refunded_cents:
+            owner = item.consignment.contact.name
+            raise BookkeepingError(f"{item.description}: cards of {owner}. Save them with the money that goes back.")
 
 
 def _give_back(
@@ -350,7 +358,6 @@ def _give_back(
     cost along. The sale remembers what was given back, so nothing goes back twice."""
     items_by_id = {item.id: item for item in sale.items}
     pile_items_by_id = {item.id: item for item in sale.pile_items}
-    sales_id = acct.account_id(session, acct.SALE_OF_GOODS)
     lines = [
         LineInput(
             account_id,
@@ -362,8 +369,9 @@ def _give_back(
         for account_id, cents in consigned_sales.take_back(session, items_by_id[r.sale_item_id], r.amount_cents)
     ]
     lines += [
-        LineInput(sales_id, debit_cents=r.amount_cents, description=_pile_words(pile_items_by_id[r.pile_item_id]))
+        LineInput(account_id, debit_cents=cents, description=_pile_words(pile_items_by_id[r.pile_item_id]))
         for r in pile_refunds
+        for account_id, cents in consigned_sales.take_back(session, pile_items_by_id[r.pile_item_id], r.amount_cents)
     ]
     refunded_price = sum(r.amount_cents for r in [*refunds, *pile_refunds])
     refunded_before = sum(item.refunded_cents for item in [*sale.items, *sale.pile_items])
@@ -376,6 +384,7 @@ def _give_back(
         lines += _pile_cost_back_lines(session, item, refund.cards_back)
         item.refunded_cents += refund.amount_cents
         item.returned += refund.cards_back
+        lines += consigned_sales.pile_refund_lines(session, item)
     sale.shipping_refunded_cents += shipping_cents
     lines += [
         LineInput(acct.account_id(session, acct.EBAY_SHIPPING_INCOME), debit_cents=shipping_cents),
@@ -486,12 +495,32 @@ def _book_problem(
         contact_id=sale.buyer_contact_id,
         post_now=post_now,
     )
+    _put_in_pile(session, user, sale, pile_refunds, entry_date, entry)
+    return entry
+
+
+def _put_in_pile(
+    session: Session,
+    user: User | None,
+    sale: Sale,
+    pile_refunds: Sequence[PileRefund],
+    day: date,
+    entry: JournalEntry | None,
+) -> None:
     items_by_id = {item.id: item for item in sale.pile_items}
     for refund in pile_refunds:
         if refund.cards_back:
             item = items_by_id[refund.pile_item_id]
             cost = pile_cost(item, item.returned - refund.cards_back, item.returned)
-            low_value_cards.came_back(
-                session, user, entry=entry, cards=refund.cards_back, cost_cents=cost, note=item.description
+            move = low_value_cards.came_back(
+                session,
+                user,
+                day=day,
+                entry=entry,
+                cards=refund.cards_back,
+                cost_cents=cost,
+                note=item.description,
+                pile_id=item.pile_id,
             )
-    return entry
+            if entry is None:
+                move.sale_pile_item_id = item.id

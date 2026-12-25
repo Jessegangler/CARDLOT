@@ -1,5 +1,6 @@
 /** The Performance tab's figures, worked out from the list of sales. Pure functions, whole cents. */
 
+import { uses } from "../../lib/features";
 import type { InventorySummary } from "../inventory/dashboard/summaryApi";
 import type { ExpenseRow, Sale } from "./performanceApi";
 import { CHANNEL_LABELS, periodLabel } from "./purchases/purchasesLogic";
@@ -266,7 +267,7 @@ export function attentionItems(summary: InventorySummary): AttentionItem[] {
   if (slow) {
     items.push({
       title: `${cardsText(slow)} listed 30+ days with no sale.`,
-      detail: "Consider a price drop or moving them to Whatnot.",
+      detail: `Consider a price drop${uses("whatnot") ? " or moving them to Whatnot" : ""}.`,
       button: "Open inventory",
       tab: "db",
     });

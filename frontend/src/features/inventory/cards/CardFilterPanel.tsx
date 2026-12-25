@@ -61,7 +61,10 @@ export function CardFilterPanel({ filters, choices, change }: CardFilterPanelPro
         ))}
       </div>
       <div className="card-filter-pickers">
-        {LIST_FILTERS.filter(({ key }) => key !== "sport").map(({ key, label, choices: list }) => (
+        {LIST_FILTERS.filter(
+          ({ key, choices: list }) =>
+            key !== "sport" && (key !== "came_in_with" || offered[list]?.length || filters[key].length),
+        ).map(({ key, label, choices: list }) => (
           <FilterPicker
             key={key}
             label={label}

@@ -10,6 +10,7 @@
 }
 .set-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 /* One entry of an editable list. The wider space above it keeps its buttons with it when they wrap on a phone. */
@@ -193,6 +194,19 @@
   }
 }
 
+.set-everything {
+  justify-items: start;
+  margin-top: 18px;
+}
+.set-everything button + .set-about {
+  margin-top: 8px;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .set-everything button {
+    min-height: 44px;
+  }
+}
+
 /* Restore, apart from "Save a backup now" so nobody presses the wrong one (#263). */
 .set-restore {
   margin-top: 18px;
@@ -213,6 +227,36 @@
   max-width: 220px;
   max-height: 90px;
   margin: 6px 0;
+}
+.set-restore-drop input {
+  max-width: 100%;
+}
+/* The switch looks the same and can be pressed around it too. */
+.set-toggle {
+  position: relative;
+}
+.set-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -10px -1px;
+}
+
+/* The second step at sign-in (#438). */
+.set-qr {
+  width: min(100%, 220px);
+  border-radius: 8px;
+}
+.set-key {
+  overflow-wrap: anywhere;
+}
+.set-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: monospace;
 }
 
 /* The colors to pick from for a board on Home (BoardColors.tsx). */

@@ -1,7 +1,4 @@
-"""Sign-in: users, password hashes and session tokens. Standard library only.
-
-The second sign-in step (a code, flowchart B11 B) is still to come; this is the first step.
-"""
+"""Sign-in: users, password hashes and session tokens. Standard library only. The second step is in second_step.py."""
 
 from __future__ import annotations
 
@@ -13,12 +10,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotSignedIn
 from ..leaked_passwords import is_leaked
-from ..models import AuthToken, Role, User, as_utc
+from ..models import AuthToken, PasswordLink, Role, User, as_utc
 from ..permissions import READY_MADE
 from .roles import check_figures
 
@@ -97,26 +95,39 @@ def create_user(
     return user
 
 
-def sign_in(
-    session: Session, username: str, password: str, signed_in_from: SignedInFrom | None = None
-) -> tuple[str, User]:
-    """Check the password and return a new session token (shown once) and the user."""
+def check_password(session: Session, username: str, password: str) -> User:
+    """The first step of signing in. Nobody is signed in yet: the route asks for the second step, then ``begin``s."""
     user = session.scalars(select(User).where(User.username == username)).first()
     right = verify_password(password, user.password_hash if user and user.password_hash else _NOBODYS_HASH)
     if user is None or not right:
         raise NotSignedIn(WRONG_LOGIN_MESSAGE)
+    return user
+
+
+def begin(session: Session, user: User, signed_in_from: SignedInFrom | None = None) -> str:
+    """Signs in someone who passed every step. Answers their new session token, which is shown only once."""
     audit.log(session, user, "user.sign_in", "user", user.id)
-    return _start_session(session, user, signed_in_from), user
+    return _start_session(session, user, signed_in_from)
 
 
 def auto_sign_in(session: Session, signed_in_from: SignedInFrom | None = None) -> tuple[str, User]:
     """While sign-in is off (config CARDLOT_SIGN_IN): a session without a password, as the first approver.
     The route decides whether this is allowed; the audit log records every use."""
-    user = session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
+    user = _first_approver(session)
     if user is None:
-        user = _create_default_user(session)
+        try:
+            user = _create_default_user(session)
+        except IntegrityError:  # two browser requests at the very first start: the other one just made this user
+            session.rollback()
+            user = _first_approver(session)
+            if user is None:
+                raise
     audit.log(session, user, "user.auto_sign_in", "user", user.id, "sign-in is off (CARDLOT_SIGN_IN)")
     return _start_session(session, user, signed_in_from), user
+
+
+def _first_approver(session: Session) -> User | None:
+    return session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
 
 
 def _create_default_user(session: Session) -> User:
@@ -165,8 +176,16 @@ def change_password(
         raise BookkeepingError("The new password is the same as the current one.")
     check_new_password(new, leaked)
     user.password_hash = hash_password(new)
+    session.execute(delete(PasswordLink).where(PasswordLink.user_id == user.id))  # an unused one worked for an hour
     ended = _end_other_sessions(session, user, keep_token)
     audit.log(session, user, "user.password_change", "user", user.id, f"signed out {ended} other session(s)")
+
+
+def set_password(session: Session, user: User, new: str) -> None:
+    """After a link for a forgotten password: whoever was signed in as this person has to sign in again."""
+    user.password_hash = hash_password(new)
+    ended = _end_other_sessions(session, user, keep_token="")
+    audit.log(session, user, "user.password_new", "user", user.id, f"signed out {ended} session(s)")
 
 
 def open_sessions(session: Session, user: User) -> list[AuthToken]:

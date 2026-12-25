@@ -209,6 +209,12 @@
   overflow-wrap: anywhere;
   font: inherit;
 }
+/* On a low window (a phone on its side, or zoomed in) it would lie over the menu. */
+@media (max-height: 620px) {
+  .page-menu .saboSeller-button {
+    position: static;
+  }
+}
 /* In the sliding line of pages (lib/PageMenu.tsx). */
 @media (max-width: 619px) {
   .page-menu .saboSeller-button {

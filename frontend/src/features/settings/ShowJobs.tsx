@@ -32,6 +32,7 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
       {jobs.map((job, index) => (
         <div key={job.id ?? `new ${index}`} className="set-row">
           <input
+            className="in"
             aria-label={`Job ${index + 1}`}
             value={job.job}
             maxLength={120}
@@ -40,6 +41,7 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
             onChange={(e) => change(index, { job: e.target.value })}
           />
           <select
+            className="in set-select"
             aria-label={`Who does job ${index + 1}`}
             value={job.owner}
             disabled={!isApprover}
@@ -53,6 +55,7 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
             ))}
           </select>
           <select
+            className="in set-select"
             aria-label={`When job ${index + 1} is due`}
             value={job.due_after}
             disabled={!isApprover}

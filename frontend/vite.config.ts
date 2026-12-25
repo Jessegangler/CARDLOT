@@ -13,6 +13,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: { "/api": { target: `http://localhost:${apiPort}`, changeOrigin: false } },
+    // Some tests read the backend's own lists. Only tests: the data folder, with the books, is out there too.
+    fs: { allow: process.env.VITEST ? [".", "../backend/cardlot", "../backend/tests"] : ["."] },
   },
   test: {
     environment: "jsdom",

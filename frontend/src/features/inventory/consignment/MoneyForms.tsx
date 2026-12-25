@@ -142,7 +142,7 @@ interface BoxProps {
   change: (value: string) => void;
 }
 
-function MoneyBox({ label, value, change }: BoxProps) {
+export function MoneyBox({ label, value, change }: BoxProps) {
   return (
     <label>
       <span className="lbl">{label}</span>
@@ -157,7 +157,7 @@ function MoneyBox({ label, value, change }: BoxProps) {
   );
 }
 
-function DayBox({ label, value, change }: BoxProps) {
+export function DayBox({ label, value, change }: BoxProps) {
   return (
     <label>
       <span className="lbl">{label}</span>
