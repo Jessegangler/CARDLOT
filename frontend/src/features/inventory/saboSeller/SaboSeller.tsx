@@ -22,8 +22,7 @@ export function SaboSellerButton() {
       <button className="saboSeller-button" onClick={() => setOpen(true)}>
         <span className="sbAv sbAvL" />
         <span>
-          <b>Sabo</b>
-          <br />
+          <b>Sabo</b> <br />
           eBay seller assistant
         </span>
       </button>

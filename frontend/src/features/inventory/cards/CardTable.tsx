@@ -4,6 +4,7 @@
 // Ticking cards (or the keys in bulkEditLogic.KEYS) selects them for BulkEditBar, which changes many at once (#147).
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { SlidingRow } from "../../../lib/SlidingRow";
 import { canEdit } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { saveFile } from "../../../lib/apiClient";
@@ -307,7 +308,7 @@ function LoadedCardTable({
             </button>
           </div>
         ) : null}
-        <div className="inv-tabs">
+        <SlidingRow className="inv-tabs" open={viewKey}>
           {VIEWS.map((view) => (
             <button
               key={view.key}
@@ -318,7 +319,7 @@ function LoadedCardTable({
               {view.label}
             </button>
           ))}
-        </div>
+        </SlidingRow>
       </div>
 
       {selected.size || undo ? (
@@ -423,7 +424,7 @@ function LoadedCardTable({
             </button>
           ) : null}
           <ColumnMenu shown={columnKeys} change={changeColumns} />
-          <button className="card-table-keys" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>
+          <button className="card-table-keys inv-keys" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>
             ? Keys
           </button>
         </div>
@@ -513,13 +514,15 @@ function LoadedCardTable({
                   {...peekRow({ title: card.description, sport: card.sport })}
                 >
                   <td className="card-table-tick" onClick={(event) => event.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${card.serial}`}
-                      checked={selected.has(card.id)}
-                      onChange={() => undefined}
-                      onClick={(event) => tick(card, event)}
-                    />
+                    <label>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${card.serial}`}
+                        checked={selected.has(card.id)}
+                        onChange={() => undefined}
+                        onClick={(event) => tick(card, event)}
+                      />
+                    </label>
                   </td>
                   {columns.map((column) =>
                     column.key === "status" ? (

@@ -55,3 +55,10 @@
     flex-basis: calc(50% - 40px);
   }
 }
+/* The date button is at the right here, so its panel opens to the left. */
+@media (max-width: 620px) {
+  .inv-db .date-range-panel {
+    right: 0;
+    left: auto;
+  }
+}

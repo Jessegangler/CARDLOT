@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { saveFile } from "../../lib/apiClient";
+import { SlidingRow } from "../../lib/SlidingRow";
 import { useLoad } from "../bookkeeping/useLoad";
 import { DateRangePicker } from "../performance/DateRangePicker";
 import { BEGINNING, daysIn, presets, todayLocal, type DateRange } from "../performance/dateRange";
@@ -108,7 +109,7 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
               Export CSV
             </button>
           </div>
-          <div className="inv-tabs">
+          <SlidingRow className="inv-tabs" open={openTab ?? "All"}>
             <ChannelButton label="All" count={found.length} on={openTab === null} pick={() => changeChannel(null)} />
             {tabs.map((tab) => (
               <ChannelButton
@@ -119,7 +120,7 @@ export function SalesTab({ openBooks }: { openBooks: OpenBooks }) {
                 pick={() => changeChannel(tab.label)}
               />
             ))}
-          </div>
+          </SlidingRow>
         </div>
         <div className="card card-table">
           <div className="card-table-count">
