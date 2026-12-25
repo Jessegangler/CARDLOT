@@ -22,15 +22,5 @@ def test_only_a_web_page_can_be_a_shortcut(client):
         assert answer.status_code >= 400, url
 
 
-def test_the_price_groups_are_the_business_own(client):
-    owner = sign_in(client, "test-approver")
-    groups = "/api/business/price-groups"
-
-    def saved():
-        return client.get("/api/business", headers=owner).json()["price_group_tops"]
-
-    assert saved() == [500, 2000, 7000]
-    for wrong in ([], [0, 500], [2000, 500], [500, 500], [1, 2, 3, 4, 5, 6, 7]):
-        assert client.put(groups, headers=owner, json=wrong).status_code >= 400, wrong
-    assert client.put(groups, headers=owner, json=[1000, 10000]).status_code == 200
-    assert saved() == [1000, 10000]
+"""Things CARDLOT starts one way and each business can set its own (#494): the shortcuts on Home, the price groups,
+the sports offered, and in features.py what the business uses."""

@@ -1,5 +1,5 @@
 """Things CARDLOT starts one way and each business can set its own (#494): the shortcuts on Home, the price groups,
-and in features.py what the business uses."""
+the sports offered, and in features.py what the business uses."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
+from ..imports.card_title import SPORTS as BUILT_IN_SPORTS
 from ..models import BusinessChoice, User
 from ..money import dollars
 from ..permissions import Permission, require
@@ -19,6 +20,11 @@ STARTING_HOME_LINKS = [{"title": "Card Ladder", "url": "https://www.cardladder.c
 MOST_HOME_LINKS = 6
 # A link opens in the person's browser, so it may only be a web page: never "javascript:" or a file.
 WEB_SCHEMES = ("http", "https")
+
+SPORT_CHOICES = "sports"
+MOST_OWN_SPORTS = 20
+SPORT_NAME_LENGTH = 40  # as long as a card's sport may be
+
 
 PRICE_GROUPS = "price_groups"
 # Where each group ends, in cents: under $5, $5 to $20, $20 to $70, and $70 and up.
@@ -44,6 +50,31 @@ def save_home_links(session: Session, user: User | None, links: list[dict[str, s
             raise BookkeepingError(f"The address of {link['title']} has to start with https:// or http://.")
     save(session, user, HOME_LINKS, cleaned, "shortcuts on Home: " + ", ".join(link["title"] for link in cleaned))
     return cleaned
+
+
+def sport_choices(session: Session) -> dict[str, list[str]]:
+    """``hidden``: sports CARDLOT knows that the business doesn't offer. ``added``: its own."""
+    row = session.get(BusinessChoice, SPORT_CHOICES)
+    return row.value if row else {"hidden": [], "added": []}
+
+
+def save_sport_choices(session: Session, user: User | None, hidden: list[str], added: list[str]) -> dict:
+    """Only what the pick lists offer changes: a card keeps the sport it has."""
+    require(user, "change the list of sports", Permission.BUSINESS)
+    if not set(hidden) <= set(BUILT_IN_SPORTS):
+        raise BookkeepingError("Only a sport on CARDLOT's own list can be hidden.")
+    added = [" ".join(name.split()) for name in added]
+    if len(added) > MOST_OWN_SPORTS:
+        raise BookkeepingError(f"There is room for {MOST_OWN_SPORTS} sports of your own.")
+    if not all(0 < len(name) <= SPORT_NAME_LENGTH for name in added):
+        raise BookkeepingError(f"A sport's name has 1 to {SPORT_NAME_LENGTH} letters.")
+    taken = [name.casefold() for name in (*BUILT_IN_SPORTS, *added)]
+    if len(taken) != len(set(taken)):
+        raise BookkeepingError("A sport is on the list twice.")
+    choices = {"hidden": [name for name in BUILT_IN_SPORTS if name in hidden], "added": added}
+    said = f"list of sports: hidden {', '.join(choices['hidden']) or 'none'}; added {', '.join(added) or 'none'}"
+    save(session, user, SPORT_CHOICES, choices, said)
+    return choices
 
 
 def _is_web_page(url: str) -> bool:

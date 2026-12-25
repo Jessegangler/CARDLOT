@@ -117,7 +117,29 @@ export const SPORTS: { name: string; icon: string }[] = [
   { name: "", icon: "❔" },
 ];
 
+/** What the business changed about the list: sports it doesn't offer, and its own. */
+export interface SportChoices {
+  hidden: string[];
+  added: string[];
+}
+
+const OWN_SPORT_ICON = "🏅";
+let choices: SportChoices = { hidden: [], added: [] };
+
+/** Called with the saved business details whenever they are loaded or saved. */
+export function setSportChoices(saved: SportChoices | undefined): void {
+  choices = saved ?? { hidden: [], added: [] };
+}
+
+/** The sports a pick list offers. `current`, the card's own sport, stays in the list though it is hidden. */
+export function offeredSports(current = ""): { name: string; icon: string }[] {
+  const noSport = SPORTS.filter(({ name }) => !name);
+  const builtIn = SPORTS.filter(({ name }) => name && (name === current || !choices.hidden.includes(name)));
+  return [...builtIn, ...choices.added.map((name) => ({ name, icon: OWN_SPORT_ICON })), ...noSport];
+}
+
 export function sportIcon(sport: string): string {
+  if (choices.added.includes(sport)) return OWN_SPORT_ICON;
   return SPORTS.find((each) => each.name === sport)?.icon ?? "❔";
 }
 /** Where a card is meant to sell. "" is not assigned yet. */
