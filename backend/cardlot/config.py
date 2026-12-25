@@ -6,6 +6,10 @@ CARDLOT_DB_URL      SQLAlchemy URL; defaults to SQLite inside the data folder.
 CARDLOT_BACKUP_DIR  a second folder for the automatic backups, such as a private OneDrive or Google Drive folder that
                     syncs by itself (docs/GO_LIVE.md). It must exist already, outside the data folder and the repo.
                     Unset (the default): every backup is on this one computer.
+CARDLOT_KEY_DIR     where CARDLOT keeps its own key for the saved eBay and bank sign-ins (sign_in_keys.py), and the keys
+                    typed on the Connections page (own_keys.py). It must be outside the data folder, the backups and
+                    the repo, so a copy of those opens nothing. The default is a folder of
+                    this computer's user: %LOCALAPPDATA%\\CARDLOT on Windows, else ~/.config/cardlot.
 CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the sign-in screen, and browsers on this
                     computer are signed in as the approver. "on": everyone signs in with a password. Turn it on
                     before go-live (docs/GO_LIVE.md).
@@ -22,20 +26,16 @@ CARDLOT_PRACTICE_COPY
                     cannot reach the real books, the bank or a shop. "off" is the default.
 PLAID_CLIENT_ID, PLAID_SECRET
                     keys for the live bank feed, from dashboard.plaid.com. Unset (the default) turns it off. Never
-                    commit them. PLAID_SECRET also encrypts the saved bank tokens, so changing it means connecting
-                    the bank again.
+                    commit them.
 PLAID_ENV           "sandbox" (the default: Plaid's pretend banks) or "production" (the real bank)
 EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, EBAY_REDIRECT_NAME
                     keys for Sabo's selling assistant, from developer.ebay.com (the App ID, Cert ID and RuName).
-                    Unset (the default) turns its eBay part off. Never commit them. EBAY_CLIENT_SECRET also encrypts
-                    the saved eBay sign-in, so changing it means connecting eBay again.
+                    Unset (the default) turns its eBay part off. Never commit them.
 EBAY_ENV            "sandbox" (the default: eBay's pretend site) or "production" (real listings)
 EBAY_NOTICES_URL, EBAY_NOTICES_PASSWORD
                     where eBay's account deletion notices wait for CARDLOT (receiver/README.md), and the password to
                     pick them up. The password has 32 characters or more. Unset (the default): nothing is picked up,
                     and eBay keeps the production keys off. Never commit the password.
-CARDLOT_KEYS_DIR    where the keys typed on the Connections page are kept (own_keys.py), outside the data folder and the
-                    repo. Unset (the default): this person's own settings folder on this computer.
 YOUTUBE_API_KEY, YOUTUBE_CHANNEL
                     a Google key for the YouTube Data API and the channel's @name, for Performance > Marketing.
                     Unset (the default) leaves the YouTube boxes empty. Never commit the key. One entered on the
@@ -47,7 +47,6 @@ WHATNOT_API_TOKEN   a Whatnot personal access token that can only read shows and
 from __future__ import annotations
 
 import os
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -68,13 +67,13 @@ class Settings:
     db_url: str
     sign_in_required: bool = False
     second_backup_dir: Path | None = None
+    key_dir: Path | None = None
     plaid: PlaidClient | None = None
     ebay: EbayClient | None = None
     notice_receiver: NoticeReceiver | None = None
     whatnot: WhatnotClient | None = None
     youtube: YouTubeClient | None = None
     practice_copy: bool = False
-    keys_dir: Path | None = None
     address: str = OWN_ADDRESS
     mailer: Mailer | None = None
     online: bool = False
@@ -97,17 +96,18 @@ def load_settings() -> Settings:
         raise ValueError("CARDLOT_ONLINE is on, so CARDLOT_SIGN_IN must be on too, or anyone could open the books.")
     if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
+    second_backup_dir = _load_second_backup_dir(data_dir)
     return Settings(
         data_dir=data_dir,
         db_url=os.environ.get("CARDLOT_DB_URL") or own_db_url,
         sign_in_required=sign_in_required,
-        second_backup_dir=_load_second_backup_dir(data_dir),
+        second_backup_dir=second_backup_dir,
+        key_dir=_load_key_dir(data_dir, second_backup_dir),
         plaid=_load_plaid(),
         ebay=_load_ebay(),
         notice_receiver=_load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
-        keys_dir=_load_keys_dir(data_dir),
         address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
         mailer=_load_mailer(),
         online=online,
@@ -124,29 +124,32 @@ def _load_on_or_off(name: str) -> bool:
 
 def _load_second_backup_dir(data_dir: Path) -> Path | None:
     value = os.environ.get("CARDLOT_BACKUP_DIR", "").strip()
+    if not value:
+        return None
+    folder = Path(value).expanduser().resolve()
     # Bank and buyer details would be one commit away from the public repo, or the "second" copy on top of the first.
-    return _outside("CARDLOT_BACKUP_DIR", Path(value), data_dir) if value else None
-
-
-def _load_keys_dir(data_dir: Path) -> Path | None:
-    """Never in the data folder, next to the sign-ins these keys open. On a server the user's own settings folder is in
-    there, so it needs CARDLOT_KEYS_DIR (scripts/server/cardlot.service); without it, no keys are taken."""
-    chosen = os.environ.get("CARDLOT_KEYS_DIR", "").strip()
-    if chosen:
-        return _outside("CARDLOT_KEYS_DIR", Path(chosen), data_dir)
-    if sys.platform == "win32":
-        usual = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "CARDLOT"
-    else:
-        usual = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "cardlot"
-    return None if usual.resolve().is_relative_to(data_dir) else usual
-
-
-def _outside(setting: str, given: Path, data_dir: Path) -> Path:
-    folder = given.expanduser().resolve()
     for taken, name in ((REPO_DIR, "the CARDLOT code folder"), (data_dir, "the data folder")):
         if folder.is_relative_to(taken):
-            raise ValueError(f"{setting} must be outside {name}: {folder}")
+            raise ValueError(f"CARDLOT_BACKUP_DIR must be outside {name}: {folder}")
     return folder
+
+
+def _load_key_dir(data_dir: Path, second_backup_dir: Path | None) -> Path:
+    value = os.environ.get("CARDLOT_KEY_DIR", "").strip()
+    folder = (Path(value).expanduser() if value else _usual_key_dir()).resolve()
+    for taken in (REPO_DIR, data_dir, second_backup_dir):
+        if taken is not None and folder.is_relative_to(taken):
+            raise ValueError(
+                f"CARDLOT's key would be kept in {folder}, inside {taken}, where a copy could give it away. "
+                "Set CARDLOT_KEY_DIR to a folder outside it."
+            )
+    return folder
+
+
+def _usual_key_dir() -> Path:
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "CARDLOT"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "cardlot"
 
 
 def _load_mailer() -> Mailer | None:

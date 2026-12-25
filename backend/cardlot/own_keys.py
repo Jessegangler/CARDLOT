@@ -1,26 +1,26 @@
-"""CARDLOT's own keys for outside services, typed on the Connections page (#440).
+"""The keys to outside services that a person types on the Connections page (#440).
 
-They are kept in one small file, outside the database, the data folder and every backup, because they unlock the
-sign-ins saved there. On Windows, Windows itself encrypts the file for the person CARDLOT runs as (DPAPI), so a copy
-of it opens nothing on another PC. Elsewhere only the user CARDLOT runs as can read it, like the server's settings.env.
+They are in one file next to CARDLOT's own key for the saved sign-ins (sign_in_keys.py), in ``CARDLOT_KEY_DIR``:
+outside the database, the data folder and every backup. On Windows, Windows itself encrypts the file for the person
+CARDLOT runs as (DPAPI), so a copy opens nothing on another PC. Elsewhere only the user CARDLOT runs as can read it.
 
 Nothing here ever puts a key in an error or a log.
 """
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import json
 import logging
-import os
 import sys
 import threading
 from pathlib import Path
 
 from .errors import BookkeepingError
+from .whole_files import write_whole
 
-FILE_NAME = "own-keys"
-ONLY_THE_OWNER = 0o600
+FILE_NAME = "services.keys"
 NEVER_ASK_A_PERSON = 0x1  # CRYPTPROTECT_UI_FORBIDDEN: a server has nobody to answer a window
 
 logger = logging.getLogger(__name__)
@@ -51,38 +51,35 @@ class OwnKeys:
                 self._write(saved)
 
     def _read(self) -> dict[str, dict[str, str]]:
-        """Nothing when the file can't be opened, as after a move to another PC: the page then asks for the keys
-        again, and CARDLOT still starts."""
-        if not self._file.exists():
-            return {}
+        """Nothing when what is in the file can't be opened, as after a move to another PC: the page then asks for the
+        keys again. A file that can't be read at all is a problem to solve first: saving over it would lose keys."""
         try:
-            return json.loads(_unlocked(self._file.read_bytes()))
-        except (OSError, ValueError):
+            return json.loads(_unlocked(self._file.read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            return {}
+        except OSError as error:
+            raise BookkeepingError(f"CARDLOT can't read its keys to other services in {self._file}.") from error
+        except ValueError:
             logger.warning("The saved keys can't be opened on this computer. Enter them again on Connections.")
             return {}
 
     def _write(self, saved: dict[str, dict[str, str]]) -> None:
-        """Beside the old file first, so a power cut never leaves half a file."""
-        unfinished = self._file.with_suffix(".new")
         try:
-            self._file.parent.mkdir(parents=True, exist_ok=True)
-            unfinished.unlink(missing_ok=True)
-            handle = os.open(unfinished, os.O_WRONLY | os.O_CREAT | os.O_EXCL, ONLY_THE_OWNER)
-            with os.fdopen(handle, "wb") as file:
-                file.write(_locked(json.dumps(saved).encode()))
-            unfinished.replace(self._file)
+            write_whole(self._file, _locked(json.dumps(saved)))
         except OSError as error:
-            raise BookkeepingError(
-                "CARDLOT couldn't save the key on the computer it runs on, so nothing was saved. Try again."
-            ) from error
+            raise BookkeepingError(f"CARDLOT can't save its keys to other services in {self._file}.") from error
 
 
-def _locked(plain: bytes) -> bytes:
-    return _ask_windows("CryptProtectData", plain) if sys.platform == "win32" else plain
+def _locked(plain: str) -> str:
+    if sys.platform != "win32":
+        return plain
+    return base64.b64encode(_ask_windows("CryptProtectData", plain.encode())).decode()
 
 
-def _unlocked(locked: bytes) -> bytes:
-    return _ask_windows("CryptUnprotectData", locked) if sys.platform == "win32" else locked
+def _unlocked(locked: str) -> str:
+    if sys.platform != "win32":
+        return locked
+    return _ask_windows("CryptUnprotectData", base64.b64decode(locked)).decode()
 
 
 class _Blob(ctypes.Structure):
@@ -110,7 +107,7 @@ def _ask_windows(function: str, given: bytes) -> bytes:
     buffer = ctypes.create_string_buffer(given, len(given))
     source, answer = _Blob(len(given), ctypes.addressof(buffer)), _Blob()
     if not ask(ctypes.byref(source), None, None, None, None, NEVER_ASK_A_PERSON, ctypes.byref(answer)):
-        raise OSError(ctypes.get_last_error(), "Windows could not lock or unlock the saved keys")
+        raise ValueError(f"Windows could not lock or unlock the saved keys (error {ctypes.get_last_error()})")
     try:
         return ctypes.string_at(answer.data, answer.size)
     finally:

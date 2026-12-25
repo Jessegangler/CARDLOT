@@ -19,6 +19,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, sessionmaker
 
 from . import __version__
 from .backup_schedule import keep_backed_up
@@ -101,9 +102,11 @@ from .routes import (
     xero_comparison,
 )
 from .sabo_checking import keep_reminding, keep_watching
+from .services import bank_connections as saved_banks
 from .services import business as business_settings
 from .services import (
     closed_ebay_accounts,
+    ebay_account,
     ebay_ending,
     ebay_health,
     ebay_orders,
@@ -120,6 +123,7 @@ from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
 from .services.youtube_connection import YouTubeConnection
+from .sign_in_keys import KeyFileProblem, SignInKeys
 
 HTTP_STATUS_BY_ERROR: list[tuple[type[BookkeepingError], int]] = [
     (NotSignedIn, 401),
@@ -150,10 +154,10 @@ def create_app(
     update_checker: UpdateChecker | None = None,
     leaked_password_check: Callable[[str], bool] = is_leaked,
     notice_receiver: NoticeReceiver | None = None,
-    keys_dir: Path | None = None,
     address: str = OWN_ADDRESS,
     mailer: Mailer | None = None,
     online: bool = False,
+    key_dir: Path | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -168,10 +172,11 @@ def create_app(
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
     ``leaked_password_check`` says whether a new password is known from a break-in (leaked_passwords.py).
     ``notice_receiver`` is where eBay's account deletion notices are picked up.
-    ``keys_dir`` is where the keys typed on the Connections page are kept (own_keys.py). None: it takes no keys.
     ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
     ``practice_copy`` tells the browser to say "Practice copy" on every page.
-    ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md)."""
+    ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md).
+    ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests), and
+    the keys typed on the Connections page (own_keys.py; without it, it takes none)."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
         backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
@@ -180,11 +185,12 @@ def create_app(
 
     engine = make_engine(db_url)
     init_db(engine)
-    session_factory = make_session_factory(engine)
+    session_factory = make_session_factory(engine, SignInKeys(key_dir))
     restored_cards.guard(session_factory)  # after a restore (#263)
     uploads.forget_buyers(files_dir)
     with session_scope(session_factory) as session:
         closed_ebay_accounts.forget_again(session, files_dir)  # a backup may have brought one back
+    _lock_sign_ins_with_newest_key(session_factory, ebay, plaid)
     if isinstance(ebay, EbayClient):
 
         def business_zone() -> int:
@@ -192,6 +198,8 @@ def create_app(
                 return business_settings.clock(session)
 
         ebay.limits.shown_zone = business_zone  # "Trying again at 10:02 AM" is the business's own time (#428)
+        if files_dir is not None:
+            ebay.limits.keep_in(files_dir.parent)
     if ebay is not None:
         ebay_ending.end_after_saving(session_factory, ebay)  # #231 step 2, only once Jesse turns it on
     with session_scope(session_factory) as session:
@@ -250,7 +258,7 @@ def create_app(
     app.state.card_reader = card_reader
     app.state.outside_analytics = OutsideAnalytics(ebay, whatnot_api, youtube_api)
     app.state.youtube_connection = YouTubeConnection(
-        OwnKeys(keys_dir) if keys_dir else None, app.state.outside_analytics, youtube_api
+        OwnKeys(key_dir) if key_dir else None, app.state.outside_analytics, youtube_api
     )
     if not sign_in_required:
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
@@ -326,6 +334,20 @@ def create_app(
     return app
 
 
+def _lock_sign_ins_with_newest_key(
+    session_factory: sessionmaker[Session], ebay: EbayClient | None, plaid: PlaidClient | None
+) -> None:
+    """A problem with the key file must not keep CARDLOT closed: the sign-ins then stay as they are."""
+    try:
+        with session_scope(session_factory) as session:
+            if ebay is not None:
+                ebay_account.lock_with_newest_key(session, ebay)
+            if plaid is not None:
+                saved_banks.lock_with_newest_key(session, plaid)
+    except KeyFileProblem:
+        logger.exception("The saved sign-ins were not moved to CARDLOT's newest key.")
+
+
 def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
     status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
     return JSONResponse(status_code=status, content={"detail": str(error)})
@@ -362,8 +384,8 @@ app = create_app(
     settings.practice_copy,
     settings.second_backup_dir,
     notice_receiver=settings.notice_receiver,
-    keys_dir=settings.keys_dir,
     address=settings.address,
     mailer=settings.mailer,
     online=settings.online,
+    key_dir=settings.key_dir,
 )

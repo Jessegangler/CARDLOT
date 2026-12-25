@@ -76,7 +76,7 @@ def youtube_app(tmp_path, server, sign_in_required=False, **more):  # noqa: F811
         f"sqlite:///{tmp_path / 'data' / 'test.db'}",
         tmp_path / "data" / "files",
         sign_in_required,
-        keys_dir=tmp_path / "keys",
+        key_dir=tmp_path / "keys",
         **more,
     )
     youtube = app.state.youtube_connection
@@ -127,7 +127,7 @@ def test_the_key_is_nowhere_to_be_read(youtube, tmp_path, caplog):
     in_data = [path for path in (tmp_path / "data").rglob("*") if path.is_file()]
     assert in_data and all(KEY.encode() not in path.read_bytes() for path in in_data)
     if sys.platform != "win32":
-        assert stat.S_IMODE((tmp_path / "keys" / "own-keys").stat().st_mode) == 0o600
+        assert stat.S_IMODE((tmp_path / "keys" / "services.keys").stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize(
@@ -222,8 +222,17 @@ def test_a_key_from_the_computers_settings_says_so(client):
 
 
 def test_a_file_that_cannot_be_opened_asks_for_the_keys_again(tmp_path):
-    (tmp_path / "own-keys").write_bytes(b"TEST from another PC")
+    (tmp_path / "services.keys").write_bytes(b"TEST from another PC")
     keys = OwnKeys(tmp_path)
     assert keys.of("youtube") == {}
     keys.save("youtube", key=KEY)
     assert keys.of("youtube") == {"key": KEY}
+
+
+def test_a_file_that_cannot_be_read_keeps_nothing_closed_and_is_not_replaced(youtube, tmp_path):
+    (tmp_path / "keys" / "services.keys").mkdir(parents=True)  # stands in for a disk that refuses
+    app = create_app(f"sqlite:///{tmp_path / 'data' / 'test.db'}", key_dir=tmp_path / "keys")
+    client = TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
+    assert state_of(client, sign_in(client, "test-approver"), "youtube")["state"] == "not_connected"
+    refused = youtube.post(KEY_PATH, json={"key": KEY})
+    assert refused.status_code == 400 and "can't read its keys" in refused.json()["detail"]

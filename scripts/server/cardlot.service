@@ -10,8 +10,6 @@ ConditionPathExists=!/opt/cardlot/.git/cardlot-keep-closed
 User=cardlot
 WorkingDirectory=/opt/cardlot/backend
 EnvironmentFile=/etc/cardlot/settings.env
-# The keys typed on the Connections page: outside the data folder, so no backup has them.
-Environment=CARDLOT_KEYS_DIR=/var/lib/cardlot-keys
 # Only Caddy, on this same server, can reach it, and only Caddy is believed about where a visitor comes from.
 # One worker: the background checks and the eBay call limits count per copy that runs.
 ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 10
@@ -19,8 +17,8 @@ ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --hos
 Restart=always
 RestartSec=5
 
-# It can write in its data folder and the one for its keys, and nowhere else.
-StateDirectory=cardlot cardlot-keys
+# It can write in its data folder and the folder of its key (CARDLOT_KEY_DIR), and nowhere else.
+StateDirectory=cardlot cardlot-key
 StateDirectoryMode=0700
 UMask=0077
 ProtectSystem=strict
