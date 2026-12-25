@@ -556,7 +556,7 @@ def _entry(session: DbSession, entry_id: int | None) -> JournalEntry:
 
 
 class ExpenseIn(EventIn):
-    category: expenses.ExpenseCategory
+    category: str  # the key of an ExpenseKind
     amount_cents: int
     payment: PaymentIn
     sales_tax_cents: int = 0

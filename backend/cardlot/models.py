@@ -205,6 +205,21 @@ class Account(Base):
         return self.xero_type == "Bank"
 
 
+class ExpenseKind(Base):
+    """What an expense can be for, such as rent, and the account it goes to (#586). The business's own list, under
+    Settings › My business. Kinds are hidden, never deleted."""
+
+    __tablename__ = "expense_kinds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(40), unique=True)  # never changes, however often it is renamed
+    name: Mapped[str] = mapped_column(String(60))
+    # A code and not a link: a new business picks its chart of accounts after it got this list.
+    account_code: Mapped[str] = mapped_column(String(20))
+    earlier_account_codes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Channel(enum.StrEnum):
     """Where a sale or event happened (B0: every entry carries a channel)."""
 

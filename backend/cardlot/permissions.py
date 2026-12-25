@@ -193,6 +193,7 @@ _ROUTES: dict[Permission, str] = {
         G /business
         G /business/logo
         G /business/home-links
+        G /bookkeeping/expense-kinds
         G /notifications
         P /notifications/read
     """,
@@ -573,6 +574,9 @@ _ROUTES: dict[Permission, str] = {
         D /update
     """,
     Permission.SET_UP_BOOKS: """
+        G /bookkeeping/expense-kinds/accounts
+        P /bookkeeping/expense-kinds
+        A /bookkeeping/expense-kinds/{key}
         P /bookkeeping/accounts/recommended
         P /bookkeeping/accounts
         U /bookkeeping/accounts/{account_id}
