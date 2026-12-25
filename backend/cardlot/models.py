@@ -1468,6 +1468,21 @@ class FeedLine(Base):
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
 
 
+class StatementLayout(Base):
+    """How the latest statement of an account was read (#432, imports/any_statement.py), to read the next one the same
+    way. PayPal, Venmo and the business bank's own file have importers of their own and need none."""
+
+    __tablename__ = "statement_layouts"
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
+    # Each heading and what it is: {"Trans Date": "date", "Category": null}.
+    columns: Mapped[dict[str, str | None]] = mapped_column(JSON)
+    # What a person answered, or the dates and balances showed. None: it didn't come up.
+    day_first: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    plus_is_out: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class BankConnection(Base):
     """A live feed from the bank through Plaid (B7 A). One per money account."""
 
