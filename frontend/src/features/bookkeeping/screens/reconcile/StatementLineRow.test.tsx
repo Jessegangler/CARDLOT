@@ -65,6 +65,23 @@ describe("statement line on Reconcile", () => {
     expect(screen.getByRole("button", { name: "OK" })).toBeDisabled();
   });
 
+  it("opens a PayPal withdrawal as a transfer to the bank, never as an expense", async () => {
+    const book = vi.spyOn(booksApi, "createFromFeedLine").mockResolvedValue({} as never);
+    const transfer = {
+      kind: "transfer",
+      label: "Transfer to Test PayPal",
+      entry_ids: [],
+      rule_id: null,
+      account_id: 2,
+    };
+    const done = renderRow(vi.fn(), true, { ...LINE, flag: "TEST reason", suggestion: transfer });
+    expect(screen.getByText("Check first: TEST reason")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(book).toHaveBeenCalledWith(5, { account_id: 2, description: "Transfer to Test PayPal" });
+  });
+
   it("codes the line to an account with a known contact", async () => {
     const code = vi.spyOn(booksApi, "createFromFeedLine").mockResolvedValue({} as never);
     const done = renderRow();

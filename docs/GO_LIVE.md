@@ -135,7 +135,9 @@ To stop it, close its two black windows. To start over, delete `CARDLOT-practice
    ID, Balance and **Balance Impact**. CARDLOT says which column is missing.
 4. In CARDLOT: **Imports and exports**, choose the statement and the account PayPal.
 
-A payment comes in as two lines: what the buyer paid, which matches the sale, and PayPal's fee, for 8201. Dates may
+A payment comes in as two lines: what the buyer paid, which matches the sale, and PayPal's fee, for 8201. If the fee was
+typed with the sale, OK on one of them matches both. If not, OK the payment first, then the fee: it goes on the sale too.
+A withdrawal opens as a transfer to the bank. After OK, the bank's line for it finds that same transfer. Dates may
 overlap with an earlier file: nothing comes in twice. Pending and declined rows stay out until a later file has them as
 completed. A line marked "Check first" says why it needs a look; "OK every suggested match" leaves it alone.
 **Compare the first real file with PayPal's own page before booking its lines:** the layout was worked out without one.
@@ -148,8 +150,9 @@ completed. A line marked "Check first" says why it needs a look; "OK every sugge
    the **Chart of accounts** screen first: it is one of the accounts missing from Xero's chart.
 
 As with PayPal, a payment is two lines, and Venmo's fee is for 6040. Venmo's dates are in UTC; CARDLOT turns them into
-your business's own time zone. A payment made from a bank or card instead of the Venmo balance is marked "Check first", because the bank's
-statement has it too. **Compare the first real file with Venmo's own page before booking its lines.**
+your business's own time zone. A payment made from a bank or card instead of the Venmo balance is marked "Check first",
+because the bank's statement has it too: book the payment on this line, and the bank's own line as a transfer to Venmo.
+**Compare the first real file with Venmo's own page before booking its lines.**
 
 ### Live bank feed (optional)
 

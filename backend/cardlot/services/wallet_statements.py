@@ -16,14 +16,13 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import ImportRefused
 from ..imports import paypal, venmo
-from ..imports.wallet import LineRole, WalletRow, WalletStatement
+from ..imports.wallet import FEE, GROSS, LineRole, WalletRow, WalletStatement
 from ..models import FeedLine, User
 from ..money import dollars
 from . import accounts as acct
 from . import business, ledger
 from .feeds import LIVE_FEED_KEY_PREFIX
 
-GROSS, FEE = "gross", "fee"
 DESCRIPTION_MAX_LENGTH = FLAG_MAX_LENGTH = 255
 
 
