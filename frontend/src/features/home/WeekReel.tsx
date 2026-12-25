@@ -1,9 +1,10 @@
 // "This week": a slideshow under Who's keeping up that cycles through every step the partners took in the last
 // seven days, read from the server's audit log (operations/history/historyApi.ts), like Operations › History. One person
-// repeating one step within the hour is one slide ("Lucas listed 10 cards"). Click a slide to open the page it
+// repeating one step within the hour is one slide. Click a slide to open the page it
 // happened on (operations/history/historyLinks.ts). Pauses while the pointer is over it; dots and arrows jump.
 
 import { useEffect, useState } from "react";
+import { PARTNER_COLORS } from "../../lib/partnerColors";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadHistory } from "../operations/history/historyApi";
 import { areaInfo, linkFor, type AppLink } from "../operations/history/historyLinks";
@@ -12,7 +13,6 @@ import { loadWeekReel } from "../operations/track/trackApi";
 import { addDays, todayLocal } from "../performance/dateRange";
 import "./home.css";
 
-const COLORS: Record<string, string> = { Jesse: "#d7263d", Lucas: "#1f4fd1", Jaren: "#1f9d55", CARDLOT: "#6b7486" };
 /** Signing in and app settings are in History, but they are not steps in the business. */
 const LEFT_OUT = "System";
 const SECONDS = 4;
@@ -68,6 +68,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
   }
   const at = shown % count;
   const slide = slides[at];
+  const color = slide.who === "CARDLOT" ? "#6b7486" : PARTNER_COLORS[slide.who];
   const info = areaInfo(slide.cat);
   const { cardShowId } = slide.events[0];
   const step = (by: number) => setShown((at + by + count) % count);
@@ -100,7 +101,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
         key={slide.id}
         className="week-reel-slide"
         aria-live="polite"
-        style={{ borderLeftColor: COLORS[slide.who] ?? "var(--line)" }}
+        style={{ borderLeftColor: color ?? "var(--line)" }}
         onClick={() => goTo(linkFor(slide.cat, slide.events.length > 1 ? "" : slide.text, cardShowId))}
       >
         <span className="week-reel-icon" aria-hidden="true">
@@ -108,7 +109,7 @@ export function WeekReel({ goTo }: { goTo: (link: AppLink) => void }) {
         </span>
         <div>
           <div className="week-reel-what">
-            <b style={{ color: COLORS[slide.who] ?? "var(--ink)" }}>{slide.who}</b> {text}
+            <b style={{ color: color ?? "var(--ink)" }}>{slide.who}</b> {text}
           </div>
           <div className="week-reel-extra">
             {weekday(slide.ts)} {timeLabel(slide.ts)}
