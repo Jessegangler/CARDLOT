@@ -460,7 +460,7 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
         raise NotFound(f"No card {', '.join(str(card_id) for card_id in missing[:NAMED_CARDS])}.")
     _check_bulk(session, cards, body.changes)
     prices_before = [(card, card.listed_price_cents) for card in cards]
-    undo, changed = [], 0
+    changed: list[tuple[Card, dict[str, object]]] = []  # with each card's own old values
     for card in cards:
         values = _bulk_values(card, body.changes, body.clear.get(card.id, {}))
         old = {field: _plain(getattr(card, field)) for field in values}
@@ -468,14 +468,18 @@ def bulk_edit(body: BulkEdit, request: Request, session: DbSession, user: Curren
         if ANSWERED & values.keys():
             check_answers(card)  # the request stops here with nothing committed: all of the cards or none
         if applied:
-            changed += 1
-            undo.append({"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in values}})
+            changed.append((card, old))
     use_one_spelling(session, user)
+    # Only now: a name may just have got another spelling, and undo compares the cards with what was saved.
+    undo = [
+        {"id": card.id, "old": old, "now": {field: _plain(getattr(card, field)) for field in old}}
+        for card, old in changed
+    ]
     session.commit()
     problems = ebay_listing.follow_price(session, request.app.state.ebay, user, prices_before)
     session.commit()
     return BulkResult(
-        changed=changed, cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
+        changed=len(changed), cards=[CardOut.of(card) for card in cards], undo=undo, ebay_price_problems=problems
     )
 
 
