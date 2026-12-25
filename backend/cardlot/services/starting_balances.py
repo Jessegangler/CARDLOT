@@ -15,6 +15,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..db import start_transaction
 from ..errors import BookkeepingError
 from ..imports.balance_list import BalanceRow
 from ..models import Account, AccountKind, EntrySource, JournalEntry, JournalLine, User
@@ -174,6 +175,7 @@ def start(
     """Book what the business had at the end of ``balance_date``. ``rest_to_owners``: what is left between what it had
     and what it owed is the owners' own money. Without it the lines have to balance by themselves."""
     require(user, "start the books", Permission.SET_UP_BOOKS)
+    start_transaction(session)  # from here nobody else can start the books too
     if why := _why_no_start(session):
         raise BookkeepingError(why)
     if balance_date >= business.today(session):
@@ -208,6 +210,7 @@ def start(
 def undo(session: Session, user: User | None) -> JournalEntry:
     """Take the starting balances out again. The accounts made for them stay in the chart."""
     require(user, "undo the starting balances", Permission.SET_UP_BOOKS)
+    start_transaction(session)
     entry = ledger.starting_entry(session)
     if entry is None:
         raise BookkeepingError("There are no starting balances to undo.")

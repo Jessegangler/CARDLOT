@@ -159,7 +159,7 @@ def _without_headings(sheet: RawSheet, file_name: str) -> _Columns | None:
 def _is_a_list_of_transactions(file_name: str) -> ImportRefused:
     return ImportRefused(
         f"{file_name} is a list of what came in and went out, day by day. It doesn't say what you had on one day. "
-        'Export the report called Trial Balance instead, or choose "I don\'t have a list" and type what you had. '
+        'Export the report called Trial Balance instead, or choose "I have no books yet" and type what you had. '
         f"{NOTHING_SAVED}"
     )
 
@@ -184,6 +184,7 @@ def _read_sheet(sheet: RawSheet, columns: _Columns, file_name: str) -> BalanceLi
     rows: list[BalanceRow] = []
     section = ""
     said_total: Cents | None = None
+    left_out: list[str] = []
     for number, cells in enumerate(sheet.rows[columns.heading_row + 1 :], start=columns.heading_row + 2):
         if all(is_blank(cell) for cell in cells):
             continue
@@ -192,14 +193,19 @@ def _read_sheet(sheet: RawSheet, columns: _Columns, file_name: str) -> BalanceLi
         if debit is None and credit is None:
             section = name if _heading(name) in SECTIONS else section
             continue
+        amount = (debit or 0) - (credit or 0)
         if TOTAL_ROW.match(name):
             said_total = debit
+            # "Total Wine card" could be an account. Only a bare "Total" can't be one.
+            if amount and _heading(name) not in ("total", "totals", "grand total"):
+                left_out.append(f"Row {number}, {name}, {dollars(amount)}, looks like a total and was left out.")
             continue
-        amount = (debit or 0) - (credit or 0)
         if not name:
             # A total QuickBooks or a person left without a word. Real money without a name must not vanish.
             if amount and columns.balance is None:
                 raise ImportRefused(f"{file_name}, row {number}: an amount without an account. {NOTHING_SAVED}")
+            if amount:
+                left_out.append(f"Row {number}, {dollars(amount)}, has no name and was left out.")
             continue
         if amount:
             own_type = text_of(_cell(cells, columns.type_name))
@@ -210,7 +216,7 @@ def _read_sheet(sheet: RawSheet, columns: _Columns, file_name: str) -> BalanceLi
     return BalanceList(
         rows=list(_with_plain_names(rows)),
         as_of=_day_in_titles(sheet.rows[: columns.heading_row + 1]),
-        warnings=_total_warning(rows, said_total) if columns.debit is not None else [],
+        warnings=left_out + (_total_warning(rows, said_total) if columns.debit is not None else []),
     )
 
 

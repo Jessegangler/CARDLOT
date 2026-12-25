@@ -2,10 +2,12 @@
 exact rows QuickBooks and Xero export, so these follow what their pages and other importers describe."""
 
 import io
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from threading import Barrier
 
 import pytest
-from conftest import account_id, get_user
+from conftest import account_id, get_user, sign_in
 from openpyxl import Workbook
 
 from cardlot.errors import BookkeepingError, ImportRefused
@@ -180,6 +182,16 @@ def test_a_total_that_does_not_match_the_rows_is_said():
     assert "own total is $75.00" in balances.warnings[0] and "$50.00" in balances.warnings[0]
 
 
+def test_a_plain_list_says_which_money_it_left_out():
+    text = b"Account,Balance\nChecking,1000\nSavings,300\n,500\nTotal Wine card,200\nTotal,2000\n"
+    found = balance_list.read(text, "plain.csv")
+    assert [row.name for row in found.rows] == ["Checking", "Savings"]
+    assert found.warnings == [
+        "Row 4, $500.00, has no name and was left out.",
+        "Row 5, Total Wine card, $200.00, looks like a total and was left out.",
+    ]
+
+
 def test_two_rows_never_land_in_one_account_unasked(session):
     balances = balance_list.read(b"Account,Balance\nInventory,50\nInventory Asset,70\n", "test.csv")
     first, second = starting_balances.suggest(session, balances.rows)
@@ -245,3 +257,27 @@ def test_what_happened_before_the_start_is_never_counted_twice(session, approver
 def test_only_the_approver_starts_the_books(session):
     with pytest.raises(BookkeepingError, match="Only the approver"):
         starting_balances.start(session, get_user(session, "test-partner"), DAY, [], rest_to_owners=True)
+
+
+def test_two_starts_at_the_same_moment_save_once(client, monkeypatch):
+    headers = sign_in(client, "test-approver")
+    accounts = client.get("/api/bookkeeping/accounts", headers=headers).json()
+    has, owes = (next(each["id"] for each in accounts if each["kind"] == kind) for kind in ("asset", "liability"))
+    new = {"new_name": "", "new_type": "", "new_code": ""}
+    lines = [
+        {"debit_cents": 100_00, "credit_cents": 0, "account_id": has, **new},
+        {"debit_cents": 0, "credit_cents": 100_00, "account_id": owes, **new},
+    ]
+    body = {"balance_date": "2026-11-30", "lines": lines, "rest_to_owners": False}
+    both_ready, real_start = Barrier(2), starting_balances.start
+
+    def start_together(*args, **kwargs):
+        both_ready.wait(timeout=10)
+        return real_start(*args, **kwargs)
+
+    monkeypatch.setattr(starting_balances, "start", start_together)
+    with ThreadPoolExecutor(2) as pool:
+        sent = [
+            pool.submit(client.post, "/api/bookkeeping/starting-balances", headers=headers, json=body) for _ in range(2)
+        ]
+        assert sorted(each.result().status_code for each in sent) == [201, 400]
