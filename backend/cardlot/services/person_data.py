@@ -23,13 +23,14 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import JSON, Column, Enum, String, Table, and_, delete, select, update
+from sqlalchemy import JSON, Column, Enum, Select, String, Table, and_, delete, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError
 from ..imports.spreadsheet import is_xlsx
 from ..models import (
+    AuditLog,
     Base,
     Card,
     Consignment,
@@ -340,7 +341,14 @@ def _old_lots(session: Session, pattern: re.Pattern[str]) -> list[str]:
     if _lots_in_use(session, pattern):
         return []
     columns = (LotChange.from_lot, LotChange.to_lot, LowValueMove.lot, LowValueLotShare.lot, SatTooLongRung.lot)
-    return sorted({lot for column in columns for lot in session.scalars(select(column)) if pattern.search(lot)})
+    lots = {lot for column in columns for lot in session.scalars(select(column))}
+    lots |= {row.object_id for row in session.scalars(_history_of_lots())}
+    return sorted(lot for lot in lots if pattern.search(lot))
+
+
+def _history_of_lots() -> Select[tuple[AuditLog]]:
+    """The only rows of History whose ``object_id`` is a name. In others it is a number that the code looks up."""
+    return select(AuditLog).where(AuditLog.object_type == "lot")
 
 
 def _replace_old_lots(session: Session, pattern: re.Pattern[str]) -> None:
@@ -361,6 +369,8 @@ def _replace_old_lots(session: Session, pattern: re.Pattern[str]) -> None:
         if pattern.search(share.lot):
             share.lot = clean(share.lot)
             share.lot_key = name_key(share.lot)
+    for logged in session.scalars(_history_of_lots()):
+        logged.object_id = clean(logged.object_id)[: AuditLog.object_id.type.length]
     for rung in session.scalars(select(SatTooLongRung)):
         if pattern.search(rung.lot):
             session.delete(rung)

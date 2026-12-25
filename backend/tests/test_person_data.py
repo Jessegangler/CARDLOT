@@ -233,13 +233,19 @@ def test_the_old_name_of_a_renamed_lot_goes_too(session, approver):
     cards = [
         Card(serial=f"CL-00000{n}", lot=f"{NAME} lot", cost_cents=100, purchase_date=date(2026, 12, 1)) for n in (1, 2)
     ]
-    session.add_all(cards)
+    others = [
+        Card(serial=f"CL-00000{n}", lot="TEST other", cost_cents=100, purchase_date=date(2026, 12, 2)) for n in (3, 4)
+    ]
+    session.add_all([*cards, *others])
     session.flush()
     lot_changes.split_lot(session, approver, lot=f"{NAME} lot", new_lot="TEST part", card_ids=[cards[0].id])
     before = person_data.find(session, approver, NAME, None)
     assert before.rename_by_hand == [f"{NAME} lot"]
     assert person_data.OLD_LOTS_KEY not in {place.key for place in before.places}
 
+    # Splitting off a lot with the name writes it into History as what the row is about.
+    lot_changes.split_lot(session, approver, lot="TEST other", new_lot=f"{NAME} split", card_ids=[others[0].id])
+    lot_changes.rename_lot(session, approver, lot=f"{NAME} split", new_name="TEST split")
     renamed = lot_changes.rename_lot(session, approver, lot=f"{NAME} lot", new_name="TEST rest")
     delete_all(session, approver, NAME)
 
