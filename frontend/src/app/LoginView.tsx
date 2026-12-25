@@ -8,6 +8,7 @@ export function LoginView({ v }: ViewProps) {
   return (
     <>
       <main
+        className="fits-phone"
         style={{
           flex: "1",
           minHeight: "100vh",

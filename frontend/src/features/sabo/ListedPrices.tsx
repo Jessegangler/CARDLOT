@@ -55,34 +55,36 @@ function Group({ words, rows, watch }: { words: string; rows: ListedPrice[]; wat
 
 function PriceTable({ rows }: { rows: ListedPrice[] }) {
   return (
-    <table className="sbTable">
-      <thead>
-        <tr>
-          <th>Card</th>
-          <th>We ask</th>
-          <th>We sold one for</th>
-          <th>Look for yourself</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.id}>
-            <td>
-              <strong>{row.serial}</strong> {row.description}
-            </td>
-            <td>{row.price_cents === null ? "No price" : formatCents(row.price_cents)}</td>
-            <td>
-              {row.worth_cents === null
-                ? "—"
-                : `${formatCents(row.worth_cents)} ${row.sold_where} on ${dayWords(row.sold_on)}`}
-            </td>
-            <td>
-              <SeeOnEbay forSale={row.listed_search_url} sold={row.sold_search_url} />
-            </td>
+    <div className="wide-table">
+      <table className="sbTable">
+        <thead>
+          <tr>
+            <th>Card</th>
+            <th>We ask</th>
+            <th>We sold one for</th>
+            <th>Look for yourself</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td>
+                <strong>{row.serial}</strong> {row.description}
+              </td>
+              <td>{row.price_cents === null ? "No price" : formatCents(row.price_cents)}</td>
+              <td>
+                {row.worth_cents === null
+                  ? "—"
+                  : `${formatCents(row.worth_cents)} ${row.sold_where} on ${dayWords(row.sold_on)}`}
+              </td>
+              <td>
+                <SeeOnEbay forSale={row.listed_search_url} sold={row.sold_search_url} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

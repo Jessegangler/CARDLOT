@@ -100,31 +100,33 @@ function RunSheet() {
       ) : null}
       {cards.data && rows.length === 0 ? <p style={{ padding: "0 14px" }}>No cards on Hold.</p> : null}
       {rows.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Card</th>
-              <th>Location</th>
-              <th>We paid</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((card) => (
-              <tr
-                key={card.id}
-                className="tr"
-                {...cardLink({ id: card.id, title: card.description, sport: card.sport })}
-              >
-                <td style={{ fontSize: "13px" }}>
-                  <span style={{ fontFamily: "monospace", color: "var(--muted)" }}>{card.serial}</span>{" "}
-                  {card.description}
-                </td>
-                <td style={{ fontSize: "13px" }}>{card.location || "—"}</td>
-                <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
+        <div className="wide-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Card</th>
+                <th>Location</th>
+                <th>We paid</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((card) => (
+                <tr
+                  key={card.id}
+                  className="tr"
+                  {...cardLink({ id: card.id, title: card.description, sport: card.sport })}
+                >
+                  <td style={{ fontSize: "13px" }}>
+                    <span style={{ fontFamily: "monospace", color: "var(--muted)" }}>{card.serial}</span>{" "}
+                    {card.description}
+                  </td>
+                  <td style={{ fontSize: "13px" }}>{card.location || "—"}</td>
+                  <td style={{ fontWeight: "700", whiteSpace: "nowrap" }}>{costLabel(card, formatCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
       {rows.length < total ? (
         <div style={{ padding: "12px 14px" }}>

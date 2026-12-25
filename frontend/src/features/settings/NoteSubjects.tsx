@@ -66,6 +66,7 @@ function SubjectRow(props: {
   return (
     <div className="set-row">
       <input
+        className="in"
         aria-label={`Name of ${subject.name}`}
         value={name}
         maxLength={40}

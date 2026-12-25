@@ -33,7 +33,7 @@ const PAGES: Record<string, string[]> = {
   ops: ["miles", "docs", "history", "track"],
   sabo: ["home", "sell", "deals", "buy", "ops", "wn", "watches"],
   notifs: ["inbox", "history"],
-  settings: ["notifications", "account", "users", "backups", "connections"],
+  settings: ["notifications", "account", "users", "business", "backups", "connections"],
 };
 
 function openPage(state: PageState): string | undefined {
