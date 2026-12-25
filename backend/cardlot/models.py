@@ -61,6 +61,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), default="")
     # Their profile picture's file in the data folder's profile-pictures/, or None for the first letter (#177).
     picture_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Where the link for a forgotten password goes (#438). None: nobody can ask for one.
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
 
 
 class AuthToken(Base):
@@ -76,6 +78,17 @@ class AuthToken(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     browser: Mapped[str | None] = mapped_column(String(80), nullable=True)
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class PasswordLink(Base):
+    """A link to pick a new password, until it is used (services/password_links.py). Only a hash of it is stored."""
+
+    __tablename__ = "password_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class SignInTry(Base):

@@ -44,12 +44,16 @@ _ROUTES: dict[Permission, str] = {
         P /auth/sign-in
         P /auth/auto-sign-in
         P /auth/sign-out
+        P /auth/forgot-password
+        P /auth/new-password
         G /version
         G /health
     """,
     Permission.OWN: """
         P /auth/change-password
         G /auth/sessions
+        G /auth/email
+        U /auth/email
         P /auth/sign-out-others
         G /auth/me
         G /users
