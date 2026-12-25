@@ -1,5 +1,6 @@
 // Who this CARDLOT belongs to (#428): backend/cardlot/routes/business.py.
 
+import { setSportChoices, type SportChoices } from "../inventory/cards/cardEditLogic";
 import { setFirstMonth } from "../../lib/businessYear";
 import { setFeaturesOff } from "../../lib/features";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
@@ -25,6 +26,8 @@ export interface Business {
   bank_choices?: { id: number; name: string }[];
   /** Why the bank account can't change any more; "" while it can. */
   bank_fixed_because?: string;
+  /** What the sport pick lists offer. */
+  sports?: SportChoices;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
   /** What the business doesn't use (#492). */
@@ -38,6 +41,7 @@ export const NO_NAME = "Your business";
 function keep(business: Business): Business {
   setFirstMonth(business.first_month);
   setFeaturesOff(business.features_off);
+  setSportChoices(business.sports);
   return business;
 }
 
@@ -87,3 +91,6 @@ export async function switchFeature(key: string, on: boolean): Promise<FeatureSw
   setFeaturesOff(features.filter((feature) => !feature.on).map((feature) => feature.key));
   return features;
 }
+
+export const saveSports = (choices: SportChoices) =>
+  putJson<SportChoices>("/api/business/sports", choices).then(setSportChoices);

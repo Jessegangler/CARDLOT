@@ -33,6 +33,11 @@ class BankChoice(BaseModel):
     name: str
 
 
+class SportChoices(BaseModel):
+    hidden: list[str] = []
+    added: list[str] = []
+
+
 class BusinessOut(BusinessIn):
     model_config = ConfigDict(from_attributes=True)
 
@@ -41,6 +46,7 @@ class BusinessOut(BusinessIn):
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
+    sports: SportChoices = SportChoices()  # what the sport pick lists offer (#494)
 
 
 class HomeLink(BaseModel):
@@ -69,6 +75,7 @@ def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
     out.bank_choices = [BankChoice.model_validate(row) for row in business.bank_choices(session)]
     out.bank_fixed_because = business.bank_fixed_because(session)
     out.features_off = features.turned_off(session)
+    out.sports = SportChoices(**business_choices.sport_choices(session))
     return out
 
 
@@ -114,6 +121,13 @@ def save_home_links(body: list[HomeLink], session: DbSession, user: CurrentUser)
     links = business_choices.save_home_links(session, user, [link.model_dump() for link in body])
     session.commit()
     return [HomeLink(**link) for link in links]
+
+
+@router.put("/sports")
+def save_sports(body: SportChoices, session: DbSession, user: CurrentUser) -> SportChoices:
+    choices = business_choices.save_sport_choices(session, user, body.hidden, body.added)
+    session.commit()
+    return SportChoices(**choices)
 
 
 @router.get("/features")

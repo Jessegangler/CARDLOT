@@ -20,3 +20,17 @@ def test_only_a_web_page_can_be_a_shortcut(client):
     for url in ("javascript:alert(1)", "file:///etc/hosts", "prices.example.com"):
         answer = client.put(LINKS, headers=owner, json=[{"title": "Guide", "url": url}])
         assert answer.status_code >= 400, url
+
+
+def test_the_sports_offered_are_the_business_own(client):
+    owner = sign_in(client, "test-approver")
+    sports = "/api/business/sports"
+
+    def saved():
+        return client.get("/api/business", headers=owner).json()["sports"]
+
+    assert saved() == {"hidden": [], "added": []}
+    for wrong in ({"hidden": ["Curling"]}, {"added": ["hockey"]}, {"added": [""]}, {"added": ["Darts", "darts"]}):
+        assert client.put(sports, headers=owner, json=wrong).status_code >= 400, wrong
+    assert client.put(sports, headers=owner, json={"hidden": ["Golf"], "added": [" Darts "]}).status_code == 200
+    assert saved() == {"hidden": ["Golf"], "added": ["Darts"]}

@@ -520,6 +520,7 @@ _ROUTES: dict[Permission, str] = {
         U /business
         U /business/logo
         D /business/logo
+        U /business/sports
         U /business/home-links
         G /business/features
         U /business/features/{key}
