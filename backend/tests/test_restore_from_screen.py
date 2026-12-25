@@ -79,6 +79,17 @@ def test_restore_asked_on_screen_is_done_at_the_next_start_and_can_be_undone(cli
     assert client.get("/api/backups/restore", headers=sign_in(client, "test-approver")).json()["cards"] == []
 
 
+def test_nobody_is_signed_in_by_an_old_session_in_a_backup(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    plan = client.app.state.backup_plan
+    daily = back_up(plan).path  # a whole copy, sessions included
+    client.close()
+    client.app.state.session_factory.kw["bind"].dispose()
+    gc.collect()
+    restore_from_command_line(plan, daily)
+    assert restart(client, tmp_path).get("/api/auth/me", headers=headers).status_code == 401
+
+
 def test_saving_today_first_never_deletes_the_backup_picked_to_restore(client, tmp_path):
     headers = sign_in(client, "test-approver")
     for _ in range(3):  # three backup files are kept: the oldest is next to go
