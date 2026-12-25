@@ -310,11 +310,12 @@ def set_note(session: Session, user: User | None, line: FeedLine, note: str) -> 
 
 
 def approve_suggested_matches(session: Session, user: User | None, account_id: int) -> int:
-    """One click: confirm every unmatched line whose suggestion is a booked entry or payout. Returns the count."""
+    """One click: confirm every unmatched line whose suggestion is a booked entry or payout. Returns the count.
+    A flagged line waits for a person to look at it by itself."""
     ledger.require_approver(user, "reconcile")
     confirmed = 0
     for line in unmatched_lines(session, account_id):
-        suggestion = suggest(session, line)
+        suggestion = suggest(session, line) if not line.flag else None
         if suggestion is None or not suggestion.entry_ids:
             continue
         try:

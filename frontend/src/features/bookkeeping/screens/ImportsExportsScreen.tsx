@@ -44,9 +44,11 @@ const IMPORT_CHOICES: { kind: ImportChoice; label: string; accept: string; how: 
   },
   {
     kind: "bank_statement",
-    label: "Bank statement",
+    label: "Statement of the bank or PayPal",
     accept: ".csv",
-    how: "The business bank's CSV statement. PayPal and Venmo can't be imported yet. The lines then wait in Reconcile.",
+    how:
+      "The business bank's CSV statement, or PayPal's Activity Download with all transactions. Venmo can't be imported " +
+      "yet. The lines then wait in Reconcile.",
   },
 ];
 
