@@ -220,3 +220,35 @@ def test_the_screens_delete_button_takes_the_cards_too(client):
     entry_id = bought["entry"]["id"]
     assert client.delete(f"/api/bookkeeping/entries/{entry_id}", headers=headers).status_code == 200
     assert client.get("/api/inventory/cards", headers=headers).json() == []
+
+
+def test_a_sale_is_not_reversed_before_it_happened(session, approver, buy):
+    card = buy().cards[0]
+    sale = sales.record_direct_sale(
+        session,
+        approver,
+        entry_date=date(2027, 1, 5),
+        reference="TEST direct",
+        cards=[sales.SoldCard(card.id, 5000)],
+        payment_method=PaymentMethod.PAYPAL,
+        buyer_state="OH",
+        post_now=True,
+    )
+    december = reports.net_profit_cents(session, None, date(2026, 12, 31))
+    entry = session.get(JournalEntry, sale.entry_id)
+    with pytest.raises(BookkeepingError, match="before that"):
+        entry_undo.reverse_entry(session, approver, entry, date(2026, 12, 31))
+    assert reports.net_profit_cents(session, None, date(2026, 12, 31)) == december
+    entry_undo.reverse_entry(session, approver, entry, date(2027, 1, 5))
+    assert card.status == CardStatus.HOLD
+
+
+def test_a_profit_split_is_taken_back_on_its_own_date_so_a_year_is_never_split_twice(session, approver, books):
+    split = periods.split_year_profit(session, approver, 2026)
+    year_end = date(2026, 12, 31)
+    shared = reports.net_by_account(session, None, year_end)[account_id(session, "3000")]
+    with pytest.raises(BookkeepingError, match="on its own date"):
+        entry_undo.reverse_entry(session, approver, split, date(2027, 1, 3))
+    entry_undo.reverse_entry(session, approver, split, year_end)
+    periods.split_year_profit(session, approver, 2026)
+    assert reports.net_by_account(session, None, year_end)[account_id(session, "3000")] == shared

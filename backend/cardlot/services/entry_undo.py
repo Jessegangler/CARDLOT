@@ -30,7 +30,7 @@ from ..models import (
     WhatnotShowCard,
 )
 from . import accounts as acct
-from . import consigned_sales, ledger
+from . import business, consigned_sales, ledger
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, load_card, put_back, sold_in_app
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
@@ -48,10 +48,23 @@ def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> No
 def reverse_entry(
     session: Session, user: User | None, entry: JournalEntry, reversal_date: date, *, at_show: bool = False
 ) -> JournalEntry:
+    _check_reversal_date(entry, reversal_date)
     reversal = ledger.reverse_entry(session, user, entry, reversal_date, at_show=at_show)
     _undo_cards(session, entry)
     session.flush()
     return reversal
+
+
+def _check_reversal_date(entry: JournalEntry, reversal_date: date) -> None:
+    """Undoing something before it happened would take money out of an earlier month. And a year's profit split stands
+    on the year's last day until it is taken back on that same day: any later, and that year is split twice."""
+    if reversal_date < entry.entry_date:
+        raise BookkeepingError(
+            f"'{entry.reference}' is dated {entry.entry_date}, so it can't be reversed on {reversal_date}, before that."
+        )
+    is_split = entry.source == EntrySource.PARTNER and entry.reference.startswith(business.PROFIT_SPLIT_REFERENCE)
+    if is_split and reversal_date != entry.entry_date:
+        raise BookkeepingError(f"Reverse '{entry.reference}' on its own date, {entry.entry_date}.")
 
 
 def _undo_cards(session: Session, entry: JournalEntry) -> None:
