@@ -75,6 +75,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), default="")
     # Their profile picture's file in the data folder's profile-pictures/, or None for the first letter (#177).
     picture_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Where the link for a forgotten password goes (#438). None: nobody can ask for one.
+    email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     # The business's own role they have, if any. ``role`` is then the ready-made one it was started from.
     business_role_id: Mapped[int | None] = mapped_column(ForeignKey("business_roles.id"), nullable=True)
     # Ticked on and off for this person alone, on top of their role.
@@ -97,6 +99,17 @@ class AuthToken(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     browser: Mapped[str | None] = mapped_column(String(80), nullable=True)
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class PasswordLink(Base):
+    """A link to pick a new password, until it is used (services/password_links.py). Only a hash of it is stored."""
+
+    __tablename__ = "password_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class SignInTry(Base):
@@ -418,6 +431,7 @@ class GoalMetric(enum.StrEnum):
     SALES = "sales"  # cents
     PROFIT = "profit"  # cents
     CARDS = "cards"  # cards sold
+    DAYS = "days"  # average days from purchase to sale, at most
 
 
 class MonthlyGoal(Base):
@@ -1377,6 +1391,16 @@ class BusinessProfile(Base):
     state: Mapped[str] = mapped_column(String(2), default="", server_default="")
     # The account the business banks in (accounts.id). 0: the one our own books have always used.
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class BusinessChoice(Base):
+    """Something the business set its own way (#494), one row per choice (services/business_choices.py). No row means
+    the way CARDLOT starts."""
+
+    __tablename__ = "business_choices"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[list | dict] = mapped_column(JSON)
 
 
 class ViewSettings(Base):

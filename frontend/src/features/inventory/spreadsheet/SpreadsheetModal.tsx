@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction } from "../../bookkeeping/useLoad";
 import { CheckStep } from "./CheckStep";
@@ -87,13 +88,8 @@ export function SpreadsheetModal({ v, firstFile, onSeeCards = v.closeSpreadsheet
   };
 
   return (
-    <div className="purchase-overlay">
-      <div
-        className="card purchase-card sheet-window"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Bring in a spreadsheet"
-      >
+    <Overlay label="Bring in a spreadsheet">
+      <div className="card purchase-card sheet-window">
         <div className="purchase-head">
           <h2 className="h2">Bring in a spreadsheet</h2>
           <button className="btn2" aria-label="Close" disabled={saving.busy} onClick={close}>
@@ -128,6 +124,6 @@ export function SpreadsheetModal({ v, firstFile, onSeeCards = v.closeSpreadsheet
           />
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }

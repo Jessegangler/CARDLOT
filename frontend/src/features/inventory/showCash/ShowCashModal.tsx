@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../inventory.css";
@@ -97,7 +98,7 @@ export function ShowCashModal({ v }: ViewProps) {
   };
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="Show cash">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">Show cash</h2>
@@ -235,6 +236,6 @@ export function ShowCashModal({ v }: ViewProps) {
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

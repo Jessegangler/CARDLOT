@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { todayLocal } from "../../performance/dateRange";
@@ -65,7 +66,7 @@ export function GradingModal({ v }: ViewProps) {
     });
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="Send cards for grading">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">Send cards for grading</h2>
@@ -194,6 +195,6 @@ export function GradingModal({ v }: ViewProps) {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

@@ -126,7 +126,7 @@ export const notificationsMethods = {
         });
         const cats = ["All", "Tasks", "Sales", "Inventory", "Calendar", "Performance", "Bookkeeping", "Sabo", "System"];
         const chipS = (on) =>
-          "border: 2px solid var(--ink); border-radius: 999px; padding: 5px 12px; font: 700 12px Inter; cursor: pointer; min-height: 32px; background: " +
+          "border: 2px solid var(--ink); border-radius: 999px; padding: 5px 12px; font: 700 12px Inter; cursor: pointer; background: " +
           (on ? "var(--ink)" : "var(--card)") +
           "; color: " +
           (on ? "var(--page)" : "var(--ink)");

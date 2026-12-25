@@ -83,6 +83,7 @@ books: it can come in first, last, or on its own. Do the others in this order.
 1. **Xero Journal Report** (`.xlsx`). In Xero, run Reports > Journal Report from the first day of the books to
    today, and export it to Excel. Give the same dates in the form; a journal outside them refuses the file. Every journal comes in locked, as read-only history. The app refuses
    unbalanced journals and journals it already has. Accounts deleted in Xero come in as inactive.
+   When your chart doesn't show what kind one was, the app asks you to add it first.
 2. **Inventory sheet** (the Google Sheet downloaded as Excel or CSV). Every column comes in, and sold cards keep their
    sold date, price and price after fees, for Performance. The app also reads the year, maker, set, player, parallel,
    grade and more from each card's title. What it is not sure of stays blank. Importing the sheet again adds no cards

@@ -64,6 +64,7 @@ APPROVER_ONLY = """
     PUT /business
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/home-links
     POST /bookkeeping/accounts/recommended
     POST /bookkeeping/accounts
     PUT /bookkeeping/accounts/{account_id}
@@ -136,6 +137,7 @@ APPROVER_ONLY = """
 FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
+    PUT /auth/email
     PUT /users/me/views/{view}
     PATCH /users/me
     PUT /users/me/picture

@@ -7,6 +7,7 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { useClickAway } from "../../../lib/useClickAway";
+import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
@@ -97,9 +98,9 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
 
   if (!card) {
     return (
-      <div className="purchase-overlay">
+      <Overlay label="Card details" ref={overlayRef}>
         <div className="card purchase-card">{loaded.error || "Loading the card…"}</div>
-      </div>
+      </Overlay>
     );
   }
 
@@ -181,7 +182,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
   );
 
   return (
-    <div className="purchase-overlay" ref={overlayRef} onClick={(e) => e.target === e.currentTarget && close()}>
+    <Overlay label={`Card ${card.serial}`} ref={overlayRef} onClickBeside={close}>
       <div className={card.photos.length ? "card purchase-card with-photos" : "card purchase-card"} ref={cardRef}>
         <div className="purchase-head">
           <div>
@@ -346,6 +347,6 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
           </div>
         ) : null}
       </div>
-    </div>
+    </Overlay>
   );
 }

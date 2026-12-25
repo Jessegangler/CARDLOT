@@ -1,6 +1,7 @@
 // DEVELOPMENT TOOLS (#475): the one question before data is cleared, or before a file is added to data that is there.
 // The server saves a backup first, and clears nothing if that fails (backend/cardlot/development/clear_everything.py).
 
+import { Overlay } from "../../lib/Overlay";
 import { useEscapeToClose } from "../../lib/useEscape";
 import { useAction } from "../bookkeeping/useLoad";
 import { count } from "../inventory/spreadsheet/spreadsheetLogic";
@@ -31,8 +32,8 @@ export function ClearDialog({ what, inHere, nextFile, onAdd, onCleared, onClose 
   const clear = () => void clearing.run(async () => onCleared(await clearData(what)));
 
   return (
-    <div className="purchase-overlay">
-      <div className="card purchase-card beta-dialog" role="dialog" aria-modal="true" aria-label={title}>
+    <Overlay label={title}>
+      <div className="card purchase-card beta-dialog">
         <h2 className="h2">{title}</h2>
         {nextFile ? (
           <p>
@@ -60,7 +61,7 @@ export function ClearDialog({ what, inHere, nextFile, onAdd, onCleared, onClose 
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

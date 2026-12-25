@@ -98,13 +98,13 @@
   .fits-phone button {
     overflow-wrap: normal;
   }
-
-  .fits-phone .purchase-lines td:not(.amount) {
-    white-space: normal;
-  }
 }
 
 @media (max-width: 1039px) {
+  .fits-phone .purchase-lines td:not(.amount) {
+    white-space: normal;
+  }
+
   /* A table that slides sideways keeps its first column in sight, and a shadow says there is more. */
   .fits-phone :is(.perf-table, .wide-table) {
     background:

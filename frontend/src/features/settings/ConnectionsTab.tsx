@@ -28,7 +28,9 @@ export function ConnectionsTab() {
             aria-label={name}
             style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}
           >
-            <b>{name}</b> · <span className={row.connected ? "" : "set-warning"}>{state}</span>
+            <div>
+              <b>{name}</b> · <span className={row.connected ? "" : "set-warning"}>{state}</span>
+            </div>
             <div className="set-about">{what}</div>
             {row.connected ? null : (
               <div className="set-about">

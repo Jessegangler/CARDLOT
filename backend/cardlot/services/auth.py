@@ -169,6 +169,13 @@ def change_password(
     audit.log(session, user, "user.password_change", "user", user.id, f"signed out {ended} other session(s)")
 
 
+def set_password(session: Session, user: User, new: str) -> None:
+    """After a link for a forgotten password: whoever was signed in as this person has to sign in again."""
+    user.password_hash = hash_password(new)
+    ended = _end_other_sessions(session, user, keep_token="")
+    audit.log(session, user, "user.password_new", "user", user.id, f"signed out {ended} session(s)")
+
+
 def open_sessions(session: Session, user: User) -> list[AuthToken]:
     """Where this person is signed in now, the newest first."""
     return list(

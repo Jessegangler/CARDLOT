@@ -35,7 +35,7 @@ const PAGES: Record<string, string[]> = {
   sabo: ["home", "sell", "deals", "buy", "ops", "wn", "watches"],
   notifs: ["inbox", "history"],
   // "beta-testing" goes with the DEVELOPMENT TOOLS (#475).
-  settings: ["notifications", "account", "users", "backups", "connections", "beta-testing"],
+  settings: ["notifications", "account", "users", "business", "backups", "connections", "beta-testing"],
 };
 
 /** Every screen with pages of its own. */
