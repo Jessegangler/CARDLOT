@@ -38,6 +38,13 @@ export function toCsv<Item>(columns: { title: string; cell: (item: Item) => stri
   return "\uFEFF" + rows.map((row) => row.map(quoted).join(",")).join("\r\n");
 }
 
+/** The usual columns, and then one for each extra field that one of these cards has. */
 export function cardsCsv(cards: CardRow[]): string {
-  return toCsv(COLUMNS, cards);
+  const headings = [...new Set(cards.flatMap((card) => Object.keys(card.extra_fields ?? {})))];
+  const taken = new Set(COLUMNS.map(({ title }) => title.toLowerCase()));
+  const extras = headings.map((heading) => ({
+    title: taken.has(heading.toLowerCase()) ? `${heading} (extra field)` : heading,
+    cell: (card: CardRow) => card.extra_fields?.[heading] ?? "",
+  }));
+  return toCsv([...COLUMNS, ...extras], cards);
 }
