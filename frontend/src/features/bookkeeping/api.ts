@@ -707,8 +707,12 @@ export const booksApi = {
     postJson<{ confirmed: number }>(`${BOOKS}/feed-lines/approve-matched${query({ account_id: accountId })}`, {}),
 
   bankConnections: () => getJson<BankFeeds>(`${BOOKS}/bank-connections`),
-  startBankLink: (accountId: number, startDate: string) =>
-    postJson<BankLink>(`${BOOKS}/bank-connections/link`, { account_id: accountId, start_date: startDate || null }),
+  startBankLink: (accountId: number, startDate: string, beforeAsking: () => void) =>
+    postJson<BankLink>(
+      `${BOOKS}/bank-connections/link`,
+      { account_id: accountId, start_date: startDate || null },
+      beforeAsking,
+    ),
   finishBankLink: (accountId: number, linkToken: string, startDate: string) =>
     postJson<{ connection: BankConnection | null }>(`${BOOKS}/bank-connections/finish`, {
       account_id: accountId,
