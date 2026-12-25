@@ -6,8 +6,8 @@ import { serverTime } from "../../lib/serverTime";
 import { can } from "../../lib/whoIsIn";
 import { addDays, todayLocal } from "../performance/dateRange";
 import { homeTeam } from "./homeTeam";
-import { loadHomeSettings } from "./homeLayoutApi";
 import { filterSubjects, loadSubjects, matchesSubject } from "./noteSubjectsApi";
+import { loadHomeSettings } from "./homeLayoutApi";
 import { addNote, addTodo, changeNote, changeTodo, deleteNote, loadBoard, taskOf } from "./todosApi";
 
 /** The room a note needs while it is written, in pixels, so a new one opens inside its board. */
@@ -39,13 +39,6 @@ const contentOf = (note) => note.text.trim() + "\n" + (note.subjectId ?? "");
 const saved = (id) => typeof id === "number";
 
 export const homeMethods = {
-  loadHomeSettings() {
-    return loadHomeSettings().then(
-      (homeSettings) => this.setState({ homeSettings }),
-      () => undefined, // Without an answer, Home has every box, and no button to change that.
-    );
-  },
-
   /** Every partner's to-dos and sticky notes, from the server (#149). Notes still being written or saved are only on
    * this screen, so they stay. */
   loadHomeBoard() {
@@ -68,6 +61,14 @@ export const homeMethods = {
         });
       },
       (error) => this.say(error instanceof Error ? error.message : "The to-do lists could not be loaded."),
+    );
+  },
+
+  /** Which boxes this person has on Home, and in what order. */
+  loadHomeSettings() {
+    return loadHomeSettings().then(
+      (homeSettings) => this.setState({ homeSettings }),
+      () => undefined, // Without an answer, Home has every box, and no button to change that.
     );
   },
 
