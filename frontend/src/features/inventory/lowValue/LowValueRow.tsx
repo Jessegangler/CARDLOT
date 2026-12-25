@@ -28,8 +28,13 @@ export function LowValueRow({ lot, changes, open }: LowValueRowProps) {
 
 async function pileText(): Promise<string> {
   const pile = await loadLowValueCards();
-  if (pile.moves.length === 0) return "None counted yet. Add them";
-  return `${pile.cards.toLocaleString("en-US")} left, ${formatCents(pile.cost_cents)}`;
+  const named = pile.piles ?? [];
+  if (pile.moves.length === 0 && named.length === 0) return "None counted yet. Add them";
+  const all = [pile, ...named];
+  const cards = all.reduce((sum, each) => sum + each.cards, 0);
+  const cost = all.reduce((sum, each) => sum + each.cost_cents, 0);
+  const inPiles = named.length ? `, with ${named.length} named ${named.length === 1 ? "pile" : "piles"}` : "";
+  return `${cards.toLocaleString("en-US")} left, ${formatCents(cost)}${inPiles}`;
 }
 
 async function lotText(name: string): Promise<string> {

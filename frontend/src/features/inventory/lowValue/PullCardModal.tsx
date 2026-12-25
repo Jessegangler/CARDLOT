@@ -62,11 +62,10 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
   const canWait = sold ? ["price", "player", "sport"] : ["price"];
   const missing = entryProblems(entry).filter((each) => !canWait.includes(each));
   if (cost === null) missing.push("cost");
+  const where = lot ? "in low-value cards from this lot" : pool.pile_id ? "in this pile" : "without a lot";
   const problems = [
     ...(missing.length ? [`Still needs: ${missing.join(", ")}.`] : []),
-    ...(cost !== null && cost > most
-      ? [`Only ${formatCents(most)} is left ${lot ? "in low-value cards from this lot" : "without a lot"}.`]
-      : []),
+    ...(cost !== null && cost > most ? [`Only ${formatCents(most)} is left ${where}.`] : []),
     ...(sold ? sale.problems : []),
   ];
 
@@ -80,6 +79,7 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
         move_date: sold ? date : todayLocal(),
         card: requestCard(card),
         lot: lotName,
+        pile_id: pool.pile_id,
         bought_on: boughtOn || null,
         sale: sold
           ? {
@@ -111,13 +111,15 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
           One low-value card becomes a card of its own. Its cost comes out of the pile, so nothing is booked.
         </div>
         <div className="purchase-grid">
-          <LotSelect
-            label="Which lot is it from?"
-            none="No known lot"
-            lots={withLowValue(lots)}
-            value={lotName}
-            onPick={pickLot}
-          />
+          {pool.pile_id ? null : (
+            <LotSelect
+              label="Which lot is it from?"
+              none="No known lot"
+              lots={withLowValue(lots)}
+              value={lotName}
+              onPick={pickLot}
+            />
+          )}
           {lot?.bought_on ? null : (
             <Field label="Date bought, if you know" type="date" value={boughtOn} onChange={setBoughtOn} />
           )}
