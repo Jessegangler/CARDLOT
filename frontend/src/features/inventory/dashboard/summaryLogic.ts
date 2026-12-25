@@ -28,7 +28,11 @@ export function tiles(summary: InventorySummary): Tile[] {
   const unpriced = summary.listed_without_price;
   const lowValue = summary.low_value;
   return [
-    { label: "Cards in stock", value: String(summary.cards_in_stock), note: "Hold, Listed, At grader" },
+    {
+      label: "Cards in stock",
+      value: String(summary.cards_in_stock),
+      note: uses("grading") ? "Hold, Listed, At grader" : "Hold, Listed",
+    },
     {
       label: "Cost in stock",
       value: formatCents(summary.cost_in_stock_cents),
@@ -63,16 +67,19 @@ export function tiles(summary: InventorySummary): Tile[] {
   ];
 }
 
-const SOLD_ON_WHATNOT = "Sold on Whatnot, waiting for payout";
-
 /** `tab` is the Inventory page that shows them. */
 export function attentionRows({ attention }: InventorySummary): { label: string; count: number; tab: string }[] {
   return [
     { label: "Listed over 30 days, not sold", count: attention.listed_too_long, tab: "db" },
     { label: "On Hold with no Assigned to", count: attention.hold_unassigned, tab: "db" },
-    { label: "At grader now", count: attention.at_grader, tab: "grading" },
-    { label: SOLD_ON_WHATNOT, count: attention.whatnot_awaiting_payout, tab: "db" },
-  ].filter(({ label, count }) => count || label !== SOLD_ON_WHATNOT || uses("whatnot"));
+    { label: "At grader now", count: attention.at_grader, tab: "grading", about: "grading" as const },
+    {
+      label: "Sold on Whatnot, waiting for payout",
+      count: attention.whatnot_awaiting_payout,
+      tab: "db",
+      about: "whatnot" as const,
+    },
+  ].filter(({ count, about }) => count || !about || uses(about));
 }
 
 export function ageBars({ stock_by_age: ages }: InventorySummary): { label: string; cards: number; height: string }[] {

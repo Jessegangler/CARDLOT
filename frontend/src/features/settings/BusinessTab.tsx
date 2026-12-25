@@ -60,8 +60,8 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
     <>
       <BusinessForm saved={business.data} isApprover={isApprover} say={say} reload={business.reload} />
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
-      <NoteSubjects isApprover={isApprover} />
-      {uses("in_person") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
+      {uses("todos") ? <NoteSubjects isApprover={isApprover} /> : null}
+      {uses("in_person") && uses("todos") ? <ShowJobs isApprover={isApprover} say={say} /> : null}
       {isApprover ? <WhatWeUse say={say} /> : null}
       {isApprover ? <HomeLinks say={say} /> : null}
     </>

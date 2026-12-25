@@ -1,6 +1,7 @@
 // A card show that is on (#233): enter each buyer's sale, each buy and each trade as it happens, and see all of it in one
 // list. "Finish event" counts the cash. Nothing is in the books until the OK after that (BookkeepingPage.tsx).
 
+import { uses } from "../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
 import { can } from "../../lib/whoIsIn";
@@ -66,15 +67,17 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
 
       <div className="show-mode-side" hidden={!can("sell") && !can("buy")}>
         <div className="show-mode-tabs">
-          {KINDS.filter((kind) => can(kind === "sale" ? "sell" : "buy")).map((kind) => (
-            <button
-              key={kind}
-              className={panel === kind ? "btn show-mode-big" : "btn2 show-mode-big"}
-              onClick={() => open(kind)}
-            >
-              {TABS[kind]}
-            </button>
-          ))}
+          {KINDS.filter((kind) => kind !== "trade" || uses("trades") || isStarted(kind, drafts))
+            .filter((kind) => can(kind === "sale" ? "sell" : "buy"))
+            .map((kind) => (
+              <button
+                key={kind}
+                className={panel === kind ? "btn show-mode-big" : "btn2 show-mode-big"}
+                onClick={() => open(kind)}
+              >
+                {TABS[kind]}
+              </button>
+            ))}
           <button
             hidden={!can("sell")}
             className={panel === "close" ? "btn show-mode-big" : "btn2 show-mode-big"}

@@ -38,8 +38,15 @@ export function SaboOperationsTab({ openOperations, refreshTodos }: Props) {
     <>
       <StillLiveSection />
       {uses("in_person") ? (
-        <Section title="Show day planner" about="Everyone's to-dos for a show, and the cards to bring to the table.">
-          <ShowDayTodos canChange={can("team")} onTodosAdded={refreshTodos} />
+        <Section
+          title="Show day planner"
+          about={
+            uses("todos")
+              ? "Everyone's to-dos for a show, and the cards to bring to the table."
+              : "The cards to bring to the table."
+          }
+        >
+          {uses("todos") ? <ShowDayTodos canChange={can("team")} onTodosAdded={refreshTodos} /> : null}
           <NotConnected
             kind="build"
             what="The asking and lowest price per card for a show will be drafted here."
@@ -52,13 +59,22 @@ export function SaboOperationsTab({ openOperations, refreshTodos }: Props) {
         <ShippingWatch canChange={can("sell")} />
       </Section>
       <Section title="Deadlines" about="Tax, renewals and other dates from the calendar, with a checklist for each.">
-        <Deadlines canChange={can("team")} onTodosAdded={refreshTodos} />
+        <Deadlines canChange={can("team") && uses("todos")} onTodosAdded={refreshTodos} />
       </Section>
-      <Section title="Files and mileage" about="Company files and the mileage log live in Operations.">
+      <Section
+        title={uses("mileage") ? "Files and mileage" : "Files"}
+        about={
+          uses("mileage")
+            ? "Company files and the mileage log live in Operations."
+            : "Company files live in Operations."
+        }
+      >
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button className="btn" hidden={!inMenu("ops", "miles")} onClick={() => openOperations("miles")}>
-            Open the mileage log
-          </button>
+          {inMenu("ops", "miles") ? (
+            <button className="btn" onClick={() => openOperations("miles")}>
+              Open the mileage log
+            </button>
+          ) : null}
           <button className="btn2" hidden={!inMenu("ops", "docs")} onClick={() => openOperations("docs")}>
             Open company files
           </button>

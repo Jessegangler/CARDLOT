@@ -2,6 +2,7 @@
 // The plan is kept on the server as it's made, shared by the partners (#262, useSharedPlan.ts). "Save the show"
 // makes it a show; then the stream is run from the Whatnot stream page.
 
+import { uses } from "../../../lib/features";
 import { cardLink } from "../cards/cardLink";
 import type { ViewProps } from "../../../app/types";
 import { Overlay } from "../../../lib/Overlay";
@@ -148,7 +149,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
             </div>
           ))}
 
-          {pool && pool.cards > 0 && !draft.cards.length ? (
+          {uses("low_value") && pool && pool.cards > 0 && !draft.cards.length ? (
             <div className="lbl">
               Only selling low-value cards by count? Then save the show without cards, and sell from the pile on the
               stream.
@@ -156,7 +157,7 @@ function PlanForm({ v, plan, draft }: { v: ViewProps["v"]; plan: PlanState; draf
           ) : null}
           <LiveOnEbayWarning cardIds={draft.cards.map((card) => card.cardId)} />
 
-          {pool && giveaways && (pool.cards > 0 || draft.giveawayCards > 0) ? (
+          {pool && giveaways && ((uses("low_value") && pool.cards > 0) || draft.giveawayCards > 0) ? (
             <div className="trade-section">
               <label>
                 <span className="lbl">Low-value cards to give away</span>

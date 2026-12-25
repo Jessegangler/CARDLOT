@@ -2,7 +2,7 @@
 // "This week": which areas of History and how many days back. "Who's keeping up": to-dos done early, on time, late or
 // missed this month. Sabo's box: its own tab, linked. Achievements: steps one partner reaches in a day, week or month.
 
-import { usesFor } from "../../../lib/features";
+import { uses, usesFor } from "../../../lib/features";
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { can } from "../../../lib/whoIsIn";
@@ -30,7 +30,7 @@ export function WhatWeTrack({ openSaboWatches }: { openSaboWatches: () => void }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       <ThisWeek />
-      <KeepingUp />
+      {uses("todos") ? <KeepingUp /> : null}
       <section className="card" aria-label="Sabo's box">
         <h2 className="h2">Sabo's box</h2>
         <p className="lbl">What Sabo looks for, its numbers and its bell are on Sabo's own page.</p>

@@ -11,11 +11,14 @@ const HIDES: Record<string, string> = {
   ebay: "Listing cards with Sabo, eBay's figures and its connection",
   whatnot: "Streams, Whatnot's figures and its connection",
   in_person: "Card shows, and planning them with Sabo and on the calendar",
-  grading: "Inventory › At grader",
-  consignment: "Inventory › Consignment",
-  low_value: "Inventory › Low-value cards",
+  direct: "Sell to a buyer, and sales that wait for a payment",
+  trades: "Trade cards, also at a card show",
+  grading: "Sending cards out, and Inventory › At grader",
+  consignment: "Inventory › Consignment, and cards with a seller",
+  low_value: "Inventory › Low-value cards, and selling from the pile",
   youtube: "YouTube's figures and its connection",
-  mileage: "Operations › Mileage log",
+  mileage: "Operations › Mileage log, and the drive to each card show",
+  todos: "Every board on Home, and the to-dos Sabo suggests",
 };
 
 export function WhatWeUse({ say }: { say: (text: string) => void }) {

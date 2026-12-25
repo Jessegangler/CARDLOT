@@ -62,7 +62,7 @@ function Giveaways({ totals, open }: { totals: GiveawayTotals; open: () => void 
     <section className="card">
       <div className="perf-card-head">
         <div className="lbl">Giveaways so far</div>
-        <button className="btn2" onClick={open}>
+        <button className="btn2" hidden={!uses("low_value")} onClick={open}>
           Open low-value cards
         </button>
       </div>

@@ -38,7 +38,7 @@ import {
   type SaboCards,
   type Sort,
 } from "./cardsApi";
-import { NO_FILTERS, VIEWS, countFilters, countLabel, filterChips, nextSort } from "./cardTableLogic";
+import { NO_FILTERS, VIEWS, countFilters, countLabel, filterChips, nextSort, viewsToPick } from "./cardTableLogic";
 import { cleanSettings, loadViewSettings, makeSaver, type ViewSettings } from "./viewSettings";
 
 const PAGE = 100;
@@ -306,7 +306,7 @@ function LoadedCardTable({
           </div>
         ) : null}
         <SlidingRow className="inv-tabs" open={viewKey}>
-          {VIEWS.map((view) => (
+          {viewsToPick(viewKey).map((view) => (
             <button
               key={view.key}
               className={`inv-tab inv-tab-${view.key}${view.key === viewKey ? " on" : ""}`}
