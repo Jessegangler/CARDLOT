@@ -83,7 +83,30 @@ class User(Base):
     permissions_added: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     permissions_removed: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
+    # When the login was switched off (#581), or None while it works. Never deleted: entries keep their name.
+    switched_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     business_role: Mapped[BusinessRole | None] = relationship()
+
+
+class Invitation(Base):
+    """Someone asked to join, until they do (services/invitations.py). Only a hash of the link is stored. Like a
+    ``User``, they get a ready-made role or one of the business's own."""
+
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    role: Mapped[Role] = mapped_column(Enum(Role))
+    business_role_id: Mapped[int | None] = mapped_column(ForeignKey("business_roles.id"), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Who sent it last. It works only while they may still give this role.
+    invited_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+    business_role: Mapped[BusinessRole | None] = relationship()
+    invited_by: Mapped[User] = relationship()
 
 
 class AuthToken(Base):
@@ -99,6 +122,19 @@ class AuthToken(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     browser: Mapped[str | None] = mapped_column(String(80), nullable=True)
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # When they last typed their password again (deps.ASKS_PASSWORD_AGAIN). Empty: only when they signed in.
+    password_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KnownDevice(Base):
+    """A browser someone signed in from, so they hear of a new one. Only a hash of what its cookie holds is stored."""
+
+    __tablename__ = "known_devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class PasswordLink(Base):
@@ -135,6 +171,19 @@ class RecoveryCode(Base):
     code_hash: Mapped[str] = mapped_column(String(64))
 
 
+class PaperAgreement(Base):
+    """Who agreed to which version of a paper for the business (services/papers.py). Rows are never changed."""
+
+    __tablename__ = "paper_agreements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paper: Mapped[str] = mapped_column(String(40))
+    version: Mapped[date] = mapped_column(Date)  # the day that version counts from
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    username: Mapped[str] = mapped_column(String(80))  # as it was then
+    agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SignInTry(Base):
     """One try at a password, right or wrong, kept for 30 days to slow down guessing (services/sign_in_tries.py). Never
     the password. ``username`` is what was typed, so it may not be anyone's."""
@@ -153,7 +202,8 @@ class SignInTry(Base):
 
 
 class AuditLog(Base):
-    """Append-only: rows are never updated or deleted (B0)."""
+    """Append-only: rows are never updated or deleted (B0). One exception: the name of a person who asked to be deleted
+    goes out of ``detail`` (services/person_data.py)."""
 
     __tablename__ = "audit_log"
 
@@ -663,6 +713,22 @@ class DoubleSale(Base):
     card: Mapped[Card] = relationship()
 
 
+class EbayGroupOrder(Base):
+    """Cards of a group that an eBay order bought, until the payout takes them out of it (services/ebay_group_orders.py,
+    #476). Nothing about the buyer is kept."""
+
+    __tablename__ = "ebay_group_orders"
+    __table_args__ = (UniqueConstraint("card_id", "ebay_order_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    ebay_order_id: Mapped[str] = mapped_column(String(40), index=True)
+    count: Mapped[int] = mapped_column(Integer)
+
+    card: Mapped[Card] = relationship()
+
+
 class EbayHealth(Base):
     """Whether CARDLOT can still work with eBay (#231, step 5): what the last checks said. One row at most, and none
     before eBay is first connected. See services/ebay_health.py."""
@@ -1057,7 +1123,8 @@ class EntrySource(enum.StrEnum):
 
 
 class JournalEntry(Base):
-    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0)."""
+    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0). Only the name
+    of a person who asked to be deleted goes out of its words (services/person_data.py)."""
 
     __tablename__ = "journal_entries"
 
@@ -1349,9 +1416,21 @@ class PayoutLine(Base):
     sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True, index=True)
     match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
     review_reason: Mapped[str] = mapped_column(String(255), default="")
+    # How many the buyer took, as the file says. None: it doesn't say, or the line came in before this was kept.
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     payout: Mapped[Payout] = relationship(back_populates="lines")
     card: Mapped[Card | None] = relationship()
+
+
+class PayoutLineItem(Base):
+    """A line that sold several cards (#476): each one after the first, which is on the line itself."""
+
+    __tablename__ = "payout_line_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payout_line_id: Mapped[int] = mapped_column(ForeignKey("payout_lines.id"), index=True)
+    sale_item_id: Mapped[int] = mapped_column(ForeignKey("sale_items.id"), index=True)
 
 
 class FeedLineStatus(enum.StrEnum):

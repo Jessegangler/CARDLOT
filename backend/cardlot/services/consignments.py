@@ -137,7 +137,7 @@ def hand_over(
     ours = [load_own_card(session, each.card_id) for each in cards]
     _check_not_in_show(session, ours)
     deal = _new_deal(session, OUT, seller, reach, start_date, terms)
-    listed = card_leaving(session, ours, Channel.CONSIGNMENT)
+    listed = card_leaving(session, ours, Channel.CONSIGNMENT, whole_groups=True)
     for card, each in zip(ours, cards, strict=True):
         card.status, card.consignment, card.lowest_price_cents = CardStatus.WITH_SELLER, deal, each.lowest_price_cents
         deal.cards.append(ConsignmentCard(card=card))
@@ -165,7 +165,7 @@ def give_back(session: Session, user: User | None, deal: Consignment, card_ids: 
         raise BookkeepingError("A card can't go back before it was handed over.")
     if deal.direction == IN:
         _check_not_in_show(session, [row.card for row in rows])
-    listed = card_leaving(session, [row.card for row in rows], Channel.CONSIGNMENT)
+    listed = card_leaving(session, [row.card for row in rows], Channel.CONSIGNMENT, whole_groups=True)
     for row in rows:
         if deal.direction == IN:
             row.ended_date, row.card.status = day, CardStatus.LOST

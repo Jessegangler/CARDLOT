@@ -60,6 +60,8 @@ MAY = {
 # was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
 # was for all three. A new route that only the approver may use is added to this list.
 APPROVER_ONLY = """
+    POST /papers/agree
+    GET /papers/agreements
     PATCH /users/{user_id}
     PUT /business
     PUT /business/logo
@@ -123,6 +125,8 @@ APPROVER_ONLY = """
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}
+    POST /person-data/find
+    POST /person-data/delete
     POST /inventory/imports
     PATCH /inventory/imports/{import_id}
     POST /inventory/imports/{import_id}/undo
@@ -141,6 +145,13 @@ APPROVER_ONLY = """
     DELETE /roles/{role_id}
     GET /users/{user_id}/permissions
     PUT /users/{user_id}/permissions
+    GET /people
+    POST /people/invitations
+    POST /people/invitations/{invitation_id}/send-again
+    DELETE /people/invitations/{invitation_id}
+    POST /people/{user_id}/switch-off
+    POST /people/{user_id}/switch-on
+    POST /people/{user_id}/hand-over
 """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """
@@ -151,6 +162,7 @@ FOR_ALL_THREE = """
     POST /auth/second-step/confirm
     POST /auth/second-step/recovery-codes
     POST /auth/second-step/off
+    POST /auth/password-again
     PUT /users/me/views/{view}
     PATCH /users/me
     PUT /users/me/picture

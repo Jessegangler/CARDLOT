@@ -212,7 +212,7 @@ def test_everything_goes_and_the_backup_brings_it_all_back_with_the_photos(clien
     never_used = tmp_path / "TEST-new.db"
     create_app(f"sqlite:///{never_used}")
     now, new = whole_database(client), tables_of(never_used)
-    logins = {"users", "auth_tokens", "sign_in_tries"}
+    logins = {"users", "auth_tokens", "known_devices", "sign_in_tries"}
     assert {name: rows for name, rows in now.items() if name not in logins} == {
         name: new[name] for name in now.keys() - logins
     }
