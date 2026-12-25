@@ -1,10 +1,22 @@
 // Ported from the clickable mockup ("CARDLOT app: rough UI mockup").
 // Sign-in screen (one login per partner).
-// The view only renders; every value and handler comes from the view model (v).
+// Signing in comes from the view model (v); a forgotten password is handled here (#438).
 
+import { useState } from "react";
+import { ForgotPassword } from "./ForgotPassword";
+import { NewPassword } from "./NewPassword";
+import { forgetPasswordLink, passwordLinkToken } from "./passwordLink";
 import type { ViewProps } from "./types";
 
 export function LoginView({ v }: ViewProps) {
+  const [token, setToken] = useState(passwordLinkToken);
+  const [changed, setChanged] = useState(false);
+  const backToSignIn = (passwordChanged: boolean) => {
+    forgetPasswordLink();
+    setToken(null);
+    setChanged(passwordChanged);
+  };
+
   return (
     <>
       <main
@@ -92,42 +104,51 @@ export function LoginView({ v }: ViewProps) {
             SPORTS CARDS · HQ
           </div>
           <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
-            Sign in with your own account
+            {token ? "Pick a new password" : "Sign in with your own account"}
           </div>
-          <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <label>
-              <span className="lbl">Username</span>
-              <input
-                className="in"
-                placeholder="jesse"
-                autoComplete="username"
-                value={v.loginName ?? ""}
-                onChange={v.setLoginName}
-              />
-            </label>
-            <label>
-              <span className="lbl">Password</span>
-              <input
-                className="in"
-                type="password"
-                placeholder="••••••••"
-                autoComplete="current-password"
-                value={v.loginPassword ?? ""}
-                onChange={v.setLoginPassword}
-              />
-            </label>
-            {v.loginError ? (
-              <div role="alert" style={{ color: "#d7263d", fontSize: "14px" }}>
-                {v.loginError}
-              </div>
-            ) : null}
-            <button className="btn" type="submit" disabled={v.loginBusy}>
-              {v.loginBusy ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-          <div style={{ textAlign: "center", fontSize: "14px", color: "var(--muted)" }}>
-            Forgot your password? The approver resets it in Users and roles.
-          </div>
+          {token ? (
+            <NewPassword token={token} done={() => backToSignIn(true)} cancel={() => backToSignIn(false)} />
+          ) : (
+            <>
+              {changed ? (
+                <div role="status" style={{ textAlign: "center", fontSize: "14px" }}>
+                  Your password is changed. Sign in with the new one.
+                </div>
+              ) : null}
+              <form onSubmit={v.submitSignIn} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                <label>
+                  <span className="lbl">Username</span>
+                  <input
+                    className="in"
+                    placeholder="jesse"
+                    autoComplete="username"
+                    value={v.loginName ?? ""}
+                    onChange={v.setLoginName}
+                  />
+                </label>
+                <label>
+                  <span className="lbl">Password</span>
+                  <input
+                    className="in"
+                    type="password"
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    value={v.loginPassword ?? ""}
+                    onChange={v.setLoginPassword}
+                  />
+                </label>
+                {v.loginError ? (
+                  <div role="alert" style={{ color: "#d7263d", fontSize: "14px" }}>
+                    {v.loginError}
+                  </div>
+                ) : null}
+                <button className="btn" type="submit" disabled={v.loginBusy}>
+                  {v.loginBusy ? "Signing in…" : "Sign in"}
+                </button>
+              </form>
+              <ForgotPassword />
+            </>
+          )}
           <div
             style={{
               fontSize: "12px",

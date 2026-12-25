@@ -11,6 +11,11 @@ CARDLOT_SIGN_IN     "off" (the default while we are testing): nobody sees the si
                     before go-live (docs/GO_LIVE.md).
 CARDLOT_ONLINE      "on" for a CARDLOT on the internet (docs/ONLINE.md): it refuses to start unless CARDLOT_SIGN_IN is
                     "on" too. "off" is the default.
+CARDLOT_ADDRESS     where people open CARDLOT, such as https://cards.example.com, for the links it emails. The default
+                    is this computer's own, http://localhost:5173.
+CARDLOT_MAIL_HOST, CARDLOT_MAIL_PORT, CARDLOT_MAIL_USERNAME, CARDLOT_MAIL_PASSWORD, CARDLOT_MAIL_FROM
+                    the SMTP details of a mail service, for "Forgot your password?". Port 587 is the default. Without
+                    all of the others no email is sent. Never commit them.
 CARDLOT_PRACTICE_COPY
                     "on" makes this the practice copy (scripts/start-practice-copy.bat): it keeps to its own data
                     folder, says "Practice copy" on every page, and ignores CARDLOT_DB_URL and every key below, so it
@@ -44,9 +49,12 @@ from pathlib import Path
 
 from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
+from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 
+OWN_ADDRESS = "http://localhost:5173"
+DEFAULT_MAIL_PORT = 587
 REPO_DIR = Path(__file__).resolve().parents[2]
 
 
@@ -62,6 +70,8 @@ class Settings:
     whatnot: WhatnotClient | None = None
     youtube: YouTubeClient | None = None
     practice_copy: bool = False
+    address: str = OWN_ADDRESS
+    mailer: Mailer | None = None
 
     @property
     def files_dir(self) -> Path:
@@ -90,6 +100,8 @@ def load_settings() -> Settings:
         notice_receiver=_load_notice_receiver(),
         whatnot=_load_whatnot(),
         youtube=_load_youtube(),
+        address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
+        mailer=_load_mailer(),
     )
 
 
@@ -111,6 +123,16 @@ def _load_second_backup_dir(data_dir: Path) -> Path | None:
         if folder.is_relative_to(taken):
             raise ValueError(f"CARDLOT_BACKUP_DIR must be outside {name}: {folder}")
     return folder
+
+
+def _load_mailer() -> Mailer | None:
+    host, username, password, sender = (
+        os.environ.get(f"CARDLOT_MAIL_{name}", "").strip() for name in ("HOST", "USERNAME", "PASSWORD", "FROM")
+    )
+    if not (host and username and password and sender):
+        return None
+    port = int(os.environ.get("CARDLOT_MAIL_PORT", "").strip() or DEFAULT_MAIL_PORT)
+    return Mailer(host, port, username, password, sender)
 
 
 def _load_plaid() -> PlaidClient | None:
