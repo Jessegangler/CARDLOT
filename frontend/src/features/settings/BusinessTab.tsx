@@ -4,7 +4,6 @@
 import { can } from "../../lib/whoIsIn";
 import { Agreements } from "../papers/Agreements";
 import { uses } from "../../lib/features";
-import { can } from "../../lib/whoIsIn";
 import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
