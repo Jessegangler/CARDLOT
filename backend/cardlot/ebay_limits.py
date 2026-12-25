@@ -5,16 +5,24 @@ Each eBay API has a daily limit. CARDLOT counts its own calls per API per day an
 searches stop first (at FIGURES_SHARE of the limit); ending listings and checking orders (#231) keep going longer
 (IMPORTANT_SHARE). When eBay answers "too many requests" (429), that API gets no call at all until the time eBay
 gives, or for an hour if it gives none, and the screen says when it will try again. Nothing here ever retries.
+
+eBay goes on counting while CARDLOT is closed, so the day's calls and the waits are kept in a small file (#584). It is
+not in the database: a restore would bring back an older count, and a call is often made while a change is being saved,
+when nothing else can be written there.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from . import us_time
+from .whole_files import write_whole
 
 # eBay's day starts at midnight in California; times are shown on the business's own clock (#428).
 FIGURES_SHARE = 0.75
@@ -23,6 +31,9 @@ WAIT_WITHOUT_A_TIME = timedelta(hours=1)
 SLOW_DOWN = "SLOW_DOWN"
 # eBay's GraphQL calls all go to /graphql, but each kind has a limit of its own, so this one is counted by its name.
 LISTING_SEARCH = "/graphql/sellerListingSearch"
+CALLS_FILE = "ebay-calls.json"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -72,6 +83,34 @@ class CallLimits:
         self._day = ""
         self._counts: dict[str, int] = {}
         self._waiting_until: dict[str, datetime] = {}
+        self._file: Path | None = None
+
+    def keep_in(self, data_dir: Path) -> None:
+        """Go on where the count was before CARDLOT was closed, and save every call from now on."""
+        with self._lock:
+            self._file = data_dir / CALLS_FILE
+            try:
+                saved = json.loads(self._file.read_text(encoding="utf-8"))
+                day, counts = str(saved["day"]), {prefix: int(count) for prefix, count in saved["counts"].items()}
+                waits = {prefix: datetime.fromisoformat(until) for prefix, until in saved["waiting_until"].items()}
+            except FileNotFoundError:
+                return
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                logger.exception("Today's eBay calls could not be read from %s. Counting from zero.", self._file)
+                return
+            self._day, self._counts, self._waiting_until = day, counts, waits
+
+    def _save(self) -> None:
+        """A full disk must not stop an eBay listing from being ended: the count then goes on in memory."""
+        if self._file is None:
+            return
+        waits = {prefix: until.isoformat() for prefix, until in self._waiting_until.items()}
+        try:
+            write_whole(
+                self._file, json.dumps({"day": self._day, "counts": self._counts, "waiting_until": waits}, indent=2)
+            )
+        except OSError:
+            logger.exception("Today's eBay calls could not be saved in %s.", self._file)
 
     def _today(self) -> str:
         day = us_time.local(us_time.PACIFIC, self._now()).date().isoformat()
@@ -94,6 +133,7 @@ class CallLimits:
             if used >= int(limit.per_day * share):
                 return f"CARDLOT has used today's share of {limit.name}. It tries again after midnight, eBay's time."
             self._counts[limit.prefix] = used + 1
+            self._save()  # before the call goes out, so a crash can't lose it
             return None
 
     def slow_down(self, path: str, retry_after: str | None) -> str:
@@ -106,6 +146,7 @@ class CallLimits:
         if limit is not None:
             with self._lock:
                 self._waiting_until[limit.prefix] = until
+                self._save()
         return self._slow_down_words(until)
 
     def _slow_down_words(self, until: datetime) -> str:

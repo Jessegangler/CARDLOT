@@ -169,8 +169,8 @@ With a Plaid account the bank's lines arrive by themselves, so bank statement CS
 1. Sign up at [dashboard.plaid.com](https://dashboard.plaid.com/signup) and apply for the free Trial plan (real
    banks, up to 10 connections ever: removing one does not free its place).
 2. Start the API with `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV=production` set, using the keys from the
-   Plaid dashboard. Keep them out of the repo and out of chats. Bank tokens are stored encrypted with
-   `PLAID_SECRET`: if it changes, connect the bank again.
+   Plaid dashboard. Keep them out of the repo and out of chats. If the secret changes, the bank stays
+   connected: its sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
 3. In **Bank accounts**, connect the account and sign in on the bank's page.
 
 CARDLOT checks when it starts and every 4 hours; Plaid itself looks at the bank only about one to four times a day.
@@ -194,8 +194,8 @@ Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBa
 2. Next to the App ID, open **User Tokens**, "Get a Token from eBay via Your Application", and add a redirect name
    (RuName).
 3. Start the API with `EBAY_CLIENT_ID` (App ID), `EBAY_CLIENT_SECRET` (Cert ID), `EBAY_REDIRECT_NAME` (RuName) and
-   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. The eBay sign-in is stored encrypted with
-   `EBAY_CLIENT_SECRET`: if it changes, connect eBay again.
+   `EBAY_ENV=production` set. Keep them out of the repo and out of chats. If the Cert ID changes, eBay stays
+   connected: the sign-in is locked with [CARDLOT's own key](#cardlots-own-key).
 4. On eBay, save a payment, a return and a shipping policy (Business policies).
 5. Open Sabo, sign in on eBay, paste back the address of the page you land on, and pick the policies.
 
@@ -330,10 +330,19 @@ first, as `cardlot-before-restore-<date-time>.db` in the backups folder: restore
 are missing come back from the `files` folder next to the backup, so keep the two together. Everything entered after the
 backup was made has to be entered again.
 
-On a new computer, set the same bank and eBay keys as before (they are never in a backup). Then both work without
-connecting them again.
+On a new computer, set the bank and eBay keys again (they are never in a backup), and connect the bank and eBay again:
+[CARDLOT's own key](#cardlots-own-key) isn't in a backup either.
 
 To try it without touching the books, set `CARDLOT_DATA_DIR` to a new, empty folder first and restore into that.
+
+## CARDLOT's own key
+
+CARDLOT locks the saved sign-ins to eBay and the bank with a key it makes by itself. The key is in
+`%LOCALAPPDATA%\CARDLOT\sign-ins.key` on Windows and `~/.config/cardlot/sign-ins.key` elsewhere, or in the folder set
+with `CARDLOT_KEY_DIR`. It is never in the database, the data folder or a backup, so a copy of those opens nothing.
+
+If someone may have seen the key, run `python -m cardlot.manage new-sign-in-key` and start CARDLOT again. The saved
+sign-ins move to the new key, and nobody has to connect anything again. The old key stays in the file, for old backups.
 
 ## Never in git
 

@@ -24,12 +24,18 @@ from ..ebay import (
 from ..errors import BookkeepingError
 from ..models import EbayConnection, User, utcnow
 from ..permissions import Permission, require
+from ..sign_in_keys import KeyFileProblem, keys_of
 from . import token_cipher
 
 TOKEN_KEY_PURPOSE = b"cardlot ebay refresh token|"
 STATE_KEY_PURPOSE = b"cardlot ebay sign-in|"
 LOCATION_KEY = "cardlot"
 US_ZIP_DIGITS = 5
+KEY_FILE_PROBLEM = "KEY_FILE_PROBLEM"
+UNREADABLE_SIGN_IN = (
+    "CARDLOT can't open the saved eBay sign-in, for example because it was moved to another computer. "
+    "Connect eBay again."
+)
 
 
 @dataclass(frozen=True)
@@ -106,7 +112,7 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
         raise BookkeepingError("That address is from another sign-in. Click Connect eBay and try again.")
     refresh = ebay.exchange_code(code)
     ebay_user_id = ebay.signed_in_user(ebay.seller_token(refresh, (SCOPE_IDENTITY,)))
-    encrypted = token_cipher.encrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, refresh)
+    encrypted = token_cipher.lock_sign_in(keys_of(session), TOKEN_KEY_PURPOSE, refresh)
     connected = connection(session, ebay)
     if connected is None:
         connected = EbayConnection(environment=ebay.environment, refresh_token_encrypted=encrypted)
@@ -123,9 +129,21 @@ def refresh_token(session: Session, ebay: EbayClient) -> str:
     if connected is None:
         raise BookkeepingError("eBay is not connected yet.")
     try:
-        return token_cipher.decrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, connected.refresh_token_encrypted)
+        return token_cipher.open_sign_in(
+            keys_of(session), TOKEN_KEY_PURPOSE, ebay.client_secret, connected.refresh_token_encrypted
+        )
     except token_cipher.InvalidToken as error:
-        raise EbayError(SIGN_IN_AGAIN, "The eBay keys changed since eBay was connected. Connect eBay again.") from error
+        raise EbayError(SIGN_IN_AGAIN, UNREADABLE_SIGN_IN) from error
+    except KeyFileProblem as error:
+        raise EbayError(KEY_FILE_PROBLEM, str(error)) from error
+
+
+def lock_with_newest_key(session: Session, ebay: EbayClient) -> None:
+    """At every start: moves over a sign-in from before CARDLOT had its own key, or from before the newest one."""
+    for connected in session.scalars(select(EbayConnection)):
+        connected.refresh_token_encrypted = token_cipher.lock_again(
+            keys_of(session), TOKEN_KEY_PURPOSE, ebay.client_secret, connected.refresh_token_encrypted
+        )
 
 
 def seller_token(session: Session, ebay: EbayClient) -> str:

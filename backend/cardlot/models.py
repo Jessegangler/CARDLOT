@@ -148,6 +148,19 @@ class RecoveryCode(Base):
     code_hash: Mapped[str] = mapped_column(String(64))
 
 
+class PaperAgreement(Base):
+    """Who agreed to which version of a paper for the business (services/papers.py). Rows are never changed."""
+
+    __tablename__ = "paper_agreements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    paper: Mapped[str] = mapped_column(String(40))
+    version: Mapped[date] = mapped_column(Date)  # the day that version counts from
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    username: Mapped[str] = mapped_column(String(80))  # as it was then
+    agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SignInTry(Base):
     """One try at a password, right or wrong, kept for 30 days to slow down guessing (services/sign_in_tries.py). Never
     the password. ``username`` is what was typed, so it may not be anyone's."""

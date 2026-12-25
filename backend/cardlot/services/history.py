@@ -212,6 +212,7 @@ WORDINGS = {
     "user.email": Wording(SYSTEM, "Changed their email address"),
     "user.password_link": Wording(SYSTEM, "A link for a new password was made for"),
     "user.password_new": Wording(SYSTEM, "Picked a new password with a link:"),
+    "paper.agree": Wording(SYSTEM, "Agreed for the business to"),
     "user.second_step_on": Wording(SYSTEM, "Set up their authenticator app"),
     "user.second_step_off": Wording(SYSTEM, "The second step at sign-in was switched off for"),
     "user.recovery_codes": Wording(SYSTEM, "Made new recovery codes"),

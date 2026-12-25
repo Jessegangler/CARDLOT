@@ -9,6 +9,7 @@ set -euo pipefail
 
 CODE_DIR=/opt/cardlot
 DATA_DIR=/var/lib/cardlot
+KEY_DIR=/var/lib/cardlot-key # cardlot.service makes it, and no backup of CARDLOT's has it
 SETTINGS_FILE=/etc/cardlot/settings.env
 SERVER_FILES="$CODE_DIR/scripts/server"
 SWAP_FILE=/swapfile
@@ -72,6 +73,7 @@ CARDLOT_ONLINE=on
 CARDLOT_SIGN_IN=on
 CARDLOT_ADDRESS=https://$1
 CARDLOT_DATA_DIR=$DATA_DIR
+CARDLOT_KEY_DIR=$KEY_DIR
 SETTINGS
   )
 }
