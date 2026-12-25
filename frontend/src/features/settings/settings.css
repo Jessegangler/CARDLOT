@@ -10,6 +10,7 @@
 }
 .set-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 /* One entry of an editable list. The wider space above it keeps its buttons with it when they wrap on a phone. */
@@ -213,4 +214,16 @@
   max-width: 220px;
   max-height: 90px;
   margin: 6px 0;
+}
+.set-restore-drop input {
+  max-width: 100%;
+}
+/* The switch looks the same and can be pressed around it too. */
+.set-toggle {
+  position: relative;
+}
+.set-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -10px -1px;
 }

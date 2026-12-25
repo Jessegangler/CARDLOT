@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.models import Account, Role, User
+from cardlot.practice_copy import open_practice_folder
 from cardlot.services import manual_journals
 from cardlot.services.auth import create_user
 from cardlot.services.chart import add_recommended_accounts
@@ -101,10 +102,26 @@ TEST_PASSWORD = "test-password-123"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    return app_client(tmp_path, monkeypatch, practice_copy=False)
+
+
+@pytest.fixture
+def practice_client(tmp_path, monkeypatch):
+    """The practice copy, in the folder it made itself."""
+    open_practice_folder(tmp_path)
+    return app_client(tmp_path, monkeypatch, practice_copy=True)
+
+
+def app_client(tmp_path, monkeypatch, *, practice_copy):
     monkeypatch.setenv("CARDLOT_DATA_DIR", str(tmp_path))
     from cardlot.api import create_app
 
-    app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", backups_dir=tmp_path / "backups")
+    app = create_app(
+        f"sqlite:///{tmp_path / 'test.db'}",
+        tmp_path / "files",
+        backups_dir=tmp_path / "backups",
+        practice_copy=practice_copy,
+    )
     with session_scope(app.state.session_factory) as session:
         add_recommended_accounts(session)
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)

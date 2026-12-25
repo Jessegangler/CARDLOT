@@ -21,7 +21,7 @@ from . import __version__
 from .backup_schedule import keep_backed_up
 from .bank_polling import poll_banks
 from .card_reader import CardReader, load_card_reader
-from .config import load_settings
+from .config import OWN_ADDRESS, load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .deps import check_permission
 from .development.routes import router as development_router  # DEVELOPMENT TOOLS: delete with the line below (#258)
@@ -29,6 +29,7 @@ from .ebay import EbayClient
 from .ebay_notices import NoticeReceiver
 from .errors import BookkeepingError, ChangedMeanwhile, NotFound, NotSignedIn, PermissionDenied, TooManyTries
 from .leaked_passwords import is_leaked
+from .mailer import Mailer
 from .marketing_sources import WhatnotClient, YouTubeClient
 from .plaid import PlaidClient
 from .practice_copy import open_practice_folder
@@ -131,6 +132,8 @@ def create_app(
     update_checker: UpdateChecker | None = None,
     leaked_password_check: Callable[[str], bool] = is_leaked,
     notice_receiver: NoticeReceiver | None = None,
+    address: str = OWN_ADDRESS,
+    mailer: Mailer | None = None,
 ) -> FastAPI:
     """Build the app on a database, creating any missing tables and columns. A new database starts empty:
     the chart of accounts comes from an import or the recommended chart (B10 D).
@@ -145,6 +148,7 @@ def create_app(
     ``whatnot_api`` and ``youtube_api`` fill in their boxes on Performance > Marketing.
     ``leaked_password_check`` says whether a new password is known from a break-in (leaked_passwords.py).
     ``notice_receiver`` is where eBay's account deletion notices are picked up.
+    ``mailer`` sends the link for a forgotten password, which opens CARDLOT at ``address``.
     ``practice_copy`` tells the browser to say "Practice copy" on every page."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
@@ -206,6 +210,8 @@ def create_app(
     app.state.backup_plan = backup_plan
     app.state.sign_in_required = sign_in_required
     app.state.practice_copy = practice_copy
+    app.state.address = address
+    app.state.mailer = mailer
     app.state.leaked_password_check = leaked_password_check
     app.state.plaid = plaid
     app.state.ebay = ebay
@@ -305,4 +311,6 @@ app = create_app(
     settings.practice_copy,
     settings.second_backup_dir,
     notice_receiver=settings.notice_receiver,
+    address=settings.address,
+    mailer=settings.mailer,
 )

@@ -162,6 +162,8 @@ _ROUTES: dict[Permission, str] = {
         P /auth/sign-in
         P /auth/auto-sign-in
         P /auth/sign-out
+        P /auth/forgot-password
+        P /auth/new-password
         G /version
         G /health
     """,
@@ -170,6 +172,8 @@ _ROUTES: dict[Permission, str] = {
         G /update
         P /auth/change-password
         G /auth/sessions
+        G /auth/email
+        U /auth/email
         P /auth/sign-out-others
         G /auth/me
         G /users
@@ -183,6 +187,7 @@ _ROUTES: dict[Permission, str] = {
         U /users/me/notification-settings
         G /business
         G /business/logo
+        G /business/home-links
         G /notifications
         P /notifications/read
     """,
@@ -504,6 +509,7 @@ _ROUTES: dict[Permission, str] = {
         U /business
         U /business/logo
         D /business/logo
+        U /business/home-links
         U /show-jobs
         U /sabo/ebay/listing-settings
         U /sabo/ebay-auto-end
@@ -523,6 +529,9 @@ _ROUTES: dict[Permission, str] = {
         G /backups/restore
         P /backups/restore/cards/{row_id}/settle
         D /backups/restore/ebay-hold
+        G /beta-testing
+        P /beta-testing/clear
+        G /beta-testing/dummy-files/{name}/download
     """,
     Permission.SEE_TEAM: """
         G /achievements
@@ -546,7 +555,6 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/imports
         A /inventory/imports/{import_id}
         P /inventory/imports/{import_id}/undo
-        P /inventory/clear
     """,
     Permission.UPDATE: """
         P /update

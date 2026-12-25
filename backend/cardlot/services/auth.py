@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
@@ -112,11 +113,21 @@ def sign_in(
 def auto_sign_in(session: Session, signed_in_from: SignedInFrom | None = None) -> tuple[str, User]:
     """While sign-in is off (config CARDLOT_SIGN_IN): a session without a password, as the first approver.
     The route decides whether this is allowed; the audit log records every use."""
-    user = session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
+    user = _first_approver(session)
     if user is None:
-        user = _create_default_user(session)
+        try:
+            user = _create_default_user(session)
+        except IntegrityError:  # two browser requests at the very first start: the other one just made this user
+            session.rollback()
+            user = _first_approver(session)
+            if user is None:
+                raise
     audit.log(session, user, "user.auto_sign_in", "user", user.id, "sign-in is off (CARDLOT_SIGN_IN)")
     return _start_session(session, user, signed_in_from), user
+
+
+def _first_approver(session: Session) -> User | None:
+    return session.scalars(select(User).where(User.role == Role.APPROVER).order_by(User.id)).first()
 
 
 def _create_default_user(session: Session) -> User:
@@ -167,6 +178,13 @@ def change_password(
     user.password_hash = hash_password(new)
     ended = _end_other_sessions(session, user, keep_token)
     audit.log(session, user, "user.password_change", "user", user.id, f"signed out {ended} other session(s)")
+
+
+def set_password(session: Session, user: User, new: str) -> None:
+    """After a link for a forgotten password: whoever was signed in as this person has to sign in again."""
+    user.password_hash = hash_password(new)
+    ended = _end_other_sessions(session, user, keep_token="")
+    audit.log(session, user, "user.password_new", "user", user.id, f"signed out {ended} session(s)")
 
 
 def open_sessions(session: Session, user: User) -> list[AuthToken]:

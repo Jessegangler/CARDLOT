@@ -1,11 +1,12 @@
 // Rolling calendar: week, month, quarter and year views; add and change events, with repeats.
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useRef, type ReactNode, type RefCallback } from "react";
 import "./calendar.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { useClickAway } from "../../lib/useClickAway";
+import { useKeepFocus } from "../../lib/useKeepFocus";
 import { useScreenSize } from "../../lib/useScreenSize";
 import { can } from "../../lib/whoIsIn";
 import { CalendarShowButtons } from "./CalendarShowButtons";
@@ -345,12 +346,7 @@ export function CalendarView({ v }: ViewProps) {
             ) : null}
             {v.showForm ? (
               <>
-                <div
-                  ref={dayPanel}
-                  className={v.formCls}
-                  role="dialog"
-                  aria-label={v.isEditing ? "Change event" : "Add event"}
-                >
+                <EventWindow part={dayPanel} className={v.formCls} label={v.isEditing ? "Change event" : "Add event"}>
                   <div
                     className={v.shineCls}
                     style={{
@@ -567,7 +563,7 @@ export function CalendarView({ v }: ViewProps) {
                       </button>
                     </div>
                   </div>
-                </div>
+                </EventWindow>
               </>
             ) : null}
           </div>
@@ -730,5 +726,19 @@ export function CalendarView({ v }: ViewProps) {
         </aside>
       </main>
     </>
+  );
+}
+
+/** The window with the form. On a computer it lies beside the day, on a phone it fills the screen. */
+function EventWindow(props: { part: RefCallback<HTMLElement>; className: string; label: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box);
+  // It belongs to the opened day: a click in it doesn't close either.
+  const { part } = props;
+  useEffect(() => part(box.current), [part]);
+  return (
+    <div ref={box} className={props.className} role="dialog" aria-label={props.label} tabIndex={-1}>
+      {props.children}
+    </div>
   );
 }

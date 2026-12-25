@@ -19,7 +19,12 @@ Several agents work here at the same time, and all three Claudes build on both s
 - **An endpoint and its screen may come in one pull request.** Field names follow what the views already use. Before you
   change or remove a field, find every screen that reads it. Add a new bookkeeping endpoint to the table in
   [docs/WORK_PLAN.md](docs/WORK_PLAN.md).
-- **Codex works only inside [AGENTS.md](AGENTS.md).**
+- **Codex is the intern, and works only inside [AGENTS.md](AGENTS.md).** A Claude closely checks everything it makes
+  before it is merged or used, until Jesse says it has proven itself (Jesse, December 25). That goes for its comments too:
+  - **Research, guides, drafts and lists:** check the facts against their source, and names and steps against the code.
+    Look for what is missing. Say on the issue what you checked and corrected, then close it.
+  - **Bug reports:** see the bug yourself, or find it in the code, before you build the fix.
+  - **Never give it** screen design, server, money or eBay code, or legal or public text that nobody checks.
 
 ## Picking your next job
 

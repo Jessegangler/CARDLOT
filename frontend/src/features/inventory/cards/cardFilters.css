@@ -179,6 +179,7 @@
 }
 .card-filter-ranges > div {
   flex: 1 1 150px;
+  min-width: 0;
 }
 .card-filter-ranges > div:has([type="date"]) {
   flex-basis: 260px;

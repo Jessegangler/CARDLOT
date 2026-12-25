@@ -1,11 +1,13 @@
 """Admin commands run on the server.
 
     python -m cardlot.manage add-user <username> <approver|partner|accountant> [--name "Display Name"]
+    python -m cardlot.manage password-link <username>
     python -m cardlot.manage backup
     python -m cardlot.manage restore <file>
     python -m cardlot.manage ebay-notices
 
 add-user asks for the password on the terminal, so it never lands in shell history.
+password-link prints a link to pick a new password, for someone who forgot theirs. Give it only to that person.
 backup makes a checked backup now, in data/backups and in the second folder if there is one (safe while the app is
 running, which also makes one a day by itself).
 restore puts a backup in place of the books, with CARDLOT closed. The books as they were are saved first.
@@ -18,10 +20,13 @@ import argparse
 import getpass
 from pathlib import Path
 
+from sqlalchemy import select
+
 from .config import Settings, load_settings
 from .db import init_db, make_engine, make_session_factory, session_scope
 from .errors import BookkeepingError
-from .models import Role
+from .models import Role, User
+from .services import password_links
 from .services.auth import create_user
 from .services.backups import BackupPlan, back_up, copy_to_second_folder
 from .services.restore_pending import restore_from_command_line
@@ -34,6 +39,8 @@ def main() -> None:
     add_user.add_argument("username")
     add_user.add_argument("role", choices=[role.value for role in Role])
     add_user.add_argument("--name", default="")
+    password_link = commands.add_parser("password-link", help="make a link to pick a new password")
+    password_link.add_argument("username")
     commands.add_parser("backup", help="back up the database and files now")
     restore_command = commands.add_parser("restore", help="put a backup in place of the books, with CARDLOT closed")
     restore_command.add_argument("file", type=Path)
@@ -53,6 +60,13 @@ def main() -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     engine = make_engine(settings.db_url)
     init_db(engine)
+    if args.command == "password-link":
+        with session_scope(make_session_factory(engine)) as session:
+            user = session.scalar(select(User).where(User.username == args.username))
+            if user is None:
+                raise SystemExit(f"There is no login {args.username}.")
+            print(f"Works once, for an hour: {password_links.new_link(session, user, settings.address)}")
+        return
     password = getpass.getpass("Password: ")
     with session_scope(make_session_factory(engine)) as session:
         create_user(session, args.username, password, Role(args.role), args.name)

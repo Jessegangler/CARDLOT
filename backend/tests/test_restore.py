@@ -104,7 +104,7 @@ def test_a_restore_by_command_holds_ebay_and_keeps_serials_used(settings):
     engine.dispose()
 
 
-def test_a_new_computer_starts_from_the_second_folder(settings, tmp_path):
+def test_a_new_computer_starts_from_the_second_folder(settings, tmp_path, caplog):
     second = tmp_path / "second"
     second.mkdir()
     backup = manage.backup_database(
@@ -113,6 +113,7 @@ def test_a_new_computer_starts_from_the_second_folder(settings, tmp_path):
     new_dir = tmp_path / "new-computer"
     new = Settings(data_dir=new_dir, db_url=f"sqlite:///{new_dir / 'cardlot.db'}")
     manage.restore_backup(new, second / backup.name)
+    assert not [record for record in caplog.records if record.exc_info]  # no alarm about cards that weren't there
     assert trial_balance(new) == trial_balance(settings)
     assert (new.files_dir / RECEIPT).read_bytes() == b"TEST receipt"
 

@@ -15,15 +15,16 @@ labels on made-up stock. The tax rates are settings typed in for the test, **not
 
 ## How to use the files
 
-- `about.json`: the business as its owner would set it up, with sales tax "as typed".
+- `about.json`: the business as its owner would set it up, with sales tax "as typed". `about_the_file` is the line that
+  Settings › Beta testing shows in the practice copy (#475). A folder added here shows up there by itself.
 - The inventory file is what they hold on the **morning of the 1st** of the month. Where it is `inventory.py`, call
   `build(folder)` with a temporary folder; it writes the file and returns its path. Don't commit what it writes.
 - `statement.csv`: that month's lines from the account in `about.json`.
 - `month.json`: what they bought, sold and spent. Money is in cents. A sale's `items` are `[card, quantity]`, where the
   card is the file's own number (or its title, where they have none), a purchase `id`, or a run `BS-00011:BS-00110`.
   `payouts` says which sales make up each deposit; `other_lines` are statement lines that are not buying or selling.
-- `expected.json`: the answers. `test_made_up_businesses.py` works them out again from the files above. It uses no part
-  of CARDLOT, so it stays an independent check of the importer and the books.
+- `expected.json`: the answers. `backend/tests/test_made_up_businesses.py` works them out again from the files above.
+  It uses no part of CARDLOT, so it stays an independent check of the importer and the books.
 
 Don't tidy the inventory files or statements to suit a reader. Their mess is the point.
 

@@ -250,3 +250,8 @@
     flex-wrap: wrap;
   }
 }
+@media (max-height: 620px) {
+  .sheet-totals {
+    position: static;
+  }
+}

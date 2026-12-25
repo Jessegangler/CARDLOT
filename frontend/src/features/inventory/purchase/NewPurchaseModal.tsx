@@ -18,6 +18,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { Overlay } from "../../../lib/Overlay";
 import { ApiError } from "../../../lib/apiClient";
 import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
@@ -198,7 +199,7 @@ export function NewPurchaseModal({ v }: ViewProps) {
   const { found } = draft;
   if (found) {
     return (
-      <div className="purchase-overlay">
+      <Overlay label="Buy cards">
         <div className="card purchase-card">
           <div className="purchase-head">
             <h2 className="h2">Buy cards</h2>
@@ -208,12 +209,12 @@ export function NewPurchaseModal({ v }: ViewProps) {
           </div>
           <PurchaseDraftOffer draft={found} resume={() => resume(found)} gone={() => draft.settle()} />
         </div>
-      </div>
+      </Overlay>
     );
   }
 
   return (
-    <div className="purchase-overlay">
+    <Overlay label="Buy cards">
       <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">{isBulk ? "Buy cards: a collection or bulk lot" : "Buy cards"}</h2>
@@ -421,6 +422,6 @@ export function NewPurchaseModal({ v }: ViewProps) {
         {reading ? <div className="lbl purchase-hint">Still reading a card.</div> : null}
         {vendorMissing ? <div className="lbl purchase-hint">Pick a vendor to save.</div> : null}
       </div>
-    </div>
+    </Overlay>
   );
 }

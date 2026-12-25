@@ -1,4 +1,4 @@
-"""DEVELOPMENT TOOLS (#258): nothing outside the development folders may use them, except the lines marked
+"""DEVELOPMENT TOOLS (#258, #475: the Beta testing page of the practice copy): nothing outside the development folders may use them, except the lines marked
 "DEVELOPMENT TOOLS", so deleting the folders and those lines leaves CARDLOT whole."""
 
 import re

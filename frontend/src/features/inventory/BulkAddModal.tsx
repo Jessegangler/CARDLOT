@@ -2,8 +2,10 @@
 // Bulk add: draft batch with a price-sum check (7c), published as one purchase (POST /api/bookkeeping/events/purchase).
 // The view only renders; every value and handler comes from the view model (v).
 
+import { useRef } from "react";
 import type { ViewProps } from "../../app/types";
 import { useEscape } from "../../lib/useEscape";
+import { useKeepFocus } from "../../lib/useKeepFocus";
 import "./inventory.css";
 import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
@@ -13,9 +15,16 @@ import { NameBox } from "./suggest/FormBoxes";
 export function BulkAddModal({ v }: ViewProps) {
   // Closing keeps the draft batch, so Escape is safe here even with cards typed in.
   useEscape(true, v.closeBulk);
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box);
   return (
     <>
       <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add bulk inventory"
+        tabIndex={-1}
         style={{
           position: "fixed",
           inset: "0",

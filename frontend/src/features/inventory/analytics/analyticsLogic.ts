@@ -1,5 +1,6 @@
 /** Inventory analytics, worked out from the cards and their sales. Pure functions, whole cents. */
 
+import { PRICE_GROUPS } from "../../../lib/priceGroups";
 import type { Missing } from "../../performance/missingData";
 import type { Sale } from "../../performance/performanceApi";
 import { metricOf } from "../../performance/salesLogic";
@@ -105,13 +106,6 @@ export function olderThan90(stock: CardRow[]): Bar {
   );
 }
 
-const BANDS = [
-  { label: "Under $5", from: 0, to: 500 },
-  { label: "$5 to $20", from: 500, to: 2000 },
-  { label: "$20 to $70", from: 2000, to: 7000 },
-  { label: "$70 and up", from: 7000, to: Infinity },
-];
-
 export interface BandRow extends Bar {
   sold: number;
   /** Sold ÷ (sold + still here). */
@@ -122,7 +116,7 @@ export interface BandRow extends Bar {
 
 /** What each price we pay does: how much sells, how fast and for how much profit. */
 export function priceBands(stock: CardRow[], sales: Sale[]): BandRow[] {
-  return BANDS.map(({ label, from, to }) => {
+  return PRICE_GROUPS.map(({ label, from, to }) => {
     const cards = stock.filter((card) => costEach(card) >= from && costEach(card) < to);
     const sold = sales.filter((sale) => sale.cost_cents >= from && sale.cost_cents < to);
     const row = bar(label, cards);
