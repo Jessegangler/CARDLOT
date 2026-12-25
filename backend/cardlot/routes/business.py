@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..deps import CurrentUser, DbSession
 from ..models import BusinessProfile
-from ..services import business, business_logo
+from ..services import business, business_choices, business_logo
 
 router = APIRouter(prefix="/api/business", tags=["business"])
 
@@ -40,6 +40,12 @@ class BusinessOut(BusinessIn):
     first_month_fixed_because: str = ""  # why it can't change any more; "" while it can
     bank_choices: list[BankChoice] = []
     bank_fixed_because: str = ""
+
+
+class HomeLink(BaseModel):
+    title: str = Field(max_length=30)
+    url: str = Field(max_length=300)
+    note: str = Field(default="", max_length=40)
 
 
 def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
@@ -81,3 +87,15 @@ def remove_logo(session: DbSession, user: CurrentUser) -> BusinessOut:
     row = business_logo.remove_logo(session, user)
     session.commit()
     return _out(session, row)
+
+
+@router.get("/home-links")
+def get_home_links(session: DbSession, _user: CurrentUser) -> list[HomeLink]:
+    return [HomeLink(**link) for link in business_choices.home_links(session)]
+
+
+@router.put("/home-links")
+def save_home_links(body: list[HomeLink], session: DbSession, user: CurrentUser) -> list[HomeLink]:
+    links = business_choices.save_home_links(session, user, [link.model_dump() for link in body])
+    session.commit()
+    return [HomeLink(**link) for link in links]

@@ -49,3 +49,17 @@ export function saveLogo(file: File) {
 }
 
 export const removeLogo = () => deleteJson<Business>("/api/business/logo");
+
+/** A shortcut on Home, under "Up next". */
+export interface HomeLink {
+  title: string;
+  url: string;
+  /** The small line under the name; may be "". */
+  note: string;
+}
+
+const HOME_LINKS = "/api/business/home-links";
+
+export const loadHomeLinks = () => getJson<HomeLink[]>(HOME_LINKS);
+
+export const saveHomeLinks = (links: HomeLink[]) => putJson<HomeLink[]>(HOME_LINKS, links);

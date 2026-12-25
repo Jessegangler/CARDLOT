@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { loadBusiness, removeLogo, saveBusiness, saveLogo, type Business } from "./businessApi";
 import { BusinessLogo } from "./BusinessLogo";
+import { HomeLinks } from "./HomeLinks";
 import { NoteSubjects } from "./NoteSubjects";
 import { ShowJobs } from "./ShowJobs";
 
@@ -59,6 +60,7 @@ export function BusinessTab({ isApprover, say }: { isApprover: boolean; say: (te
       <LogoCard name={business.data.logo_name} isApprover={isApprover} say={say} reload={business.reload} />
       <NoteSubjects isApprover={isApprover} />
       <ShowJobs isApprover={isApprover} say={say} />
+      {isApprover ? <HomeLinks say={say} /> : null}
     </>
   );
 }
