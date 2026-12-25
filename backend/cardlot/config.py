@@ -96,7 +96,8 @@ def load_settings() -> Settings:
         raise ValueError("CARDLOT_ONLINE is on, so CARDLOT_SIGN_IN must be on too, or anyone could open the books.")
     if _load_on_or_off("CARDLOT_PRACTICE_COPY"):
         return Settings(data_dir=data_dir, db_url=own_db_url, sign_in_required=sign_in_required, practice_copy=True)
-    second_backup_dir = _load_second_backup_dir(data_dir)
+    business_id = os.environ.get("CARDLOT_BUSINESS", "").strip()
+    second_backup_dir = _load_second_backup_dir(data_dir, business_id)
     return Settings(
         data_dir=data_dir,
         db_url=os.environ.get("CARDLOT_DB_URL") or own_db_url,
@@ -111,7 +112,7 @@ def load_settings() -> Settings:
         address=os.environ.get("CARDLOT_ADDRESS", "").strip() or OWN_ADDRESS,
         mailer=_load_mailer(),
         online=online,
-        business_id=os.environ.get("CARDLOT_BUSINESS", "").strip(),
+        business_id=business_id,
     )
 
 
@@ -123,7 +124,7 @@ def _load_on_or_off(name: str) -> bool:
     return value == "on"
 
 
-def _load_second_backup_dir(data_dir: Path) -> Path | None:
+def _load_second_backup_dir(data_dir: Path, business_id: str) -> Path | None:
     value = os.environ.get("CARDLOT_BACKUP_DIR", "").strip()
     if not value:
         return None
@@ -132,6 +133,10 @@ def _load_second_backup_dir(data_dir: Path) -> Path | None:
     for taken, name in ((REPO_DIR, "the CARDLOT code folder"), (data_dir, "the data folder")):
         if folder.is_relative_to(taken):
             raise ValueError(f"CARDLOT_BACKUP_DIR must be outside {name}: {folder}")
+    if business_id and folder.is_dir():
+        # All businesses of a server have the same settings. In one folder they would clear out each other's backups.
+        folder = folder / business_id
+        folder.mkdir(exist_ok=True)
     return folder
 
 

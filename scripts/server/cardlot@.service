@@ -1,0 +1,42 @@
+# One business on a CARDLOT server: cardlot@1, cardlot@2 and so on (docs/ONLINE.md). The front desk (cardlot.service)
+# opens these, so they aren't enabled by themselves. setup.sh copies this to /etc/systemd/system.
+[Unit]
+Description=CARDLOT business %i
+After=cardlot.service
+PartOf=cardlot.service
+ConditionPathExists=!/opt/cardlot/.git/cardlot-keep-closed
+
+[Service]
+User=cardlot
+WorkingDirectory=/opt/cardlot/backend
+EnvironmentFile=/etc/cardlot/settings.env
+# What makes it this business comes after the settings that all share, so those can't point two of them at one folder.
+# Only the front desk can reach the socket, and it says where a visitor comes from.
+# One worker: the background checks and the eBay call limits count per copy that runs.
+ExecStart=/usr/bin/env CARDLOT_ONLINE=on CARDLOT_SIGN_IN=on CARDLOT_BUSINESS=%i CARDLOT_DATA_DIR=/var/lib/cardlot/%i CARDLOT_KEY_DIR=/var/lib/cardlot-key/%i CARDLOT_DB_URL= CARDLOT_PRACTICE_COPY=off /opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --uds /run/cardlot/%i/cardlot.sock --workers 1 --proxy-headers --forwarded-allow-ips * --no-server-header --no-date-header --timeout-graceful-shutdown 10
+# Always: after "Restore" CARDLOT closes itself, and the backup goes back when it opens.
+Restart=always
+RestartSec=5
+
+# A huge import in one business may slow that one down, not the others. Businesses share the processor evenly by
+# themselves; past MemoryHigh this one gets slower, and past MemoryMax it is closed and opened again.
+MemoryHigh=500M
+MemoryMax=800M
+TasksMax=200
+
+# Its own folders, and nothing else it can write in.
+StateDirectory=cardlot/%i cardlot-key/%i
+StateDirectoryMode=0700
+RuntimeDirectory=cardlot/%i
+# The folders, sockets and programs of the other businesses aren't there for it: not to read, not even to see.
+TemporaryFileSystem=/var/lib/cardlot /var/lib/cardlot-key /run/cardlot
+BindPaths=/var/lib/cardlot/%i /var/lib/cardlot-key/%i /run/cardlot/%i
+InaccessiblePaths=-/var/lib/cardlot-desk -/etc/cardlot
+PrivatePIDs=yes
+PrivateIPC=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes

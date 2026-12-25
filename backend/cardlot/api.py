@@ -65,6 +65,7 @@ from .routes import (
     download_everything,
     events,
     feeds,
+    front_desk,
     grading,
     history,
     import_previews,
@@ -320,6 +321,14 @@ def create_app(
     app.include_router(updates.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
     app.add_exception_handler(OperationalError, _busy_response)
+
+    if business_id:
+        # An app of its own: these aren't for a signed-in person, so no permission belongs to them.
+        for_front_desk = FastAPI(openapi_url=None)
+        for_front_desk.state = app.state
+        for_front_desk.include_router(front_desk.router)
+        for_front_desk.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
+        app.mount("/front-desk", for_front_desk)
 
     app.state.update_checker = update_checker or UpdateChecker()
 
