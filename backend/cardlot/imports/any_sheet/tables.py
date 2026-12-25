@@ -56,16 +56,30 @@ def share_of_cards(values: Sequence[object]) -> float:
     return sum(looks_like_a_card(text) for text in texts) / len(texts) if texts else 0.0
 
 
+def filled_rows(raw_rows: list[list[object]]) -> list[Row]:
+    return [Row(number, cells) for number, cells in enumerate(raw_rows, start=1) if any(not is_blank(c) for c in cells)]
+
+
+def table_under(rows: list[Row], heading: int) -> Table:
+    """The table whose headings are ``rows[heading]``."""
+    width = max(len(row.cells) for row in rows[heading:])
+    headings = _headings(rows[heading], rows[heading - 1] if heading else None, width)
+    # A printed sheet repeats its headings on every page.
+    below = [row for row in rows[heading + 1 :] if list(row.cells) != list(rows[heading].cells)]
+    return Table(headings, rows[heading].number, below)
+
+
+def table_without_headings(rows: list[Row]) -> Table:
+    width = max(len(row.cells) for row in rows)
+    return Table([f"Column {column_letter(index)}" for index in range(width)], None, rows)
+
+
 def find_table(raw_rows: list[list[object]]) -> Table | None:
     """None when there is neither a heading we know nor a column of card titles."""
-    rows = [Row(number, cells) for number, cells in enumerate(raw_rows, start=1) if any(not is_blank(c) for c in cells)]
+    rows = filled_rows(raw_rows)
     found = _heading_row(rows)
     if found is not None:
-        width = max(len(row.cells) for row in rows[found:])
-        headings = _headings(rows[found], rows[found - 1] if found else None, width)
-        # A printed sheet repeats its headings on every page.
-        below = [row for row in rows[found + 1 :] if list(row.cells) != list(rows[found].cells)]
-        return Table(headings, rows[found].number, below)
+        return table_under(rows, found)
     first = next((place for place, row in enumerate(rows[:ROWS_TO_LOOK_FOR_HEADINGS]) if _has_a_card(row)), None)
     if first is None:
         return None
@@ -76,7 +90,7 @@ def find_table(raw_rows: list[list[object]]) -> Table | None:
     above = rows[first - 1] if first else None
     if above and len(above.filled) > 1 and all(isinstance(above[index], str) for index in above.filled):
         return Table(_headings(above, None, width), above.number, rows[first:])
-    return Table([f"Column {column_letter(index)}" for index in range(width)], None, rows[first:])
+    return table_without_headings(rows[first:])
 
 
 def _has_a_card(row: Row) -> bool:

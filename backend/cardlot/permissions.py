@@ -448,6 +448,8 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/events/pay-back
         P /bookkeeping/events/transfer
         P /bookkeeping/uploads
+        P /bookkeeping/statements
+        P /bookkeeping/statements/preview
         P /bookkeeping/payouts/from-ebay
         P /bookkeeping/payouts/{payout_id}/lines/{line_id}/match
         U /bookkeeping/feed-lines/{line_id}/note

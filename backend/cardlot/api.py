@@ -82,6 +82,7 @@ from .routes import (
     show_events,
     show_jobs,
     starting_balances,
+    statements,
     tasks,
     todos,
     updates,
@@ -256,6 +257,7 @@ def create_app(
     app.include_router(purchase_drafts.router)
     app.include_router(setup.router)
     app.include_router(starting_balances.router)
+    app.include_router(statements.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
     app.include_router(consignments.router)
