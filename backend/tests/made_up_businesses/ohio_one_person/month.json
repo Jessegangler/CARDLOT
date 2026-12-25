@@ -1,0 +1,24 @@
+{
+  "purchases": [
+    {"id": "P1", "date": "2026-11-07", "cards": 1, "cost_cents": 4800, "paid": "statement", "what": "2024 Topps Chrome Paul Skenes RC"},
+    {"id": "P2", "date": "2026-11-15", "cards": 3, "cost_cents": 3000, "paid": "statement", "what": "3x 1990 Leaf Frank Thomas RC"}
+  ],
+  "sales": [
+    {"id": "S1", "date": "2026-11-03", "channel": "eBay", "items": [["2020 Prizm Justin Herbert RC #325 PSA 10", 1]], "price_cents": 21000, "shipping_cents": 500, "fee_cents": 2918},
+    {"id": "S2", "date": "2026-11-09", "channel": "eBay", "items": [["2018 Topps Chrome Shohei Ohtani Rookie #150 raw NM", 1]], "price_cents": 9500, "shipping_cents": 150, "fee_cents": 1309},
+    {"id": "S3", "date": "2026-11-18", "channel": "eBay", "items": [["1987 Topps Barry Bonds #320", 1], ["1987 Topps Mark McGwire #366", 1]], "price_cents": 3000, "shipping_cents": 400, "fee_cents": 480},
+    {"id": "S4", "date": "2026-11-22", "channel": "eBay", "items": [["P1", 1]], "price_cents": 8000, "shipping_cents": 150, "fee_cents": 1110},
+    {"id": "S5", "date": "2026-11-27", "channel": "eBay", "items": [["2017 Panini Prizm Patrick Mahomes II RC #269 BGS 9", 1]], "price_cents": 54000, "shipping_cents": 800, "fee_cents": 7350}
+  ],
+  "expenses": [
+    {"date": "2026-11-16", "what": "Postage", "cents": 2240, "paid": "statement"},
+    {"date": "2026-11-20", "what": "Sleeves and mailers", "cents": 1899, "paid": "statement"}
+  ],
+  "payouts": [],
+  "other_lines": [
+    {"what": "Groceries (personal)", "cents": -8612},
+    {"what": "Fuel (personal)", "cents": -4100},
+    {"what": "Card payment (a transfer, not a cost)", "cents": 25000},
+    {"what": "Streaming (personal)", "cents": -1599}
+  ]
+}
