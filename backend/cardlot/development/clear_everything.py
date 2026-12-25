@@ -21,6 +21,7 @@ from ..models import (
     AuthToken,
     Base,
     BusinessRole,
+    Invitation,
     KnownDevice,
     PaperAgreement,
     RecoveryCode,
@@ -36,7 +37,17 @@ from .clear_inventory import clear_inventory
 # out. What they agreed to stays with them.
 KEPT_TABLES = tuple(
     table.__tablename__
-    for table in (User, BusinessRole, AuthToken, SignInTry, SecondStep, RecoveryCode, KnownDevice, PaperAgreement)
+    for table in (
+        User,
+        BusinessRole,
+        Invitation,
+        AuthToken,
+        SignInTry,
+        SecondStep,
+        RecoveryCode,
+        KnownDevice,
+        PaperAgreement,
+    )
 )
 
 logger = logging.getLogger(__name__)

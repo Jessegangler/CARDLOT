@@ -264,7 +264,7 @@ def write_off_cards(
         raise BookkeepingError(
             "None of these cards can be written off: they are sold, lost, away, or have no cost in the books."
         )
-    listed = card_leaving(session, cards, Channel.NONE)
+    listed = card_leaving(session, cards, Channel.NONE, whole_groups=True)
     what = "Given away" if given_away else "Written off"
     account_id = acct.account_id(session, acct.ADVERTISING if given_away else acct.COST_OF_GOODS_SOLD)
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)

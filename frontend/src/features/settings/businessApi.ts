@@ -3,6 +3,7 @@
 import { setFirstMonth } from "../../lib/businessYear";
 import { setFeaturesOff } from "../../lib/features";
 import { setCollectsSalesTax } from "../../lib/salesTax";
+import { setPaymentAccounts, type PaymentAccount } from "../../lib/moneyAccounts";
 import { deleteJson, fetchBlob, getJson, putForm, putJson } from "../../lib/apiClient";
 
 export interface Business {
@@ -32,6 +33,8 @@ export interface Business {
   features_off?: string[];
   /** False: it collects no sales tax anywhere, so no screen mentions it (#431). */
   collects_sales_tax?: boolean;
+  /** To pay with or be paid into, beside bank, cash, PayPal and Venmo (#432). */
+  payment_accounts?: PaymentAccount[];
 }
 
 /** Shown until the owner has typed a name. */
@@ -42,10 +45,15 @@ function keep(business: Business): Business {
   setFirstMonth(business.first_month);
   setFeaturesOff(business.features_off);
   setCollectsSalesTax(business.collects_sales_tax);
+  setPaymentAccounts(business.payment_accounts);
   return business;
 }
 
 export const loadBusiness = () => getJson<Business>("/api/business").then(keep);
+
+/** After the chart of accounts changed, so the forms offer the new account too. The change itself is saved: a failure
+ * here only means they offer it after the next start. */
+export const refreshPaymentAccounts = () => void loadBusiness().catch(() => undefined);
 
 export const saveBusiness = (details: Business) => putJson<Business>("/api/business", details).then(keep);
 

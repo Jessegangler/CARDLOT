@@ -179,6 +179,8 @@ def record_other_income(
     require(user, "record income", Permission.KEEP_BOOKS)
     if amount_cents <= 0:
         raise BookkeepingError("Income must be above zero.")
+    if not acct.can_be_paid_into(session, received_by):
+        raise BookkeepingError(f"Income can't come in on {acct.payment_name(session, received_by)}.")
     description = kind.value.replace("_", " ")
     lines = [
         LineInput(acct.payment_account_id(session, received_by), debit_cents=amount_cents, description=description),

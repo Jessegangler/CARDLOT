@@ -10,10 +10,15 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..deps import CurrentUser, DbSession
-from ..models import BusinessProfile
+from ..models import BusinessProfile, User
+from ..permissions import Permission, may
+from ..services import accounts as acct
 from ..services import business, business_choices, business_logo, features, sales_tax
 
 router = APIRouter(prefix="/api/business", tags=["business"])
+
+# Who fills in a form that asks how something was paid, or sees what was.
+NAMES_PAYMENT_ACCOUNTS = (Permission.SELL, Permission.BUY, Permission.LOG_OWN, Permission.SEE_BOOKS)
 
 
 class BusinessIn(BaseModel):
@@ -36,6 +41,15 @@ class BankChoice(BaseModel):
     name: str
 
 
+class PaymentAccountOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    payment: str  # what the forms send as the payment method, such as "account:12"
+    name: str
+    is_credit_card: bool
+    active: bool
+
+
 class BusinessOut(BusinessIn):
     model_config = ConfigDict(from_attributes=True)
 
@@ -45,6 +59,7 @@ class BusinessOut(BusinessIn):
     bank_fixed_because: str = ""
     features_off: list[str] = []  # what the business doesn't use, so the screens leave it out (#492)
     collects_sales_tax: bool = False  # false: no screen mentions sales tax (#431)
+    payment_accounts: list[PaymentAccountOut] = []  # to pay with or be paid into, beside bank, cash, PayPal and Venmo
 
 
 class HomeLink(BaseModel):
@@ -114,7 +129,7 @@ class SalesTaxOnDayOut(BaseModel):
     rules: list[SalesTaxRuleOut]
 
 
-def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
+def _out(session: DbSession, user: User, row: BusinessProfile) -> BusinessOut:
     out = BusinessOut.model_validate(row)
     out.first_month_fixed_because = business.first_month_fixed_because(session)
     out.bank_account_id = business.bank_account_id(session)
@@ -122,19 +137,21 @@ def _out(session: DbSession, row: BusinessProfile) -> BusinessOut:
     out.bank_fixed_because = business.bank_fixed_because(session)
     out.features_off = features.turned_off(session)
     out.collects_sales_tax = bool(sales_tax.states(session))
+    if any(may(user, needed) for needed in NAMES_PAYMENT_ACCOUNTS):
+        out.payment_accounts = [PaymentAccountOut.model_validate(each) for each in acct.payment_accounts(session)]
     return out
 
 
 @router.get("")
-def get_business(session: DbSession, _user: CurrentUser) -> BusinessOut:
-    return _out(session, business.profile(session))
+def get_business(session: DbSession, user: CurrentUser) -> BusinessOut:
+    return _out(session, user, business.profile(session))
 
 
 @router.put("")
 def save_business(body: BusinessIn, session: DbSession, user: CurrentUser) -> BusinessOut:
     row = business.save(session, user, body.model_dump())
     session.commit()
-    return _out(session, row)
+    return _out(session, user, row)
 
 
 @router.get("/logo")
@@ -147,14 +164,14 @@ async def save_logo(file: UploadFile, request: Request, session: DbSession, user
     data = await file.read(business_logo.MAX_LOGO_BYTES + 1)
     row = business_logo.save_logo(session, user, data, request.app.state.files_dir)
     session.commit()
-    return _out(session, row)
+    return _out(session, user, row)
 
 
 @router.delete("/logo")
 def remove_logo(session: DbSession, user: CurrentUser) -> BusinessOut:
     row = business_logo.remove_logo(session, user)
     session.commit()
-    return _out(session, row)
+    return _out(session, user, row)
 
 
 @router.get("/home-links")
