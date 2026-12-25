@@ -9,18 +9,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotSignedIn
 from ..leaked_passwords import is_leaked
-from ..models import AuthToken, PasswordLink, Role, User, as_utc
+from ..models import AuthToken, KnownDevice, PasswordLink, Role, User, as_utc
 from ..permissions import READY_MADE
 from .roles import check_figures
 
 SESSION_LENGTH = timedelta(hours=12)
+PASSWORD_COUNTS_FOR = timedelta(minutes=10)  # then the next risky thing asks for it again
+DEVICE_KEPT_FOR = timedelta(days=400)  # as long as a browser keeps a cookie
 PASSWORD_HASH_NAME = "sha256"
 PASSWORD_ITERATIONS = 600_000
 SALT_BYTES = 16
@@ -225,6 +227,34 @@ def user_for_token(session: Session, token: str) -> User:
     if found is None or as_utc(found.expires_at) < datetime.now(UTC):
         raise NotSignedIn("Please sign in again.")
     return session.get(User, found.user_id)
+
+
+def password_typed(session: Session, token: str) -> None:
+    session.execute(
+        update(AuthToken).where(AuthToken.token_hash == _hash_token(token)).values(password_at=datetime.now(UTC))
+    )
+
+
+def typed_password_lately(session: Session, token: str) -> bool:
+    """At sign-in, or since, in this browser."""
+    found = session.scalars(select(AuthToken).where(AuthToken.token_hash == _hash_token(token))).one()
+    typed_at = found.password_at or found.started_at
+    return typed_at is not None and as_utc(typed_at) > datetime.now(UTC) - PASSWORD_COUNTS_FOR
+
+
+def remember_device(session: Session, user: User, device: str | None) -> tuple[str, bool]:
+    """``device`` is what the browser's cookie holds. Answers what it should hold from now on, and whether this person
+    should hear of a new device. Not of their very first one: there is nothing to compare it with."""
+    now = datetime.now(UTC)
+    session.execute(delete(KnownDevice).where(KnownDevice.seen_at < now - DEVICE_KEPT_FOR))
+    known = session.scalars(select(KnownDevice).where(KnownDevice.user_id == user.id)).all()
+    device = device or secrets.token_urlsafe(TOKEN_BYTES)
+    for found in known:
+        if found.token_hash == _hash_token(device):
+            found.seen_at = now
+            return device, False
+    session.add(KnownDevice(user_id=user.id, token_hash=_hash_token(device), seen_at=now))
+    return device, bool(known)
 
 
 def sign_out(session: Session, token: str) -> None:

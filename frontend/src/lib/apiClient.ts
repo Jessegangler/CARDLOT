@@ -8,12 +8,30 @@
 
 const SERVER_RETRY_MS = 1000;
 const REFUSED = 403;
+const PASSWORD_NEEDED = 428;
 
 let refused: (() => void) | null = null;
 
 /** Called whenever the server says someone may not do something: their role may have changed meanwhile (#437). */
 export function onRefused(call: (() => void) | null): void {
   refused = call;
+}
+
+let askPassword: (() => Promise<boolean>) | null = null;
+let asking: Promise<boolean> | null = null;
+
+/** Before something risky the server wants the password again (#438). ``ask`` shows the question, and answers whether
+ * the right one was typed; then the same request goes once more, so no screen has to know about it. */
+export function onPasswordNeeded(ask: (() => Promise<boolean>) | null): void {
+  askPassword = ask;
+}
+
+/** Two requests at the same moment ask only once. */
+function passwordTyped(): Promise<boolean> {
+  asking ??= (askPassword?.() ?? Promise.resolve(false)).finally(() => {
+    asking = null;
+  });
+  return asking;
 }
 
 export class ApiError extends Error {
@@ -57,12 +75,12 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   const headers: Record<string, string> = {};
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
 
-  let response: Response;
-  try {
-    response = await fetch(path, { ...init, headers });
-  } catch {
-    throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
-  }
+  const ask = () =>
+    fetch(path, { ...init, headers }).catch(() => {
+      throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
+    });
+  let response = await ask();
+  if (response.status === PASSWORD_NEEDED && (await passwordTyped())) response = await ask();
   if (response.status === REFUSED) refused?.();
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return response;
