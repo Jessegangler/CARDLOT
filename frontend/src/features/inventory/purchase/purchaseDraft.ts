@@ -10,6 +10,9 @@ const PATH = "/api/purchase-draft";
 const WAIT_MS = 1000;
 const TRY_AGAIN_MS = 10_000;
 
+/** The last autosave, also of a form that was just closed: the next form asks for the draft after it. */
+let sending: Promise<void> = Promise.resolve();
+
 /** A card's boxes without its pictures. */
 type KeptCard = Partial<CardEntry> & { hadPicture: boolean };
 
@@ -25,7 +28,9 @@ export interface FoundDraft {
   client_id: string;
   content: DraftContent;
   saved_at: string;
-  /** Set once the purchase itself was saved: only its receipt or pictures may be missing. */
+  /** The purchase itself was saved: only its receipt or pictures may be missing. */
+  was_saved: boolean;
+  /** The entry it was saved as, or null once somebody deleted that. */
   entry_id: number | null;
 }
 
@@ -60,12 +65,12 @@ export function usePurchaseDraft(clientId: string, content: DraftContent, paused
   const [failures, setFailures] = useState(0);
   /** What the server has. At first the empty form, which isn't worth keeping. */
   const kept = useRef(text);
-  const sending = useRef<Promise<void>>(Promise.resolve());
   /** Saves what is typed, if it isn't yet. The last one is called when the form closes. */
   const keepNow = useRef(() => {});
 
   useEffect(() => {
-    getJson<FoundDraft | null>(PATH)
+    sending
+      .then(() => getJson<FoundDraft | null>(PATH))
       .then((draft) => setFound(draft?.client_id ? draft : null))
       .catch((error) => setProblem(wordsOf(error)))
       .finally(() => setReady(true));
@@ -76,7 +81,7 @@ export function usePurchaseDraft(clientId: string, content: DraftContent, paused
     keepNow.current = () => {
       if (!mayKeep || text === kept.current) return;
       // One after the other, so an older one never arrives last.
-      sending.current = sending.current.then(async () => {
+      sending = sending.then(async () => {
         try {
           const answer = await putJson<{ saved_at: string }>(PATH, { client_id: clientId, content: JSON.parse(text) });
           kept.current = text;
@@ -103,7 +108,7 @@ export function usePurchaseDraft(clientId: string, content: DraftContent, paused
     /** Everything is saved: the draft can go. */
     finish: async () => {
       keepNow.current = () => {};
-      await sending.current;
+      await sending;
       await dropDraft(clientId).catch(() => {}); // Left behind, it says the purchase was saved.
     },
   };

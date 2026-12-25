@@ -24,7 +24,9 @@ class DraftIn(BaseModel):
 
 class DraftOut(DraftIn):
     saved_at: datetime
-    # Set once the purchase itself was saved, and only its receipt or pictures may be missing.
+    # The purchase itself was saved, and only its receipt or pictures may be missing.
+    was_saved: bool
+    # The entry it was saved as, or None once somebody deleted that.
     entry_id: int | None
 
     @classmethod
@@ -33,6 +35,7 @@ class DraftOut(DraftIn):
             client_id=draft.client_id,
             content=json.loads(draft.content),
             saved_at=as_utc(draft.updated_at),
+            was_saved=draft.was_saved,
             entry_id=purchase_drafts.entry_made(session, draft.client_id),
         )
 

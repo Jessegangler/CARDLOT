@@ -23,19 +23,26 @@ export function PurchaseDraftOffer({ draft, resume, gone }: Props) {
   return (
     <div>
       {draft.entry_id !== null ? (
-        <SavedAlready entryId={draft.entry_id} what={what} busy={action.busy} done={drop} />
+        <SavedAlready draft={draft} entryId={draft.entry_id} what={what} busy={action.busy} done={drop} />
       ) : (
         <>
-          <p>
-            <b>You have an unfinished purchase: {what}.</b> Last kept {serverTime(draft.saved_at).toLocaleString()} on
-            the CARDLOT server, under your sign-in. It is not in the inventory or the books.
-          </p>
+          {draft.was_saved ? (
+            <p>
+              <b>This purchase was saved, and then its entry was deleted in the books: {what}.</b> Check that nobody has
+              entered it again. If they have, discard this one, or it is in the books twice.
+            </p>
+          ) : (
+            <p>
+              <b>You have an unfinished purchase: {what}.</b> Last kept {serverTime(draft.saved_at).toLocaleString()} on
+              the CARDLOT server, under your sign-in. It is not in the inventory or the books.
+            </p>
+          )}
           <div className="purchase-actions">
             <button className="btn2" disabled={action.busy} onClick={() => (isSure ? drop() : setSure(true))}>
               {isSure ? "Yes, discard it for good" : "Discard"}
             </button>
             <button className="btn" disabled={action.busy} onClick={resume}>
-              Resume
+              {draft.was_saved ? "Enter it again" : "Resume"}
             </button>
           </div>
         </>
@@ -49,12 +56,16 @@ export function PurchaseDraftOffer({ draft, resume, gone }: Props) {
   );
 }
 
-function SavedAlready(props: { entryId: number; what: string; busy: boolean; done: () => void }) {
+function SavedAlready(props: { draft: FoundDraft; entryId: number; what: string; busy: boolean; done: () => void }) {
   const receipts = useLoad(() => listReceipts(props.entryId), String(props.entryId));
   const sending = useAction();
   const [receipt, setReceipt] = useState<File | null>(null);
   const count = receipts.data?.length ?? 0;
-  const send = (file: File) => void sending.run(() => attachReceipt(props.entryId, file), receipts.reload);
+  const send = (file: File) =>
+    void sending.run(async () => {
+      await attachReceipt(props.entryId, file);
+      await dropDraft(props.draft.client_id); // Nothing is missing any more, also when this is closed without Done.
+    }, receipts.reload);
   return (
     <>
       <p>

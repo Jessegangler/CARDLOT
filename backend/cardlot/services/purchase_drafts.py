@@ -6,9 +6,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from ..db import start_transaction
 from ..errors import BookkeepingError
 from ..models import PurchaseDraft, PurchaseForm, User
 from .ledger import require_writer
@@ -17,11 +18,12 @@ MAX_CONTENT_CHARS = 1_000_000  # about a thousand cards
 
 
 def draft_of(session: Session, user: User) -> PurchaseDraft | None:
-    return session.get(PurchaseDraft, user.id)
+    draft = session.get(PurchaseDraft, user.id)
+    return draft if draft and draft.content else None
 
 
 def entry_made(session: Session, client_id: str) -> int | None:
-    """The entry the form was already saved as, or None."""
+    """The entry the form was saved as, while that is still in the books."""
     return session.scalars(select(PurchaseForm.entry_id).where(PurchaseForm.client_id == client_id)).first()
 
 
@@ -30,23 +32,32 @@ def keep(session: Session, user: User, client_id: str, content: dict[str, Any]) 
     text = json.dumps(content)
     if len(text) > MAX_CONTENT_CHARS:
         raise BookkeepingError("This is too much for one purchase. Split it in two.")
-    if entry_made(session, client_id) is not None:
-        # Also one that was typed just before the save, but arrived later.
-        raise BookkeepingError("This purchase was already saved. Close it and press Add new inventory to see it.")
-    draft = draft_of(session, user)
+    start_transaction(session)  # Two at the same moment: the second waits, and finds the first one's draft.
+    draft = session.get(PurchaseDraft, user.id, populate_existing=True)
     if draft is None:
         draft = PurchaseDraft(user_id=user.id, client_id=client_id)
         session.add(draft)
-    elif draft.client_id != client_id:
+    elif draft.client_id == client_id:
+        if not draft.content:
+            raise BookkeepingError("This purchase was already saved or discarded, so it isn't kept any more.")
+        if entry_made(session, client_id) is not None:
+            raise BookkeepingError("This purchase was already saved. Close it and press Add new inventory to see it.")
+    elif draft.content:
         raise BookkeepingError("You have another unfinished purchase. Press Add new inventory to resume or discard it.")
-    draft.content = text
+    # Kept again after its entry was deleted: the person chose to enter it again.
+    draft.client_id, draft.content, draft.was_saved = client_id, text, False
     session.flush()
     return draft
+
+
+def mark_saved(session: Session, client_id: str) -> None:
+    """The purchase is in the books. The draft stays until its receipt is in too."""
+    session.execute(update(PurchaseDraft).where(PurchaseDraft.client_id == client_id).values(was_saved=True))
 
 
 def drop(session: Session, user: User, client_id: str) -> None:
     """Saved with everything that belongs to it, or discarded."""
     draft = draft_of(session, user)
     if draft is not None and draft.client_id == client_id:
-        session.delete(draft)
+        draft.content = ""
         session.flush()

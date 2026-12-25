@@ -17,14 +17,14 @@ async function fakeServer(path: string, init?: RequestInit): Promise<Response> {
   if (path.startsWith("/api/purchase-draft")) {
     if (init?.method === "PUT") {
       if (isDown) throw new TypeError("Failed to fetch");
-      kept = { ...JSON.parse(String(init.body)), saved_at: "2026-12-24T12:00:00Z", entry_id: null };
+      kept = { ...JSON.parse(String(init.body)), saved_at: "2026-12-24T12:00:00Z", was_saved: false, entry_id: null };
     }
     if (init?.method === "DELETE") kept = null;
     return reply(kept);
   }
   if (path.endsWith("/events/purchase")) {
     bought.push(JSON.parse(String(init?.body)));
-    if (kept) kept.entry_id = 5;
+    if (kept) kept = { ...kept, was_saved: true, entry_id: 5 };
     return reply({ entry: { id: 5 }, cards: [{ id: 9, serial: "TEST-9" }], warnings: [] });
   }
   if (path.endsWith("/entries/5/receipt")) {
@@ -102,6 +102,7 @@ describe("an interrupted New Purchase", () => {
     pickReceipt();
     fireEvent.click(screen.getByRole("button", { name: "Send the receipt" }));
     expect(await screen.findByText("The receipt is saved.")).toBeInTheDocument();
+    expect(kept).toBeNull();
     await waitFor(() => expect(screen.getByRole("button", { name: "Done" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(await screen.findByLabelText("Vendor *")).toHaveValue("");
@@ -110,7 +111,7 @@ describe("an interrupted New Purchase", () => {
 
   it("asks twice before discarding, and keeps the draft when the offer is closed", async () => {
     const content = { vendor: "TEST show", cards: [], hadReceipt: false };
-    kept = { client_id: FORM, content, saved_at: "2026-12-24T12:00:00Z", entry_id: null };
+    kept = { client_id: FORM, content, saved_at: "2026-12-24T12:00:00Z", was_saved: false, entry_id: null };
     open();
     fireEvent.click(await screen.findByRole("button", { name: "Close" }));
     expect(closePurchase).toHaveBeenCalled();
@@ -119,6 +120,17 @@ describe("an interrupted New Purchase", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes, discard it for good" }));
     expect(await screen.findByLabelText("Vendor *")).toHaveValue("");
     expect([kept, bought]).toEqual([null, []]);
+  });
+
+  it("warns before entering a purchase again whose entry was deleted", async () => {
+    const content = { vendor: "TEST show", cards: [], hadReceipt: false };
+    kept = { client_id: FORM, content, saved_at: "2026-12-24T12:00:00Z", was_saved: true, entry_id: null };
+    open();
+    expect(await screen.findByText(/Check that nobody has\s+entered it again/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Enter it again" }));
+    expect(screen.getByLabelText("Vendor *")).toHaveValue("TEST show");
+    expect(bought).toEqual([]);
   });
 
   it("says so when what is typed can't be kept", async () => {
