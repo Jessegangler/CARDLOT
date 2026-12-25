@@ -5,6 +5,7 @@ A file the app does not recognise is refused with the reason; nothing is ever ha
 
 from __future__ import annotations
 
+import csv
 import logging
 import os
 import re
@@ -202,7 +203,10 @@ def forget_buyers(files_dir: Path | None) -> None:
     next daily backup then replaces its own copy too, because the size changed."""
     if files_dir is None:
         return
-    for path in (files_dir / UPLOADS_FOLDER).glob("*.csv"):
+    # Every file, whatever it is called: an eBay file is known by its header row.
+    for path in (files_dir / UPLOADS_FOLDER).glob("*"):
+        if not path.is_file() or path.name.endswith(UNFINISHED_SUFFIX):
+            continue
         try:
             data = path.read_bytes()
             cleaned = _without_buyers(data)
@@ -210,5 +214,5 @@ def forget_buyers(files_dir: Path | None) -> None:
                 unfinished = path.with_name(path.name + UNFINISHED_SUFFIX)
                 unfinished.write_bytes(cleaned)
                 os.replace(unfinished, path)
-        except OSError:  # open in Excel, for one
+        except (OSError, csv.Error):  # open in Excel, for one, or damaged. CARDLOT must start all the same.
             logger.warning("Could not take the buyers out of an uploaded eBay file; trying again at the next start.")

@@ -213,6 +213,31 @@ def test_a_false_notice_is_thrown_away_and_deletes_nothing(session, receiver, lo
     assert len(connections(session)) == 1 and session.get(Card, our_card.id).ebay_item_id
 
 
+@pytest.mark.parametrize("deep_part", ["body", "signature"])
+def test_a_message_too_deep_to_read_is_false_and_holds_nothing_up(
+    session, receiver, look, our_card, monkeypatch, deep_part
+):
+    """Which depth is too much differs per Python version, so the stand-in says it."""
+    deep, real_loads = "[[[[TEST", json.loads
+
+    def loads(text, *args, **kwargs):
+        if text in (deep, deep.encode()):
+            raise RecursionError
+        return real_loads(text, *args, **kwargs)
+
+    monkeypatch.setattr(closed_ebay_accounts.json, "loads", loads)
+    if deep_part == "body":
+        receiver.add(deep, signed(US)[1])
+    else:
+        receiver.add(signed(US)[0], base64.b64encode(deep.encode()).decode())
+    look()
+    assert receiver.notices == {} and len(connections(session)) == 1
+    receiver.add(deep, signed(US)[1])
+    receiver.add(*signed(US))
+    look()
+    assert receiver.notices == {} and connections(session) == []
+
+
 def test_1500_in_a_day_all_come_in_with_one_question_to_ebay(session, ebay, receiver, look, our_card):
     for number in range(1499):
         receiver.add(*signed(f"TEST-{number}"))
@@ -319,10 +344,15 @@ BUYER_FILE = "\n".join(
 def test_saved_payout_files_say_nothing_about_buyers(tmp_path):
     uploads.keep_copy(BUYER_FILE, "new.csv", tmp_path)
     folder = tmp_path / uploads.UPLOADS_FOLDER
-    (folder / "old.csv").write_bytes(BUYER_FILE)  # kept before #462
+    for name in ("old.csv", "old.CSV.txt", "OLD2.CSV", "no-ending"):  # kept before #462
+        (folder / name).write_bytes(BUYER_FILE)
+    # Not readable as a CSV: the csv module refuses a cell this long.
+    damaged = b'"Transaction creation date","Buyer name"\n"' + b"x" * 200_000
+    (folder / "damaged.csv").write_bytes(damaged)
     (folder / "bank.csv").write_bytes(b"Date,Buyer name\n1/1/2026,TEST\n")
     uploads.forget_buyers(tmp_path)
-    for name in ("new.csv", "old.csv"):
+    assert (folder / "damaged.csv").read_bytes() == damaged
+    for name in ("new.csv", "old.csv", "old.CSV.txt", "OLD2.CSV", "no-ending"):
         kept = (folder / name).read_bytes()
         assert not re.search("TEST-username|TÉST Name|TEST City|00000", kept.decode("utf-8-sig"))
         assert ebay_payout.parse(kept) == ebay_payout.parse(BUYER_FILE)  # nothing the books use is lost

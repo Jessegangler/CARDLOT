@@ -77,7 +77,7 @@ def _is_from_ebay(notice: Notice, keys: _EbayKeys) -> bool:
         header = json.loads(base64.b64decode(notice.signature))
         key_id, signature = header["kid"], base64.b64decode(header["signature"])
         without_spaces = json.dumps(json.loads(notice.body), separators=(",", ":"), ensure_ascii=False)
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):  # RecursionError: thousands of brackets in each other
         return False
     if not isinstance(key_id, str) or not KEY_ID.fullmatch(key_id):
         return False
