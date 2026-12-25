@@ -20,11 +20,11 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import or_, select, update
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import BookkeepingError, NotFound
-from ..models import AuditLog, EntrySource, EntryStatus, JournalEntry, JournalLine, Receipt, User
+from ..models import AuditLog, EntrySource, EntryStatus, JournalEntry, Receipt, User
 from . import ebay_payouts, entry_undo, ledger
 from .booking import book
 from .go_live import XERO_REFERENCE_PREFIX
@@ -35,6 +35,10 @@ OWN_SOURCES = (EntrySource.MANUAL, EntrySource.COGS, EntrySource.WRITE_OFF)
 # Receipts are logged under "entry", everything else about a journal under "journal_entry".
 HISTORY_OBJECT_TYPES = ("journal_entry", "entry")
 NOTE_ACTION = "entry.note"
+ON_THE_PAGE = or_(
+    JournalEntry.source.in_((*OWN_SOURCES, EntrySource.REVERSAL, EntrySource.XERO_HISTORY)),
+    JournalEntry.status == EntryStatus.DRAFT,
+)
 
 
 class JournalStatus(enum.StrEnum):
@@ -70,17 +74,8 @@ class _XeroTitle:
 
 def list_journals(session: Session) -> list[Journal]:
     """Every journal on the page, newest first."""
-    entries = session.scalars(
-        select(JournalEntry)
-        .where(
-            or_(
-                JournalEntry.source.in_((*OWN_SOURCES, EntrySource.REVERSAL, EntrySource.XERO_HISTORY)),
-                JournalEntry.status == EntryStatus.DRAFT,
-            )
-        )
-        .options(selectinload(JournalEntry.lines).joinedload(JournalLine.account))
-        .order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
-    ).all()
+    newest_first = (JournalEntry.entry_date.desc(), JournalEntry.id.desc())
+    entries = session.scalars(select(JournalEntry).where(ON_THE_PAGE).order_by(*newest_first)).all()
     return sorted(
         [*_own_journals(entries), *_xero_journals(entries)],
         key=lambda journal: (journal.entry.entry_date, journal.entry.id),

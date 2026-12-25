@@ -47,7 +47,7 @@ def test_journals_come_newest_first_and_drafts_stay_out(session, books):
         ],
     )
     found = ledger_reports.journals(session, *DECEMBER)
-    assert [entry.entry_date.day for entry in found] == [7, 6, 5, 5]
+    assert [journal.entry.entry_date.day for journal in found] == [7, 6, 5, 5]
 
 
 def test_wrong_dates_and_accounts_are_refused(session):
