@@ -144,8 +144,6 @@ _ROUTES: dict[Permission, str] = {
         G /card-shows/{show_id}/table-fees
         G /performance/purchases
         G /performance/sales
-        G /performance/expenses
-        G /performance/beside-profit
         G /performance/avoidable-costs
         G /performance/data-check
         G /performance/lots
@@ -159,12 +157,9 @@ _ROUTES: dict[Permission, str] = {
         U /consignments/{consignment_id}
         P /consignments/{consignment_id}/back
         U /inventory/cards/{card_id}
-        P /inventory/low-value/add
         P /inventory/low-value/binders
-        P /inventory/low-value/count
         U /inventory/low-value/lots
         P /inventory/low-value/cards
-        U /inventory/low-value/moves/{move_id}
         A /inventory/lost-cards/{card_id}
         P /inventory/lost-cards/{card_id}/came-back
         P /inventory/lots/split
@@ -180,7 +175,6 @@ _ROUTES: dict[Permission, str] = {
         P /sales/waiting
         U /sales/waiting/{sale_id}
         P /sales/waiting/{sale_id}/paid
-        P /consignments/payments
         P /consignments/{consignment_id}/sold
         P /whatnot/shows
         U /whatnot/shows/{show_id}/cards/{card_id}/mark
@@ -233,6 +227,7 @@ _ROUTES: dict[Permission, str] = {
         P /sabo/suggestions/{finding_id}/not-now
     """,
     Permission.BULK_CHANGE: """
+        P /inventory/low-value/count
         P /consignments/{consignment_id}/lost
         P /bookkeeping/events/write-off
         P /bookkeeping/events/write-off/several
@@ -249,6 +244,9 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/clear
     """,
     Permission.BUY: """
+        P /consignments/payments
+        U /inventory/low-value/moves/{move_id}
+        P /inventory/low-value/add
         G /purchase-draft
         U /purchase-draft
         D /purchase-draft/{client_id}
@@ -263,6 +261,11 @@ _ROUTES: dict[Permission, str] = {
         P /inventory/grading
     """,
     Permission.SEE_BOOKS: """
+        G /performance/expenses
+        G /performance/beside-profit
+        G /bookkeeping/accounts/pdf
+        G /bookkeeping/accounts/export
+        G /bookkeeping/year-end/{year}/package
         G /bookkeeping/accounts
         G /bookkeeping/accounts/options
         G /bookkeeping/accounts/posting-rule-check
@@ -311,10 +314,7 @@ _ROUTES: dict[Permission, str] = {
         P /bookkeeping/accounts/import
         P /bookkeeping/tasks
         P /bookkeeping/tasks/{task_id}/done
-        P /bookkeeping/entries
-        U /bookkeeping/entries/{entry_id}
         D /bookkeeping/entries/{entry_id}
-        P /bookkeeping/journals/bulk
         P /bookkeeping/journals/{entry_id}/notes
         P /bookkeeping/contacts
         U /bookkeeping/contacts/{contact_id}
@@ -327,24 +327,27 @@ _ROUTES: dict[Permission, str] = {
         U /bookkeeping/events/contributions/{entry_id}
         D /bookkeeping/events/contributions/{entry_id}
         P /bookkeeping/events/contribution-cards
-        P /bookkeeping/events/draw
         P /bookkeeping/events/pay-back
         P /bookkeeping/events/transfer
         P /bookkeeping/uploads
         P /bookkeeping/payouts/from-ebay
         P /bookkeeping/payout-batch/review
-        P /bookkeeping/feed-lines/{line_id}/payout-file
         P /bookkeeping/payouts/{payout_id}/lines/{line_id}/match
-        P /bookkeeping/feed-lines/{line_id}/match
-        P /bookkeeping/feed-lines/{line_id}/create
         U /bookkeeping/feed-lines/{line_id}/note
-        P /bookkeeping/feed-lines/{line_id}/create-split
         P /bookkeeping/rules
         U /bookkeeping/rules/{rule_id}
         D /bookkeeping/rules/{rule_id}
         P /bookkeeping/xero-comparison
     """,
     Permission.POST: """
+        P /bookkeeping/feed-lines/{line_id}/payout-file
+        P /bookkeeping/feed-lines/{line_id}/create-split
+        P /bookkeeping/feed-lines/{line_id}/create
+        P /bookkeeping/feed-lines/{line_id}/match
+        P /bookkeeping/events/draw
+        U /bookkeeping/entries/{entry_id}
+        P /bookkeeping/entries
+        P /bookkeeping/journals/bulk
         P /bookkeeping/entries/{entry_id}/post
         P /bookkeeping/entries/{entry_id}/reverse
         P /bookkeeping/payout-batch/approve
@@ -367,12 +370,7 @@ _ROUTES: dict[Permission, str] = {
         D /mileage/legs/{leg_id}
     """,
     Permission.EXPORT: """
-        G /bookkeeping/accounts/export
         G /bookkeeping/accounts/import-template
-        G /bookkeeping/accounts/pdf
-        G /bookkeeping/year-end/{year}/package
-        G /backups/zips/{name}/download
-        G /backups/{name}/download
     """,
     Permission.DOCUMENTS: """
         G /documents
@@ -413,6 +411,8 @@ _ROUTES: dict[Permission, str] = {
         U /sabo/ebay-auto-end
     """,
     Permission.ACCOUNT: """
+        G /backups/{name}/download
+        G /backups/zips/{name}/download
         G /backups
         U /backups/second-folder
         D /backups/second-folder
