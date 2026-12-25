@@ -867,6 +867,18 @@ class PurchaseForm(Base):
     entry: Mapped[JournalEntry] = relationship()
 
 
+class PurchaseDraft(Base):
+    """A New Purchase that is half typed (#518), one per person and only for them. It is in no books and makes no cards.
+    ``content`` is what the screen had, as JSON; ``client_id`` becomes the ``PurchaseForm``'s once it is saved."""
+
+    __tablename__ = "purchase_drafts"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60))
+    content: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class JournalLine(Base):
     """One side of an entry. Exactly one of debit_cents / credit_cents is above zero."""
 
