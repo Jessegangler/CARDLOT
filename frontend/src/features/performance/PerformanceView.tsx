@@ -3,6 +3,8 @@
 
 import { useEffect, useState, type ComponentType } from "react";
 import type { ViewProps } from "../../app/types";
+import { mayOpen } from "../../lib/access";
+import { PageMenu } from "../../lib/PageMenu";
 import { useLoad } from "../bookkeeping/useLoad";
 import { useCardSaved } from "../inventory/cards/cardLink";
 import { CardsPage } from "./CardsPage";
@@ -56,15 +58,13 @@ export function PerformanceView({ v }: ViewProps) {
   };
   return (
     <div className="perf">
-      <aside className="perf-side">
-        <div className="lbl">Performance</div>
-        {PAGES.map((page) => (
-          <button key={page.label} className={page === open ? "sp spOn" : "sp"} onClick={() => goTo(page.key)}>
-            {page.label}
-          </button>
-        ))}
-      </aside>
-      <main className="perf-main">
+      <PageMenu
+        title="Performance"
+        pages={PAGES.filter(({ key }) => mayOpen("performance", key))}
+        open={open.key}
+        goTo={goTo}
+      />
+      <main className="page-main perf-main">
         <div className="perf-head">
           <div>
             <div className="perf-kicker">CARDLOT SCOREBOARD</div>

@@ -11,9 +11,9 @@ from sqlalchemy import select
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..models import BankConnection
+from ..permissions import Permission, require
 from ..plaid import PlaidClient
 from ..services import bank_connections
-from ..services.ledger import require_writer
 
 router = APIRouter(prefix="/api/bookkeeping/bank-connections", tags=["bank connections"])
 
@@ -133,7 +133,7 @@ def choose_account(
 
 @router.post("/{connection_id}/sync")
 def check_now(connection_id: int, request: Request, session: DbSession, user: CurrentUser) -> ConnectionOut:
-    require_writer(user, "check the bank")
+    require(user, "check the bank", Permission.KEEP_BOOKS)
     connection = _load(session, connection_id)
     bank_connections.sync(session, _plaid(request), connection)
     session.commit()

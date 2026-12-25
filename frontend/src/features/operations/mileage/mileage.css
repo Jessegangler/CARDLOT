@@ -92,3 +92,11 @@
     grid-column: 1 / -1;
   }
 }
+@media (max-width: 619px) {
+  .mileage-totals {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mileage-purpose {
+    grid-column: 1 / -1;
+  }
+}

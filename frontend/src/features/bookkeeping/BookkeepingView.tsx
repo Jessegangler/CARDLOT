@@ -43,7 +43,7 @@ export function BookkeepingView({ v }: ViewProps) {
   const tab: BooksTab = v.bkTab in SCREENS ? v.bkTab : "home";
   const focus: Focus | undefined = v.bkFocus;
   const go: GoTo = v.bkGo;
-  const isApprover = v.role === "approver";
+  const isApprover = v.canPost;
   const heading = SCREEN_TITLES[tab];
   const Screen = SCREENS[tab];
   // At the left of the top bar, as Xero shows the organisation.

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import ShowJob, User, utcnow
-from .ledger import require_approver
+from ..permissions import Permission, require
 
 # What a new shop starts with: the job, and how many days after the show it is due.
 FIRST_JOBS = [
@@ -39,7 +39,7 @@ def jobs(session: Session) -> list[ShowJob]:
 
 def save(session: Session, user: User | None, wanted: Sequence[JobInput]) -> list[ShowJob]:
     """Make the list ``wanted``. A job left out is taken away; to-dos made from it stay as they are."""
-    require_approver(user, "change the show jobs")
+    require(user, "change the show jobs", Permission.BUSINESS)
     names = [" ".join(each.job.split()) for each in wanted]
     if not all(names):
         raise BookkeepingError("Say what every job is, or remove it.")

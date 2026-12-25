@@ -1,0 +1,147 @@
+/* How the shared parts of every page fit a phone, and what a finger needs on a tablet too (#457). The width is the one
+   of useScreenSize.ts. A feature's own boxes are in its own file. */
+@media (max-width: 619px) {
+  /* One line that slides under a finger, so the page itself starts high on the screen. */
+  .sliding-row {
+    position: relative;
+    display: flex;
+    flex-flow: row nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .sliding-row::-webkit-scrollbar {
+    display: none;
+  }
+  .sliding-row > * {
+    flex: none;
+    width: auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .top-bar {
+    gap: 2px;
+    padding: 4px 8px 0;
+    border-bottom-width: 3px;
+  }
+  .top-bar .nb {
+    padding: 8px 12px;
+  }
+  .top-bar .top-bar-home {
+    padding: 0 4px 0 0;
+  }
+  .top-bar-home .cllogo {
+    width: 86px;
+    height: 44px;
+  }
+  .top-bar .acctButton {
+    padding: 0;
+  }
+  .top-bar-gap {
+    display: none;
+  }
+  .top-bar-areas {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0 -8px;
+  }
+  .top-bar-row {
+    padding: 0 8px;
+  }
+  /* From edge to edge, instead of half off the screen. */
+  .bell {
+    position: static;
+  }
+  .bell-panel,
+  .tools-panel,
+  .top-bar .acctMenu {
+    top: 52px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    box-sizing: border-box;
+  }
+
+  .page-menu {
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 4px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .page-menu-title {
+    display: none;
+  }
+  .page-menu-pages {
+    height: auto;
+    padding: 0 10px;
+  }
+  .page-menu .spOn {
+    box-shadow: inset 0 -4px 0 #d7263d;
+  }
+  .page-main {
+    padding: 16px 12px 24px;
+    gap: 14px;
+  }
+
+  /* A long file name or web address breaks instead of pushing the page wide. */
+  .fits-phone .page-main {
+    overflow-wrap: break-word;
+  }
+
+  .fits-phone .purchase-lines td:not(.amount) {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 1039px) {
+  /* A table that slides sideways keeps its first column in sight, and a shadow says there is more. */
+  .fits-phone :is(.perf-table, .wide-table) {
+    background:
+      linear-gradient(to left, var(--card) 40%, transparent) right / 30px 100% no-repeat local,
+      linear-gradient(to left, rgb(10 31 68 / 18%), transparent) right / 12px 100% no-repeat scroll;
+  }
+  .fits-phone :is(.perf-table, .wide-table) tr > :first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 104px;
+    max-width: 150px;
+    background: var(--card);
+    white-space: normal;
+  }
+}
+
+/* Everything that is pressed with a finger: phones, tablets, and a narrow window. */
+@media (max-width: 619px), (pointer: coarse) {
+  /* A smaller letter makes an iPhone or iPad zoom in on the field. */
+  .fits-phone :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  /* Room for a finger. The bars and dots of a graph keep their size: the table next to a graph says the same. */
+  .fits-phone :is(.btn, .btn2, .chip, .acctLink, .acctTab):is(button, a) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .fits-phone button.chip {
+    padding: 3px 14px;
+    font-size: 14px;
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+  .fits-phone summary {
+    min-height: 44px;
+    align-content: center;
+  }
+  .fits-phone label:has(> input:is([type="checkbox"], [type="radio"])) {
+    min-height: 44px;
+    align-content: center;
+  }
+  .fits-phone input:is([type="checkbox"], [type="radio"]) {
+    width: 20px;
+    height: 20px;
+  }
+}

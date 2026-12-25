@@ -2,8 +2,9 @@
 // Inventory hub (flowchart page 7).
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment } from "react";
-import type { Item, ViewProps } from "../../app/types";
+import { PageMenu } from "../../lib/PageMenu";
+import { can } from "../../lib/whoIsIn";
+import type { ViewProps } from "../../app/types";
 import { InventoryAnalytics } from "./analytics/InventoryAnalytics";
 import { InventoryDashboard } from "./dashboard/InventoryDashboard";
 import { InventoryDatabase } from "./InventoryDatabase";
@@ -19,41 +20,10 @@ export function InventoryView({ v }: ViewProps) {
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", flex: "1" }}>
-        <aside
-          style={{
-            flex: "1 1 220px",
-            maxWidth: "260px",
-            background: "var(--card)",
-            borderRight: "1px solid var(--line)",
-            padding: "18px 12px",
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <div className="lbl" style={{ padding: "0 14px 10px" }}>
-            Inventory hub
-          </div>
-          {(v.side ?? []).map((s: Item, sIndex: number) => (
-            <Fragment key={sIndex}>
-              <button className={s.cls} onClick={s.go}>
-                {s.label}
-              </button>
-            </Fragment>
-          ))}
-          <SaboSellerButton />
-        </aside>
-        <main
-          style={{
-            flex: "999 1 560px",
-            minWidth: "0",
-            padding: "24px",
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-            gap: "18px",
-          }}
-        >
+        <PageMenu title="Inventory hub" pages={v.side ?? []} open={v.inventoryPage} goTo={v.openInventoryPage}>
+          {can("see_cost") ? <SaboSellerButton /> : null}
+        </PageMenu>
+        <main className="page-main" style={{ flex: "999 1 560px" }}>
           {v.tDash ? <InventoryDashboard v={v} /> : null}
           {v.tDb ? <InventoryDatabase v={v} /> : null}
           {v.tAn ? <InventoryAnalytics v={v} /> : null}

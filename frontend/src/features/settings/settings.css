@@ -1,24 +1,12 @@
 /* Settings (SettingsView.tsx). */
 .set-page {
-  padding: 24px;
   max-width: 980px;
-  width: 100%;
-  margin: 0 auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
   gap: 14px;
 }
 .set-sub {
   color: var(--muted);
   font-size: 13px;
   margin-top: 2px;
-}
-.set-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
 }
 .set-card {
   display: grid;

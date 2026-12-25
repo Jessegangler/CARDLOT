@@ -3,6 +3,7 @@
 
 import { useState, type FormEvent } from "react";
 import type { ViewProps } from "../../../app/types";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
@@ -19,7 +20,8 @@ import {
   type Submission,
   type SubmissionDetails,
 } from "./gradingApi";
-import { GRADERS, countDays, daysBetween, dueNote, graderIn } from "./gradingLogic";
+import { GraderField } from "./GraderField";
+import { countDays, daysBetween, dueNote, graderIn } from "./gradingLogic";
 
 const countCards = (count: number) => `${count} card${count === 1 ? "" : "s"}`;
 
@@ -42,7 +44,7 @@ export function GradingTab({ v }: ViewProps) {
             </div>
           ) : null}
         </div>
-        <button className="btn" onClick={v.openGrading}>
+        <button className="btn" hidden={!can("buy")} onClick={v.openGrading}>
           Send cards for grading
         </button>
       </div>
@@ -113,7 +115,7 @@ function SubmissionCard({ submission, today, saved }: { submission: Submission; 
         />
       ) : null}
       {doing ? null : (
-        <div className="grading-buttons">
+        <div className="grading-buttons" hidden={!can("edit_cards")}>
           <button className="btn" onClick={() => setDoing("receiving")}>
             Mark received
           </button>
@@ -162,7 +164,7 @@ function WithoutDetailsCard({ group, today, saved }: { group: CardsWithoutDetail
         />
       ) : null}
       {doing ? null : (
-        <div className="grading-buttons">
+        <div className="grading-buttons" hidden={!can("edit_cards")}>
           <button className="btn" onClick={() => setDoing("details")}>
             Fill in details
           </button>
@@ -206,18 +208,10 @@ function DetailsForm({ start, save, saved, close }: DetailsFormProps) {
     event.preventDefault();
     void run(() => save({ grader, sent_date: sent, expected_return: due || null }), saved);
   };
-  const graders = GRADERS.some((each) => each === grader) ? GRADERS : [grader, ...GRADERS];
   return (
     <form className="grading-form" onSubmit={submit}>
       <div className="purchase-grid">
-        <label>
-          <span className="lbl">Grader</span>
-          <select className="in" value={grader} onChange={(e) => setGrader(e.target.value)}>
-            {graders.map((each) => (
-              <option key={each}>{each}</option>
-            ))}
-          </select>
-        </label>
+        <GraderField label="Grader" value={grader} onChange={setGrader} />
         <label>
           <span className="lbl">Date sent</span>
           <input className="in" type="date" required value={sent} onChange={(e) => setSent(e.target.value)} />

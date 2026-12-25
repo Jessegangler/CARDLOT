@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { can } from "../../lib/whoIsIn";
 import { useAction } from "../bookkeeping/useLoad";
 import { checkBuy, lotFor } from "../inventory/showMode/buyLogic";
 import { BuyPanel } from "../inventory/showMode/BuyPanel";
@@ -30,7 +31,7 @@ interface RunningShowProps extends ViewProps {
 }
 
 export function RunningShow({ v, show, update, offline }: RunningShowProps) {
-  const [panel, setPanel] = useState<Panel>(show.has_cash_box ? "sale" : "buy");
+  const [panel, setPanel] = useState<Panel>(can("sell") && (show.has_cash_box || !can("buy")) ? "sale" : "buy");
   const [trading, setTrading] = useState(false);
   const { busy, error, run, clearError } = useAction();
   const entries = useEntries(show, update);
@@ -63,9 +64,9 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
       <WhereEntriesAre entries={entries} offline={offline} />
       <TotalsBar show={show} />
 
-      <div className="show-mode-side">
+      <div className="show-mode-side" hidden={!can("sell") && !can("buy")}>
         <div className="show-mode-tabs">
-          {KINDS.map((kind) => (
+          {KINDS.filter((kind) => can(kind === "sale" ? "sell" : "buy")).map((kind) => (
             <button
               key={kind}
               className={panel === kind ? "btn show-mode-big" : "btn2 show-mode-big"}
@@ -75,6 +76,7 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
             </button>
           ))}
           <button
+            hidden={!can("sell")}
             className={panel === "close" ? "btn show-mode-big" : "btn2 show-mode-big"}
             onClick={() => setPanel("close")}
           >

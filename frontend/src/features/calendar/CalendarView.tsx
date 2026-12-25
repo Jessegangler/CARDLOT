@@ -6,6 +6,7 @@ import "./calendar.css";
 import type { Item, ViewProps } from "../../app/types";
 import { css } from "../../lib/css";
 import { useClickAway } from "../../lib/useClickAway";
+import { can } from "../../lib/whoIsIn";
 import { CalendarShowButtons } from "./CalendarShowButtons";
 import { ReminderFields } from "./ReminderFields";
 
@@ -17,19 +18,7 @@ export function CalendarView({ v }: ViewProps) {
   useEffect(() => refresh?.(), [refresh]);
   return (
     <>
-      <main
-        style={{
-          padding: "24px",
-          maxWidth: "1440px",
-          width: "100%",
-          boxSizing: "border-box",
-          margin: "0 auto",
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "18px",
-          alignItems: "flex-start",
-        }}
-      >
+      <main className="page-main page-middle calendar-page">
         <section className="card" style={{ flex: "999 1 640px", minWidth: "0" }}>
           <div
             style={{
@@ -299,6 +288,7 @@ export function CalendarView({ v }: ViewProps) {
                                 </>
                               ) : null}
                               <button
+                                hidden={!can("team")}
                                 className={d.addCls}
                                 onClick={d.add}
                                 style={{ marginTop: "auto", position: "relative", overflow: "hidden" }}
@@ -746,7 +736,11 @@ export function CalendarView({ v }: ViewProps) {
               </>
             ) : null}
           </section>
-          <section className="card" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <section
+            className="card"
+            hidden={!can("team")}
+            style={{ display: "flex", flexDirection: "column", gap: "10px" }}
+          >
             <div>
               <div className="lbl" style={{ color: "#d7263d" }}>
                 Add event

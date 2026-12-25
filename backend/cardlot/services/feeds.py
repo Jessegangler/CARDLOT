@@ -35,8 +35,9 @@ from ..models import (
     User,
     as_utc,
 )
+from ..permissions import Permission, require
 from . import accounts as acct
-from . import ledger, show_posting, wallet_matching
+from . import show_posting, wallet_matching
 from .booking import book
 from .ledger import LineInput
 
@@ -71,7 +72,7 @@ def import_bank_file(
     session: Session, user: User | None, data: bytes | str, file_name: str = "", account_name: str = acct.BUSINESS_BANK
 ) -> FeedImportResult:
     """B7 A: lines already imported (same account, date, description, amount, balance, check number) are skipped."""
-    ledger.require_writer(user, "import bank files")
+    require(user, "import bank files", Permission.KEEP_BOOKS)
     account_id = acct.account_id(session, account_name)
     rows = bank_csv.parse(data)
     known = set(session.scalars(select(FeedLine.dedup_key).where(FeedLine.account_id == account_id)))
@@ -177,7 +178,7 @@ def _account_suggested(session: Session, account_id: int | None) -> Account | No
 
 def match_line(session: Session, user: User | None, line: FeedLine, entry_ids: list[int]) -> FeedLine:
     """Confirm a line against one or more booked entries. Their amounts on this account must add up to the line."""
-    ledger.require_approver(user, "reconcile")
+    require(user, "reconcile", Permission.POST)
     _require_unmatched(line)
     if not entry_ids:
         raise BookkeepingError("Pick at least one entry.")
@@ -235,7 +236,7 @@ def create_split_from_line(
 ) -> JournalEntry:
     """B7 D 'EBAY C': one bank line booked across several accounts, e.g. a refund eBay charged to the bank:
     4000 and 4110 for the refund, a negative part for the fee eBay returned to 6041."""
-    ledger.require_approver(user, "code bank lines")
+    require(user, "code bank lines", Permission.POST)
     _require_unmatched(line)
     show = _show_to_wrap_up(session, line)
     if show is not None:
@@ -328,7 +329,7 @@ def match_candidates(session: Session, line: FeedLine) -> list[MatchCandidate]:
 
 def set_note(session: Session, user: User | None, line: FeedLine, note: str) -> FeedLine:
     """Reconcile's Discuss tab: keep a note on a line, e.g. a question for the accountant."""
-    ledger.require_writer(user, "add notes to bank lines")
+    require(user, "add notes to bank lines", Permission.KEEP_BOOKS)
     line.note = note.strip()
     audit.log(session, user, "feed.note", "feed_line", line.id, line.note)
     return line
@@ -337,7 +338,7 @@ def set_note(session: Session, user: User | None, line: FeedLine, note: str) -> 
 def approve_suggested_matches(session: Session, user: User | None, account_id: int) -> int:
     """One click: confirm every unmatched line whose suggestion is a booked entry or payout. Returns the count.
     A flagged line waits for a person to look at it by itself."""
-    ledger.require_approver(user, "reconcile")
+    require(user, "reconcile", Permission.POST)
     waiting = unmatched_lines(session, account_id)
     for line in waiting:
         if line.status != FeedLineStatus.UNMATCHED:
@@ -380,7 +381,7 @@ def _checked_pattern(session: Session, pattern: str, account_id: int) -> str:
 
 
 def save_rule(session: Session, user: User | None, pattern: str, account_id: int, description: str) -> MatchRule:
-    ledger.require_approver(user, "save rules")
+    require(user, "save rules", Permission.SET_UP_BOOKS)
     rule = MatchRule(
         pattern=_checked_pattern(session, pattern, account_id),
         account_id=account_id,
@@ -396,7 +397,7 @@ def save_rule(session: Session, user: User | None, pattern: str, account_id: int
 def update_rule(
     session: Session, user: User | None, rule_id: int, pattern: str, account_id: int, description: str
 ) -> MatchRule:
-    ledger.require_approver(user, "change rules")
+    require(user, "change rules", Permission.SET_UP_BOOKS)
     rule = _rule(session, rule_id)
     rule.pattern = _checked_pattern(session, pattern, account_id)
     rule.account_id = account_id
@@ -408,7 +409,7 @@ def update_rule(
 
 def delete_rule(session: Session, user: User | None, rule_id: int) -> None:
     """A rule only suggests; nothing booked points to it, so it can go."""
-    ledger.require_approver(user, "delete rules")
+    require(user, "delete rules", Permission.SET_UP_BOOKS)
     rule = _rule(session, rule_id)
     audit.log(session, user, "rule.delete", "match_rule", rule.id, f"{rule.pattern} -> {rule.account_id}")
     session.delete(rule)

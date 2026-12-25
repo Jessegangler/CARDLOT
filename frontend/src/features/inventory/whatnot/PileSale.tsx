@@ -2,6 +2,7 @@
 // server takes them out of the pile at once, and never more than there are.
 
 import { useState, type FormEvent } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadLots } from "../../performance/performanceApi";
 import { LotSelect } from "../lowValue/LotSelect";
@@ -18,7 +19,7 @@ interface PileSaleProps {
 
 export function PileSale({ busy, sold, sell }: PileSaleProps) {
   const pool = useLoad(loadLowValueCards, String(sold));
-  const lots = useLoad(loadLots, String(sold));
+  const lots = useLoad(async () => (can("see_cost") ? loadLots() : []), String(sold));
   const [lot, setLot] = useState("");
   const [count, setCount] = useState("");
   const [price, setPrice] = useState("");

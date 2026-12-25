@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { loadWrappedShows, type WrappedShow } from "../../events/eventsApi";
 import { addDays, BEGINNING, todayLocal } from "../dateRange";
@@ -23,8 +24,8 @@ export interface RecapNotesState {
 /** The recaps that ended lately, for the sticky note boards on Home. Loaded once for all three boards. */
 export function useRecapNotes(): RecapNotesState {
   const today = todayLocal();
-  const loaded = useLoad(() => loadSalesAndGoals(today), today);
-  const shows = useLoad(loadWrappedShows, today);
+  const loaded = useLoad(async () => (can("see_cost") ? loadSalesAndGoals(today) : null), today);
+  const shows = useLoad(async () => (can("see_cost") ? loadWrappedShows() : null), today);
   const [watched, setWatched] = useState(readWatched);
 
   const notesFor = (person: string) => {

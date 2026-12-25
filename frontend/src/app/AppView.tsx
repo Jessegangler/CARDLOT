@@ -35,14 +35,19 @@ import { SettingsView } from "../features/settings/SettingsView";
 import { UpdateNote } from "../features/update/UpdateNote";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
+import { can } from "../lib/whoIsIn";
 
 export function AppView({ v }: ViewProps) {
   return (
     <>
-      <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). Bookkeeping doesn't have them yet (#457). */}
+      <div
+        className={v.isBooks ? v.themeCls : `${v.themeCls} fits-phone`}
+        style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
+      >
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
-        {v.showChrome ? <UpdateNote canUpdate={v.role !== "accountant"} /> : null}
+        {v.showChrome ? <UpdateNote canUpdate={can("update")} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.showChrome ? <DoubleSaleAlert /> : null}
         {v.isHome ? <HomeView v={v} /> : null}
@@ -79,12 +84,7 @@ export function AppView({ v }: ViewProps) {
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}
-        <FoundWindows
-          cardId={v.foundCardId}
-          entryId={v.foundEntryId}
-          isApprover={v.role === "approver"}
-          close={v.closeFound}
-        />
+        <FoundWindows cardId={v.foundCardId} entryId={v.foundEntryId} isApprover={v.canPost} close={v.closeFound} />
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.resellCards?.length ? <SaboSeller only={v.resellCards} useListedPrice onClose={v.closeResell} /> : null}
         {v.showSpreadsheet ? <SpreadsheetModal v={v} /> : null}

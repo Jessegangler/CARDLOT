@@ -1,7 +1,9 @@
 // View model for inventory: turns state into the values and handlers the views render.
 // Methods run with `this` = the AppLogic instance (state, setState, say).
 
+import { mayOpen } from "../../lib/access";
 import { ApiError } from "../../lib/apiClient";
+import { can } from "../../lib/whoIsIn";
 import { savePictures } from "./addCards/cardScanApi";
 import { batchRequest, checkBatch, emptyBatch, shareWithRows } from "./bulkAddLogic";
 import { newLotFor, postPurchase } from "./purchase/purchaseApi";
@@ -23,13 +25,10 @@ export const inventoryMethods = {
       ["low", "Low-value cards"],
       ["returns", "Returns and lost cards"],
     ];
-    const side = sideDefs.map(([k, l]) => ({
-      label: l,
-      cls: s.tab === k ? "sp spOn" : "sp",
-      go: set({ tab: k, cardsSearch: null }),
-    }));
     return {
-      side,
+      side: sideDefs.filter(([key]) => mayOpen("inventory", key)).map(([key, label]) => ({ key, label })),
+      inventoryPage: s.tab,
+      openInventoryPage: (tab) => this.setState({ tab, cardsSearch: null }),
       ...(() => {
         const b = s.bulk;
         const setB = (o) => this.setState({ bulk: { ...this.state.bulk, error: "", ...o } });
@@ -66,7 +65,7 @@ export const inventoryMethods = {
           saveSale: (buyer, total) => {
             this.setState({ saleOpen: false, saleCards: [], cardsAdded: this.state.cardsAdded + 1 });
             this.say(
-              s.role === "approver"
+              can("post")
                 ? `Sale to ${buyer} posted: ${total}.`
                 : `Sale to ${buyer} saved as a draft: ${total}. The approver posts it.`,
             );
@@ -147,7 +146,7 @@ export const inventoryMethods = {
             this.setState({ bulk: { ...b, error: "", saving: true } });
             try {
               const lot = await newLotFor(b.from, countCards(b.rows));
-              const saved = await postPurchase(batchRequest(b, lot, s.role === "approver"));
+              const saved = await postPurchase(batchRequest(b, lot, can("post")));
               const warnings = [...saved.warnings, ...(await savePictures(b.rows, saved.cards))];
               this.setState({ bulk: emptyBatch(), bulkOpen: false, cardsAdded: this.state.cardsAdded + 1 });
               const serials = saved.cards.map((card) => card.serial);

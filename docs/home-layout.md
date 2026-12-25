@@ -21,7 +21,7 @@ under it works for 1 to 12 people.
 
 ## Three layouts
 
-`useHomeSize()` picks one by the width of the window. It is asked in code, because the order of the page differs and the
+`useScreenSize()` picks one by the width of the window. It is asked in code, because the order of the page differs and the
 keyboard and screen readers follow that order.
 
 |                                                            | Up to 4 people                                                                                             | 5 or more                       |

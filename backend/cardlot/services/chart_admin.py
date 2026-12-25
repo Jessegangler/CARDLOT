@@ -21,11 +21,11 @@ from sqlalchemy.orm import Session, object_session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Account, FeedLine, JournalLine, MatchRule, User
+from ..permissions import Permission, require
 from . import accounts as acct
 from . import business, expenses, partners, reports
 from .chart import KIND_BY_XERO_TYPE, TAX_EXEMPT, TAX_RATES, XERO_BANK_TYPE, add_recommended_accounts, recommended_chart
 from .consigned_sales import ADDED_WHEN_NEEDED
-from .ledger import require_approver
 
 ACCOUNT_TYPES = tuple(KIND_BY_XERO_TYPE)
 LONGEST_TAX_RATE = Account.tax_rate.type.length
@@ -102,7 +102,7 @@ def missing_posting_rule_accounts(session: Session) -> list[str]:
 
 def add_recommended(session: Session, user: User, posting_rule_accounts_only: bool) -> list[Account]:
     """Fill the chart from the recommended chart: every missing account, or only those the posting rules need."""
-    require_approver(user, "change the chart of accounts")
+    require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
     added = add_recommended_accounts(session, posting_rule_accounts(session) if posting_rule_accounts_only else None)
     for account in added:
         audit.log(session, user, "account.create", "account", account.id, f"{account_label(account)} (recommended)")
@@ -151,7 +151,7 @@ def tax_rates(session: Session) -> list[str]:
 
 def create_account(session: Session, user: User, data: AccountInput, *, any_tax_rate: bool = False) -> Account:
     """``any_tax_rate``: from another program's chart, whose rate names are kept as they are."""
-    require_approver(user, "change the chart of accounts")
+    require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
     data = _cleaned(data)
     _check_input(session, data, existing=None, any_tax_rate=any_tax_rate)
     account = Account(
@@ -174,7 +174,7 @@ def update_account(
     session: Session, user: User, account_id: int, data: AccountInput, *, any_tax_rate: bool = False
 ) -> Account:
     """``any_tax_rate`` as in ``create_account``."""
-    require_approver(user, "change the chart of accounts")
+    require(user, "change the chart of accounts", Permission.SET_UP_BOOKS)
     account = _load(session, account_id)
     data = _cleaned(data)
     _check_input(session, data, existing=account, any_tax_rate=any_tax_rate)
@@ -202,7 +202,7 @@ def update_account(
 
 def archive_accounts(session: Session, user: User, account_ids: list[int]) -> list[Account]:
     """Archived accounts stay in old entries and reports but take no new entries (ledger refuses them)."""
-    require_approver(user, "archive accounts")
+    require(user, "archive accounts", Permission.SET_UP_BOOKS)
     chosen = _load_many(session, account_ids)
     _refuse_posting_rule_accounts(chosen, "archived")
     for account in chosen:
@@ -213,7 +213,7 @@ def archive_accounts(session: Session, user: User, account_ids: list[int]) -> li
 
 
 def restore_accounts(session: Session, user: User, account_ids: list[int]) -> list[Account]:
-    require_approver(user, "restore accounts")
+    require(user, "restore accounts", Permission.SET_UP_BOOKS)
     chosen = _load_many(session, account_ids)
     for account in chosen:
         account.active = True
@@ -224,7 +224,7 @@ def restore_accounts(session: Session, user: User, account_ids: list[int]) -> li
 
 def delete_accounts(session: Session, user: User, account_ids: list[int]) -> int:
     """Delete accounts nothing points to. All or nothing: one refusal keeps every account."""
-    require_approver(user, "delete accounts")
+    require(user, "delete accounts", Permission.SET_UP_BOOKS)
     chosen = _load_many(session, account_ids)
     _refuse_posting_rule_accounts(chosen, "deleted")
     in_use = accounts_with_activity(session)
@@ -241,7 +241,7 @@ def delete_accounts(session: Session, user: User, account_ids: list[int]) -> int
 
 
 def set_tax_rate(session: Session, user: User, account_ids: list[int], tax_rate: str) -> list[Account]:
-    require_approver(user, "change tax rates")
+    require(user, "change tax rates", Permission.SET_UP_BOOKS)
     _check_tax_rate(session, tax_rate)
     chosen = _load_many(session, account_ids)
     for account in chosen:

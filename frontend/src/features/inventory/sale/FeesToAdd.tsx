@@ -2,6 +2,7 @@
 // before fees.
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -37,13 +38,14 @@ function FeeRow({ sale, canPost, onAdded }: { sale: SaleWithoutFee; canPost: boo
       </span>
       <input
         className="in purchase-card-price"
+        hidden={!can("sell")}
         inputMode="decimal"
         placeholder="Fee they kept"
         aria-label={`Fee kept on ${sale.reference}`}
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
       />
-      <button className="btn2" disabled={add.busy || fee.cents === null} onClick={save}>
+      <button className="btn2" hidden={!can("sell")} disabled={add.busy || fee.cents === null} onClick={save}>
         Add the fee
       </button>
       {problem ? (
