@@ -1123,6 +1123,10 @@ class FeedLine(Base):
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Plaid's transaction id, once the live bank feed has seen this line (services/bank_connections.py).
     external_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    # PayPal and Venmo lines (#145): "fee" or "transfer" when the statement says so (imports/wallet.py LineRole).
+    role: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    # Why a person must look at the line before it is booked. Such a line is never matched by "OK every match".
+    flag: Mapped[str] = mapped_column(String(255), default="", server_default="")
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
@@ -1309,6 +1313,8 @@ class ShowJob(Base):
     job: Mapped[str] = mapped_column(String(120))
     owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
     due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
+    # Removed jobs stay, so their number is never given to another one: to-dos remember their job by it.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class NoteSubject(Base):

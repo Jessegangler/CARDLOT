@@ -124,6 +124,7 @@ export function StatementLineRow({
         <div className="recStatementText">
           <div className="bkMuted">{shortDate(line.line_date)}</div>
           <div className="recDescription">{line.description}</div>
+          {line.flag ? <div className="recNoteFlag">Check first: {line.flag}</div> : null}
           {line.note ? <div className="recNoteFlag">Note: {line.note}</div> : null}
         </div>
         <div className="recMoney">
