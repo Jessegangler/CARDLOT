@@ -228,8 +228,17 @@ class Account(Base):
 
     @property
     def is_bank(self) -> bool:
-        """Money accounts (bank, PayPal, Venmo, cash) are the ones with statement feeds (B7)."""
+        """The business's own money: bank, PayPal, Venmo, cash boxes and other payment apps (B7)."""
         return self.xero_type == "Bank"
+
+    @property
+    def is_credit_card(self) -> bool:
+        return self.xero_type == "Credit Card"
+
+    @property
+    def is_money_account(self) -> bool:
+        """Has statements, and can pay for things. A credit card is one too, but what is on it is owed (#432)."""
+        return self.is_bank or self.is_credit_card
 
 
 class Channel(enum.StrEnum):

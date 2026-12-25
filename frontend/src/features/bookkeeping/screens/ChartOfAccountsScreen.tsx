@@ -9,6 +9,7 @@ import { money } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { refreshPaymentAccounts } from "../../settings/businessApi";
 import { AccountFormModal, type AccountFormMode } from "./chart/AccountFormModal";
 import { ChangeTaxRateModal, DeleteAccountsModal } from "./chart/BulkActionModals";
 import { EmptyChartPanel, MissingAccountsWarning } from "./chart/ChartStartPanels";
@@ -60,6 +61,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
     setSelectedIds(new Set());
     accounts.reload();
     postingRuleCheck.reload();
+    refreshPaymentAccounts();
   }
 
   function toggle(id: number) {

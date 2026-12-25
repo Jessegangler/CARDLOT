@@ -161,6 +161,8 @@ def record_trade(
     if any(credit <= 0 for credit in credits):
         raise BookkeepingError("Say what each of our cards counted for.")
     _check_trade_cash(sum(credits), cash_paid_cents, cash_received_cents, cash_method)
+    if cash_received_cents and not acct.can_be_paid_into(session, cash_method):
+        raise BookkeepingError(f"Their cash can't come in on {acct.payment_name(session, cash_method)}.")
     new_total = sum(card.price_cents for card in cards_in)
     if new_total != (worth := sum(credits) + cash_paid_cents - cash_received_cents):
         raise BookkeepingError(
