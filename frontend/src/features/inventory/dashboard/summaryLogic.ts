@@ -28,7 +28,7 @@ export function tiles(summary: InventorySummary): Tile[] {
   const unpriced = summary.listed_without_price;
   const lowValue = summary.low_value;
   return [
-    { label: "Cards in stock", value: String(summary.cards_in_stock), note: "Hold, Listed, At grader" },
+    { label: "Cards in stock", value: String(summary.cards_in_stock), note: uses("grading") ? "Hold, Listed, At grader" : "Hold, Listed" },
     {
       label: "Cost in stock",
       value: formatCents(summary.cost_in_stock_cents),

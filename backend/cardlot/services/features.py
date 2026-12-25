@@ -139,5 +139,5 @@ def switch(session: Session, user: User | None, key: str, on: bool) -> None:
     if key not in FEATURES:
         raise BookkeepingError("CARDLOT has no such part to turn on or off.")
     off = [each for each in turned_off(session) if each != key] + ([] if on else [key])
-    said = f"{FEATURES[key][0]} turned {'on' if on else 'off'}"
+    said = f"list of what we use: {FEATURES[key][0]} is {'on' if on else 'off'}"
     business_choices.save(session, user, FEATURES_OFF, off, said)
