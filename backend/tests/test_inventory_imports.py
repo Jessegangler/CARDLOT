@@ -11,7 +11,19 @@ from conftest import sign_in
 from sqlalchemy import func, select
 
 from cardlot.db import session_scope
-from cardlot.models import Card, CardPhoto, CardStatus, Channel, JournalEntry, PhotoSide, WaitingSale, WhatnotShowPlan
+from cardlot.models import (
+    Card,
+    CardPhoto,
+    CardShow,
+    CardShowDraft,
+    CardStatus,
+    Channel,
+    JournalEntry,
+    PhotoSide,
+    WaitingSale,
+    WhatnotShowPlan,
+)
+from cardlot.services import business
 
 PREVIEWS, IMPORTS = "/api/inventory/import-previews", "/api/inventory/imports"
 SHEET = """Card,Paid,Shipping,Qty,Sold on,Sold price,Where sold,Bought from,My mood,Lot,Bought
@@ -147,6 +159,28 @@ def test_a_card_that_was_used_since_blocks_the_undo(client, headers, use, words)
     refused = client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers)
     assert refused.status_code == 400 and words in refused.json()["detail"]
     assert len(saved_cards(client)) == 3
+
+
+@pytest.mark.parametrize("letters", ["", "TST"])
+def test_a_card_in_a_sale_being_typed_at_a_show_blocks_the_undo(client, headers, letters):
+    """The half typed sale names its cards by serial, which starts with the business's own letters."""
+    with session_scope(client.app.state.session_factory) as session:
+        profile = business.profile(session)
+        profile.serial_prefix = letters
+        session.add(profile)
+    made = bring_in(client, headers).json()
+    card = saved_cards(client)[0]
+    assert card.serial == f"{letters or 'CL'}-000001"
+    with session_scope(client.app.state.session_factory) as session:
+        show = CardShow(client_id="TEST-show", name="TEST show", show_date=date(2026, 12, 5), start_cash_cents=0)
+        session.add(show)
+        session.flush()
+        content = json.dumps({"cards": [{"id": card.id, "serial": card.serial, "price": "5"}]})
+        whose = {"show_id": show.id, "client_id": "TEST-sale", "device_id": "TEST-1", "device": "iPad"}
+        session.add(CardShowDraft(kind="sale", content=content, **whose))
+    refused = client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers)
+    assert refused.status_code == 400
+    assert f"{card.serial} (in a sale being typed at a card show)" in refused.json()["detail"]
 
 
 def test_a_lot_with_several_dates_becomes_a_lot_per_date(client, headers):
