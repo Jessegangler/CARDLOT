@@ -10,8 +10,9 @@ WorkingDirectory=/opt/cardlot/backend
 EnvironmentFile=/etc/cardlot/settings.env
 # Only Caddy, on this same server, can reach it, and only Caddy is believed about where a visitor comes from.
 # One worker: the background checks and the eBay call limits count per copy that runs.
-ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1
-Restart=on-failure
+ExecStart=/opt/cardlot/backend/.venv/bin/python -m uvicorn cardlot.api:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 10
+# Always: after "Restore" CARDLOT closes itself, and the backup goes back when it opens.
+Restart=always
 RestartSec=5
 
 # It can write in its data folder and nowhere else.

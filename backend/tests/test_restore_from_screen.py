@@ -167,6 +167,24 @@ def test_a_browser_on_another_device_never_restores(client):
     assert client.get("/api/backups/restore", headers=headers).json()["pending"] is None
 
 
+def test_online_it_restores_from_any_browser_and_restarts_itself(client, tmp_path):
+    headers = sign_in(client, "test-approver")
+    backup, _data = newest_zip(client, headers)
+    restarts = []
+    client.app.state.restart = lambda: restarts.append("restart")
+    elsewhere = TestClient(client.app, base_url="https://cards.example.com", client=("203.0.113.5", 50000))
+
+    wrong = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "yes"}, headers=headers)
+    accountant = sign_in(client, "test-accountant")
+    refused = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=accountant)
+    assert wrong.status_code == 400 and refused.status_code == 403
+    assert restarts == []
+
+    asked = elsewhere.post("/api/backups/restore", json={"name": backup, "confirm": "RESTORE"}, headers=headers)
+    assert asked.json()["pending"] == backup and asked.json()["restarts_itself"]
+    assert restarts == ["restart"]
+
+
 def drop(client, headers, name, data):
     return client.post("/api/backups/restore/check", files={"file": (name, data)}, headers=headers)
 

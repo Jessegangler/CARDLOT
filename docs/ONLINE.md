@@ -4,8 +4,8 @@ One small server runs CARDLOT and holds its database, files and backups. People 
 address and sign in ([#81](https://github.com/Jessegangler/CARDLOT/issues/81)). `scripts/server/` has everything the
 server needs. One server is one business.
 
-**Not ready for real data yet.** Still to come: the Update and Restore buttons for a server (they only work on a Windows
-PC today), a second copy of the backups away from the server, and the rest of the user accounts (#438).
+**Not ready for real data yet.** Still to come: a try on a real server, a second copy of the backups away from the
+server, and the rest of the user accounts (#438).
 
 ## Set it up
 
@@ -35,6 +35,18 @@ To let people ask for the link themselves, get an account at a mail service that
 settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASSWORD` and `CARDLOT_MAIL_FROM`. Check that
 `CARDLOT_ADDRESS` is your web address there too: the link starts with it. Everyone then fills in their own email address
 in **Settings › Account**. Until this is set, no email is sent.
+
+## Update it
+
+`cardlot-update`, as root. It shows what changed and asks once, saves a checked backup, closes CARDLOT, updates it and
+opens it again. If anything fails, the version from before comes back, with its books. Was it cut off halfway? Run it
+again: it goes back first. People can't use CARDLOT for those minutes, so not during a show or an import.
+
+## Put a backup back
+
+**Settings › Backups › Restore**, from any browser, for the approver only. It saves today first. CARDLOT then closes and
+opens again by itself, and everyone signs in again. Doesn't CARDLOT open at all? On the server: `systemctl stop cardlot`,
+`cardlot-manage restore <file>`, `systemctl start cardlot`. The backups are in `/var/lib/cardlot/backups`.
 
 ## What is where
 
