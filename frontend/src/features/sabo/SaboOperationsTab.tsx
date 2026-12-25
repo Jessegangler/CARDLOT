@@ -19,6 +19,7 @@ import { HOLD_BY_COST } from "./saboLogic";
 import { ShippingWatch } from "./ShippingWatch";
 import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { EbayConnection } from "./EbayConnection";
+import { loadEbayHealth } from "./ebayHealthApi";
 import { ListAgain } from "./ListAgain";
 import { ShowDayTodos } from "./ShowDayTodos";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
@@ -97,10 +98,15 @@ function Section({ title, about, children }: { title: string; about: string; chi
   );
 }
 
-/** With eBay turned off (#492), only while a card that left us may still be for sale there. */
+/** With eBay turned off (#492), only while a card can still sell there with nobody to stop it: one that left us and may
+ * still be live, or a card that is listed while the connection to eBay doesn't work. */
 function StillLiveSection() {
-  const list = useLoad(async () => (uses("ebay") ? null : loadStillLive()));
-  if (!uses("ebay") && !list.data?.length && !list.error) return null;
+  const isNeeded = useLoad(async () => {
+    if (uses("ebay")) return true;
+    const [stillLive, health] = await Promise.all([loadStillLive(), loadEbayHealth()]);
+    return Boolean(stillLive.length || health.problem || health.at_risk.length);
+  });
+  if (!uses("ebay") && !isNeeded.data && !isNeeded.error) return null;
   return (
     <Section title="Still live on eBay" about="Cards sold, traded or taken off while they were listed on eBay.">
       <EbayConnection />

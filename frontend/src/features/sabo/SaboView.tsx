@@ -71,7 +71,6 @@ export function SaboView({ v }: ViewProps) {
           </section>
           {uses("ebay") ? (
             <>
-              {" "}
               <section className="sbSec" aria-label="Prices to look at" style={{ marginBottom: "10px" }}>
                 <h2 className="h2" style={{ margin: "0", fontSize: "26px" }}>
                   Prices to look at
