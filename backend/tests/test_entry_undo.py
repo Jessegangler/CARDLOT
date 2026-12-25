@@ -220,3 +220,34 @@ def test_the_screens_delete_button_takes_the_cards_too(client):
     entry_id = bought["entry"]["id"]
     assert client.delete(f"/api/bookkeeping/entries/{entry_id}", headers=headers).status_code == 200
     assert client.get("/api/inventory/cards", headers=headers).json() == []
+
+
+@pytest.mark.parametrize("posted", [True, False])
+@pytest.mark.parametrize("gone", [0, 60])
+def test_low_value_cards_that_left_the_pile_keep_their_purchase(session, approver, posted, gone):
+    bought = low_value_cards.add_cards(
+        session,
+        approver,
+        move_date=DAY,
+        cards=100,
+        cost_cents=1000,
+        payment=purchases.Payment(PaymentMethod.BANK),
+        post_now=posted,
+    )
+    if gone:
+        low_value_cards.give_away(session, approver, move_date=DAY, cards=gone, post_now=True)
+    session.commit()
+
+    def undo():
+        if posted:
+            entry_undo.reverse_entry(session, approver, bought.entry, DAY)
+        else:
+            entry_undo.delete_draft(session, approver, bought.entry)
+
+    if gone:
+        with pytest.raises(BookkeepingError, match="Undo those first"):
+            undo()
+        session.rollback()
+    else:
+        undo()
+    assert low_value_cards.pool(session).cards == (100 - gone if gone else 0)

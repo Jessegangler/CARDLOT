@@ -23,6 +23,8 @@ from ..models import (
     GradingSubmission,
     JournalEntry,
     JournalLine,
+    LowValueMove,
+    LowValueMoveKind,
     Payout,
     Sale,
     SaleItemOutcome,
@@ -30,19 +32,23 @@ from ..models import (
     WhatnotShowCard,
 )
 from . import accounts as acct
-from . import consigned_sales, ledger
+from . import consigned_sales, ledger, low_value_cards
 from .cards import GONE_STATUSES, SELLABLE_STATUSES, load_card, put_back, sold_in_app
 
 # The entries that move cards one line at a time. Those of a sale are undone through the sale itself.
 CARD_MOVING_SOURCES = {EntrySource.PURCHASE, EntrySource.PARTNER, EntrySource.WRITE_OFF}
 
 
-def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> None:
+def delete_draft(session: Session, user: User | None, entry: JournalEntry, *, at_show: bool = False) -> None:
+    """``at_show``: card_shows.py checks the low-value pile itself, once a corrected buy is in it."""
+    added_to_pile = _added_to_pile(session, entry)
     if entry.status == EntryStatus.DRAFT:
         ledger.require_writer(user, "delete drafts")
         _undo_cards(session, entry)
         _delete_sales(session, entry)
     ledger.delete_draft(session, user, entry)
+    if added_to_pile and not at_show:
+        low_value_cards.require_possible_pool(session)
 
 
 def reverse_entry(
@@ -51,7 +57,17 @@ def reverse_entry(
     reversal = ledger.reverse_entry(session, user, entry, reversal_date, at_show=at_show)
     _undo_cards(session, entry)
     session.flush()
+    if _added_to_pile(session, entry) and not at_show:
+        low_value_cards.require_possible_pool(session)
     return reversal
+
+
+def _added_to_pile(session: Session, entry: JournalEntry) -> bool:
+    """The entry bought low-value cards. Others may have left the pile since, and they can't have come from nowhere."""
+    added = select(LowValueMove.id).where(
+        LowValueMove.entry_id == entry.id, LowValueMove.kind == LowValueMoveKind.ADDED
+    )
+    return session.scalars(added).first() is not None
 
 
 def _undo_cards(session: Session, entry: JournalEntry) -> None:
