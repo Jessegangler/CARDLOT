@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..models import Account, AccountKind, EntryStatus, JournalEntry, JournalLine
 from . import accounts as acct
 from . import business, owner_accounts
-from .chart import XERO_BANK_TYPE
+from .chart import MONEY_ACCOUNT_TYPES
 
 # Where the money for a purchase comes from, besides the bank accounts. A bill still to pay is spent too.
 PAID_FROM = {acct.CASH_ON_HAND, acct.DUE_TO_MEMBER, acct.ACCOUNTS_PAYABLE}
@@ -92,7 +92,7 @@ def _spent_on_cards(lines: list[Row]) -> int:
     if _net(line for line in lines if line.code == acct.COST_OF_GOODS_SOLD) < 0:
         return 0
     into_stock = _net(line for line in lines if line.code == acct.CARD_INVENTORY)
-    paid = -_net(line for line in lines if line.xero_type == XERO_BANK_TYPE or line.code in PAID_FROM)
+    paid = -_net(line for line in lines if line.xero_type in MONEY_ACCOUNT_TYPES or line.code in PAID_FROM)
     return max(0, min(into_stock, paid))
 
 

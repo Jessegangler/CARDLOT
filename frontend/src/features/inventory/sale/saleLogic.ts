@@ -5,19 +5,28 @@
  * 2230 tax, and moves each card's cost to 5000. Pure functions in whole cents.
  */
 
+import { accountsToBePaidInto, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
 import type { CardRow } from "../cards/cardsApi";
 import { feeCents as consignmentFee } from "../consignment/consignmentLogic";
 import type { NamedPile } from "../lowValue/lowValueApi";
 import { amountText, parseCards } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 
-export type SalePayment = "show_cash" | "paypal" | "venmo" | "zelle";
-export const SALE_PAYMENT_LABELS: Record<SalePayment, string> = {
+type NamedSalePayment = "show_cash" | "paypal" | "venmo" | "zelle";
+export type SalePayment = NamedSalePayment | AccountPayment;
+export const SALE_PAYMENT_LABELS: Record<NamedSalePayment, string> = {
   show_cash: "Cash, in person",
   paypal: "PayPal",
   venmo: "Venmo business",
   zelle: "Zelle",
 };
+
+/** Every way a buyer can pay, with its words. */
+export const waysToBePaid = (): [SalePayment, string][] =>
+  [...(Object.keys(SALE_PAYMENT_LABELS) as NamedSalePayment[]), ...accountsToBePaidInto()].map((payment) => [
+    payment,
+    paymentName(payment, SALE_PAYMENT_LABELS),
+  ]);
 
 /** PayPal and Venmo keep a fee; cash and Zelle don't. */
 export const keepsFee = (payment: SalePayment) => payment === "paypal" || payment === "venmo";
@@ -212,5 +221,5 @@ export function invoiceText(input: SaleInput, preview: SalePreview, payment: Sal
 export function howToPay(payment: SalePayment): string {
   return payment === "show_cash"
     ? "Paid in cash."
-    : `Pay with ${SALE_PAYMENT_LABELS[payment]}, using the business payment link only.`;
+    : `Pay with ${paymentName(payment, SALE_PAYMENT_LABELS)}, using the business payment link only.`;
 }

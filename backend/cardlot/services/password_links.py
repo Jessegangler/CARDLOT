@@ -36,11 +36,16 @@ Wasn't it you? Then do nothing: your password stays as it is.
 """
 
 
+def clean_email(email: str) -> str:
+    cleaned = email.strip().lower()
+    if len(cleaned) > MAX_EMAIL_LENGTH or not EMAIL.fullmatch(cleaned):
+        raise BookkeepingError("That is not an email address.")
+    return cleaned
+
+
 def save_email(session: Session, user: User, email: str) -> None:
     """Settings › Account. The route asks for the password first, because whoever reads this mailbox can get in."""
-    cleaned = email.strip().lower()
-    if cleaned and (len(cleaned) > MAX_EMAIL_LENGTH or not EMAIL.fullmatch(cleaned)):
-        raise BookkeepingError("That is not an email address.")
+    cleaned = clean_email(email) if email.strip() else ""
     if cleaned and session.scalar(select(User.id).where(User.email == cleaned, User.id != user.id)):
         raise BookkeepingError("Someone else here uses that email address already.")
     if cleaned != (user.email or ""):
@@ -53,7 +58,7 @@ def link_for_email(session: Session, email: str, address: str) -> tuple[User, st
     """The person with this email and a new link, or None. Never tell the browser which of the two it was."""
     cleaned = email.strip().lower()
     user = session.scalar(select(User).where(User.email == cleaned)) if cleaned else None
-    if user is None:
+    if user is None or user.switched_off_at:
         return None
     since = datetime.now(UTC) - timedelta(hours=1)
     asked = select(func.count()).where(PasswordLink.user_id == user.id, PasswordLink.made_at > since)
@@ -63,8 +68,10 @@ def link_for_email(session: Session, email: str, address: str) -> tuple[User, st
 
 
 def new_link(session: Session, user: User, address: str) -> str:
+    if user.switched_off_at:
+        raise BookkeepingError(auth.SWITCHED_OFF_MESSAGE)
     token = secrets.token_hex(TOKEN_BYTES)  # letters and digits only: mail apps leave a "-" at the end out of a link
-    session.add(PasswordLink(user_id=user.id, token_hash=_hash(token), made_at=datetime.now(UTC)))
+    session.add(PasswordLink(user_id=user.id, token_hash=hash_token(token), made_at=datetime.now(UTC)))
     audit.log(session, None, "user.password_link", "user", user.id, user.username)
     return address.rstrip("/") + PAGE + token
 
@@ -72,7 +79,7 @@ def new_link(session: Session, user: User, address: str) -> str:
 def use(session: Session, token: str, new_password: str, leaked: auth.LeakedCheck) -> User:
     """Sets the password, ends every session of this person and every other link, and lifts the wait after wrong
     passwords. A password that is refused leaves the link working."""
-    link = session.scalar(select(PasswordLink).where(PasswordLink.token_hash == _hash(token)))
+    link = session.scalar(select(PasswordLink).where(PasswordLink.token_hash == hash_token(token)))
     if link is None or as_utc(link.made_at) < datetime.now(UTC) - WORKS_FOR:
         raise BookkeepingError("This link was used already or is too old. Ask for a new one.")
     auth.check_new_password(new_password, leaked)
@@ -86,5 +93,5 @@ def use(session: Session, token: str, new_password: str, leaked: auth.LeakedChec
     return user
 
 
-def _hash(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()

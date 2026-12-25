@@ -51,8 +51,10 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
         raise BookkeepingError("Enter the buyer's name.")
     if len(fields.buyer_state) != 2 or not fields.buyer_state.isalpha():
         raise BookkeepingError("Enter the buyer's state as two letters, like MI.")
-    if fields.payment_method not in PAYMENTS:
-        raise BookkeepingError("The buyer pays with cash, PayPal, Venmo or Zelle.")
+    if fields.payment_method not in PAYMENTS and not _is_own_account(session, fields.payment_method):
+        raise BookkeepingError(
+            "The buyer pays with cash, PayPal, Venmo, Zelle or into another account of the business."
+        )
     if fields.shipping_cents < 0:
         raise BookkeepingError("Shipping can't be negative.")
     if not fields.cards and not fields.from_pile:
@@ -75,6 +77,12 @@ def _checked(session: Session, fields: SaleFields) -> SaleFields:
         if sum(each.count for each in fields.from_pile if each.pile_id == pile_id) > left:
             raise BookkeepingError(f"Only {left:,} low-value cards are left. Count the pile if there are more.")
     return fields
+
+
+def _is_own_account(session: Session, payment_method: str) -> bool:
+    if not acct.MONEY_ACCOUNT_PAYMENT.fullmatch(payment_method):
+        return False
+    return acct.can_be_paid_into(session, acct.PaymentMethod(payment_method))
 
 
 def total_cents(sale: WaitingSale) -> int:
