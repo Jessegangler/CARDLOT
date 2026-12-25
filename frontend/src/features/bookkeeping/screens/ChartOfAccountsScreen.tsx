@@ -9,6 +9,7 @@ import { money } from "../format";
 import type { ScreenProps } from "../navigation";
 import { Card, ErrorNote, LoadState } from "../ui";
 import { useAction, useLoad } from "../useLoad";
+import { refreshPaymentAccounts } from "../../settings/businessApi";
 import { AccountFormModal, type AccountFormMode } from "./chart/AccountFormModal";
 import { ChangeTaxRateModal, DeleteAccountsModal } from "./chart/BulkActionModals";
 import { EmptyChartPanel, MissingAccountsWarning } from "./chart/ChartStartPanels";
@@ -60,6 +61,7 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
     setSelectedIds(new Set());
     accounts.reload();
     postingRuleCheck.reload();
+    refreshPaymentAccounts();
   }
 
   function toggle(id: number) {
@@ -183,17 +185,19 @@ export function ChartOfAccountsScreen({ isApprover }: ScreenProps) {
             emptyText="No accounts here."
           >
             <div className="wide-table">
-              <table className="bkTable bkChart">
+              <table className="bkTable bkChart bkStack">
                 <thead>
                   <tr>
                     {isApprover ? (
                       <th className="bkTick">
-                        <input
-                          type="checkbox"
-                          aria-label="Tick every account shown"
-                          checked={allTicked}
-                          onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
-                        />
+                        <label className="bkTickBox">
+                          <input
+                            type="checkbox"
+                            aria-label="Tick every account shown"
+                            checked={allTicked}
+                            onChange={() => setSelectedIds(new Set(allTicked ? [] : rows.map((account) => account.id)))}
+                          />
+                        </label>
                       </th>
                     ) : null}
                     {COLUMNS.map((item) => (
@@ -257,11 +261,13 @@ function AccountRow({
     <tr className={ticked ? "bkRowTicked" : undefined}>
       {isApprover ? (
         <td className="bkTick">
-          <input type="checkbox" aria-label={`Tick ${account.name}`} checked={ticked} onChange={onTick} />
+          <label className="bkTickBox">
+            <input type="checkbox" aria-label={`Tick ${account.name}`} checked={ticked} onChange={onTick} />
+          </label>
         </td>
       ) : null}
       <td>{account.code}</td>
-      <td>
+      <td className="bkStackName">
         {isApprover ? (
           <button className="acctLink bkAccountName" onClick={onOpen}>
             {account.name}
@@ -273,7 +279,9 @@ function AccountRow({
       </td>
       <td>{account.xero_type}</td>
       <td>{account.tax_rate}</td>
-      <td className="num">{money(account.ytd_cents)}</td>
+      <td className="num" data-label="YTD">
+        {money(account.ytd_cents)}
+      </td>
     </tr>
   );
 }

@@ -20,6 +20,7 @@ import { useAction, useLoad } from "../useLoad";
 import { CompareWithXero } from "./CompareWithXero";
 import { ImportChartModal } from "./chart/ImportChartModal";
 import { describeUpload } from "./describeUpload";
+import { isMoneyAccount } from "./moneyAccounts";
 import { StartingBalancesCard } from "./starting/StartingBalancesCard";
 import { StatementAccountField } from "./StatementAccountField";
 
@@ -105,7 +106,7 @@ function ImportForm({ isApprover, onImported }: { isApprover: boolean; onImporte
   const [chartOpen, setChartOpen] = useState(false);
   const upload = useAction();
   const accounts = useLoad(() => booksApi.accounts());
-  const moneyAccounts = (accounts.data ?? []).filter((account) => account.is_bank && account.active);
+  const moneyAccounts = (accounts.data ?? []).filter(isMoneyAccount);
   const choice = IMPORT_CHOICES.find((item) => item.kind === kind) ?? IMPORT_CHOICES[0];
   const isJournalReport = kind === "xero_journal_report";
   const isStatement = kind === "bank_statement";

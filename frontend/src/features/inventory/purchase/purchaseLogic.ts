@@ -9,18 +9,20 @@
  */
 
 import { usesChannel } from "../../../lib/features";
+import { accountsToPayWith, paymentName, type AccountPayment } from "../../../lib/moneyAccounts";
 import { allOwners, OwnerWord } from "../../../lib/owners";
 import type { CardFacts } from "../cards/cardFacts";
 
 /** The values the backend accepts (backend/cardlot/services/accounts.py, `PaymentMethod`). Zelle lands in the bank. */
-export type PaymentMethod = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
+type NamedPayment = "bank" | "show_cash" | "paypal" | "venmo" | "zelle" | "partner_personal";
+export type PaymentMethod = NamedPayment | AccountPayment;
 /** The key of an owner (lib/owners.ts). */
 export type PartnerName = string;
 /** When a partner paid personally, pick each time (B1 A). `null` means not picked yet, which blocks Save. */
 export type PersonalPaymentChoice = "pay_back" | "add_to_capital" | null;
 
 /** The account each payment method is paid from, as the flowchart names them (B1 A, "App posts the purchase"). */
-export const PAYMENT_ACCOUNTS: Record<PaymentMethod, string> = {
+export const PAYMENT_ACCOUNTS: Record<NamedPayment, string> = {
   bank: "Business bank account",
   show_cash: "1280 Cash-on-Hand",
   paypal: "PayPal",
@@ -29,7 +31,7 @@ export const PAYMENT_ACCOUNTS: Record<PaymentMethod, string> = {
   partner_personal: "2220 Due to Member",
 };
 
-export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+export const PAYMENT_LABELS: Record<NamedPayment, string> = {
   bank: "Business debit",
   show_cash: "Cash",
   paypal: "PayPal",
@@ -42,6 +44,13 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 
 /** What a form says while nobody picked what happens with an owner's own money. */
 export const pickPersonalChoice = (): string => `${OwnerWord()} paid personally: pick pay back or add to capital.`;
+
+/** Every way to pay for something, with its words, in the order the forms list them. */
+export const waysToPay = (): [PaymentMethod, string][] =>
+  [...(Object.keys(PAYMENT_LABELS) as NamedPayment[]), ...accountsToPayWith()].map((payment) => [
+    payment,
+    paymentName(payment, PAYMENT_LABELS),
+  ]);
 
 export const ACCOUNT_CARD_INVENTORY = "1290 Card Inventory";
 export const ACCOUNT_SHIPPING = "5300 Shipping and Postage";
@@ -151,7 +160,7 @@ export function creditAccount(input: Pick<PurchaseInput, "payment" | "partner" |
   if (input.payment === "partner_personal" && input.personalChoice === "add_to_capital") {
     return allOwners().find((owner) => owner.key === input.partner)?.capital_account ?? "Capital Account";
   }
-  return PAYMENT_ACCOUNTS[input.payment];
+  return paymentName(input.payment, PAYMENT_ACCOUNTS);
 }
 
 /** Cost per card in a group, shown to the cent. "about" when the total does not divide evenly. */

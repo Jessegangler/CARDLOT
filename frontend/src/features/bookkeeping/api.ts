@@ -19,6 +19,8 @@ export interface Account {
   tax_rate: string;
   bank_account_number: string;
   is_bank: boolean;
+  /** What is bought on it is owed until it is paid off (#432). */
+  is_credit_card?: boolean;
   active: boolean;
   /** Booked since the business year began, positive in the account's normal direction. */
   ytd_cents: number;
@@ -261,6 +263,8 @@ export interface PayoutLine {
   fees_cents: Record<string, number>;
   net_cents: number;
   card: Card | null;
+  cards_sold: number;
+  serials: string[];
   match_method: string | null;
   net_after_fees_cents: number | null;
   profit_cents: number | null;
@@ -688,6 +692,9 @@ export const booksApi = {
     getJson<Card[]>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/suggestions`),
   matchPayoutLine: (payoutId: number, lineId: number, cardId: number) =>
     postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { card_id: cardId }),
+  /** A lot: every card it had, and how many of one that is a group. */
+  matchPayoutLot: (payoutId: number, lineId: number, cards: { card_id: number; count: number }[]) =>
+    postJson<Payout>(`${BOOKS}/payouts/${payoutId}/lines/${lineId}/match`, { cards }),
   payoutsFromEbay: () => postJson<FetchedPayouts>(`${BOOKS}/payouts/from-ebay`, {}),
   approvePayout: (id: number) => postJson<Payout>(`${BOOKS}/payouts/${id}/approve`, {}),
 

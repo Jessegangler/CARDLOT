@@ -247,10 +247,11 @@ def record_transfer(
     amount_cents: int,
     post_now: bool = False,
 ) -> JournalEntry:
-    """B7 C and B1 C: PayPal or Venmo to bank, bank to cash on hand and back. Never income or expense."""
+    """B7 C and B1 C: PayPal or Venmo to bank, bank to cash on hand and back, or to pay off a credit card.
+    Never income or expense."""
     require(user, "record transfers", Permission.KEEP_BOOKS)
     from_account, to_account = session.get(Account, from_account_id), session.get(Account, to_account_id)
-    if not from_account or not to_account or not (from_account.is_bank and to_account.is_bank):
+    if not from_account or not to_account or not (from_account.is_money_account and to_account.is_money_account):
         raise BookkeepingError("A transfer moves money between our own money accounts only.")
     if from_account_id == to_account_id or amount_cents <= 0:
         raise BookkeepingError("Pick two different accounts and an amount above zero.")

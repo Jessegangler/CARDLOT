@@ -10,7 +10,7 @@ import { useKeepFocus } from "../../lib/useKeepFocus";
 import "./inventory.css";
 import { AssignedToPicker, SportPicker } from "./addCards/CardEntryFields";
 import { CardEntryList } from "./addCards/CardEntryList";
-import { PAYMENT_LABELS, purchaseChannels } from "./purchase/purchaseLogic";
+import { purchaseChannels, waysToPay } from "./purchase/purchaseLogic";
 import { NameBox } from "./suggest/FormBoxes";
 
 export function BulkAddModal({ v }: ViewProps) {
@@ -138,7 +138,7 @@ export function BulkAddModal({ v }: ViewProps) {
                 <label>
                   <span className="lbl">Paid with *</span>
                   <select className="in" value={v.bMethod} onChange={v.bSetMethod}>
-                    {Object.entries(PAYMENT_LABELS).map(([method, label]) => (
+                    {waysToPay().map(([method, label]) => (
                       <option key={method} value={method}>
                         {label}
                       </option>

@@ -14,12 +14,13 @@ import { cardLink } from "../cards/cardLink";
 import { CardPicker } from "../cards/CardPicker";
 import { LiveOnEbayWarning } from "../cards/LiveOnEbayWarning";
 import "../inventory.css";
-import { PAYMENT_LABELS, formatCents, type PaymentMethod, type PersonalPaymentChoice } from "../purchase/purchaseLogic";
+import { formatCents, type PaymentMethod, type PersonalPaymentChoice, waysToPay } from "../purchase/purchaseLogic";
 import { buildGradingRequest, postGrading } from "./gradingApi";
 import { GraderField } from "./GraderField";
 import { buildGradingPreview, type GradingCard } from "./gradingLogic";
 
-const PAYMENT_ORDER: PaymentMethod[] = ["bank", "paypal", "venmo", "zelle", "partner_personal"];
+/** Nobody pays a grader in cash. */
+const gradingPayments = () => waysToPay().filter(([method]) => method !== "show_cash");
 
 function messageOf(error: unknown): string {
   return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
@@ -130,9 +131,9 @@ export function GradingModal({ v }: ViewProps) {
           <label>
             <span className="lbl">Paid with *</span>
             <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as PaymentMethod)}>
-              {PAYMENT_ORDER.map((method) => (
+              {gradingPayments().map(([method, label]) => (
                 <option key={method} value={method}>
-                  {PAYMENT_LABELS[method]}
+                  {label}
                 </option>
               ))}
             </select>

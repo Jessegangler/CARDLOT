@@ -15,16 +15,14 @@ import { attachReceipt } from "../../../lib/receiptsApi";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import "../../inventory/inventory.css";
 import {
-  PAYMENT_LABELS,
   formatCents,
   type PaymentMethod,
   type PersonalPaymentChoice,
+  waysToPay,
 } from "../../inventory/purchase/purchaseLogic";
 import { NameBox } from "../../inventory/suggest/FormBoxes";
 import { buildExpenseRequest, postExpense } from "./expenseApi";
 import { CATEGORIES, buildExpensePreview, type ExpenseCategory } from "./expenseLogic";
-
-const PAYMENT_ORDER: PaymentMethod[] = ["bank", "show_cash", "paypal", "venmo", "zelle", "partner_personal"];
 
 /** Today's date on this device, as YYYY-MM-DD. */
 function todayLocal(): string {
@@ -136,9 +134,9 @@ export function ExpenseModal({ v }: ViewProps) {
           <label>
             <span className="lbl">Paid with *</span>
             <select className="in" value={payment} onChange={(e) => setPayment(e.target.value as PaymentMethod)}>
-              {PAYMENT_ORDER.map((method) => (
+              {waysToPay().map(([method, label]) => (
                 <option key={method} value={method}>
-                  {PAYMENT_LABELS[method]}
+                  {label}
                 </option>
               ))}
             </select>

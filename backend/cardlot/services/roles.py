@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..db import start_transaction
 from ..errors import BookkeepingError, NotFound, PermissionDenied
-from ..models import BusinessRole, Role, User
+from ..models import BusinessRole, Invitation, Role, User
 from ..permissions import READY_MADE, WORDS, Permission, known, permissions_of, require, shows_figures
 
 MAX_ROLE_NAME = 60
@@ -57,19 +57,14 @@ def set_access(
     """Everything a person may do, in one go: a ready-made role or one of the business's own, then ``added`` and
     ``removed`` for them alone."""
     require(actor, "change roles", Permission.PEOPLE)
-    if (role is None) == (business_role_id is None):
-        raise BookkeepingError("Pick one role.")
-    _one_at_a_time(session, actor, person)
-    business_role = _load(session, business_role_id) if business_role_id is not None else None
-    base = known(business_role.permissions) if business_role else READY_MADE[role]
-    role = business_role.started_from if business_role else role
+    one_at_a_time(session, actor, person)
+    role, business_role = picked(session, role, business_role_id)
+    base = base_of(role, business_role)
     more, less = _tickable(added) - base, _tickable(removed) & base
     if role == Role.APPROVER and less:
         raise BookkeepingError("The approver can do everything. Give another role first, then take permissions away.")
-    if person.role == Role.APPROVER and role != Role.APPROVER:
-        approvers = session.scalar(select(func.count()).select_from(User).where(User.role == Role.APPROVER))
-        if approvers <= 1:
-            raise BookkeepingError("CARDLOT needs at least one approver, or nobody could post or lock the books.")
+    if role != Role.APPROVER:
+        check_approver_stays(session, person)
     said_before, before = _said(person), permissions_of(person)
     after = (base | more) - less
     same_role = (person.role, person.business_role_id) == (role, business_role_id)
@@ -81,6 +76,34 @@ def set_access(
     session.flush()
     audit.log(session, actor, "user.role", "user", person.id, f"{person.username}: {said_before} -> {_said(person)}")
     return person
+
+
+def picked(session: Session, role: Role | None, business_role_id: int | None) -> tuple[Role, BusinessRole | None]:
+    """A ready-made role or one of the business's own, never both."""
+    if (role is None) == (business_role_id is None):
+        raise BookkeepingError("Pick one role.")
+    if business_role_id is None:
+        return role, None
+    business_role = _load(session, business_role_id)
+    return business_role.started_from, business_role
+
+
+def base_of(role: Role, business_role: BusinessRole | None) -> frozenset[Permission]:
+    """What a role allows, before anything is ticked for one person."""
+    return known(business_role.permissions) if business_role else READY_MADE[role]
+
+
+def check_approver_stays(session: Session, person: User) -> None:
+    """Before ``person`` stops being an approver who can sign in: there has to be another one."""
+    if person.role != Role.APPROVER or person.switched_off_at:
+        return
+    others = select(func.count()).where(
+        User.role == Role.APPROVER, User.id != person.id, User.switched_off_at.is_(None)
+    )
+    if person.password_hash:  # one without a password only works while sign-in is off
+        others = others.where(User.password_hash != "")
+    if not session.scalar(others):
+        raise BookkeepingError("CARDLOT needs at least one approver, or nobody could post or lock the books.")
 
 
 def business_roles(session: Session) -> list[BusinessRole]:
@@ -98,7 +121,7 @@ def save_role(
 ) -> BusinessRole:
     """A new role of the business's own, or a change to one, which counts at once for everybody who has it."""
     require(actor, "change roles", Permission.PEOPLE)
-    _one_at_a_time(session, actor)
+    one_at_a_time(session, actor)
     name = " ".join(name.split())
     if not name or len(name) > MAX_ROLE_NAME:
         raise BookkeepingError(f"Give the role a name of at most {MAX_ROLE_NAME} characters.")
@@ -109,7 +132,7 @@ def save_role(
         raise BookkeepingError(f'There is already a role called "{name}".')
     wanted = _tickable(permissions) | {Permission.OWN}
     row = _load(session, role_id) if role_id is not None else BusinessRole(permissions=sorted(wanted))
-    _check_may_give(actor, known(row.permissions) | wanted)
+    check_may_give(actor, known(row.permissions) | wanted)
     holders = _holders(session, row)
     before = {person.id: permissions_of(person) for person in holders}
     row.name, row.started_from, row.permissions = name, started_from, sorted(wanted)
@@ -124,17 +147,19 @@ def save_role(
 
 def delete_role(session: Session, actor: User, role_id: int) -> None:
     require(actor, "change roles", Permission.PEOPLE)
-    _one_at_a_time(session, actor)
+    one_at_a_time(session, actor)
     row = _load(session, role_id)
     if holders := _holders(session, row):
         names = ", ".join(person.display_name or person.username for person in holders)
         raise BookkeepingError(f'"{row.name}" is still the role of {names}. Give them another one first.')
+    if invited := session.scalars(select(Invitation.name).where(Invitation.business_role_id == row.id)).all():
+        raise BookkeepingError(f'"{row.name}" is in the invitation of {", ".join(invited)}. Cancel that first.')
     audit.log(session, actor, "role.delete", "business_role", row.id, row.name)
     session.delete(row)
     session.flush()
 
 
-def _one_at_a_time(session: Session, *people: User) -> None:
+def one_at_a_time(session: Session, *people: User) -> None:
     """Two approvers who take each other's role away at the same moment would leave none: the second one waits, and
     then sees what the first one did."""
     start_transaction(session)
@@ -168,11 +193,11 @@ def _saved(permissions: frozenset[Permission]) -> list[str] | None:
 def _check_change(actor: User, person: User, before: frozenset[Permission], after: frozenset[Permission]) -> None:
     if person.id == actor.id:
         raise PermissionDenied("Nobody can change their own role or permissions. Ask another approver.")
-    _check_may_give(actor, before | after)
+    check_may_give(actor, before | after)
     check_figures(after)
 
 
-def _check_may_give(actor: User, permissions: frozenset[Permission]) -> None:
+def check_may_give(actor: User, permissions: frozenset[Permission]) -> None:
     if beyond := permissions - permissions_of(actor):
         raise PermissionDenied(f"You can't give or take away what you don't have yourself: {_words(beyond)}.")
 
