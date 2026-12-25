@@ -20,8 +20,10 @@ export interface ListedPrice {
 export interface ListedPrices {
   too_low: ListedPrice[];
   too_high: ListedPrice[];
-  /** The most expensive first. */
+  /** Only the most expensive ones, those first. */
   nothing_to_compare: ListedPrice[];
+  /** How many there are in all. */
+  nothing_to_compare_count: number;
 }
 
 export const loadListedPrices = () => getJson<ListedPrices>("/api/sabo/listed-prices");

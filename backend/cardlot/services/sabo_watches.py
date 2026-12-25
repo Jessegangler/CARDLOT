@@ -40,7 +40,7 @@ from ..models import (
     utcnow,
 )
 from . import consignments, ebay_health, grading
-from .inventory_summary import IN_STOCK_STATUSES, inventory_summary
+from .inventory_summary import IN_STOCK_STATUSES, attention
 from .ledger import require_writer
 from .lots import lot_figures
 from .price_check import check_prices
@@ -156,6 +156,17 @@ def _hold_worth_selling(session: Session, today: date, percent: int | None) -> l
     ]
 
 
+def is_too_low(price_cents: int | None, worth_cents: int | None, percent: int | None) -> bool:
+    """Asking this percent or more under what the card is worth. With nothing to go by, no opinion."""
+    under = 1 - (percent or 15) / 100
+    return bool(worth_cents) and price_cents is not None and price_cents <= worth_cents * under
+
+
+def is_too_high(price_cents: int | None, worth_cents: int | None, percent: int | None) -> bool:
+    over = 1 + (percent or 25) / 100
+    return bool(worth_cents) and price_cents is not None and price_cents >= worth_cents * over
+
+
 def _listed_and_worth(session: Session, today: date) -> list[tuple[Card, int | None]]:
     """Each listed card of ours with what it's worth: our newest own sale of the same card away from eBay (#265)."""
     listed = [card for card in _in_status(session, CardStatus.LISTED) if not card.is_someone_elses]
@@ -164,22 +175,13 @@ def _listed_and_worth(session: Session, today: date) -> list[tuple[Card, int | N
 
 
 def _listed_too_low(session: Session, today: date, percent: int | None) -> list[Card]:
-    """Asking this percent or more under what the card is worth. With nothing to go by, no opinion."""
-    under = 1 - (percent or 15) / 100
-    return [
-        card
-        for card, worth in _listed_and_worth(session, today)
-        if worth and card.listed_price_cents is not None and card.listed_price_cents <= worth * under
-    ]
+    worth_each = _listed_and_worth(session, today)
+    return [card for card, worth in worth_each if is_too_low(card.listed_price_cents, worth, percent)]
 
 
 def _listed_too_high(session: Session, today: date, percent: int | None) -> list[Card]:
-    over = 1 + (percent or 25) / 100
-    return [
-        card
-        for card, worth in _listed_and_worth(session, today)
-        if worth and card.listed_price_cents is not None and card.listed_price_cents >= worth * over
-    ]
+    worth_each = _listed_and_worth(session, today)
+    return [card for card, worth in worth_each if is_too_high(card.listed_price_cents, worth, percent)]
 
 
 def _lots_paid_back(session: Session, today: date, percent: int | None) -> int:
@@ -246,7 +248,7 @@ def _shows_coming_up(session: Session, today: date, days: int | None) -> int:
 
 
 def _whatnot_awaiting_payout(session: Session, today: date, _number: int | None) -> int:
-    return inventory_summary(session, today).attention.whatnot_awaiting_payout
+    return attention(session, today).whatnot_awaiting_payout
 
 
 def _grading_due_soon(session: Session, today: date, days: int | None) -> int:
@@ -738,13 +740,15 @@ def _ring_sat_too_long(session: Session, today: date, states: list[WatchState]) 
             session.add(_notice(cheap, count))
 
 
-def purchase_words(session: Session, purchase) -> str:
-    """ "31 of the 50 cards from TEST show (August 2025) haven't sold"."""
-    total = session.scalar(
-        select(func.coalesce(func.sum(Card.group_count), 0)).where(
-            Card.purchase_date == purchase.purchase_date, Card.lot == purchase.lot
-        )
-    )
+def bought_together(session: Session) -> dict[tuple[date | None, str], int]:
+    """How many cards each purchase had, sold ones too, by its date and lot."""
+    totals = select(Card.purchase_date, Card.lot, func.sum(Card.group_count)).group_by(Card.purchase_date, Card.lot)
+    return {(bought, lot): cards for bought, lot, cards in session.execute(totals)}
+
+
+def purchase_words(purchase, totals: dict[tuple[date | None, str], int]) -> str:
+    """ "31 of the 50 cards from TEST show (August 2025) haven't sold". ``totals`` is ``bought_together``."""
+    total = totals[purchase.purchase_date, purchase.lot]
     bought = f"{purchase.purchase_date:%B %Y}"
     where = (
         f"{purchase.lot} ({bought})"
@@ -758,7 +762,8 @@ def purchase_words(session: Session, purchase) -> str:
 
 
 def _purchases_notice(session: Session, purchases: list) -> Notification:
-    lines = [purchase_words(session, purchase) for purchase in purchases]
+    totals = bought_together(session)
+    lines = [purchase_words(purchase, totals) for purchase in purchases]
     title = lines[0] if len(lines) == 1 else f"{len(lines)} purchases have cards that sat unsold too long"
     advice = "Try a lower price on the listed ones, and list or take the rest to a show. Sabo only suggests."
     return Notification(
