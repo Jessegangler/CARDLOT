@@ -77,6 +77,7 @@ def init_db(engine: Engine) -> None:
     if not had_show_jobs:
         _fill_show_jobs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
+    _add_missing_indexes(engine)  # last: building a table again leaves its indexes behind
 
 
 def _start_shipping_watch(engine: Engine) -> None:
@@ -101,6 +102,17 @@ def _add_missing_columns(engine: Engine) -> set[str]:
                     connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
                     added.add(str(column))
     return added
+
+
+def _add_missing_indexes(engine: Engine) -> None:
+    """``create_all`` gives an index only to a table it makes, not to one that was there before the index was."""
+    inspector = inspect(engine)
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            existing = {index["name"] for index in inspector.get_indexes(table.name)}
+            for index in table.indexes:
+                if index.name not in existing:
+                    index.create(connection)
 
 
 def _mark_older_findings_rung(engine: Engine) -> None:

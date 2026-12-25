@@ -586,7 +586,7 @@ class WhatnotShowCard(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     show_id: Mapped[int] = mapped_column(ForeignKey("whatnot_shows.id"))
-    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"), index=True)
     listed_cents: Mapped[int] = mapped_column(Integer)
     result: Mapped[ShowResult | None] = mapped_column(Enum(ShowResult), nullable=True)
     # This card's share of the winning price; a 2-for-1 is split by listed price on the screen.
@@ -771,7 +771,7 @@ class GradingCard(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     submission_id: Mapped[int] = mapped_column(ForeignKey("grading_submissions.id", ondelete="CASCADE"))
-    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
     # What the submission added to this card's cost; None when it isn't known.
     added_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     returned_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -908,7 +908,7 @@ class JournalEntry(Base):
     __tablename__ = "journal_entries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    entry_date: Mapped[date] = mapped_column(Date)
+    entry_date: Mapped[date] = mapped_column(Date, index=True)
     reference: Mapped[str] = mapped_column(String(160))
     source: Mapped[EntrySource] = mapped_column(Enum(EntrySource))
     channel: Mapped[Channel] = mapped_column(Enum(Channel), default=Channel.NONE)
@@ -969,12 +969,12 @@ class JournalLine(Base):
     __tablename__ = "journal_lines"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"), index=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
     debit_cents: Mapped[int] = mapped_column(Integer, default=0)
     credit_cents: Mapped[int] = mapped_column(Integer, default=0)
     description: Mapped[str] = mapped_column(String(255), default="")
-    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True)
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True, index=True)
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     # A grading fee added to its card's cost. Empty only on lines saved before this column, until ``init_db`` fills it.
     is_grading: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
@@ -1036,7 +1036,7 @@ class Sale(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     channel: Mapped[Channel] = mapped_column(Enum(Channel))
-    sale_date: Mapped[date] = mapped_column(Date)
+    sale_date: Mapped[date] = mapped_column(Date, index=True)
     order_number: Mapped[str] = mapped_column(String(60), default="")
     buyer_contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     buyer_state: Mapped[str] = mapped_column(String(2), default="")
@@ -1044,7 +1044,7 @@ class Sale(Base):
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     shipping_refunded_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
-    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True, index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
     # before fees. Booked once: with the sale, or later by ``sales.add_fee``.
@@ -1087,8 +1087,8 @@ class SaleItem(Base):
     __tablename__ = "sale_items"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"))
-    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"))
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"), index=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"), index=True)
     price_cents: Mapped[int] = mapped_column(Integer)
     cost_cents: Mapped[int] = mapped_column(Integer)
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
@@ -1166,7 +1166,7 @@ class PayoutLine(Base):
     __tablename__ = "payout_lines"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"))
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), index=True)
     row_number: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(String(20))
     raw_type: Mapped[str] = mapped_column(String(60), default="")
@@ -1183,8 +1183,8 @@ class PayoutLine(Base):
     charity_cents: Mapped[int] = mapped_column(Integer, default=0)
     ebay_tax_cents: Mapped[int] = mapped_column(Integer, default=0)
     net_cents: Mapped[int] = mapped_column(Integer)
-    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True)
-    sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True)
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True, index=True)
+    sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True, index=True)
     match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
     review_reason: Mapped[str] = mapped_column(String(255), default="")
 
@@ -1336,8 +1336,8 @@ class FeedMatch(Base):
     __tablename__ = "feed_matches"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    feed_line_id: Mapped[int] = mapped_column(ForeignKey("feed_lines.id"))
-    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"))
+    feed_line_id: Mapped[int] = mapped_column(ForeignKey("feed_lines.id"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"), index=True)
 
     feed_line: Mapped[FeedLine] = relationship(back_populates="matches")
 
