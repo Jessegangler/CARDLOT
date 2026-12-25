@@ -15,6 +15,7 @@ from cardlot.ebay import (
     CONNECTION_FAILED,
     SCOPE_CANCEL,
     SCOPE_CLAIMS,
+    SCOPE_LISTINGS,
     SCOPE_MESSAGES,
     SCOPE_ORDERS,
     SCOPE_ORDERS_CHANGE,
@@ -281,11 +282,11 @@ def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_list
 
     client.post("/api/sabo/ebay/sign-in", json={"without_claims": True})
     assert client.app.state.ebay.scopes_asked == list(SIGN_IN_WITHOUT_CLAIMS)
-    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CLAIMS) == {SCOPE_CLAIMS}
+    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CLAIMS) == {SCOPE_CLAIMS, SCOPE_LISTINGS}
 
     client.post("/api/sabo/ebay/sign-in", json={"without_cancelling": True})
     assert client.app.state.ebay.scopes_asked == list(SIGN_IN_WITHOUT_CANCELLING)
-    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CANCELLING) == {SCOPE_CANCEL, SCOPE_CLAIMS}
+    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CANCELLING) == {SCOPE_CANCEL, SCOPE_CLAIMS, SCOPE_LISTINGS}
 
     state = client.post("/api/sabo/ebay/sign-in", json={"basic": True}).json()["url"].split("state=")[1]
     assert client.app.state.ebay.scopes_asked == list(BASIC_SIGN_IN_SCOPES)

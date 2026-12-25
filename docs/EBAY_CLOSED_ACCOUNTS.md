@@ -30,7 +30,7 @@ The owner deletes those when the person asks: [DELETE_A_PERSON.md](DELETE_A_PERS
 | The eBay sign-in | The books: payouts, sales, fees, order numbers and the payout files, which tax law makes them keep |
 | eBay's id for the account | The cards, their cost, photos and asking prices |
 | The payment, return and shipping policies and ship-from place picked for listing | The item number of a card eBay sold whose payout isn't booked yet, so that the sale can still be booked |
-| eBay's item and offer numbers on the cards | The history of who did what, which can name an item number |
+| eBay's item and offer numbers on the cards, and those of listings skipped when matching | The history of who did what, which can name an item number |
 | | The settings that aren't about the account |
 
 Cards that were Listed go back to Hold, because their listings went with the account. Everyone gets a notice.

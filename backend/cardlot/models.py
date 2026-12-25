@@ -1915,6 +1915,16 @@ class EbayRequiredDetails(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class EbaySkippedListing(Base):
+    """A live eBay listing that isn't one of our cards, so matching doesn't ask about it again (#474). Only its item
+    number is kept, and only while it is live."""
+
+    __tablename__ = "ebay_skipped_listings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ebay_item_id: Mapped[str] = mapped_column(String(30), unique=True)
+
+
 class MileageLeg(Base):
     """One one-way drive in the Mileage log (issue 76), shared by all partners. Once its month is posted for the
     driver (POST /api/bookkeeping/events/mileage with its id), ``entry_id`` is set, and it can't be posted twice or

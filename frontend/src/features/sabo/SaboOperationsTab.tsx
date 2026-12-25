@@ -21,6 +21,7 @@ import { EbayAutoEndSwitch } from "./EbayAutoEndSwitch";
 import { EbayConnection } from "./EbayConnection";
 import { loadEbayHealth } from "./ebayHealthApi";
 import { ListAgain } from "./ListAgain";
+import { MatchListings } from "./MatchListings";
 import { ShowDayTodos } from "./ShowDayTodos";
 import { StillLiveOnEbay } from "./StillLiveOnEbay";
 import { loadStillLive } from "./stillLiveApi";
@@ -37,6 +38,14 @@ export function SaboOperationsTab({ openOperations, refreshTodos }: Props) {
   return (
     <>
       <StillLiveSection />
+      {uses("ebay") && can("list_on_ebay") ? (
+        <Section
+          title="Match your eBay listings"
+          about="Tells CARDLOT which card each listing you already have on eBay is, so a sale there takes the right card."
+        >
+          <MatchListings />
+        </Section>
+      ) : null}
       {uses("in_person") ? (
         <Section
           title="Show day planner"

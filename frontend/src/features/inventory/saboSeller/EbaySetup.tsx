@@ -80,7 +80,10 @@ export function SignIn({ onDone }: { onDone: () => void }) {
           <button className="btn2" disabled={busy} onClick={() => open("basic")}>
             Sign in for listing only ↗
           </button>
-          <div>With listing only, orders, payouts and messages to buyers stay by hand.</div>
+          <div>
+            Each of these also leaves out matching the listings you already have on eBay. With listing only, orders,
+            payouts and messages to buyers stay by hand.
+          </div>
         </>
       ) : null}
     </>
