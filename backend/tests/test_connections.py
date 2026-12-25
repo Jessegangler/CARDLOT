@@ -21,7 +21,7 @@ from cardlot.own_keys import OwnKeys
 from cardlot.services.auth import create_user
 
 SERVICES = ("bank", "ebay", "whatnot", "youtube")
-KEY = "TEST-made-up-key-123"
+KEY = "TEST-made-up-key-as-long-as-a-real-one-"  # 39 characters, like Google's
 CHANNEL = "@ExampleCardShop"
 KEY_PATH = "/api/connections/youtube/key"
 CHANNEL_PATH = "/api/connections/youtube/channel"
@@ -122,7 +122,9 @@ def test_the_key_is_nowhere_to_be_read(youtube, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     answers = [youtube.post(KEY_PATH, json={"key": KEY}).text, connect(youtube).text]
     answers += [youtube.get("/api/connections").text, youtube.get("/api/audit-log").text]
-    answers.append(youtube.post(KEY_PATH, json={"key": [KEY[:-1]]}).text)  # a broken request
+    broken = [youtube.post(KEY_PATH, json={"key": [KEY]}), youtube.post(KEY_PATH, content=f'{{"key": "{KEY}')]
+    assert [answer.status_code for answer in broken] == [422, 422]
+    answers += [answer.text for answer in broken]
     assert KEY not in "".join(answers) + caplog.text
     in_data = [path for path in (tmp_path / "data").rglob("*") if path.is_file()]
     assert in_data and all(KEY.encode() not in path.read_bytes() for path in in_data)

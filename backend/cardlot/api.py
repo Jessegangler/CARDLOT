@@ -17,6 +17,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -327,6 +329,7 @@ def create_app(
     app.include_router(updates.router)
     app.add_exception_handler(BookkeepingError, _bookkeeping_error_response)
     app.add_exception_handler(OperationalError, _busy_response)
+    app.add_exception_handler(RequestValidationError, _malformed_request_response)
 
     app.state.update_checker = update_checker or UpdateChecker()
 
@@ -360,6 +363,12 @@ def _lock_sign_ins_with_newest_key(
 def _bookkeeping_error_response(_request: Request, error: Exception) -> JSONResponse:
     status = next(code for error_type, code in HTTP_STATUS_BY_ERROR if isinstance(error, error_type))
     return JSONResponse(status_code=status, content={"detail": str(error)})
+
+
+def _malformed_request_response(_request: Request, error: Exception) -> JSONResponse:
+    """FastAPI's own answer, without what was sent: that can be a key or a password (#440)."""
+    problems = [{name: value for name, value in problem.items() if name != "input"} for problem in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(problems)})
 
 
 def _busy_response(_request: Request, error: Exception) -> JSONResponse:
