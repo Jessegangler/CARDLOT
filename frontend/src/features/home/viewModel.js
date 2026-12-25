@@ -35,8 +35,8 @@ const contentOf = (note) => note.text.trim() + "\n" + (note.subjectId ?? "");
 const saved = (id) => typeof id === "number";
 
 export const homeMethods = {
-  /** The team, and everyone's to-dos and sticky notes, from the server (#149). Notes still being written or saved are only on
-   * this screen, so they stay. */
+  /** The team, and everyone's to-dos and sticky notes, from the server (#149). Notes still being written or saved are
+   * only on this screen, so they stay. */
   loadHomeBoard() {
     // The board works without the subjects, so failing to read them doesn't stop it.
     loadSubjects().then(
