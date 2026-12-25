@@ -9,7 +9,9 @@ from fastapi.testclient import TestClient
 from cardlot.api import create_app
 from cardlot.errors import BookkeepingError
 from cardlot.models import Card, CardStatus, RestoreNote
+from cardlot.services.backups import back_up
 from cardlot.services.cards import next_serial
+from cardlot.services.restore_pending import restore_from_command_line
 
 PURCHASE = {
     "entry_date": "2026-12-01",
@@ -212,3 +214,19 @@ def test_taking_back_a_restore_keeps_undo_for_the_one_before(client, tmp_path):
 
     undo = client.post("/api/backups/restore/undo", json={"confirm": "RESTORE"}, headers=headers)
     assert undo.status_code == 200, undo.text
+
+
+def test_a_restore_with_cardlot_closed_ends_undo_for_the_one_before(client, tmp_path):
+    client, headers = restore_one_card_of_two(client, tmp_path)
+    plan = client.app.state.backup_plan
+    backup = back_up(plan)
+    client.close()
+    client.app.state.session_factory.kw["bind"].dispose()
+    gc.collect()
+    restore_from_command_line(plan, backup.path)
+
+    client = restart(client, tmp_path)
+    headers = sign_in(client, "test-approver")
+    assert client.get("/api/backups/restore", headers=headers).json()["last"] is None
+    undo = client.post("/api/backups/restore/undo", json={"confirm": "RESTORE"}, headers=headers)
+    assert undo.status_code == 400 and "no restore to undo" in undo.json()["detail"]

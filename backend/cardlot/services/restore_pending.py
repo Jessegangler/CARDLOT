@@ -179,6 +179,8 @@ def restore_from_command_line(plan: BackupPlan, backup: Path) -> restore.Restore
     except Exception:  # noqa: BLE001 (books too damaged to back up are a reason to restore, not to stop)
         saved = ""
     restored = restore.restore(plan, backup)
+    # Undo belongs to the last restore from the screen, and these books no longer come from that one.
+    (plan.backups_dir / DONE).unlink(missing_ok=True)
     asked = Asked(
         backup=str(backup),
         # Without a ZIP there is nothing to compare with, and the screen then asks to check the cards by hand.
