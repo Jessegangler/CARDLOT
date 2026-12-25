@@ -347,6 +347,18 @@ class PeriodGoal(Base):
     target: Mapped[int] = mapped_column(Integer)
 
 
+class GoalTarget(Base):
+    """The goal as it was from the period starting ``starts`` on (#516), so an old period is judged by its own target.
+    ``target`` None: the goal was taken away. No row for a period or any before it: nothing reliable was saved."""
+
+    __tablename__ = "goal_targets"
+
+    period: Mapped[GoalPeriod] = mapped_column(Enum(GoalPeriod), primary_key=True)
+    metric: Mapped[GoalMetric] = mapped_column(Enum(GoalMetric), primary_key=True)
+    starts: Mapped[date] = mapped_column(Date, primary_key=True)
+    target: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class ShowStatus(enum.StrEnum):
     OPEN = "open"  # cards picked, results not in yet
     DONE = "done"
@@ -841,6 +853,35 @@ class JournalEntry(Base):
         return sum(line.credit_cents for line in self.lines)
 
 
+class PurchaseForm(Base):
+    """The New Purchase, Bulk add or Trade form an entry was saved from (#524). ``client_id`` is made on the screen for
+    each form, so sending one twice books it once. ``contents`` is a fingerprint of what was on it."""
+
+    __tablename__ = "purchase_forms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60), unique=True)
+    contents: Mapped[str] = mapped_column(String(64))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"))
+
+    entry: Mapped[JournalEntry] = relationship()
+
+
+class PurchaseDraft(Base):
+    """A New Purchase that is half typed (#518), one per person and only for them. It is in no books and makes no cards.
+    ``content`` is what the screen had, as JSON; ``client_id`` becomes the ``PurchaseForm``'s once it is saved.
+    A finished or discarded one stays as a row with no ``content``, so a late autosave can't bring it back."""
+
+    __tablename__ = "purchase_drafts"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(60))
+    content: Mapped[str] = mapped_column(Text)
+    # Remembered here too, because the ``PurchaseForm`` goes when somebody deletes its entry.
+    was_saved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class JournalLine(Base):
     """One side of an entry. Exactly one of debit_cents / credit_cents is above zero."""
 
@@ -1082,6 +1123,10 @@ class FeedLine(Base):
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Plaid's transaction id, once the live bank feed has seen this line (services/bank_connections.py).
     external_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    # PayPal and Venmo lines (#145): "fee" or "transfer" when the statement says so (imports/wallet.py LineRole).
+    role: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    # Why a person must look at the line before it is booked. Such a line is never matched by "OK every match".
+    flag: Mapped[str] = mapped_column(String(255), default="", server_default="")
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
@@ -1249,12 +1294,38 @@ class Todo(Base):
     due: Mapped[date | None] = mapped_column(Date, nullable=True)
     from_name: Mapped[str] = mapped_column(String(40), default="")  # who it came from, for one from a sticky note
     from_note: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Which suggestion it was made from, so that one is never added twice (#517). None: a person wrote it.
+    made_for: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     # The due date it was overdue on when the bell said so, so it says it once; a new due date can say it again.
     overdue_told_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ShowJob(Base):
+    """A job Sabo suggests for every card show (#517). The shop's own list, set up under Settings › My business."""
+
+    __tablename__ = "show_jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job: Mapped[str] = mapped_column(String(120))
+    owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
+    due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
+    # Removed jobs stay, so their number is never given to another one: to-dos remember their job by it.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NoteSubject(Base):
+    """What a sticky note is about, such as "Shipping" (#515). The shop's own list, in ``position`` order."""
+
+    __tablename__ = "note_subjects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class StickyNote(Base):
@@ -1267,6 +1338,7 @@ class StickyNote(Base):
     to_name: Mapped[str] = mapped_column(String(40), index=True)
     from_name: Mapped[str] = mapped_column(String(40), default="")
     text: Mapped[str] = mapped_column(String(500), default="")
+    subject_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # a NoteSubject, or none
     x: Mapped[int] = mapped_column(Integer, default=30)
     y: Mapped[int] = mapped_column(Integer, default=24)
     rot: Mapped[int] = mapped_column(Integer, default=0)
