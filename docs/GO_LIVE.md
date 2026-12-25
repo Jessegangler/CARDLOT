@@ -71,6 +71,12 @@ by hand: close both windows, `git pull` on `claude/restructure-app`, run the ins
 
 ## 4. Bring the history in (once)
 
+**Not coming from Xero, or starting without the old entries?** Use **Start your books**, on **Imports and exports**. It
+takes a trial balance from QuickBooks, Xero or another program, a spreadsheet with a balance per account, or, for a
+business without books, a few typed amounts. All of it becomes one entry, dated the day before the first day in CARDLOT.
+Bring in the chart and the cards first, and after it only statements from the first day on. The steps below are for
+bringing in every past entry from Xero; a business does one or the other.
+
 Open **Accounting › Imports and exports** in **Bookkeeping** (also under the business name, top left). Its
 "Import a file" form asks what each file is (and, for the Journal Report, the dates it covers), and refuses a
 file of another kind. Beside it, the go-live steps below show what is already in. The inventory sheet does not need the

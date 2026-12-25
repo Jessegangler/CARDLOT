@@ -40,7 +40,58 @@ export interface AccountInput {
 
 export interface AccountOptions {
   account_types: string[];
+  kind_by_type: Record<string, AccountKind>;
   tax_rates: string[];
+}
+
+/** What the books started with (#589). `balance_date` is null until then. `why_not`: why they can't be started, or
+ * can't be undone. */
+export interface StartingBalances {
+  balance_date: string | null;
+  lines: { account: string; debit_cents: number; credit_cents: number }[];
+  why_not: string;
+  /** The cost of the cards in stock that the books don't have yet. */
+  cards_cost_cents: number;
+  /** The books less the cards, once started. */
+  inventory_difference_cents: number | null;
+  cards_account_id: number | null;
+  on_the_way_account_id: number | null;
+  sales_tax_account_id: number | null;
+}
+
+/** An account in the file. `amount_cents` is debits minus credits when `side_known`, else as the file has it. */
+export interface BalanceRow {
+  row: number;
+  number: string;
+  name: string;
+  amount_cents: number;
+  side_known: boolean;
+  account_id: number | null;
+  new_type: string;
+}
+
+export interface BalancePreview {
+  file_name: string;
+  as_of: string | null;
+  warnings: string[];
+  rows: BalanceRow[];
+}
+
+/** One balance to start with: in an account of the chart, or in a new one. */
+export interface StartLine {
+  debit_cents: number;
+  credit_cents: number;
+  account_id: number | null;
+  new_name: string;
+  new_type: string;
+  new_code: string;
+}
+
+export interface StartInput {
+  balance_date: string;
+  lines: StartLine[];
+  /** What is left between the two sides is the owners' own money. */
+  rest_to_owners: boolean;
 }
 
 /** What a chart import added and updated (or would, before it is applied), and any rows it refused. */
@@ -607,6 +658,16 @@ export const booksApi = {
     }
     return postForm<UploadResult[]>(`${BOOKS}/uploads`, form);
   },
+
+  startingBalances: () => getJson<StartingBalances>(`${BOOKS}/starting-balances`),
+  /** Saves nothing: what is in the file, and where each account would go. */
+  previewStartingBalances: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return postForm<BalancePreview>(`${BOOKS}/starting-balances/preview`, form);
+  },
+  startBooks: (input: StartInput) => postJson<StartingBalances>(`${BOOKS}/starting-balances`, input),
+  undoStartingBalances: () => postJson<StartingBalances>(`${BOOKS}/starting-balances/undo`, {}),
 
   /** Saves nothing: only the balances are compared. */
   compareWithXero: (file: File, dateFrom: string, dateTo: string) => {
