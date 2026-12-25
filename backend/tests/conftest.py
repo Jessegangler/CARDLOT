@@ -160,7 +160,7 @@ def sign_in(client, username):
 
 def session_of(client, response):
     """The session a sign-in started, as a header: so one test can be several people, each with their own."""
-    [token] = [value for name, value in response.cookies.items() if name.startswith("cardlot_")]
+    [token] = [value for name, value in response.cookies.items() if name in ("cardlot_session", "cardlot_practice")]
     client.cookies.clear()
     return {"Authorization": f"Bearer {token}"}
 
