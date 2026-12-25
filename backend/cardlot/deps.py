@@ -59,6 +59,7 @@ ASKS_PASSWORD_AGAIN = {
     ("PUT", "/api/users/{user_id}/permissions"),
     ("POST", "/api/download-everything"),
     ("GET", "/api/download-everything/{name}"),
+    ("POST", "/api/person-data/delete"),
     ("GET", "/api/backups/{name}/download"),
     ("GET", "/api/backups/zips/{name}/download"),
     ("PUT", "/api/backups/second-folder"),

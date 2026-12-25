@@ -122,7 +122,8 @@ export function DeletePerson() {
       ) : null}
       {found?.rename_by_hand.length ? (
         <div className="set-warning">
-          These lots or piles have the name too. Rename them in Inventory: {found.rename_by_hand.join(", ")}.
+          These lots or piles have the name too: {found.rename_by_hand.join(", ")}. Rename them in Inventory first, then
+          find the person again, because the old name stays in History until you do.
         </div>
       ) : null}
       {found ? (

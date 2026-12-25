@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -28,16 +29,32 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..imports.spreadsheet import is_xlsx
-from ..models import Base, Card, Consignment, Contact, FeedLine, LowValuePile, MatchRule, User, WaitingSale
+from ..models import (
+    Base,
+    Card,
+    Consignment,
+    Contact,
+    FeedLine,
+    LotChange,
+    LowValueLotShare,
+    LowValueMove,
+    LowValuePile,
+    MatchRule,
+    SatTooLongRung,
+    User,
+    WaitingSale,
+)
 from ..permissions import Permission, require
-from . import consignments, feeds
+from . import consignments, feeds, lot_shares
 from .backups import UNFINISHED_SUFFIX
+from .card_names import name_key
 from .known_names import DELETED_NAME
 from .uploads import UPLOADS_FOLDER
 
 logger = logging.getLogger(__name__)
 
 MIN_NAME_LENGTH = 3
+LOT_LENGTH = LotChange.from_lot.type.length
 SHOWN_AROUND = 80  # letters before and after the name
 # Shorter columns hold a state, a code or a teammate's name, never a customer's.
 LONGEST_OTHER_TEXT = 40
@@ -54,7 +71,7 @@ LEFT_OUT_TABLES = {
 ONLY_COLUMNS = {
     "audit_log": {"detail"},
     "cards": {"notes", "extra_fields"},
-    "feed_lines": {"description", "note", "flag"},
+    "feed_lines": {"description", "dedup_key", "note", "flag"},
     "inventory_imports": {"file_name", "name"},
     "low_value_moves": {"note"},
     "notifications": {"title", "body"},
@@ -85,6 +102,8 @@ WHERE = {
 }
 ANYWHERE_ELSE = "Somewhere else in CARDLOT"
 UPLOADED_FILE = "Uploaded file"
+OLD_LOT_NAME = "Old name of a lot"
+OLD_LOTS_KEY = "old-lot-names"
 # These are about people, never about what is on a card.
 ABOUT_PEOPLE = {"contacts", "feed_lines", "match_rules"}
 
@@ -102,7 +121,7 @@ class Place:
 @dataclass(frozen=True)
 class Found:
     places: list[Place]
-    # Lots and piles with the name. Cards are matched by those, so a person renames them.
+    # Lots and piles in use with the name. Cards are matched by those, so a person renames them.
     rename_by_hand: list[str]
 
 
@@ -126,8 +145,10 @@ def find(session: Session, user: User | None, name: str, files_dir: Path | None)
     )
     places = [_place(cell, pattern, on_a_card) for cell in _cells(session, pattern)]
     places += [Place(_file_key(path), UPLOADED_FILE, path.name, not on_a_card) for path in _files(files_dir, pattern)]
-    named = [*session.scalars(select(Card.lot).distinct()), *session.scalars(select(LowValuePile.name))]
-    return Found(places, sorted({text for text in named if pattern.search(text)}))
+    if old_lots := _old_lots(session, pattern):
+        places.append(Place(OLD_LOTS_KEY, OLD_LOT_NAME, ", ".join(old_lots), not on_a_card))
+    piles = {pile for pile in session.scalars(select(LowValuePile.name)) if pattern.search(pile)}
+    return Found(places, sorted(piles | _lots_in_use(session, pattern)))
 
 
 def delete_from_books(session: Session, user: User | None, name: str, keys: set[str]) -> int:
@@ -142,6 +163,9 @@ def delete_from_books(session: Session, user: User | None, name: str, keys: set[
         if cell.key in keys:
             _replace(session, cell, pattern)
             done += 1
+    if OLD_LOTS_KEY in keys and _old_lots(session, pattern):
+        _replace_old_lots(session, pattern)
+        done += 1
     # Without the name, or History would hold it again.
     audit.log(session, user, "person.delete", "person", "", f"{done + _count_files(keys)} places")
     session.flush()
@@ -198,7 +222,7 @@ def _refuse_unfinished_business(session: Session, name: str) -> None:
     )
     if any(pattern.search(buyer) for buyer in session.scalars(waiting)):
         raise BookkeepingError("A sale to them still waits for payment. Mark it paid or cancel it first.")
-    theirs = {contact.id for contact in session.scalars(select(Contact)) if pattern.search(contact.name)}
+    theirs = {contact.id for contact in session.scalars(select(Contact)) if _is_about(contact, pattern)}
     if not theirs:
         return
     deals = session.scalars(select(Consignment).where(Consignment.contact_id.in_(theirs))).all()
@@ -214,6 +238,10 @@ def _refuse_unfinished_business(session: Session, name: str) -> None:
         raise BookkeepingError("A consignment with them is still open. Give the cards back and settle up first.")
 
 
+def _is_about(contact: Contact, pattern: re.Pattern[str]) -> bool:
+    return bool(pattern.search(contact.name) or pattern.search(contact.reach))
+
+
 # In the database
 
 
@@ -226,6 +254,8 @@ def _searched(table: Table) -> list[Column]:
 
 def _holds_words(column: Column) -> bool:
     """Not a link, a code or one of a few choices."""
+    if column is FeedLine.__table__.c.dedup_key:
+        return True  # the bank's words are in it, also when the line shows those of the live feed
     if column.primary_key or column.foreign_keys or column.unique or isinstance(column.type, Enum):
         return False
     if isinstance(column.type, String):
@@ -270,6 +300,8 @@ def _in_words(value: object, change: Callable[[str], str]) -> object:
 
 def _place(cell: _Cell, pattern: re.Pattern[str], on_a_card: bool) -> Place:
     text = next(text for text in _texts(cell.value) if pattern.search(text))
+    if cell.column is FeedLine.__table__.c.dedup_key:
+        text = next(part for part in text.split("|") if pattern.search(part))
     found = pattern.search(text)
     start, end = max(found.start() - SHOWN_AROUND, 0), found.end() + SHOWN_AROUND
     said_who = text[: found.start()].rstrip().lower().endswith((" to", " from")) or found[0] == text.strip()
@@ -282,17 +314,57 @@ def _replace(session: Session, cell: _Cell, pattern: re.Pattern[str]) -> None:
     if cell.table is MatchRule.__table__ and cell.column.name == "pattern":
         session.execute(delete(cell.table).where(this_row))  # it only looked for this person
         return
+    if cell.column is FeedLine.__table__.c.dedup_key:
+        session.execute(update(cell.table).where(this_row).values(dedup_key=feeds.key_without_words(cell.value)))
+        return
     value = _in_words(cell.value, lambda text: pattern.sub(DELETED_NAME, text))
     if isinstance(cell.column.type, String) and cell.column.type.length:
         value = value[: cell.column.type.length]
     values = {cell.column.name: value}
     if cell.table is Contact.__table__ and cell.column.name == "name":
         values["reach"] = ""  # their phone number, email or handle
-    if cell.table is FeedLine.__table__:
-        key = session.scalar(select(FeedLine.dedup_key).where(this_row))
-        if pattern.search(key):
-            values["dedup_key"] = feeds.key_without_words(key)
     session.execute(update(cell.table).where(this_row).values(values))
+
+
+# Lots. Cards are matched by a lot's name, so a person renames one that is in use. The names it had before go here.
+
+
+def _lots_in_use(session: Session, pattern: re.Pattern[str]) -> set[str]:
+    lots = {*session.scalars(select(Card.lot).distinct())}
+    lots |= {share.lot for share in lot_shares.lot_shares(session).values() if share.cost_cents}
+    return {lot for lot in lots if pattern.search(lot)}
+
+
+def _old_lots(session: Session, pattern: re.Pattern[str]) -> list[str]:
+    """Empty while a lot in use has the name: the old names must keep leading to that one."""
+    if _lots_in_use(session, pattern):
+        return []
+    columns = (LotChange.from_lot, LotChange.to_lot, LowValueMove.lot, LowValueLotShare.lot, SatTooLongRung.lot)
+    return sorted({lot for column in columns for lot in session.scalars(select(column)) if pattern.search(lot)})
+
+
+def _replace_old_lots(session: Session, pattern: re.Pattern[str]) -> None:
+    """With a code of its own, so that two people's lots don't become one. A split lot is still known by it."""
+    stand_in = f"{DELETED_NAME} {secrets.token_hex(3)}"
+
+    def clean(lot: str) -> str:
+        return pattern.sub(stand_in, lot)[:LOT_LENGTH]
+
+    for change in session.scalars(select(LotChange)):
+        if pattern.search(change.from_lot) or pattern.search(change.to_lot):
+            change.from_lot, change.to_lot = clean(change.from_lot), clean(change.to_lot)
+            # Only an undo needs these, and it is refused now (lot_changes.undo_change).
+            change.details = json.dumps(json.loads(change.details) | {"before": {}, "after": {}})
+    for move in session.scalars(select(LowValueMove)):
+        move.lot = clean(move.lot)
+    for share in session.scalars(select(LowValueLotShare)):
+        if pattern.search(share.lot):
+            share.lot = clean(share.lot)
+            share.lot_key = name_key(share.lot)
+    for rung in session.scalars(select(SatTooLongRung)):
+        if pattern.search(rung.lot):
+            session.delete(rung)
+    session.flush()
 
 
 # In the kept copies of uploaded files

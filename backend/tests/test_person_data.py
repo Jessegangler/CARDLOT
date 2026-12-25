@@ -31,7 +31,7 @@ from cardlot.models import (
     WaitingSale,
     utcnow,
 )
-from cardlot.services import bank_connections, feeds, manual_journals, person_data
+from cardlot.services import bank_connections, feeds, lot_changes, lot_history, manual_journals, person_data
 from cardlot.services.auth import create_user
 from cardlot.services.known_names import NameKind, matching_names
 from cardlot.services.ledger import LineInput
@@ -207,3 +207,45 @@ def test_only_the_owner_and_the_ready_made_download_goes_too(client, tmp_path):
     answer = client.post("/api/person-data/delete", json=body, headers=headers).json()
     assert answer == {"changed": 1, "left": {"places": [], "rename_by_hand": []}}
     assert not made.exists()
+
+
+def test_a_bank_line_whose_name_is_only_in_its_key(session, approver):
+    """The live feed brought it in first, in other words, and the statement gave it its key."""
+    line = FeedLine(
+        account_id=account_id(session, BANK),
+        line_date=date(2026, 12, 16),
+        description="Zelle payment",
+        amount_cents=2500,
+        dedup_key="plaid|TEST",
+        external_id="TEST",
+    )
+    session.add(line)
+    session.flush()
+    assert len(feeds.import_bank_file(session, approver, STATEMENT).added) == 1
+    found = delete_all(session, approver, NAME)
+    assert [(place.where, place.text) for place in found.places] == [("Bank line", "ZELLE FROM ZOË TESTBUYER 991")]
+    assert "testbuyer" not in everything_said(session)
+    assert feeds.import_bank_file(session, approver, STATEMENT).added == []
+    assert line.description == "Zelle payment"
+
+
+def test_the_old_name_of_a_renamed_lot_goes_too(session, approver):
+    cards = [
+        Card(serial=f"CL-00000{n}", lot=f"{NAME} lot", cost_cents=100, purchase_date=date(2026, 12, 1)) for n in (1, 2)
+    ]
+    session.add_all(cards)
+    session.flush()
+    lot_changes.split_lot(session, approver, lot=f"{NAME} lot", new_lot="TEST part", card_ids=[cards[0].id])
+    before = person_data.find(session, approver, NAME, None)
+    assert before.rename_by_hand == [f"{NAME} lot"]
+    assert person_data.OLD_LOTS_KEY not in {place.key for place in before.places}
+
+    renamed = lot_changes.rename_lot(session, approver, lot=f"{NAME} lot", new_name="TEST rest")
+    delete_all(session, approver, NAME)
+
+    assert "testbuyer" not in everything_said(session)
+    assert person_data.find(session, approver, NAME, None) == person_data.Found([], [])
+    origin = lot_history.came_from(session)["test part"]
+    assert (origin.lot, origin.bought_cents) == ("TEST rest", 200)
+    with pytest.raises(BookkeepingError, match="can't be undone"):
+        lot_changes.undo_change(session, approver, renamed.id)

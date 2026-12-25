@@ -16,6 +16,7 @@ only the places that are surely the person are ticked. It can't be undone.
 | The phone number, email or handle saved with the contact | The state, which sales tax needs |
 | A bank rule that looks for the name | |
 | The name in the kept copies of uploaded statements and spreadsheets | The rest of those files |
+| Old names of a lot, from before it was renamed. That change can no longer be undone | The lot, its cards and its cost |
 | The ready-made "Download everything" file | |
 
 History says that a person's data was deleted, by whom and in how many places, never the name.
@@ -26,7 +27,9 @@ It is refused while a sale to them waits for payment, or a consignment with them
 
 - **Another spelling, a handle or an email address** in a text is only found when it is typed too. Search for each.
 - **Photos and PDFs**, such as receipts and documents, aren't read. Look through those by hand.
-- **Lots and piles** named after the person are listed, to rename by hand: cards are matched by those names.
+- **Lots and piles** named after the person are listed, to rename by hand: cards are matched by those names. Rename
+  first, then delete the person: a rename writes the old name into History, and the old name goes with the rest.
+- **The name of an uploaded file** isn't searched, only what is in it.
 - **A backup from before still has the name** until it is cleared out: daily ones for 14 days, month-end ones for 12 months
   and the newest three ZIPs. After restoring one, delete the person again. A file somebody downloaded is theirs to delete.
 - **A statement uploaded again** is kept as a new copy, with the name in it. The bank lines themselves don't come back.
