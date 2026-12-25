@@ -22,9 +22,16 @@ class DraftIn(BaseModel):
     content: dict[str, Any]
 
 
+class KeepIn(DraftIn):
+    # The person was warned that its entry was deleted, and chose to enter it again.
+    enter_again: bool = False
+
+
 class DraftOut(DraftIn):
     saved_at: datetime
-    # Set once the purchase itself was saved, and only its receipt or pictures may be missing.
+    # The purchase itself was saved, and only its receipt or pictures may be missing.
+    was_saved: bool
+    # The entry it was saved as, or None once somebody deleted that.
     entry_id: int | None
 
     @classmethod
@@ -33,6 +40,7 @@ class DraftOut(DraftIn):
             client_id=draft.client_id,
             content=json.loads(draft.content),
             saved_at=as_utc(draft.updated_at),
+            was_saved=draft.was_saved,
             entry_id=purchase_drafts.entry_made(session, draft.client_id),
         )
 
@@ -44,8 +52,8 @@ def my_draft(session: DbSession, user: CurrentUser) -> DraftOut | None:
 
 
 @router.put("")
-def keep_draft(body: DraftIn, session: DbSession, user: CurrentUser) -> dict[str, datetime]:
-    draft = purchase_drafts.keep(session, user, body.client_id, body.content)
+def keep_draft(body: KeepIn, session: DbSession, user: CurrentUser) -> dict[str, datetime]:
+    draft = purchase_drafts.keep(session, user, body.client_id, body.content, body.enter_again)
     session.commit()
     return {"saved_at": as_utc(draft.updated_at)}
 

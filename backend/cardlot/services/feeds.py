@@ -610,11 +610,20 @@ def _matching_rule(session: Session, line: FeedLine) -> MatchRule | None:
 def _is_matchable(session: Session, entry: JournalEntry, account_id: int) -> bool:
     """Posted entries, and Xero history entries no feed line has matched yet: bank lines from before go-live
     confirm journals that came over from Xero (B10 D). And a transfer that only the other account has confirmed."""
-    if entry.status == EntryStatus.POSTED or wallet_matching.waits_for_other_side(session, entry, account_id):
+    if entry.status == EntryStatus.POSTED:
+        return not _is_voided(session, entry)
+    if wallet_matching.waits_for_other_side(session, entry, account_id):
         return True
     if entry.source != EntrySource.XERO_HISTORY:
         return False
     return session.scalar(select(func.count(FeedMatch.id)).where(FeedMatch.entry_id == entry.id)) == 0
+
+
+def _is_voided(session: Session, entry: JournalEntry) -> bool:
+    """Taken back on its own date, or the mirror image that did so: together they never happened, so no bank line is
+    about either. A reversal on another date can be money that really came back, so both still match."""
+    other_id = entry.reversed_by_entry_id or entry.reverses_entry_id
+    return other_id is not None and session.get(JournalEntry, other_id).entry_date == entry.entry_date
 
 
 def _amount_for_line(session: Session, entry: JournalEntry, line: FeedLine) -> int:
