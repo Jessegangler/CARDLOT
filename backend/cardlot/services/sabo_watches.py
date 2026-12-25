@@ -261,7 +261,7 @@ def _ebay_stopped(session: Session, _today: date, _number: int | None) -> int:
     problem = ebay_health.problem_now(session)
     if problem is None:
         return 0
-    return 1 if problem.kind == ebay_health.PAYOUTS else max(1, len(ebay_health.cards_at_risk(session)))
+    return 1 if problem.kind in ebay_health.LISTINGS_ARE_FINE else max(1, len(ebay_health.cards_at_risk(session)))
 
 
 def _ebay_words(session: Session) -> str:
@@ -794,7 +794,9 @@ def can_put_off(session: Session, watch: Watch) -> bool:
     if not watch.always_on:
         return True
     problem = ebay_health.problem_now(session)
-    return problem is None or problem.kind == ebay_health.PAYOUTS or not ebay_health.cards_at_risk(session)
+    if problem is None or problem.kind in ebay_health.LISTINGS_ARE_FINE:
+        return True
+    return not ebay_health.cards_at_risk(session)
 
 
 def look_at_ebay_watch(session: Session) -> None:

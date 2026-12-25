@@ -86,7 +86,10 @@ class FakeEbay:
         assert code == "TEST code"
         return "TEST-refresh"
 
-    def seller_token(self, refresh_token):
+    def signed_in_user(self, _token):
+        return "TEST-user"
+
+    def seller_token(self, refresh_token, _scopes=()):
         assert refresh_token == "TEST-refresh"
         return "TEST-token"
 

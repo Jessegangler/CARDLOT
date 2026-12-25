@@ -187,6 +187,7 @@ WORDINGS = {
     "backup.ebay_hold_lifted": Wording(SYSTEM, "Lifted the hold on eBay after restoring"),
     "backup.card_settled": Wording(SYSTEM, "Settled after the restore:"),
     "ebay.connect": Wording(SYSTEM, "Connected eBay:"),
+    "ebay.account_closed": Wording(SYSTEM, "Deleted the eBay sign-in and listing numbers: eBay closed the account"),
     "ebay.settings": Wording(SYSTEM, "Changed the eBay listing settings"),
     "ebay.auto_end": Wording(SYSTEM, 'Switched "End a listing by itself when its card is sold somewhere else":'),
     "business.save": Wording(SYSTEM, "Changed the business details:"),
