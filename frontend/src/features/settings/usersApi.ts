@@ -1,6 +1,6 @@
 // Settings › Users and roles, and Settings › Notifications: backend/cardlot/routes/users.py (#146).
 
-import { getJson, putJson } from "../../lib/apiClient";
+import { deleteJson, getJson, postJson, putJson } from "../../lib/apiClient";
 
 import type { Role } from "../../app/session";
 
@@ -41,19 +41,55 @@ export interface ReadyMadeRole {
   available: boolean;
 }
 
+/** A line that can be ticked, in the words that follow "can". */
+export interface PermissionLine {
+  permission: string;
+  words: string;
+}
+
 export interface BusinessRole {
   id: number;
   name: string;
+  /** The ready-made role it was made from. */
+  started_from: Role;
   permissions: string[];
   available: boolean;
 }
 
-export const loadRoles = () => getJson<{ ready_made: ReadyMadeRole[]; business_roles: BusinessRole[] }>("/api/roles");
+export interface Roles {
+  permissions: PermissionLine[];
+  ready_made: ReadyMadeRole[];
+  business_roles: BusinessRole[];
+}
+
+export type RoleToSave = Pick<BusinessRole, "name" | "started_from" | "permissions">;
+
+export const loadRoles = () => getJson<Roles>("/api/roles");
+
+export const addRole = (role: RoleToSave) => postJson<BusinessRole>("/api/roles", role);
+
+/** Counts at once for everybody who has it. */
+export const saveRole = (id: number, role: RoleToSave) => putJson<BusinessRole>(`/api/roles/${id}`, role);
+
+export const deleteRole = (id: number) => deleteJson(`/api/roles/${id}`);
 
 export const loadUsers = () => getJson<Login[]>("/api/users");
 
-export const changeRole = (id: number, role: { role: Role } | { business_role_id: number }) =>
-  putJson(`/api/users/${id}/permissions`, role);
+export type RoleGiven = { role: Role } | { business_role_id: number };
+
+/** What is ticked on and off for one person, on top of their role. */
+export interface Ticks {
+  added: string[];
+  removed: string[];
+}
+
+/** Everything someone may do: their role with their own ticks. */
+export const loadPermissions = (id: number) =>
+  getJson<{ permissions: string[] }>(`/api/users/${id}/permissions`).then(({ permissions }) => permissions);
+
+/** Without ``ticks`` they get just the role. */
+export const changeRole = (id: number, role: RoleGiven, ticks?: Ticks) =>
+  putJson(`/api/users/${id}/permissions`, { ...role, ...ticks });
 
 const SETTINGS = "/api/users/me/notification-settings";
 
