@@ -31,7 +31,7 @@ export function ColumnMenu({ shown, change }: ColumnMenuProps) {
       </button>
       {open ? (
         <div className="inv-pop inv-columns-menu" role="group" aria-label="Columns">
-          <div className="lbl">Drag to reorder</div>
+          <div className="lbl">Drag or use the arrows to reorder</div>
           {columnsFor(shown).map((column, place) => (
             <div
               key={column.key}

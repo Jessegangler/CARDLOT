@@ -417,8 +417,13 @@
   color: var(--danger);
 }
 /* Card details (cards/CardDetails.tsx). */
+.purchase-head .card-table-serial {
+  white-space: nowrap;
+}
 .card-details-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   align-items: center;
 }
