@@ -73,6 +73,9 @@ APPROVER_ONLY = """
     POST /bookkeeping/accounts/delete
     POST /bookkeeping/accounts/tax-rate
     POST /bookkeeping/accounts/import
+    POST /bookkeeping/starting-balances
+    POST /bookkeeping/starting-balances/preview
+    POST /bookkeeping/starting-balances/undo
     POST /note-subjects
     PUT /note-subjects/order
     PATCH /note-subjects/{subject_id}
