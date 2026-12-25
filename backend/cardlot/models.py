@@ -1275,12 +1275,25 @@ class Todo(Base):
     due: Mapped[date | None] = mapped_column(Date, nullable=True)
     from_name: Mapped[str] = mapped_column(String(40), default="")  # who it came from, for one from a sticky note
     from_note: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Which suggestion it was made from, so that one is never added twice (#517). None: a person wrote it.
+    made_for: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
     # The due date it was overdue on when the bell said so, so it says it once; a new due date can say it again.
     overdue_told_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ShowJob(Base):
+    """A job Sabo suggests for every card show (#517). The shop's own list, set up under Settings › My business."""
+
+    __tablename__ = "show_jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job: Mapped[str] = mapped_column(String(120))
+    owner: Mapped[str] = mapped_column(String(40), default="")  # as Todo.owner; "" is picked for each show
+    due_after: Mapped[int] = mapped_column(Integer, default=0)  # days after the show; before it is below zero
 
 
 class NoteSubject(Base):

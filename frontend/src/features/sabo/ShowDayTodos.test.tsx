@@ -21,6 +21,13 @@ const SHOW = {
   reminders: [],
 };
 
+const JOBS = ["Run sheet", "Cash box", "Ship", "Deposit", "Mileage"].map((job, index) => ({
+  id: index + 1,
+  job,
+  owner: index === 4 ? "" : "Lucas",
+  due_after: 0,
+}));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -35,6 +42,7 @@ describe("ShowDayTodos", () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
         if (String(input) === "/api/calendar/events") return reply([SHOW]);
+        if (String(input) === "/api/show-jobs") return reply(JOBS);
         if (String(input) === "/api/notes") return reply([]);
         if (init?.method !== "POST") return reply(saved);
         if (++posts === 3) return reply({ detail: "The server is busy." }, 500);
@@ -46,6 +54,8 @@ describe("ShowDayTodos", () => {
     render(<ShowDayTodos onTodosAdded={() => undefined} canChange />);
     const addAll = await screen.findByRole("button", { name: "Add all" });
     expect(posts).toBe(0);
+    expect(addAll).toBeDisabled(); // One job has nobody yet.
+    fireEvent.change(screen.getByLabelText("Who does: Mileage (TEST show)"), { target: { value: "Jaren" } });
 
     fireEvent.click(addAll);
     expect(await screen.findByRole("alert")).toHaveTextContent("The server is busy.");
@@ -55,7 +65,7 @@ describe("ShowDayTodos", () => {
     fireEvent.click(addAll);
     await vi.waitFor(() => expect(screen.getAllByText("Added")).toHaveLength(5));
     expect(new Set(saved.map((todo) => todo.text)).size).toBe(5);
-    expect(saved).toHaveLength(5);
+    expect(saved.map((todo) => todo.owner)).toEqual(["Lucas", "Lucas", "Lucas", "Lucas", "Jaren"]);
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
