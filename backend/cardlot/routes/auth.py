@@ -23,7 +23,7 @@ from ..deps import (
 from ..errors import BookkeepingError, NotFound
 from ..models import User
 from ..permissions import Permission, permissions_of
-from ..services import auth, password_links, second_step, sign_in_tries
+from ..services import auth, business, invitations, password_links, second_step, sign_in_tries
 from ..services.browser_names import name_of
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -253,6 +253,44 @@ def new_password(
     session.commit()
     _tell(request, afterwards, user.email, user, PASSWORD_CHANGED)
     return {"changed": True}
+
+
+class InvitationIn(BaseModel):
+    token: str
+
+
+class InvitationPageOut(BaseModel):
+    name: str
+    email: str
+    business: str
+    role: str
+
+
+class AcceptIn(BaseModel):
+    token: str
+    username: str
+    password: str
+
+
+@router.post("/invitation")
+def read_invitation(body: InvitationIn, session: DbSession) -> InvitationPageOut:
+    """The page behind an invitation's link (#581). A POST, so the token is in no address and no log."""
+    invitation = invitations.find(session, body.token)
+    return InvitationPageOut(
+        name=invitation.name,
+        email=invitation.email,
+        business=business.report_name(session),
+        role=invitations.role_name(invitation),
+    )
+
+
+@router.post("/accept-invitation")
+def accept_invitation(body: AcceptIn, request: Request, session: DbSession) -> dict[str, str]:
+    """Makes the login, but doesn't sign anyone in: they do that with their new password."""
+    leaked = request.app.state.leaked_password_check
+    user = invitations.accept(session, body.token, body.username, body.password, leaked)
+    session.commit()
+    return {"username": user.username}
 
 
 @router.get("/email")

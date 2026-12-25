@@ -83,7 +83,30 @@ class User(Base):
     permissions_added: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     permissions_removed: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
+    # When the login was switched off (#581), or None while it works. Never deleted: entries keep their name.
+    switched_off_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     business_role: Mapped[BusinessRole | None] = relationship()
+
+
+class Invitation(Base):
+    """Someone asked to join, until they do (services/invitations.py). Only a hash of the link is stored. Like a
+    ``User``, they get a ready-made role or one of the business's own."""
+
+    __tablename__ = "invitations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    role: Mapped[Role] = mapped_column(Enum(Role))
+    business_role_id: Mapped[int | None] = mapped_column(ForeignKey("business_roles.id"), nullable=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Who sent it last. It works only while they may still give this role.
+    invited_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+    business_role: Mapped[BusinessRole | None] = relationship()
+    invited_by: Mapped[User] = relationship()
 
 
 class AuthToken(Base):
@@ -228,8 +251,17 @@ class Account(Base):
 
     @property
     def is_bank(self) -> bool:
-        """Money accounts (bank, PayPal, Venmo, cash) are the ones with statement feeds (B7)."""
+        """The business's own money: bank, PayPal, Venmo, cash boxes and other payment apps (B7)."""
         return self.xero_type == "Bank"
+
+    @property
+    def is_credit_card(self) -> bool:
+        return self.xero_type == "Credit Card"
+
+    @property
+    def is_money_account(self) -> bool:
+        """Has statements, and can pay for things. A credit card is one too, but what is on it is owed (#432)."""
+        return self.is_bank or self.is_credit_card
 
 
 class Channel(enum.StrEnum):
@@ -1438,6 +1470,21 @@ class FeedLine(Base):
 
     account: Mapped[Account] = relationship()
     matches: Mapped[list[FeedMatch]] = relationship(back_populates="feed_line")
+
+
+class StatementLayout(Base):
+    """How the latest statement of an account was read (#432, imports/any_statement.py), to read the next one the same
+    way. PayPal, Venmo and the business bank's own file have importers of their own and need none."""
+
+    __tablename__ = "statement_layouts"
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
+    # Each heading and what it is: {"Trans Date": "date", "Category": null}.
+    columns: Mapped[dict[str, str | None]] = mapped_column(JSON)
+    # What a person answered, or the dates and balances showed. None: it didn't come up.
+    day_first: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    plus_is_out: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class BankConnection(Base):

@@ -51,7 +51,6 @@ from .consigned_sales import BASIS_POINTS, account_id, fee_cents, leave, open_ro
 from .ledger import LineInput
 from .lot_shares import standing
 from .named_piles import save_pile
-from .sales import SALE_PAYMENT_METHODS
 
 IN, OUT = ConsignmentDirection.IN, ConsignmentDirection.OUT
 # How a sale by a seller is "paid": the money is due, and comes in later as a payment.
@@ -306,8 +305,10 @@ def pay(
     contact = session.get(Contact, contact_id)
     if contact is None:
         raise NotFound(f"No contact {contact_id}.")
-    if payment_method not in SALE_PAYMENT_METHODS:
-        raise BookkeepingError(f"This can't be paid by {payment_method.value}.")
+    # What we owe an owner can go on a credit card; what a seller owes us can't come in on one.
+    pays_with_card = direction == IN and payment_method.money_account_id is not None
+    if not pays_with_card and not acct.can_be_paid_into(session, payment_method):
+        raise BookkeepingError(f"This can't be paid by {acct.payment_name(session, payment_method)}.")
     open_cents = balances(session, direction).get(contact_id, 0)
     if not 0 < amount_cents <= open_cents:
         raise BookkeepingError(f"Type an amount up to what is still open: {dollars(max(open_cents, 0))}.")

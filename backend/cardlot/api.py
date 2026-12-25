@@ -78,6 +78,7 @@ from .routes import (
     notifications,
     papers,
     payouts,
+    people,
     performance,
     periods,
     person_data,
@@ -93,6 +94,7 @@ from .routes import (
     show_events,
     show_jobs,
     starting_balances,
+    statements,
     tasks,
     todos,
     updates,
@@ -261,6 +263,7 @@ def create_app(
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(users.router)
+    app.include_router(people.router)
     app.include_router(papers.router)
     app.include_router(roles.router)
     app.include_router(business.router)
@@ -278,6 +281,7 @@ def create_app(
     app.include_router(purchase_drafts.router)
     app.include_router(setup.router)
     app.include_router(starting_balances.router)
+    app.include_router(statements.router)
     app.include_router(bookkeeping.router)
     app.include_router(journals.router)
     app.include_router(consignments.router)

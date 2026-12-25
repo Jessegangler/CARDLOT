@@ -1,6 +1,7 @@
 /** The cheery recap of a finished card show (#235): its slides, from the same figures as its stats page. They are worked out
  * each time it plays, so a sale that is corrected later shows right. A slide with nothing to say is left out. */
 
+import { paymentName } from "../../lib/moneyAccounts";
 import { serverTime } from "../../lib/serverTime";
 import { BUY_PAYMENT_LABELS } from "../inventory/showMode/buyLogic";
 import { dayLabel } from "../performance/dateRange";
@@ -72,7 +73,10 @@ function moneySlide({ sales }: ShowResults): RecapSlide {
     kicker: "Sales, without the sales tax",
     headline: exact(sales.net_cents),
     text: `With ${exact(sales.tax_cents)} of sales tax, buyers paid us ${exact(sales.total_cents)}.`,
-    figures: sales.paid.map((paid) => ({ label: BUY_PAYMENT_LABELS[paid.payment_method], value: exact(paid.cents) })),
+    figures: sales.paid.map((paid) => ({
+      label: paymentName(paid.payment_method, BUY_PAYMENT_LABELS),
+      value: exact(paid.cents),
+    })),
   };
 }
 

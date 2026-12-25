@@ -145,6 +145,13 @@ APPROVER_ONLY = """
     DELETE /roles/{role_id}
     GET /users/{user_id}/permissions
     PUT /users/{user_id}/permissions
+    GET /people
+    POST /people/invitations
+    POST /people/invitations/{invitation_id}/send-again
+    DELETE /people/invitations/{invitation_id}
+    POST /people/{user_id}/switch-off
+    POST /people/{user_id}/switch-on
+    POST /people/{user_id}/hand-over
 """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """
