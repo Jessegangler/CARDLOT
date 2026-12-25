@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 
 from fastapi import APIRouter
@@ -10,7 +10,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
+from ..errors import BookkeepingError
 from ..models import LowValueMove, LowValuePile
+from ..permissions import Permission, may
 from ..services import accounts as acct
 from ..services import business, lot_shares, low_value_cards, named_piles, pile_prices, sales
 from .events import CardConsignmentOut, NewCardIn, PaymentIn
@@ -165,10 +167,15 @@ class SoldForIn(BaseModel):
     post_now: bool = False
 
 
+class PulledCardIn(NewCardIn):
+    """``price_cents`` is the cost that comes out of the pile. Only someone who may not see costs leaves it out."""
+
+    price_cents: int | None = None
+
+
 class PullOutIn(FromPile):
     move_date: date
-    # ``price_cents`` is the cost that comes out of the pile.
-    card: NewCardIn
+    card: PulledCardIn
     lot: str = Field(default="", max_length=120)
     # Only used when the lot's own date is not known.
     bought_on: date | None = None
@@ -367,10 +374,13 @@ def put_lot_share(body: LotShareIn, session: DbSession, user: CurrentUser) -> di
 @router.post("/cards", status_code=201)
 def pull_out(body: PullOutIn, session: DbSession, user: CurrentUser) -> PulledOut:
     """Logs one card from the pile on its own, and books its sale too when it is sold already: both or neither."""
+    cost_cents = body.card.price_cents
+    if cost_cents is None and may(user, Permission.SEE_COST):
+        raise BookkeepingError("Enter what the card cost.")
     move = low_value_cards.pull_out(
         session,
         user,
-        body.card.to_service(),
+        replace(body.card.to_service(), price_cents=cost_cents or 0),
         move_date=body.move_date,
         lot=body.lot,
         bought_on=body.bought_on,

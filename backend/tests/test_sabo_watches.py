@@ -56,7 +56,10 @@ def listed(serial, days_ago, price=1000):
 def check(client, today=TODAY):
     with session_scope(client.app.state.session_factory) as session:
         new = [row.watch for row in sabo_watches.run_checks(session, today)]
-        lines = {item.watch.key: item.text for item in sabo_watches.suggestions(session, get_user(session, "test-approver"), today)}
+        lines = {
+            item.watch.key: item.text
+            for item in sabo_watches.suggestions(session, get_user(session, "test-approver"), today)
+        }
     return new, lines
 
 

@@ -40,6 +40,9 @@ AMOUNT = re.compile(r"-?\$\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,.]*\s(?:cents|dollars)\b
 # another has its fields too. OPEN is for numbers, and texts with amounts, that everyone who gets the answer may see.
 _FIELDS: dict[Permission, str] = {
     Permission.SEE_COST: """
+        card_shows.BoughtCardOut: price_cents
+        card_shows.BuyOut: price_cents received_cents pile_count
+        card_shows.TradedCardOut: credit_cents
         card_shows.ShowOut: buys expected_cash_cents counted_cash_cents
         card_shows.ShowResultsOut: best_pickup buys profit_cents trades
         consignments.BalanceOut: open_cents
@@ -62,13 +65,17 @@ _FIELDS: dict[Permission, str] = {
         drafts.ProblemRow: values
         inventory.CardSaleOut: net_cents fees_known profit_before_fees_cents profit_cents
         inventory_summary.InventorySummary: cost_in_stock_cents stock_by_sport lot_returns
+        inventory_summary.LotReturn: return_percent
         inventory_summary.SoldFigures: sales_cents profit_cents
+        inventory_summary.SportStock: cost_cents
         low_value_cards.ExpectedOut: cost_cents
         low_value_cards.LowValueOut: cost_cents no_lot_cents
         low_value_cards.MonthSoldOut: price_cents
         low_value_cards.MoveOut: cost_cents
         low_value_cards.PileOut: cost_cents
         low_value_cards.Pool: cost_cents
+        performance.Goals: cards days profit sales
+        performance.GoalTargetOut: target
         purchase_drafts.DraftOut: content
         sabo.SatTooLongOut: cheap
         show_events.Event: sold_cents
@@ -86,13 +93,17 @@ _FIELDS: dict[Permission, str] = {
         bookkeeping.EntrySummaryOut: entry_date reference source channel status total_cents reverses_entry_id
         bookkeeping.EntrySummaryOut: reversed_by_entry_id
         bookkeeping.EntryOut: lines
+        bookkeeping.LineOut: debit_cents credit_cents
         business.BusinessOut: bank_account_id bank_choices bank_fixed_because
         card_shows.ShowOut: entry_id
         card_shows.ShowResultsOut: cash money_to_arrive table_fee waiting_entries
         grading.SubmissionOut: entry
         grading.UndescribedOut: entry
+        low_value_cards.BooksOut: inventory_account_cents cards_cost_cents difference_cents
         low_value_cards.LowValueOut: books
         low_value_cards.MoveOut: entry_status
+        show_results.CashCount: start_cents expected_cents counted_cents difference_cents
+        show_table_fee.TableFee: cents
     """,
     Permission.OPEN: """
         achievements.AchievementOut: target
@@ -179,6 +190,7 @@ _FIELDS: dict[Permission, str] = {
 
 # Answers without a type that hold nothing hidden from whoever may ask for them, and what is in them.
 WHOLE = {
+    ("POST", "/api/auth/sign-out-others"),  # how many sessions
     ("GET", "/api/users/me/views/{view}"),  # how this person set up a screen
     ("PUT", "/api/users/me/views/{view}"),
     ("GET", "/api/names/suggestions"),
@@ -368,7 +380,7 @@ def _only_ids(answer: Any) -> Any:
 def _error_seen_by(raw: bytes, figures: Figures, may: frozenset[Permission]) -> bytes:
     if figures is Figures.TYPED or (figures is Figures.COST and Permission.SEE_COST in may):
         return raw
-    return json.dumps(_without_amounts(json.loads(raw))).encode()
+    return _as_json(_without_amounts(json.loads(raw)))
 
 
 def _without_amounts(value: Any) -> Any:
@@ -433,9 +445,9 @@ class _Answer:
         return self.method, route.path if route else ""
 
     def _may_pass(self, start: Message) -> bool:
-        return shows_figures(self.state.get("may", frozenset())) or (
-            start["status"] < 400 and self._key() in OPEN_FILES
-        )
+        key = self._key()
+        is_open = ROUTE_PERMISSIONS.get(key) is Permission.OPEN or (start["status"] < 400 and key in OPEN_FILES)
+        return is_open or shows_figures(self.state.get("may", frozenset()))
 
     async def _send_what_they_see(self) -> None:
         raw, may = b"".join(self.body), self.state.get("may", frozenset())
@@ -445,7 +457,7 @@ class _Answer:
         if raw and self.start["status"] >= 400:
             raw = _error_seen_by(raw, self.state.get("figures_in_error", Figures.BOOKS), may)
         elif raw and (route := self.state.get("route")):
-            raw = json.dumps(seen_by(json.loads(raw), self._key(), route.response_model, may)).encode()
+            raw = _as_json(seen_by(json.loads(raw), self._key(), route.response_model, may))
         elif raw:
             raw = b"{}"  # no route that check_permission knows
         headers = [(name, value) for name, value in self.start["headers"] if _may_send(name.lower(), may)]
@@ -470,8 +482,13 @@ def _has_hidden(body: bytes) -> bool:
     return HIDDEN.encode() in body or json.dumps(HIDDEN)[1:-1].encode() in body
 
 
+def _as_json(content: Any) -> bytes:
+    """Written as FastAPI writes it."""
+    return json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 async def _send_json(send: Send, status: int, content: dict) -> None:
-    raw = json.dumps(content).encode()
+    raw = _as_json(content)
     headers = [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]
     await send({"type": "http.response.start", "status": status, "headers": headers})
     await send({"type": "http.response.body", "body": raw})

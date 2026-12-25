@@ -195,7 +195,9 @@ def test_sabo_reminds_after_the_days_set(db):
     assert lines["still_to_ship"] == "2 sold cards still have to ship after 2 days or more"
     sabo_watches.change_watch(db, get_user(db, "test-partner"), "still_to_ship", number=5)
     sabo_watches.run_checks(db, TODAY)
-    assert "still_to_ship" not in {found.watch.key for found in sabo_watches.suggestions(db, get_user(db, "test-partner"), TODAY)}
+    assert "still_to_ship" not in {
+        found.watch.key for found in sabo_watches.suggestions(db, get_user(db, "test-partner"), TODAY)
+    }
 
 
 def test_any_partner_can_click_it_and_the_accountant_cannot(client):
