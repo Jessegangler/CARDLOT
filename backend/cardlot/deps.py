@@ -12,7 +12,7 @@ from .db import start_transaction
 from .errors import BookkeepingError, NotSignedIn, PasswordNeeded, PermissionDenied
 from .models import User
 from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
-from .services import second_step
+from .services import second_step, see_as
 from .services.auth import DEVICE_KEPT_FOR, typed_password_lately, user_for_token
 
 BEARER_PREFIX = "Bearer "
@@ -28,14 +28,15 @@ TO_SET_UP_SECOND_STEP = {
     "/api/auth/second-step/start",
     "/api/auth/second-step/confirm",
 }
-# These wait for eBay or the bank, or save through a connection of their own (backups, updates), and signing in saves
-# in steps. They must not keep everyone else from saving meanwhile.
+# These wait for eBay or the bank, only read, or save through a connection of their own (backups, updates), and signing
+# in saves in steps. They must not keep everyone else from saving meanwhile.
 SAVES_IN_ITS_OWN_TIME = (
     "/api/auth/",
     "/api/backups",
     "/api/update",
     "/api/bookkeeping/bank-connections",
     "/api/bookkeeping/payouts/from-ebay",
+    "/api/person-data/find",
     "/api/sabo/cards/{card_id}/sold-on-ebay",
     "/api/sabo/double-sales/",
     "/api/sabo/ebay/",
@@ -47,7 +48,7 @@ SAVES_IN_ITS_OWN_TIME = (
 
 
 # Too much to lose to a browser that was left open, so these ask for the password again (#438): connecting a bank or
-# a shop, what people may do, and taking everything out or putting it back.
+# a shop, who gets in and what they may do, and taking everything out or putting it back.
 ASKS_PASSWORD_AGAIN = {
     ("POST", "/api/bookkeeping/bank-connections/link"),
     ("POST", "/api/sabo/ebay/sign-in"),
@@ -56,14 +57,26 @@ ASKS_PASSWORD_AGAIN = {
     ("DELETE", "/api/roles/{role_id}"),
     ("PATCH", "/api/users/{user_id}"),
     ("PUT", "/api/users/{user_id}/permissions"),
+    ("POST", "/api/people/invitations"),
+    ("POST", "/api/people/invitations/{invitation_id}/send-again"),
+    ("POST", "/api/people/{user_id}/switch-off"),
+    ("POST", "/api/people/{user_id}/switch-on"),
+    ("POST", "/api/people/{user_id}/hand-over"),
     ("POST", "/api/download-everything"),
     ("GET", "/api/download-everything/{name}"),
+    ("POST", "/api/person-data/delete"),
     ("GET", "/api/backups/{name}/download"),
     ("GET", "/api/backups/zips/{name}/download"),
     ("PUT", "/api/backups/second-folder"),
     ("POST", "/api/backups/restore"),
     ("POST", "/api/backups/restore/undo"),
 }
+
+
+# The rest of this is the login itself, which stays its owner's: their email address, sessions and second step.
+LOGIN = "/api/auth/"
+STOP_SEEING_AS = ("DELETE", "/api/auth/see-as")
+WHILE_SEEING_AS = {("GET", "/api/auth/me"), STOP_SEEING_AS}
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -133,11 +146,25 @@ def session_token(request: Request) -> str:
 SessionToken = Annotated[str, Depends(session_token)]
 
 
-def current_user(session: DbSession, token: SessionToken) -> User:
-    return user_for_token(session, token)
+def current_user(request: Request, session: DbSession, token: SessionToken) -> User:
+    """Whose CARDLOT this is: the signed-in person, or who they see it as. Nothing can be saved then.
+
+    Worked out once per request. A save can wait for its turn after ``check_permission``, and if "See as" starts
+    meanwhile, it must still be saved under the name that was checked."""
+    if not hasattr(request.state, "person"):
+        request.state.person = see_as.person_shown(session, token)
+    return request.state.person
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def person_signed_in(session: DbSession, token: SessionToken) -> User:
+    """Always who signed in themselves. Only for what is about seeing CARDLOT as someone else."""
+    return user_for_token(session, token)
+
+
+PersonSignedIn = Annotated[User, Depends(person_signed_in)]
 
 
 def is_online(request: Request) -> bool:
@@ -147,6 +174,14 @@ def is_online(request: Request) -> bool:
 def second_step_missing(request: Request, session: Session, user: User) -> bool:
     """Online, owners and whoever sees the bank can't do without it (#438)."""
     return is_online(request) and second_step.is_required(user) and not second_step.is_on(session, user)
+
+
+def only_looks(method: str, path: str) -> bool:
+    """What works while someone sees CARDLOT as another person: reading, but not their login, nor what is so risky
+    that it asks for a password, such as a backup. History would say the other person did that."""
+    if (method, path) in WHILE_SEEING_AS:
+        return True
+    return method == ONLY_READS and not path.startswith(LOGIN) and (method, path) not in ASKS_PASSWORD_AGAIN
 
 
 def check_permission(request: Request, session: DbSession) -> None:
@@ -161,9 +196,15 @@ def check_permission(request: Request, session: DbSession) -> None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
         token = session_token(request)
-        user = current_user(session, token)
-        if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, user):
+        signed_in = user_for_token(session, token)
+        if route.path not in TO_SET_UP_SECOND_STEP and second_step_missing(request, session, signed_in):
             raise PermissionDenied("Set up the second step at sign-in first.")
+        if (request.method, route.path) == STOP_SEEING_AS:
+            return
+        user = current_user(request, session, token)
+        if user.id != signed_in.id and not only_looks(request.method, route.path):
+            name = user.display_name or user.username
+            raise PermissionDenied(f"You are looking at CARDLOT as {name}, so nothing is saved. Go back first.")
         require(user, WORDS.get(needed, "do this"), needed)
         asks = request.app.state.sign_in_required and (request.method, route.path) in ASKS_PASSWORD_AGAIN
         if asks and not typed_password_lately(session, token):

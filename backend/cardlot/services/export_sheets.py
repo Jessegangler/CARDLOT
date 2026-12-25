@@ -45,6 +45,7 @@ from ..models import (
 )
 from ..us_time import local
 from . import business
+from .accounts import payment_accounts
 from .completed_sales import CompletedSale, completed_sales
 from .named_piles import every_pile
 from .reports import BOOKED_STATUSES
@@ -293,6 +294,7 @@ def low_value_cards(session: Session) -> list[Sheet]:
 
 def sales(session: Session) -> list[Sheet]:
     zone = business.clock(session)
+    account_names = {each.payment: each.name for each in payment_accounts(session)}
     sales_query = (
         select(Sale, Contact.name.label("buyer"), JournalEntry.reference)
         .outerjoin(Contact, Contact.id == Sale.buyer_contact_id)
@@ -307,7 +309,7 @@ def sales(session: Session) -> list[Sheet]:
         Column("Order number", lambda row: row.Sale.order_number),
         Column("Buyer", lambda row: row.buyer),
         Column("Buyer's state", lambda row: row.Sale.buyer_state),
-        Column("Paid with", lambda row: _words(row.Sale.payment_method)),
+        Column("Paid with", lambda row: account_names.get(row.Sale.payment_method) or _words(row.Sale.payment_method)),
         Column("Shipping charged", lambda row: row.Sale.shipping_cents, is_money=True),
         Column("Shipping refunded", lambda row: row.Sale.shipping_refunded_cents, is_money=True),
         Column("Sales tax", lambda row: row.Sale.tax_cents, is_money=True),

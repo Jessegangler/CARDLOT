@@ -29,6 +29,8 @@ FIGURES_SHARE = 0.75
 IMPORTANT_SHARE = 0.9
 WAIT_WITHOUT_A_TIME = timedelta(hours=1)
 SLOW_DOWN = "SLOW_DOWN"
+# eBay's GraphQL calls all go to /graphql, but each kind has a limit of its own, so this one is counted by its name.
+LISTING_SEARCH = "/graphql/sellerListingSearch"
 CALLS_FILE = "ebay-calls.json"
 
 logger = logging.getLogger(__name__)
@@ -56,6 +58,8 @@ LIMITS = (
     Limit("/commerce/media", "eBay photos", 200_000, important=True),
     Limit("/sell/account", "eBay account settings", 5_000, important=True),
     Limit("/sell/finances", "eBay payouts", 5_000, important=True),  # not on that page either: kept low
+    # Before "/graphql". Its 5,000 is from https://developer.ebay.com/develop/api/sell/api_call_limits (#474).
+    Limit(LISTING_SEARCH, "the list of your eBay listings", 5_000),
     Limit("/graphql", "eBay cancellations", 300, important=True),  # only createOrderCancellation goes there (#231)
     Limit("/commerce/taxonomy", "eBay categories", 5_000),
     # Not on that page: kept low. One call per sign-in, and a few an hour (#462).

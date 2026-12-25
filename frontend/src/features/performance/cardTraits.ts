@@ -6,7 +6,7 @@
  * functions, whole cents.
  */
 
-import { PRICE_GROUPS } from "../../lib/priceGroups";
+import { getPriceGroups } from "../../lib/priceGroups";
 import { playerInTitle, teamInTitle } from "../inventory/playerInTitle";
 import { breakdownRow, type BreakdownRow } from "./breakdownLogic";
 import type { Sale } from "./performanceApi";
@@ -182,7 +182,7 @@ export function traitOf(sale: Sale, trait: Trait): string {
     case "graded":
       return gradeGroup(title);
     case "price":
-      return PRICE_GROUPS.find((group) => sale.price_cents < group.to)?.label ?? "";
+      return getPriceGroups().find((group) => sale.price_cents < group.to)?.label ?? "";
     default:
       return groupOf(sale, trait);
   }

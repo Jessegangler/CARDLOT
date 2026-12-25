@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..deps import (
     CurrentUser,
     DbSession,
+    PersonSignedIn,
     SessionToken,
     device_of,
     forget_session,
@@ -23,7 +24,7 @@ from ..deps import (
 from ..errors import BookkeepingError, NotFound
 from ..models import User
 from ..permissions import Permission, permissions_of
-from ..services import auth, password_links, second_step, sign_in_tries
+from ..services import auth, business, invitations, password_links, second_step, sign_in_tries
 from ..services.browser_names import name_of
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -82,10 +83,12 @@ class SignedInOut(UserOut):
 class MeOut(SignedInOut):
     """``sign_in_on``: the CARDLOT_SIGN_IN setting. While it is off the browser signs itself in, so the app shows no
     Log out and no password form; both appear by themselves at go-live.
-    ``second_step_missing``: they can do nothing until they set up the second step."""
+    ``second_step_missing``: they can do nothing until they set up the second step.
+    ``seen_by``: the name of who looks at CARDLOT as this person (services/see_as.py), or null."""
 
     sign_in_on: bool
     second_step_missing: bool
+    seen_by: str | None = None
 
 
 class SignInResponse(BaseModel):
@@ -255,6 +258,44 @@ def new_password(
     return {"changed": True}
 
 
+class InvitationIn(BaseModel):
+    token: str
+
+
+class InvitationPageOut(BaseModel):
+    name: str
+    email: str
+    business: str
+    role: str
+
+
+class AcceptIn(BaseModel):
+    token: str
+    username: str
+    password: str
+
+
+@router.post("/invitation")
+def read_invitation(body: InvitationIn, session: DbSession) -> InvitationPageOut:
+    """The page behind an invitation's link (#581). A POST, so the token is in no address and no log."""
+    invitation = invitations.find(session, body.token)
+    return InvitationPageOut(
+        name=invitation.name,
+        email=invitation.email,
+        business=business.report_name(session),
+        role=invitations.role_name(invitation),
+    )
+
+
+@router.post("/accept-invitation")
+def accept_invitation(body: AcceptIn, request: Request, session: DbSession) -> dict[str, str]:
+    """Makes the login, but doesn't sign anyone in: they do that with their new password."""
+    leaked = request.app.state.leaked_password_check
+    user = invitations.accept(session, body.token, body.username, body.password, leaked)
+    session.commit()
+    return {"username": user.username}
+
+
 @router.get("/email")
 def my_email(user: CurrentUser) -> dict[str, str]:
     return {"email": user.email or ""}
@@ -310,11 +351,12 @@ def sign_out_others(user: CurrentUser, session: DbSession, token: SessionToken) 
 
 
 @router.get("/me")
-def me(request: Request, user: CurrentUser, session: DbSession) -> MeOut:
+def me(request: Request, user: CurrentUser, signed_in: PersonSignedIn, session: DbSession) -> MeOut:
     return MeOut(
         **SignedInOut.of(user).model_dump(),
         sign_in_on=bool(request.app.state.sign_in_required),
-        second_step_missing=second_step_missing(request, session, user),
+        second_step_missing=second_step_missing(request, session, signed_in),
+        seen_by=None if signed_in.id == user.id else signed_in.display_name or signed_in.username,
     )
 
 

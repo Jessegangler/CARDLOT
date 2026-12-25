@@ -13,6 +13,8 @@ from ..models import Account, AccountKind
 
 XERO_CHART_FILE = "chart_of_accounts.csv"
 XERO_BANK_TYPE = "Bank"
+CREDIT_CARD_TYPE = "Credit Card"
+MONEY_ACCOUNT_TYPES = (XERO_BANK_TYPE, CREDIT_CARD_TYPE)
 
 # Xero's account type -> the six kinds our reports group by (B9 A).
 KIND_BY_XERO_TYPE: dict[str, AccountKind] = {
@@ -22,6 +24,7 @@ KIND_BY_XERO_TYPE: dict[str, AccountKind] = {
     "Fixed Asset": AccountKind.ASSET,
     "Non-Current Asset": AccountKind.ASSET,
     "Accounts Payable": AccountKind.LIABILITY,
+    CREDIT_CARD_TYPE: AccountKind.LIABILITY,
     "Current Liability": AccountKind.LIABILITY,
     "Non-current Liability": AccountKind.LIABILITY,
     "Unpaid Expense Claims": AccountKind.LIABILITY,

@@ -60,11 +60,15 @@ MAY = {
 # was before permissions counted. Everything that isn't named here was for the approver and the partner, and reading
 # was for all three. A new route that only the approver may use is added to this list.
 APPROVER_ONLY = """
+    POST /papers/agree
+    GET /papers/agreements
     PATCH /users/{user_id}
     PUT /business
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/sports
     PUT /business/home-links
+    PUT /business/price-groups
     GET /business/features
     PUT /business/features/{key}
     POST /bookkeeping/accounts/recommended
@@ -123,6 +127,8 @@ APPROVER_ONLY = """
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}
+    POST /person-data/find
+    POST /person-data/delete
     POST /inventory/imports
     PATCH /inventory/imports/{import_id}
     POST /inventory/imports/{import_id}/undo
@@ -141,11 +147,20 @@ APPROVER_ONLY = """
     DELETE /roles/{role_id}
     GET /users/{user_id}/permissions
     PUT /users/{user_id}/permissions
+    POST /users/{user_id}/see-as
+    GET /people
+    POST /people/invitations
+    POST /people/invitations/{invitation_id}/send-again
+    DELETE /people/invitations/{invitation_id}
+    POST /people/{user_id}/switch-off
+    POST /people/{user_id}/switch-on
+    POST /people/{user_id}/hand-over
 """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
+    DELETE /auth/see-as
     PUT /auth/email
     POST /auth/second-step/start
     POST /auth/second-step/confirm
@@ -180,7 +195,9 @@ def _routes(routes):
 
 
 def _needs_sign_in(dependant) -> bool:
-    return dependant.call is deps.current_user or any(_needs_sign_in(each) for each in dependant.dependencies)
+    return dependant.call in (deps.current_user, deps.person_signed_in) or any(
+        _needs_sign_in(each) for each in dependant.dependencies
+    )
 
 
 def test_every_route_is_in_the_list_and_nothing_else_is(tmp_path):

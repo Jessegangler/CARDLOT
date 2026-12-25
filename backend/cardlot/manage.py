@@ -81,7 +81,11 @@ def main() -> None:
                 second_step.switch_off(session, user, by=None)
                 print(f"{user.username} now signs in with only the password.")
                 return
-            print(f"Works once, for an hour: {password_links.new_link(session, user, settings.address)}")
+            try:
+                link = password_links.new_link(session, user, settings.address)
+            except BookkeepingError as refused:
+                raise SystemExit(str(refused)) from refused
+            print(f"Works once, for an hour: {link}")
         return
     password = getpass.getpass("Password: ")
     with session_scope(make_session_factory(engine)) as session:
@@ -138,7 +142,7 @@ def _backup_plan(settings: Settings) -> BackupPlan:
         settings.files_dir,
         settings.backups_dir,
         settings.second_backup_dir,
-        choice_allowed=not settings.practice_copy,  # the practice copy never uses the folder picked in Settings
+        choice_allowed=not (settings.practice_copy or settings.online),  # as in create_app
     )
 
 

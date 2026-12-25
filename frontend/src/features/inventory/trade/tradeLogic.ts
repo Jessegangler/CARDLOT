@@ -5,6 +5,7 @@
  * cost 1290 -> 5000, debit 1290 for the new cards, and the cash. As record_trade on the server. Whole cents.
  */
 
+import { paymentName } from "../../../lib/moneyAccounts";
 import type { CardRow } from "../cards/cardsApi";
 import { splitByWeight } from "../showMode/saleLogic";
 import { taxInsideCents } from "../showMode/showModeLogic";
@@ -128,7 +129,7 @@ export function buildTradePreview(input: TradeInput): TradePreview {
 
   if (cash) {
     lines.push({
-      account: PAYMENT_ACCOUNTS[input.cashMethod],
+      account: paymentName(input.cashMethod, PAYMENT_ACCOUNTS),
       memo: cash > 0 ? "Cash we pay them" : "Cash they pay us",
       debitCents: Math.max(-cash, 0),
       creditCents: Math.max(cash, 0),

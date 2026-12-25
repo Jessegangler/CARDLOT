@@ -96,6 +96,8 @@ def init_db(engine: Engine) -> None:
         _fill_our_state(engine)
     if not had_show_jobs:
         _fill_show_jobs(engine)
+    elif "show_jobs.needs" in added:
+        _mark_first_job_needs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
     _add_missing_indexes(engine)  # last: building a table again leaves its indexes behind
 
@@ -241,9 +243,18 @@ def _fill_show_jobs(engine: Engine) -> None:
 
 
 def _first_show_jobs() -> list[ShowJob]:
-    from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
+    from .services.show_jobs import FIRST_JOBS, FIRST_NEEDS  # imported here: the services import this module
 
-    return [ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS]
+    return [ShowJob(job=job, due_after=due_after, needs=FIRST_NEEDS.get(job, "")) for job, due_after in FIRST_JOBS]
+
+
+def _mark_first_job_needs(engine: Engine) -> None:
+    """Jobs saved before they could name a part of the business: a usual one that still has its words gets its part."""
+    from .services.show_jobs import FIRST_NEEDS  # imported here: the services import this module
+
+    with engine.begin() as connection:
+        for job, needs in FIRST_NEEDS.items():
+            connection.execute(update(ShowJob).where(ShowJob.job == job).values(needs=needs))
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:

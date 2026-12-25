@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 import { can, hasAll } from "../../lib/whoIsIn";
-import type { Role } from "../../app/session";
+import { openAgain, startSeeingAs, type Role } from "../../app/session";
 import { Avatar } from "../../lib/Avatar";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { FineTune } from "./FineTune";
@@ -84,6 +84,16 @@ export function UsersTab({ me, say }: { me: number; say: (text: string) => void 
                   Fine-tune
                 </button>
               ) : null}
+              {roles.data && login.id !== me ? (
+                <button
+                  className="btn2"
+                  aria-label={`See CARDLOT as ${shownName(login)}`}
+                  disabled={save.busy}
+                  onClick={() => void save.run(() => startSeeingAs(login.id), openAgain)}
+                >
+                  See as
+                </button>
+              ) : null}
               <select
                 className="in set-select"
                 value={valueOf(login)}
@@ -130,6 +140,12 @@ export function UsersTab({ me, say }: { me: number; say: (text: string) => void 
           <div className="set-about">
             A role that is not available yet can&apos;t be given: CARDLOT doesn&apos;t hide what cards cost, profit and
             bank figures from anyone so far, and these roles may not see all of them.
+          </div>
+        ) : null}
+        {mayChange ? (
+          <div className="set-about">
+            &quot;See as&quot; shows CARDLOT the way that person sees it. You can only look: nothing can be saved until
+            you go back, also not in your other tabs.
           </div>
         ) : null}
         {mayChange ? null : <div className="set-about">Only the approver can change roles.</div>}

@@ -1,5 +1,6 @@
 // The small forms that move money: a seller sold a card of ours, we lost someone's card, and settling up.
 
+import { accountsToBePaidInto, accountsToPayWith, paymentName } from "../../../lib/moneyAccounts";
 import { useState, type FormEvent } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
@@ -86,7 +87,13 @@ export function LostForm({ deal, card, today, postNow, saved, close }: FormProps
   );
 }
 
-const METHODS: Record<PaymentMethod, string> = { bank: "Business bank account", ...SALE_PAYMENT_LABELS };
+const METHODS = { bank: "Business bank account", ...SALE_PAYMENT_LABELS };
+
+/** What we owe an owner can go on a credit card. What a seller owes us can't come in on one. */
+const methodsFor = (direction: Direction): PaymentMethod[] => [
+  ...(Object.keys(METHODS) as (keyof typeof METHODS)[]),
+  ...(direction === "in" ? accountsToPayWith() : accountsToBePaidInto()),
+];
 
 interface PaymentFormProps extends FormProps {
   person: Person;
@@ -121,9 +128,9 @@ export function PaymentForm({ person, direction, today, postNow, saved, close }:
         <label>
           <span className="lbl">{direction === "in" ? "Paid from" : "Came in by"} *</span>
           <select className="in" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-            {Object.entries(METHODS).map(([key, label]) => (
+            {methodsFor(direction).map((key) => (
               <option key={key} value={key}>
-                {label}
+                {paymentName(key, METHODS)}
               </option>
             ))}
           </select>

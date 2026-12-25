@@ -28,12 +28,15 @@ import { NotificationsView } from "../features/notifications/NotificationsView";
 import { OperationsView } from "../features/operations/OperationsView";
 import { PartnerMoneyModal } from "../features/operations/partnerMoney/PartnerMoneyModal";
 import { PerformanceView } from "../features/performance/PerformanceView";
+import { AgreeToPapers } from "../features/papers/AgreeToPapers";
+import { PaperLinks } from "../features/papers/PaperLinks";
 import { PasswordAgain } from "./PasswordAgain";
 import { PracticeCopyBanner } from "./PracticeCopyBanner";
 import { DoubleSaleAlert } from "../features/sabo/DoubleSaleAlert";
 import { SaboView } from "../features/sabo/SaboView";
 import { SettingsView } from "../features/settings/SettingsView";
 import { UpdateNote } from "../features/update/UpdateNote";
+import { SeeingAsBanner } from "./SeeingAsBanner";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
 import { TurnedOff } from "./TurnedOff";
@@ -42,12 +45,13 @@ import { can } from "../lib/whoIsIn";
 export function AppView({ v }: ViewProps) {
   return (
     <>
-      {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). Bookkeeping doesn't have them yet (#457). */}
+      {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). */}
       <div
-        className={v.isBooks ? v.themeCls : `${v.themeCls} fits-phone`}
+        className={`${v.themeCls} fits-phone`}
         style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
       >
         {v.isStarting ? null : <PracticeCopyBanner />}
+        {v.showChrome && v.seenBy ? <SeeingAsBanner name={v.meName} role={v.meRole} /> : null}
         {v.showChrome ? <AppHeader v={v} /> : null}
         {v.showChrome ? <UpdateNote canUpdate={can("update")} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
@@ -83,6 +87,7 @@ export function AppView({ v }: ViewProps) {
         {v.isPerf ? <PerformanceView v={v} /> : null}
         {v.isInv && !v.isTurnedOff ? <InventoryView v={v} /> : null}
         {v.isEvents && !v.isTurnedOff ? <EventsView v={v} /> : null}
+        {v.isStarting ? null : <PaperLinks />}
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}
@@ -100,6 +105,8 @@ export function AppView({ v }: ViewProps) {
         {/* Last, so a card opens over the window it was clicked in. */}
         <CardWindow say={v.saySettings} />
         <CardPeek />
+        {/* Again for each person who signs in. */}
+        {v.showChrome && can("account") ? <AgreeToPapers key={v.meId} logOut={v.goLogin} /> : null}
         <PasswordAgain />
       </div>
     </>

@@ -28,6 +28,19 @@ export interface Me extends SignedInUser {
   sign_in_on: boolean;
   /** They can do nothing until they set up the second step. */
   second_step_missing?: boolean;
+  /** Who looks at CARDLOT as this person, and can't save anything (backend/cardlot/services/see_as.py). */
+  seen_by?: string | null;
+}
+
+/** From the next request on, this browser gets what that person gets, and can only look. */
+export const startSeeingAs = (id: number) => postJson(`/api/users/${id}/see-as`, {});
+
+export const stopSeeingAs = () => deleteJson("/api/auth/see-as");
+
+/** Opens CARDLOT again at Home: nothing that was loaded for one person stays on the screen of the other. */
+export function openAgain(): void {
+  window.history.replaceState(null, "", "#/");
+  window.location.reload();
 }
 
 export const loadMe = () => getJson<Me>("/api/auth/me");
@@ -78,7 +91,7 @@ export async function signIn(username: string, password: string, code = ""): Pro
 }
 
 /** Screens work out "this year" as they open, so the business year is read before the first one does. */
-async function withBusinessYear(user: SignedInUser): Promise<SignedInUser> {
+async function withBusinessYear<User extends SignedInUser>(user: User): Promise<User> {
   await loadBusiness().catch(() => null); // Without an answer the year starts in January.
   return user;
 }
@@ -98,7 +111,7 @@ export async function signOut(): Promise<void> {
  * Who is signed in in this browser. When nobody is, the server signs the browser in by itself while sign-in is off
  * (CARDLOT_SIGN_IN on the server). Null means sign-in is on: show the sign-in screen.
  */
-export async function restoreSession(): Promise<SignedInUser | "setUp" | null> {
+export async function restoreSession(): Promise<SignedInUser | Me | "setUp" | null> {
   try {
     const me = await onceServerIsUp(loadMe);
     return me.second_step_missing ? "setUp" : await withBusinessYear(me);
