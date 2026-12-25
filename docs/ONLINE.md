@@ -26,6 +26,16 @@ PC today), a second copy of the backups away from the server, and the rest of th
 4. **Make the first login:** `cardlot-manage add-user <username> approver --name "<Name>"`. It asks for the password.
 5. Open the web address and sign in.
 
+## A forgotten password
+
+`cardlot-manage password-link <username>` prints a link to pick a new password. It works once, for an hour. Give it only
+to that person.
+
+To let people ask for the link themselves, get an account at a mail service that speaks SMTP and add its details to the
+settings below: `CARDLOT_MAIL_HOST`, `CARDLOT_MAIL_USERNAME`, `CARDLOT_MAIL_PASSWORD` and `CARDLOT_MAIL_FROM`. Check that
+`CARDLOT_ADDRESS` is your web address there too: the link starts with it. Everyone then fills in their own email address
+in **Settings › Account**. Until this is set, no email is sent.
+
 ## What is where
 
 | What | Where |

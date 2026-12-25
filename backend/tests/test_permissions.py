@@ -139,6 +139,7 @@ APPROVER_ONLY = """
 FOR_ALL_THREE = """
     POST /auth/change-password
     POST /auth/sign-out-others
+    PUT /auth/email
     PUT /users/me/views/{view}
     PATCH /users/me
     PUT /users/me/picture

@@ -5,14 +5,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession, bearer_token, from_this_pc
-from ..errors import NotFound
+from ..errors import BookkeepingError, NotFound
 from ..models import User
 from ..permissions import Permission, permissions_of
-from ..services import auth, sign_in_tries
+from ..services import auth, password_links, sign_in_tries
 from ..services.browser_names import name_of
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -134,6 +134,64 @@ def change_password(
     )
     session.commit()
     return {"changed": True}
+
+
+class ForgotIn(BaseModel):
+    email: str
+
+
+class NewPasswordIn(BaseModel):
+    token: str
+    new_password: str
+
+
+class EmailIn(BaseModel):
+    email: str
+    current_password: str
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    body: ForgotIn, request: Request, session: DbSession, afterwards: BackgroundTasks
+) -> dict[str, bool]:
+    """Emails a link to pick a new password. The answer is the same whether or not someone has this address, and the
+    email goes after it, so the time it takes doesn't tell either."""
+    mailer = request.app.state.mailer
+    if mailer is None:
+        raise BookkeepingError("CARDLOT can't send email yet. Ask whoever set CARDLOT up for a link to a new password.")
+    found = password_links.link_for_email(session, body.email, request.app.state.address)
+    if found is not None:
+        user, link = found
+        session.commit()
+        text = password_links.MAIL.format(username=user.username, link=link)
+        afterwards.add_task(mailer.send_or_log, user.email, password_links.SUBJECT, text)
+    return {"asked": True}
+
+
+@router.post("/new-password")
+def new_password(body: NewPasswordIn, request: Request, session: DbSession) -> dict[str, bool]:
+    """The page behind the link. It doesn't sign anyone in: they do that with the new password."""
+    password_links.use(session, body.token, body.new_password, request.app.state.leaked_password_check)
+    session.commit()
+    return {"changed": True}
+
+
+@router.get("/email")
+def my_email(user: CurrentUser) -> dict[str, str]:
+    return {"email": user.email or ""}
+
+
+@router.put("/email")
+def save_my_email(body: EmailIn, request: Request, user: CurrentUser, session: DbSession) -> dict[str, str]:
+    """Settings › Account. Empty takes it away. Wrong passwords wait as at sign-in."""
+    attempt = sign_in_tries.start(session, user.username, _address(request))
+    session.commit()
+    auth.check_current_password(user, body.current_password)
+    attempt.worked = True
+    session.commit()
+    password_links.save_email(session, user, body.email)
+    session.commit()
+    return {"email": user.email or ""}
 
 
 class SessionOut(BaseModel):
