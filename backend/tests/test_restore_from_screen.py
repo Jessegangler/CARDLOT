@@ -3,7 +3,7 @@
 import gc
 
 import pytest
-from conftest import sign_in
+from conftest import THIS_PC, THIS_PC_ADDRESS, sign_in
 from fastapi.testclient import TestClient
 
 from cardlot.api import create_app
@@ -26,7 +26,7 @@ def restart(client, tmp_path):
     client.app.state.session_factory.kw["bind"].dispose()
     gc.collect()  # on Windows a connection left for the collector keeps the file open
     app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "files", backups_dir=tmp_path / "backups")
-    return TestClient(app)
+    return TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
 
 
 def cards(client):
@@ -150,3 +150,16 @@ def test_a_restore_can_be_taken_back_before_the_restart_and_only_the_approver_as
     client.post("/api/bookkeeping/events/purchase", json=PURCHASE, headers=headers)
     client = restart(client, tmp_path)
     assert cards(client) == ["CL-000001"]  # nothing was restored
+
+
+def test_a_browser_on_another_device_never_restores(client):
+    headers = sign_in(client, "test-approver")
+    client.post("/api/backups", headers=headers)
+    backup = client.get("/api/backups", headers=headers).json()["zips"][0]["name"]
+    body = {"name": backup, "confirm": "RESTORE"}
+    # The website forwards /api, so only the address the browser was pointed at gives a phone or a tunnel away.
+    for elsewhere in ({"Host": "192.168.1.20:5173"}, {"X-Forwarded-For": "192.168.1.30"}):
+        for path in ("/api/backups/restore", "/api/backups/restore/undo"):
+            refused = client.post(path, json=body, headers=headers | elsewhere)
+            assert refused.status_code == 400 and "only done on the PC" in refused.json()["detail"]
+    assert client.get("/api/backups/restore", headers=headers).json()["pending"] is None
