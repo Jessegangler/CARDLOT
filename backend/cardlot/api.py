@@ -76,6 +76,7 @@ from .routes import (
     note_subjects,
     notifications,
     payouts,
+    people,
     performance,
     periods,
     purchase_drafts,
@@ -249,6 +250,7 @@ def create_app(
         logger.warning("Sign-in is off: browsers on this computer are signed in without a password.")
     app.include_router(auth.router)
     app.include_router(users.router)
+    app.include_router(people.router)
     app.include_router(roles.router)
     app.include_router(business.router)
     app.include_router(accounts.router)
