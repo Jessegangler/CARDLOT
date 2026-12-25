@@ -98,8 +98,10 @@ backend/                  Python 3.11+, FastAPI, SQLAlchemy 2 (SQLite by default
 receiver/                 always-online mailbox for eBay's account deletion notices (a Cloudflare Worker, #462)
 scripts/                  start, update and practice-copy scripts for Windows, and measure_speed.py: how fast each page's
                           data loads with many made-up cards and sales
+scripts/server/           sets CARDLOT up on a server, to use it online
 docs/GO_LIVE.md           how the business uses CARDLOT: set-up, weekly and monthly work, backups
 docs/EBAY_CLOSED_ACCOUNTS.md  what CARDLOT deletes when someone closes their eBay account, and what stays
+docs/ONLINE.md            how to put CARDLOT online
 docs/WORK_PLAN.md         the list of API endpoints, and how the engine was planned
 docs/backend-notes.md     every BACKEND note from the views: what still needs a server. Made by scripts/backend_notes.py
 ```
@@ -173,7 +175,8 @@ How we branch, name, test and review is in [CONTRIBUTING.md](CONTRIBUTING.md). W
   ignored because it holds the live database and uploads.
 - **Money is integer cents** everywhere in the backend. Never use floats.
 - **Roles are enforced on the server** (flowchart B0): only the approver, Jesse in our business, approves, reverses and
-  locks the books.
+  locks the books. `backend/cardlot/permissions.py` says what each role may do and what each route needs. A new route is
+  added there, or it is refused.
 - **Business rules come from Jesse's flowcharts** (CARDLOT Future App Blueprint v5, pages B0 to B11). They aren't in this
   repo. The code that follows one names its page in a comment, and the tests hold the figures. When those and the issue
   don't settle a rule, ask the person you work for; if they aren't sure, it goes to Jesse. Cite the page when code

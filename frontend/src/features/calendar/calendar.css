@@ -45,3 +45,8 @@
   gap: 6px;
   margin: 6px 0;
 }
+.calendar-page {
+  flex-flow: row wrap;
+  align-items: flex-start;
+  max-width: 1440px;
+}

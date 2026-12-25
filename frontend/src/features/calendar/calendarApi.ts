@@ -2,6 +2,7 @@
 // The screen keeps its own shape (events.ts); these turn it into the server's fields and back.
 
 import { deleteJson, getJson, patchJson, postJson } from "../../lib/apiClient";
+import { can } from "../../lib/whoIsIn";
 import { BLANK_FORM, clockOf, clockWords, type CalendarEvent, type Reminder, type Repeat } from "./events";
 import { loadExpiring } from "../operations/documents/documentsApi";
 
@@ -87,6 +88,7 @@ export async function loadEvents(): Promise<SavedEvent[]> {
 
 /** The days papers in Documents expire (#234). They are changed there, and saved only there. */
 export async function loadPaperDates(): Promise<ShownDate[]> {
+  if (!can("tax_documents")) return [];
   return (await loadExpiring()).flatMap((paper) =>
     paper.expires_on
       ? [

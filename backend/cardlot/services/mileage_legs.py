@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import EntrySource, JournalEntry, MileageLeg, User
+from ..permissions import Permission, require
 from . import accounts as acct
-from .ledger import require_writer
 
 MAX_MILES_TENTHS = 10_000 * 10  # a 10,000-mile leg is a typo
 
@@ -45,7 +45,7 @@ def legs_in_year(session: Session, year: int) -> list[MileageLeg]:
 
 
 def add_leg(session: Session, user: User, new: NewLeg) -> MileageLeg:
-    require_writer(user, "log mileage")
+    require(user, "log mileage", Permission.LOG_OWN)
     if not new.from_place.strip() or not new.to_place.strip():
         raise BookkeepingError("Fill in where from and where to.")
     if not 0 < new.miles_tenths <= MAX_MILES_TENTHS:
@@ -88,10 +88,12 @@ def _paid_by(session: Session, new: NewLeg) -> int | None:
 
 
 def delete_leg(session: Session, user: User, leg_id: int) -> None:
-    require_writer(user, "delete mileage")
+    require(user, "delete mileage", Permission.LOG_OWN)
     leg = session.get(MileageLeg, leg_id)
     if leg is None:
         raise NotFound(f"No mileage leg {leg_id}.")
+    if leg.created_by_id != user.id:
+        require(user, "delete someone else's mileage", Permission.KEEP_BOOKS)
     if _is_paid(session, leg):
         raise BookkeepingError("That drive is already posted, so it can't be deleted. Reverse the month's entry first.")
     audit.log(session, user, "mileage.leg_delete", "mileage_leg", leg.id, _words(leg))

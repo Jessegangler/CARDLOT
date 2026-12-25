@@ -28,8 +28,8 @@ from ..errors import BookkeepingError
 from ..imports import ebay_payout
 from ..models import Channel, Payout, User
 from ..money import fmt, to_cents
+from ..permissions import Permission, require
 from . import ebay_account, ebay_health, ebay_payouts, notifications, uploads
-from .ledger import require_writer
 
 DAYS_BACK = 45
 HTTP_SERVER_ERROR = 500
@@ -71,7 +71,7 @@ class Fetched:
 def fetch_payouts(session: Session, ebay: EbayClient | None, user: User, files_dir: Path | None) -> Fetched:
     """Every payout eBay has sent in the last DAYS_BACK days that isn't booked yet. One that is refused says why and
     doesn't stop the others."""
-    require_writer(user, "import payouts")
+    require(user, "import payouts", Permission.KEEP_BOOKS)
     if ebay is None or ebay_account.connection(session, ebay) is None:
         raise BookkeepingError(NOT_CONNECTED)
 

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..db import start_transaction
 from ..errors import BookkeepingError
 from ..models import PurchaseDraft, PurchaseForm, User
-from .ledger import require_writer
+from ..permissions import Permission, require
 
 MAX_CONTENT_CHARS = 1_000_000  # about a thousand cards
 
@@ -31,7 +31,7 @@ def keep(
     session: Session, user: User, client_id: str, content: dict[str, Any], enter_again: bool = False
 ) -> PurchaseDraft:
     """``enter_again``: the person was warned that it was saved and its entry deleted, and wants it anyway."""
-    require_writer(user, "keep an unfinished purchase")
+    require(user, "keep an unfinished purchase", Permission.BUY)
     text = json.dumps(content)
     if len(text) > MAX_CONTENT_CHARS:
         raise BookkeepingError("This is too much for one purchase. Split it in two.")

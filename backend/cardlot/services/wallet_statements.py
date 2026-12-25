@@ -19,8 +19,9 @@ from ..imports import paypal, venmo
 from ..imports.wallet import FEE, GROSS, LineRole, WalletRow, WalletStatement
 from ..models import FeedLine, User
 from ..money import dollars
+from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, ledger
+from . import business
 from .feeds import LIVE_FEED_KEY_PREFIX
 
 DESCRIPTION_MAX_LENGTH = FLAG_MAX_LENGTH = 255
@@ -44,7 +45,7 @@ class WalletImport:
 
 
 def import_file(session: Session, user: User | None, text: str, file_name: str, account_name: str) -> WalletImport:
-    ledger.require_writer(user, "import statements")
+    require(user, "import statements", Permission.KEEP_BOOKS)
     account_id = acct.account_id(session, account_name)
     statement = venmo.parse(text, business.clock(session)) if account_name == acct.VENMO else paypal.parse(text)
     _refuse_beside_live_feed(session, account_id, account_name, statement)

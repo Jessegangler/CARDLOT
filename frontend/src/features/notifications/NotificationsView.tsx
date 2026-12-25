@@ -10,18 +10,7 @@ import { InboxTab } from "./InboxTab";
 export function NotificationsView({ v }: ViewProps) {
   return (
     <>
-      <main
-        style={{
-          padding: "24px",
-          maxWidth: "980px",
-          width: "100%",
-          boxSizing: "border-box",
-          margin: "0 auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: "16px",
-        }}
-      >
+      <main className="page-main page-middle" style={{ maxWidth: "980px" }}>
         <div
           style={{
             display: "flex",

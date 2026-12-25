@@ -2,6 +2,7 @@
 // before, and the recaps of the ones that are over.
 
 import { useState } from "react";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { MissingNote } from "./MissingNote";
 import { BEGINNING, datesLabel, todayLocal } from "./dateRange";
@@ -131,6 +132,7 @@ function GoalCard({ length, metric, label, target, sales, today, saved }: GoalCa
       )}
       <Problem error={save.error} />
       <form
+        hidden={!can("goals")}
         className="perf-goal-form"
         onSubmit={(event) => {
           event.preventDefault();

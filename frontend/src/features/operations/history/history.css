@@ -34,6 +34,10 @@
   display: grid;
   gap: 10px;
 }
+.biz-event > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .biz-chips {
   display: flex;
   flex-wrap: wrap;
@@ -116,6 +120,17 @@
     sans-serif;
   color: var(--link);
   cursor: pointer;
+}
+@media (max-width: 619px), (pointer: coarse) {
+  .biz-open {
+    min-height: 44px;
+  }
+  /* High enough for a finger, without pushing the lines of text apart. */
+  .biz-more {
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -14px;
+  }
 }
 .biz-steps {
   margin: 6px 0 0;

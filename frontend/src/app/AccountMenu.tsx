@@ -4,6 +4,7 @@
 import { useRef, type CSSProperties } from "react";
 import type { ViewProps } from "./types";
 import { Avatar } from "../lib/Avatar";
+import { can } from "../lib/whoIsIn";
 import { useClickAway } from "../lib/useClickAway";
 import { ThemePicker } from "./ThemePicker";
 import "./accountMenu.css";
@@ -15,7 +16,6 @@ export function AccountMenu({ v }: ViewProps) {
   const menu = useClickAway(open, v.closeSettingsMenu);
   const picker = useRef<HTMLInputElement>(null);
   const name = String(v.accountName ?? "");
-  const isApprover = v.role === "approver";
   const go = (tab: string) => () => v.openSettings(tab);
 
   return (
@@ -70,15 +70,15 @@ export function AccountMenu({ v }: ViewProps) {
             Notification settings
           </button>
           <ThemePicker v={v} role="menuitem" />
-          {isApprover ? (
-            <>
-              <button role="menuitem" className="sp" onClick={go("users")}>
-                Users and roles
-              </button>
-              <button role="menuitem" className="sp" onClick={go("backups")}>
-                Backups
-              </button>
-            </>
+          {can("people") ? (
+            <button role="menuitem" className="sp" onClick={go("users")}>
+              Users and roles
+            </button>
+          ) : null}
+          {can("account") ? (
+            <button role="menuitem" className="sp" onClick={go("backups")}>
+              Backups
+            </button>
           ) : null}
           <div className="acctLine" />
           {v.signInOn ? (

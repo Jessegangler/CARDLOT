@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import BusinessProfile, User
+from ..permissions import Permission, require
 from . import business
-from .ledger import require_approver
 
 LOGO_FOLDER = "business-logo"
 MAX_LOGO_BYTES = 5 * 1024 * 1024
@@ -23,7 +23,7 @@ FORMATS = ("PNG", "JPEG", "WEBP")
 
 def save_logo(session: Session, user: User | None, data: bytes, files_dir: Path | None) -> BusinessProfile:
     """Saved as a new PNG, so a see-through background stays and none of the file's hidden data comes along."""
-    require_approver(user, "change the logo")
+    require(user, "change the logo", Permission.BUSINESS)
     if files_dir is None:
         raise BookkeepingError("This server has no folder for files, so a logo cannot be kept.")
     if len(data) > MAX_LOGO_BYTES:
@@ -38,7 +38,7 @@ def save_logo(session: Session, user: User | None, data: bytes, files_dir: Path 
 
 
 def remove_logo(session: Session, user: User | None) -> BusinessProfile:
-    require_approver(user, "change the logo")
+    require(user, "change the logo", Permission.BUSINESS)
     return _point_at(session, user, "", "logo removed")
 
 

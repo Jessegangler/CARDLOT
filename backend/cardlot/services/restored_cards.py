@@ -22,8 +22,8 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, Channel, RestoredCard, RestoreNote, User, utcnow
 from ..money import dollars
+from ..permissions import Permission, require
 from .backup_zip import DATABASE_IN_ZIP
-from .ledger import require_approver
 
 STATUS_WORDS = {
     CardStatus.HOLD: "on Hold",
@@ -101,7 +101,7 @@ def open_cards(session: Session) -> list[RestoredCard]:
 
 def settle(session: Session, user: User, row_id: int) -> None:
     """Someone looked at the card in hand and says the books are right about it, or that they will put it right."""
-    require_approver(user, "settle cards after a restore")
+    require(user, "settle cards after a restore", Permission.ACCOUNT)
     row = next((row for row in open_cards(session) if row.id == row_id), None)
     if row is None:
         raise NotFound("That card isn't on the list any more.")

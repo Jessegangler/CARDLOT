@@ -20,6 +20,7 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Account, BankConnection, FeedLine, FeedLineStatus, User, as_utc, utcnow
 from ..money import to_cents
+from ..permissions import Permission, require
 from ..plaid import (
     CHANGED_WHILE_READING,
     CONNECTION_FAILED,
@@ -29,7 +30,7 @@ from ..plaid import (
     PlaidClient,
     PlaidError,
 )
-from . import feeds, ledger, notifications, token_cipher
+from . import feeds, notifications, token_cipher
 
 TOKEN_KEY_PURPOSE = b"cardlot bank access token|"
 DESCRIPTION_MAX_LENGTH = 255
@@ -81,7 +82,7 @@ def start_link(
     session: Session, plaid: PlaidClient, user: User, account_id: int, start_date: date | None = None
 ) -> LinkPage:
     """The bank sign-in page for an account: a first connection, or signing in again on the one it has."""
-    ledger.require_approver(user, "connect bank accounts")
+    require(user, "connect bank accounts", Permission.CONNECT)
     account = session.get(Account, account_id)
     if account is None or not account.is_bank:
         raise BookkeepingError("Pick one of the bank accounts in the chart of accounts.")
@@ -102,7 +103,7 @@ def finish_link(
 
     Commits as soon as the bank's token is saved: a token lost to a later error would leave a connection at Plaid
     that CARDLOT can neither use nor remove, and the free plan allows only ten."""
-    ledger.require_approver(user, "connect bank accounts")
+    require(user, "connect bank accounts", Permission.CONNECT)
     with _one_at_a_time:
         sessions = plaid.link_sessions(link_token)
         finished = bool(sessions) and all(link.get("finished_at") for link in sessions)
@@ -140,7 +141,7 @@ def choose_bank_account(
     session: Session, plaid: PlaidClient, user: User, connection: BankConnection, plaid_account_id: str
 ) -> None:
     """Say which account at the bank feeds this one, when several were shared and none could be told apart."""
-    ledger.require_approver(user, "connect bank accounts")
+    require(user, "connect bank accounts", Permission.CONNECT)
     if connection.plaid_account_id:
         raise BookkeepingError("This connection already has its bank account.")
     if plaid_account_id not in {shared["account_id"] for shared in bank_accounts_shared(plaid, connection)}:
@@ -152,7 +153,7 @@ def choose_bank_account(
 
 def disconnect(session: Session, plaid: PlaidClient, user: User, connection: BankConnection) -> None:
     """Stop the feed and end CARDLOT's access at Plaid. Lines already brought in stay."""
-    ledger.require_approver(user, "disconnect bank accounts")
+    require(user, "disconnect bank accounts", Permission.CONNECT)
     with _one_at_a_time:
         try:
             plaid.remove_item(_access_token(plaid, connection))

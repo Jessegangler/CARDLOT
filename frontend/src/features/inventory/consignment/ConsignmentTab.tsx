@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
@@ -55,7 +56,7 @@ export function ConsignmentTab({ v }: ViewProps) {
     <>
       <div className="sales-tab-head">
         <h1 className="h2">Consignment</h1>
-        <div className="consign-buttons">
+        <div className="consign-buttons" hidden={!can("edit_cards")}>
           <button className="btn" onClick={() => start("in")}>
             Take in someone&apos;s cards
           </button>
@@ -97,7 +98,7 @@ export function ConsignmentTab({ v }: ViewProps) {
           person={person}
           direction={direction}
           today={today}
-          postNow={v.role === "approver"}
+          postNow={v.canPost}
           saved={saved}
         />
       ))}
@@ -132,7 +133,7 @@ function PersonCard({ person, direction, ...shared }: SharedProps & { person: Pe
         </strong>
         <div className="consign-buttons">
           {person.openCents > 0 && !paying ? (
-            <button className="btn" onClick={() => setPaying(true)}>
+            <button className="btn" hidden={!can("buy")} onClick={() => setPaying(true)}>
               {direction === "in" ? "We paid them" : "They paid us"}
             </button>
           ) : null}
@@ -207,7 +208,7 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
         {open && deal.due_date ? (
           <b className={`consign-${dueNote(deal.due_date, today).look}`}>{dueNote(deal.due_date, today).text}</b>
         ) : null}
-        <button className="btn2" onClick={() => setDoing({ what: "terms" })}>
+        <button className="btn2" hidden={!can("edit_cards")} onClick={() => setDoing({ what: "terms" })}>
           Change the deal
         </button>
       </div>
@@ -219,6 +220,7 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
               {card.state === "open" ? (
                 <input
                   type="checkbox"
+                  hidden={!can("edit_cards")}
                   aria-label={`Select ${card.serial}`}
                   checked={ticked.includes(card.card_id)}
                   onChange={(e) =>
@@ -232,7 +234,11 @@ function Deal({ deal, today, postNow, saved }: SharedProps & { deal: Consignment
             </label>
             <CardState card={card} isIn={isIn} />
             {card.state === "open" ? (
-              <button className="btn2" onClick={() => setDoing({ what: isIn ? "lost" : "sold", card })}>
+              <button
+                className="btn2"
+                hidden={!can(isIn ? "bulk_change" : "sell")}
+                onClick={() => setDoing({ what: isIn ? "lost" : "sold", card })}
+              >
                 {isIn ? "Lost or damaged" : "They sold it"}
               </button>
             ) : null}
