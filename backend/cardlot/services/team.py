@@ -6,7 +6,6 @@ two people may have the same name, and a name can change. The screens work it ou
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -96,16 +95,18 @@ def _boards_in_use(session: Session) -> set[str]:
     return set(session.scalars(open_todos.distinct())) | set(session.scalars(notes.distinct()))
 
 
-def _colors(ids: Iterable[str], picked: dict[str, str]) -> list[str]:
-    """Everyone's picked color, and for the others one that nobody picked. With more people than colors they repeat."""
-    free = [color for color in COLORS if color not in picked.values()] or list(COLORS)
-    colors, given = [], 0
+def _colors(ids: list[str], picked: dict[str, str]) -> list[str]:
+    """Everyone's picked color, and for the others the one of their place. Only who loses that one to somebody's pick
+    gets another, so the rest keep theirs. With more people than colors they repeat."""
+    usual = {each: COLORS[place % len(COLORS)] for place, each in enumerate(ids) if each not in picked}
+    taken = {picked[each] for each in ids if each in picked}
+    free = [color for color in COLORS if color not in taken and color not in usual.values()]
+    colors = []
     for each in ids:
-        if each in picked:
-            colors.append(picked[each])
-        else:
-            colors.append(free[given % len(free)])
-            given += 1
+        color = picked.get(each) or usual[each]
+        if each not in picked and color in taken and free:
+            color = free.pop(0)
+        colors.append(color)
     return colors
 
 

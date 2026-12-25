@@ -70,6 +70,15 @@ def test_you_pick_your_own_color_and_not_someone_elses(client):
     assert pick("Nobody", color, approver).status_code == 404
 
 
+def test_picking_a_color_leaves_the_others_theirs(client):
+    for number in range(3):
+        add_login(client, f"test-{number}")
+    headers = sign_in(client, "test-approver")
+    before = [each["color"] for each in client.get("/api/team", headers=headers).json()["members"]]
+    after = client.put("/api/team/Test-approver/color", json={"color": before[2]}, headers=headers).json()["members"]
+    assert [each["color"] for each in after] == [before[2], before[1], before[0], before[3]]
+
+
 @pytest.mark.parametrize(("legal_name", "boards"), [("JLJCARDLOT LLC", 3), ("Test Cards LLC", 1)])
 def test_only_our_own_books_keep_the_three_boards_from_before(tmp_path, legal_name, boards):
     engine = make_engine(f"sqlite:///{tmp_path / 'books.db'}")
