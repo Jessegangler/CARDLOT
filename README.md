@@ -41,13 +41,14 @@ It comes in two parts, in this order:
 [Issue #427](https://github.com/Jessegangler/CARDLOT/issues/427) has the whole plan, and
 [issue #465, "START HERE"](https://github.com/Jessegangler/CARDLOT/issues/465), what everyone does next.
 
-### Where it stands (December 24, 2026)
+### Where it stands (December 25, 2026)
 
 - **It works on one computer, for one business.** Inventory, sales, card shows, the whole bookkeeping engine and its
   screens, reports, backups and the eBay connection are built. It isn't online yet.
-- **The deadline is January 1:** our own books move out of Xero into CARDLOT
-  ([#92](https://github.com/Jessegangler/CARDLOT/issues/92)). Issues labelled `1 now` come before everything else.
-- **Still being tested with made-up data,** so the sign-in screen is switched off. It comes on at go-live.
+- **There is no deadline.** The job is software that works, not our own move out of Xero, and no issue waits for an owner's
+  bookkeeping or set-up (Jesse, December 25). Issues labelled `1 now` come before everything else.
+- **The business doesn't rely on it yet.** What is in Jesse's CARDLOT is test data, and the sign-in screen is switched off.
+  It comes on when CARDLOT is used for real.
 - **Not built yet:** more than one business, the owner's own permissions per person, and subscriptions. They are in Beta 2
   or later.
 

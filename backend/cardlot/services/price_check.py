@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import enum
 import urllib.parse
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -19,7 +20,7 @@ from ..ebay import SPORTS_CARD_SINGLES_CATEGORY, EbayClient
 from ..models import Card, Channel
 from ..money import Cents
 from .card_details import price_facts
-from .card_match import CardFacts, same_card, search_words
+from .card_match import CardFacts, read_title, same_card, search_words
 from .cards import cost_per_card_cents
 from .completed_sales import CompletedSale, completed_sales
 
@@ -97,7 +98,11 @@ def check_prices(
         for sale in completed_sales(session, today - timedelta(days=OWN_SALES_DAYS), today)
         if sale.channel in {str(channel) for channel in ALLOWED_CHANNELS}
     ]
-    checks = [advise(card, price_facts(card), _newest_match(card, sales)) for card in cards]
+    own_sales = OwnSales(sales)
+    checks = []
+    for card in cards:
+        facts = price_facts(card)
+        checks.append(advise(card, facts, own_sales.newest_match(card, facts)))
     return CheckResults(SourceState.NOT_USED, SourceState.NOT_USED, "", checks)
 
 
@@ -148,13 +153,22 @@ def ebay_pages(card: Card) -> tuple[str, str]:
     return search_url(card, facts, sold=False), search_url(card, facts, sold=True)
 
 
-def _newest_match(card: Card, sales: list[CompletedSale]) -> OwnSale | None:
-    facts = price_facts(card)
-    if not facts.clear_enough:
-        return None
-    found = [sale for sale in sales if sale.card_id != card.id and same_card(facts, sale.description)]
-    newest = max(found, key=lambda sale: (sale.sold_date, sale.card_id), default=None)
-    if newest is None:
-        return None
-    where = CHANNEL_WORDS.get(newest.channel, newest.channel)
-    return OwnSale(newest.price_cents, where, newest.sold_date.isoformat(), newest.description)
+class OwnSales:
+    """Our sales, each title read once and kept by what must be the same on both cards. Comparing every card with every
+    sale took minutes with many of both (#480)."""
+
+    def __init__(self, sales: list[CompletedSale]) -> None:
+        self._newest_first: dict[tuple, list[tuple[CompletedSale, CardFacts]]] = defaultdict(list)
+        for sale in sorted(sales, key=lambda sale: (sale.sold_date, sale.card_id), reverse=True):
+            facts = read_title(sale.description)
+            self._newest_first[facts.must_be_equal].append((sale, facts))
+
+    def newest_match(self, card: Card, facts: CardFacts) -> OwnSale | None:
+        if not facts.clear_enough:
+            return None
+        alike = self._newest_first.get(facts.must_be_equal, [])
+        newest = next((sale for sale, theirs in alike if sale.card_id != card.id and same_card(facts, theirs)), None)
+        if newest is None:
+            return None
+        where = CHANNEL_WORDS.get(newest.channel, newest.channel)
+        return OwnSale(newest.price_cents, where, newest.sold_date.isoformat(), newest.description)

@@ -10,7 +10,22 @@ from __future__ import annotations
 import enum
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    ColumnElement,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    select,
+)
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -238,10 +253,17 @@ class Card(Base):
 
     consignment: Mapped[Consignment | None] = relationship()
 
-    @property
+    @hybrid_property
     def is_someone_elses(self) -> bool:
-        """We only sell it for its owner: it has no cost and stays out of every figure about our own cards."""
+        """We only sell it for its owner: it has no cost and stays out of every figure about our own cards. Also works
+        in a query, as ``Card.is_someone_elses``."""
         return self.consignment is not None and self.consignment.direction == ConsignmentDirection.IN
+
+    @is_someone_elses.inplace.expression
+    @classmethod
+    def _is_someone_elses_in_a_query(cls) -> ColumnElement[bool]:
+        taken_in = Consignment.direction == ConsignmentDirection.IN
+        return select(Consignment.id).where(Consignment.id == cls.consignment_id, taken_in).exists()
 
 
 class InventoryImport(Base):
