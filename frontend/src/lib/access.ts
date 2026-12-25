@@ -22,7 +22,7 @@ const ABOUT: Record<string, Record<string, Feature[]>> = {
   inventory: { grading: ["grading"], consignment: ["consignment"], low: ["low_value"] },
   events: { all: ["in_person", "whatnot"], shows: ["in_person"], whatnot: ["whatnot"] },
   ops: { miles: ["mileage"] },
-  sabo: { sell: ["ebay"], deals: ["ebay"], wn: ["whatnot"] },
+  sabo: { deals: ["ebay"], wn: ["whatnot"] },
 };
 
 /** Whether the business turned off everything this page is about. */

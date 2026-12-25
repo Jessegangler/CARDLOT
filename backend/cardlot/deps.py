@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from .db import start_transaction
@@ -15,6 +15,9 @@ from .permissions import ROUTE_PERMISSIONS, WORDS, Permission, require
 from .services.auth import user_for_token
 
 BEARER_PREFIX = "Bearer "
+COOKIE_PATH = "/api"
+# What browsers put in Sec-Fetch-Site. Older ones, and http pages away from this computer, leave it out.
+OWN_PAGE, TYPED_ADDRESS = "same-origin", "none"
 ONLY_READS = "GET"
 # These wait for eBay or the bank, or save through a connection of their own (backups, updates), and signing in saves
 # in steps. They must not keep everyone else from saving meanwhile.
@@ -48,22 +51,50 @@ def get_session(request: Request) -> Iterator[Session]:
 DbSession = Annotated[Session, Depends(get_session)]
 
 
-def bearer_token(authorization: Annotated[str | None, Header()] = None) -> str:
-    if not authorization or not authorization.startswith(BEARER_PREFIX):
+def session_cookie(request: Request) -> str:
+    """The cookie's name. Cookies are shared by every CARDLOT on this computer, so the practice copy has its own."""
+    return "cardlot_practice" if request.app.state.practice_copy else "cardlot_session"
+
+
+def keep_signed_in(request: Request, response: Response, token: str) -> None:
+    """Gives the browser its session where no script on a page can read it (#438). It goes when the browser closes,
+    and the server ends it before that when it runs out."""
+    secure = request.app.state.restart is not None  # online it is https only; a PC at home has no https
+    response.set_cookie(
+        session_cookie(request), token, path=COOKIE_PATH, httponly=True, samesite="strict", secure=secure
+    )
+
+
+def forget_session(request: Request, response: Response) -> None:
+    response.delete_cookie(session_cookie(request), path=COOKIE_PATH)
+
+
+def session_token(request: Request) -> str:
+    """The browser's cookie, or the Authorization header of a program that isn't one."""
+    authorization = request.headers.get("authorization", "")
+    if authorization.startswith(BEARER_PREFIX):
+        return authorization.removeprefix(BEARER_PREFIX)
+    token = request.cookies.get(session_cookie(request))
+    if not token:
         raise NotSignedIn("Please sign in.")
-    return authorization.removeprefix(BEARER_PREFIX)
+    # A browser adds the cookie by itself, also when another page asks. SameSite stops other sites, and this stops
+    # other pages of the same site, such as another program on this computer.
+    if request.headers.get("sec-fetch-site", OWN_PAGE) not in (OWN_PAGE, TYPED_ADDRESS):
+        raise PermissionDenied("That came from another page, so nothing was done. Open CARDLOT itself.")
+    return token
 
 
-def current_user(session: DbSession, token: Annotated[str, Depends(bearer_token)]) -> User:
+SessionToken = Annotated[str, Depends(session_token)]
+
+
+def current_user(session: DbSession, token: SessionToken) -> User:
     return user_for_token(session, token)
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
-def check_permission(
-    request: Request, session: DbSession, authorization: Annotated[str | None, Header()] = None
-) -> None:
+def check_permission(request: Request, session: DbSession) -> None:
     """Asked before every route (#437). A route that nobody gave a permission is refused, and so is a person who
     doesn't have the one it needs. Read from the database each time, so a change counts from the next click.
 
@@ -74,7 +105,7 @@ def check_permission(
     if needed is None:
         raise PermissionDenied("This isn't open to anyone yet: no permission is set for it.")
     if needed is not Permission.OPEN:
-        require(current_user(session, bearer_token(authorization)), WORDS.get(needed, "do this"), needed)
+        require(current_user(session, session_token(request)), WORDS.get(needed, "do this"), needed)
         if request.method != ONLY_READS and not route.path.startswith(SAVES_IN_ITS_OWN_TIME):
             start_transaction(session)
 

@@ -1,6 +1,7 @@
 // Performance › Marketing: how the listings are doing and what the giveaways cost, from what the app knows, and what eBay, Whatnot and YouTube
 // figures would require.
 
+import { uses } from "../../lib/features";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary, type InventorySummary } from "../inventory/dashboard/summaryApi";
 import { loadLowValueCards } from "../inventory/lowValue/lowValueApi";
@@ -68,7 +69,9 @@ function Giveaways({ totals, open }: { totals: GiveawayTotals; open: () => void 
       <div className="perf-figure-row">
         <Figure label="Cards given away" value={totals.cards.toLocaleString("en-US")} hint="low-value cards" />
         <Figure label="What they cost" value={money(totals.costCents, true)} hint="booked as advertising" />
-        <Figure label="Streams" value={String(totals.streams)} hint="Whatnot shows with giveaways" />
+        {uses("whatnot") || totals.streams ? (
+          <Figure label="Streams" value={String(totals.streams)} hint="Whatnot shows with giveaways" />
+        ) : null}
       </div>
     </section>
   );

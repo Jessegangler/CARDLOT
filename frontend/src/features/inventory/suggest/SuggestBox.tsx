@@ -237,7 +237,6 @@ function placeBy(box: DOMRect): Partial<CSSStyleDeclaration> {
   };
 }
 
-/** As the server searches: each word may be anywhere. */
 /** The title with the typed letters in bold: at the start of a word if they are there, as the server ranks it. */
 function MatchInBold({ title, match }: { title: string; match: string }) {
   const lower = title.toLowerCase();

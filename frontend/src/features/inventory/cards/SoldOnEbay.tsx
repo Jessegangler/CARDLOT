@@ -4,6 +4,7 @@
  * raises the "Sold twice" alert.
  */
 
+import { uses } from "../../../lib/features";
 import { useState } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
@@ -20,6 +21,9 @@ export function SoldOnEbay({ card, onChanged }: Props) {
   const [order, setOrder] = useState("");
   const { busy, error, run } = useAction();
   if (card.group_count > 1) return null; // eBay sells one copy, and the payout takes it out
+
+  // A listed card can still sell there, so it keeps this until it is off eBay.
+  if (!uses("ebay") && !card.sold_on_ebay && card.status !== "listed") return null;
 
   const save = () =>
     run(async () => {

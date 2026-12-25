@@ -86,8 +86,7 @@ def test_signs_this_computer_in_and_records_it(tmp_path):
     response = client.post("/api/auth/auto-sign-in")
     assert response.status_code == 200
     assert response.json()["user"]["username"] == "test-user"
-    headers = {"Authorization": f"Bearer {response.json()['token']}"}
-    assert client.get("/api/auth/me", headers=headers).json()["role"] == "approver"
+    assert client.get("/api/auth/me").json()["role"] == "approver"
     with session_scope(app.state.session_factory) as session:
         uses = session.scalars(select(AuditLog).where(AuditLog.action == "user.auto_sign_in")).all()
         assert len(uses) == 1

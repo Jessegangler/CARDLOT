@@ -84,7 +84,7 @@ def _low_value(session: Session) -> list[str]:
     return _counted(left, "low-value card is left", "low-value cards are left")
 
 
-def _mileage(_session: Session) -> list[str]:
+def _nothing(_session: Session) -> list[str]:
     return []
 
 
@@ -96,7 +96,8 @@ FEATURES: dict[str, tuple[str, Callable[[Session], list[str]]]] = {
     "grading": ("Grading", _grading),
     "consignment": ("Consignment", _consignment),
     "low_value": ("Low-value cards", _low_value),
-    "mileage": ("Mileage", _mileage),
+    "youtube": ("YouTube", _nothing),
+    "mileage": ("Mileage", _nothing),
 }
 
 

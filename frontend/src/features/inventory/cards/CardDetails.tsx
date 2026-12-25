@@ -4,6 +4,7 @@
 // Cost and status are shown but never edited here: they change only through bookkeeping events.
 // A new sport also goes on the player's other cards; the screen shows the name it will look for and how many match.
 
+import { uses } from "../../../lib/features";
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { ApiError } from "../../../lib/apiClient";
 import { useClickAway } from "../../../lib/useClickAway";
@@ -309,7 +310,7 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
               <SoldOnEbay card={card} onChanged={showChange} />
             </>
           )}
-          {card.ebay_search_url && card.ebay_sold_search_url ? (
+          {uses("ebay") && card.ebay_search_url && card.ebay_sold_search_url ? (
             <div className="card-field">
               <span className="lbl">Others like it</span>
               <span className="card-field-value">
@@ -317,10 +318,12 @@ export function CardDetails({ cardId, onClose, onSaved, spotOf, onLeaving }: Pro
               </span>
             </div>
           ) : null}
-          <div className="card-field">
-            <span className="lbl">Times shown on Whatnot</span>
-            <span className="card-field-value">{card.times_shown}</span>
-          </div>
+          {uses("whatnot") || card.times_shown ? (
+            <div className="card-field">
+              <span className="lbl">Times shown on Whatnot</span>
+              <span className="card-field-value">{card.times_shown}</span>
+            </div>
+          ) : null}
           {Object.entries(card.extra_fields ?? {}).map(([heading, words]) => (
             <div key={heading} className="card-field">
               <span className="lbl">{heading}</span>
