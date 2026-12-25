@@ -94,6 +94,16 @@ def test_a_new_one_is_made_only_after_a_day(plan, hours_old, made):
     assert len(backups.good_backups(plan.backups_dir)) == before + made
 
 
+def test_a_backup_dated_ahead_never_stops_the_daily_ones(plan):
+    """The computer's clock was wrong for a while, so one backup says it was made next year."""
+    old_backup(plan.backups_dir, datetime.now(UTC) + timedelta(days=365))
+    back_up_if_due(plan, sessions(plan))
+    [real] = backups.good_backups(plan.second_dir)
+    assert real.made_at <= datetime.now(UTC)
+    assert backups.count_contents(real.path).cards == 1
+    assert not backups.is_due(plan)
+
+
 def damage(path):
     data = bytearray(path.read_bytes())
     data[4096 : len(data) // 2] = b"\xff" * (len(data) // 2 - 4096)

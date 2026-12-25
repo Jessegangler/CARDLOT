@@ -63,7 +63,7 @@ export function progress(
 
 export interface HistoryRow {
   label: string;
-  values: Record<GoalMetric, { value: number; reached: boolean | null }>;
+  values: Record<GoalMetric, { value: number; hadGoal: boolean; reached: boolean | null }>;
 }
 
 /** The goals a period had. null for one that had none, or from before targets were kept: nothing is guessed. */
@@ -80,8 +80,9 @@ export function goalHistory(sales: Sale[], targets: GoalTarget[], today: string,
   const cell = (metric: GoalMetric, period: Period) => {
     const value = total(salesBetween(sales, period), metric);
     const target = goalsAt(targets, period)[metric];
-    if (target === null || (period.to >= today && value < target)) return { value, reached: null };
-    return { value, reached: value >= target };
+    const hadGoal = target !== null;
+    if (target === null || (period.to >= today && value < target)) return { value, hadGoal, reached: null };
+    return { value, hadGoal, reached: value >= target };
   };
   return latestPeriods(length, today, PERIODS_SHOWN[length]).map((period) => ({
     label: period.label,

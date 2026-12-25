@@ -8,6 +8,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+from cardlot.api import create_app
+from cardlot.db import session_scope
 from cardlot.ebay import (
     CANCEL_NOT_UNDERSTOOD,
     CONNECTION_FAILED,
@@ -19,6 +21,7 @@ from cardlot.ebay import (
     EbayError,
 )
 from cardlot.ebay_limits import SLOW_DOWN, CallLimits
+from cardlot.services import business
 
 TOKEN = {"access_token": "TEST-token", "expires_in": 7200, "refresh_token": "TEST-refresh"}
 
@@ -166,6 +169,17 @@ def test_after_ebay_says_slow_down_nothing_is_sent_until_the_wait_is_over(client
     server.answers[path] = (200, {"listingId": "TEST-1"})
     clock[0] += timedelta(minutes=3)
     assert client.publish_offer("TEST-token", "1") == "TEST-1"
+
+
+def test_the_time_to_try_again_is_on_the_business_clock(tmp_path):
+    client = EbayClient("TEST-id", "TEST-secret", "TEST-name", "sandbox")
+    app = create_app(f"sqlite:///{tmp_path}/books.db", ebay=client)
+    with session_scope(app.state.session_factory) as session:
+        details = business.profile(session)
+        details.time_zone = "pacific"
+        session.add(details)
+    client.limits._now = lambda: datetime(2026, 12, 22, 15, 0, tzinfo=UTC)
+    assert client.limits.slow_down("/buy/browse/v1/item_summary/search", None).endswith("8:00 AM.")
 
 
 def test_without_a_time_from_ebay_it_waits_an_hour():
