@@ -245,7 +245,7 @@ def send_to_grader(
     if not card_ids:
         raise BookkeepingError("Pick at least one card to send for grading.")
     cards = [load_own_card(session, card_id) for card_id in card_ids]
-    card_leaving(session, cards, Channel.NONE)
+    card_leaving(session, cards, Channel.NONE, whole_groups=True)
     shares = split_even(shipping_and_insurance_cents, len(cards))
     inventory_id = acct.account_id(session, acct.CARD_INVENTORY)
     lines = []
