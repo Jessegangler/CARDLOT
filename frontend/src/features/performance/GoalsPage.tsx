@@ -4,13 +4,13 @@
 import { useState } from "react";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { MissingNote } from "./MissingNote";
-import { BEGINNING, todayLocal } from "./dateRange";
+import { BEGINNING, datesLabel, todayLocal } from "./dateRange";
 import { GOALS, HISTORY_TITLES, goalHistory, progress, readTarget } from "./goalLogic";
 import { missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
 import { loadSales, type GoalMetric, type Sale } from "./performanceApi";
 import { loadGoalsWithPast, savePeriodGoal } from "./periodGoals";
-import { PERIOD_LENGTHS } from "./periods";
+import { PERIOD_LENGTHS, periodOf } from "./periods";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 import { RecapShelf } from "./recap/RecapShelf";
 import { show } from "./salesLogic";
@@ -39,6 +39,10 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
             {one.label}
           </button>
         ))}
+      </div>
+      <div className="perf-note">
+        This {shown} is {datesLabel(periodOf(shown, today))}, by the calendar. Net profit here is from card sales, after
+        card cost, fees and shipping. Business expenses aren't taken out; Bookkeeping's net profit does that.
       </div>
       <div className="perf-goals">
         {GOALS.map(({ key, label }) => (
@@ -72,11 +76,12 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
                 <tr key={row.label}>
                   <td>{row.label}</td>
                   {GOALS.map(({ key }) => {
-                    const { value, reached } = row.values[key];
+                    const { value, hadGoal, reached } = row.values[key];
                     return (
                       <td key={key}>
                         {show(key, value)}
                         {reached === null ? "" : reached ? " ✓" : " ✗"}
+                        {hadGoal ? "" : " (no goal)"}
                       </td>
                     );
                   })}
