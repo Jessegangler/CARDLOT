@@ -92,9 +92,10 @@ books: it can come in first, last, or on its own. Do the others in this order.
    **The low-value cards** that are not on the sheet go in under **Inventory › Low-value cards**, as one count and one
    total cost. Choose "Yes, it is in Card Inventory (1290)" when Xero already has their cost; the form warns when 1290
    has no room for it. Do this before you book a journal for the difference.
-3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for. Only the
-   business bank's layout is known so far: PayPal and Venmo statements are refused. In **Reconcile**, lines that agree with a Xero
+3. **Bank statement CSVs** covering the months already in Xero. The form asks which account a statement is for, and
+   refuses a file whose layout belongs to another one. In **Reconcile**, lines that agree with a Xero
    journal show it as the suggestion: click "OK every suggested match", then code anything left.
+4. **PayPal and Venmo statements**, the same way. See [PayPal](#paypal-statements) and [Venmo](#venmo-statements).
 
 eBay payout files that Xero already booked are refused with "already in the Xero history". That is expected.
 
@@ -124,6 +125,31 @@ To stop it, close its two black windows. To start over, delete `CARDLOT-practice
    - or "Code to an account", optionally saving a rule so the next line like it is suggested;
    - or "Split", for one line that covers several accounts, such as eBay charging a refund to the bank.
 4. **Journals**: post the drafts that Lucas and Jaren started.
+
+### PayPal statements
+
+1. In PayPal's business account: **Activity › Download** (or **Reports › Activity download**).
+2. Transaction type **All transactions**, the dates, format **CSV**. Then **Create report**, and download it when it is
+   ready. Not "Completed payments": without the other rows the balances don't follow, and CARDLOT refuses the file.
+3. Under **Customize report fields**, keep Date, Type, Status, Currency, Gross, Fee, Net, Transaction ID, Reference Txn
+   ID, Balance and **Balance Impact**. CARDLOT says which column is missing.
+4. In CARDLOT: **Imports and exports**, choose the statement and the account PayPal.
+
+A payment comes in as two lines: what the buyer paid, which matches the sale, and PayPal's fee, for 8201. Dates may
+overlap with an earlier file: nothing comes in twice. Pending and declined rows stay out until a later file has them as
+completed. A line marked "Check first" says why it needs a look; "OK every suggested match" leaves it alone.
+**Compare the first real file with PayPal's own page before booking its lines:** the layout was worked out without one.
+
+### Venmo statements
+
+1. On venmo.com, switch to the **business profile**, open **Statements**, pick the month and choose **Download CSV**.
+   One file per month. A personal profile's statement is refused.
+2. In CARDLOT: **Imports and exports**, choose the statement and the account Venmo. If Venmo isn't in the list, add it on
+   the **Chart of accounts** screen first: it is one of the accounts missing from Xero's chart.
+
+As with PayPal, a payment is two lines, and Venmo's fee is for 6040. Venmo's dates are in UTC; CARDLOT turns them into
+your business's own time zone. A payment made from a bank or card instead of the Venmo balance is marked "Check first", because the bank's
+statement has it too. **Compare the first real file with Venmo's own page before booking its lines.**
 
 ### Live bank feed (optional)
 

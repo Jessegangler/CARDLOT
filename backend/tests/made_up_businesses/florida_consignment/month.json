@@ -1,0 +1,24 @@
+{
+  "purchases": [{"id": "P-13", "date": "2026-11-09", "cards": 500, "cost_cents": 2500, "paid": "statement", "what": "house bulk"}],
+  "sales": [
+    {"id": "S1", "date": "2026-11-07", "channel": "flea market", "items": [["P-01", 300]], "price_cents": 3000, "tax_place": "Flea market"},
+    {"id": "S2", "date": "2026-11-07", "channel": "flea market", "items": [["P-09", 100]], "price_cents": 2500, "tax_place": "Flea market"},
+    {"id": "S3", "date": "2026-11-12", "channel": "eBay", "items": [["P-03", 1]], "price_cents": 19500, "shipping_cents": 500, "fee_cents": 2650},
+    {"id": "S4", "date": "2026-11-14", "channel": "flea market", "items": [["P-04", 400]], "price_cents": 6000, "tax_place": "Flea market"},
+    {"id": "S5", "date": "2026-11-14", "channel": "flea market", "items": [["P-06", 40]], "price_cents": 3005, "tax_place": "Flea market"},
+    {"id": "S6", "date": "2026-11-19", "channel": "eBay", "items": [["P-05", 1]], "price_cents": 12000, "shipping_cents": 500, "fee_cents": 1681},
+    {"id": "S7", "date": "2026-11-21", "channel": "flea market", "items": [["P-11", 60]], "price_cents": 6000, "tax_place": "Flea market"},
+    {"id": "S8", "date": "2026-11-21", "channel": "flea market", "items": [["P-07", 250]], "price_cents": 2500, "tax_place": "Flea market"},
+    {"id": "S9", "date": "2026-11-28", "channel": "eBay", "items": [["P-10", 1]], "price_cents": 5500, "shipping_cents": 500, "fee_cents": 795},
+    {"id": "S10", "date": "2026-11-28", "channel": "flea market", "items": [["P-13", 200]], "price_cents": 5000, "tax_place": "Flea market"}
+  ],
+  "expenses": [
+    {"date": "2026-11-07", "what": "Table", "cents": 4000, "paid": "statement"},
+    {"date": "2026-11-14", "what": "Table", "cents": 4000, "paid": "statement"},
+    {"date": "2026-11-18", "what": "Postage", "cents": 1320, "paid": "statement"},
+    {"date": "2026-11-21", "what": "Table", "cents": 4000, "paid": "statement"},
+    {"date": "2026-11-28", "what": "Table", "cents": 4000, "paid": "statement"}
+  ],
+  "payouts": [{"sales": ["S3"]}, {"sales": ["S6"]}, {"sales": ["S9"]}, {"sales": ["S1", "S2", "S4", "S5", "S7", "S8", "S10"]}],
+  "other_lines": []
+}

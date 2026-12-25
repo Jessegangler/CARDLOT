@@ -248,6 +248,8 @@ export interface FeedLine {
   suggestion: Suggestion | null;
   /** Reconcile's Discuss tab. */
   note: string;
+  /** Why a person must look at the line before booking it; empty for most lines. */
+  flag: string;
 }
 
 /** An entry a statement line could confirm (Reconcile's Find & Match), with its amount on the line's account. */

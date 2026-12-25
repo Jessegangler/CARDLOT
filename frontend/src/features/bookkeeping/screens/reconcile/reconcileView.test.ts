@@ -15,6 +15,7 @@ function line(patch: Partial<FeedLine>): FeedLine {
     matched_entry_ids: [],
     suggestion: null,
     note: "",
+    flag: "",
     ...patch,
   };
 }

@@ -79,7 +79,6 @@ ALLOWED: dict[str, dict[str, int]] = {
     f"{SCREENS}/operations/partnerMoney/PartnerMoneyModal.tsx": {"lucas": 1},
     f"{SCREENS}/operations/partnerMoney/TogetherForm.tsx": EACH,
     f"{SCREENS}/operations/partnerMoney/partnerMoneyLogic.ts": {"jesse": 3, "lucas": 3, "jaren": 3},
-    f"{SCREENS}/sabo/showDayLogic.ts": {"jesse": 2, "lucas": 2, "jaren": 1},  # who does each show-day job
 }
 
 

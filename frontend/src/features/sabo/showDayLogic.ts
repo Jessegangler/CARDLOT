@@ -4,6 +4,7 @@ import { dateOfKey, keyOfDate, type SavedEvent } from "../calendar/calendarApi";
 import { happensOn } from "../calendar/events";
 import type { HomeTask } from "../home/todosApi";
 import { addDays } from "../performance/dateRange";
+import type { ShowJob } from "./showJobsApi";
 
 /** How far ahead to look for the next show: one that repeats yearly is still found. */
 const DAYS_LOOKED_AHEAD = 366;
@@ -12,32 +13,33 @@ export interface Show {
   name: string;
   /** yyyy-mm-dd */
   day: string;
+  eventId?: number;
 }
 
 export interface Draft {
+  /** The job, show and day it is for: the server adds one to-do for it, whatever is renamed later. */
+  key: string;
+  /** "" until someone is picked. */
   owner: string;
   text: string;
   due: string;
 }
 
-/** `dueAfter` is in days after the show: cash and mileage can only be done once it is over. */
-const SHOW_JOBS = [
-  { owner: "Lucas", job: "Print and check the run sheet", dueAfter: 0 },
-  { owner: "Lucas", job: "Get the cash box ready", dueAfter: 0 },
-  { owner: "Jaren", job: "Ship what's been sold before leaving", dueAfter: 0 },
-  { owner: "Jesse", job: "Deposit the show's cash", dueAfter: 1 },
-  { owner: "Jesse", job: "Check the drive is in the mileage log", dueAfter: 1 },
-];
-
 function showsOn(events: SavedEvent[], day: string): Show[] {
   return events
     .filter((event) => event.type === "show" && happensOn(event, keyOfDate(day)))
-    .map((event) => ({ name: event.title.trim(), day }));
+    .map((event) => ({ name: event.title.trim(), day, eventId: event.id }));
 }
 
-/** The shows today and tomorrow; two events with one name on one day count once. */
-export function closeShows(events: SavedEvent[], today: string): Show[] {
-  const shows = [today, addDays(today, 1)].flatMap((day) => showsOn(events, day));
+/** How many days ahead a show is planned for: tomorrow's, or sooner when a job is due before the show. */
+export function daysAhead(jobs: ShowJob[]): number {
+  return 1 + Math.max(0, ...jobs.map((job) => -job.due_after));
+}
+
+/** The shows from today until `ahead` days from now; two events with one name on one day count once. */
+export function closeShows(events: SavedEvent[], today: string, ahead: number): Show[] {
+  const days = Array.from({ length: ahead + 1 }, (_, after) => addDays(today, after));
+  const shows = days.flatMap((day) => showsOn(events, day));
   return [...new Map(shows.map((show) => [`${show.day} ${show.name}`, show])).values()];
 }
 
@@ -55,16 +57,21 @@ export function nextShow(events: SavedEvent[], today: string): Show | null {
   return null;
 }
 
-/** The show's name is in the text, so the to-dos of two shows stay apart. */
-export function draftsFor(show: Show): Draft[] {
-  return SHOW_JOBS.map(({ owner, job, dueAfter }) => ({
-    owner,
+/** The show's name is in the text, so the to-dos of two shows stay apart. Someone who is not in `team` any more isn't
+ * suggested, and nobody else is put in their place. */
+export function draftsFor(show: Show, jobs: ShowJob[], team: readonly string[]): Draft[] {
+  return jobs.map(({ id, owner, job, due_after }) => ({
+    key: `show job ${id}, event ${show.eventId}, ${show.day}`,
+    owner: team.includes(owner) ? owner : "",
     text: `${job} (${show.name})`,
-    due: addDays(show.day, dueAfter),
+    due: addDays(show.day, due_after),
   }));
 }
 
-/** Whether the to-do is on its owner's list already, crossed off or not. Deleted ones aren't in the lists. */
-export function isAdded(draft: Draft, lists: Record<string, HomeTask[]>): boolean {
-  return (lists[draft.owner] ?? []).some((task) => task.text === draft.text && task.due === draft.due);
+/** Whose list the to-do is on already, crossed off or not. Deleted ones aren't in the lists. One from before to-dos
+ * kept their key is known by its words and day. */
+export function addedTo(draft: Draft, lists: Record<string, HomeTask[]>): string | undefined {
+  const isThis = (task: HomeTask) =>
+    task.madeFor ? task.madeFor === draft.key : task.text === draft.text && task.due === draft.due;
+  return Object.keys(lists).find((owner) => lists[owner].some(isThis));
 }

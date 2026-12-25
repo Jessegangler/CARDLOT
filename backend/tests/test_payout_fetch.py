@@ -120,6 +120,12 @@ def test_a_fetched_payout_books_the_same_entries_as_its_file_and_only_once(sessi
         ebay_payouts.import_ebay_file(session, approver, payout_fetch.as_file(ebay, "t", ebay.payouts("t", None)[0]))
 
 
+def test_a_fetched_payout_is_dated_in_pacific_time_like_ebays_own_file():
+    # Just past midnight on New Year's in the East, still the old year in the West.
+    sent = {"payoutId": "TEST-PAYOUT-1", "payoutDate": "2027-01-01T06:00:00.000Z", "amount": amount("41.03")}
+    assert b"Dec 31, 2026" in payout_fetch.as_file(FakeEbay(), "t", sent)
+
+
 def test_a_fee_cardlot_does_not_know_waits_for_jesse(session, approver):
     ebay = FakeEbay(ad_fee="1.00")
     ebay.sale["amount"] = amount("46.44")
