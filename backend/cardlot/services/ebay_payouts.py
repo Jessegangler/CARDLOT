@@ -1,4 +1,5 @@
-"""eBay payouts, from the dropped CSV to posted sales, fees, labels and cost of goods (flowchart B2).
+"""eBay payouts, from the dropped CSV to posted sales, fees, labels and cost of goods (flowchart B2). Whatnot payouts
+(services/whatnot_payouts.py) are booked here too, from their stored lines on: ``PLATFORMS`` says what differs.
 
 Steps: parse the file -> refuse duplicates -> store every row as a payout line -> match order lines to cards
 (services/ebay_matching.py) -> build the payout entry and the COGS entry as Drafts -> run the
@@ -40,16 +41,14 @@ from ..models import (
 from ..money import split_even, split_proportional
 from ..permissions import Permission, may, require
 from . import accounts as acct
-from . import consigned_sales, ebay_group_orders, ebay_matching, ledger, low_value_cards
-from .cards import SELLABLE_STATUSES, take_one_sold
+from . import consigned_sales, ebay_group_orders, ebay_matching, ledger, low_value_cards, whatnot_matching
+from .cards import SELLABLE_STATUSES, card_leaving, take_one_sold
 from .ledger import LineInput
 from .named_piles import check_pile
 from .show_prices import card_weight
 
 # B7 D: the deposit lands one day after eBay's payout date; entries are dated then (B10 A, cash basis).
 DEPOSIT_LAG = timedelta(days=1)
-PAYOUT_REFERENCE = "eBay Payout {ref}"
-COGS_REFERENCE = "COGS - eBay payout {ref}"
 REVIEW_CONSIGNED_REFUND = (
     "This order has a card that belongs to someone else. The refund is held in 9000 until you say in Returns whether "
     "the card came back."
@@ -58,8 +57,26 @@ MAX_TITLE_SUGGESTIONS = 5
 
 ORDER, LABEL, REFUND, HOLD, FEE, PURCHASE, TRANSFER = "order", "label", "refund", "hold", "fee", "purchase", "transfer"
 
-# B2 D: where each money part of a line goes. Positive money in is a credit, money out a debit.
-ACCOUNT_BY_KIND = {LABEL: acct.SHIPPING_AND_POSTAGE, HOLD: acct.EBAY_HOLDS, FEE: acct.EBAY_FEES}
+
+@dataclass(frozen=True)
+class Platform:
+    """B2 D: where the money of a payout goes on each platform. Positive money in is a credit, money out a debit."""
+
+    name: str
+    fees: str
+    holds: str
+
+    @property
+    def account_by_kind(self) -> dict[str, str]:
+        return {LABEL: acct.SHIPPING_AND_POSTAGE, HOLD: self.holds, FEE: self.fees}
+
+
+PLATFORMS = {
+    Channel.EBAY: Platform("eBay", acct.EBAY_FEES, acct.EBAY_HOLDS),
+    Channel.WHATNOT: Platform("Whatnot", acct.WHATNOT_FEES, acct.WHATNOT_HOLDS),
+}
+PAYOUT_REFERENCE = "{platform} Payout {ref}"
+COGS_REFERENCE = "COGS - {platform} payout {ref}"
 
 CHECK_FILE_TOTAL = "Lines do not add up to the file's payout amount ({lines} vs {file} cents)."
 CHECK_UNMATCHED = "{count} order line(s) have no card yet."
@@ -72,6 +89,7 @@ REVIEW_PILE_SHORT = (
     "Pick another pile, or count this one first."
 )
 REVIEW_SEVERAL_LOTS = "This order sold {count} of a listing with several cards. Pick every card that was sold."
+REVIEW_OPEN_SHOW = "{serial} is in a Whatnot show that is still open. Save the results of the show first."
 REVIEW_PURCHASE = "eBay purchase paid from eBay funds: record it as a purchase (B1). Held in 9000."
 REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for the approver."
 REVIEW_RESIDUAL = "Line parts do not add up to its net amount: {cents} cents held in 9000."
@@ -149,7 +167,7 @@ def match_line_to_cards(
         if card is None:
             raise BookkeepingError(f"Card {each.card_id} does not exist.")
         sold.append((card, each.count))
-    _attach_cards(session, payout, line, sold, MatchMethod.MANUAL)
+    attach_cards(session, payout, line, sold, MatchMethod.MANUAL)
     if line.card_id is None:
         raise BookkeepingError(line.review_reason)
     ebay_group_orders.cancelled(session, line.order_number)  # they may wait in the group it was taken for before
@@ -204,6 +222,8 @@ def is_waiting_payout_entry(session: Session, entry: JournalEntry) -> bool:
 def title_suggestions(session: Session, line: PayoutLine) -> list[Card]:
     """B2 A, third way: cards for sale whose description shares the most words with the eBay title. Before them the
     cards that the listing itself points to, when those are several."""
+    if line.payout.channel == Channel.WHATNOT:
+        return whatnot_matching.suggestions(session, line, MAX_TITLE_SUGGESTIONS)
     listed = [
         card
         for card in ebay_matching.find(session, line.custom_label, line.item_id).maybe
@@ -379,7 +399,7 @@ def _auto_match(session: Session, payout: Payout, line: PayoutLine) -> None:
     elif match.cards and (line.quantity or 1) > 1:
         line.review_reason = REVIEW_SEVERAL_LOTS.format(count=line.quantity)
     elif match.cards:
-        _attach_cards(session, payout, line, [(card, 1) for card in match.cards], match.method)
+        attach_cards(session, payout, line, [(card, 1) for card in match.cards], match.method)
     else:
         line.review_reason = match.problem
 
@@ -387,15 +407,24 @@ def _auto_match(session: Session, payout: Payout, line: PayoutLine) -> None:
 def _attach_card(session: Session, payout: Payout, line: PayoutLine, card: Card, method: MatchMethod) -> None:
     """Mark the card sold on eBay and record the sale. B2 B check 4: a card already sold is refused. A line for several
     of the same card takes that many out of the group, each with its share of the price and the cost (#476)."""
-    _attach_cards(session, payout, line, [(card, line.quantity or 1)], method)
+    attach_cards(session, payout, line, [(card, line.quantity or 1)], method)
 
 
-def _attach_cards(
+def attach_cards(
     session: Session, payout: Payout, line: PayoutLine, sold: list[tuple[Card, int]], method: MatchMethod
 ) -> None:
     """Every card of the line, and how many of each: all of them or none. A lot has one price, shared by what each card
-    is roughly worth, as at a card show (services/show_prices.py)."""
+    is roughly worth, as at a card show (services/show_prices.py), or by the results of its Whatnot show.
+
+    On Whatnot the results of the show marked the card sold already, so such a card is taken while its money waits."""
+    on_whatnot = payout.channel == Channel.WHATNOT
+    waiting = whatnot_matching.waiting_cards(session) if on_whatnot else {}
     for card, count in sold:
+        if card.id in waiting and count == 1:
+            continue
+        if on_whatnot and whatnot_matching.is_in_open_show(session, card):
+            line.review_reason = REVIEW_OPEN_SHOW.format(serial=card.serial)
+            return
         if card.status not in SELLABLE_STATUSES:
             line.review_reason = f"Card {card.serial} is already {card.status.value}: it cannot be sold twice."
             return
@@ -406,10 +435,16 @@ def _attach_cards(
             return
     sale = _sale_of(session, payout, line)
     items = []
-    prices = split_proportional(line.item_cents, [card_weight(card) * count for card, count in sold])
+    weights = [
+        count * ((waiting[card.id].sold_cents if card.id in waiting else 0) or card_weight(card))
+        for card, count in sold
+    ]
+    prices = split_proportional(line.item_cents, weights)
+    if on_whatnot:  # sold without a show: it may still be live on eBay
+        card_leaving(session, [card for card, _ in sold if card.id not in waiting], Channel.WHATNOT)
     for (card, count), card_price in zip(sold, prices, strict=True):
         for price in split_even(card_price, count):
-            cost = take_one_sold(card, Channel.EBAY)
+            cost = card.cost_cents if card.id in waiting else take_one_sold(card, payout.channel)
             item = SaleItem(sale_id=sale.id, card=card, price_cents=price, cost_cents=cost)
             consigned_sales.share_price(item)
             items.append(item)
@@ -471,17 +506,17 @@ def _take_from_piles(session: Session, user: User | None, payout: Payout) -> Non
 def _sale_of(session: Session, payout: Payout, line: PayoutLine) -> Sale:
     """The sale of the line's order, which can have several lines."""
     sale = session.scalars(
-        select(Sale).where(Sale.channel == Channel.EBAY, Sale.order_number == line.order_number)
+        select(Sale).where(Sale.channel == payout.channel, Sale.order_number == line.order_number)
     ).first()
     if sale is None or not line.order_number:
         sale = Sale(
-            channel=Channel.EBAY,
+            channel=payout.channel,
             sale_date=payout.payout_date,
             order_number=line.order_number,
             buyer_state=line.buyer_state[:2].upper(),
-            payment_method="ebay",
+            payment_method=payout.channel.value,
             shipping_cents=line.shipping_cents,
-            notes=f"eBay collected tax {line.ebay_tax_cents} cents (stored, not booked)",
+            notes=f"eBay collected tax {line.ebay_tax_cents} cents (stored, not booked)" if line.ebay_tax_cents else "",
         )
         session.add(sale)
         session.flush()
@@ -503,16 +538,17 @@ def sold_items(session: Session, line: PayoutLine) -> list[SaleItem]:
 
 def _money_lines(session: Session, line: PayoutLine) -> tuple[list[LineInput], int]:
     """The entry lines for one payout line, and what is left of its net that no part explains."""
+    platform = PLATFORMS[line.payout.channel]
     parts: list[tuple[str, int, str]] = []
     prices = _price_parts(session, line) if line.kind in (ORDER, REFUND) else []
     label = line.title or line.description or line.raw_type
     if line.kind in (ORDER, REFUND):
         parts.append((acct.EBAY_SHIPPING_INCOME, line.shipping_cents, label))
-        parts += [(acct.EBAY_FEES, amount, name) for name, amount in json.loads(line.fees_json).items()]
+        parts += [(platform.fees, amount, name) for name, amount in json.loads(line.fees_json).items()]
         parts.append((acct.CHARITABLE_CONTRIBUTIONS, line.charity_cents, "Charity donation"))
-    elif line.kind in ACCOUNT_BY_KIND:
+    elif line.kind in platform.account_by_kind:
         detail = line.hold_reason or line.description or line.raw_type
-        parts.append((ACCOUNT_BY_KIND[line.kind], line.net_cents, f"{detail} {line.order_number}".strip()))
+        parts.append((platform.account_by_kind[line.kind], line.net_cents, f"{detail} {line.order_number}".strip()))
     elif line.kind == TRANSFER:
         return [], 0
     # Shipping and fees of a lot are for all its cards, so they name none of them.
@@ -620,9 +656,9 @@ def _draft(
         session,
         user,
         entry_date=payout.deposit_date,
-        reference=reference.format(ref=payout.payout_ref),
+        reference=reference.format(platform=PLATFORMS[payout.channel].name, ref=payout.payout_ref),
         source=source,
-        channel=Channel.EBAY,
+        channel=payout.channel,
         lines=lines,
     )
 
