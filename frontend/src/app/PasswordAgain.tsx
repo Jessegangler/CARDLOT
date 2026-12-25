@@ -6,6 +6,9 @@ import { ApiError, onPasswordNeeded, postJson } from "../lib/apiClient";
 import { Overlay } from "../lib/Overlay";
 import { useEscapeToClose } from "../lib/useEscape";
 
+/** It can be asked from inside any window, and those of Bookkeeping lie over the others. */
+const ABOVE_EVERY_WINDOW = 101;
+
 type Answer = (typed: boolean) => void;
 
 export function PasswordAgain() {
@@ -16,12 +19,14 @@ export function PasswordAgain() {
   }, []);
   if (!answer) return null;
   return (
-    <Question
-      done={(typed) => {
-        setAnswer(null);
-        answer(typed);
-      }}
-    />
+    <div style={{ position: "relative", zIndex: ABOVE_EVERY_WINDOW }}>
+      <Question
+        done={(typed) => {
+          setAnswer(null);
+          answer(typed);
+        }}
+      />
+    </div>
   );
 }
 

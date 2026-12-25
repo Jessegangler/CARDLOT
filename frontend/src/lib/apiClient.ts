@@ -70,8 +70,8 @@ export function plainer(detail: string): string {
 export const CHART_NOT_SET_UP =
   "Your chart of accounts isn't set up yet. Set it up under Bookkeeping › Accounting › Chart of accounts.";
 
-/** Sends the request. JSON bodies get their content type; form data sets its own. */
-async function request(path: string, init: RequestInit): Promise<Response> {
+/** Sends the request. JSON bodies get their content type; form data sets its own. ``beforeAsking``: see postJson. */
+async function request(path: string, init: RequestInit, beforeAsking?: () => void): Promise<Response> {
   const headers: Record<string, string> = {};
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
 
@@ -80,14 +80,17 @@ async function request(path: string, init: RequestInit): Promise<Response> {
       throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
     });
   let response = await ask();
-  if (response.status === PASSWORD_NEEDED && (await passwordTyped())) response = await ask();
+  if (response.status === PASSWORD_NEEDED) {
+    beforeAsking?.();
+    if (await passwordTyped()) response = await ask();
+  }
   if (response.status === REFUSED) refused?.();
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return response;
 }
 
-async function send<Response_>(path: string, init: RequestInit): Promise<Response_> {
-  const response = await request(path, init);
+async function send<Response_>(path: string, init: RequestInit, beforeAsking?: () => void): Promise<Response_> {
+  const response = await request(path, init, beforeAsking);
   return (await response.json()) as Response_;
 }
 
@@ -114,8 +117,9 @@ interface Page<Item> {
   totalCostCents: number | null;
 }
 
-export function postJson<Response_>(path: string, body: unknown): Promise<Response_> {
-  return send<Response_>(path, { method: "POST", body: JSON.stringify(body) });
+/** ``beforeAsking`` is called when the password is needed first, to put away what would cover the question. */
+export function postJson<Response_>(path: string, body: unknown, beforeAsking?: () => void): Promise<Response_> {
+  return send<Response_>(path, { method: "POST", body: JSON.stringify(body) }, beforeAsking);
 }
 
 export function putJson<Response_>(path: string, body: unknown): Promise<Response_> {
