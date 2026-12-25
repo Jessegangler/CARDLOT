@@ -15,7 +15,7 @@ import { checkPrices, splitByWeight, typedPrice, type CheckedPrices } from "./sa
 import type { BuyIn } from "./showModeApi";
 import { newClientId, SHOW_PAYMENT_LABELS, type OpenShow, type ShowBuy } from "./showModeLogic";
 
-export const BUY_PAYMENT_LABELS: Record<PaymentMethod, string> = {
+export const BUY_PAYMENT_LABELS = {
   ...SHOW_PAYMENT_LABELS,
   bank: PAYMENT_LABELS.bank,
   partner_personal: PAYMENT_LABELS.partner_personal,

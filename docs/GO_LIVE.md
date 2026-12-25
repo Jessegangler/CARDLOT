@@ -202,14 +202,18 @@ Sabo's selling assistant (Inventory, bottom of the left menu) lists cards on eBa
 The sign-in asks for every permission CARDLOT will use, all at once, so it only has to be done once: listing and
 policies (`sell.inventory`, `sell.account.readonly`), listing figures (`sell.analytics.readonly`), seeing and changing
 orders (`sell.fulfillment.readonly`, `sell.fulfillment`), payouts and fees (`sell.finances`), messaging buyers
-(`commerce.message`), cancelling orders (`sell.cancellation`) and seeing "item not received" claims
-(`sell.inquiry.read`, #318). Check under Application Keys, "OAuth Scopes", that the
+(`commerce.message`), cancelling orders (`sell.cancellation`), seeing "item not received" claims
+(`sell.inquiry.read`, #318) and reading your own live listings (`sell.listing.read`, #474). Check under Application Keys, "OAuth Scopes", that the
 keyset has all of them. If eBay refuses the sign-in because one is missing, add it to the keyset, or use "Sign in for
 listing only" under the refusal: listing works, and orders, payouts and messages stay by hand until the keyset has them.
-If only the claims permission (`sell.inquiry.read`) is missing, use "Sign in without lost-mail claims" under the
-refusal. If only cancelling orders (`sell.cancellation`, for a card that sold
+If only the claims permission (`sell.inquiry.read`) or the listings one (`sell.listing.read`) is missing, use "Sign in
+without lost-mail claims" under the refusal: it leaves out both, so listings already on eBay can't be matched. If only cancelling orders (`sell.cancellation`, for a card that sold
 twice, #231) is missing, use "Sign in without cancelling orders" under the refusal: everything else works, and orders are
 cancelled on eBay's own page. A sign-in from before this permission was added has to be done again to cancel orders.
+
+**Listings already on eBay:** once connected, open Sabo › Operations, "Match your eBay listings". A listing whose Custom
+Label is a card's serial matches by itself, and you pick the card for the others. It changes nothing on eBay, and you can
+run it again at any time. A sign-in from before this was added has to be done again first.
 
 Sabo suggests a price only from our own sales of the same card away from eBay, in the last 180 days. Nothing from eBay
 is used for advice, because eBay's rules don't allow it (#265). "See this card on eBay" opens eBay's own search for a

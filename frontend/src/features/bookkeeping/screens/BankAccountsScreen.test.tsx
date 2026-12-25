@@ -71,7 +71,7 @@ describe("BankAccountsScreen", () => {
   it("lets only the approver add an account", async () => {
     render(<BankAccountsScreen isApprover={false} go={vi.fn()} />);
     await screen.findByRole("region", { name: "Test Bank" });
-    expect(screen.queryByRole("button", { name: "+ Add Bank Account" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add bank account or credit card" })).toBeNull();
   });
 });
 

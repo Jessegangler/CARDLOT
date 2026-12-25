@@ -16,7 +16,7 @@ from sqlalchemy import delete
 from .. import audit
 from ..db import init_db, make_engine, make_session_factory, session_scope
 from ..errors import BookkeepingError
-from ..models import AuthToken, PasswordLink
+from ..models import AuthToken, Invitation, PasswordLink
 from .backup_zip import unpack
 from .backups import (
     FILES_FOLDER,
@@ -118,13 +118,14 @@ def _save_as_it_is(database: Path, backups_dir: Path) -> Path:
 
 
 def _sign_everyone_out(db_url: str, backup: Path) -> None:
-    """A backup can hold a session or password link that was ended since. It must not let anyone in again."""
+    """A backup can hold a session, password link or invitation that ended since. It must not let anyone in again."""
     engine = make_engine(db_url)
     try:
         init_db(engine)  # the backup may be from before the newest columns
         with session_scope(make_session_factory(engine)) as session:
             session.execute(delete(AuthToken))
             session.execute(delete(PasswordLink))
+            session.execute(delete(Invitation))
             audit.log(session, None, "backup.restore", detail=backup.name)
     finally:
         engine.dispose()

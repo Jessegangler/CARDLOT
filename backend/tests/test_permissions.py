@@ -63,11 +63,15 @@ APPROVER_ONLY = """
     POST /connections/youtube/key
     POST /connections/youtube/channel
     DELETE /connections/youtube
+    POST /papers/agree
+    GET /papers/agreements
     PATCH /users/{user_id}
     PUT /business
     PUT /business/logo
     DELETE /business/logo
+    PUT /business/sports
     PUT /business/home-links
+    PUT /business/price-groups
     GET /business/features
     PUT /business/features/{key}
     POST /bookkeeping/accounts/recommended
@@ -126,6 +130,8 @@ APPROVER_ONLY = """
     GET /download-everything
     POST /download-everything
     GET /download-everything/{name}
+    POST /person-data/find
+    POST /person-data/delete
     POST /inventory/imports
     PATCH /inventory/imports/{import_id}
     POST /inventory/imports/{import_id}/undo
@@ -144,6 +150,13 @@ APPROVER_ONLY = """
     DELETE /roles/{role_id}
     GET /users/{user_id}/permissions
     PUT /users/{user_id}/permissions
+    GET /people
+    POST /people/invitations
+    POST /people/invitations/{invitation_id}/send-again
+    DELETE /people/invitations/{invitation_id}
+    POST /people/{user_id}/switch-off
+    POST /people/{user_id}/switch-on
+    POST /people/{user_id}/hand-over
 """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """

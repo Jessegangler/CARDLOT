@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
-from .ebay_limits import SLOW_DOWN, CallLimits
+from .ebay_limits import LISTING_SEARCH, SLOW_DOWN, CallLimits
 from .errors import BookkeepingError
 
 MARKETPLACE = "EBAY_US"
@@ -44,6 +44,7 @@ SCOPE_MESSAGES = "https://api.ebay.com/oauth/api_scope/commerce.message"  # a no
 SCOPE_CANCEL = "https://api.ebay.com/oauth/api_scope/sell.cancellation"  # cancel an order (#231, step 4)
 SCOPE_IDENTITY = "https://api.ebay.com/oauth/api_scope/commerce.identity.readonly"  # whose account it is (#462)
 SCOPE_CLAIMS = "https://api.ebay.com/oauth/api_scope/sell.inquiry.read"  # see "item not received" (#318)
+SCOPE_LISTINGS = "https://api.ebay.com/oauth/api_scope/sell.listing.read"  # our own live listings (#474)
 # What listing needs. If eBay refuses a sign-in over a permission our keys don't have, this is offered instead.
 BASIC_SIGN_IN_SCOPES = (*SELLER_SCOPES, SCOPE_ANALYTICS, SCOPE_IDENTITY)
 # Everything the seller agrees to when signing in. Each token then asks only for what it needs, so a sign-in from
@@ -56,9 +57,10 @@ SIGN_IN_SCOPES = (
     SCOPE_MESSAGES,
     SCOPE_CANCEL,
     SCOPE_CLAIMS,
+    SCOPE_LISTINGS,
 )
 # For keys without the newest permissions: orders and payouts must not have to wait for them.
-SIGN_IN_WITHOUT_CLAIMS = tuple(scope for scope in SIGN_IN_SCOPES if scope != SCOPE_CLAIMS)
+SIGN_IN_WITHOUT_CLAIMS = tuple(scope for scope in SIGN_IN_SCOPES if scope not in (SCOPE_CLAIMS, SCOPE_LISTINGS))
 SIGN_IN_WITHOUT_CANCELLING = tuple(scope for scope in SIGN_IN_WITHOUT_CLAIMS if scope != SCOPE_CANCEL)
 
 # eBay's Cancellation API is GraphQL: https://developer.ebay.com/develop/api/spec/sell_cancellation.graphqls. The
@@ -75,6 +77,28 @@ mutation CancelOrder($input: CreateOrderCancellationInput!) {
 CANCEL_SUCCESS = "CreateOrderCancellationSuccess"
 OUT_OF_STOCK = "OUT_OF_STOCK"
 
+# The seller's own live listings (#474), from the Listing API: also those made on eBay's own site, which the Inventory
+# API leaves out (https://developer.ebay.com/support/knowledge-base/5276). Its fields are in eBay's own schema:
+# https://github.com/eBay/listing-management-php-sdk/blob/main/specs/eBay_Graph.graphqls. Only what matching needs is
+# asked for: no price and nothing about a buyer.
+LIVE_LISTINGS = """
+query LiveListings($input: SellerActiveListingSearchInput) {
+  sellerListingSearch {
+    activeListings(searchInput: $input) {
+      __typename
+      ... on SellerListings {
+        listings { listingId listing { items { sku } sellerProduct { title } } }
+        pagination { nextCursor }
+      }
+      ... on SellerListingSearchInvalidInput { errorCode errorMessage }
+    }
+  }
+}
+"""
+LISTINGS_FOUND = "SellerListings"
+LISTINGS_PER_PAGE = 200  # eBay's most
+LISTING_PAGES = 200  # eBay's most
+
 REQUEST_TIMEOUT_SECONDS = 30
 RESULTS_PER_SEARCH = 200
 FINANCES_PAGE_SIZE = 200
@@ -89,6 +113,8 @@ NOT_APPROVED = "invalid_scope"
 SIGN_IN_AGAIN = "invalid_grant"
 NO_CANCELLING_HERE = "NO_CANCELLING_HERE"
 CANCEL_NOT_UNDERSTOOD = "CANCEL_NOT_UNDERSTOOD"
+NO_LISTINGS_HERE = "NO_LISTINGS_HERE"
+LISTINGS_NOT_UNDERSTOOD = "LISTINGS_NOT_UNDERSTOOD"
 HTTP_FORBIDDEN = 403
 NO_SUCH_KEY = (400, 404)
 
@@ -128,6 +154,17 @@ class NoticeKey:
 
     pem: str
     digest: str
+
+
+@dataclass(frozen=True)
+class OwnListing:
+    """One of the seller's own live listings. ``skus`` are its Custom Labels: one listing with several choices can have
+    one for each."""
+
+    item_id: str
+    title: str
+    skus: tuple[str, ...]
+    has_choices: bool
 
 
 class EbayError(BookkeepingError):
@@ -303,6 +340,32 @@ class EbayClient:
     def listing_url(self, listing_id: str) -> str:
         return self._addresses.listing + listing_id
 
+    def live_listings(self, token: str) -> list[OwnListing]:
+        """All of the seller's own live listings on ebay.com, however they were made. ``token`` needs SCOPE_LISTINGS.
+        All or nothing: with a part missing, a card could look as if it had no listing."""
+        if not self._addresses.graphql:
+            raise EbayError(NO_LISTINGS_HERE, "This is eBay's pretend site: there are no real listings to match.")
+        found: dict[str, OwnListing] = {}  # by item number: one can show up twice when another ends in between
+        paging: dict[str, Any] = {"maxPageSize": LISTINGS_PER_PAGE}
+        for page in range(1, LISTING_PAGES + 1):
+            wanted = {
+                "filters": {"marketplaces": [MARKETPLACE]},
+                "sort": {"field": "LISTING_ID"},
+                "pagination": paging,
+            }
+            answer = self._graphql(token, LIVE_LISTINGS, {"input": wanted}, counted_as=LISTING_SEARCH)
+            result = ((answer.get("data") or {}).get("sellerListingSearch") or {}).get("activeListings") or {}
+            if answer.get("errors") or result.get("__typename") != LISTINGS_FOUND:
+                raise self._graphql_refusal(answer, result, LISTINGS_NOT_UNDERSTOOD, LISTING_SEARCH)
+            for each in result.get("listings") or []:
+                found[each["listingId"]] = _own_listing(each)
+            cursor = (result.get("pagination") or {}).get("nextCursor")
+            if not cursor:
+                return list(found.values())
+            paging = {"pageCursor": cursor, "pageIndex": page}
+        most = LISTINGS_PER_PAGE * LISTING_PAGES
+        raise EbayError(LISTINGS_NOT_UNDERSTOOD, f"You have more than {most:,} listings, more than eBay lists at once.")
+
     # Payouts (#229). ``token`` needs SCOPE_PAYOUTS, and SCOPE_ORDERS for ``order``. US sellers need no signed calls.
 
     def payouts(self, token: str, since: datetime) -> list[dict[str, Any]]:
@@ -340,28 +403,36 @@ class EbayClient:
         the card is gone. ``token`` needs SCOPE_CANCEL. Never retried: after an error, look at the order first."""
         if not self.can_cancel_orders:
             raise EbayError(NO_CANCELLING_HERE, "Orders can't be cancelled on eBay's pretend site.")
+        wanted = {"orderId": order_id, "contractCancellationReason": OUT_OF_STOCK, "relistAllItems": False}
+        answer = self._graphql(token, CANCEL_ORDER, {"input": wanted})
+        result = (answer.get("data") or {}).get("createOrderCancellation") or {}
+        kind = result.get("__typename", "")
+        if kind == CANCEL_SUCCESS:
+            return (result.get("orderCancellation") or {}).get("cancellationId") or kind
+        path = urllib.parse.urlparse(self._addresses.graphql).path
+        raise self._graphql_refusal(answer, result, CANCEL_NOT_UNDERSTOOD, path)
+
+    def _graphql(self, token: str, query: str, variables: dict[str, Any], counted_as: str = "") -> dict[str, Any]:
         headers = {
             "Authorization": f"Bearer {token}",
             "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE,
             "Content-Type": "application/json",
         }
-        wanted = {"orderId": order_id, "contractCancellationReason": OUT_OF_STOCK, "relistAllItems": False}
-        body = json.dumps({"query": CANCEL_ORDER, "variables": {"input": wanted}}).encode()
-        answer = self._send("POST", self._addresses.graphql, headers, body)
-        result = (answer.get("data") or {}).get("createOrderCancellation") or {}
+        body = json.dumps({"query": query, "variables": variables}).encode()
+        return self._send("POST", self._addresses.graphql, headers, body, counted_as)
+
+    def _graphql_refusal(self, answer: dict[str, Any], result: dict[str, Any], code: str, counted_as: str) -> EbayError:
+        """Why a GraphQL call didn't do what was asked. ``code`` is for an answer CARDLOT doesn't know."""
         kind = result.get("__typename", "")
-        if kind == CANCEL_SUCCESS:
-            return (result.get("orderCancellation") or {}).get("cancellationId") or kind
         if result.get("errorMessage"):
-            raise EbayError(kind, f"eBay refused: {result['errorMessage']} ({result.get('errorCode') or kind})")
-        if kind:
-            raise EbayError(CANCEL_NOT_UNDERSTOOD, f"eBay gave an answer CARDLOT doesn't know: {kind}.")
+            return EbayError(kind, f"eBay refused: {result['errorMessage']} ({result.get('errorCode') or kind})")
+        if kind and not answer.get("errors"):
+            return EbayError(code, f"eBay gave an answer CARDLOT doesn't know: {kind}.")
         # GraphQL says what went wrong in ``errors``, with HTTP status 200 even for "too many requests".
         reason = str(((answer.get("errors") or [{}])[0] or {}).get("message") or "no reason given")
         if "too many requests" in reason.lower():
-            path = urllib.parse.urlparse(self._addresses.graphql).path
-            raise EbayError(SLOW_DOWN, self.limits.slow_down(path, None), HTTP_TOO_MANY_REQUESTS)
-        raise EbayError(CANCEL_NOT_UNDERSTOOD, f"eBay refused: {reason}")
+            return EbayError(SLOW_DOWN, self.limits.slow_down(counted_as, None), HTTP_TOO_MANY_REQUESTS)
+        return EbayError(code, f"eBay refused: {reason}")
 
     def _finances_pages(self, path: str, token: str, query: dict[str, Any], key: str) -> list[dict[str, Any]]:
         headers = {"Authorization": f"Bearer {token}", "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE}
@@ -435,8 +506,11 @@ class EbayClient:
         data = None if body is None else json.dumps(body).encode()
         return self._send(method, self._addresses.api + path, headers, data)
 
-    def _send(self, method: str, url: str, headers: dict[str, str], data: bytes | None = None) -> dict[str, Any]:
-        path = urllib.parse.urlparse(url).path
+    def _send(
+        self, method: str, url: str, headers: dict[str, str], data: bytes | None = None, counted_as: str = ""
+    ) -> dict[str, Any]:
+        """``counted_as``: the name its calls are counted under, when that isn't the address (ebay_limits.LIMITS)."""
+        path = counted_as or urllib.parse.urlparse(url).path
         refused = self.limits.before_call(path)
         if refused:
             raise EbayError(SLOW_DOWN, refused, HTTP_TOO_MANY_REQUESTS)
@@ -452,6 +526,17 @@ class EbayClient:
             raise _refusal(error) from error
         except (OSError, ValueError, http.client.HTTPException) as error:
             raise EbayError(CONNECTION_FAILED, "Could not reach eBay. Check the internet and try again.") from error
+
+
+def _own_listing(found: dict[str, Any]) -> OwnListing:
+    listing = found.get("listing") or {}
+    items = listing.get("items") or []
+    return OwnListing(
+        item_id=found["listingId"],
+        title=(listing.get("sellerProduct") or {}).get("title") or "",
+        skus=tuple(item["sku"].strip() for item in items if (item.get("sku") or "").strip()),
+        has_choices=len(items) > 1,
+    )
 
 
 def _refusal(error: urllib.error.HTTPError) -> EbayError:
