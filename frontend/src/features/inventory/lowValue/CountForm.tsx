@@ -5,10 +5,11 @@ import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import { formatCents } from "../purchase/purchaseLogic";
 import { Field, FormCard } from "./FormCard";
-import { loadExpected, saveCount } from "./lowValueApi";
+import { loadExpected, saveCount, type PileId } from "./lowValueApi";
 import { checkCount } from "./lowValueLogic";
 
 interface Props {
+  pileId?: PileId;
   canPost: boolean;
   onSaved: (message: string) => void;
   onClose: () => void;
@@ -16,11 +17,11 @@ interface Props {
 
 const number = (cards: number) => cards.toLocaleString("en-US");
 
-export function CountForm({ canPost, onSaved, onClose }: Props) {
+export function CountForm({ pileId, canPost, onSaved, onClose }: Props) {
   const [typed, setTyped] = useState("");
   const [date, setDate] = useState(todayLocal);
   const [answer, setAnswer] = useState<"gone" | "guess" | null>(null);
-  const expected = useLoad(async () => (date ? loadExpected(date) : null), date);
+  const expected = useLoad(async () => (date ? loadExpected(date, pileId) : null), date);
   const { busy, error, run } = useAction();
   const { counted, missing, costCents } = checkCount(expected.data ?? { cards: 0, cost_cents: 0 }, typed);
   const known = expected.data !== null && counted !== null;
@@ -30,7 +31,7 @@ export function CountForm({ canPost, onSaved, onClose }: Props) {
   const answered = missing < 0 || allGone || answer !== null;
   const save = () =>
     run(async () => {
-      await saveCount(date, counted!, areGone, canPost);
+      await saveCount(date, counted!, areGone, canPost, pileId);
       onSaved(
         areGone
           ? `Counted ${number(counted!)}. ${number(missing)} cards written off: ${formatCents(costCents)}.`

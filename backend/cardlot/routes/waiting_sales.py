@@ -28,6 +28,7 @@ class WaitingPileIO(BaseModel):
     count: int
     price_cents: int
     description: str = Field(default="", max_length=120)
+    pile_id: int | None = None
 
 
 class WaitingIn(BaseModel):

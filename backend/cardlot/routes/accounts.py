@@ -26,10 +26,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import object_session
 
 from ..deps import CurrentUser, DbSession
-from ..models import Account
+from ..models import Account, AccountKind
 from ..services import accounts as acct
 from ..services import business, chart_admin, chart_files
-from ..services.chart import TAX_EXEMPT
+from ..services.chart import KIND_BY_XERO_TYPE, TAX_EXEMPT
 
 router = APIRouter(prefix="/api/bookkeeping/accounts", tags=["chart of accounts"])
 
@@ -76,6 +76,7 @@ class TaxRateIn(AccountIdsIn):
 
 class OptionsOut(BaseModel):
     account_types: list[str]
+    kind_by_type: dict[str, AccountKind]
     tax_rates: list[str]
 
 
@@ -104,7 +105,11 @@ def list_accounts(session: DbSession, _user: CurrentUser) -> list[AccountOut]:
 
 @router.get("/options")
 def options(session: DbSession, _user: CurrentUser) -> OptionsOut:
-    return OptionsOut(account_types=list(chart_admin.ACCOUNT_TYPES), tax_rates=chart_admin.tax_rates(session))
+    return OptionsOut(
+        account_types=list(chart_admin.ACCOUNT_TYPES),
+        kind_by_type=KIND_BY_XERO_TYPE,
+        tax_rates=chart_admin.tax_rates(session),
+    )
 
 
 @router.get("/posting-rule-check")

@@ -7,7 +7,8 @@
 
 import type { CardRow } from "../cards/cardsApi";
 import { feeCents as consignmentFee } from "../consignment/consignmentLogic";
-import { parseCards } from "../lowValue/lowValueLogic";
+import type { NamedPile } from "../lowValue/lowValueApi";
+import { amountText, parseCards } from "../lowValue/lowValueLogic";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 
 export type SalePayment = "show_cash" | "paypal" | "venmo" | "zelle";
@@ -60,6 +61,21 @@ export interface PileCards {
   count: string;
   price: string;
   description: string;
+  /** A pile with a name (#481). Left out or null: the low-value cards without one. */
+  pileId?: number | null;
+}
+
+/** Another count or pile. A pile with an asking price fills in the price, which can still be changed after. */
+export function fromPileOf(sold: PileCards, count: string, pile: NamedPile | null): PileCards {
+  const cards = parseCards(count);
+  const isOther = (sold.pileId ?? null) !== (pile?.id ?? null);
+  const asking = pile?.asking_price_cents && cards ? amountText(pile.asking_price_cents * cards) : null;
+  return {
+    count,
+    price: asking ?? (isOther ? "" : sold.price),
+    description: isOther ? (pile?.name ?? "") : sold.description,
+    pileId: pile?.id ?? null,
+  };
 }
 
 export const PILE_NAME = "Low-value cards";

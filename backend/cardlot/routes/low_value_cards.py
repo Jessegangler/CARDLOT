@@ -7,11 +7,12 @@ from datetime import date
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from ..deps import CurrentUser, DbSession
-from ..models import LowValueMove
+from ..models import LowValueMove, LowValuePile
 from ..services import accounts as acct
-from ..services import business, lot_shares, low_value_cards, pile_prices, sales
+from ..services import business, lot_shares, low_value_cards, named_piles, pile_prices, sales
 from .events import NewCardIn, PaymentIn
 
 router = APIRouter(prefix="/api/inventory/low-value", tags=["low-value cards"])
@@ -62,7 +63,26 @@ class MonthSoldOut(BaseModel):
     price_cents: int
 
 
+class PileOut(BaseModel):
+    """A pile with a name. ``asking_price_cents`` is for one card."""
+
+    id: int
+    name: str
+    asking_price_cents: int | None
+    cards: int
+    cost_cents: int
+
+    @classmethod
+    def of(cls, session: Session, pile: LowValuePile) -> PileOut:
+        left = low_value_cards.pool(session, pile_id=pile.id)
+        return cls(id=pile.id, name=pile.name, asking_price_cents=pile.asking_price_cents, **asdict(left))
+
+
 class LowValueOut(BaseModel):
+    """One pile: the cards in no named pile, or those of ``pile_id``. ``piles`` are all the ones with a name."""
+
+    pile_id: int | None
+    piles: list[PileOut]
     cards: int
     cost_cents: int
     # How much of the cost ever added is not marked as from a lot.
@@ -77,7 +97,18 @@ class LowValueOut(BaseModel):
     moves: list[MoveOut]
 
 
-class AddIn(BaseModel):
+class PileIn(BaseModel):
+    name: str = Field(max_length=120)
+    asking_price_cents: int | None = None
+
+
+class FromPile(BaseModel):
+    """null: the low-value cards in no named pile."""
+
+    pile_id: int | None = None
+
+
+class AddIn(FromPile):
     move_date: date
     cards: int
     cost_cents: int
@@ -101,7 +132,7 @@ class ChangeAddedIn(BaseModel):
     post_now: bool = False
 
 
-class BinderIn(BaseModel):
+class BinderIn(FromPile):
     move_date: date
     cards: int
     description: str = Field(max_length=255)
@@ -126,7 +157,7 @@ class SoldForIn(BaseModel):
     post_now: bool = False
 
 
-class PullOutIn(BaseModel):
+class PullOutIn(FromPile):
     move_date: date
     # ``price_cents`` is the cost that comes out of the pile.
     card: NewCardIn
@@ -142,14 +173,14 @@ class PulledOut(BaseModel):
     serial: str
 
 
-class GiveawayIn(BaseModel):
+class GiveawayIn(FromPile):
     move_date: date
     cards: int
     note: str = Field(default="", max_length=120)
     post_now: bool = False
 
 
-class LostIn(BaseModel):
+class LostIn(FromPile):
     move_date: date
     cards: int
     note: str = Field(max_length=120)
@@ -161,7 +192,7 @@ class ExpectedOut(BaseModel):
     cost_cents: int
 
 
-class CountIn(BaseModel):
+class CountIn(FromPile):
     """``are_gone``: the missing cards are written off. Otherwise only the number changes."""
 
     count_date: date
@@ -171,24 +202,41 @@ class CountIn(BaseModel):
 
 
 @router.get("")
-def get_low_value_cards(session: DbSession, _user: CurrentUser) -> LowValueOut:
-    """The pool, every change to it (newest first), and how 1290 in the books compares with the cards in the app."""
-    pool = low_value_cards.pool(session)
-    books = low_value_cards.compare_with_books(session, business.today(session))
+def get_low_value_cards(session: DbSession, _user: CurrentUser, pile_id: int | None = None) -> LowValueOut:
+    """One pile, every change to it (newest first), and how 1290 in the books compares with all cards in the app."""
+    named_piles.check_pile(session, pile_id)
+    pool, today = low_value_cards.pool(session, pile_id=pile_id), business.today(session)
+    books = low_value_cards.compare_with_books(session, today)
     return LowValueOut(
+        pile_id=pile_id,
+        piles=[PileOut.of(session, pile) for pile in named_piles.every_pile(session)],
         cards=pool.cards,
         cost_cents=pool.cost_cents,
-        no_lot_cents=max(lot_shares.unclaimed_cost_cents(session), 0),
-        sold=[MonthSoldOut(**asdict(month)) for month in pile_prices.sold_by_month(session)],
-        idle_since=pile_prices.idle_since(session, business.today(session)),
-        old_binders=[binder.serial for binder in pile_prices.old_binders(session, business.today(session))],
+        no_lot_cents=max(lot_shares.unclaimed_cost_cents(session), 0) if pile_id is None else pool.cost_cents,
+        sold=[MonthSoldOut(**asdict(month)) for month in pile_prices.sold_by_month(session, pile_id)],
+        idle_since=pile_prices.idle_since(session, today, pile_id),
+        old_binders=[binder.serial for binder in pile_prices.old_binders(session, today, pile_id)],
         books=BooksOut(
             inventory_account_cents=books.inventory_account_cents,
             cards_cost_cents=books.cards_cost_cents,
             difference_cents=books.difference_cents,
         ),
-        moves=[MoveOut.of(move) for move in low_value_cards.moves(session)],
+        moves=[MoveOut.of(move) for move in low_value_cards.moves(session) if move.pile_id == pile_id],
     )
+
+
+@router.post("/piles", status_code=201)
+def new_pile(body: PileIn, session: DbSession, user: CurrentUser) -> PileOut:
+    pile = named_piles.save_pile(session, user, body.name, body.asking_price_cents)
+    session.commit()
+    return PileOut.of(session, pile)
+
+
+@router.put("/piles/{pile_id}")
+def change_pile(pile_id: int, body: PileIn, session: DbSession, user: CurrentUser) -> PileOut:
+    pile = named_piles.save_pile(session, user, body.name, body.asking_price_cents, pile_id)
+    session.commit()
+    return PileOut.of(session, pile)
 
 
 @router.post("/add", status_code=201)
@@ -203,6 +251,7 @@ def add_cards(body: AddIn, session: DbSession, user: CurrentUser) -> MoveOut:
         payment=body.payment.to_service() if body.payment else None,
         lot=body.lot,
         post_now=body.post_now,
+        pile_id=body.pile_id,
     )
     session.commit()
     return MoveOut.of(move)
@@ -212,7 +261,13 @@ def add_cards(body: AddIn, session: DbSession, user: CurrentUser) -> MoveOut:
 def make_binder(body: BinderIn, session: DbSession, user: CurrentUser) -> MoveOut:
     """Turns cards from the pool into one card to sell, with their share of the cost."""
     move = low_value_cards.make_binder(
-        session, user, move_date=body.move_date, cards=body.cards, description=body.description, lot=body.lot
+        session,
+        user,
+        move_date=body.move_date,
+        cards=body.cards,
+        description=body.description,
+        lot=body.lot,
+        pile_id=body.pile_id,
     )
     session.commit()
     return MoveOut.of(move)
@@ -222,7 +277,13 @@ def make_binder(body: BinderIn, session: DbSession, user: CurrentUser) -> MoveOu
 def give_away(body: GiveawayIn, session: DbSession, user: CurrentUser) -> MoveOut:
     """Cards given away outside a Whatnot show. A show's own are saved with its results."""
     move = low_value_cards.give_away(
-        session, user, move_date=body.move_date, cards=body.cards, note=body.note.strip(), post_now=body.post_now
+        session,
+        user,
+        move_date=body.move_date,
+        cards=body.cards,
+        note=body.note.strip(),
+        post_now=body.post_now,
+        pile_id=body.pile_id,
     )
     session.commit()
     return MoveOut.of(move)
@@ -232,16 +293,22 @@ def give_away(body: GiveawayIn, session: DbSession, user: CurrentUser) -> MoveOu
 def write_off(body: LostIn, session: DbSession, user: CurrentUser) -> MoveOut:
     """Cards that were lost, damaged or thrown away."""
     move = low_value_cards.write_off(
-        session, user, move_date=body.move_date, cards=body.cards, note=body.note, post_now=body.post_now
+        session,
+        user,
+        move_date=body.move_date,
+        cards=body.cards,
+        note=body.note,
+        post_now=body.post_now,
+        pile_id=body.pile_id,
     )
     session.commit()
     return MoveOut.of(move)
 
 
 @router.get("/count")
-def get_expected_count(on: date, session: DbSession, _user: CurrentUser) -> ExpectedOut:
+def get_expected_count(on: date, session: DbSession, _user: CurrentUser, pile_id: int | None = None) -> ExpectedOut:
     """What the pile should have held at the end of a day, to compare a count with."""
-    pool = low_value_cards.pool(session, on)
+    pool = low_value_cards.pool(session, on, pile_id=pile_id)
     return ExpectedOut(cards=pool.cards, cost_cents=pool.cost_cents)
 
 
@@ -253,6 +320,7 @@ def recount(body: CountIn, session: DbSession, user: CurrentUser) -> MoveOut:
         count_date=body.count_date,
         counted=body.counted,
         are_gone=body.are_gone,
+        pile_id=body.pile_id,
         post_now=body.post_now,
     )
     session.commit()
@@ -271,7 +339,13 @@ def put_lot_share(body: LotShareIn, session: DbSession, user: CurrentUser) -> di
 def pull_out(body: PullOutIn, session: DbSession, user: CurrentUser) -> PulledOut:
     """Logs one card from the pile on its own, and books its sale too when it is sold already: both or neither."""
     move = low_value_cards.pull_out(
-        session, user, body.card.to_service(), move_date=body.move_date, lot=body.lot, bought_on=body.bought_on
+        session,
+        user,
+        body.card.to_service(),
+        move_date=body.move_date,
+        lot=body.lot,
+        bought_on=body.bought_on,
+        pile_id=body.pile_id,
     )
     if body.sale:
         sales.record_direct_sale(

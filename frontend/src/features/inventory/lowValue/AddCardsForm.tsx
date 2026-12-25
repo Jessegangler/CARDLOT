@@ -59,6 +59,7 @@ export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: A
         cost_cents: costCents,
         note: note.trim(),
         lot: lot.trim(),
+        pile_id: pool.pile_id,
         payment:
           source === IN_BOOKS || source === AS_IT_WAS
             ? null
@@ -82,13 +83,15 @@ export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: A
         <Field label="How many cards *" value={count} onChange={setCount} placeholder="How many you counted" />
         <Field label="Total cost of all of them *" value={cost} onChange={setCost} placeholder="$0.00" />
         <Field label="Date bought *" type="date" value={date} onChange={setDate} />
-        <Field
-          label="Lot, if they are all from one"
-          value={lot}
-          onChange={setLot}
-          choices={lots}
-          placeholder="Leave empty if mixed"
-        />
+        {pool.pile_id ? null : (
+          <Field
+            label="Lot, if they are all from one"
+            value={lot}
+            onChange={setLot}
+            choices={lots}
+            placeholder="Leave empty if mixed"
+          />
+        )}
         <Field label="Note" value={note} onChange={setNote} placeholder="Where they came from" />
         <label>
           <span className="lbl">Is that cost in the books already? *</span>
