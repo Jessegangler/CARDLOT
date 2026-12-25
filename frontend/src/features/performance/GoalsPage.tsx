@@ -1,12 +1,12 @@
-// Performance › Goals: goals for sales, profit and cards sold by month, quarter or year, the progress so far, the periods
-// before, and the recaps of the ones that are over.
+// Performance › Goals: goals for sales, profit, cards sold and, for a business that wants it, days to sell, by month,
+// quarter or year; the progress so far, the periods before, and the recaps of the ones that are over.
 
 import { useState } from "react";
 import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { MissingNote } from "./MissingNote";
 import { BEGINNING, datesLabel, todayLocal } from "./dateRange";
-import { GOALS, HISTORY_TITLES, goalHistory, progress, readTarget } from "./goalLogic";
+import { GOALS, HISTORY_TITLES, goalHistory, progress, readTarget, trackedGoals, type GoalMeasure } from "./goalLogic";
 import { missingSales } from "./missingData";
 import { Problem, type PageProps } from "./page";
 import { loadSales, type GoalMetric, type Sale } from "./performanceApi";
@@ -19,12 +19,17 @@ import { show } from "./salesLogic";
 export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
   const today = todayLocal();
   const [length, setLength] = useState<PeriodLength>(recap?.length ?? "month");
+  // Measures picked to set a first goal for.
+  const [added, setAdded] = useState<GoalMetric[]>([]);
   // The length is loaded with its goals, so the page never shows one period's goals against another's sales.
   const goals = useLoad(async () => ({ length, ...(await loadGoalsWithPast(length)) }), length);
   const sales = useLoad(() => loadSales(BEGINNING, today), today);
   if (!goals.data || !sales.data) return <Problem error={goals.error || sales.error} />;
   const missing = missingSales(sales.data, check);
   const { length: shown, goals: targets, past } = goals.data;
+  const tracked = trackedGoals(targets, past);
+  const followed = GOALS.filter((goal) => tracked.includes(goal) || added.includes(goal.key));
+  const others = GOALS.filter((goal) => !followed.includes(goal));
   return (
     <>
       <Problem error={goals.error || sales.error} />
@@ -46,19 +51,27 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
         card cost, fees and shipping. Business expenses aren't taken out; Bookkeeping's net profit does that.
       </div>
       <div className="perf-goals">
-        {GOALS.map(({ key, label }) => (
+        {followed.map((goal) => (
           <GoalCard
-            key={`${shown} ${key} ${targets[key]}`}
+            key={`${shown} ${goal.key} ${targets[goal.key]}`}
             length={shown}
-            metric={key}
-            label={label}
-            target={targets[key]}
+            measure={goal}
+            target={targets[goal.key]}
             sales={sales.data ?? []}
             today={today}
             saved={goals.reload}
           />
         ))}
       </div>
+      {can("goals") && others.length ? (
+        <div className="perf-splits" role="group" aria-label="Measure something else">
+          {others.map(({ key, label }) => (
+            <button key={key} className="chip perf-split" onClick={() => setAdded([...added, key])}>
+              Also track {label.toLowerCase()}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <RecapShelf length={shown} sales={sales.data} past={past} today={today} startWith={recap} viewer={viewer} />
       <section className="card">
         <div className="lbl">{HISTORY_TITLES[shown]}</div>
@@ -67,7 +80,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
             <thead>
               <tr>
                 <th>{PERIOD_LENGTHS.find((one) => one.length === shown)?.label}</th>
-                {GOALS.map(({ key, label }) => (
+                {tracked.map(({ key, label }) => (
                   <th key={key}>{label}</th>
                 ))}
               </tr>
@@ -76,7 +89,7 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
               {goalHistory(sales.data, past, today, shown).map((row) => (
                 <tr key={row.label}>
                   <td>{row.label}</td>
-                  {GOALS.map(({ key }) => {
+                  {tracked.map(({ key }) => {
                     const { value, hadGoal, reached } = row.values[key];
                     return (
                       <td key={key}>
@@ -98,16 +111,17 @@ export function GoalsPage({ check, openBooks, recap, viewer }: PageProps) {
 
 interface GoalCardProps {
   length: PeriodLength;
-  metric: GoalMetric;
-  label: string;
+  measure: GoalMeasure;
   target: number | null;
   sales: Sale[];
   today: string;
   saved: () => void;
 }
 
-function GoalCard({ length, metric, label, target, sales, today, saved }: GoalCardProps) {
-  const current = target === null ? "" : String(metric === "cards" ? target : target / 100);
+function GoalCard({ length, measure, target, sales, today, saved }: GoalCardProps) {
+  const { key: metric, label, atMost } = measure;
+  const inMoney = metric === "sales" || metric === "profit";
+  const current = target === null ? "" : String(inMoney ? target / 100 : target);
   const [typed, setTyped] = useState(current);
   const save = useAction();
   const wanted = readTarget(metric, typed);
@@ -120,7 +134,10 @@ function GoalCard({ length, metric, label, target, sales, today, saved }: GoalCa
       {now ? (
         <>
           <div className="perf-goal-value">
-            {show(metric, now.value)} <span>of {show(metric, now.target)}</span>
+            {show(metric, now.value)}{" "}
+            <span>
+              {atMost ? "goal: at most" : "of"} {show(metric, now.target)}
+            </span>
           </div>
           <div className="perf-track tall" role="img" aria-label={`${now.percent}% of the goal`}>
             <span className={now.percent === 100 ? "done" : ""} style={{ width: `${now.percent}%` }} />
@@ -143,7 +160,7 @@ function GoalCard({ length, metric, label, target, sales, today, saved }: GoalCa
           className="in"
           inputMode="decimal"
           aria-label={`Goal for ${label.toLowerCase()} each ${length}`}
-          placeholder={metric === "cards" ? `Cards a ${length}` : `$ a ${length}`}
+          placeholder={atMost ? "Most days on average" : inMoney ? `$ a ${length}` : `Cards a ${length}`}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />
