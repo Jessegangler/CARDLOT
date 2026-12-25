@@ -56,6 +56,7 @@ COST_FIELDS = ("cost_cents", "cost_each_cents", "total_cost_cents", "lot_price_c
 UNCLEAR_HEADINGS = {
     "name",
     "date",
+    "when",
     "price",
     "amount",
     "total",

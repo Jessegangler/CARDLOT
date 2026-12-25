@@ -119,7 +119,7 @@ export function CheckStep(props: CheckStepProps) {
         </section>
       ) : null}
 
-      {totals.problem_rows ? <ProblemRows preview={preview} /> : null}
+      <ProblemRows preview={preview} choices={choices} onChange={onChange} />
 
       <div className="sheet-totals" aria-busy={isReading}>
         <h3 className="lbl">

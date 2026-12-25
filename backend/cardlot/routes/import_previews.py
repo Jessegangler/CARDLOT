@@ -12,6 +12,7 @@ Both uploads take these choices:
                      extra field on each card, and "leave_out" skips it
     ``day_first``    true when 3/4/2026 is April 3
     ``leave_out``    JSON list of {sheet, row}. Rows with a problem are always left out
+    ``typed``        JSON list of {sheet, row, column, value}: what a person typed in place of a cell
     ``bring_in_doubts``  JSON list of the kinds of doubt whose rows come in, though they may be in already
     ``bring_in_rows``    JSON list of {sheet, row, bring_in}: the same for one row, whatever its kind says
 """
@@ -43,6 +44,7 @@ router = APIRouter(prefix="/api/inventory", tags=["inventory"])
 CARDS_SHOWN = 50
 ASKED_SHOWN = 20  # of each kind of doubt. A kind with no more than this is asked row by row
 PROBLEMS_SHOWN = 5_000  # the screen offers them as a file, so nearly always all of them
+LEFT_BLANK_SHOWN = 200  # these cards come in anyway
 
 
 class CorrectionIn(BaseModel):
@@ -54,6 +56,11 @@ class CorrectionIn(BaseModel):
 class RowIn(BaseModel):
     sheet: str
     row: int
+
+
+class TypedIn(RowIn):
+    column: int
+    value: str
 
 
 class BringInRowIn(RowIn):
@@ -135,6 +142,8 @@ class PreviewOut(BaseModel):
     more_cards: int
     problems: list[ProblemRow]
     more_problems: int
+    left_blank: list[ProblemRow]  # cards that come in without what a cell says, because it can't be read
+    more_left_blank: int
     warnings: list[str]
 
 
@@ -159,6 +168,7 @@ class ImportOut(BaseModel):
 SHEET_NAMES = TypeAdapter(list[str])
 CORRECTIONS = TypeAdapter(list[CorrectionIn])
 ROWS = TypeAdapter(list[RowIn])
+TYPED = TypeAdapter(list[TypedIn])
 DOUBTS = TypeAdapter(list[Doubt])
 BRING_IN_ROWS = TypeAdapter(list[BringInRowIn])
 
@@ -168,6 +178,7 @@ def _choices(
     corrections: Annotated[str | None, Form()] = None,
     day_first: Annotated[bool | None, Form()] = None,
     leave_out: Annotated[str | None, Form()] = None,
+    typed: Annotated[str | None, Form()] = None,
     bring_in_doubts: Annotated[str | None, Form()] = None,
     bring_in_rows: Annotated[str | None, Form()] = None,
 ) -> Choices:
@@ -175,6 +186,7 @@ def _choices(
         chosen = SHEET_NAMES.validate_json(sheets) if sheets else None
         changes = CORRECTIONS.validate_json(corrections) if corrections else []
         rows = ROWS.validate_json(leave_out) if leave_out else []
+        typed_cells = TYPED.validate_json(typed) if typed else []
         doubts = DOUBTS.validate_json(bring_in_doubts) if bring_in_doubts else []
         answers = BRING_IN_ROWS.validate_json(bring_in_rows) if bring_in_rows else []
     except ValueError as problem:
@@ -182,11 +194,15 @@ def _choices(
     by_sheet: dict[str, dict[int, str | None]] = defaultdict(dict)
     for change in changes:
         by_sheet[change.sheet][change.column] = change.field
+    typed_by_sheet: dict[str, dict[int, dict[int, str]]] = defaultdict(lambda: defaultdict(dict))
+    for cell in typed_cells:
+        typed_by_sheet[cell.sheet][cell.row][cell.column] = cell.value
     return Choices(
         chosen,
         by_sheet,
         day_first,
         frozenset((row.sheet, row.row) for row in rows),
+        typed_by_sheet,
         frozenset(doubts),
         {(row.sheet, row.row): row.bring_in for row in answers},
     )
@@ -260,6 +276,8 @@ def _import_out(row: InventoryImport, why_not: str) -> ImportOut:
 def _out(file_name: str, reading: Reading, choices: Choices, already_in: str) -> PreviewOut:
     found, cards = reading.file, reading.cards
     problems, seen = found.problems, reading.seen  # before the titles fill in the cards that are shown
+    coming_in = {(card.sheet, card.row) for card in cards}
+    left_blank = [row for row in found.left_blank if (row.sheet, row.row) in coming_in]
     shown = cards[:CARDS_SHOWN]
     for card in shown:
         fill_in_from_title(card)
@@ -275,6 +293,8 @@ def _out(file_name: str, reading: Reading, choices: Choices, already_in: str) ->
         more_cards=len(cards) - len(shown),
         problems=problems[:PROBLEMS_SHOWN],
         more_problems=max(0, len(problems) - PROBLEMS_SHOWN),
+        left_blank=left_blank[:LEFT_BLANK_SHOWN],
+        more_left_blank=max(0, len(left_blank) - LEFT_BLANK_SHOWN),
         warnings=found.warnings,
     )
 

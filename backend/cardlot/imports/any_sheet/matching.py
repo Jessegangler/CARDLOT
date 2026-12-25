@@ -187,10 +187,11 @@ class _Matcher:
         cost_is_known = bool(taken & set(COST_FIELDS))
         match self.plain[index]:
             case "name":
-                return "description" if "description" not in taken else "player"
+                is_player = "set_name" in taken and share_of_cards(self.cells[index]) < FIT_FOR_A_HEADING
+                return "player" if "description" in taken or (is_player and "player" not in taken) else "description"
             case "number":
                 return "own_number" if self._counts_up(index) and "own_number" not in taken else "card_number"
-            case "date":
+            case "date" | "when":
                 return "sheet_sold_date" if about_the_sale or "purchase_date" in taken else "purchase_date"
             case "price" | "amount":
                 if about_the_sale and "sheet_sold_price_cents" not in taken:
@@ -233,7 +234,8 @@ class _Matcher:
         self._take_by_look("ebay_item_id", EBAY_NUMBER.fullmatch, "The cells look like eBay item numbers.")
         self._take_by_look("grade", GRADED.fullmatch, 'The cells look like grades, such as "PSA 10".')
         self._take_by_look("sport", lambda text: text.casefold() in SPORTS, "The cells are sports.")
-        self._take_the_only("purchase_date", Holds.DATE, ("purchase_date",), "The only column with dates.")
+        day = "sheet_sold_date" if self.is_sold_sheet else "purchase_date"
+        self._take_the_only(day, Holds.DATE, ("purchase_date", "sheet_sold_date"), "The only column with dates.")
         self._take_the_only("cost_cents", Holds.MONEY, COST_FIELDS, "The only column with prices.")
         self._take_the_only("notes", Holds.WORDS, ("notes",), "Text without a heading.", only_without_heading=True)
 
@@ -242,8 +244,17 @@ class _Matcher:
             return
         shares = {index: share_of_cards(self.cells[index]) for index in self._open() if self._fits(index, Holds.WORDS)}
         best = max(shares, key=lambda index: shares[index], default=None)
-        if best is not None and shares[best] >= FIT_FOR_A_HEADING:
+        if best is not None and shares[best] >= FIT_FOR_A_HEADING and self._names_the_player(best):
             self._claim(best, "description", Sureness.GUESS, "The cells look like card titles.")
+
+    def _names_the_player(self, index: int) -> bool:
+        """ "2018 Topps Update" next to a column of players is a set, and not the whole title."""
+        player = next((match.index for match in self.matches.values() if match.field == "player"), None)
+        if player is None:
+            return True
+        rows = [row for row in self.table.rows[:CELLS_TO_JUDGE_BY] if text_of(row[player]) and text_of(row[index])]
+        named = sum(text_of(row[player]).casefold() in text_of(row[index]).casefold() for row in rows)
+        return named >= FIT_FOR_A_HEADING * len(rows)
 
     def _take_by_look(self, key: str, looks_right: Callable[[str], object], why: str) -> None:
         for index in self._open():

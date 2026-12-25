@@ -50,8 +50,10 @@ function preview(costCents: number, field: string | null): Preview {
     again: { in_file: { cards: 2, cost_cents: costCents }, sure: NONE, left_out: NONE, doubts: [] },
     seen: `TEST ${costCents}`,
     cards: [],
-    problems: [{ sheet: "TEST", row: 4, reason: "TEST problem.", values: { Card: "TEST c" } }],
+    problems: [{ sheet: "TEST", row: 4, reason: "TEST problem.", values: { Money: "ten" }, columns: [1] }],
     more_problems: 0,
+    left_blank: [],
+    more_left_blank: 0,
     warnings: [],
   };
 }
@@ -144,6 +146,33 @@ describe("Bring in a spreadsheet", () => {
     expect(rows).toEqual([{ sheet: "TEST", row: 3, bring_in: true }]);
   });
 
+  it("saves what was typed in a row, and takes it back with Undo", async () => {
+    const read = preview(1500, "cost_cents");
+    const fixed = { ...preview(2500, "cost_cents"), problems: [] };
+    fixed.totals = { ...fixed.totals, cards: 3, problem_rows: 0 };
+    const { calls, saves } = await openWithFile(read, fixed, read, fixed);
+    const type = (value: string) => {
+      fireEvent.change(screen.getByRole("textbox", { name: "Money" }), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Add this card" }));
+    };
+    type("10");
+    expect(yep()).toBeDisabled(); // the totals don't have it yet
+    await screen.findByText("$25.00");
+    expect(screen.getByText(/Money is now 10/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo row 4" }));
+    await screen.findByText("$15.00");
+    expect(calls.at(-1)!.form!.get("typed")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Money" })).toHaveValue("ten");
+
+    type("10");
+    await screen.findByText("$25.00");
+    fireEvent.click(yep());
+    await screen.findByText("2 cards are in");
+    const typed = [{ sheet: "TEST", row: 4, column: 1, value: "10" }];
+    expect(JSON.parse(String(saves()[0].form!.get("typed")))).toEqual(typed);
+  });
+
   it("undoes the import after one more click", async () => {
     const { v, calls } = await openWithFile(preview(1500, "cost_cents"));
     fireEvent.click(yep());
@@ -169,7 +198,9 @@ describe("Bring in a spreadsheet", () => {
     expect(changeColumn(first, "TEST", 2, "cost_cents").corrections).toEqual([
       { sheet: "TEST", column: 2, field: "cost_cents" },
     ]);
-    const csv = problemsCsv([{ sheet: "TEST", row: 4, reason: "TEST", values: { Card: "=1+1", Paid: "-5.00" } }]);
+    const csv = problemsCsv([
+      { sheet: "TEST", row: 4, reason: "TEST", values: { Card: "=1+1", Paid: "-5.00" }, columns: [] },
+    ]);
     expect(csv.split("\r\n")[1]).toBe(`'=1+1,-5.00,"TEST, row 4",TEST`);
   });
 });

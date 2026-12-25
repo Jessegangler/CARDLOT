@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from ...errors import ImportRefused
-from .drafts import CardDraft, ProblemRow, SheetCards, read_cards
+from .drafts import CardDraft, ProblemRow, SheetCards, TypedCells, read_cards
 from .fields import COST_FIELDS, NAME_FIELDS
 from .files import RawSheet, read_sheets
 from .matching import Layout, SheetMatch, match_columns, settle_price_per_card
@@ -64,6 +64,10 @@ class FilePreview:
         return [card for sheet in self.sheets for card in sheet.result.cards]
 
     @property
+    def left_blank(self) -> list[ProblemRow]:
+        return [row for sheet in self.sheets for row in sheet.result.left_blank]
+
+    @property
     def problems(self) -> list[ProblemRow]:
         return [problem for sheet in self.sheets for problem in sheet.result.problems]
 
@@ -75,17 +79,20 @@ def read_file(
     corrections: Mapping[str, Mapping[int, str | None]] | None = None,
     day_first: bool | None = None,
     saved_layouts: Sequence[SavedLayout] = (),
+    typed: Mapping[str, TypedCells] | None = None,
 ) -> FilePreview:
     """``corrections`` are a person's own column choices: sheet name -> column -> field. ``chosen_sheets`` are read even
     when they don't look like an inventory. Without a choice, every visible sheet that looks like one is read.
-    ``saved_layouts`` are those of the sheets saved before, the latest first."""
+    ``saved_layouts`` are those of the sheets saved before, the latest first. ``typed`` are the values a person put in
+    place of cells, by sheet. They never change how the columns are read."""
     raw_sheets = read_sheets(data, file_name)
-    corrections = corrections or {}
-    unknown = ({*(chosen_sheets or ()), *corrections}) - {sheet.name for sheet in raw_sheets}
+    corrections, typed = corrections or {}, typed or {}
+    unknown = ({*(chosen_sheets or ()), *corrections, *typed}) - {sheet.name for sheet in raw_sheets}
     if unknown:
         raise ImportRefused(f"{file_name} has no sheet called {', '.join(sorted(unknown))}.")
     sheets = [
-        _read_sheet(raw, chosen_sheets, corrections.get(raw.name, {}), day_first, saved_layouts) for raw in raw_sheets
+        _read_sheet(raw, chosen_sheets, corrections.get(raw.name, {}), day_first, saved_layouts, typed.get(raw.name))
+        for raw in raw_sheets
     ]
     if not any(sheet.result.cards or sheet.result.problems for sheet in sheets):
         raise ImportRefused(
@@ -101,6 +108,7 @@ def _read_sheet(
     corrections: Mapping[int, str | None],
     day_first: bool | None,
     saved_layouts: Sequence[SavedLayout],
+    typed: TypedCells | None,
 ) -> SheetPreview:
     table = find_table(raw.rows)
     if table is None or not table.rows:
@@ -118,7 +126,7 @@ def _read_sheet(
         return SheetPreview(raw.name, kind, False, "You left it out.", table, match)
     if chosen is None and raw.hidden:
         return SheetPreview(raw.name, kind, False, "It is hidden in the file.", table, match)
-    result = read_cards(raw.name, table, match, is_sold_sheet, day_first)
+    result = read_cards(raw.name, table, match, is_sold_sheet, day_first, typed)
     return SheetPreview(raw.name, kind, True, "", table, match, result)
 
 

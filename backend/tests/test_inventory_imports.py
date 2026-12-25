@@ -18,6 +18,7 @@ from cardlot.models import (
     CardShowDraft,
     CardStatus,
     Channel,
+    InventoryImport,
     JournalEntry,
     PhotoSide,
     WaitingSale,
@@ -67,6 +68,16 @@ def rows_of_cards(client):
         return books.execute("SELECT * FROM cards ORDER BY id").fetchall()
 
 
+def whole_database(client):
+    """Every row of every table, except that the import and its undo stay in the list and in History."""
+    path = client.app.state.session_factory.kw["bind"].url.database
+    with closing(sqlite3.connect(path)) as books:
+        tables = {name for (name,) in books.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        kept = {"inventory_imports", "audit_log"}
+        assert kept <= tables
+        return {name: sorted(books.execute(f'SELECT * FROM "{name}"'), key=repr) for name in tables - kept}
+
+
 def test_what_the_preview_showed_is_what_is_saved_and_nothing_is_booked(client, headers):
     response = bring_in(client, headers)
     assert response.status_code == 200, response.text
@@ -112,12 +123,13 @@ def test_the_same_file_is_refused_until_it_is_undone(client, headers):
 def test_undo_leaves_the_cards_as_they_were(client, headers):
     before_it = "Card,Paid,Lot\nTEST earlier card,1,TEST SPRING\n"
     assert bring_in(client, headers, before_it).status_code == 200
-    before = rows_of_cards(client)
+    before = whole_database(client)
     made = bring_in(client, headers).json()
+    assert whole_database(client) != before
     assert {card.lot for card in saved_cards(client)} == {"TEST SPRING", ""}  # the spelling that was there stays
     undone = client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers).json()
     assert undone["undone_at"] and not undone["can_undo"]
-    assert rows_of_cards(client) == before
+    assert whole_database(client) == before
     assert client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers).status_code == 400
     assert [row["can_undo"] for row in client.get(IMPORTS, headers=headers).json()] == [False, True]
 
@@ -220,3 +232,39 @@ def test_ten_thousand_rows(client, headers):
     assert client.post(f"{IMPORTS}/{made['id']}/undo", headers=headers).status_code == 200
     print(f"save {saved - started:.1f} s, list {looked - saved:.1f} s, undo {time.perf_counter() - looked:.1f} s")
     assert saved_cards(client) == []
+
+
+def test_a_letter_is_not_an_inventory_and_saves_nothing(client, headers):
+    before = whole_database(client)
+    yes = {"cards": 0, "cost_cents": 0, "seen": "TEST"}
+    refused = client.post(IMPORTS, headers=headers, files=upload("Dear all,\n\nthis is a letter.\n"), data=yes)
+    assert refused.status_code == 400 and "couldn't find any cards" in refused.json()["detail"]
+    assert whole_database(client) == before and client.get(IMPORTS, headers=headers).json() == []
+
+
+def typed(row, column, value):
+    return {"sheet": "TEST", "row": row, "column": column, "value": value}
+
+
+def test_a_typed_price_joins_the_ready_cards_and_is_saved(client, headers):
+    [problem] = look_at(client, headers, SHEET)["problems"]
+    assert (problem["row"], problem["columns"]) == (5, [1])  # "?!" under Paid
+    fixed = [typed(5, 1, "$1,000.50")]
+    preview = look_at(client, headers, SHEET, typed=fixed)
+    assert preview["problems"] == []
+    assert (preview["totals"]["cards"], preview["totals"]["cost_cents"]) == (7, 12850 + 100050)
+
+    # A save that forgets what was typed, or says something else, is not what the person saw.
+    seen = {key: preview["totals"][key] for key in ("cards", "cost_cents")} | {"seen": preview["seen"]}
+    for other in ([], [typed(5, 1, "1000.51")]):
+        refused = client.post(IMPORTS, headers=headers, files=upload(SHEET), data=seen | {"typed": json.dumps(other)})
+        assert refused.status_code == 400 and "Nothing was saved" in refused.json()["detail"]
+    named = [*fixed, typed(5, 0, "TEST renamed")]  # the same count and cost, another card
+    refused = client.post(IMPORTS, headers=headers, files=upload(SHEET), data=seen | {"typed": json.dumps(named)})
+    assert "changed since you looked" in refused.json()["detail"] and saved_cards(client) == []
+
+    made = bring_in(client, headers, typed=fixed).json()
+    assert (made["cards"], made["cost_cents"], made["rows_left_out"]) == (7, 112900, 0)
+    assert saved_cards(client)[-1].cost_cents == 100050
+    with session_scope(client.app.state.session_factory) as session:
+        assert session.scalar(select(InventoryImport.choices))["typed"] == [["TEST", 5, 1, "$1,000.50"]]

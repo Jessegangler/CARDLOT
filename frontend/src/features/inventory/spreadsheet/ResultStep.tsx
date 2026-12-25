@@ -26,7 +26,8 @@ export function ResultStep({ made, problems, onUndone, onAnother, onSeeCards }: 
       </p>
       {made.rows_left_out ? (
         <p>
-          {count(made.rows_left_out, "row was", "rows were")} left out. <DownloadProblems problems={problems} />
+          {count(made.rows_left_out, "row was", "rows were")} left out.{" "}
+          {problems.length ? <DownloadProblems problems={problems} /> : null}
         </p>
       ) : null}
       {made.rows_already_in ? (

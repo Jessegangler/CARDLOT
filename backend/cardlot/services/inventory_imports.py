@@ -21,7 +21,7 @@ from .. import audit
 from ..db import start_transaction
 from ..errors import BookkeepingError, ImportRefused, NotFound
 from ..imports.any_sheet import preview as reader
-from ..imports.any_sheet.drafts import CardDraft, fill_in_from_title
+from ..imports.any_sheet.drafts import CardDraft, TypedCells, fill_in_from_title
 from ..imports.any_sheet.fields import FIELD_BY_KEY
 from ..models import Card, CardStatus, InventoryImport, User, as_utc, utcnow
 from ..money import Cents, dollars
@@ -47,6 +47,7 @@ class Choices:
     corrections: Mapping[str, Mapping[int, str | None]] = field(default_factory=dict)  # sheet -> column -> field
     day_first: bool | None = None
     leave_out: frozenset[tuple[str, int]] = frozenset()  # (sheet, row)
+    typed: Mapping[str, TypedCells] = field(default_factory=dict)  # sheet -> row -> column -> what they typed
     # Cards that may be in already, and come in all the same: a whole kind of doubt, or one (sheet, row).
     bring_in_doubts: frozenset[Doubt] = frozenset()
     bring_in_rows: Mapping[tuple[str, int], bool] = field(default_factory=dict)
@@ -84,7 +85,9 @@ def read(session: Session, data: bytes, file_name: str, choices: Choices) -> Rea
 
 def _read_file(session: Session, data: bytes, file_name: str, choices: Choices) -> reader.FilePreview:
     layouts = _saved_layouts(session)
-    found = reader.read_file(data, file_name, choices.sheets, choices.corrections, choices.day_first, layouts)
+    found = reader.read_file(
+        data, file_name, choices.sheets, choices.corrections, choices.day_first, layouts, choices.typed
+    )
     for sheet in found.sheets:
         result = sheet.result
         result.cards = [card for card in result.cards if (card.sheet, card.row) not in choices.leave_out]
@@ -181,6 +184,12 @@ def save(
             "corrections": {sheet: dict(columns) for sheet, columns in choices.corrections.items()},
             "day_first": choices.day_first,
             "leave_out": sorted(map(list, choices.leave_out)),
+            "typed": [
+                [sheet, row, column, text]
+                for sheet, rows in choices.typed.items()
+                for row, cells in rows.items()
+                for column, text in cells.items()
+            ],
             "bring_in_doubts": sorted(choices.bring_in_doubts),
             "bring_in_rows": [[*row, comes_in] for row, comes_in in sorted(choices.bring_in_rows.items())],
         },

@@ -59,6 +59,8 @@ export interface ProblemRow {
   reason: string;
   /** The whole row, by heading. */
   values: Record<string, string>;
+  /** The columns to put right, by index. */
+  columns: number[];
 }
 
 export interface SomeCards {
@@ -110,6 +112,9 @@ export interface Preview {
   cards: DraftCard[];
   problems: ProblemRow[];
   more_problems: number;
+  /** Cards that come in without what a cell says, because it can't be read. */
+  left_blank: ProblemRow[];
+  more_left_blank: number;
   warnings: string[];
 }
 
@@ -134,6 +139,8 @@ function formOf(file: File, choices: Choices): FormData {
   if (choices.sheets) form.append("sheets", JSON.stringify(choices.sheets));
   if (choices.corrections.length) form.append("corrections", JSON.stringify(choices.corrections));
   if (choices.dayFirst !== null) form.append("day_first", String(choices.dayFirst));
+  if (choices.typed.length) form.append("typed", JSON.stringify(choices.typed));
+  if (choices.leaveOut.length) form.append("leave_out", JSON.stringify(choices.leaveOut));
   const { doubts, rows } = choices.bringIn;
   if (doubts.length) form.append("bring_in_doubts", JSON.stringify(doubts));
   if (rows.length) form.append("bring_in_rows", JSON.stringify(rows));
