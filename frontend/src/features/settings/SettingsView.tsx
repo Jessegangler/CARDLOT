@@ -3,6 +3,7 @@
 
 import type { ViewProps } from "../../app/types";
 import { DevelopmentTab, DevelopmentTabButton } from "../development/DevelopmentTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
+import { SlidingRow } from "../../lib/SlidingRow";
 import { AccountTab } from "./AccountTab";
 import { BackupsTab } from "./BackupsTab";
 import { BusinessTab } from "./BusinessTab";
@@ -29,11 +30,11 @@ export function SettingsView({ v }: ViewProps) {
   const development = isApprover && !v.signInOn; // DEVELOPMENT TOOLS: the approver only, while sign-in is off (#258)
 
   return (
-    <main className="set-page">
+    <main className="page-main page-middle set-page">
       <div>
         <h1 className="h2">Settings</h1>
       </div>
-      <div className="set-tabs" role="tablist">
+      <SlidingRow className="tab-row" role="tablist" open={v.settingsTab ?? "notifications"}>
         {SETTINGS_TABS.map(([key, label]) => (
           <button
             key={key}
@@ -49,7 +50,7 @@ export function SettingsView({ v }: ViewProps) {
         {development ? (
           <DevelopmentTabButton on={v.settingsTab === "development"} open={() => v.openSettings("development")} />
         ) : null}
-      </div>
+      </SlidingRow>
 
       {tab === "notifications" ? <NotificationsTab say={say} /> : null}
       {tab === "account" ? (

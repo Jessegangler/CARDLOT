@@ -36,7 +36,7 @@ import { TrashCan } from "./TrashCan";
 import { UpNext } from "./UpNext";
 import { CalendarShowButtons } from "../calendar/CalendarShowButtons";
 import "../calendar/calendar.css";
-import { useHomeSize } from "./useHomeSize";
+import { useScreenSize } from "../../lib/useScreenSize";
 import { useOutsideNow } from "./useOutsideNow";
 import { WeekReel } from "./WeekReel";
 
@@ -49,7 +49,7 @@ export function HomeView({ v }: ViewProps) {
   const highlights = [...(own.data ? ownHighlights(own.data, today) : []), ...outsideHighlights(outside)];
   const recaps = useRecapNotes();
   const lost = useLoad(loadLostCards).data ?? [];
-  const size = useHomeSize();
+  const size = useScreenSize();
   const members: HomeMember[] = v.members ?? [];
   const { mine, others } = splitTeam(members);
   const hasTabs = members.length > MOST_OPEN_BOARDS;

@@ -1,0 +1,94 @@
+/* How the shared parts of every page fit a phone (#457). The width is the one of useScreenSize.ts.
+   A feature's own boxes are in its own file. */
+@media (max-width: 619px) {
+  /* One line that slides under a finger, so the page itself starts high on the screen. */
+  .sliding-row {
+    position: relative;
+    display: flex;
+    flex-flow: row nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .sliding-row::-webkit-scrollbar {
+    display: none;
+  }
+  .sliding-row > * {
+    flex: none;
+    width: auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .top-bar {
+    gap: 2px;
+    padding: 4px 8px 0;
+    border-bottom-width: 3px;
+  }
+  .top-bar .nb {
+    padding: 8px 12px;
+  }
+  .top-bar .top-bar-home {
+    padding: 0 4px 0 0;
+  }
+  .top-bar-home .cllogo {
+    width: 86px;
+    height: 44px;
+  }
+  .top-bar .acctButton {
+    padding: 0;
+  }
+  .top-bar-gap {
+    display: none;
+  }
+  .top-bar-areas {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0 -8px;
+  }
+  .top-bar-row {
+    padding: 0 8px;
+  }
+  /* From edge to edge, instead of half off the screen. */
+  .bell {
+    position: static;
+  }
+  .bell-panel,
+  .tools-panel,
+  .top-bar .acctMenu {
+    top: 52px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    box-sizing: border-box;
+  }
+
+  .page-menu {
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 4px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .page-menu-title {
+    display: none;
+  }
+  .page-menu-pages {
+    height: auto;
+    padding: 0 10px;
+  }
+  .page-menu .spOn {
+    box-shadow: inset 0 -4px 0 #d7263d;
+  }
+  .page-main {
+    padding: 16px 12px 24px;
+    gap: 14px;
+  }
+
+  /* A smaller letter makes an iPhone zoom in on the field. */
+  .fits-phone :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}

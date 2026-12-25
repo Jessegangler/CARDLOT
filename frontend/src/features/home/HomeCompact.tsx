@@ -22,12 +22,12 @@ import { RecentSales } from "./RecentSales";
 import { SideDecor } from "./SideDecor";
 import { TeamTabs } from "./TeamTabs";
 import { UpNext } from "./UpNext";
-import type { HomeSize } from "./useHomeSize";
+import type { ScreenSize } from "../../lib/useScreenSize";
 import { WeekList } from "./WeekList";
 
 interface HomeCompactProps {
   v: ViewModel;
-  size: HomeSize;
+  size: ScreenSize;
   members: HomeMember[];
   recaps: RecapNotesState;
   lost: LostCard[];

@@ -4,7 +4,9 @@
 
 import { Fragment } from "react";
 import type { Item, ViewProps } from "./types";
+import { SlidingRow } from "../lib/SlidingRow";
 import { useClickAway } from "../lib/useClickAway";
+import { useScreenSize } from "../lib/useScreenSize";
 import { GlobalSearch } from "../features/search/GlobalSearch";
 import { AccountMenu } from "./AccountMenu";
 import { ThemePicker } from "./ThemePicker";
@@ -12,44 +14,35 @@ import { ThemePicker } from "./ThemePicker";
 export function AppHeader({ v }: ViewProps) {
   const waffleMenu = useClickAway(v.menuOpen, v.closeMenu);
   const bellMenu = useClickAway(v.bellOpen, v.closeBell);
+  // On a phone the areas are the second line, so the keyboard gets to them last too.
+  const isPhone = useScreenSize() === "phone";
+  const areas = (
+    <nav className="top-bar-areas" aria-label="Areas">
+      <SlidingRow className="top-bar-row" open={v.screenKey}>
+        {(v.nav ?? []).map((area: Item) => (
+          <button
+            key={area.label}
+            className={area.cls}
+            aria-current={area.isOpen ? "page" : undefined}
+            onClick={area.go}
+          >
+            {area.label}
+          </button>
+        ))}
+      </SlidingRow>
+    </nav>
+  );
   return (
     <>
-      <header
-        style={{
-          position: "relative",
-          background: "#0a1f44",
-          borderBottom: "5px solid #d7263d",
-          padding: "8px 20px",
-          display: "flex",
-          alignItems: "center",
-          gap: "6px",
-          flexWrap: "wrap",
-        }}
-      >
+      <header className="top-bar">
         <span className="neonMist" aria-hidden="true">
           <span className="neonMistEdge"></span>
         </span>
-        <button
-          className="nb"
-          onClick={v.goHome}
-          aria-label="CardLot home"
-          style={{ padding: "2px 22px 2px 4px", background: "none" }}
-        >
-          <span
-            className="cllogo neonLogo"
-            role="img"
-            aria-label="CardLot"
-            style={{ display: "block", width: "124px", height: "64px" }}
-          ></span>
+        <button className="nb top-bar-home" onClick={v.goHome} aria-label="CardLot home">
+          <span className="cllogo neonLogo" role="img" aria-label="CardLot"></span>
         </button>
-        {(v.nav ?? []).map((n: Item, nIndex: number) => (
-          <Fragment key={nIndex}>
-            <button className={n.cls} onClick={n.go}>
-              {n.label}
-            </button>
-          </Fragment>
-        ))}
-        <div style={{ flex: "1" }}></div>
+        {isPhone ? null : areas}
+        <div className="top-bar-gap"></div>
         <GlobalSearch openFound={v.openFound} openPage={v.openPage} allCards={v.searchAllCards} />
         <button className="nb" aria-label="Extra tools" ref={waffleMenu} onClick={v.toggleMenu}>
           {" "}
@@ -73,7 +66,7 @@ export function AppHeader({ v }: ViewProps) {
             <rect x="14" y="14" width="4" height="4"></rect>
           </svg>
         </button>
-        <div ref={bellMenu} style={{ position: "relative" }}>
+        <div ref={bellMenu} className="bell">
           <button className="nb" aria-label={v.bellAria} onClick={v.toggleBell} style={{ position: "relative" }}>
             {" "}
             <svg
@@ -115,12 +108,8 @@ export function AppHeader({ v }: ViewProps) {
           {v.bellOpen ? (
             <>
               <div
-                className="card dayPop"
+                className="card dayPop bell-panel"
                 style={{
-                  position: "absolute",
-                  right: "-60px",
-                  top: "54px",
-                  width: "380px",
                   padding: "0",
                   zIndex: "25",
                   overflow: "hidden",
@@ -356,16 +345,13 @@ export function AppHeader({ v }: ViewProps) {
           ) : null}
         </div>
         <AccountMenu v={v} />
+        {isPhone ? areas : null}
         {v.menuOpen ? (
           <>
             <div
               ref={waffleMenu}
-              className="card"
+              className="card tools-panel"
               style={{
-                position: "absolute",
-                right: "20px",
-                top: "62px",
-                width: "280px",
                 padding: "10px",
                 zIndex: "20",
                 boxShadow: "0 10px 30px rgba(0,0,0,.25)",
