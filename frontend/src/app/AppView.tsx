@@ -39,7 +39,11 @@ import { Toast } from "./Toast";
 export function AppView({ v }: ViewProps) {
   return (
     <>
-      <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). Bookkeeping doesn't have them yet (#457). */}
+      <div
+        className={v.isBooks ? v.themeCls : `${v.themeCls} fits-phone`}
+        style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
+      >
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
         {v.showChrome ? <UpdateNote canUpdate={v.role !== "accountant"} /> : null}

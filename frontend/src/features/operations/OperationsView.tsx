@@ -2,8 +2,9 @@
 // Operations hub: documents vault, mileage log and the business history.
 // The view only renders; every value and handler comes from the view model (v).
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import type { Item, ViewProps } from "../../app/types";
+import { SlidingRow } from "../../lib/SlidingRow";
 import { DocumentsTab } from "./DocumentsTab";
 import { RunsOutSoon } from "./documents/RunsOutSoon";
 import { BusinessHistory } from "./history/BusinessHistory";
@@ -16,18 +17,7 @@ export function OperationsView({ v }: ViewProps) {
   const [paperChanges, setPaperChanges] = useState(0);
   return (
     <>
-      <main
-        style={{
-          padding: "24px",
-          maxWidth: "1200px",
-          margin: "0 auto",
-          width: "100%",
-          boxSizing: "border-box",
-          display: "flex",
-          flexDirection: "column",
-          gap: "14px",
-        }}
-      >
+      <main className="page-main page-middle" style={{ maxWidth: "1200px" }}>
         <div>
           <h1 className="h2" style={{ margin: "0" }}>
             Operations
@@ -43,15 +33,13 @@ export function OperationsView({ v }: ViewProps) {
             v.goOps("docs");
           }}
         />
-        <div style={{ display: "flex", gap: "2px", borderBottom: "1px solid var(--line)" }}>
-          {(v.opsTabs ?? []).map((t: Item, tIndex: number) => (
-            <Fragment key={tIndex}>
-              <button className={t.cls} onClick={t.go}>
-                {t.l}
-              </button>
-            </Fragment>
+        <SlidingRow className="tab-row" open={v.opsTab}>
+          {(v.opsTabs ?? []).map((t: Item) => (
+            <button key={t.l} className={t.cls} aria-current={t.isOpen ? "page" : undefined} onClick={t.go}>
+              {t.l}
+            </button>
           ))}
-        </div>
+        </SlidingRow>
         {v.opsDocs ? (
           <DocumentsTab
             key={paper.times}

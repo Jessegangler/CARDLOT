@@ -8,11 +8,11 @@ import { scoreWords, todayTasks, type HomeMember } from "./homeTeam";
 import { NotesPart } from "./NotesPart";
 import type { BoardProps } from "./TodoCard";
 import { TodoRow } from "./TodoRow";
-import type { HomeSize } from "./useHomeSize";
+import type { ScreenSize } from "../../lib/useScreenSize";
 import "./home.css";
 
 interface PersonBoardProps extends BoardProps {
-  size: HomeSize;
+  size: ScreenSize;
   score?: Score;
 }
 

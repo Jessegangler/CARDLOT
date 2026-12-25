@@ -4,6 +4,8 @@ import "./theme/base.css";
 import "./theme/raised-boxes.css";
 import "./theme/neon-logo.css";
 import "./theme/neon-mist.css";
+import "./theme/page.css";
+import "./theme/phone.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";

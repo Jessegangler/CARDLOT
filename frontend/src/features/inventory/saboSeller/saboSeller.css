@@ -209,3 +209,19 @@
   overflow-wrap: anywhere;
   font: inherit;
 }
+/* In the sliding line of pages (lib/PageMenu.tsx). */
+@media (max-width: 619px) {
+  .page-menu .saboSeller-button {
+    position: static;
+    margin: 0 0 6px 6px;
+    width: auto;
+    padding: 0 12px 0 4px;
+  }
+  .page-menu .saboSeller-button .sbAv {
+    width: 36px;
+    height: 36px;
+  }
+  .page-menu .saboSeller-button br {
+    display: none;
+  }
+}

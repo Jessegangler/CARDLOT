@@ -3,6 +3,7 @@
 
 import "./sabo.css";
 import type { ViewProps } from "../../app/types";
+import { SlidingRow } from "../../lib/SlidingRow";
 import { SaboSeller } from "../inventory/saboSeller/SaboSeller";
 import { BuyCheckTab } from "./BuyCheckTab";
 import { ClosingSoonTab } from "./ClosingSoonTab";
@@ -29,18 +30,7 @@ export function SaboView({ v }: ViewProps) {
   const tab: SaboTab = v.saboTab;
   const canChange = v.role !== "accountant";
   return (
-    <main
-      style={{
-        padding: "24px",
-        maxWidth: "1200px",
-        margin: "0 auto",
-        width: "100%",
-        boxSizing: "border-box",
-        display: "flex",
-        flexDirection: "column",
-        gap: "14px",
-      }}
-    >
+    <main className="page-main page-middle" style={{ maxWidth: "1200px" }}>
       <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap" }}>
         <span className="sbAv sbAvL"></span>
         <div style={{ flex: "1", minWidth: "260px" }}>
@@ -52,17 +42,18 @@ export function SaboView({ v }: ViewProps) {
           </div>
         </div>
       </div>
-      <div style={{ display: "flex", gap: "2px", flexWrap: "wrap", borderBottom: "1px solid var(--line)" }}>
+      <SlidingRow className="tab-row" open={tab}>
         {(Object.keys(TABS) as SaboTab[]).map((key) => (
           <button
             key={key}
             className={key === tab ? "acctTab acctTabOn" : "acctTab"}
+            aria-current={key === tab ? "page" : undefined}
             onClick={() => v.openSaboTab(key)}
           >
             {TABS[key]}
           </button>
         ))}
-      </div>
+      </SlidingRow>
       {tab === "home" ? (
         <SaboOverviewTab openTab={v.openSaboTab} openBooks={v.openBooks} goTo={v.goTo} canChange={canChange} />
       ) : null}

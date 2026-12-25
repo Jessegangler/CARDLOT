@@ -23,13 +23,10 @@ export const inventoryMethods = {
       ["low", "Low-value cards"],
       ["returns", "Returns and lost cards"],
     ];
-    const side = sideDefs.map(([k, l]) => ({
-      label: l,
-      cls: s.tab === k ? "sp spOn" : "sp",
-      go: set({ tab: k, cardsSearch: null }),
-    }));
     return {
-      side,
+      side: sideDefs.map(([key, label]) => ({ key, label })),
+      inventoryPage: s.tab,
+      openInventoryPage: (tab) => this.setState({ tab, cardsSearch: null }),
       ...(() => {
         const b = s.bulk;
         const setB = (o) => this.setState({ bulk: { ...this.state.bulk, error: "", ...o } });

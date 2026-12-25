@@ -17,19 +17,7 @@ export function CalendarView({ v }: ViewProps) {
   useEffect(() => refresh?.(), [refresh]);
   return (
     <>
-      <main
-        style={{
-          padding: "24px",
-          maxWidth: "1440px",
-          width: "100%",
-          boxSizing: "border-box",
-          margin: "0 auto",
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "18px",
-          alignItems: "flex-start",
-        }}
-      >
+      <main className="page-main page-middle calendar-page">
         <section className="card" style={{ flex: "999 1 640px", minWidth: "0" }}>
           <div
             style={{

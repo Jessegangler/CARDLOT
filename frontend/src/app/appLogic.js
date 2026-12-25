@@ -274,11 +274,13 @@ export class AppLogic {
     ];
     const nav = navDefs.map(([k, l]) => ({
       label: l,
+      isOpen: s.screen === k,
       cls: s.screen === k ? "nb nbOn" : "nb",
       go: set({ screen: k, tab: "dash", perfPage: "overview", eventsPage: ALL_EVENTS }),
     }));
     return {
       nav,
+      screenKey: s.screen,
       // me: the stable key for themes, to-dos, notes and notifications; meName: the name to show.
       me: s.me,
       meName: s.meName || s.me,
