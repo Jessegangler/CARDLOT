@@ -94,7 +94,8 @@ backend/                  Python 3.11+, FastAPI, SQLAlchemy 2 (SQLite by default
   cardlot/imports/        readers for eBay, bank, Xero and inventory files
   cardlot/                config, money (integer cents), models (the tables), db, audit log
   tests/                  pytest, made-up data only
-scripts/                  start, update and practice-copy scripts for Windows
+scripts/                  start, update and practice-copy scripts for Windows, and measure_speed.py: how fast each page's
+                          data loads with many made-up cards and sales
 docs/GO_LIVE.md           how the business uses CARDLOT: set-up, weekly and monthly work, backups
 docs/WORK_PLAN.md         the list of API endpoints, and how the engine was planned
 docs/backend-notes.md     every BACKEND note from the views: what still needs a server. Made by scripts/backend_notes.py
