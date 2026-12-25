@@ -29,6 +29,7 @@ from ..models import (
     Sale,
     SaleItemOutcome,
     User,
+    WaitingSale,
     WhatnotShowCard,
 )
 from . import accounts as acct
@@ -123,10 +124,12 @@ def _undo_fees(session: Session, entry: JournalEntry) -> None:
 
 
 def _delete_sales(session: Session, entry: JournalEntry) -> None:
-    """A sale that was only ever a draft leaves no trace, like its entry."""
+    """A sale that was only ever a draft leaves no trace, like its entry. One that had waited for its payment (#272)
+    waits again."""
     for logged in session.scalars(select(CardShowSale).where(CardShowSale.entry_id == entry.id)):
         session.delete(logged)
     for sale in _sales_of(session, entry):
+        session.execute(update(WaitingSale).where(WaitingSale.paid_sale_id == sale.id).values(paid_sale_id=None))
         for item in sale.items:
             session.delete(item)
         session.delete(sale)
