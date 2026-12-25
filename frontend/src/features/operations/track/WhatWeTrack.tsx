@@ -2,8 +2,10 @@
 // "This week": which areas of History and how many days back. "Who's keeping up": to-dos done early, on time, late or
 // missed this month. Sabo's box: its own tab, linked. Achievements: steps one partner reaches in a day, week or month.
 
+import { uses, usesFor } from "../../../lib/features";
 import { useState } from "react";
 import { ApiError } from "../../../lib/apiClient";
+import { can } from "../../../lib/whoIsIn";
 import { useLoad } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
 import {
@@ -28,7 +30,7 @@ export function WhatWeTrack({ openSaboWatches }: { openSaboWatches: () => void }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       <ThisWeek />
-      <KeepingUp />
+      {uses("todos") ? <KeepingUp /> : null}
       <section className="card" aria-label="Sabo's box">
         <h2 className="h2">Sabo's box</h2>
         <p className="lbl">What Sabo looks for, its numbers and its bell are on Sabo's own page.</p>
@@ -84,7 +86,7 @@ function ThisWeek() {
           onChange={(e) => setDays(e.target.value)}
         />
       </label>{" "}
-      <button className="btn" onClick={() => void save()}>
+      <button className="btn" hidden={!can("team")} onClick={() => void save()}>
         Save
       </button>
       {said ? <div role="status">{said}</div> : null}
@@ -138,7 +140,8 @@ function Achievements() {
   const [target, setTarget] = useState("");
   const [per, setPer] = useState<Achievement["per"]>("day");
   const [problem, setProblem] = useState("");
-  const chosenStep = step || Object.keys(steps.data ?? {})[0] || "";
+  const offered = Object.entries(steps.data ?? {}).filter(([key]) => usesFor(key));
+  const chosenStep = step || offered[0]?.[0] || "";
 
   const add = async () => {
     setProblem("");
@@ -182,13 +185,18 @@ function Achievements() {
                 {row.username}: {row.done} of {row.target}
               </span>
             ))}
-            <button className="btn2" aria-label={`Remove ${each.name}`} onClick={() => void remove(each.id)}>
+            <button
+              className="btn2"
+              hidden={!can("team")}
+              aria-label={`Remove ${each.name}`}
+              onClick={() => void remove(each.id)}
+            >
               Remove
             </button>
           </div>
         );
       })}
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
+      <div hidden={!can("team")} style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
         <input
           className="in"
           aria-label="Achievement name"
@@ -206,7 +214,7 @@ function Achievements() {
           onChange={(e) => setTarget(e.target.value)}
         />
         <select className="in" aria-label="Step" value={chosenStep} onChange={(e) => setStep(e.target.value)}>
-          {Object.entries(steps.data ?? {}).map(([key, words]) => (
+          {offered.map(([key, words]) => (
             <option key={key} value={key}>
               {words}
             </option>

@@ -9,8 +9,8 @@ Each step is written down (``STEP_FILE``, inside ``.git`` so git never sees it) 
 halfway, the next start goes back to the version from before (``finish_or_go_back``).
 
 Nothing here is Windows-only. Closing, opening, backing up and installing go through ``Machine``; ``cardlot/updater.py``
-has the Windows PC's, and the online version (#81) can bring its own. Only the standard library is used, so installing
-new packages never trips over a file this program holds open.
+has the Windows PC's, and ``cardlot/server_updater.py`` the online version's (#81). Only the standard library is used,
+so installing new packages never trips over a file this program holds open.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -130,12 +130,22 @@ def run(command: list[str], cwd: Path) -> str:
 
 class Updater:
     def __init__(
-        self, machine: Machine, repo: Path = REPO_DIR, data_dir: Path | None = None, source: str = GITHUB_SOURCE
+        self,
+        machine: Machine,
+        repo: Path = REPO_DIR,
+        data_dir: Path | None = None,
+        source: str = GITHUB_SOURCE,
+        frontend_needs: str = FRONTEND_DEPENDENCIES,
+        opened_with: str = "start-cardlot",
     ) -> None:
+        """``frontend_needs``: a change in this file or folder means the frontend has to be installed again.
+        ``opened_with``: how a person opens CARDLOT here, for when it doesn't open by itself."""
         self.machine = machine
         self.repo = repo
         self.data_dir = data_dir
         self.source = source  # never from the browser: only tests change it, to a folder
+        self.frontend_needs = frontend_needs
+        self.opened_with = opened_with
 
     # ----- 1. Check, with CARDLOT still open
 
@@ -231,12 +241,18 @@ class Updater:
             self._forget()
             opened = self._open_again() if open_again else ""
             return Outcome(False, f"The last update was cut off before it changed anything. {opened}".strip())
-        return self._go_back(progress, f"The last update was cut off while {progress.step}.", open_again)
+        # Going back may have been cut off too: then the old code is back already, but not what it had installed.
+        may_be_installed = self._changed_files(progress.old_commit, progress.new_commit)
+        return self._go_back(
+            progress, f"The last update was cut off while {progress.step}.", open_again, may_be_installed
+        )
 
-    def _go_back(self, progress: Progress, reason: str, open_again: bool) -> Outcome:
+    def _go_back(
+        self, progress: Progress, reason: str, open_again: bool, may_be_installed: Iterable[str] = ()
+    ) -> Outcome:
         self.machine.stop_cardlot()
         problems: list[str] = []
-        changed = self._changed_files(progress.old_commit, "HEAD")
+        changed = self._changed_files(progress.old_commit, "HEAD").union(may_be_installed)
         try:
             self._git("reset", "--keep", "--quiet", progress.old_commit)
         except UpdateFailed as refused:
@@ -259,7 +275,7 @@ class Updater:
         self.machine.start_cardlot()
         if self.machine.cardlot_answers():
             return "CARDLOT is open again."
-        return "CARDLOT did not open again: start it with start-cardlot, and ask for help if it still doesn't."
+        return f"CARDLOT did not open again: start it with {self.opened_with}, and ask for help if it still doesn't."
 
     # ----- Installing
 
@@ -269,17 +285,17 @@ class Updater:
             raise UpdateFailed(" ".join(problems))
 
     def _install(self, changed: set[str]) -> list[str]:
-        """Install for each side whose dependency file changed. The problems, in words; empty when all went well."""
+        """Install for each side with a change that needs it. The problems, in words; empty when all went well."""
         problems = []
-        for dependencies, install in (
+        for needs, install in (
             (BACKEND_DEPENDENCIES, self.machine.install_backend),
-            (FRONTEND_DEPENDENCIES, self.machine.install_frontend),
+            (self.frontend_needs, self.machine.install_frontend),
         ):
-            if dependencies in changed:
+            if any(name.startswith(needs) for name in changed):
                 try:
                     install()
                 except UpdateFailed as failed:
-                    problems.append(f"Installing for {dependencies} failed: {failed}")
+                    problems.append(f"Installing for {needs} failed: {failed}")
         return problems
 
     # ----- Git

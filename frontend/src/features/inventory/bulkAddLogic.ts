@@ -3,6 +3,7 @@
 import { todayLocal } from "../performance/dateRange";
 import {
   NOTHING_SHARED,
+  changeSport,
   entryProblems,
   purchaseCard,
   type CardEntry,
@@ -17,8 +18,11 @@ import {
   type PersonalPaymentChoice,
   type PurchaseChannel,
 } from "./purchase/purchaseLogic";
+import { newClientId } from "./showMode/showModeLogic";
 
 export interface Batch {
+  /** Sent with every publish of this batch, so a lost answer can't book it twice (#524). */
+  id: string;
   date: string;
   from: string;
   /** For the cards alone. Shipping and sales tax are booked separately. */
@@ -39,6 +43,7 @@ export interface Batch {
 
 export function emptyBatch(): Batch {
   return {
+    id: newClientId(),
     date: todayLocal(),
     from: "",
     paid: "",
@@ -58,7 +63,10 @@ export function emptyBatch(): Batch {
 /** Changes what the batch has in common, on the cards that had nothing there or the old answer. */
 export function shareWithRows(batch: Batch, field: keyof SharedFields, value: string): Batch {
   const old = batch.shared[field];
-  const rows = batch.rows.map((row) => (row[field] === "" || row[field] === old ? { ...row, [field]: value } : row));
+  const rows = batch.rows.map((row) => {
+    if (row[field] !== "" && row[field] !== old) return row;
+    return field === "sport" ? changeSport(row, value) : { ...row, [field]: value };
+  });
   return { ...batch, shared: { ...batch.shared, [field]: value }, rows };
 }
 
@@ -121,6 +129,7 @@ function sumNote(sumCents: number, paidCents: number): string {
 export function batchRequest(batch: Batch, lot: string, postNow: boolean): PurchaseRequest {
   return buildPurchaseRequest(
     {
+      clientId: batch.id,
       entryDate: batch.date,
       reference: `Purchase from ${batch.from.trim()}`,
       lot,

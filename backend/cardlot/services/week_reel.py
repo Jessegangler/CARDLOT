@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..errors import BookkeepingError
 from ..models import User, WeekReelSetting
-from .history import BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS
-from .ledger import require_writer
+from ..permissions import Permission, require
+from .history import BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, SHIPPING, TASKS
 
-AREAS = (BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS, "Mileage")
+AREAS = (BOOKKEEPING, INVENTORY, LISTINGS, PERFORMANCE, PURCHASES, SALES, SHIPPING, TASKS, "Mileage")
 DAYS = 7
 MOST_DAYS = 31
 
@@ -31,7 +31,7 @@ def setting(session: Session) -> WeekReel:
 
 
 def change(session: Session, user: User, areas: list[str], days: int) -> WeekReel:
-    require_writer(user, 'change "This week"')
+    require(user, 'change "This week"', Permission.TEAM)
     unknown = [area for area in areas if area not in AREAS]
     if unknown:
         raise BookkeepingError(f"History has no area called {unknown[0]}.")

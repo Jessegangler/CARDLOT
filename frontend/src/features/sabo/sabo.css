@@ -37,6 +37,7 @@
 }
 .sbSec {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .sbWhat {
@@ -197,4 +198,15 @@
 .sbTable td {
   padding: 3px 10px 3px 0;
   text-align: left;
+}
+@media (max-width: 619px), (pointer: coarse) {
+  /* High enough for a finger, without pushing the lines of text apart. */
+  .linkish {
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -14px;
+  }
+  .sbList li {
+    margin-bottom: 14px;
+  }
 }

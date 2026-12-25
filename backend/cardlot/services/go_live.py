@@ -36,8 +36,9 @@ from ..models import (
     JournalLine,
     User,
 )
+from ..permissions import Permission, require
 from . import accounts as acct
-from . import ledger, low_value_cards, reports
+from . import business, ledger, low_value_cards, reports
 from .card_names import use_one_spelling
 from .cards import next_serial, sold_in_app
 
@@ -45,19 +46,9 @@ XERO_REFERENCE = "Xero journal {id}: {title}"
 XERO_REFERENCE_PREFIX = "Xero journal "
 
 
-# Accounts Xero has since deleted still appear in old journals. They are added as inactive accounts, with the kind
-# their code range has in Xero's standard chart, so the history and its reports stay complete.
-KIND_BY_FIRST_DIGIT = {
-    "1": AccountKind.ASSET,
-    "2": AccountKind.LIABILITY,
-    "3": AccountKind.CAPITAL,
-    "4": AccountKind.INCOME,
-    "5": AccountKind.COST,
-    "6": AccountKind.EXPENSE,
-    "7": AccountKind.INCOME,
-    "8": AccountKind.EXPENSE,
-    "9": AccountKind.ASSET,
-}
+# An account Xero has since deleted still appears in old journals, but the Journal Report doesn't say what kind it was.
+# It gets the kind of the accounts around its code, when at least this many are there and all agree.
+NEIGHBOURS_TO_JUDGE_BY = 2
 
 
 @dataclass(frozen=True)
@@ -96,12 +87,17 @@ def import_xero_journals(
 ) -> XeroImportResult:
     """Bring the Journal Report in as locked history. ``covering`` is the date range Jesse said the file covers
     (Imports and exports); a journal outside it means the wrong file, so nothing is imported."""
-    ledger.require_approver(user, "import Xero history")
+    require(user, "import Xero history", Permission.SET_UP_BOOKS)
     if not session.scalar(select(func.count()).select_from(Account)):
         # Every account would otherwise come in as "deleted in Xero", and uncoded bank lines would not match.
         raise ImportRefused(
             "The chart of accounts is empty. Import your chart from Xero or use the recommended chart first "
             "(Accounting › Imports and exports), then import the Journal Report."
+        )
+    if ledger.starting_entry(session) is not None:
+        raise ImportRefused(
+            "The books already have their starting balances, and the history would count that money twice. Undo the "
+            "starting balances first. Nothing was imported."
         )
     journals = read_journal_report(rows, covering, "Nothing was imported.")
     dates = sorted(journal.journal_date for journal in journals if journal.journal_date)
@@ -138,7 +134,7 @@ def import_xero_journals(
         added_accounts=added_accounts,
         first_date=dates[0] if dates else None,
         last_date=dates[-1] if dates else None,
-        inventory=_compare_inventory(session),
+        inventory=compare_inventory(session),
     )
 
 
@@ -164,18 +160,19 @@ def read_journal_report(
 
 
 def import_inventory_sheet(session: Session, user: User | None, rows: list[list[object]]) -> CardImportResult:
-    ledger.require_approver(user, "import the inventory sheet")
+    require(user, "import the inventory sheet", Permission.IMPORT_CARDS)
     sheet_cards = inventory_sheet.parse(rows)
     if session.scalar(select(func.count(Card.id)).where(Card.id.not_in(sold_in_app()))):
         return _fill_in_from_sheet(session, user, sheet_cards)
     sold = {card.serial: card for card in session.scalars(select(Card))}
     added = 0
+    prefix = business.serial_prefix(session)
     for number, sheet_card in enumerate(sheet_cards, start=1):
-        serial = _sheet_serial(number)
+        serial = _sheet_serial(prefix, number)
         if serial in sold:
             if sold[serial].description == sheet_card.description:
                 continue  # this card is here already, sold in the app
-            serial = max(next_serial(session), _sheet_serial(len(sheet_cards) + 1))
+            serial = max(next_serial(session), _sheet_serial(prefix, len(sheet_cards) + 1))
         added += 1
         session.add(
             Card(
@@ -199,8 +196,9 @@ def _fill_in_from_sheet(session: Session, user: User, sheet_cards: list[inventor
     """
     cards = {card.serial: card for card in session.scalars(select(Card))}
     matched = updated = 0
+    prefix = business.serial_prefix(session)
     for number, sheet_card in enumerate(sheet_cards, start=1):
-        card = cards.get(_sheet_serial(number))
+        card = cards.get(_sheet_serial(prefix, number))
         if card is None or card.description != sheet_card.description:
             continue
         matched += 1
@@ -253,8 +251,8 @@ def _details(sheet_card: inventory_sheet.SheetCard) -> dict[str, object]:
     }
 
 
-def _sheet_serial(number: int) -> str:
-    return f"CL-{number:06d}"
+def _sheet_serial(prefix: str, number: int) -> str:
+    return f"{prefix}{number:06d}"
 
 
 def _sale_history(card: inventory_sheet.SheetCard) -> dict[str, object]:
@@ -271,10 +269,10 @@ def _sale_history(card: inventory_sheet.SheetCard) -> dict[str, object]:
 
 def _import_result(session: Session, cards: int, **filled_in: int) -> CardImportResult:
     unsold = low_value_cards.unsold_cost_cents(session)
-    return CardImportResult(cards=cards, unsold_cost_cents=unsold, books=_compare_inventory(session), **filled_in)
+    return CardImportResult(cards=cards, unsold_cost_cents=unsold, books=compare_inventory(session), **filled_in)
 
 
-def _compare_inventory(session: Session) -> InventoryComparison | None:
+def compare_inventory(session: Session) -> InventoryComparison | None:
     """The cards against 1290 in the books, or None until both are in: before that, a difference means nothing."""
     inventory_id = acct.find_account_id(session, acct.CARD_INVENTORY)
     has_cards = session.scalar(select(Card.id).limit(1)) is not None
@@ -326,17 +324,23 @@ def account_lookup(session: Session) -> dict[str, Account]:
 def _add_deleted_xero_accounts(
     session: Session, accounts: dict[str, Account], journals: list[xero_journals.XeroJournal]
 ) -> list[str]:
+    """Deleted accounts come in as inactive ones, so the history and its reports stay complete."""
     added = []
+    chart = list(accounts.values())
+    unknown: dict[str, str] = {}
     for journal in journals:
         for line in journal.lines:
             if find_account(accounts, line) is not None:
                 continue
-            kind = KIND_BY_FIRST_DIGIT.get((line.account_code or "")[:1])
-            if kind is None:
+            if not line.account_code:
                 raise ImportRefused(
                     f"Journal {journal.journal_id}: account '{line.account_name}' has no code and is not in the chart. "
                     "Nothing was imported."
                 )
+            kind = _kind_of_neighbours(chart, line.account_code)
+            if kind is None:
+                unknown[line.account_code] = line.account_name
+                continue
             account = Account(
                 code=line.account_code,
                 name=_free_name(accounts, line.account_name),
@@ -348,7 +352,27 @@ def _add_deleted_xero_accounts(
             session.flush()
             accounts[f"code:{account.code}"] = accounts[f"name:{account.name}"] = account
             added.append(f"{account.code} {account.name}")
+    if unknown:
+        # A wrong guess would move money between the profit and the balance sheet without anyone seeing it.
+        names = ", ".join(f"{code} {name}" for code, name in sorted(unknown.items()))
+        raise ImportRefused(
+            f"These accounts are in the Journal Report but not in your chart, probably because they were deleted in "
+            f"Xero: {names}. CARDLOT can't tell what kind they were. Add each with its code and type in Accounting › "
+            "Chart of accounts, then import the file again. Nothing was imported."
+        )
     return added
+
+
+def _kind_of_neighbours(chart: list[Account], code: str) -> AccountKind | None:
+    """The kind every account of the chart has whose code is as long and starts with the same digit, or None when
+    they differ or are too few."""
+    kinds = {
+        account.id: account.kind
+        for account in chart
+        if account.code and len(account.code) == len(code) and account.code[0] == code[0]
+    }
+    agree = len(kinds) >= NEIGHBOURS_TO_JUDGE_BY and len(set(kinds.values())) == 1
+    return next(iter(kinds.values())) if agree else None
 
 
 def _free_name(accounts: dict[str, Account], name: str) -> str:

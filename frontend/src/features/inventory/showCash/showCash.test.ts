@@ -9,7 +9,7 @@ describe("closeShow", () => {
     expect(result.expectedLeftCents).toBe(17950);
     expect(result.differenceCents).toBe(-400);
     expect(describeDifference(result.differenceCents, formatCents)).toBe(
-      "$4.00 short. Saving the count flags it for Jesse.",
+      "$4.00 short. Saving the count flags it for the approver.",
     );
   });
 
@@ -28,7 +28,7 @@ describe("transferAmountProblem", () => {
 
 describe("transfers", () => {
   const accounts = findCashAccounts([
-    { id: 4, code: null, name: "JLJCARDLOT LLC", is_bank: true, active: true },
+    { id: 4, code: null, name: "JLJCARDLOT LLC", is_bank: true, active: true, business_bank: true },
     { id: 9, code: "1280", name: "Cash-on-Hand", is_bank: true, active: true },
   ]);
 

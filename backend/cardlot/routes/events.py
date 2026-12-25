@@ -6,6 +6,7 @@ Set ``post_now`` to post at once (Jesse only); otherwise the entry waits as a Dr
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date
 from decimal import Decimal
 
@@ -14,9 +15,19 @@ from pydantic import BaseModel, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import NotFound
-from ..models import Card, CardStatus, Channel, JournalEntry, Sale
+from ..models import Card, CardStatus, Channel, JournalEntry, LowValuePile, Sale
 from ..services import accounts as acct
-from ..services import expenses, mileage_legs, partners, pile_sales, problems, purchases, sales
+from ..services import (
+    expenses,
+    mileage_legs,
+    partners,
+    pile_sales,
+    problems,
+    purchase_drafts,
+    purchase_forms,
+    purchases,
+    sales,
+)
 from ..services.cards import load_card
 from .bookkeeping import EntryOut, entry_detail
 from .card_facts import CardFacts
@@ -63,8 +74,8 @@ class CardConsignmentOut(BaseModel):
     fee_per_card_cents: int | None
 
     @classmethod
-    def of(cls, card: Card) -> CardConsignmentOut | None:
-        deal = card.consignment
+    def of(cls, cards: Card | LowValuePile) -> CardConsignmentOut | None:
+        deal = cards.consignment
         if deal is None:
             return None
         return cls(
@@ -102,8 +113,12 @@ class CardOut(CardFacts):
     # The buyer whose payment it waits for (#272), so nobody sells it to someone else.
     waiting_for: str = ""
     has_front_photo: bool = False
+    # The spreadsheet import it came in with (#481). Only on the inventory's lists.
+    came_in_with: str = ""
     sold_on_ebay: bool = False  # sold there, waiting for the payout (#231)
     ebay_order_id: str = ""  # that order, while it waits
+    # Columns of someone's own spreadsheet that have no field here (#433): their heading and their words.
+    extra_fields: dict[str, str] = {}
 
     @classmethod
     def of(cls, card: Card) -> CardOut:
@@ -130,6 +145,7 @@ class CardOut(CardFacts):
             ebay_url=f"{EBAY_ITEM_PAGE}{card.ebay_item_id}" if card.ebay_item_id else "",
             consignment=CardConsignmentOut.of(card),
             lowest_price_cents=card.lowest_price_cents,
+            extra_fields=card.extra_fields or {},
             **{name: getattr(card, name) for name in CardFacts.model_fields},
         )
 
@@ -155,6 +171,13 @@ class PurchaseIn(EventIn):
     vendor_id: int | None = None
     channel: Channel = Channel.NONE
     lot: str = Field(default="", max_length=120)
+    # Made by the screen when the form opens. Sent again with the same one, the purchase isn't booked twice.
+    client_id: str | None = Field(default=None, min_length=8, max_length=60)
+
+    def fingerprint(self) -> str:
+        """Without the lot: the screen numbers the next one when it saves again."""
+        contents = self.model_dump_json(exclude={"client_id", "lot", "post_now"})
+        return hashlib.sha256(contents.encode()).hexdigest()
 
 
 class TradedCardIn(BaseModel):
@@ -172,6 +195,12 @@ class TradeIn(EventIn):
     # A store or dealer that sells our cards on: no sales tax.
     to_reseller: bool = False
     store_id: int | None = None
+    # As on a purchase.
+    client_id: str | None = Field(default=None, min_length=8, max_length=60)
+
+    def fingerprint(self) -> str:
+        contents = self.model_dump_json(exclude={"client_id", "post_now"})
+        return hashlib.sha256(contents.encode()).hexdigest()
 
 
 class GradingIn(EventIn):
@@ -187,6 +216,10 @@ class GradingIn(EventIn):
 @router.post("/purchase")
 def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B1 A and B: a normal purchase or a bulk lot (cards with group_count > 1)."""
+    if body.client_id:
+        earlier = purchase_forms.saved_before(session, user, body.client_id, body.fingerprint())
+        if earlier:
+            return _purchase_out(earlier)
     result = purchases.record_purchase(
         session,
         user,
@@ -202,7 +235,14 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
         lot=body.lot.strip(),
         post_now=body.post_now,
     )
+    if body.client_id:
+        purchase_forms.remember(session, body.client_id, body.fingerprint(), result.entry)
+        purchase_drafts.mark_saved(session, body.client_id)
     session.commit()
+    return _purchase_out(result)
+
+
+def _purchase_out(result: purchases.PurchaseResult) -> EventOut:
     return EventOut(
         entry=entry_detail(result.entry), cards=[CardOut.of(c) for c in result.cards], warnings=result.warnings
     )
@@ -211,6 +251,12 @@ def purchase(body: PurchaseIn, session: DbSession, user: CurrentUser) -> EventOu
 @router.post("/trade")
 def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
     """B1 D: our cards for theirs, with cash on top either way."""
+    if body.client_id:
+        earlier = purchase_forms.saved_before(session, user, body.client_id, body.fingerprint(), "trade")
+        if earlier:
+            went_out = {card.card_id for card in body.cards_out}
+            came_in = [CardOut.of(c) for c in earlier.cards if c.id not in went_out]
+            return EventOut(entry=entry_detail(earlier.entry), cards=came_in)
     result = purchases.record_trade(
         session,
         user,
@@ -225,6 +271,8 @@ def trade(body: TradeIn, session: DbSession, user: CurrentUser) -> EventOut:
         store_id=body.store_id,
         post_now=body.post_now,
     )
+    if body.client_id:
+        purchase_forms.remember(session, body.client_id, body.fingerprint(), result.entry)
     session.commit()
     return EventOut(entry=entry_detail(result.entry), cards=[CardOut.of(c) for c in result.cards])
 
@@ -267,6 +315,7 @@ class PileCardsIn(BaseModel):
     count: int
     price_cents: int
     description: str = Field(default="", max_length=120)
+    pile_id: int | None = None
 
 
 class DirectSaleIn(EventIn):
@@ -359,7 +408,7 @@ def direct_sale(body: DirectSaleIn, session: DbSession, user: CurrentUser) -> Sa
         entry_date=body.entry_date,
         reference=body.reference,
         cards=[sales.SoldCard(card.card_id, card.price_cents) for card in body.cards],
-        from_pile=[pile_sales.PileCards(each.count, each.price_cents, each.description) for each in body.from_pile],
+        from_pile=[pile_sales.PileCards(**each.model_dump()) for each in body.from_pile],
         payment_method=body.payment_method,
         buyer_state=body.buyer_state,
         shipping_cents=body.shipping_cents,
@@ -433,8 +482,9 @@ def cancel_sale(sale_id: int, body: CancelIn, session: DbSession, user: CurrentU
 
 
 @router.post("/sales/{sale_id}/refund")
-def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentUser) -> EventOut:
-    """B5: refund (card back or not), lost in the mail, chargeback (with dispute_fee_cents), partial refund."""
+def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentUser) -> EventOut | None:
+    """B5: refund (card back or not), lost in the mail, chargeback (with dispute_fee_cents), partial refund.
+    Returns null when nothing is booked: someone else's low-value cards came back after a part of their money did."""
     entry = problems.refund_sale(
         session,
         user,
@@ -449,7 +499,7 @@ def refund_sale(sale_id: int, body: RefundIn, session: DbSession, user: CurrentU
         post_now=body.post_now,
     )
     session.commit()
-    return EventOut(entry=entry_detail(entry))
+    return EventOut(entry=entry_detail(entry)) if entry else None
 
 
 @router.post("/sale-items/{sale_item_id}/return-received")

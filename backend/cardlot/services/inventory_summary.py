@@ -6,18 +6,18 @@ so the screen can show a dash instead of a misleading zero.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from ..models import Card, CardStatus, Channel, SaleItem, ShowStatus, WhatnotShow
 from .completed_sales import CompletedSale, completed_sales
 from .grading import cards_out, open_submissions
 from .lots import GONE_OUTCOMES, IN_STOCK_STATUSES, LotFigures, lot_figures
-from .low_value_cards import Pool, pool
+from .low_value_cards import Pool, all_piles
 
 RECENT_SALES_DAYS = 90
 SLOW_LISTING_DAYS = 30
@@ -26,6 +26,7 @@ RECENTLY_ADDED = 4
 AGE_GROUPS = ((30, "0-30 d"), (60, "31-60 d"), (90, "61-90 d"))
 OLDEST_AGE = "90+ d"
 UNKNOWN_AGE = "No date"
+_OWN_STOCK = (Card.status.in_(IN_STOCK_STATUSES), ~Card.is_someone_elses)
 
 
 @dataclass(frozen=True)
@@ -108,34 +109,45 @@ class InventorySummary:
 
 
 def inventory_summary(session: Session, today: date) -> InventorySummary:
-    cards = list(session.scalars(select(Card).order_by(Card.id)))
-    stock = [card for card in cards if card.status in IN_STOCK_STATUSES and not card.is_someone_elses]
-    listed = [card for card in stock if card.status == CardStatus.LISTED]
-    ids_with_sale = set(session.scalars(select(SaleItem.card_id).where(SaleItem.outcome.in_(GONE_OUTCOMES))))
+    in_stock, cost_cents = _stock(session, func.sum(Card.group_count), func.sum(Card.cost_cents))
+    listed = Card.status == CardStatus.LISTED
+    cards_listed, listed_value_cents = _stock(
+        session, func.sum(Card.group_count), func.sum(Card.listed_price_cents), only=[listed]
+    )
+    (without_price,) = _stock(session, func.sum(Card.group_count), only=[listed, Card.listed_price_cents.is_(None)])
+    month_start = today.replace(day=1)  # always within the recent sales
     recent_sales = completed_sales(session, today - timedelta(days=RECENT_SALES_DAYS), today)
     own_sales = [sale for sale in recent_sales if not sale.consigned]
-    in_stock = _count(stock)
-    low_value = pool(session)
+    low_value = all_piles(session)
     return InventorySummary(
         cards_in_stock=in_stock,
-        cost_in_stock_cents=sum(card.cost_cents for card in stock) + low_value.cost_cents,
+        cost_in_stock_cents=cost_cents + low_value.cost_cents,
         low_value=low_value,
-        cards_listed=_count(listed),
-        listed_value_cents=sum(card.listed_price_cents or 0 for card in listed),
-        listed_without_price=_count([card for card in listed if card.listed_price_cents is None]),
-        sold_this_month=_sold_figures(completed_sales(session, today.replace(day=1), today)),
+        cards_listed=cards_listed,
+        listed_value_cents=listed_value_cents,
+        listed_without_price=without_price,
+        sold_this_month=_sold_figures([sale for sale in recent_sales if sale.sold_date >= month_start]),
         sell_through_percent=_percent(len(own_sales), len(own_sales) + in_stock),
         average_days_to_sell=_average_days_to_sell(recent_sales),
-        attention=_attention(cards, ids_with_sale, today),
-        stock_by_age=_stock_by_age(stock, today),
-        stock_by_sport=_stock_by_sport(stock),
-        recently_added=[
-            AddedCard(card.id, card.serial, card.description) for card in cards[: -RECENTLY_ADDED - 1 : -1]
-        ],
+        attention=attention(session, today),
+        stock_by_age=_stock_by_age(session, today),
+        stock_by_sport=_stock_by_sport(session),
+        recently_added=_recently_added(session),
         lot_returns=_lot_returns(lot_figures(session)),
         next_grading_return=_next_grading_return(session),
         next_show=_next_show(session),
     )
+
+
+def _stock(session: Session, *totals: ColumnElement, only: Sequence[ColumnElement[bool]] = ()) -> list[int]:
+    """Totals over our own cards in stock, added up by the database: loading every card is slow with many (#480)."""
+    query = select(*[func.coalesce(total, 0) for total in totals]).where(*_OWN_STOCK, *only)
+    return list(session.execute(query).one())
+
+
+def _recently_added(session: Session) -> list[AddedCard]:
+    newest = select(Card.id, Card.serial, Card.description).order_by(Card.id.desc()).limit(RECENTLY_ADDED)
+    return [AddedCard(*row) for row in session.execute(newest)]
 
 
 def _next_show(session: Session) -> NextShow | None:
@@ -147,7 +159,7 @@ def _next_show(session: Session) -> NextShow | None:
 def _next_grading_return(session: Session) -> GradingReturn | None:
     for submission in open_submissions(session):  # the first one due comes first
         if submission.expected_return:
-            cards = _count([sent.card for sent in cards_out(submission)])
+            cards = sum(sent.card.group_count for sent in cards_out(submission))
             return GradingReturn(submission.grader, submission.expected_return, cards)
     return None
 
@@ -165,36 +177,33 @@ def _average_days_to_sell(sales: list[CompletedSale]) -> int | None:
     return round(sum(days) / len(days)) if days else None
 
 
-def _attention(cards: list[Card], ids_with_sale: set[int], today: date) -> Attention:
-    listed_before = today - timedelta(days=SLOW_LISTING_DAYS)
+def attention(session: Session, today: date) -> Attention:
+    def count(*conditions: ColumnElement[bool]) -> int:
+        return session.scalar(select(func.coalesce(func.sum(Card.group_count), 0)).where(*conditions))
 
-    def with_status(status: CardStatus) -> list[Card]:
-        return [card for card in cards if card.status == status]
-
+    has_sale = select(SaleItem.id).where(SaleItem.card_id == Card.id, SaleItem.outcome.in_(GONE_OUTCOMES)).exists()
     return Attention(
-        listed_too_long=_count(
-            [card for card in with_status(CardStatus.LISTED) if card.listed_date and card.listed_date < listed_before]
+        listed_too_long=count(
+            Card.status == CardStatus.LISTED, Card.listed_date < today - timedelta(days=SLOW_LISTING_DAYS)
         ),
-        hold_unassigned=_count([card for card in with_status(CardStatus.HOLD) if not card.assigned_to]),
-        at_grader=_count(with_status(CardStatus.AT_GRADER)),
+        hold_unassigned=count(Card.status == CardStatus.HOLD, Card.assigned_to == ""),
+        at_grader=count(Card.status == CardStatus.AT_GRADER),
         # Whatnot results mark a card Sold; its sale is only recorded when the payout is imported (B3).
-        whatnot_awaiting_payout=_count(
-            [
-                card
-                for card in with_status(CardStatus.SOLD)
-                if card.sold_channel == Channel.WHATNOT
-                and card.id not in ids_with_sale
-                and card.sheet_sold_date is None
-            ]
+        whatnot_awaiting_payout=count(
+            Card.status == CardStatus.SOLD,
+            Card.sold_channel == Channel.WHATNOT,
+            ~has_sale,
+            Card.sheet_sold_date.is_(None),
         ),
     )
 
 
-def _stock_by_age(stock: list[Card], today: date) -> list[AgeGroup]:
+def _stock_by_age(session: Session, today: date) -> list[AgeGroup]:
     counts = dict.fromkeys([label for _last_day, label in AGE_GROUPS] + [OLDEST_AGE], 0)
-    for card in stock:
-        label = _age_label(card.purchase_date, today)
-        counts[label] = counts.get(label, 0) + card.group_count
+    by_date = select(Card.purchase_date, func.sum(Card.group_count)).where(*_OWN_STOCK).group_by(Card.purchase_date)
+    for purchase_date, cards in session.execute(by_date):
+        label = _age_label(purchase_date, today)
+        counts[label] = counts.get(label, 0) + cards
     return [AgeGroup(label, cards) for label, cards in counts.items()]
 
 
@@ -205,11 +214,9 @@ def _age_label(purchase_date: date | None, today: date) -> str:
     return next((label for last_day, label in AGE_GROUPS if days <= last_day), OLDEST_AGE)
 
 
-def _stock_by_sport(stock: list[Card]) -> list[SportStock]:
-    costs: dict[str, int] = defaultdict(int)
-    for card in stock:
-        costs[card.sport] += card.cost_cents
-    return [SportStock(sport, cost) for sport, cost in sorted(costs.items(), key=lambda row: (-row[1], row[0]))]
+def _stock_by_sport(session: Session) -> list[SportStock]:
+    by_sport = select(Card.sport, func.sum(Card.cost_cents)).where(*_OWN_STOCK).group_by(Card.sport)
+    return [SportStock(*row) for row in sorted(session.execute(by_sport), key=lambda row: (-row[1], row[0]))]
 
 
 def _lot_returns(lots: list[LotFigures]) -> list[LotReturn]:
@@ -225,10 +232,6 @@ def _lot_returns(lots: list[LotFigures]) -> list[LotReturn]:
         if (lot.cards_sold or lot.cards_lost) and lot.cost_cents and not lot.sales_missing
     ]
     return sorted(returns, key=lambda row: (-row.return_percent, row.lot))
-
-
-def _count(cards: list[Card]) -> int:
-    return sum(card.group_count for card in cards)
 
 
 def _percent(part: int, whole: int) -> int | None:

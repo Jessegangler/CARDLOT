@@ -3,12 +3,15 @@ worked out from the sales on the screen. Monthly goals keep their own table, as 
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..models import GoalMetric, GoalPeriod, MonthlyGoal, PeriodGoal, User
-from .ledger import require_writer
+from ..models import GoalMetric, GoalPeriod, GoalTarget, MonthlyGoal, PeriodGoal, User
+from ..permissions import Permission, require
+from . import business
 
 
 def goals_for(session: Session, period: GoalPeriod) -> dict[GoalMetric, int]:
@@ -18,9 +21,29 @@ def goals_for(session: Session, period: GoalPeriod) -> dict[GoalMetric, int]:
     return {goal.metric: goal.target for goal in rows}
 
 
+def period_start(period: GoalPeriod, day: date) -> date:
+    """The first day of the calendar month, quarter or year ``day`` is in, as the Goals page counts them."""
+    months = {GoalPeriod.MONTH: 1, GoalPeriod.QUARTER: 3, GoalPeriod.YEAR: 12}[period]
+    return date(day.year, day.month - (day.month - 1) % months, 1)
+
+
+def targets(session: Session, period: GoalPeriod) -> list[GoalTarget]:
+    """Every target saved for this kind of period, oldest first."""
+    rows = select(GoalTarget).where(GoalTarget.period == period).order_by(GoalTarget.starts, GoalTarget.metric)
+    return list(session.scalars(rows))
+
+
+def remember_current(session: Session) -> None:
+    """For books from before ``GoalTarget``: today's goals count from the period we are in, and nothing earlier."""
+    today = business.today(session)
+    for period in GoalPeriod:
+        for metric, target in goals_for(session, period).items():
+            session.merge(GoalTarget(period=period, metric=metric, starts=period_start(period, today), target=target))
+
+
 def set_goals(session: Session, user: User, period: GoalPeriod, targets: dict[GoalMetric, int | None]) -> None:
     """Set the goals given; None takes one away. Each change is in the audit log with its period."""
-    require_writer(user, "set goals")
+    require(user, "set goals", Permission.GOALS)
     for metric, target in targets.items():
         if period == GoalPeriod.MONTH:
             goal = session.get(MonthlyGoal, metric)
@@ -37,6 +60,8 @@ def set_goals(session: Session, user: User, period: GoalPeriod, targets: dict[Go
             session.add(MonthlyGoal(metric=metric, target=target))
         else:
             session.add(PeriodGoal(period=period, metric=metric, target=target))
+        starts = period_start(period, business.today(session))
+        session.merge(GoalTarget(period=period, metric=metric, starts=starts, target=target))
         entity = metric.value if period == GoalPeriod.MONTH else f"{period.value} {metric.value}"
         audit.log(session, user, "goal.set", "goal", entity, f"{period.value}: {old or 'none'} -> {target or 'none'}")
     session.flush()

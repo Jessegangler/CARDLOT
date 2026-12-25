@@ -6,7 +6,7 @@ import type { FlagFact, TextFact } from "./cardFacts";
 import type { CardRow, SortKey } from "./cardsApi";
 import { statusLabel, costLabel, daysInStock } from "./cardTableLogic";
 
-export type ColumnKey = SortKey | "print_run" | "notes";
+export type ColumnKey = SortKey | "print_run" | "notes" | "came_in_with";
 
 export interface Column {
   key: ColumnKey;
@@ -87,6 +87,7 @@ export const COLUMNS: Column[] = [
     sort: "assigned_to",
   },
   { key: "location", label: "Location", cell: (card) => card.location || NOTHING, className: WORDS, sort: "location" },
+  { key: "came_in_with", label: "Came in with", cell: (card) => card.came_in_with || NOTHING, className: WORDS },
   {
     key: "purchase_date",
     label: "Purchase date",

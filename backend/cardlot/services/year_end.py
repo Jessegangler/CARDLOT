@@ -2,6 +2,8 @@
 
 Contents:
 * READ-ME-FIRST.txt: a one-page cover sheet with the key totals and what each file is for;
+The year is the business year; "Dec 31" below means its last day.
+
 * profit-and-loss.csv, balance-sheet.csv (Dec 31, with partner capital), trial-balance.csv;
 * general-ledger.csv: every booked line of the year, so any number can be traced;
 * cost-of-goods-by-card.csv: each card sold in the year with its price, cost and profit;
@@ -20,7 +22,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -41,23 +43,24 @@ from ..models import (
     SalePileItem,
 )
 from ..money import fmt, split_even
-from . import dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
+from . import business, dashboard, low_value_cards, periods, problems, reports, statements, stock_on_date
 from .receipts import RECEIPTS_FOLDER
 from .report_files import Table, csv_text, grid_table, statement_grid
 from .sale_changes import SaleChange, SalesOnDay, sale_changes
 from .uploads import UPLOADS_FOLDER
 
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
+QUARTER_END_MONTHS = (3, 6, 9, 12)
 COVER_SHEET = "READ-ME-FIRST.txt"
 # What each file in the package is for, in the order the cover sheet lists them.
 FILE_GUIDE = {
     "profit-and-loss.csv": "Income and expenses for the year.",
-    "balance-sheet.csv": "Assets, liabilities and each partner's capital on Dec 31.",
-    "trial-balance.csv": "Every account's balance on Dec 31.",
+    "balance-sheet.csv": "Assets, liabilities and each partner's capital on {last}.",
+    "trial-balance.csv": "Every account's balance on {last}.",
     "general-ledger.csv": "Every booked line of the year, to trace any number.",
     "cost-of-goods-by-card.csv": "Each card sold: price, cost and profit.",
     "refunds-and-returns.csv": "Refunds, returns and cancelled sales by date, older sales included.",
-    "unsold-inventory.csv": "Cards in stock on Dec 31, at cost.",
+    "unsold-inventory.csv": "Cards in stock on {last}, at cost.",
     "sales-tax-by-quarter.csv": "Michigan sales tax figures, Q1 to Q4.",
     "partner-shares.csv": "Net profit and each partner's third (1065 and K-1s).",
     "platform-sales.csv": "eBay and Whatnot income, to check against their 1099-Ks.",
@@ -81,7 +84,7 @@ class TaxSummary:
 
 def tax_summary(session: Session, year: int) -> TaxSummary:
     """Each partner's share is the one the profit split books (periods.split_year_profit), cent for cent."""
-    first, last = date(year, 1, 1), date(year, 12, 31)
+    first, last = business.year_bounds(session, year)
     profit = reports.net_profit_cents(session, first, last)
     shares = split_even(profit, len(periods.PARTNERS_IN_SPLIT))
     from_pile = low_value_cards.given_away(session, first, last)
@@ -101,26 +104,31 @@ def package_name(year: int) -> str:
 
 
 def year_end_package(session: Session, year: int, files_dir: Path | None) -> bytes:
-    first, last = date(year, 1, 1), date(year, 12, 31)
+    first, last = business.year_bounds(session, year)
     summary = tax_summary(session, year)
     changes = sale_changes(session)
+    name = business.report_name(session)
+
+    def printed(statement: statements.Statement) -> Table:
+        return grid_table(replace(statement_grid(statement), organisation=name))
+
     tables = {
-        "profit-and-loss.csv": grid_table(statement_grid(statements.profit_and_loss(session, first, last))),
-        "balance-sheet.csv": grid_table(statement_grid(statements.balance_sheet(session, last))),
-        "trial-balance.csv": grid_table(statement_grid(statements.trial_balance(session, last))),
+        "profit-and-loss.csv": printed(statements.profit_and_loss(session, first, last)),
+        "balance-sheet.csv": printed(statements.balance_sheet(session, last)),
+        "trial-balance.csv": printed(statements.trial_balance(session, last)),
         "general-ledger.csv": _general_ledger(session, first, last),
         "cost-of-goods-by-card.csv": _cost_of_goods_by_card(session, first, last, SalesOnDay(changes, last)),
         "refunds-and-returns.csv": _refunds_and_returns([c for c in changes if first <= c.day <= last]),
         "unsold-inventory.csv": _unsold_inventory(session, last),
-        "sales-tax-by-quarter.csv": _sales_tax_by_quarter(session, year),
+        "sales-tax-by-quarter.csv": _sales_tax_by_quarter(session, first, last),
         **_tax_summary_tables(summary),
     }
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as package:
-        package.writestr(COVER_SHEET, _cover_sheet(summary))
+        package.writestr(COVER_SHEET, _cover_sheet(summary, first, last))
         for name, table in tables.items():
             package.writestr(name, csv_text(table))
-        for upload in _uploads_of_year(session, files_dir, year):
+        for upload in _uploads_of_year(session, files_dir, first, last):
             package.write(upload, f"{UPLOADS_FOLDER}/{upload.name}")
         for stored_path, name in _receipts_of_year(session, files_dir, first, last):
             package.write(stored_path, f"{RECEIPTS_FOLDER}/{name}")
@@ -129,7 +137,18 @@ def year_end_package(session: Session, year: int, files_dir: Path | None) -> byt
 
 def _general_ledger(session: Session, first: date, last: date) -> Table:
     rows = session.execute(
-        select(JournalEntry, JournalLine, Account)
+        select(
+            JournalEntry.entry_date,
+            JournalEntry.id,
+            JournalEntry.reference,
+            JournalEntry.source,
+            JournalEntry.status,
+            Account.code,
+            Account.name,
+            JournalLine.description,
+            JournalLine.debit_cents,
+            JournalLine.credit_cents,
+        )
         .join(JournalLine, JournalLine.entry_id == JournalEntry.id)
         .join(Account, Account.id == JournalLine.account_id)
         .where(JournalEntry.status.in_(reports.BOOKED_STATUSES), JournalEntry.entry_date.between(first, last))
@@ -138,18 +157,18 @@ def _general_ledger(session: Session, first: date, last: date) -> Table:
     table = [["Date", "Entry", "Reference", "Source", "Status", "Code", "Account", "Description", "Debit", "Credit"]]
     table += [
         [
-            entry.entry_date.isoformat(),
-            str(entry.id),
-            entry.reference,
-            entry.source.value,
-            entry.status.value,
-            account.code or "",
-            account.name,
-            line.description,
-            fmt(line.debit_cents, blank_zero=True),
-            fmt(line.credit_cents, blank_zero=True),
+            row.entry_date.isoformat(),
+            str(row.id),
+            row.reference,
+            row.source.value,
+            row.status.value,
+            row.code or "",
+            row.name,
+            row.description,
+            fmt(row.debit_cents, blank_zero=True),
+            fmt(row.credit_cents, blank_zero=True),
         ]
-        for entry, line, account in rows
+        for row in rows
     ]
     return table
 
@@ -268,9 +287,16 @@ def _unsold_inventory(session: Session, last: date) -> Table:
     return table
 
 
-def _sales_tax_by_quarter(session: Session, year: int) -> Table:
+def _sales_tax_by_quarter(session: Session, first: date, last: date) -> Table:
+    """The four calendar quarters that end within the business year: sales tax doesn't follow the business year."""
     table = [["Quarter", "Michigan taxable", "Out of state", "Shipping left out", "Tax collected", "Tax owed at end"]]
-    for quarter in QUARTERS:
+    ending = [
+        (year, quarter)
+        for year in (first.year, last.year)
+        for quarter, month in zip(QUARTERS, QUARTER_END_MONTHS, strict=True)
+        if (first.year, first.month) <= (year, month) <= (last.year, last.month)
+    ]
+    for year, quarter in dict.fromkeys(ending):
         figures = periods.sales_tax_quarter(session, f"{year}-{quarter}")
         table.append(
             [
@@ -285,12 +311,12 @@ def _sales_tax_by_quarter(session: Session, year: int) -> Table:
     return table
 
 
-def _uploads_of_year(session: Session, files_dir: Path | None, year: int) -> list[Path]:
+def _uploads_of_year(session: Session, files_dir: Path | None, first: date, last: date) -> list[Path]:
     """eBay payout files and statements belong to the year of the payouts and lines in them. Any other upload
     (Xero history, inventory sheet) to the year it was uploaded: kept names start with <YYYYMMDD-HHMMSS>."""
     if files_dir is None or not (files_dir / UPLOADS_FOLDER).is_dir():
         return []
-    first, last = date(year, 1, 1), date(year, 12, 31)
+    uploaded = (f"{first:%Y%m%d}", f"{last:%Y%m%d}")
     dated = session.execute(select(Payout.file_name, Payout.deposit_date)).all()
     dated += session.execute(select(FeedLine.file_name, FeedLine.line_date)).all()
     dated_files = {name for name, _ in dated}
@@ -298,7 +324,7 @@ def _uploads_of_year(session: Session, files_dir: Path | None, year: int) -> lis
     return sorted(
         path
         for path in (files_dir / UPLOADS_FOLDER).iterdir()
-        if path.name in in_year or (path.name not in dated_files and path.name.startswith(str(year)))
+        if path.name in in_year or (path.name not in dated_files and uploaded[0] <= path.name[:8] <= uploaded[1])
     )
 
 
@@ -330,11 +356,12 @@ def _receipts_of_year(session: Session, files_dir: Path | None, first: date, las
     return found
 
 
-def _cover_sheet(summary: TaxSummary) -> str:
+def _cover_sheet(summary: TaxSummary, first: date, last: date) -> str:
     """Key totals first, then one line per file, so the accountant knows where to look before opening anything."""
     lines = [
         f"CARDLOT tax-time package, {summary.year}",
         "A three-partner LLC taxed as a partnership; each partner holds one third.",
+        *_business_year_lines(first, last),
         "",
         "Key totals",
         f"  Net profit: {fmt(summary.net_profit_cents)}",
@@ -346,8 +373,19 @@ def _cover_sheet(summary: TaxSummary) -> str:
     ]
     lines += _giveaway_lines(summary.giveaways)
     lines += ["", "Files (CSV files open in Excel)"]
-    lines += [f"  {name:<28} {purpose}" for name, purpose in FILE_GUIDE.items()]
+    last_day = f"{last:%b} {last.day}"
+    lines += [f"  {name:<28} {purpose.format(last=last_day)}" for name, purpose in FILE_GUIDE.items()]
     return "\r\n".join(lines) + "\r\n"
+
+
+def _business_year_lines(first: date, last: date) -> list[str]:
+    """Said only when the business year is not the calendar year, which 1099-Ks always are."""
+    if first.month == 1:
+        return []
+    return [
+        f"Business year: {first:%b} {first.day}, {first.year} to {last:%b} {last.day}, {last.year}.",
+        "1099-Ks cover calendar years, so their totals won't match this year's.",
+    ]
 
 
 def _giveaway_lines(giveaways: low_value_cards.Pool) -> list[str]:

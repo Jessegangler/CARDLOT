@@ -22,8 +22,8 @@ from .. import audit
 from ..errors import BookkeepingError, NotFound
 from ..models import Card, CardStatus, Channel, RestoredCard, RestoreNote, User, utcnow
 from ..money import dollars
+from ..permissions import Permission, require
 from .backup_zip import DATABASE_IN_ZIP
-from .ledger import require_approver
 
 STATUS_WORDS = {
     CardStatus.HOLD: "on Hold",
@@ -59,7 +59,10 @@ class CardThen:
 
 def compare(session: Session, note: RestoreNote, saved_first: Path, *, undo: bool) -> None:
     """Make the list for a restore just done. ``undo``: today came back over an older day, so a card that moved on
-    in between (Hold then, sold now) is right as it is; only what was done during the restore is listed."""
+    in between (Hold then, sold now) is right as it is; only what was done during the restore is listed.
+    Without a ZIP, as on a new PC, ``note.compared`` stays off and the screen asks to check the cards by hand."""
+    if not zipfile.is_zipfile(saved_first):
+        return
     with tempfile.TemporaryDirectory() as scratch, zipfile.ZipFile(saved_first) as archive:
         with closing(sqlite3.connect(archive.extract(DATABASE_IN_ZIP, scratch))) as books:
             before, sales = _cards(books), _last_sales(books)
@@ -98,7 +101,7 @@ def open_cards(session: Session) -> list[RestoredCard]:
 
 def settle(session: Session, user: User, row_id: int) -> None:
     """Someone looked at the card in hand and says the books are right about it, or that they will put it right."""
-    require_approver(user, "settle cards after a restore")
+    require(user, "settle cards after a restore", Permission.ACCOUNT)
     row = next((row for row in open_cards(session) if row.id == row_id), None)
     if row is None:
         raise NotFound("That card isn't on the list any more.")

@@ -17,13 +17,18 @@ export function appInitialState(logic) {
     mePicture: null,
     /** From /api/auth/me: whether sign-in is on (CARDLOT_SIGN_IN), or null before it answers. Only on shows Log out. */
     signInOn: null,
-    /** Server role (B0): "approver" posts, reverses and locks; "partner" drafts; "accountant" reads. */
+    /** The signed-in person's number, and their role with its name. What they may do is in lib/whoIsIn.ts. */
+    meId: null,
     role: "",
+    roleName: "",
     toast: "",
     loginName: "",
     loginPassword: "",
     loginError: "",
     loginBusy: false,
+    /** After a right password: "code" asks for their code, "setUp" lets them set up the second step first. */
+    loginStep: "",
+    loginCode: "",
     themePick: false,
     themes: logic.loadThemes(),
     menu: false,

@@ -14,6 +14,7 @@ from cardlot.ebay import (
     BASIC_SIGN_IN_SCOPES,
     CONNECTION_FAILED,
     SCOPE_CANCEL,
+    SCOPE_CLAIMS,
     SCOPE_MESSAGES,
     SCOPE_ORDERS,
     SCOPE_ORDERS_CHANGE,
@@ -21,6 +22,7 @@ from cardlot.ebay import (
     SELLER_SCOPES,
     SIGN_IN_SCOPES,
     SIGN_IN_WITHOUT_CANCELLING,
+    SIGN_IN_WITHOUT_CLAIMS,
     EbayError,
 )
 from cardlot.models import AuditLog, Card, CardStatus, Channel, EbayConnection, RestoreNote, Role, StillLiveOnEbay, User
@@ -84,7 +86,10 @@ class FakeEbay:
         assert code == "TEST code"
         return "TEST-refresh"
 
-    def seller_token(self, refresh_token):
+    def signed_in_user(self, _token):
+        return "TEST-user"
+
+    def seller_token(self, refresh_token, _scopes=()):
         assert refresh_token == "TEST-refresh"
         return "TEST-token"
 
@@ -274,9 +279,13 @@ def test_the_sign_in_asks_for_every_permission_at_once_and_can_fall_back_to_list
     assert client.app.state.ebay.scopes_asked == list(SIGN_IN_SCOPES)
     assert {SCOPE_ORDERS, SCOPE_ORDERS_CHANGE, SCOPE_PAYOUTS, SCOPE_MESSAGES} <= set(SIGN_IN_SCOPES)
 
+    client.post("/api/sabo/ebay/sign-in", json={"without_claims": True})
+    assert client.app.state.ebay.scopes_asked == list(SIGN_IN_WITHOUT_CLAIMS)
+    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CLAIMS) == {SCOPE_CLAIMS}
+
     client.post("/api/sabo/ebay/sign-in", json={"without_cancelling": True})
     assert client.app.state.ebay.scopes_asked == list(SIGN_IN_WITHOUT_CANCELLING)
-    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CANCELLING) == {SCOPE_CANCEL}
+    assert set(SIGN_IN_SCOPES) - set(SIGN_IN_WITHOUT_CANCELLING) == {SCOPE_CANCEL, SCOPE_CLAIMS}
 
     state = client.post("/api/sabo/ebay/sign-in", json={"basic": True}).json()["url"].split("state=")[1]
     assert client.app.state.ebay.scopes_asked == list(BASIC_SIGN_IN_SCOPES)

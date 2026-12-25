@@ -1,6 +1,7 @@
 // One card in Sabo's list: what we paid, both eBay prices, Sabo's advice, and the button that puts it on eBay.
 
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { cardLink } from "../cards/cardLink";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { costLabel } from "../cards/cardTableLogic";
@@ -109,12 +110,18 @@ function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; 
           className="in"
           inputMode="decimal"
           placeholder="Sold for $"
+          disabled={!can("edit_cards")}
           aria-label={`Sold price of ${card.serial}`}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => (e.key === "Enter" ? save() : undefined)}
         />
-        <button className="btn2" disabled={busy || (typed.trim() !== "" && cents === null)} onClick={save}>
+        <button
+          className="btn2"
+          hidden={!can("edit_cards")}
+          disabled={busy || (typed.trim() !== "" && cents === null)}
+          onClick={save}
+        >
           Use
         </button>
       </span>
@@ -180,6 +187,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
       onAdded={onPhotoAdded}
     />
   ));
+  const canList = can("list_on_ebay");
   return (
     <div className="saboSeller-listing">
       <ListingPreview
@@ -189,7 +197,11 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         priceCents={priceCents}
         conditionLabel={conditionLabel}
         shipping={shipping ?? "Our usual eBay shipping policy, from eBay set-up."}
-        toFill={<FillDetails cardId={card.id} toFill={preview.data?.to_fill ?? []} onSaved={preview.reload} />}
+        toFill={
+          can("edit_cards") ? (
+            <FillDetails cardId={card.id} toFill={preview.data?.to_fill ?? []} onSaved={preview.reload} />
+          ) : null
+        }
         photos={photoSlots}
       />
       {graded ? null : (
@@ -230,7 +242,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
           onChange={(e) => setPrice(e.target.value)}
         />
       </label>
-      <div>
+      <div hidden={!canList}>
         <button className={check.sell ? "btn" : "btn2"} disabled={busy || block !== ""} onClick={list}>
           {busy ? "Listing…" : priceCents === null ? "List it" : `List it for ${formatCents(priceCents)}`}
         </button>
@@ -248,7 +260,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         />
       ) : card.group_count === 1 ? (
         <button className="linkish" onClick={() => setByHand(true)}>
-          List it on eBay&apos;s own site instead
+          {canList ? "List it on eBay's own site instead" : "See the details to copy"}
         </button>
       ) : null}
     </div>

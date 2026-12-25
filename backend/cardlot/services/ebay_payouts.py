@@ -13,7 +13,7 @@ import re
 from collections import defaultdict
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError, ImportRefused
@@ -29,12 +29,12 @@ from ..models import (
     Payout,
     PayoutLine,
     PayoutStatus,
-    Role,
     Sale,
     SaleItem,
     User,
 )
 from ..money import split_proportional
+from ..permissions import Permission, may, require
 from . import accounts as acct
 from . import consigned_sales, ledger
 from .cards import SELLABLE_STATUSES, take_one_sold
@@ -63,7 +63,7 @@ REVIEW_SEVERAL = (
 )
 REVIEW_NO_CARD = "No card with this Custom Label or Item ID: pick the card."
 REVIEW_PURCHASE = "eBay purchase paid from eBay funds: record it as a purchase (B1). Held in 9000."
-REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for Jesse."
+REVIEW_UNKNOWN = "Unknown line type '{raw}': held in 9000 for the approver."
 REVIEW_RESIDUAL = "Line parts do not add up to its net amount: {cents} cents held in 9000."
 
 
@@ -78,7 +78,7 @@ def import_ebay_file(
     """Import every payout in the file, or only the one named, all or nothing. Raises ImportRefused with the reason.
     ``by_itself``: CARDLOT fetched it without a person (#229). Then it always stays a draft for Jesse."""
     if not by_itself:
-        ledger.require_writer(user, "import payouts")
+        require(user, "import payouts", Permission.KEEP_BOOKS)
     parsed = ebay_payout.parse(data)
     rows_by_payout = _group_rows_by_payout(parsed)
     single_payout = len(rows_by_payout) == 1
@@ -111,7 +111,7 @@ def payout_refs(data: bytes | str) -> list[str]:
 
 def match_line(session: Session, user: User | None, payout: Payout, line_id: int, card_id: int) -> Payout:
     """Jesse picks the card for an unmatched order line (review list), then the entries are rebuilt."""
-    ledger.require_writer(user, "match payout lines")
+    require(user, "match payout lines", Permission.KEEP_BOOKS)
     _require_draft(payout)
     line = next((line for line in payout.lines if line.id == line_id), None)
     if line is None or line.kind != ORDER or line.card_id is not None:
@@ -127,12 +127,20 @@ def match_line(session: Session, user: User | None, payout: Payout, line_id: int
 
 def approve_payout(session: Session, user: User | None, payout: Payout) -> Payout:
     """Jesse posts both entries together (never apart, B11 A). Lines held in 9000 stay flagged for month end."""
-    ledger.require_approver(user, "approve payouts")
+    require(user, "approve payouts", Permission.POST)
     _require_draft(payout)
     if payout.failed_checks:
         raise BookkeepingError(f"Fix the failed checks first: {payout.failed_checks}")
     _post_both(session, user, payout)
     return payout
+
+
+def is_waiting_payout_entry(session: Session, entry: JournalEntry) -> bool:
+    """One of the two entries of a payout that isn't approved yet."""
+    waiting = select(Payout.id).where(
+        or_(Payout.entry_id == entry.id, Payout.cogs_entry_id == entry.id), Payout.status == PayoutStatus.DRAFT
+    )
+    return session.scalars(waiting).first() is not None
 
 
 def title_suggestions(session: Session, line: PayoutLine) -> list[Card]:
@@ -171,7 +179,7 @@ def rebuild_entries(session: Session, user: User | None, payout: Payout) -> Payo
     _store_net_after_fees(session, payout)
     payout.failed_checks = "\n".join(_failed_checks(session, payout))
     needs_review = any(line.review_reason for line in payout.lines)
-    if not payout.failed_checks and not needs_review and user is not None and user.role == Role.APPROVER:
+    if not payout.failed_checks and not needs_review and may(user, Permission.POST):
         _post_both(session, user, payout)
     return payout
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConsignmentTab } from "./ConsignmentTab";
 
@@ -22,9 +22,21 @@ const card = (id: number) => ({
   lost_owed_cents: 0,
   sold: [],
 });
+const pile = {
+  id: 5,
+  name: "TEST their box",
+  asking_price_cents: 50,
+  left: 180,
+  sold: 20,
+  price_cents: 1000,
+  owner_cents: 800,
+  given_back: 0,
+  lost: 0,
+  lost_owed_cents: 0,
+};
 const page = {
   consignments: [
-    { ...deal, id: 1, direction: "in", name: "TEST Mike", cards: [card(1), card(2)] },
+    { ...deal, id: 1, direction: "in", name: "TEST Mike", cards: [card(1), card(2)], piles: [pile] },
     { ...deal, id: 2, direction: "out", contact_id: 8, name: "TEST Shop", cards: [card(3)] },
   ],
   balances: [{ contact_id: 7, direction: "in", open_cents: 8000 }],
@@ -44,7 +56,7 @@ beforeEach(async () => {
       return new Response(JSON.stringify(init?.body ? changed : page));
     }),
   );
-  render(<ConsignmentTab v={{ cardsAdded: 0, role: "approver", inventoryChanged }} />);
+  render(<ConsignmentTab v={{ cardsAdded: 0, role: "approver", canPost: true, inventoryChanged }} />);
   await screen.findByText("TEST Mike");
 });
 afterEach(() => {
@@ -76,6 +88,7 @@ it("takes in someone's cards with the fee and a lowest price", async () => {
         fee_per_card_cents: null,
         notes: "",
         cards: [{ description: "TEST rookie", lowest_price_cents: 4000 }],
+        piles: [],
       },
     },
   ]);
@@ -114,5 +127,45 @@ it("books what a seller sold for us, with their fee worked out", async () => {
   expect(calls[0]).toMatchObject({
     path: "/api/consignments/2/sold",
     body: { card_id: 3, price_cents: 5000, fee_cents: 1000, post_now: true },
+  });
+});
+
+it("takes in cards kept by count as a pile, without one single card", async () => {
+  press("Take in someone's cards");
+  type("Whose cards *", "TEST Ann");
+  press("+ A pile kept by count");
+  type("Name of pile 1", "TEST Ann's box");
+  expect(screen.getByRole("alert").textContent).toContain("Give each pile a name and a number of cards");
+  type("Cards in pile 1", "1,200");
+  type("Asking price per card in pile 1", "0.50");
+  press("Take in 1,200 cards");
+  await waitFor(() => expect(inventoryChanged).toHaveBeenCalledWith("1,200 cards taken in for TEST Ann."));
+  expect(calls[0].body).toMatchObject({
+    cards: [],
+    piles: [{ name: "TEST Ann's box", cards: 1200, asking_price_cents: 50 }],
+  });
+});
+
+it("shows what became of a pile, and gives cards of it back", async () => {
+  expect(screen.getByText("20 cards sold for $10.00, theirs $8.00.")).toBeTruthy();
+  press("Give some back");
+  type("How many cards *", "181");
+  expect(screen.getByRole("alert").textContent).toBe("Only 180 cards left.");
+  type("How many cards *", "80");
+  press("Give them back");
+  await waitFor(() => expect(inventoryChanged).toHaveBeenCalledWith("80 cards given back to TEST Mike."));
+  expect(calls[0]).toMatchObject({ path: "/api/inventory/low-value/back", body: { pile_id: 5, cards: 80 } });
+});
+
+it("marks cards of a pile lost with what we owe for them", async () => {
+  fireEvent.click(within(screen.getByRole("group", { name: "TEST their box" })).getByText("Lost or damaged"));
+  type("How many cards *", "5");
+  type("What happened *", "TEST water");
+  type("What we owe them for all of these *", "3");
+  press("Mark as lost");
+  await waitFor(() => expect(inventoryChanged).toHaveBeenCalledWith("5 cards marked lost. We owe TEST Mike $3.00."));
+  expect(calls[0]).toMatchObject({
+    path: "/api/inventory/low-value/lost",
+    body: { pile_id: 5, cards: 5, owed_cents: 300, note: "TEST water" },
   });
 });

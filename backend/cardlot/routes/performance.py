@@ -7,12 +7,12 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError
-from ..models import Channel, GoalMetric, GoalPeriod
-from ..services import goals, performance
+from ..models import Channel, ExpenseNoteKind, GoalMetric, GoalPeriod
+from ..services import avoidable_costs, goals, performance
 from ..services.beside_profit import beside_profit
 from ..services.completed_sales import completed_sales, set_sheet_channel
 from ..services.lots import lot_figures
@@ -43,7 +43,7 @@ def sales_list(session: DbSession, _user: CurrentUser, date_from: date, date_to:
     ``unknown`` for a sale that came in with the inventory sheet, and ``net_cents`` is the price when the fees are not
     known."""
     _check_range(date_from, date_to)
-    return [asdict(sale) for sale in completed_sales(session, date_from, date_to)]
+    return [vars(sale) for sale in completed_sales(session, date_from, date_to)]
 
 
 @router.get("/expenses")
@@ -61,6 +61,48 @@ def get_beside_profit(session: DbSession, _user: CurrentUser, year: Annotated[in
     return [asdict(month) for month in beside_profit(session, year)]
 
 
+@router.get("/avoidable-costs")
+def get_avoidable_costs(session: DbSession, _user: CurrentUser) -> dict:
+    """``{costs, notes}``, over all time. costs: ``[{kind, card_id, description, on, amount_cents, price_cents,
+    note}]``, where ``kind`` is lost_card or high_fees. notes, what the partners wrote: ``[{id, kind, text,
+    amount_cents, about_id}]``, where ``kind`` is cost or lesson and ``about_id`` the written cost a lesson answers."""
+    return {
+        "costs": [asdict(cost) for cost in avoidable_costs.avoidable_costs(session)],
+        "notes": [
+            {
+                "id": note.id,
+                "kind": note.kind,
+                "text": note.text,
+                "amount_cents": note.amount_cents,
+                "about_id": note.about_id,
+            }
+            for note in avoidable_costs.notes(session)
+        ],
+    }
+
+
+class ExpenseNoteIn(BaseModel):
+    kind: ExpenseNoteKind
+    text: str = Field(max_length=300)
+    amount_cents: int | None = Field(default=None, gt=0)
+    about_id: int | None = None
+
+
+@router.post("/expense-notes")
+def add_expense_note(body: ExpenseNoteIn, session: DbSession, user: CurrentUser) -> dict:
+    """Write down an avoidable cost or a lesson: ``{id}``."""
+    note = avoidable_costs.add_note(session, user, body.kind, body.text, body.amount_cents, body.about_id)
+    session.commit()
+    return {"id": note.id}
+
+
+@router.delete("/expense-notes/{note_id}")
+def delete_expense_note(note_id: int, session: DbSession, user: CurrentUser) -> dict:
+    avoidable_costs.delete_note(session, user, note_id)
+    session.commit()
+    return {"deleted": True}
+
+
 @router.get("/data-check")
 def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
     """What there is to work with: ``{cards, recorded_sales, sold_without_sale, booked_expenses,
@@ -71,7 +113,7 @@ def get_data_check(session: DbSession, _user: CurrentUser) -> dict:
 @router.get("/lots")
 def get_lots(session: DbSession, _user: CurrentUser) -> list[dict]:
     """Every lot's money back against its cost. See services/lots.py for the fields."""
-    return [asdict(lot) for lot in lot_figures(session)]
+    return [vars(lot) for lot in lot_figures(session)]
 
 
 class SheetChannel(BaseModel):
@@ -88,17 +130,35 @@ def put_sheet_channel(body: SheetChannel, session: DbSession, user: CurrentUser)
 
 
 class Goals(BaseModel):
-    """What to reach every month, quarter or year: sales and profit in cents, and cards sold. null means no goal."""
+    """What to reach every month, quarter or year: sales and profit in cents, cards sold, and
+    the most days a card may take to sell. null means no goal."""
 
     sales: int | None = Field(default=None, gt=0)
     profit: int | None = Field(default=None, gt=0)
     cards: int | None = Field(default=None, gt=0)
+    days: int | None = Field(default=None, gt=0)
 
 
 @router.get("/goals")
 def get_goals(session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH) -> Goals:
     """The goals for every month, quarter or year (``period``, monthly when left out). Shared by all partners."""
     return Goals(**goals.goals_for(session, period))
+
+
+class GoalTargetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    metric: GoalMetric
+    starts: date
+    target: int | None
+
+
+@router.get("/goals/history")
+def get_goal_history(
+    session: DbSession, _user: CurrentUser, period: GoalPeriod = GoalPeriod.MONTH
+) -> list[GoalTargetOut]:
+    """What each goal was from which period on (#516)."""
+    return [GoalTargetOut.model_validate(row) for row in goals.targets(session, period)]
 
 
 @router.put("/goals")

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Account
+from ..models import Account, BusinessProfile
 
 BUSINESS_BANK = "JLJCARDLOT LLC"
 PAYPAL = "PayPal"
@@ -64,6 +64,12 @@ ACCOUNT_BY_PAYMENT_METHOD: dict[PaymentMethod, str] = {
     PaymentMethod.ZELLE: BUSINESS_BANK,
 }
 
+# B5 C: the fee account per way of being paid. Zelle, bank and cash charge no fee.
+FEE_ACCOUNT_BY_PAYMENT_METHOD = {
+    PaymentMethod.PAYPAL: PAYPAL_FEES,
+    PaymentMethod.VENMO: MERCHANT_FEES,
+}
+
 
 class Partner(enum.StrEnum):
     JESSE = "jesse"
@@ -82,9 +88,29 @@ class PersonalPaymentChoice(enum.StrEnum):
     ADD_TO_CAPITAL = "add_to_capital"
 
 
+def chosen_bank(session: Session) -> Account | None:
+    """The bank account picked in Settings › My business, or None while none is picked."""
+    profile = session.scalars(select(BusinessProfile).limit(1)).first()
+    if not profile or not profile.bank_account_id:
+        return None
+    chosen = session.get(Account, profile.bank_account_id)
+    # Never fall back to another account: the money would be booked where nobody said.
+    if chosen is None or not chosen.is_bank:
+        raise BookkeepingError("The bank account picked in Settings › My business is missing. Tell the approver.")
+    return chosen
+
+
+def business_bank_name(session: Session) -> str:
+    chosen = chosen_bank(session)
+    return chosen.name if chosen else BUSINESS_BANK
+
+
 def find_account_id(session: Session, code_or_name: str) -> int | None:
     """The id of the account with this Xero code, or this name for the uncoded bank accounts. None when the chart
-    does not have it, for screens that work before the books are set up."""
+    does not have it, for screens that work before the books are set up. ``BUSINESS_BANK`` means the account picked
+    in Settings, when one is."""
+    if code_or_name == BUSINESS_BANK and (chosen := chosen_bank(session)):
+        return chosen.id
     return session.scalars(
         select(Account.id).where((Account.code == code_or_name) | (Account.name == code_or_name))
     ).first()

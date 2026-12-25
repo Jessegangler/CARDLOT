@@ -1,8 +1,9 @@
 """Backups of the books (issue 138): the database and every uploaded file, checked before a copy counts.
 
 A backup is one file, ``cardlot-checked-<date-time>.db``. It gets that name only after it passed its check, so a
-half-written or damaged copy never looks like a backup. The uploaded files never change once saved, so all backups in
-a folder share one copy of them, in ``files`` next to the databases.
+half-written or damaged copy never looks like a backup. The uploaded files don't change once saved, so all backups in
+a folder share one copy of them, in ``files`` next to the databases. Only uploads.forget_buyers changes one, and the
+copy follows because the size differs.
 """
 
 from __future__ import annotations
@@ -79,16 +80,6 @@ class Contents:
     cards: int
 
 
-def save_backup(database: Path, backups_dir: Path) -> Path:
-    """Copy only the database, for the copy taken before the inventory is emptied for testing."""
-    target = backups_dir / f"cardlot-{datetime.now(UTC):{STAMP_FORMAT}}.db"
-    with _plain_reasons("The backup was not made, so nothing was changed"):
-        backups_dir.mkdir(parents=True, exist_ok=True)
-        with _finished_or_gone(target) as unfinished:
-            _copy_database(database, unfinished)
-    return target
-
-
 def is_running() -> bool:
     return _one_at_a_time.locked()
 
@@ -157,7 +148,7 @@ def good_backups(folder: Path) -> list[Backup]:
 
 def all_copies(folder: Path) -> list[Backup]:
     """Good backups, and the copies that were never checked: from before backups were automatic, and from emptying the
-    inventory for testing. Newest first."""
+    inventory for testing before #475. Newest first."""
     good = good_backups(folder)
     checked = {backup.path for backup in good}
     unchecked = [
@@ -169,7 +160,10 @@ def all_copies(folder: Path) -> list[Backup]:
 
 
 def newest_good(folder: Path) -> Backup | None:
-    return next(iter(good_backups(folder)), None)
+    """Never one dated ahead, made while the computer's clock was wrong: until that day came, no new backup would be
+    due and none would reach the second folder."""
+    now = datetime.now(UTC)
+    return next((backup for backup in good_backups(folder) if backup.made_at <= now), None)
 
 
 def backups_to_keep(newest_first: list[Backup]) -> set[Backup]:

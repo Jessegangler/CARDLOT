@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..deps import CurrentUser, DbSession
-from ..services import sabo_watches
-from ..services.ledger import require_writer
+from ..permissions import Permission, require
+from ..services import business, sabo_watches
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
 
@@ -76,7 +76,7 @@ def _watch_out(state: sabo_watches.WatchState) -> WatchOut:
 
 
 def _suggestions_out(session: DbSession) -> SuggestionsOut:
-    found = sabo_watches.suggestions(session, date.today())
+    found = sabo_watches.suggestions(session, business.today(session))
     return SuggestionsOut(
         suggestions=[
             SuggestionOut(
@@ -104,7 +104,7 @@ def list_watches(session: DbSession, _user: CurrentUser) -> list[WatchOut]:
 def change_watch(key: str, body: WatchIn, session: DbSession, user: CurrentUser) -> WatchOut:
     """Any partner; the accountant's login is read-only. Sabo looks again at once, so the box matches."""
     state = sabo_watches.change_watch(session, user, key, active=body.active, number=body.number, bell=body.bell)
-    sabo_watches.run_checks(session, date.today())
+    sabo_watches.run_checks(session, business.today(session))
     session.commit()
     return _watch_out(state)
 
@@ -117,14 +117,14 @@ def list_suggestions(session: DbSession, _user: CurrentUser) -> SuggestionsOut:
 @router.post("/suggestions/check")
 def check_now(session: DbSession, user: CurrentUser) -> SuggestionsOut:
     """Look now instead of waiting for the hourly check. Sabo only reads, but the accountant can't start it."""
-    require_writer(user, "ask Sabo to look again")
-    sabo_watches.run_checks(session, date.today())
+    require(user, "ask Sabo to look again", Permission.LIST_ON_EBAY)
+    sabo_watches.run_checks(session, business.today(session))
     session.commit()
     return _suggestions_out(session)
 
 
 @router.post("/suggestions/{finding_id}/not-now")
 def not_now(finding_id: int, session: DbSession, user: CurrentUser) -> SuggestionsOut:
-    sabo_watches.not_now(session, user, finding_id, date.today())
+    sabo_watches.not_now(session, user, finding_id, business.today(session))
     session.commit()
     return _suggestions_out(session)

@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..models import Card, CardStatus, Channel, Contact, EntrySource, JournalEntry, User
 from ..money import dollars, split_even, split_proportional
+from ..permissions import Permission, require
 from . import accounts as acct
 from .booking import book
 from .card_names import use_one_spelling
 from .cards import card_leaving, create_card, load_own_card, take_one_sold
 from .grading import save_submission
-from .ledger import LineInput, require_writer
+from .ledger import LineInput
 from .lots import check_lot_date
 from .sales import take_tax_out
 
@@ -76,7 +77,7 @@ def record_purchase(
     """B1 A and B: Debit 1290 per card or group, 5300 shipping, 6391 tax; credit the payment account.
     ``channel`` is where the cards were bought (eBay, Whatnot, direct, in person), for the purchases summary. ``lot``
     groups the cards in the lot tracker; it can't be one with cards bought on another date."""
-    require_writer(user, "record purchases")
+    require(user, "record purchases", Permission.BUY)
     if not cards:
         raise BookkeepingError("A purchase needs at least one card.")
     entered_total = sum(card.price_cents for card in cards)
@@ -126,7 +127,7 @@ def _purchase_warnings(session: Session, vendor_id: int | None, sales_tax_cents:
     if vendor and vendor.accepts_resale_certificate and sales_tax_cents:
         warnings.append(f"{vendor.name} accepts Michigan Form 3372: sales tax should not have been paid.")
     if payment.method == acct.PaymentMethod.PARTNER_PERSONAL:
-        warnings.append("A partner paid personally. Flagged for Jesse.")
+        warnings.append("A partner paid personally. Flagged for the approver.")
     return warnings
 
 
@@ -155,7 +156,7 @@ def record_trade(
     """B1 D: our cards are sold for what they counted for, and theirs are bought for that plus the cash we paid, or
     less the cash they paid us (#271). Credit 4000 and the sales tax, move our cards' cost 1290 -> 5000, debit 1290 for
     the new cards. The cash goes through ``cash_method``. ``to_reseller``: a store or dealer that sells the cards on."""
-    require_writer(user, "record trades")
+    require(user, "record trades", Permission.BUY)
     credits = [card.credit_cents for card in cards_out]
     if any(credit <= 0 for credit in credits):
         raise BookkeepingError("Say what each of our cards counted for.")
@@ -240,7 +241,7 @@ def send_to_grader(
 ) -> JournalEntry:
     """B1 E: each card's cost goes up by its fee plus an even share of shipping and insurance. With a grader, the
     submission is kept too, for the At grader page."""
-    require_writer(user, "record grading submissions")
+    require(user, "record grading submissions", Permission.BUY)
     if not card_ids:
         raise BookkeepingError("Pick at least one card to send for grading.")
     cards = [load_own_card(session, card_id) for card_id in card_ids]

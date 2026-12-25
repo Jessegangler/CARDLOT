@@ -4,25 +4,8 @@
   flex-wrap: wrap;
   flex: 1;
 }
-.perf-side {
-  flex: 1 1 220px;
-  max-width: 260px;
-  box-sizing: border-box;
-  padding: 18px 12px;
-  background: var(--card);
-  border-right: 1px solid var(--line);
-}
-.perf-side .lbl {
-  padding: 0 14px 10px;
-}
 .perf-main {
   flex: 999 1 560px;
-  min-width: 0;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 24px;
 }
 .perf-head {
   display: flex;
@@ -745,32 +728,79 @@
 .perf-detail td {
   background: var(--soft);
 }
-.perf-group-cards {
-  list-style: none;
-  margin: 0;
-  padding: 4px 0;
-  display: grid;
-  gap: 4px;
-}
-.perf-group-cards li {
-  display: grid;
-  grid-template-columns: 1fr 90px 80px 80px;
-  gap: 10px;
-  font-size: 13px;
-  text-align: left;
-}
-.perf-group-cards li > :nth-child(n + 3) {
-  text-align: right;
-}
 .perf-more {
   margin-top: 8px;
 }
 /* A sale that opens its card (inventory/cards/cardLink.ts). */
 div.perf-sale[data-open-card]:hover,
-.perf-listed[data-open-card]:hover,
-.perf-group-cards li[data-open-card]:hover {
+.perf-listed[data-open-card]:hover {
   background: var(--hover);
 }
 .perf-sale b[data-open-card]:hover {
   text-decoration: underline;
+}
+
+/* Avoidable costs and lessons learned (AvoidableCosts.tsx) */
+.perf-notes .perf-sale-card {
+  flex: 1;
+}
+.perf-notes .perf-sale-card b {
+  white-space: normal;
+}
+.perf-notes .chip {
+  flex: none;
+}
+.perf-notes > .lbl {
+  margin-bottom: 8px;
+}
+.perf-scroll {
+  max-height: 260px;
+  margin-top: 8px;
+  padding-right: 8px;
+  overflow-y: auto;
+}
+.perf-needs-lesson {
+  padding: 8px 0 12px;
+  border-top: 1px solid var(--track);
+  font-size: 13px;
+}
+.perf-add-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.perf-add-note .in {
+  flex: 1 1 220px;
+}
+.perf-add-note .in.amount {
+  flex: 0 1 120px;
+}
+/* The rows and names to press have room for a finger. */
+@media (max-width: 619px), (pointer: coarse) {
+  .perf-expand,
+  .perf-lot-name,
+  .purchases-expand,
+  .kept-open,
+  .profit-result,
+  .channel-part,
+  .perf-main button:is(:not([class]), .dimmed) {
+    min-height: 44px;
+  }
+  .perf-main th button {
+    min-width: 44px;
+  }
+}
+@media (max-width: 619px) {
+  /* The dates under the bars: every other one, so each can be read. */
+  .perf-bar:nth-child(even) .perf-bar-label {
+    visibility: hidden;
+  }
+  .perf-bar .perf-bar-label {
+    overflow: visible;
+  }
+  .tight .perf-bar-lost {
+    font-size: 9px;
+    overflow-wrap: normal;
+  }
 }

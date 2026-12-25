@@ -174,7 +174,7 @@ function PayoutCard({
                     Approve: post the sales and cost of goods
                   </button>
                 ) : (
-                  <span className="bkMuted">Jesse approves payouts.</span>
+                  <span className="bkMuted">The approver approves payouts.</span>
                 )}
                 {p.failed_checks.length ? <span className="bkMuted">Fix the failed checks first.</span> : null}
               </div>

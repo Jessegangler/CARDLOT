@@ -8,6 +8,7 @@ import { NewPurchaseModal } from "../features/inventory/purchase/NewPurchaseModa
 import { SaboSeller } from "../features/inventory/saboSeller/SaboSeller";
 import { NewSaleModal } from "../features/inventory/sale/NewSaleModal";
 import { ShowCashModal } from "../features/inventory/showCash/ShowCashModal";
+import { SpreadsheetModal } from "../features/inventory/spreadsheet/SpreadsheetModal";
 import { TradeModal } from "../features/inventory/trade/TradeModal";
 import { WhatnotShowModal } from "../features/inventory/whatnot/WhatnotShowModal";
 import { ExpenseModal } from "../features/operations/expense/ExpenseModal";
@@ -34,19 +35,24 @@ import { SettingsView } from "../features/settings/SettingsView";
 import { UpdateNote } from "../features/update/UpdateNote";
 import { StartingView } from "./StartingView";
 import { Toast } from "./Toast";
+import { TurnedOff } from "./TurnedOff";
+import { can } from "../lib/whoIsIn";
 
 export function AppView({ v }: ViewProps) {
   return (
     <>
-      <div className={v.themeCls} style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+      {/* fits-phone: the phone sizes of fields and buttons (theme/phone.css). Bookkeeping doesn't have them yet (#457). */}
+      <div
+        className={v.isBooks ? v.themeCls : `${v.themeCls} fits-phone`}
+        style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
+      >
         {v.isStarting ? null : <PracticeCopyBanner />}
         {v.showChrome ? <AppHeader v={v} /> : null}
-        {v.showChrome ? <UpdateNote canUpdate={v.role !== "accountant"} /> : null}
+        {v.showChrome ? <UpdateNote canUpdate={can("update")} /> : null}
         {/* BACKEND (Home): signed-in user from session. Highlights = GET /insights/highlights (computed from sales + marketing metrics, see Performance). Rolling calendar = GET /events?from=today&days=14. */}
         {v.showChrome ? <DoubleSaleAlert /> : null}
         {v.isHome ? <HomeView v={v} /> : null}
         {v.isCal ? <CalendarView v={v} /> : null}
-        {/* BACKEND (Login): the second step code (B11 B) isn't built yet. */}
         {v.isStarting ? <StartingView /> : null}
         {v.isLogin ? <LoginView v={v} /> : null}
         {v.isNotifs ? <NotificationsView v={v} /> : null}
@@ -54,7 +60,8 @@ export function AppView({ v }: ViewProps) {
   OPERATIONS HUB (screen 'ops')  ·  company files + mileage log.
   Flowchart: not drawn yet (WIP in the sync log). Linked from Sabo > Operations.
 ====================================================================== */}
-        {v.isOps ? <OperationsView v={v} /> : null}
+        {v.isTurnedOff ? <TurnedOff openSettings={v.openSettings} openAnyway={v.openAnyway} /> : null}
+        {v.isOps && !v.isTurnedOff ? <OperationsView v={v} /> : null}
         {v.isSettings ? <SettingsView v={v} /> : null}
         {/* =====================================================================
   S.A.B.O. AI (screen 'sabo')  ·  Sales, Acquisitions, Bookkeeping, Operations  ·  concept doc "Sabo AI concept"
@@ -63,7 +70,7 @@ export function AppView({ v }: ViewProps) {
   Bookkeeping Sabo (payout drop-in, bank line coding) lives in the Bookkeeping hub, not here.
   CHANNELS: eBay is the one selling channel for now (one-stop eBay). Whatnot = groundwork only (tab "Whatnot (later)").
 ====================================================================== */}
-        {v.isSabo ? <SaboView v={v} /> : null}
+        {v.isSabo && !v.isTurnedOff ? <SaboView v={v} /> : null}
         {/* =====================================================================
   BOOKKEEPING (screen 'bookkeeping')  ·  flowchart pages B0 to B11 in "CARDLOT Future App Blueprint v5.drawio"
   LOOK AND FLOW: plain accounting-software layout on purpose (Jesse is used to Xero's flow):
@@ -73,19 +80,15 @@ export function AppView({ v }: ViewProps) {
 ====================================================================== */}
         {v.isBooks ? <BookkeepingView v={v} /> : null}
         {v.isPerf ? <PerformanceView v={v} /> : null}
-        {v.isInv ? <InventoryView v={v} /> : null}
-        {v.isEvents ? <EventsView v={v} /> : null}
+        {v.isInv && !v.isTurnedOff ? <InventoryView v={v} /> : null}
+        {v.isEvents && !v.isTurnedOff ? <EventsView v={v} /> : null}
         {v.toast ? <Toast v={v} /> : null}
         {v.showBulk ? <BulkAddModal v={v} /> : null}
         {v.cardSerial ? <CardBySerial serial={v.cardSerial} onClose={v.closeCardSerial} say={v.saySettings} /> : null}
-        <FoundWindows
-          cardId={v.foundCardId}
-          entryId={v.foundEntryId}
-          isApprover={v.role === "approver"}
-          close={v.closeFound}
-        />
+        <FoundWindows cardId={v.foundCardId} entryId={v.foundEntryId} isApprover={v.canPost} close={v.closeFound} />
         {v.showPurchase ? <NewPurchaseModal v={v} /> : null}
         {v.resellCards?.length ? <SaboSeller only={v.resellCards} useListedPrice onClose={v.closeResell} /> : null}
+        {v.showSpreadsheet ? <SpreadsheetModal v={v} /> : null}
         {v.showTrade ? <TradeModal v={v} /> : null}
         {v.showGrading ? <GradingModal v={v} /> : null}
         {v.showSale ? <NewSaleModal v={v} /> : null}

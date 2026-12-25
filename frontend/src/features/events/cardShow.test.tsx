@@ -224,9 +224,17 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
+/** The browser's storage is full: nothing new fits, and nothing was kept before. */
+const fillStorage = () =>
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+/** Whether the browser would ask before it closes or reloads the page. */
+const asksBeforeLeaving = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -373,6 +381,8 @@ it("keeps selling without a connection, and sends everything by itself when it i
   offline = true;
   press("Sold for $20.00");
   await screen.findByText(/No connection. 1 entry waiting to be sent/);
+  await add("trout", "TEST Trout"); // from the list kept in this page; never sold, so it isn't sent
+  press("Take out CL-000010");
   press("Buy");
   type("Card bought 1", "TEST star");
   type(PAY, "5");
@@ -387,6 +397,63 @@ it("keeps selling without a connection, and sends everything by itself when it i
   await screen.findByText(/^Everything so far \(2\)/);
   expect(screen.queryByText(/No connection/)).toBeNull();
   expect(calls.map((call) => call.path)).toEqual(["/api/card-shows/4/sales", "/api/card-shows/4/buys"]);
+  vi.useRealTimers();
+});
+
+it("never says an entry is kept when the device couldn't keep it, and asks before the page closes", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const storage = fillStorage();
+  const page = render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  expect(asksBeforeLeaving()).toBe(false);
+  await add("judge", "TEST Judge");
+  type(TOTAL, "20");
+  expect(asksBeforeLeaving()).toBe(true);
+  offline = true;
+  press("Sold for $20.00");
+  await screen.findByText(/No connection, and this browser can't keep entries .* 1 entry is only on this screen/);
+  expect(screen.getByText("Only on this screen")).toBeTruthy();
+  expect(screen.queryByText(/kept on this device/i)).toBeNull();
+  expect(asksBeforeLeaving()).toBe(true);
+
+  // Another page of CARDLOT and back: it is still there.
+  page.unmount();
+  offline = false;
+  const again = render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByText(/^Everything so far \(1\)/);
+  expect(sent()).toHaveLength(1);
+  // A moment later: the page first shows the server's answer, then lets go of its own copy.
+  await waitFor(() => expect(asksBeforeLeaving()).toBe(false));
+
+  // There is room again: it is kept by itself, and the usual words are back.
+  offline = true;
+  type(TOTAL, "7");
+  await vi.advanceTimersByTimeAsync(5000);
+  await screen.findByText(/No connection, and this browser can't keep/);
+  storage.mockRestore();
+  press("Try to keep it here");
+  await screen.findByText(/it is kept on this device/);
+  expect(asksBeforeLeaving()).toBe(false);
+  again.unmount();
+  vi.useRealTimers();
+});
+
+it("keeps an offline entry through a reload, and sends it once", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const page = render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByRole("heading", { name: "TEST show" });
+  await add("judge", "TEST Judge");
+  type(TOTAL, "20");
+  offline = true;
+  press("Sold for $20.00");
+  await screen.findByText("Kept on this device");
+  expect(asksBeforeLeaving()).toBe(false);
+  page.unmount();
+  offline = false;
+  render(<CardShowPage v={{}} showId={4} />);
+  await screen.findByText(/^Everything so far \(1\)/);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent()).toHaveLength(1);
   vi.useRealTimers();
 });
 
@@ -629,7 +696,7 @@ it("asks which partner paid, and what for, before it books their own money", asy
 });
 
 it("trades cards at the show, with the cash on top from the box", async () => {
-  render(<CardShowPage v={{ role: "approver" }} showId={4} />);
+  render(<CardShowPage v={{ role: "approver", canPost: true }} showId={4} />);
   await screen.findByRole("heading", { name: "TEST show" });
   press("Trade");
   await screen.findByRole("heading", { name: "Trade at TEST show" });
@@ -666,7 +733,7 @@ it("changes a trade from cash on top to an even swap", async () => {
   const { serial, description } = judge;
   const cards_out = [{ card_id: 9, serial, description, was_listed: false, credit_cents: 2500 }];
   open = { ...show, buys: [{ ...trade, cards: [{ ...trade.cards[0], price_cents: 3000 }], cards_out }] };
-  render(<CardShowPage v={{ role: "approver" }} showId={4} />);
+  render(<CardShowPage v={{ role: "approver", canPost: true }} showId={4} />);
   fireEvent.click(await screen.findByRole("button", { name: "Change Trade, we paid them: TEST star" }));
   await screen.findByRole("heading", { name: "Change the trade" });
   expect(screen.getByLabelText("CL-000009 credit")).toHaveValue("25.00");

@@ -1,10 +1,12 @@
 // Goals: the recaps of every month, quarter or year that is over, back to the first sale, and of every card show. Watching one to the end takes
 // its sticky note down from the board of whoever watched it.
 
+import { uses } from "../../../lib/features";
 import { useCallback, useState } from "react";
 import { ShowRecapShelf } from "../../events/PlayRecap";
 import { addDays, dayLabel } from "../dateRange";
-import type { Goals, Sale } from "../performanceApi";
+import { goalsAt } from "../goalLogic";
+import type { GoalTarget, Sale } from "../performanceApi";
 import { finishedPeriods, periodOf, type Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
 import { buildRecap, periodName } from "./recapLogic";
@@ -16,7 +18,7 @@ interface RecapShelfProps {
   length: PeriodLength;
   /** Every sale on record, oldest first. */
   sales: Sale[];
-  goals: Goals;
+  past: GoalTarget[];
   today: string;
   /** The recap to play straight away, if any. */
   startWith: Period | null;
@@ -24,7 +26,7 @@ interface RecapShelfProps {
   viewer: string;
 }
 
-export function RecapShelf({ length, sales, goals, today, startWith, viewer }: RecapShelfProps) {
+export function RecapShelf({ length, sales, past, today, startWith, viewer }: RecapShelfProps) {
   const [open, setOpen] = useState(startWith);
   const close = useCallback(() => setOpen(null), []);
   const watched = useCallback(() => {
@@ -44,12 +46,18 @@ export function RecapShelf({ length, sales, goals, today, startWith, viewer }: R
           ))}
         </div>
         <div className="perf-note">
-          The next one is ready on {nextDay}, and leaves a sticky note on everyone's board on Home.
+          The next one is ready on {nextDay}
+          {uses("todos") ? ", and leaves a sticky note on everyone's board on Home" : ""}.
         </div>
         <ShowRecapShelf viewer={viewer} />
       </section>
       {open ? (
-        <RecapStory title={periodName(open)} slides={buildRecap(open, sales, goals)} close={close} watched={watched} />
+        <RecapStory
+          title={periodName(open)}
+          slides={buildRecap(open, sales, goalsAt(past, open))}
+          close={close}
+          watched={watched}
+        />
       ) : null}
     </>
   );

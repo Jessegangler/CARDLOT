@@ -1,8 +1,10 @@
 // A card show that is on (#233): enter each buyer's sale, each buy and each trade as it happens, and see all of it in one
 // list. "Finish event" counts the cash. Nothing is in the books until the OK after that (BookkeepingPage.tsx).
 
+import { uses } from "../../lib/features";
 import { useState } from "react";
 import type { ViewProps } from "../../app/types";
+import { can } from "../../lib/whoIsIn";
 import { useAction } from "../bookkeeping/useLoad";
 import { checkBuy, lotFor } from "../inventory/showMode/buyLogic";
 import { BuyPanel } from "../inventory/showMode/BuyPanel";
@@ -17,7 +19,7 @@ import type { Update } from "./CardShowPage";
 import { isStarted, KINDS, type EntryKind } from "./entries";
 import { RunningList } from "./RunningList";
 import { UnbookedEntries } from "./UnbookedEntries";
-import { useEntries } from "./useEntries";
+import { useEntries, type Entries } from "./useEntries";
 
 type Panel = "sale" | "buy" | "close";
 const TABS: Record<EntryKind, string> = { sale: "Sell", buy: "Buy", trade: "Trade" };
@@ -30,7 +32,7 @@ interface RunningShowProps extends ViewProps {
 }
 
 export function RunningShow({ v, show, update, offline }: RunningShowProps) {
-  const [panel, setPanel] = useState<Panel>(show.has_cash_box ? "sale" : "buy");
+  const [panel, setPanel] = useState<Panel>(can("sell") && (show.has_cash_box || !can("buy")) ? "sale" : "buy");
   const [trading, setTrading] = useState(false);
   const { busy, error, run, clearError } = useAction();
   const entries = useEntries(show, update);
@@ -60,26 +62,24 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
 
   return (
     <>
-      {offline ? (
-        <div role="alert" className="events-offline">
-          No connection. {waiting.length ? `${count(waiting.length, "entry", "entries")} waiting to be sent. ` : ""}
-          Keep going: it is kept on this device, and sent by itself when the connection is back.
-        </div>
-      ) : null}
+      <WhereEntriesAre entries={entries} offline={offline} />
       <TotalsBar show={show} />
 
-      <div className="show-mode-side">
+      <div className="show-mode-side" hidden={!can("sell") && !can("buy")}>
         <div className="show-mode-tabs">
-          {KINDS.map((kind) => (
-            <button
-              key={kind}
-              className={panel === kind ? "btn show-mode-big" : "btn2 show-mode-big"}
-              onClick={() => open(kind)}
-            >
-              {TABS[kind]}
-            </button>
-          ))}
+          {KINDS.filter((kind) => kind !== "trade" || uses("trades") || isStarted(kind, drafts))
+            .filter((kind) => can(kind === "sale" ? "sell" : "buy"))
+            .map((kind) => (
+              <button
+                key={kind}
+                className={panel === kind ? "btn show-mode-big" : "btn2 show-mode-big"}
+                onClick={() => open(kind)}
+              >
+                {TABS[kind]}
+              </button>
+            ))}
           <button
+            hidden={!can("sell")}
             className={panel === "close" ? "btn show-mode-big" : "btn2 show-mode-big"}
             onClick={() => setPanel("close")}
           >
@@ -163,5 +163,33 @@ export function RunningShow({ v, show, update, offline }: RunningShowProps) {
         />
       ) : null}
     </>
+  );
+}
+
+/** Says where the entries are while they aren't on the server, and never promises more than that (#558). */
+function WhereEntriesAre({ entries, offline }: { entries: Entries; offline: boolean }) {
+  const { waiting, isKept, onlyHere, keepAgain } = entries;
+  if (!offline && isKept) return null;
+  if (isKept) {
+    return (
+      <div role="alert" className="events-offline">
+        No connection. {waiting.length ? `${count(waiting.length, "entry", "entries")} waiting to be sent. ` : ""}
+        Keep going: it is kept on this device, and sent by itself when the connection is back.
+      </div>
+    );
+  }
+  const only = onlyHere.length
+    ? `${count(onlyHere.length, "entry is", "entries are")} only on this screen.`
+    : "What you type now is only on this screen.";
+  return (
+    <div role="alert" className="events-offline">
+      {offline
+        ? `No connection, and this browser can't keep entries on this device. ${only} Don't close or reload this page: what waits is sent by itself when the connection is back.`
+        : "This browser can't keep entries on this device, so an entry is only safe once it is saved. Don't close or reload this page while one is being typed or saved."}{" "}
+      Its storage is blocked or full: allow this site to store data, or free up space.{" "}
+      <button className="btn2" onClick={keepAgain}>
+        Try to keep it here
+      </button>
+    </div>
   );
 }

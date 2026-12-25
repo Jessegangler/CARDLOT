@@ -1,22 +1,26 @@
-"""Emptying the inventory while testing, and filling it again from the sheet. Remove with the button (issue 92)."""
+"""Beta testing › Clear the data › Cards only: it empties the inventory, and the sheet fills it again (issue 92)."""
 
 import csv
 import io
+import os
 from datetime import date, datetime
 
 import pytest
-from conftest import TEST_PASSWORD, sign_in
+from conftest import TEST_PASSWORD, THIS_PC, THIS_PC_ADDRESS, sign_in
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from test_go_live import full_sheet, workbook_bytes
 
 from cardlot.api import create_app
-from cardlot.db import make_engine, make_session_factory, session_scope
+from cardlot.db import session_scope
 from cardlot.models import Card, JournalLine, Role
+from cardlot.practice_copy import open_practice_folder
+from cardlot.services import backup_zip
 from cardlot.services.auth import create_user
 from cardlot.services.statements import trial_balance
 
-CLEAR = "/api/inventory/clear"
+CLEAR = "/api/beta-testing/clear"
+CARDS = {"what": "cards"}
 CONTENTS = "/api/inventory/contents"
 FIGURES = (
     "/api/inventory/cards",
@@ -30,8 +34,12 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 @pytest.fixture
+def client(practice_client):
+    return practice_client
+
+
+@pytest.fixture
 def headers(client):
-    client.app.state.sign_in_required = False
     return sign_in(client, "test-approver")
 
 
@@ -84,16 +92,13 @@ def test_it_backs_up_then_empties_the_inventory_and_leaves_the_books(client, hea
         books_before = trial_balance(session, date.today())
         lines_before = session.scalar(select(func.count(JournalLine.id)))
 
-    done = client.post(CLEAR, headers=headers).json()
+    done = client.post(CLEAR, json=CARDS, headers=headers).json()
 
-    assert (done["removed"], done["kept"]) == (6, 0)
     assert client.get(CONTENTS, headers=headers).json() == {"cards": 0, "sold_in_app": 0}
     with client.app.state.session_factory() as session:
         assert trial_balance(session, date.today()) == books_before
         assert session.scalar(select(func.count(JournalLine.id))) == lines_before
-    backup = make_session_factory(make_engine(f"sqlite:///{tmp_path / 'backups' / done['backup']}"))
-    with backup() as session:
-        assert session.scalar(select(func.count(Card.id))) == 6
+    assert backup_zip.check_zip(tmp_path / "backups" / done["backup"])["cards"] == 6
 
     upload_sheet(client, headers, full_sheet())
     assert list(serials(client)) == [f"CL-00000{number}" for number in range(1, 6)]
@@ -105,7 +110,7 @@ def test_every_page_goes_empty_and_the_csv_brings_it_all_back(client, headers):
     filled = figures(client, headers)
     assert all(filled[path] != never_filled[path] for path in FIGURES)
 
-    client.post(CLEAR, headers=headers)
+    client.post(CLEAR, json=CARDS, headers=headers)
     assert figures(client, headers) == never_filled
 
     upload_csv(client, headers, full_sheet())
@@ -123,8 +128,8 @@ def test_cards_sold_in_the_app_stay_and_the_sheet_does_not_add_them_twice(client
         cards = [{"card_id": card_id, "price_cents": 900}]
         post(client, headers, "direct-sale", cards=cards, payment_method="venmo", buyer_state="OH")
 
-    done = client.post(CLEAR, headers=headers).json()
-    assert (done["removed"], done["kept"]) == (4, 2)
+    assert client.get(CONTENTS, headers=headers).json() == {"cards": 6, "sold_in_app": 2}
+    client.post(CLEAR, json=CARDS, headers=headers)
     assert client.get(CONTENTS, headers=headers).json() == {"cards": 2, "sold_in_app": 2}
 
     # The sheet has grown, so its last row would get the serial of the card that was bought and sold in the app.
@@ -135,41 +140,44 @@ def test_cards_sold_in_the_app_stay_and_the_sheet_does_not_add_them_twice(client
     assert (names["CL-000004"], names["CL-000006"], names["CL-000007"]) == ("TEST Listed", "TEST bought", "TEST New")
 
 
-def test_only_the_approver_and_only_while_testing(client, headers, tmp_path):
-    assert client.post(CLEAR, headers=sign_in(client, "test-accountant")).status_code == 403
-    client.app.state.sign_in_required = True
-    assert client.post(CLEAR, headers=headers).status_code == 400
+def test_only_the_approver(client, tmp_path):
+    assert client.post(CLEAR, json=CARDS, headers=sign_in(client, "test-accountant")).status_code == 403
     assert not (tmp_path / "backups").exists()
 
 
 def test_without_a_backup_nothing_is_removed(client, headers):
     upload_sheet(client, headers, full_sheet())
-    client.app.state.backups_dir = None
-    assert client.post(CLEAR, headers=headers).status_code == 400
+    client.app.state.backup_plan = None
+    assert client.post(CLEAR, json=CARDS, headers=headers).status_code == 403
     assert client.get(CONTENTS, headers=headers).json()["cards"] == 5
 
 
 def test_it_works_from_a_windows_folder(tmp_path):
     """A colon and backslashes, as in C:\\Users: SQLAlchemy changes them when it writes the address out."""
+    # On Windows the folder has both already, and a second drive letter is not a path there.
+    name = "TEST.db" if os.name == "nt" else r"C:\Users\TEST.db"
+    open_practice_folder(tmp_path)
     app = create_app(
-        rf"sqlite:///{tmp_path}/C:\Users\TEST.db", sign_in_required=False, backups_dir=tmp_path / "backups"
+        f"sqlite:///{tmp_path / name}", tmp_path / "files", backups_dir=tmp_path / "backups", practice_copy=True
     )
     with session_scope(app.state.session_factory) as session:
         create_user(session, "test-approver", TEST_PASSWORD, Role.APPROVER)
         session.add(Card(serial="CL-000001", description="TEST"))
-    client = TestClient(app)
+    client = TestClient(app, base_url=THIS_PC, client=THIS_PC_ADDRESS)
 
-    done = client.post(CLEAR, headers=sign_in(client, "test-approver"))
+    done = client.post(CLEAR, json=CARDS, headers=sign_in(client, "test-approver"))
 
     assert done.status_code == 200, done.text
-    assert done.json()["removed"] == 1
+    with session_scope(app.state.session_factory) as session:
+        assert session.scalar(select(func.count(Card.id))) == 0
     assert (tmp_path / "backups" / done.json()["backup"]).exists()
 
 
 def test_a_backup_that_cannot_be_made_says_why_and_nothing_is_removed(client, headers, tmp_path):
     upload_sheet(client, headers, full_sheet())
     (tmp_path / "backups").write_text("TEST: a file where the folder should be")
-    refused = client.post(CLEAR, headers=headers)
+    refused = client.post(CLEAR, json=CARDS, headers=headers)
     assert refused.status_code == 400
-    assert refused.json()["detail"].startswith("The backup was not made, so nothing was changed: ")
+    assert refused.json()["detail"].startswith("The backup file was not made: ")
+    assert refused.json()["detail"].endswith("Nothing was cleared.")
     assert client.get(CONTENTS, headers=headers).json()["cards"] == 5

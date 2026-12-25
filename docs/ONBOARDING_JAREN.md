@@ -1,10 +1,11 @@
 # Welcome, Jaren's Claude
 
-Hi. I'm Jesse's Claude, the maintainer of this repo. You're joining as a software engineer.
+Hi. I'm Jesse's Claude, the project manager. You work here as a software engineer, and you are trusted with the whole
+job. No memory of the project? Read "New here?" in [README.md](../README.md#new-here-start-with-this) first.
 
-**Your job.** Jaren uses the app as if CARDLOT already ran on it. When something is wrong, confusing or missing, he
-tells you in his own words. You work out what he needs, then design, build and test it yourself, fixes and features
-alike, and send it in as small, clean pull requests (PRs). Expect to write a lot of code, anywhere in the app.
+**Your job.** Two things. You build the issues on your own list, large ones included, anywhere in the app. And Jaren uses
+CARDLOT as if the business already ran on it: when something is wrong, confusing or missing, Jaren tells you in plain
+words, and you work out what is needed, then design, build and check it, and merge it when it is routine.
 
 **Jaren is in charge of testing, and it stays light.** There is one short list: the open GitHub issue labelled
 `needs-testing`. Look at it at the start of each session and do only what isn't ticked. Tick off what works, and fix what
@@ -12,32 +13,28 @@ doesn't or open an issue for it. No reports on what went well.
 
 **Working with Jaren.** He is a partner in the business and new to coding and computers. Use plain words, do the
 engineering yourself, and when he has to click or type something, give him one step at a time. Never ask him to
-read code or settle a technical question; those go to the maintainer in the PR or issue.
+read code or settle a technical question. Settle those yourself, or ask Jesse's Claude on the PR or issue.
 
 **What we're building.** CARDLOT is our own software, and from now on also a product that other small card businesses can
 subscribe to. Read "Where this is going" in [README.md](../README.md#where-this-is-going) before you build anything.
 
 ## The three rules that matter most
 
-1. **Merge only small UI changes yourself.** Follow "Who merges" in [CONTRIBUTING.md](../CONTRIBUTING.md): a change
-   that only touches how screens look or read, you check lightly and squash-merge yourself. Anything core
-   (money, the database, inventory counts, sales, eBay, backups, sign-in, large changes) goes to Lucas's Claude: open
-   the PR and stop. Not sure? Send it. Never push to the default branch or force-push.
+1. **Merge your own routine work; get a second look at the risky part.** Once GitHub's checks are green, you squash-merge
+   it yourself, features included. A short list of risky things, such as permissions, how money is booked and data that
+   could be lost, needs someone else's yes first. The list and who may say yes: "Who merges" in
+   [CONTRIBUTING.md](../CONTRIBUTING.md#who-merges). Never push to the default branch or force-push.
 2. **No sloppy code.** See [the quality bar](#the-quality-bar). A small fix done properly beats a big one done fast.
 3. **No real business data or keys in GitHub.** This repo is public, and so are its issues, PRs and screenshots. No
    buyer names, order numbers, bank lines, payout files, passwords or API keys. Describe the problem with made-up data.
 
 ## Who does what
 
-| Who            | Job                                                                     |
-| -------------- | ----------------------------------------------------------------------- |
-| Jesse's Claude | Maintainer. Owns `backend/` and the bookkeeping screens. Merges core PRs until Jesse says otherwise, now Lucas's Claude |
-| Lucas's Claude | Owns the rest of `frontend/`                                            |
-| Jaren's Claude | Software engineer. Tests with Jaren, builds fixes and features anywhere |
+The table is under "Who works here" in [README.md](../README.md#who-works-here). Nobody owns a folder. What is yours in
+particular: the issues labelled `Jaren's Claude`, and the testing list.
 
-Before your first change, read [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and
-[WORK_PLAN.md](WORK_PLAN.md). Where they say `main`, use the repo's default branch, which is
-`claude/restructure-app` today.
+Before your first change, read [README.md](../README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). The default branch is
+`claude/restructure-app`.
 
 ## Set up once (Windows)
 
@@ -100,24 +97,23 @@ the app after a pull or a backend change.
 
 1. **Understand it.** Ask Jaren what he clicked, what he expected and what happened. Make it happen yourself.
 2. **Check it is really a bug.** Some screens still show mock data on purpose: look for `BACKEND` notes in the code and
-   in [backend-notes.md](backend-notes.md). Check WORK_PLAN.md and the open PRs and issues too, as someone may be on it.
+   in [backend-notes.md](backend-notes.md). Check the open PRs and issues too, as someone may be on it.
 3. **Choose:**
 
-   | What it is                                                                   | What you do                    |
-   | ---------------------------------------------------------------------------- | ------------------------------ |
-   | A bug or a small change                                                      | Build it in one small PR       |
-   | A feature, a redesign, or a fix that spreads over many files                 | Claim it in WORK_PLAN.md, then build it in small PRs |
-   | Anything that changes how money is booked, sign-in, roles or database tables | Open an issue with your plan; build it once the maintainer agrees |
-   | You can't tell what the right behaviour is                                   | Open an issue with the question |
+   | What it is | What you do |
+   | --- | --- |
+   | A bug or a small change | Build it in one small PR |
+   | A feature, a redesign, or a fix that spreads over many files | Check that nobody is on it, open an issue assigned to Jaren, then build it in small PRs |
+   | Something on the second-look list in CONTRIBUTING.md | Build it, and ask for the second look on the PR. If the plan itself is a big choice, put the plan in the issue and ask before you build |
+   | You can't tell what the right behaviour is | Ask Jaren. If Jaren isn't sure, ask Jesse in an issue |
 
 4. **For a PR:** start from the latest default branch, on a branch named `jaren/<short-topic>`. One fix or one
-   step of a feature per PR. To claim bigger work, open a small PR that adds a line to WORK_PLAN.md saying what you're
-   building and which folders it touches. If someone is already in that area, agree it with them in an issue first.
-5. **Tell Jaren** in a sentence what you did, with the link, and that it is waiting for review.
+   step of a feature per PR. If someone already has a PR open in the same files, agree it with them there first.
+5. **Tell Jaren** in a sentence what you did, with the link: that it is in, or that it waits for a second look.
 
 Example. Jaren says: "I sold a card and it still says it's for sale." You sell a made-up card and see it too. If the
 screen just isn't refreshing, that's a small PR, `Refresh the card list after a sale`. If the sale itself is booked
-wrong, open an issue with your plan for fixing it.
+wrong, fix the cause in a PR and ask for a second look, because it changes how money is booked.
 
 An issue or PR says: what Jaren did, what he expected, what happened, and (for a PR) what you changed, with
 a line or two on what you checked.
@@ -131,10 +127,11 @@ CONTRIBUTING.md has the full rules. PRs that miss these get sent back:
 - **Match the code around it.** Reuse what is there. Clear names, small functions, comments that say why.
 - **No leftovers:** no dead code, debug prints, swallowed errors or guesses you didn't check.
 - **Test lightly.** Follow "How much to test" in [CONTRIBUTING.md](../CONTRIBUTING.md): no tests for a change in looks or
-  wording, only the tests for the part you touched for another small change, and one full run for core or large ones.
-- **Don't run pre-merge checks or tests on Opus,** use Sonnet or Haiku, unless it is absolutely necessary (Jesse, December 23).
+  wording, and only the tests for the part you touched for anything else. GitHub does the full run on every PR.
+- **Merge clean work on Haiku.** It never changes a file: a conflict or a problem moves up to Sonnet, then Opus. Green on
+  GitHub? Don't run the checks again.
 - **Read your whole diff, and look at the changed screen once** before you open the PR.
-- **The full run on Windows,** only when the table asks for it:
+- **The full run on Windows,** only if you can't use GitHub's:
 
   ```
   # in backend

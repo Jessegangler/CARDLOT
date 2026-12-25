@@ -3,7 +3,7 @@
 // themselves when it is back. What is half typed is saved on the server too, so another device can go on with it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "../../lib/apiClient";
+import { ApiError, isLost } from "../../lib/apiClient";
 import { buyToSend, emptyBuy, lotFor, spelledBefore } from "../inventory/showMode/buyLogic";
 import { emptyDraft, toSend } from "../inventory/showMode/saleLogic";
 import { bookBuy, bookSale, bookTrade } from "../inventory/showMode/showModeApi";
@@ -12,7 +12,6 @@ import { tradedCards } from "../inventory/trade/tradeApi";
 import type { Update } from "./CardShowPage";
 import {
   emptyTrade,
-  isLost,
   isStarted,
   keepEntries,
   keptEntries,
@@ -22,18 +21,26 @@ import {
   thisDevice,
   type Drafts,
   type EntryKind,
+  type KeepResult,
   type KeptEntries,
   type WaitingEntry,
 } from "./entries";
 import { dropDraft, loadShow, saveDraft } from "./eventsApi";
 
 const TYPING_PAUSE_MS = 800;
+const KEEP_AGAIN_MS = 5000;
 
 export interface Entries {
   drafts: Drafts;
   change: <Kind extends EntryKind>(kind: Kind, part: Partial<Drafts[Kind]>) => void;
   clear: (kind: EntryKind) => void;
   waiting: WaitingEntry[];
+  /** False when this browser's storage is blocked or full, so entries are only safe once the server has them. */
+  isKept: boolean;
+  /** The ids of the entries that are only on this screen: a reload would lose them. */
+  onlyHere: string[];
+  /** Tries to keep them on this device again. It also does so by itself. */
+  keepAgain: () => void;
   hideCosts: boolean;
   setHideCosts: (hide: boolean) => void;
   /** Done on the screen: it goes to the server now, or as soon as there is a connection. */
@@ -55,7 +62,6 @@ function next(kind: EntryKind, drafts: Drafts): Drafts {
 export function useEntries(show: OpenShow, update: Update): Entries {
   const showId = show.id;
   const [kept, setKept] = useState<KeptEntries>(() => keptEntries(showId));
-  useEffect(() => keepEntries(kept), [kept]);
   const { drafts, hideCosts } = kept;
   const waiting = useMemo(() => stillWaiting(kept.waiting, show), [kept.waiting, show]);
   // The server has one whose answer got lost. Forget it for good: only hidden, it would be sent again, and booked again,
@@ -108,9 +114,14 @@ export function useEntries(show: OpenShow, update: Update): Entries {
   if (gone.length) setDrafts((now) => gone.reduce((all, kind) => next(kind, all), now));
 
   const markSaved = useCallback((id: string) => setSavedIds((ids) => (ids.includes(id) ? ids : [...ids, id])), []);
-  useSavedDraft("sale", drafts, show, markSaved);
-  useSavedDraft("buy", drafts, show, markSaved);
-  useSavedDraft("trade", drafts, show, markSaved);
+  const isSaleOnServer = useSavedDraft("sale", drafts, show, markSaved);
+  const isBuyOnServer = useSavedDraft("buy", drafts, show, markSaved);
+  const isTradeOnServer = useSavedDraft("trade", drafts, show, markSaved);
+  const { isKept, onlyHere, keepAgain } = useKept(kept, [
+    isSaleOnServer ? drafts.sale.id : "",
+    isBuyOnServer ? drafts.buy.id : "",
+    isTradeOnServer ? drafts.trade.id : "",
+  ]);
 
   return {
     drafts,
@@ -122,6 +133,9 @@ export function useEntries(show: OpenShow, update: Update): Entries {
         return { ...now, [kind]: { ...empty[kind], id: now[kind].id } };
       }),
     waiting,
+    isKept,
+    onlyHere,
+    keepAgain,
     hideCosts,
     setHideCosts: (hide) => setKept((now) => ({ ...now, hideCosts: hide })),
     finish: (kind, last) =>
@@ -150,29 +164,51 @@ export function useEntries(show: OpenShow, update: Update): Entries {
   };
 }
 
-/** Saves what is typed a moment after each change, and deletes it when the boxes are emptied. */
-function useSavedDraft(kind: EntryKind, drafts: Drafts, show: OpenShow, onSaved: (id: string) => void) {
+/** Keeps the entries on this device after each change. While that fails it tries again every few seconds, for when there
+ * is room again or the storage is allowed. */
+function useKept(kept: KeptEntries, onServer: string[]) {
+  const [result, setResult] = useState<KeepResult>({ isKept: true, onlyHere: [] });
+  const [attempt, setAttempt] = useState(0);
+  const keepAgain = useCallback(() => setAttempt((now) => now + 1), []);
+  const serverHas = onServer.join(" ");
+  useEffect(() => {
+    // Only the browser knows whether it could keep them.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setResult(keepEntries(kept, serverHas.split(" ")));
+  }, [kept, serverHas, attempt]);
+  useEffect(() => {
+    if (result.isKept) return;
+    const timer = setInterval(keepAgain, KEEP_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [result.isKept, keepAgain]);
+  return { ...result, keepAgain };
+}
+
+/** Saves what is typed a moment after each change, and deletes it when the boxes are emptied. Gives back whether the
+ * server has it as it is now. */
+function useSavedDraft(kind: EntryKind, drafts: Drafts, show: OpenShow, onSaved: (id: string) => void): boolean {
   const draft = drafts[kind];
   const content = isStarted(kind, drafts) ? JSON.stringify(draft) : "";
-  const saved = useRef({ id: "", content: "" });
+  const [saved, setSaved] = useState({ id: "", content: "" });
+  const before = saved.id === draft.id ? saved.content : "";
   const showId = show.id;
   useEffect(() => {
-    const before = saved.current.id === draft.id ? saved.current.content : "";
     if (content === before) return;
     const timer = setTimeout(async () => {
       const device = thisDevice();
       try {
         if (content) await saveDraft(showId, draft.id, { kind, content: JSON.parse(content), ...device });
         else await dropDraft(showId, draft.id, device.device_id);
-        saved.current = { id: draft.id, content };
+        setSaved({ id: draft.id, content });
         if (content) onSaved(draft.id);
       } catch {
-        // This device still has it. The next change, or the next look at the show, tries again.
+        // It is still on the screen. The next change, or the next look at the show, tries again.
       }
     }, TYPING_PAUSE_MS);
     return () => clearTimeout(timer);
     // `show` is new after each look at it.
-  }, [kind, draft.id, content, showId, show, onSaved]);
+  }, [kind, draft.id, content, before, showId, show, onSaved]);
+  return content !== "" && content === before;
 }
 
 async function book(show: OpenShow, entry: WaitingEntry, update: Update): Promise<OpenShow> {

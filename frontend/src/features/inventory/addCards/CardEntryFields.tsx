@@ -6,11 +6,15 @@ import { ASSIGNED_TO, SPORTS } from "../cards/cardEditLogic";
 import {
   FLAG_FIELDS,
   GRADING_FIELDS,
+  NOT_APPLICABLE,
   NOTES_FIELD,
   PLAYER_FIELD,
   PRINTED_FIELDS,
+  TEAM_FIELD,
+  notApplicable,
   type TextFactField,
 } from "../cards/cardFacts";
+import { TeamBox } from "../cards/TeamBox";
 import { PlayerBox, TitleBox } from "../suggest/FormBoxes";
 import "./addCards.css";
 import {
@@ -21,11 +25,15 @@ import {
   changeTitle,
   entryTitle,
   isCardGroup,
+  keepTeam,
   startReading,
   type CardEntry,
   type CardPictures,
 } from "./cardEntryLogic";
 import { readIntoEntry } from "./cardScanApi";
+
+/** The team is not among them: it is next to the sport. */
+const MORE_PRINTED_FIELDS = PRINTED_FIELDS.filter((field) => field !== TEAM_FIELD);
 
 export type ChangeEntry = (update: (entry: CardEntry) => CardEntry) => void;
 
@@ -73,6 +81,7 @@ export function CardBasics({ entry, name, change, askCount, priceLabel }: Basics
           onPick={(sport) => change((card) => changeSport(card, sport))}
         />
       </Box>
+      <TextFactBox field={TEAM_FIELD} {...{ entry, name, change }} />
       <Box label={isGroup ? `${priceLabel} for the group *` : `${priceLabel} *`}>
         <input
           className="in"
@@ -108,9 +117,11 @@ export function CardBasics({ entry, name, change, askCount, priceLabel }: Basics
 
 export function CardMore({ entry, name, change, startOpen }: Props & { startOpen: boolean }) {
   const shared = { entry, name, change };
-  const printed = PRINTED_FIELDS.filter((field) => entry.facts[field.name]).length;
+  const printed = MORE_PRINTED_FIELDS.filter((field) => entry.facts[field.name]).length;
   const flags = FLAG_FIELDS.filter((field) => entry.facts[field.name]).length;
   const grading = GRADING_FIELDS.filter((field) => entry.facts[field.name]).length;
+  // A box that is ruled out is not one to fill in.
+  const applies = (fields: TextFactField[]) => fields.filter((field) => !notApplicable(entry.facts, field.name)).length;
   const selling = [entry.location, entry.listedPrice, entry.listedDate, entry.facts.notes];
   return (
     <div className="entry-more">
@@ -118,10 +129,10 @@ export function CardMore({ entry, name, change, startOpen }: Props & { startOpen
       <Group
         title="Card details"
         filled={printed + flags}
-        of={PRINTED_FIELDS.length + FLAG_FIELDS.length}
+        of={applies(MORE_PRINTED_FIELDS) + FLAG_FIELDS.length}
         {...{ startOpen }}
       >
-        {PRINTED_FIELDS.map((field) => (
+        {MORE_PRINTED_FIELDS.map((field) => (
           <TextFactBox key={field.name} field={field} {...shared} />
         ))}
         {FLAG_FIELDS.map((field) => (
@@ -139,7 +150,7 @@ export function CardMore({ entry, name, change, startOpen }: Props & { startOpen
           </label>
         ))}
       </Group>
-      <Group title="Grading and condition" filled={grading} of={GRADING_FIELDS.length} {...{ startOpen }}>
+      <Group title="Grading and condition" filled={grading} of={applies(GRADING_FIELDS)} {...{ startOpen }}>
         {GRADING_FIELDS.map((field) => (
           <TextFactBox key={field.name} field={field} {...shared} />
         ))}
@@ -253,7 +264,19 @@ function TextFactBox({ entry, name, change, field }: Props & { field: TextFactFi
   };
   return (
     <Box label={field.label} unsure={entry.unsure.includes(field.name)}>
-      {field.choices ? (
+      {notApplicable(entry.facts, field.name) ? (
+        <span className="not-applicable">{NOT_APPLICABLE}</span>
+      ) : field === TEAM_FIELD ? (
+        <TeamBox
+          sport={entry.sport}
+          value={value}
+          maxLength={field.maxLength}
+          ariaLabel={box["aria-label"]}
+          review={entry.teamToCheck}
+          onKeep={() => change(keepTeam)}
+          onChange={(team) => change((card) => changeFact(card, field.name, team))}
+        />
+      ) : field.choices ? (
         <select {...box}>
           {/* A scan can name a grader that is not in the list. */}
           {[...new Set([...field.choices, value])].map((choice) => (

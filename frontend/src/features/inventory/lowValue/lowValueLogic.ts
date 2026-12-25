@@ -52,6 +52,7 @@ export function describeMove(move: LowValueMove): string {
   if (move.kind === "returned") return `Came back: ${move.note}`;
   if (move.kind === "lost") return `Lost or thrown away: ${move.note}`;
   if (move.kind === "counted") return `Count corrected: ${move.note}`;
+  if (move.kind === "went back") return "Given back to their owner";
   return move.note ? `Giveaway: ${move.note}` : "Giveaway";
 }
 

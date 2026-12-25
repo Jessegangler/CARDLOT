@@ -7,10 +7,9 @@ from datetime import date, datetime
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import us_time
 from ..deps import CurrentUser, DbSession
-from ..models import StickyNote, Todo, utcnow
-from ..services import todos
+from ..models import StickyNote, Todo
+from ..services import business, todos
 
 router = APIRouter(prefix="/api", tags=["todos"])
 
@@ -21,6 +20,7 @@ class TodoIn(BaseModel):
     due: date | None = None
     from_name: str = Field(default="", max_length=40)
     from_note: bool = False
+    made_for: str | None = Field(default=None, max_length=80)
 
 
 class TodoChange(BaseModel):
@@ -39,6 +39,7 @@ class TodoOut(BaseModel):
     due: date | None
     from_name: str
     from_note: bool
+    made_for: str | None
     done_at: datetime | None
     created_at: datetime
 
@@ -54,6 +55,9 @@ class NoteIn(BaseModel):
     x: int = 30
     y: int = 24
     rot: int = 0
+    subject_id: int | None = None
+    # The note this one replaces when it is given to someone else.
+    handed_from: int | None = None
 
 
 class NoteChange(BaseModel):
@@ -63,6 +67,7 @@ class NoteChange(BaseModel):
     x: int | None = None
     y: int | None = None
     rot: int | None = None
+    subject_id: int | None = None
 
 
 class NoteOut(BaseModel):
@@ -73,6 +78,7 @@ class NoteOut(BaseModel):
     x: int
     y: int
     rot: int
+    subject_id: int | None
     created_at: datetime
 
     @classmethod
@@ -96,13 +102,13 @@ def list_todos(session: DbSession, _user: CurrentUser) -> list[TodoOut]:
 @router.get("/tasks/scoreboard")
 def scoreboard(month: str, session: DbSession, _user: CurrentUser) -> list[ScoreOut]:
     """Who's keeping up: per partner, the to-dos due in the month done early, on time, late, or missed."""
-    today = us_time.local(us_time.EASTERN, utcnow()).date()
+    today = business.today(session)
     return [ScoreOut(**vars(score)) for score in todos.scoreboard(session, month, today)]
 
 
 @router.post("/tasks", status_code=201)
 def add_todo(body: TodoIn, session: DbSession, user: CurrentUser) -> TodoOut:
-    todo = todos.add_todo(session, user, body.owner, body.text, body.due, body.from_name, body.from_note)
+    todo = todos.add_todo(session, user, **body.model_dump())
     session.commit()
     return TodoOut.of(todo)
 
@@ -133,9 +139,7 @@ def list_notes(session: DbSession, _user: CurrentUser) -> list[NoteOut]:
 
 @router.post("/notes", status_code=201)
 def add_note(body: NoteIn, request: Request, session: DbSession, user: CurrentUser) -> NoteOut:
-    note = todos.add_note(
-        session, user, body.to_name, body.from_name, body.text, body.x, body.y, body.rot, _signed_in(request)
-    )
+    note = todos.add_note(session, user, signed_in=_signed_in(request), **body.model_dump())
     session.commit()
     return NoteOut.of(note)
 

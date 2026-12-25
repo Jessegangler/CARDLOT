@@ -23,8 +23,9 @@ from ..imports import ebay_payout
 from ..imports.common import decode
 from ..models import Account, FeedLine, FeedLineStatus, JournalEntry, JournalLine, Payout, PayoutStatus, User
 from ..money import dollars
+from ..permissions import Permission, require
 from . import accounts as acct
-from . import ebay_payouts, feeds, ledger, uploads
+from . import ebay_payouts, feeds, uploads
 
 # eBay sends the money on the payout date; weekends and holidays can hold it back at the bank.
 DEPOSIT_WINDOW = timedelta(days=7)
@@ -89,7 +90,7 @@ class BatchResult:
 
 def review_files(session: Session, user: User | None, files: Sequence[PayoutFile]) -> list[ReviewedPayout]:
     """What OK would do with each payout in the files. Saves nothing."""
-    ledger.require_approver(user, "reconcile")
+    require(user, "reconcile", Permission.POST)
     trial = session.begin_nested()
     try:
         rows: list[ReviewedPayout] = []
@@ -108,7 +109,7 @@ def approve_payouts(
     files_dir: Path | None,
 ) -> list[BatchResult]:
     """Book each approved payout and match it to its deposit. One that no longer fits is left out and says why."""
-    ledger.require_approver(user, "reconcile")
+    require(user, "reconcile", Permission.POST)
     if not approved:
         raise BookkeepingError("Tick at least one payout.")
     start_transaction(session)
@@ -193,7 +194,7 @@ def _find_deposits(session: Session, payout: Payout) -> tuple[tuple[FeedLine, ..
         select(FeedLine)
         .join(Account)
         .where(
-            Account.name == acct.BUSINESS_BANK,
+            Account.id == acct.find_account_id(session, acct.BUSINESS_BANK),
             FeedLine.status == FeedLineStatus.UNMATCHED,
             FeedLine.amount_cents == payout.net_cents,
         )

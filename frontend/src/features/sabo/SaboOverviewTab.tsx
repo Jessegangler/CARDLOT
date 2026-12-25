@@ -2,7 +2,9 @@
 // label saying plainly what works today (issue 199). Sales takes its label from the eBay connection, so it changes
 // by itself.
 
+import { uses } from "../../lib/features";
 import type { ReactNode } from "react";
+import { can } from "../../lib/whoIsIn";
 import { booksApi } from "../bookkeeping/api";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadCards } from "../inventory/cards/cardsApi";
@@ -15,59 +17,65 @@ interface Props {
   openTab: (tab: SaboTab) => void;
   openBooks: (tab: string) => void;
   goTo: (link: object) => void;
-  canChange: boolean;
 }
 
-export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) {
+export function SaboOverviewTab({ openTab, openBooks, goTo }: Props) {
+  const seesBooks = can("see_books");
   const hold = useLoad(() => loadCards({ ...HOLD_BY_COST, limit: 1 }));
-  const drafts = useLoad(() => booksApi.payouts("draft"));
+  const drafts = useLoad(async () => (seesBooks ? booksApi.payouts("draft") : null));
   const ebay = useLoad(loadEbayStatus);
   const problem = hold.error || drafts.error;
 
   return (
     <>
-      <SaboSuggestions goTo={goTo} openWatches={() => openTab("watches")} canChange={canChange} />
+      <SaboSuggestions goTo={goTo} openWatches={() => openTab("watches")} canChange={can("list_on_ebay")} />
       {problem ? (
         <div role="alert" className="purchase-error">
           {problem}
         </div>
       ) : null}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
-        <Job
-          name="Sales"
-          who="Jaren lists · eBay"
-          color="#d7263d"
-          count={hold.data?.total}
-          countLabel={hold.data?.total === 1 ? "card on Hold" : "cards on Hold"}
-          action="Check prices"
-          onOpen={() => openTab("sell")}
-          today={salesToday(ebay.data, ebay.error)}
-        >
-          Checks cards on Hold against our own sales away from eBay and says which are worth selling. You list each one
-          with a click.
-        </Job>
-        <Job
-          name="Acquisitions"
-          who="Lucas buys"
-          color="#1f4fd1"
-          action="See what's coming"
-          onOpen={() => openTab("deals")}
-          today={{ works: "no", text: "Finding auctions and the buy check wait for #153." }}
-        >
-          Will find eBay auctions ending soon, and check asking prices at the table: buy, counter or pass.
-        </Job>
-        <Job
-          name="Bookkeeping"
-          who="Jesse approves"
-          color="#0e7c86"
-          count={drafts.data?.length}
-          countLabel={drafts.data?.length === 1 ? "payout to review" : "payouts to review"}
-          action="Open payouts"
-          onOpen={() => openBooks("payouts")}
-          today={{ works: "yes", text: "Payouts are filled in from the payout file, ready for Jesse." }}
-        >
-          Fills in payouts and their cost of goods from the payout file. Jesse checks and approves them.
-        </Job>
+        {uses("ebay") ? (
+          <>
+            <Job
+              name="Sales"
+              who="Listing · eBay"
+              color="#d7263d"
+              count={hold.data?.total}
+              countLabel={hold.data?.total === 1 ? "card on Hold" : "cards on Hold"}
+              action="Check prices"
+              onOpen={() => openTab("sell")}
+              today={salesToday(ebay.data, ebay.error)}
+            >
+              Checks cards on Hold against our own sales away from eBay and says which are worth selling. You list each
+              one with a click.
+            </Job>
+            <Job
+              name="Acquisitions"
+              who="Buying"
+              color="#1f4fd1"
+              action="See what's coming"
+              onOpen={() => openTab("deals")}
+              today={{ works: "no", text: "Finding auctions and the buy check wait for #153." }}
+            >
+              Will find eBay auctions ending soon, and check asking prices at the table: buy, counter or pass.
+            </Job>
+          </>
+        ) : null}
+        {seesBooks ? (
+          <Job
+            name="Bookkeeping"
+            who="The approver approves"
+            color="#0e7c86"
+            count={drafts.data?.length}
+            countLabel={drafts.data?.length === 1 ? "payout to review" : "payouts to review"}
+            action="Open payouts"
+            onOpen={() => openBooks("payouts")}
+            today={{ works: "yes", text: "Payouts are filled in from the payout file, ready for the approver." }}
+          >
+            Fills in payouts and their cost of goods from the payout file. The approver checks and approves them.
+          </Job>
+        ) : null}
         <Job
           name="Operations"
           who="Everyone"
@@ -76,17 +84,18 @@ export function SaboOverviewTab({ openTab, openBooks, goTo, canChange }: Props) 
           onOpen={() => openTab("ops")}
           today={{
             works: "part",
-            text: "The run sheet, files and mileage work. Planning, shipping and deadlines aren't hooked up yet.",
+            text: `${uses("todos") ? "Show to-dos, deadlines" : "Deadlines"}, the run sheet, shipping${uses("mileage") ? ", files and mileage" : " and files"} work.`,
           }}
         >
-          Will plan show days, watch shipping and keep deadlines. Company files and the mileage log are there too.
+          {uses("todos") ? "Drafts show to-dos, lists" : "Lists"} deadlines and watches what still has to ship. Company
+          files{uses("mileage") ? " and the mileage log" : ""} are there too.
         </Job>
       </div>
       <div className="card" style={{ display: "grid", gap: "10px" }}>
         <b>How Sabo works</b>
         <div style={{ fontSize: "13px", lineHeight: "1.6", color: "var(--muted2)" }}>
-          Sabo drafts, a partner decides. Nothing is listed, bought, posted or sent on its own. Only Jesse approves,
-          reverses and locks the books.
+          Sabo drafts, a partner decides. Nothing is listed, bought, posted or sent on its own. Only the approver
+          approves, reverses and locks the books.
         </div>
       </div>
     </>

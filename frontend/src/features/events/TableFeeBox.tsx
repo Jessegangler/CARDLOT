@@ -1,6 +1,7 @@
 // What the table at a finished show cost (#235). It is an expense in the books already: the ones near the date are
 // suggested, and a person says which one it is. The expense itself isn't changed.
 
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { signedCents } from "../inventory/dashboard/summaryLogic";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
@@ -30,7 +31,7 @@ export function TableFeeBox({ made, changed }: { made: ShowResults; changed: () 
             <span>Profit after it</span>
             <span>{signedCents(profit_cents - table_fee.cents)}</span>
           </div>
-          <button className="btn2" disabled={busy} onClick={() => link(null)}>
+          <button className="btn2" hidden={!can("keep_books")} disabled={busy} onClick={() => link(null)}>
             Not this one
           </button>
         </>
@@ -54,7 +55,12 @@ function Suggestions({ showId, busy, link }: { showId: number; busy: boolean; li
     <>
       <p>Which expense paid for the table?</p>
       {fees.data.map((fee) => (
-        <button key={fee.entry_id} className="btn2 events-fee" disabled={busy} onClick={() => link(fee.entry_id)}>
+        <button
+          key={fee.entry_id}
+          className="btn2 events-fee"
+          disabled={busy || !can("keep_books")}
+          onClick={() => link(fee.entry_id)}
+        >
           <span>
             {fee.reference}, {dayLabel(fee.entry_date, true)}
           </span>

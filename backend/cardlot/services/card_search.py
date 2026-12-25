@@ -9,11 +9,14 @@ import enum
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import ColumnElement, Float, Select, case, cast, func, literal, or_, select
+from sqlalchemy import ColumnElement, Float, Select, Text, case, cast, func, literal, or_, select, true
+from sqlalchemy import column as named
 from sqlalchemy.orm import InstrumentedAttribute, Session
+from sqlalchemy.sql.selectable import TableValuedAlias
 
 from ..models import Card, CardStatus
 from .cards import GONE_STATUSES
+from .import_names import came_in_with, names_with_cards
 from .text_search import contains_text
 
 # Several players on one card are saved in one column with this between them (imports/card_title.py).
@@ -59,12 +62,16 @@ class CardFilters:
 
     ``values`` goes by column name: any one of the values may match, and "" means not filled in.
     ``flags`` goes by column name too: the card's box must be ticked, or must not be.
-    ``numbered`` is whether the card has a print run, such as /299."""
+    ``numbered`` is whether the card has a print run, such as /299.
+    ``imports`` are names of spreadsheet imports (#481), and "" the cards that came in another way.
+    ``extra_field`` is a column of someone's own spreadsheet (#433): the card has it, and ``extra_contains`` is in it.
+    Without a name, any of them may have it."""
 
     search: str = ""
     statuses: list[CardStatus] = field(default_factory=list)
     values: dict[str, list[str]] = field(default_factory=dict)
     flags: dict[str, bool] = field(default_factory=dict)
+    imports: list[str] = field(default_factory=list)
     numbered: bool | None = None
     cost_min_cents: int | None = None
     cost_max_cents: int | None = None
@@ -74,6 +81,8 @@ class CardFilters:
     purchased_to: date | None = None
     listed_from: date | None = None
     listed_to: date | None = None
+    extra_field: str = ""
+    extra_contains: str = ""
 
 
 @dataclass(frozen=True)
@@ -94,12 +103,15 @@ class FilterChoices:
     variations: list[str]
     graders: list[str]
     grades: list[str]
+    imports: list[str]  # names of spreadsheet imports; none when no card came in with one
+    extra_fields: list[str]  # their names; none when no card has any
 
 
 def matching_cards(filters: CardFilters) -> Select[tuple[Card]]:
     # Each word may be anywhere, so "topps judge" finds "2025 Topps Heritage - Aaron Judge".
     conditions = [
-        contains_text(word, Card.serial, Card.description, Card.lot, Card.player) for word in filters.search.split()
+        or_(contains_text(word, Card.serial, Card.description, Card.lot, Card.player), _has_extra(contains=word))
+        for word in filters.search.split()
     ]
     if filters.statuses:
         conditions.append(Card.status.in_(filters.statuses))
@@ -109,6 +121,8 @@ def matching_cards(filters: CardFilters) -> Select[tuple[Card]]:
         elif values:
             conditions.append(getattr(Card, name).in_(values))
     conditions += [getattr(Card, name).is_(ticked) for name, ticked in filters.flags.items()]
+    if filters.imports:
+        conditions.append(came_in_with(filters.imports))
     if filters.numbered is not None:
         conditions.append(Card.print_run != "" if filters.numbered else Card.print_run == "")
     for column, lowest, highest in (
@@ -121,7 +135,23 @@ def matching_cards(filters: CardFilters) -> Select[tuple[Card]]:
             conditions.append(column >= lowest)
         if highest is not None:
             conditions.append(column <= highest)
+    if filters.extra_field or filters.extra_contains.strip():
+        conditions.append(_has_extra(filters.extra_field, filters.extra_contains.strip()))
     return select(Card).where(*conditions)
+
+
+def _has_extra(name: str = "", contains: str = "") -> ColumnElement[bool]:
+    """Looks in the words of the extra fields, not in their names: else "mood" would find every card of that sheet."""
+    each = _extra_fields()
+    conditions = [each.c.key == name] if name else []
+    if contains:
+        conditions.append(contains_text(contains, each.c.value))
+    return select(literal(1)).select_from(each).where(*conditions).correlate(Card).exists()
+
+
+def _extra_fields() -> TableValuedAlias:
+    """The extra fields of a card as rows. SQLite reads the JSON, so an accent in it is found too."""
+    return func.json_each(Card.extra_fields).table_valued(named("key", Text), named("value", Text), name="extra")
 
 
 def _has_player(name: str) -> ColumnElement[bool]:
@@ -174,4 +204,12 @@ def filter_choices(session: Session) -> FilterChoices:
         variations=values(Card.variation),
         graders=values(Card.grader),
         grades=values(Card.grade),
+        imports=names_with_cards(session),
+        extra_fields=_extra_field_names(session),
     )
+
+
+def _extra_field_names(session: Session) -> list[str]:
+    each = _extra_fields()
+    names = select(each.c.key).select_from(Card).join(each, true()).where(Card.extra_fields.is_not(None)).distinct()
+    return sorted(session.scalars(names), key=str.lower)

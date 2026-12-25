@@ -37,3 +37,8 @@
 .returns-waiting {
   color: var(--warning);
 }
+.returns-shipped {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

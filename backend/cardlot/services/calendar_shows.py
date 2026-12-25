@@ -16,11 +16,11 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import audit, us_time
+from .. import audit
 from ..errors import BookkeepingError
-from ..models import CalendarEvent, CardShow, User, WhatnotShow, utcnow
-from . import calendar_events, card_shows
-from .ledger import require_writer
+from ..models import CalendarEvent, CardShow, User, WhatnotShow
+from ..permissions import Permission, require
+from . import business, calendar_events, card_shows
 from .show_events import Event, EventState, EventType, all_events, state_of, state_of_stream
 
 SHOW, STREAM = "show", "stream"
@@ -40,10 +40,6 @@ class OnCalendar:
     day: date
     state: EventState
     calendar_event_id: int | None
-
-
-def today() -> date:
-    return us_time.local(us_time.EASTERN, utcnow()).date()
 
 
 def on_calendar(session: Session) -> list[OnCalendar]:
@@ -79,7 +75,7 @@ def _linked(session: Session, event_id: int) -> list[CardShow]:
 def show_for(session: Session, user: User, event_id: int, day: date) -> CardShow:
     """The card show of an event on one of its days, planned with the event's name, date and place if there is none yet.
     Starting it, with the cash in the box, is done on the show's own page."""
-    require_writer(user, "start card shows")
+    require(user, "start card shows", Permission.SELL)
     event = calendar_events.load_event(session, event_id)
     if event.type != SHOW:
         raise BookkeepingError(f"'{event.title}' isn't a card show.")
@@ -161,7 +157,8 @@ def drop_plan(session: Session, user: User, show: CardShow) -> None:
 def events_with_calendar(session: Session) -> list[Event]:
     """Everything in Events, with what is only on the calendar so far among what is coming up."""
     listed = all_events(session)
-    first, last = today(), today() + LOOK_AHEAD
+    first = business.today(session)
+    last = first + LOOK_AHEAD
     taken = {(show.calendar_event_id, show.event_date) for show in session.scalars(select(CardShow))}
     stream_days = {event.date for event in listed if event.type == EventType.WHATNOT}
     coming = []

@@ -15,7 +15,7 @@ from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Integer, String
 import cardlot
 from cardlot.db import init_db, make_engine, make_session_factory, session_scope
 from cardlot.errors import BookkeepingError
-from cardlot.models import AuditLog, AuthToken, Base, Card, Role, User
+from cardlot.models import AuditLog, AuthToken, Base, Card, PasswordLink, Role, SignInTry, User
 from cardlot.services import backup_zip
 from cardlot.services.backups import BackupPlan
 from cardlot.services.restore import restore
@@ -65,6 +65,7 @@ def test_the_zip_holds_the_whole_database_and_every_file_but_no_sign_in(plan):
     assert (manifest["cards"], manifest["files"]) == (1, 2) and manifest["cardlot_version"]
     with closing(sqlite3.connect(plan.backups_dir / "look" / "cardlot.db")) as copy:
         assert copy.execute("SELECT COUNT(*) FROM auth_tokens").fetchone() == (0,)
+        assert copy.execute("SELECT COUNT(*) FROM sign_in_tries").fetchone() == (0,)
         assert copy.execute("SELECT username FROM users").fetchall() == [("test-partner",)]
     assert b"TEST-token-hash" not in (plan.backups_dir / "look" / "cardlot.db").read_bytes()
 
@@ -147,6 +148,7 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
     with engine.connect() as connection:
         connection.exec_driver_sql("PRAGMA foreign_keys=OFF")  # some tables point at each other
         for table in Base.metadata.tables.values():
+            connection.execute(table.delete())  # some start with rows in them, such as the show jobs
             connection.execute(table.insert().values({column.name: sample(column) for column in table.columns}))
         connection.commit()
     engine.dispose()
@@ -154,17 +156,23 @@ def test_every_row_of_every_table_comes_back_except_open_sign_ins(tmp_path):
     assert all(before.values())
 
     new_pc = BackupPlan(f"sqlite:///{tmp_path / 'new.db'}", tmp_path / "new files", tmp_path / "new backups")
+    fresh_install = make_engine(new_pc.db_url)
+    init_db(fresh_install)  # started once already, so those tables have their first rows here too
+    fresh_install.dispose()
     restore(new_pc, backup_zip.make_zip(old_pc).path)
     after = rows_of_every_table(new_pc.db_url)
-    assert after.pop(AuthToken.__tablename__) == []
-    del before[AuthToken.__tablename__]
+    for left_out in (AuthToken, PasswordLink, SignInTry):
+        assert after.pop(left_out.__tablename__) == []
+        del before[left_out.__tablename__]
     del after[AuditLog.__tablename__][1:]  # the restore itself is noted there
     assert after == before
 
 
 # Which code writes files, and where to. What people add must be under files_dir, or no backup has it.
 WRITES_FILES = {
+    "services/business_logo.py": "files_dir",
     "services/card_photos.py": "files_dir",
+    "services/closed_ebay_accounts.py": "files_dir",
     "services/documents.py": "files_dir",
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",
@@ -177,6 +185,7 @@ WRITES_FILES = {
     "routes/backups.py": "a backup dropped on the page to restore",
     "services/update_steps.py": "how far an update got",
     "services/update_note.py": "what the page says about an update (#257)",
+    "data/made_up_businesses/new_york_big/inventory.py": "a dummy file, made in a temporary folder (#475)",
     "practice_copy.py": "the mark that says a folder is the practice copy",
 }
 

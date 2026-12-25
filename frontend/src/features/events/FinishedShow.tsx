@@ -1,10 +1,12 @@
 // A finished card show (#273). First its stats: what it made, then everything that happened, still open to changes. The
 // next page is the bookkeeping, with the final OK. The figures are added up each time, so they follow every correction.
 
+import { uses } from "../../lib/features";
 import { useState, type ReactNode } from "react";
 import { cardLink } from "../inventory/cards/cardLink";
 import type { ViewProps } from "../../app/types";
 import { serverTime } from "../../lib/serverTime";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { signedCents } from "../inventory/dashboard/summaryLogic";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
@@ -25,7 +27,8 @@ const cards = (count: number) => `${count.toLocaleString("en-US")} ${count === 1
 
 export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; update: Update }) {
   // Added up again after every change, also one made on another device.
-  const results = useLoad(() => loadResults(show.id), showVersion(show));
+  const seesFigures = can("see_cost");
+  const results = useLoad(async () => (seesFigures ? loadResults(show.id) : null), showVersion(show));
   const [onBooks, setOnBooks] = useState(false);
   const { busy, error, run } = useAction();
   const made = results.data;
@@ -59,6 +62,7 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
           {results.error || error}
         </div>
       ) : null}
+      {seesFigures ? null : <section className="card">This show is finished.</section>}
       {made ? <Stats made={made} hasCashBox={show.has_cash_box} reload={results.reload} /> : null}
       {made ? (
         <div className="events-wrap-up">
@@ -73,12 +77,17 @@ export function FinishedShow({ v, show, update }: ViewProps & { show: OpenShow; 
           </button>
         </div>
       ) : null}
-      <LogTheDrive show={show} />
+      {uses("mileage") && can("see_mileage") ? <LogTheDrive show={show} /> : null}
       <RunningList v={v} show={show} update={update} hideCosts={false} />
       {made?.can_open_again ? (
         <div className="show-mode-row show-mode-between">
           <span className="lbl">Forgot a sale? This works until the next show starts.</span>
-          <button className="btn2" disabled={busy} onClick={() => void run(() => update(() => openAgain(show.id)))}>
+          <button
+            className="btn2"
+            hidden={!can("sell")}
+            disabled={busy}
+            onClick={() => void run(() => update(() => openAgain(show.id)))}
+          >
             Open again
           </button>
         </div>

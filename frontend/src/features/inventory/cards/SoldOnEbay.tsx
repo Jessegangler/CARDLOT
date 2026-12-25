@@ -4,7 +4,9 @@
  * raises the "Sold twice" alert.
  */
 
+import { uses } from "../../../lib/features";
 import { useState } from "react";
+import { can } from "../../../lib/whoIsIn";
 import { useAction } from "../../bookkeeping/useLoad";
 import type { CardRecord } from "./cardEditLogic";
 import { freeFromEbayOrder, markSoldOnEbay } from "./cardsApi";
@@ -20,6 +22,9 @@ export function SoldOnEbay({ card, onChanged }: Props) {
   const { busy, error, run } = useAction();
   if (card.group_count > 1) return null; // eBay sells one copy, and the payout takes it out
 
+  // A listed card can still sell there, so it keeps this until it is off eBay.
+  if (!uses("ebay") && !card.sold_on_ebay && card.status !== "listed") return null;
+
   const save = () =>
     run(async () => {
       onChanged(await markSoldOnEbay(card.id, order.trim()));
@@ -34,6 +39,7 @@ export function SoldOnEbay({ card, onChanged }: Props) {
         <span className="card-field-value">
           Order {card.ebay_order_id}, waiting for the payout.{" "}
           <button
+            hidden={!can("refund")}
             className="btn2"
             disabled={busy}
             onClick={() => void run(async () => onChanged(await freeFromEbayOrder(card.id)))}
@@ -56,7 +62,7 @@ export function SoldOnEbay({ card, onChanged }: Props) {
         </>
       ) : (
         <span className="card-field-value">
-          <button className="btn2" onClick={() => setOpen(true)}>
+          <button className="btn2" hidden={!can("sell")} onClick={() => setOpen(true)}>
             {card.status === "hold" || card.status === "listed" ? "It sold on eBay" : "eBay sold it too"}
           </button>
         </span>

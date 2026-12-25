@@ -70,6 +70,23 @@ describe("Sticky notes belong to one partner", () => {
     expect(logic.state.notes).toHaveLength(1);
   });
 
+  it("starts a note with the subject the board is filtered to, so it stays in sight when done", () => {
+    const noteSubjects = [
+      { id: 1, name: "TEST Shipping", archived: false },
+      { id: 2, name: "TEST Old", archived: true },
+    ];
+    logic.setState({ notes: [], noteSubjects, noteFilter: 1 });
+    clickBoard("Jaren");
+    logic.setState({ notes: [{ ...logic.state.notes[0], text: "TEST note" }] });
+    logic.finishNote(logic.state.notes[0].id);
+    expect(board("Jaren").notes).toMatchObject([{ subject: "TEST Shipping" }]);
+
+    // An archived one can't be put on a new note.
+    logic.setState({ notes: [], noteFilter: 2 });
+    clickBoard("Jaren");
+    expect(logic.state.notes[0].subjectId).toBeNull();
+  });
+
   it("makes a given note its new owner's alone", () => {
     drag("Jaren", "[data-board=Lucas]");
     expect(logic.state.notes).toMatchObject([{ board: "Lucas", to: "Lucas", from: "Jaren" }]);
@@ -107,11 +124,81 @@ describe("Sticky notes belong to one partner", () => {
     expect(logic.state.toast).toContain("The note was not given.");
   });
 
+  const MINE = { ...DRAFT, id: 5, to: "Jaren" };
+
+  it("makes a note a to-do, and deletes the note only once the to-do is saved", async () => {
+    logic.setState({ notes: [{ ...MINE, from: "Lucas" }] });
+    board("Jaren").notes[0].takeOn();
+    expect(logic.state.notes).toEqual([]);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent).toEqual(["POST /api/tasks for undefined", "DELETE /api/notes/5"]);
+    expect(logic.state.tasks.Jaren).toMatchObject([{ id: 7, askDue: true }]);
+  });
+
+  it("keeps the note, and no to-do, when the to-do can't be saved", async () => {
+    serverIsDown = true;
+    logic.setState({ notes: [MINE] });
+    board("Jaren").notes[0].takeOn();
+    await vi.waitFor(() => expect(logic.state.notes).toMatchObject([MINE]));
+    expect(logic.state.tasks.Jaren).toEqual([]);
+    expect(sent).toEqual(["POST /api/tasks for undefined"]);
+  });
+
+  it("lets only the owner of a board open, take on or throw away its notes", () => {
+    logic.setState({ notes: [{ ...GIVEN, id: 5 }] });
+    const [note] = board("Lucas").notes;
+    for (const use of [note.openIt, note.takeOn, note.throwAway]) use();
+    expect(logic.state.notes).toEqual([{ ...GIVEN, id: 5 }]);
+    expect(sent).toEqual([]);
+  });
+
+  it("deletes a thrown away note only when it can't be brought back any more", () => {
+    vi.useFakeTimers();
+    try {
+      logic.setState({ notes: [MINE] });
+      board("Jaren").notes[0].throwAway();
+      expect(logic.state.notes).toEqual([]);
+      board("Jaren").bringBack();
+      vi.advanceTimersByTime(60_000);
+      expect(logic.state.notes).toMatchObject([MINE]);
+      expect(sent).toEqual([]);
+      board("Jaren").notes[0].throwAway();
+      vi.advanceTimersByTime(60_000);
+      expect(sent).toEqual(["DELETE /api/notes/5"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens a note again with its words when they can't be saved", async () => {
+    serverIsDown = true;
+    logic.setState({ notes: [{ ...MINE, editing: true, kept: "TEST before", text: "TEST after" }] });
+    logic.finishNote(5);
+    await vi.waitFor(() => expect(logic.state.toast).toContain("The note was not saved."));
+    expect(logic.state.notes).toMatchObject([{ id: 5, text: "TEST after", editing: true }]);
+  });
+
   it("offers switching to another partner only while sign-in is off", () => {
     expect(logic.homeVals().meBtns).toEqual([]);
     logic.setState({ signInOn: null });
     expect(logic.homeVals().meBtns).toEqual([]);
     logic.setState({ signInOn: false });
     expect(logic.homeVals().meBtns).toHaveLength(3);
+  });
+
+  it("saves a note when only its subject changed, and keeps the subject when it is given", async () => {
+    const noted = { ...DRAFT, id: 5, to: "Jaren", subjectId: 1 };
+    logic.setState({ notes: [noted], noteSubjects: [{ id: 2, name: "TEST Shipping", archived: false }] });
+    logic.openNote(5);
+    logic.closeNotes();
+    expect(sent).toEqual([]);
+    logic.openNote(5);
+    board("Jaren").notes[0].subjectChoices[1].pick();
+    logic.closeNotes();
+    expect(sent).toHaveLength(1);
+    expect(board("Jaren").notes[0].subject).toBe("TEST Shipping");
+    logic.giveNote(5, "Lucas");
+    await vi.waitFor(() => expect(sent).toContain("DELETE /api/notes/5"));
+    expect(logic.state.notes[0]).toMatchObject({ board: "Lucas", subjectId: 2, handedFrom: 5 });
   });
 });

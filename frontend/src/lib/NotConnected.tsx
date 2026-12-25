@@ -4,7 +4,9 @@
 // - "build": nobody can connect it yet. Says so, and links the plan on GitHub.
 // Use it anywhere something isn't hooked up, so every such note looks the same. Never fill the gap with made-up data.
 
+import { mayFollow } from "./access";
 import { CONNECT, CONNECTIONS_TAB, type Connection } from "./connections";
+import { usesChannel } from "./features";
 import { goTo } from "./goTo";
 import type { KeyboardEvent } from "react";
 import "./notConnected.css";
@@ -35,6 +37,9 @@ function follow(props: NotConnectedProps): void {
 }
 
 export function NotConnected(props: NotConnectedProps) {
+  // Nothing to connect for what the business doesn't use (#492).
+  const needs = props.kind === "connect" ? props.needs.filter(usesChannel) : [];
+  if (props.kind === "connect" && needs.length === 0) return null;
   const go = () => follow(props);
   // A note, and inside it one link that is the whole message.
   const clickable = {
@@ -62,15 +67,15 @@ export function NotConnected(props: NotConnectedProps) {
   }
   return (
     <div className="not-connected" role="note">
-      <div {...clickable}>
+      <div {...(mayFollow(CONNECTIONS_TAB) ? clickable : {})}>
         <b>Not connected yet.</b> {props.what}
-        {props.needs.map((need) => (
+        {needs.map((need) => (
           <span key={need} className="not-connected-how">
             {" "}
             <b>To connect it:</b> {CONNECT[need].how}.
           </span>
         ))}{" "}
-        <span className="not-connected-cta">Open Connections ›</span>
+        {mayFollow(CONNECTIONS_TAB) ? <span className="not-connected-cta">Open Connections ›</span> : null}
       </div>
     </div>
   );

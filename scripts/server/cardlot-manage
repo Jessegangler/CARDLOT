@@ -1,0 +1,12 @@
+#!/bin/bash
+# Runs CARDLOT's own commands on the server with its settings, as its own user (docs/ONLINE.md). For example:
+#     sudo cardlot-manage add-user <username> approver
+set -euo pipefail
+
+# systemd reads the settings the way the service gets them, so this can't end up with other ones.
+exec systemd-run --quiet --pty --pipe --collect --wait \
+  --uid=cardlot \
+  --working-directory=/opt/cardlot/backend \
+  --property=EnvironmentFile=/etc/cardlot/settings.env \
+  --property=UMask=0077 \
+  /opt/cardlot/backend/.venv/bin/python -m cardlot.manage "$@"

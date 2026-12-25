@@ -15,6 +15,7 @@ import sqlite3
 import tempfile
 import time
 import zipfile
+from collections.abc import Collection
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -31,7 +32,8 @@ DATABASE_IN_ZIP = "cardlot.db"
 FILES_IN_ZIP = FILES_FOLDER  # unpacked, it sits next to the database, as in a daily backup
 ZIPS_KEPT = 3
 MAX_UNPACKED_BYTES = 20 * 1024**3  # a file claiming more is refused before anything is unpacked
-LEFT_OUT_TABLES = ("auth_tokens",)  # signed-in sessions: a stolen file must not sign anyone in
+# Signed-in sessions, because a stolen file must not sign anyone in, and who tried to sign in from where.
+LEFT_OUT_TABLES = ("auth_tokens", "password_links", "sign_in_tries")
 
 
 @dataclass(frozen=True)
@@ -43,8 +45,9 @@ class ZipBackup:
     files: int
 
 
-def make_zip(plan: BackupPlan) -> ZipBackup:
-    """Make the ZIP in the backups folder, check it, and keep the newest three."""
+def make_zip(plan: BackupPlan, keep: Collection[Path] = ()) -> ZipBackup:
+    """Make the ZIP in the backups folder, check it, and keep the newest three. ``keep`` are backups a restore
+    or its Undo still needs: they stay however old they are."""
     database = sqlite_path(plan.db_url)
     made_at = datetime.now(UTC)
     target = plan.backups_dir / f"{ZIP_PREFIX}{made_at.astimezone():{ZIP_STAMP}}.zip"
@@ -84,7 +87,7 @@ def make_zip(plan: BackupPlan) -> ZipBackup:
         except OSError:
             pass  # the folder itself is what failed
         raise BookkeepingError(f"The backup file was not made: {error}") from error
-    _keep_newest(plan.backups_dir)
+    _keep_newest(plan.backups_dir, keep)
     return ZipBackup(target, target.stat().st_size, contents.cards, contents.journal_entries, len(files))
 
 
@@ -182,6 +185,8 @@ def _files(files_dir: Path | None) -> list[tuple[Path, str]]:
     )
 
 
-def _keep_newest(folder: Path) -> None:
+def _keep_newest(folder: Path, keep: Collection[Path] = ()) -> None:
+    kept = {path.resolve() for path in keep}
     for old in zips(folder)[ZIPS_KEPT:]:
-        old.unlink(missing_ok=True)
+        if old.resolve() not in kept:
+            old.unlink(missing_ok=True)

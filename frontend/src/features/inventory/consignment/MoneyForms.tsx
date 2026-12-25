@@ -25,7 +25,7 @@ interface FormProps {
 }
 
 const typed = (cents: number) => (cents / 100).toFixed(2);
-const draftNote = (postNow: boolean) => (postNow ? "" : " Draft for Jesse.");
+const draftNote = (postNow: boolean) => (postNow ? "" : " Draft for the approver.");
 
 export function SoldForm({ deal, card, today, postNow, saved, close }: FormProps & CardOfDeal) {
   const [price, setPrice] = useState("");
@@ -142,7 +142,7 @@ interface BoxProps {
   change: (value: string) => void;
 }
 
-function MoneyBox({ label, value, change }: BoxProps) {
+export function MoneyBox({ label, value, change }: BoxProps) {
   return (
     <label>
       <span className="lbl">{label}</span>
@@ -157,7 +157,7 @@ function MoneyBox({ label, value, change }: BoxProps) {
   );
 }
 
-function DayBox({ label, value, change }: BoxProps) {
+export function DayBox({ label, value, change }: BoxProps) {
   return (
     <label>
       <span className="lbl">{label}</span>

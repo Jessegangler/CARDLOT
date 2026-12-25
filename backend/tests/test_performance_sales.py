@@ -217,10 +217,10 @@ def test_sheet_sales_can_be_given_their_channel(client):
 def test_goals_are_kept_changed_one_at_a_time_and_taken_away(client):
     headers = sign_in(client, "test-approver")
     url = "/api/performance/goals"
-    assert client.get(url, headers=headers).json() == {"sales": None, "profit": None, "cards": None}
-    client.put(url, json={"sales": 150000, "cards": 20}, headers=headers)
+    assert client.get(url, headers=headers).json() == {"sales": None, "profit": None, "cards": None, "days": None}
+    client.put(url, json={"sales": 150000, "cards": 20, "days": 30}, headers=headers)
     assert client.put(url, json={"cards": None}, headers=headers).status_code == 200
-    assert client.get(url, headers=headers).json() == {"sales": 150000, "profit": None, "cards": None}
+    assert client.get(url, headers=headers).json() == {"sales": 150000, "profit": None, "cards": None, "days": 30}
     assert client.put(url, json={"sales": 0}, headers=headers).status_code == 422
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json={"sales": 1}, headers=accountant).status_code == 403
@@ -236,6 +236,7 @@ def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthl
         "sales": 2000000,
         "profit": None,
         "cards": 400,
+        "days": None,
     }
     client.put(url, params={"period": "quarter"}, json={"profit": 90000}, headers=headers)
 
@@ -245,6 +246,7 @@ def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthl
         "sales": None,
         "profit": 90000,
         "cards": None,
+        "days": None,
     }
     assert client.get(url, headers=other_partner).json()["sales"] == 150000
 
@@ -256,3 +258,26 @@ def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthl
     with client.app.state.session_factory() as session:
         logged = session.scalars(select(AuditLog.detail).where(AuditLog.action == "goal.set")).all()
     assert "year: none -> 2000000" in logged and "month: none -> 150000" in logged
+
+
+def test_an_old_period_keeps_the_goal_it_had(client, monkeypatch):
+    """#516: a new target starts with the period we are in and leaves earlier ones alone."""
+    from cardlot.services import business
+
+    headers = sign_in(client, "test-approver")
+    url = "/api/performance/goals"
+
+    def set_on(day, target):
+        monkeypatch.setattr(business, "today", lambda session: day)
+        assert client.put(url, json={"sales": target}, headers=headers).status_code == 200
+
+    set_on(date(2026, 11, 20), 100000)
+    set_on(date(2026, 12, 2), 150000)
+    set_on(date(2026, 12, 30), 160000)
+    set_on(date(2027, 1, 5), None)
+    history = client.get(f"{url}/history", headers=headers).json()
+    assert [(row["starts"], row["target"]) for row in history] == [
+        ("2026-11-01", 100000),
+        ("2026-12-01", 160000),
+        ("2027-01-01", None),
+    ]

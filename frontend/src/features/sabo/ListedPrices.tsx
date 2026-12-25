@@ -10,26 +10,36 @@ import { SeeOnEbay } from "../inventory/cards/SeeOnEbay";
 import { formatCents } from "../inventory/purchase/purchaseLogic";
 import { loadListedPrices, type ListedPrice } from "./listedPricesApi";
 
-const SHOWN = 25;
-
 export function ListedPrices() {
   const prices = useLoad(loadListedPrices);
   if (!prices.data) return <div className="sbWhat">{prices.error || "Loading…"}</div>;
-  const { too_low: low, too_high: high, nothing_to_compare: unknown } = prices.data;
-  if (!low.length && !high.length && !unknown.length) return <div className="sbWhat">No card is listed now.</div>;
+  const { too_low: low, too_high: high, nothing_to_compare: unknown, nothing_to_compare_count: unknowns } = prices.data;
+  if (!low.length && !high.length && !unknowns) return <div className="sbWhat">No card is listed now.</div>;
   return (
     <ul className="sbList">
-      <Group words={`${cards(low, "looks", "look")} priced too low`} rows={low} watch="listed_too_low" />
-      <Group words={`${cards(high, "looks", "look")} priced too high`} rows={high} watch="listed_too_high" />
-      <Group words={`${cards(unknown, "has", "have")} no sale of ours to compare with`} rows={unknown} />
+      <Group words={`${cards(low.length, "looks", "look")} priced too low`} rows={low} watch="listed_too_low" />
+      <Group words={`${cards(high.length, "looks", "look")} priced too high`} rows={high} watch="listed_too_high" />
+      <Group
+        words={`${cards(unknowns, "has", "have")} no sale of ours to compare with`}
+        rows={unknown}
+        inAll={unknowns}
+      />
     </ul>
   );
 }
 
-const cards = (rows: ListedPrice[], one: string, more: string) =>
-  rows.length === 1 ? `1 listed card ${one}` : `${rows.length} listed cards ${more}`;
+const cards = (count: number, one: string, more: string) =>
+  count === 1 ? `1 listed card ${one}` : `${count} listed cards ${more}`;
 
-function Group({ words, rows, watch }: { words: string; rows: ListedPrice[]; watch?: string }) {
+interface GroupProps {
+  words: string;
+  rows: ListedPrice[];
+  watch?: string;
+  /** When the server sent only the first rows: how many there are. */
+  inAll?: number;
+}
+
+function Group({ words, rows, watch, inAll = rows.length }: GroupProps) {
   const [open, setOpen] = useState(false);
   if (!rows.length) return null;
   return (
@@ -43,10 +53,10 @@ function Group({ words, rows, watch }: { words: string; rows: ListedPrice[]; wat
         </button>
       ) : null}{" "}
       {words}
-      {open ? <PriceTable rows={watch ? rows : rows.slice(0, SHOWN)} /> : null}
-      {open && !watch && rows.length > SHOWN ? (
+      {open ? <PriceTable rows={rows} /> : null}
+      {open && inAll > rows.length ? (
         <div className="sbWhat">
-          The {SHOWN} most expensive of {rows.length}.
+          The {rows.length} most expensive of {inAll}.
         </div>
       ) : null}
     </li>
@@ -55,34 +65,36 @@ function Group({ words, rows, watch }: { words: string; rows: ListedPrice[]; wat
 
 function PriceTable({ rows }: { rows: ListedPrice[] }) {
   return (
-    <table className="sbTable">
-      <thead>
-        <tr>
-          <th>Card</th>
-          <th>We ask</th>
-          <th>We sold one for</th>
-          <th>Look for yourself</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.id}>
-            <td>
-              <strong>{row.serial}</strong> {row.description}
-            </td>
-            <td>{row.price_cents === null ? "No price" : formatCents(row.price_cents)}</td>
-            <td>
-              {row.worth_cents === null
-                ? "—"
-                : `${formatCents(row.worth_cents)} ${row.sold_where} on ${dayWords(row.sold_on)}`}
-            </td>
-            <td>
-              <SeeOnEbay forSale={row.listed_search_url} sold={row.sold_search_url} />
-            </td>
+    <div className="wide-table">
+      <table className="sbTable">
+        <thead>
+          <tr>
+            <th>Card</th>
+            <th>We ask</th>
+            <th>We sold one for</th>
+            <th>Look for yourself</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td>
+                <strong>{row.serial}</strong> {row.description}
+              </td>
+              <td>{row.price_cents === null ? "No price" : formatCents(row.price_cents)}</td>
+              <td>
+                {row.worth_cents === null
+                  ? "—"
+                  : `${formatCents(row.worth_cents)} ${row.sold_where} on ${dayWords(row.sold_on)}`}
+              </td>
+              <td>
+                <SeeOnEbay forSale={row.listed_search_url} sold={row.sold_search_url} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

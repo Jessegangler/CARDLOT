@@ -13,16 +13,18 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..ebay import (
     BASIC_SIGN_IN_SCOPES,
+    SCOPE_IDENTITY,
     SIGN_IN_AGAIN,
     SIGN_IN_SCOPES,
     SIGN_IN_WITHOUT_CANCELLING,
+    SIGN_IN_WITHOUT_CLAIMS,
     EbayClient,
     EbayError,
 )
 from ..errors import BookkeepingError
 from ..models import EbayConnection, User, utcnow
+from ..permissions import Permission, require
 from . import token_cipher
-from .ledger import require_approver
 
 TOKEN_KEY_PURPOSE = b"cardlot ebay refresh token|"
 STATE_KEY_PURPOSE = b"cardlot ebay sign-in|"
@@ -65,26 +67,33 @@ def is_ready(connected: EbayConnection | None) -> bool:
 
 # eBay sends the browser back with error=invalid_scope when CARDLOT's keys lack one of the permissions asked for.
 REFUSED_SCOPES = (
-    "eBay refused the sign-in because CARDLOT's eBay keys don't have one of the extra permissions yet (orders, "
-    "payouts, messages or cancelling orders). Add them to the keys on eBay's developer site, under Application Keys, "
-    "and connect again. Or connect without cancelling orders: those are then cancelled on eBay's own page (#231). "
-    "Or connect with listing only: listing works, and orders, payouts and messages stay by hand (see #227)."
+    "eBay refused the sign-in because CARDLOT's eBay keys don't have one of the extra permissions yet "
+    "(orders, payouts, messages, cancelling orders or claims for lost mail). Add them to the keys on "
+    "eBay's developer site, under Application Keys, and connect again. Or connect without the claims for "
+    "lost mail (#318): only those are left out. Or connect without cancelling orders: those are then "
+    "cancelled on eBay's own page (#231). Or connect with listing only: listing works, and orders, "
+    "payouts and messages stay by hand (see #227)."
 )
 
 
-def sign_in_url(ebay: EbayClient, user: User, basic: bool = False, without_cancelling: bool = False) -> str:
+def sign_in_url(
+    ebay: EbayClient, user: User, basic: bool = False, without_cancelling: bool = False, without_claims: bool = False
+) -> str:
     """Asks for every permission at once (SIGN_IN_SCOPES), so Jesse signs in only once. ``basic`` asks only for what
     listing needs, for when eBay refused the full sign-in because CARDLOT's keys lack one of the others.
-    ``without_cancelling`` leaves out only the permission to cancel orders."""
-    require_approver(user, "connect eBay")
-    full = SIGN_IN_WITHOUT_CANCELLING if without_cancelling else SIGN_IN_SCOPES
+    ``without_claims`` leaves out only the permission to see claims for lost mail, and ``without_cancelling`` leaves
+    out that one and the permission to cancel orders."""
+    require(user, "connect eBay", Permission.CONNECT)
+    full = SIGN_IN_WITHOUT_CLAIMS if without_claims else SIGN_IN_SCOPES
+    if without_cancelling:
+        full = SIGN_IN_WITHOUT_CANCELLING
     return ebay.sign_in_url(_state(ebay, user), BASIC_SIGN_IN_SCOPES if basic else full)
 
 
 def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str) -> EbayConnection:
     """``address`` is what the browser shows after signing in. eBay only sends people back to an https page, which
     an app running on this computer does not have, so Jesse pastes that address in instead."""
-    require_approver(user, "connect eBay")
+    require(user, "connect eBay", Permission.CONNECT)
     answer = urllib.parse.parse_qs(urllib.parse.urlsplit(address.strip()).query)
     code, state = answer.get("code", [""])[0], answer.get("state", [""])[0]
     if answer.get("error", [""])[0] == "invalid_scope":
@@ -94,12 +103,15 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
     # Without this check a stranger's link could connect CARDLOT to the stranger's eBay account.
     if not hmac.compare_digest(state.encode(), _state(ebay, user).encode()):
         raise BookkeepingError("That address is from another sign-in. Click Connect eBay and try again.")
-    encrypted = token_cipher.encrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, ebay.exchange_code(code))
+    refresh = ebay.exchange_code(code)
+    ebay_user_id = ebay.signed_in_user(ebay.seller_token(refresh, (SCOPE_IDENTITY,)))
+    encrypted = token_cipher.encrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, refresh)
     connected = connection(session, ebay)
     if connected is None:
         connected = EbayConnection(environment=ebay.environment, refresh_token_encrypted=encrypted)
         session.add(connected)
     connected.refresh_token_encrypted, connected.connected_at = encrypted, utcnow()
+    connected.ebay_user_id = ebay_user_id
     session.flush()
     audit.log(session, user, "ebay.connect", "ebay", connected.id, ebay.environment)
     return connected
@@ -138,7 +150,7 @@ def save_listing_settings(
     session: Session, ebay: EbayClient, user: User, *, payment: str, returns: str, shipping: str, zip_code: str
 ) -> EbayConnection:
     """``zip_code`` is where cards ship from. It is only needed when eBay has no location saved yet."""
-    require_approver(user, "change the eBay listing settings")
+    require(user, "change the eBay listing settings", Permission.BUSINESS)
     token = seller_token(session, ebay)
     connected = connection(session, ebay)
     locations = ebay.locations(token)

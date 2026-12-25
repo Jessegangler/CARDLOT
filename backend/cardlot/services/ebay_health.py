@@ -32,13 +32,14 @@ from ..models import (
     WhatnotShowCard,
     utcnow,
 )
-from . import token_cipher
+from . import business, token_cipher
 from .notifications import EBAY_LISTING_NOT_ENDED
 
 WAIT_FOR_EBAY = timedelta(minutes=15)
 WAIT_FOR_PAYOUTS = timedelta(hours=3)  # they are asked for once an hour, so this is a few tries
+WAIT_FOR_NOTICES = timedelta(days=1)  # nothing is lost meanwhile: they wait at the receiver
 BY_FILE = "drop the payout file under Bookkeeping › Payouts (on eBay: Seller Hub › Payments › Reports)"
-SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS = (
+SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS, NOTICES = (
     "sign_in",
     "keys",
     "permission",
@@ -46,18 +47,20 @@ SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS = (
     "refused",
     "listing",
     "payouts",
+    "notices",
 )
+LISTINGS_ARE_FINE = (PAYOUTS, NOTICES)  # with these, no card can sell twice
 NEEDS_JESSE = (SIGN_IN, KEYS, PERMISSION)  # these never pass by themselves, so they count at once
 KEY_CODES = ("invalid_client", "unauthorized_client")
 KEYS_GONE = "KEYS_GONE"
 REASON_LENGTH = EbayHealth.reason.type.length
 
 FIXES = {
-    SIGN_IN: "Jesse: connect eBay again.",
-    KEYS: "Jesse: check CARDLOT's eBay keys on the server, then connect eBay again.",
-    PERMISSION: "Jesse: add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
+    SIGN_IN: "The approver needs to connect eBay again.",
+    KEYS: "The approver needs to check CARDLOT's eBay keys on the server, then connect eBay again.",
+    PERMISSION: "The approver needs to add the missing permission to CARDLOT's eBay keys, then connect eBay again.",
     NO_ANSWER: "Check the internet connection. CARDLOT keeps trying.",
-    REFUSED: "CARDLOT keeps trying. If it stays like this, Jesse: connect eBay again.",
+    REFUSED: "CARDLOT keeps trying. If it stays like this, the approver needs to connect eBay again.",
 }
 
 # Set to make the regular check look right away: a listed card just left, or Jesse just connected eBay.
@@ -124,6 +127,19 @@ def payouts_failed(session: Session, problem: Exception) -> None:
     row.payouts_reason = str(problem)[:REASON_LENGTH]
 
 
+def notices_came(session: Session) -> None:
+    """The account deletion notices were picked up, whether there was one or not (#462)."""
+    row = _the_row(session)
+    if row is not None:
+        row.notices_failing_since, row.notices_reason = None, ""
+
+
+def notices_failed(session: Session, problem: Exception) -> None:
+    row = _row(session)
+    row.notices_failing_since = row.notices_failing_since or utcnow()
+    row.notices_reason = str(problem)[:REASON_LENGTH]
+
+
 def payouts_last_came(session: Session) -> datetime | None:
     row = _the_row(session)
     return _aware(row.payouts_came_at) if row and row.payouts_came_at else None
@@ -171,10 +187,12 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
     if row is not None and row.failing_since is not None:
         since = _aware(row.failing_since)
         if row.kind in NEEDS_JESSE or now - since >= WAIT_FOR_EBAY:
-            return Problem(row.kind, since, f"Sabo can't end eBay listings since {_clock(since)}", _body(session, row))
+            return Problem(
+                row.kind, since, f"Sabo can't end eBay listings since {_clock(session, since)}", _body(session, row)
+            )
     stuck = _stuck(session)
     if not stuck:
-        return _payouts_problem(row, now)
+        return _payouts_problem(session, row, now) or _notices_problem(session, row, now)
     since = min(_aware(each.end_failing_since or each.left_at) for each in stuck)
     title = (
         f"{stuck[0].card.serial} may still be for sale on eBay"
@@ -183,14 +201,14 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
     )
     reasons = " ".join(dict.fromkeys(each.end_problem for each in stuck))
     body = (
-        f"Since {_clock(since)}, CARDLOT couldn't end the eBay listing of "
+        f"Since {_clock(session, since)}, CARDLOT couldn't end the eBay listing of "
         f"{', '.join(each.card.serial for each in stuck)}. {reasons} "
         "End it on eBay (More actions, End listing), or try again from Sabo's Operations tab."
     )
     return Problem(LISTING, since, title, body, max(each.id for each in stuck))
 
 
-def _payouts_problem(row: EbayHealth | None, now: datetime) -> Problem | None:
+def _payouts_problem(session: Session, row: EbayHealth | None, now: datetime) -> Problem | None:
     """Only payouts don't come in: the listings and orders are fine."""
     if row is None or row.payouts_failing_since is None:
         return None
@@ -198,7 +216,20 @@ def _payouts_problem(row: EbayHealth | None, now: datetime) -> Problem | None:
     if now - since < WAIT_FOR_PAYOUTS:
         return None
     body = f"{row.payouts_reason} CARDLOT keeps trying. Until then, {BY_FILE}."
-    return Problem(PAYOUTS, since, f"eBay payouts aren't coming in since {_clock(since)}", body)
+    return Problem(PAYOUTS, since, f"eBay payouts aren't coming in since {_clock(session, since)}", body)
+
+
+def _notices_problem(session: Session, row: EbayHealth | None, now: datetime) -> Problem | None:
+    if row is None or row.notices_failing_since is None:
+        return None
+    since = _aware(row.notices_failing_since)
+    if now - since < WAIT_FOR_NOTICES:
+        return None
+    body = (
+        f"{row.notices_reason} CARDLOT keeps trying, and the notices wait. The approver needs to look at it: eBay "
+        "tells CARDLOT which accounts are closed, and can take CARDLOT's eBay keys away if it doesn't act on that."
+    )
+    return Problem(NOTICES, since, f"eBay's notices can't be picked up since {_clock(session, since)}", body)
 
 
 def _body(session: Session, row: EbayHealth) -> str:
@@ -211,10 +242,11 @@ def _body(session: Session, row: EbayHealth) -> str:
     return f"{row.reason} {risk} {FIXES[row.kind]} Until then, end listings by hand, and {BY_FILE}."
 
 
-def _clock(when: datetime) -> str:
-    here = us_time.local(us_time.EASTERN, when)
+def _clock(session: Session, when: datetime) -> str:
+    zone = business.clock(session)
+    here = us_time.local(zone, when)
     clock = here.strftime("%I:%M %p").lstrip("0")
-    is_today = here.date() == us_time.local(us_time.EASTERN, utcnow()).date()
+    is_today = here.date() == us_time.local(zone, utcnow()).date()
     return clock if is_today else f"{here:%B} {here.day}, {clock}"
 
 

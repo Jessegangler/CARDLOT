@@ -2,7 +2,7 @@
  * real ones, good or bad; only the tone is always kind. Pure functions. */
 
 import { dayLabel, daysIn } from "../dateRange";
-import { GOALS } from "../goalLogic";
+import { GOALS, measured, meets, percentOfGoal } from "../goalLogic";
 import type { Goals, Sale } from "../performanceApi";
 import { periodBefore, periodOf, type Period } from "../periods";
 import type { PeriodLength } from "../purchases/purchasesLogic";
@@ -237,15 +237,14 @@ export function goalResults(sales: Sale[], goals: Goals): GoalResult[] {
   return GOALS.flatMap(({ key, label }) => {
     const target = goals[key];
     if (target === null) return [];
-    const value = total(sales, key);
+    const value = measured(sales, key);
     return [
       {
         label,
         value: show(key, value),
         target: show(key, target),
-        // Rounded down, so a goal just missed never reads 100%.
-        percent: Math.max(0, Math.floor((100 * value) / target)),
-        reached: value >= target,
+        percent: percentOfGoal(key, value, target),
+        reached: meets(key, value, target),
       },
     ];
   });
@@ -259,7 +258,7 @@ function goalsSlide(period: Period, sales: Sale[], goals: Goals): RecapSlide {
     return {
       ...slide,
       headline: "A clean slate",
-      text: `There is no goal for a ${period.length} yet. Set one on the Goals page and the next recap will cheer for it.`,
+      text: `No goal was saved for that ${period.length}. Set one on the Goals page and the next recap will cheer for it.`,
     };
   }
   if (reached === results.length) {
@@ -292,7 +291,10 @@ function finaleSlide(period: Period, sales: Sale[]): RecapSlide {
     headline: "Nice work, team",
     text: `Thanks for a ${period.length} of cards. On to the next one!${note}`,
     confetti: true,
-    figures: GOALS.map(({ key, label }) => ({ label, value: show(key, total(sales, key)) })),
+    figures: GOALS.filter((goal) => !goal.optional).map(({ key, label }) => ({
+      label,
+      value: show(key, measured(sales, key)),
+    })),
   };
 }
 

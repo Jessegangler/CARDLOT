@@ -2,6 +2,7 @@
 // it rings the bell (a notice once when first found), and where its figures come from. Shared by the business: any partner can change it, the accountant's login only reads, and each
 // change shows in History. Only what Sabo can really watch has a switch; what it can't yet is listed below.
 
+import { uses, usesFor, type Feature } from "../../lib/features";
 import { useRef, useState } from "react";
 import "../settings/settings.css";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -9,11 +10,10 @@ import { appLink, changeWatch, JOB_NAMES, loadWatches, type Job, type Watch } fr
 
 const PLAN = "https://github.com/Jessegangler/CARDLOT/issues/153";
 /** What Sabo can't watch yet: each needs an outside connection (#153). No switch, because it would do nothing. */
-const NOT_YET = [
-  "eBay auctions ending soon, and deal alerts",
-  "A buy check on asking prices at a show",
-  "Shipping: cards sold but not sent",
-  "Whatnot listings",
+const NOT_YET: [string, Feature][] = [
+  ["eBay auctions ending soon, and deal alerts", "ebay"],
+  ["A buy check on asking prices at a show", "in_person"],
+  ["Whatnot listings", "whatnot"],
 ];
 
 interface Props {
@@ -40,7 +40,7 @@ export function SaboWatchesTab({ goTo, canChange }: Props) {
         <section key={job} className="card sabo-watches" aria-label={JOB_NAMES[job]}>
           <b className={`sabo-job sabo-job-${job}`}>{JOB_NAMES[job]}</b>
           {watches
-            .data!.filter((watch) => watch.job === job)
+            .data!.filter((watch) => watch.job === job && usesFor(watch.key))
             .map((watch) => (
               <WatchRow
                 key={watch.key}
@@ -61,7 +61,7 @@ export function SaboWatchesTab({ goTo, canChange }: Props) {
           </a>
         </div>
         <ul className="sabo-not-yet">
-          {NOT_YET.map((item) => (
+          {NOT_YET.filter(([, feature]) => uses(feature)).map(([item]) => (
             <li key={item}>{item}</li>
           ))}
         </ul>

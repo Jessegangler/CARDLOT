@@ -2,31 +2,53 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Column, MetaData, Table, and_, create_engine, event, func, inspect, select, text, update
+from sqlalchemy import (
+    Column,
+    ColumnElement,
+    Enum,
+    MetaData,
+    Table,
+    and_,
+    bindparam,
+    create_engine,
+    event,
+    func,
+    inspect,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 from sqlalchemy.schema import CreateTable
 
 from .models import (
     Base,
+    BusinessProfile,
     CardShowSale,
     EntrySource,
+    GoalTarget,
     JournalEntry,
     JournalLine,
     Notification,
     SaboFinding,
     Sale,
     SalePileItem,
+    ShippingWatchStart,
+    ShowJob,
 )
+
+# How long one change waits for another to be saved. An import of thousands of cards takes a while.
+SAVE_WAIT_SECONDS = 30
 
 
 def make_engine(url: str) -> Engine:
     kwargs = {}
     if url.startswith("sqlite"):
-        kwargs["connect_args"] = {"check_same_thread": False}
+        kwargs["connect_args"] = {"check_same_thread": False, "timeout": SAVE_WAIT_SECONDS}
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 
@@ -40,20 +62,61 @@ def make_engine(url: str) -> Engine:
     return engine
 
 
+# Our own books, from before the name could be typed: they keep printing what they printed. The one place in the
+# code that may hold these names.
+OUR_NAMES = {"legal_name": "JLJCARDLOT LLC", "display_name": "CARDLOT LLC", "state": "MI"}
+
+
 def init_db(engine: Engine) -> None:
     """Create every table that does not exist yet, and add new columns to tables that do.
 
     Schema changes beyond new columns should move to Alembic migrations (see README, "Next steps").
     """
     had_pile_items = inspect(engine).has_table(SalePileItem.__tablename__)
+    had_books = inspect(engine).has_table(JournalEntry.__tablename__)
+    had_goal_targets = inspect(engine).has_table(GoalTarget.__tablename__)
+    had_business = inspect(engine).has_table(BusinessProfile.__tablename__)
+    had_show_jobs = inspect(engine).has_table(ShowJob.__tablename__)
     Base.metadata.create_all(engine)
+    if engine.dialect.name == "postgresql":
+        _add_missing_choices(engine)
     added = _add_missing_columns(engine)
     if "sabo_findings.rang_at" in added:
         _mark_older_findings_rung(engine)
     _mark_older_grading_lines(engine)
     if not had_pile_items:
         _fill_pile_items(engine)
+    _start_shipping_watch(engine)
+    if had_books and not had_goal_targets:
+        _remember_goals(engine)
+    if had_books and not had_business:
+        _fill_our_business(engine)
+    elif "business_profile.state" in added:
+        _fill_our_state(engine)
+    if not had_show_jobs:
+        _fill_show_jobs(engine)
     _allow_empty(engine, Notification.__table__, "account_id")  # it was required until backups got notifications
+    _add_missing_indexes(engine)  # last: building a table again leaves its indexes behind
+
+
+def _start_shipping_watch(engine: Engine) -> None:
+    """Remember the first start with the shipping watch, so the sales from before it never fill its list."""
+    with Session(engine) as session:
+        if session.scalar(select(ShippingWatchStart.id)) is None:
+            session.add(_shipping_watch_from_today(session))
+            session.commit()
+
+
+def _shipping_watch_from_today(session: Session) -> ShippingWatchStart:
+    from .services import business  # here, because most services are loaded after this file
+
+    return ShippingWatchStart(started_on=business.today(session))
+
+
+def add_first_rows(session: Session) -> None:
+    """What a new, empty CARDLOT starts with, for one that was cleared while it runs (development/clear_everything.py).
+    ``init_db`` adds the same to a new database."""
+    session.add_all([_shipping_watch_from_today(session), *_first_show_jobs()])
 
 
 def _add_missing_columns(engine: Engine) -> set[str]:
@@ -70,6 +133,36 @@ def _add_missing_columns(engine: Engine) -> set[str]:
                     connection.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {definition}"))
                     added.add(str(column))
     return added
+
+
+def _add_missing_choices(engine: Engine) -> None:
+    """PostgreSQL keeps the choices of an ``Enum`` column, such as the roles, in a type of its own, and refuses one that
+    came after the type was made. SQLite keeps no list, so it needs nothing."""
+    existing = {each["name"]: each["labels"] for each in inspect(engine).get_enums()}
+    enums = {
+        column.type.name: column.type
+        for table in Base.metadata.sorted_tables
+        for column in table.columns
+        if isinstance(column.type, Enum)
+    }
+    quote = engine.dialect.identifier_preparer.quote
+    # A new choice can't be used in the transaction that adds it, so each is saved at once.
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        for name, enum in enums.items():
+            for choice in enum.enums:
+                if choice not in existing.get(name, enum.enums):
+                    connection.execute(text(f"ALTER TYPE {quote(name)} ADD VALUE IF NOT EXISTS '{choice}'"))
+
+
+def _add_missing_indexes(engine: Engine) -> None:
+    """``create_all`` gives an index only to a table it makes, not to one that was there before the index was."""
+    inspector = inspect(engine)
+    with engine.begin() as connection:
+        for table in Base.metadata.sorted_tables:
+            existing = {index["name"] for index in inspector.get_indexes(table.name)}
+            for index in table.indexes:
+                if index.name not in existing:
+                    index.create(connection)
 
 
 def _mark_older_findings_rung(engine: Engine) -> None:
@@ -90,6 +183,15 @@ def _mark_older_grading_lines(engine: Engine) -> None:
     )
     with engine.begin() as connection:
         connection.execute(update(JournalLine).where(JournalLine.is_grading.is_(None)).values(is_grading=is_grading))
+
+
+def _remember_goals(engine: Engine) -> None:
+    """Goals set before ``GoalTarget``: they count from the period we are in."""
+    from .services import goals  # imported here: the services import this module
+
+    with Session(engine) as session:
+        goals.remember_current(session)
+        session.commit()
 
 
 def _fill_pile_items(engine: Engine) -> None:
@@ -114,6 +216,33 @@ def _fill_pile_items(engine: Engine) -> None:
                         )
                     )
         session.commit()
+
+
+def _fill_our_business(engine: Engine) -> None:
+    """A CARDLOT that had books before the business had a settings page is ours (#428): it keeps our names."""
+    with Session(engine) as session:
+        session.add(BusinessProfile(**OUR_NAMES))
+        session.commit()
+
+
+def _fill_our_state(engine: Engine) -> None:
+    """Our own details were filled in before there was a state. Another business picks its own."""
+    ours = BusinessProfile.legal_name == OUR_NAMES["legal_name"]
+    with engine.begin() as connection:
+        connection.execute(update(BusinessProfile).where(ours).values(state=OUR_NAMES["state"]))
+
+
+def _fill_show_jobs(engine: Engine) -> None:
+    """Every shop starts with the usual jobs and picks who does them."""
+    with Session(engine) as session:
+        session.add_all(_first_show_jobs())
+        session.commit()
+
+
+def _first_show_jobs() -> list[ShowJob]:
+    from .services.show_jobs import FIRST_JOBS  # imported here: the services import this module
+
+    return [ShowJob(job=job, due_after=due_after) for job, due_after in FIRST_JOBS]
 
 
 def _new_column_definition(column: Column, engine: Engine) -> str:
@@ -183,3 +312,9 @@ def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:
         raise
     finally:
         session.close()
+
+
+def one_of(column: InstrumentedAttribute[int], ids: Iterable[int]) -> ColumnElement[bool]:
+    """``column.in_(ids)`` for any number of ids: they are written into the query itself, because SQLite takes no more
+    than some thirty thousand separate values."""
+    return column.in_(bindparam("ids", list(ids), expanding=True, literal_execute=True, unique=True))

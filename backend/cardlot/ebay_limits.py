@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 
 from . import us_time
 
-# eBay's day starts at midnight in California; times are shown on Michigan's clock.
+# eBay's day starts at midnight in California; times are shown on the business's own clock (#428).
 FIGURES_SHARE = 0.75
 IMPORTANT_SHARE = 0.9
 WAIT_WITHOUT_A_TIME = timedelta(hours=1)
@@ -47,6 +47,9 @@ LIMITS = (
     Limit("/sell/finances", "eBay payouts", 5_000, important=True),  # not on that page either: kept low
     Limit("/graphql", "eBay cancellations", 300, important=True),  # only createOrderCancellation goes there (#231)
     Limit("/commerce/taxonomy", "eBay categories", 5_000),
+    # Not on that page: kept low. One call per sign-in, and a few an hour (#462).
+    Limit("/commerce/identity", "eBay account names", 5_000, important=True),
+    Limit("/commerce/notification", "eBay's keys for its notices", 5_000, important=True),
 )
 
 
@@ -54,16 +57,13 @@ def limit_for(path: str) -> Limit | None:
     return next((limit for limit in LIMITS if path.startswith(limit.prefix)), None)
 
 
-def _slow_down_words(until: datetime) -> str:
-    at = us_time.local(us_time.EASTERN, until).strftime("%I:%M %p").lstrip("0")
-    return f"eBay asked us to slow down. Trying again at {at}."
-
-
 class CallLimits:
-    """One per app. ``now`` gives the time, so tests can move it."""
+    """One per app. ``now`` gives the time, so tests can move it. ``shown_zone`` gives the clock the screen's times
+    are on, as ``us_time`` takes it; the app points it at the business's time zone."""
 
     def __init__(self, now: Callable[[], datetime] | None = None) -> None:
         self._now = now or (lambda: datetime.now(UTC))
+        self.shown_zone: Callable[[], int] = lambda: us_time.EASTERN
         self._lock = threading.Lock()
         self._day = ""
         self._counts: dict[str, int] = {}
@@ -80,11 +80,11 @@ class CallLimits:
         limit = limit_for(path)
         if limit is None:
             return None
+        until = self._waiting_until.get(limit.prefix)
+        if until and self._now() < until:
+            return self._slow_down_words(until)
         with self._lock:
             self._today()
-            until = self._waiting_until.get(limit.prefix)
-            if until and self._now() < until:
-                return _slow_down_words(until)
             share = IMPORTANT_SHARE if limit.important else FIGURES_SHARE
             used = self._counts.get(limit.prefix, 0)
             if used >= int(limit.per_day * share):
@@ -102,7 +102,11 @@ class CallLimits:
         if limit is not None:
             with self._lock:
                 self._waiting_until[limit.prefix] = until
-        return _slow_down_words(until)
+        return self._slow_down_words(until)
+
+    def _slow_down_words(self, until: datetime) -> str:
+        at = us_time.local(self.shown_zone(), until).strftime("%I:%M %p").lstrip("0")
+        return f"eBay asked us to slow down. Trying again at {at}."
 
     def used_today(self, prefix: str) -> int:
         with self._lock:

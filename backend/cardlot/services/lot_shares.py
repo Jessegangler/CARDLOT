@@ -21,8 +21,8 @@ from .. import audit
 from ..errors import BookkeepingError
 from ..models import Card, JournalEntry, LowValueLotShare, LowValueMove, LowValueMoveKind, User
 from ..money import dollars
+from ..permissions import Permission, require
 from .card_names import name_key
-from .ledger import require_writer
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ def lot_shares(session: Session) -> dict[str, LotShare]:
 
 def set_share(session: Session, user: User | None, lot: str, cost_cents: int, cards: int | None = None) -> None:
     """Say how much of the pile's cost came from ``lot``, and how many cards if they were counted. 0 takes it off."""
-    require_writer(user, "say what a lot cost")
+    require(user, "say what a lot cost", Permission.BUY)
     lot = " ".join(lot.split())
     if not lot:
         raise BookkeepingError("Say which lot.")
@@ -81,7 +81,8 @@ def set_share(session: Session, user: User | None, lot: str, cost_cents: int, ca
 def unclaimed_cost_cents(session: Session) -> int:
     """How much of the cost ever put in the pile is not marked as from a lot, and not logged as a card of its own."""
     without_a_lot = LowValueMove.kind.in_((LowValueMoveKind.ADDED, LowValueMoveKind.CARD)), LowValueMove.lot == ""
-    cost = standing(select(func.coalesce(func.sum(LowValueMove.cost_cents), 0)).where(*without_a_lot))
+    not_named = LowValueMove.pile_id.is_(None)  # a pile with a name has no lots
+    cost = standing(select(func.coalesce(func.sum(LowValueMove.cost_cents), 0)).where(*without_a_lot, not_named))
     marked = select(func.coalesce(func.sum(LowValueLotShare.cost_cents), 0))
     return session.scalar(cost) - session.scalar(marked)
 
@@ -90,7 +91,7 @@ def require_covered(session: Session, leaving: LowValueMove | None = None) -> No
     """Every share needs its cost in the pile. ``leaving`` is a move about to be undone, counted as gone."""
     shares = {key: share.cost_cents for key, share in lot_shares(session).items()}
     shares[""] = unclaimed_cost_cents(session)
-    if leaving is not None and leaving.kind == LowValueMoveKind.ADDED:
+    if leaving is not None and leaving.pile_id is None and leaving.kind == LowValueMoveKind.ADDED:
         shares[name_key(leaving.lot)] -= leaving.cost_cents
     if min(shares.values()) < 0:
         raise BookkeepingError("Part of this cost is marked as from a lot. Lower that lot's amount first.")

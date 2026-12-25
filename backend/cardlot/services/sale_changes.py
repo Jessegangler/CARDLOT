@@ -14,9 +14,10 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from .. import us_time
 from ..models import (
     AuditLog,
     EntrySource,
@@ -28,14 +29,17 @@ from ..models import (
     SaleItem,
     SaleItemOutcome,
     SalePileItem,
+    as_utc,
 )
 from . import accounts as acct
+from . import business
 from .problems import OWN_SALE_CHANNELS, pile_cost
 
 NAMES_A_SALE = re.compile(r"^(?:Refund |Cancel |.*, )sale (\d+)$")
 # Where the price of a refunded card comes out of: our sales, or for someone else's card its owner and our fee.
 PRICE_ACCOUNTS = {acct.SALE_OF_GOODS, acct.OWED_TO_CONSIGNORS, acct.CONSIGNMENT_FEES_EARNED}
 CLOSED_WITHOUT_ENTRY = "Did not come back"
+BACK_WITHOUT_ENTRY = "Came back"
 NOT_EXPLAINED = "No entry"
 
 
@@ -79,18 +83,19 @@ def sale_changes(session: Session) -> list[SaleChange]:
     undone = _undone_sales(session)
     closed = _closed_without_entry(session)
     changes = []
-    for sale in session.scalars(select(Sale).order_by(Sale.id)):
-        if _is_untouched(sale):
-            continue
+    for sale in session.scalars(_touched_sales()):
         changes += _changes_of(session, sale, entries[sale.id], undone.get(sale.id), closed)
     return sorted(changes, key=lambda change: change.day)
 
 
-def _is_untouched(sale: Sale) -> bool:
+def _touched_sales() -> Select[tuple[Sale]]:
+    """The sales something was given back on, oldest first. The database picks them: most sales have nothing."""
+    items = select(SaleItem.sale_id).where(or_(SaleItem.outcome != SaleItemOutcome.SOLD, SaleItem.refunded_cents != 0))
+    pile_items = select(SalePileItem.sale_id).where(or_(SalePileItem.refunded_cents != 0, SalePileItem.returned != 0))
     return (
-        not sale.shipping_refunded_cents
-        and all(item.outcome == SaleItemOutcome.SOLD and not item.refunded_cents for item in sale.items)
-        and not any(item.refunded_cents or item.returned for item in sale.pile_items)
+        select(Sale)
+        .where(or_(Sale.shipping_refunded_cents != 0, Sale.id.in_(items), Sale.id.in_(pile_items)))
+        .order_by(Sale.id)
     )
 
 
@@ -118,10 +123,12 @@ def _undone_sales(session: Session) -> dict[int, JournalEntry]:
 def _closed_without_entry(session: Session) -> dict[tuple[int, int], date]:
     """(sale, card) of the returns that were marked as never come back, with the day it was marked."""
     days = {}
+    clock = business.clock(session)
     for logged in session.scalars(select(AuditLog).where(AuditLog.action == "card.lost")):
         named = NAMES_A_SALE.match(logged.detail)
         if named:
-            days[int(named[1]), int(logged.object_id)] = logged.at.date()
+            marked = us_time.local(clock, as_utc(logged.at))  # the day on the business's own clock
+            days[int(named[1]), int(logged.object_id)] = marked.date()
     return days
 
 
@@ -137,6 +144,9 @@ def _changes_of(
     cards_left = {item: item.returned for item in sale.pile_items}
     shipping_left = sale.shipping_refunded_cents
     explained = set()
+    for item, move in _back_without_entry(session, sale):
+        cards_left[item] -= move.cards
+        yield SaleChange(move.move_date, BACK_WITHOUT_ENTRY, sale, item, cards_back=move.cards)
     for entry in entries:
         shipping = min(shipping_left, _debits(entry.lines, {acct.EBAY_SHIPPING_INCOME}))
         if shipping:
@@ -177,6 +187,13 @@ def _changes_of(
             yield SaleChange(day, what, sale, item, price_left[item], 0, cards_left[item], cost)
     if shipping_left:
         yield SaleChange(day, what, sale, None, shipping_cents=shipping_left)
+
+
+def _back_without_entry(session: Session, sale: Sale) -> Iterator[tuple[SalePileItem, LowValueMove]]:
+    """Low-value cards that came back after their money was given back, which books nothing."""
+    for item in sale.pile_items:
+        for move in session.scalars(select(LowValueMove).where(LowValueMove.sale_pile_item_id == item.id)):
+            yield item, move
 
 
 def _pile_changes(

@@ -1,6 +1,7 @@
 // Performance › Overview: the headline boxes, the chart, the split, and what needs attention today.
 
 import { useState } from "react";
+import { can } from "../../lib/whoIsIn";
 import { useLoad } from "../bookkeeping/useLoad";
 import { loadInventorySummary } from "../inventory/dashboard/summaryApi";
 import { ExpensesCard } from "./ExpensesCard";
@@ -17,15 +18,18 @@ import { loadExpenses } from "./performanceApi";
 import {
   CHART_TITLES,
   TILE_PAIRS,
+  amountBehind,
   applyFilters,
   attentionItems,
   change,
   insight,
+  isRate,
   metricOf,
   salesBetween,
   show,
   type AttentionItem,
   type Change,
+  type BarMetric,
   type ChartMetric,
   type Filters,
   type Tile,
@@ -33,7 +37,10 @@ import {
 
 export function OverviewPage(props: PageProps) {
   const { range, check, openBooks, openInventory } = props;
-  const expenses = useLoad(() => loadExpenses(range.from, range.to), `${range.from} ${range.to}`);
+  const expenses = useLoad(
+    async () => (can("see_books") ? loadExpenses(range.from, range.to) : null),
+    `${range.from} ${range.to}`,
+  );
   const inventory = useLoad(loadInventorySummary);
   return (
     <>
@@ -57,7 +64,7 @@ function SalesFigures(props: PageProps) {
 }
 
 function Figures({ sales, check, range, before, openBooks }: PageProps) {
-  const [metric, setMetric] = useState<ChartMetric>("sales");
+  const [metric, setMetric] = useState<BarMetric>("sales");
   const [filters, setFilters] = useState<Filters>({});
   const [asking, setAsking] = useState<ChartMetric | null>(null);
   useEscape(asking !== null, () => setAsking(null));
@@ -69,7 +76,8 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
   const firstDay = range.from === BEGINNING ? (current[0]?.sold_date ?? range.to) : range.from;
   const covered = { from: firstDay, to: range.to };
   const { unit, bars } = buckets(covered);
-  const title = CHART_TITLES[metric];
+  // A rate has no parts that add up, so the donut splits the amount behind it.
+  const donutMetric = amountBehind(metric);
   const headline = insight(current);
   const filterText = Object.values(filters).join(" · ");
   return (
@@ -87,6 +95,8 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
           <div key={pair[0].key} className="perf-pair">
             {pair.map((tile, row) => {
               const value = metricOf(current, tile.key, daysIn(covered));
+              // "Why?" explains amounts, not rates.
+              const whyMetric = tile.chart && !isRate(tile.chart) ? tile.chart : undefined;
               return (
                 <TileButton
                   key={tile.key}
@@ -99,11 +109,11 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
                   }
                   missing={missingFigure(tile.key, current, check)}
                   why={
-                    tile.chart && reasons(tile.chart).length
+                    whyMetric && reasons(whyMetric).length
                       ? {
                           row: row + 1,
-                          open: asking === tile.chart,
-                          toggle: () => setAsking(asking === tile.chart ? null : (tile.chart ?? null)),
+                          open: asking === whyMetric,
+                          toggle: () => setAsking(asking === whyMetric ? null : whyMetric),
                         }
                       : null
                   }
@@ -136,7 +146,7 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
       <div className="perf-columns">
         <SalesChart
           key={`${firstDay} ${range.to}`}
-          title={title}
+          title={CHART_TITLES[metric]}
           metric={metric}
           sales={current}
           unit={unit}
@@ -147,10 +157,10 @@ function Figures({ sales, check, range, before, openBooks }: PageProps) {
           explain
         />
         <SplitDonut
-          title={title}
-          metric={metric}
+          title={CHART_TITLES[donutMetric]}
+          metric={donutMetric}
           sales={current}
-          missing={missingFigure(metric, current, check)}
+          missing={missingFigure(donutMetric, current, check)}
           openBooks={openBooks}
           filterBy={(split, group) => setFilters({ ...filters, [split]: group })}
         />
@@ -168,7 +178,7 @@ interface TileButtonProps {
   why: { row: number; open: boolean; toggle: () => void } | null;
   openBooks: OpenBooks;
   on: boolean;
-  chart: (metric: ChartMetric) => void;
+  chart: (metric: BarMetric) => void;
 }
 
 function TileButton({ tile, value, moved, missing, why, openBooks, on, chart }: TileButtonProps) {

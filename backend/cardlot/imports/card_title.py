@@ -77,6 +77,9 @@ SPORT_WORDS = {
     "Boxing / MMA": r"\b(UFC|MMA|boxing)\b",
     "Wrestling": r"\b(WWE|wrestling)\b",
 }
+MULTI_SPORT = "Multi-sport"  # a card that shows more than one
+# Every sport a card can have, as SPORTS in the frontend's cardEditLogic.ts has them.
+SPORTS = (*SPORT_WORDS, "Golf", "Tennis", "Racing", MULTI_SPORT)
 # Topps uses these names only for baseball.
 BASEBALL_SETS = {"Series 1", "Series 2", "Update Series", "Chrome Update Series"}
 SPORT_BETWEEN = r"(?:\s+(?:NFL|NBA|MLB|baseball|basketball|football))??"
@@ -411,6 +414,35 @@ def _teams() -> dict[str, tuple[str, str]]:
             if name:
                 named[name.casefold()] = (row["team"], row["sport"])
     return named
+
+
+def teams_by_sport() -> dict[str, list[dict[str, str]]]:
+    """Each sport's teams as the Team box offers them (#484), from the same file titles are read with."""
+    found: dict[str, list[dict[str, str]]] = {}
+    for row in _data_rows("teams.csv"):
+        found.setdefault(row["sport"], []).append({"team": row["team"], "nickname": row["nickname"] or ""})
+    return {sport: sorted(teams, key=lambda each: each["team"]) for sport, teams in found.items()}
+
+
+def sport_named(words: str) -> str:
+    """The sport that a cell with only a sport or a league means: "MLB" is Baseball. "" when it isn't a clear one."""
+    for sport in SPORTS:
+        league = SPORT_WORDS.get(sport)
+        if words.casefold() == sport.casefold() or (league and re.fullmatch(league, words, re.IGNORECASE)):
+            return sport
+    return ""
+
+
+def sport_of_team(team: str) -> str:
+    """ "" for a team that isn't in the file, such as an old or a local one."""
+    return _teams().get(team.strip().casefold(), ("", ""))[1]
+
+
+def is_wrong_sport(sport: str, team: str) -> bool:
+    """A team that belongs to another sport. ``wrongSport`` in the frontend's teams.ts says the same (#484)."""
+    if sport not in SPORTS or sport == MULTI_SPORT:
+        return False
+    return sport_of_team(team) not in ("", sport)
 
 
 @lru_cache

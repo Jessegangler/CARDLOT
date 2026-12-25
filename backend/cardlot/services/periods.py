@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .. import audit
 from ..errors import BookkeepingError
@@ -29,8 +29,9 @@ from ..models import (
     User,
 )
 from ..money import dollars, split_even
+from ..permissions import Permission, require
 from . import accounts as acct
-from . import feeds, ledger, reports, stock_on_date
+from . import business, feeds, ledger, reports, stock_on_date
 from .booking import book
 from .ledger import LineInput
 from .sale_changes import sale_changes
@@ -38,7 +39,6 @@ from .sales import MICHIGAN
 
 OWN_SALE_CHANNELS = (Channel.DIRECT, Channel.IN_PERSON)
 MONTHS_PER_QUARTER = 3
-LAST_MONTH = 12
 # Tax collected on sales, less tax given back on refunds; the Treasury payment is not 'collected'.
 # A purchase only has sales tax of ours in it when it is a trade: that is a sale of our cards too.
 TAX_COLLECTING_SOURCES = (EntrySource.SALE, EntrySource.REFUND, EntrySource.PURCHASE)
@@ -82,6 +82,7 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             Payout.deposit_date.between(first, last), Payout.status != PayoutStatus.RECONCILED
         )
     ).all()
+    year = business.year_of(session, last)
     books = reports.net_by_account(session, None, last)
     clearing = books.get(acct.account_id(session, acct.CLEARING), 0)
     inventory_books = books.get(acct.account_id(session, acct.CARD_INVENTORY), 0)
@@ -125,18 +126,19 @@ def close_checks(session: Session, month: str) -> list[CloseCheck]:
             blocking=False,
         ),
         CloseCheck("due_to_member", "2220 Due to Member paid", owed == 0, f"{dollars(owed)} owed", blocking=False),
-        *([_profit_split_check(session, last.year)] if last.month == LAST_MONTH else []),
+        *([_profit_split_check(session, year)] if last == business.year_bounds(session, year)[1] else []),
     ]
 
 
 def _profit_split_check(session: Session, year: int) -> CloseCheck:
-    """The split is dated Dec 31, so it has to be in the books before December is locked. Only a reminder: a year
-    can also be closed without it."""
-    profit = reports.net_profit_cents(session, date(year, 1, 1), date(year, 12, 31))
+    """The split is dated the year's last day, so it has to be in the books before that month is locked. Only a
+    reminder: a year can also be closed without it."""
+    first, year_end = business.year_bounds(session, year)
+    profit = reports.net_profit_cents(session, first, year_end)
     split = _standing_split(session, year)
     if split is None:
         ok = profit == 0
-        detail = "nothing to split" if ok else "not split yet: do it in Tax time, before you lock December"
+        detail = "nothing to split" if ok else f"not split yet: do it in Tax time, before you lock {year_end:%B}"
     else:
         retained_id = acct.account_id(session, reports.RETAINED_EARNINGS)
         shared = sum(line.debit_cents - line.credit_cents for line in split.lines if line.account_id == retained_id)
@@ -146,7 +148,7 @@ def _profit_split_check(session: Session, year: int) -> CloseCheck:
 
 
 def lock_month(session: Session, user: User | None, month: str) -> PeriodLock:
-    ledger.require_approver(user, "lock a month")
+    require(user, "lock a month", Permission.POST)
     failing = [check.label for check in close_checks(session, month) if check.blocking and not check.ok]
     if failing:
         raise BookkeepingError("Cannot lock: " + "; ".join(failing))
@@ -161,7 +163,7 @@ def lock_month(session: Session, user: User | None, month: str) -> PeriodLock:
 
 def unlock_month(session: Session, user: User | None, month: str, reason: str) -> None:
     """B8 A: only Jesse unlocks, with a reason in the audit log."""
-    ledger.require_approver(user, "unlock a month")
+    require(user, "unlock a month", Permission.POST)
     if not reason.strip():
         raise BookkeepingError("Unlocking needs a reason.")
     lock = session.scalars(select(PeriodLock).where(PeriodLock.month == month)).first()
@@ -187,7 +189,9 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
     off the quarter it was given in, like the tax given back with it, so a quarter that is over never changes."""
     first, last = _quarter_bounds(quarter)
     sales = session.scalars(
-        select(Sale).where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+        select(Sale)
+        .where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+        .options(selectinload(Sale.items), selectinload(Sale.pile_items))
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:
@@ -237,7 +241,7 @@ def pay_sales_tax(
     session: Session, user: User | None, *, entry_date: date, quarter: str, amount_cents: int
 ) -> JournalEntry:
     """B8 B: Jesse pays the Treasury. Debit 2230, credit the bank; matched in the feed."""
-    ledger.require_approver(user, "pay sales tax")
+    require(user, "pay sales tax", Permission.POST)
     if amount_cents <= 0:
         raise BookkeepingError("The payment must be above zero.")
     description = f"Michigan sales tax {quarter}"
@@ -268,23 +272,24 @@ def _standing_split(session: Session, year: int) -> JournalEntry | None:
 
 
 def _split_reference(year: int) -> str:
-    return f"Profit split {year}"
+    return f"{business.PROFIT_SPLIT_REFERENCE}{year}"
 
 
 def split_year_profit(session: Session, user: User | None, year: int) -> JournalEntry:
     """B6 C / B8 C: the year's profit or loss in equal thirds to 3100, 3110 and 3120 (via 3000 Retained Earnings),
-    and each partner's draws closed into their capital. Dated Dec 31, so it comes before locking December."""
-    ledger.require_approver(user, "split the year's profit")
-    year_end = date(year, 12, 31)
+    and each partner's draws closed into their capital. Dated the business year's last day, so it comes before
+    locking that month."""
+    require(user, "split the year's profit", Permission.POST)
+    first, year_end = business.year_bounds(session, year)
     if _standing_split(session, year) is not None:
         raise BookkeepingError(f"The {year} profit is already split. Reverse that entry first to split it again.")
     december = ledger.month_key(year_end)
     if session.scalars(select(PeriodLock).where(PeriodLock.month == december)).first():
         raise BookkeepingError(
-            f"December {year} is locked, and the split is dated Dec 31. Unlock it in Month-end close, split the "
-            "profit, then lock it again."
+            f"{year_end:%B %Y} is locked, and the split is dated {year_end:%b} {year_end.day}. Unlock it in "
+            "Month-end close, split the profit, then lock it again."
         )
-    profit = reports.net_profit_cents(session, date(year, 1, 1), year_end)
+    profit = reports.net_profit_cents(session, first, year_end)
     retained_id = acct.account_id(session, reports.RETAINED_EARNINGS)
     lines = [
         LineInput(retained_id, debit_cents=max(profit, 0), credit_cents=max(-profit, 0), description=f"{year} profit")

@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..errors import BookkeepingError, PermissionDenied
+from ..errors import BookkeepingError
 from ..models import (
     Account,
     Channel,
@@ -28,12 +28,21 @@ from ..models import (
     JournalLine,
     PeriodLock,
     Receipt,
-    Role,
     User,
 )
+from ..permissions import Permission, require
 
 MIN_LINES_PER_ENTRY = 2
 REVERSAL_REFERENCE_PREFIX = "Reversal of "
+# The jobs that make drafts, and so may correct or drop one. The caller has checked that it is a draft of that job.
+DRAFTING = (
+    Permission.KEEP_BOOKS,
+    Permission.POST,
+    Permission.SELL,
+    Permission.REFUND,
+    Permission.BUY,
+    Permission.BULK_CHANGE,
+)
 
 
 @dataclass(frozen=True)
@@ -49,12 +58,6 @@ class LineInput:
     is_grading: bool = False  # a grading fee added to the card's cost
 
 
-def require_approver(user: User | None, action: str) -> None:
-    """B0: only Jesse posts, reverses and locks. A card show is the exception: see ``post_entry``."""
-    if user is None or user.role != Role.APPROVER:
-        raise PermissionDenied(f"Only the approver can {action}.")
-
-
 def month_key(day: date) -> str:
     return f"{day:%Y-%m}"
 
@@ -62,13 +65,32 @@ def month_key(day: date) -> str:
 def require_open_period(session: Session, day: date) -> None:
     """B8 A: a locked month cannot change. Only Jesse can unlock it, with a reason."""
     if session.scalars(select(PeriodLock).where(PeriodLock.month == month_key(day))).first():
-        raise BookkeepingError(f"{month_key(day)} is locked. Date the entry in an open month, or ask Jesse to unlock.")
+        raise BookkeepingError(
+            f"{month_key(day)} is locked. Date the entry in an open month, or ask the approver to unlock."
+        )
 
 
-def require_writer(user: User | None, action: str) -> None:
-    """B0 / B11 D: the accountant's login is read-only."""
-    if user is None or user.role == Role.ACCOUNTANT:
-        raise PermissionDenied(f"Your login is read-only: you cannot {action}.")
+def starting_entry(session: Session) -> JournalEntry | None:
+    """The starting balances (#589), or None while there are none or once they are undone."""
+    return session.scalars(
+        select(JournalEntry).where(
+            JournalEntry.source == EntrySource.OPENING, JournalEntry.reversed_by_entry_id.is_(None)
+        )
+    ).first()
+
+
+def require_after_start(session: Session, day: date, source: EntrySource) -> None:
+    """What happened before the books started is in the starting balances already, so it would count twice. The
+    approver can still put them right with a manual journal, and split last year's profit on that year's last day."""
+    if source in (EntrySource.MANUAL, EntrySource.REVERSAL):
+        return
+    entry = starting_entry(session)
+    if entry is None or day > entry.entry_date or (day == entry.entry_date and source == EntrySource.PARTNER):
+        return
+    raise BookkeepingError(
+        f"The books start after {entry.entry_date:%B} {entry.entry_date.day}, {entry.entry_date.year}. What happened "
+        "up to that day is in the starting balances already, so it can't be booked again."
+    )
 
 
 def create_draft(
@@ -86,6 +108,7 @@ def create_draft(
     if not reference.strip():
         raise BookkeepingError("Every entry needs a reference.")
     require_open_period(session, entry_date)
+    require_after_start(session, entry_date, source)
     _check_lines(session, lines)
     entry = JournalEntry(
         entry_date=entry_date,
@@ -113,13 +136,14 @@ def update_draft(
     lines: Sequence[LineInput],
 ) -> JournalEntry:
     """Change a draft before it is posted. The same checks as a new entry; a posted entry can't be changed."""
-    require_writer(user, "change drafts")
+    require(user, "change drafts", *DRAFTING)
     if entry.status != EntryStatus.DRAFT:
         raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: only a draft can be changed.")
     if not reference.strip():
         raise BookkeepingError("Every entry needs a reference.")
     require_open_period(session, entry.entry_date)
     require_open_period(session, entry_date)
+    require_after_start(session, entry_date, entry.source)
     _check_lines(session, lines)
     entry.entry_date = entry_date
     entry.reference = reference.strip()
@@ -130,11 +154,9 @@ def update_draft(
 
 
 def _require_may_book(user: User | None, action: str, at_show: bool) -> None:
-    """Jesse books. A card show is booked by any owner, who checks all of it and says OK (show_booking.py, #273)."""
-    if at_show:
-        require_writer(user, action)
-    else:
-        require_approver(user, action)
+    """The approver books. A card show is booked by anyone who keeps the books: they check all of it and say OK
+    (show_booking.py, #273)."""
+    require(user, action, Permission.KEEP_BOOKS if at_show else Permission.POST)
 
 
 def post_entry(session: Session, user: User | None, entry: JournalEntry, *, at_show: bool = False) -> JournalEntry:
@@ -151,7 +173,7 @@ def post_entry(session: Session, user: User | None, entry: JournalEntry, *, at_s
 
 def delete_draft(session: Session, user: User | None, entry: JournalEntry) -> None:
     """Throw away a draft that was never posted. Posted entries can only be reversed."""
-    require_writer(user, "delete drafts")
+    require(user, "delete drafts", *DRAFTING)
     require_open_period(session, entry.entry_date)
     if entry.status != EntryStatus.DRAFT:
         raise BookkeepingError(f"Entry {entry.id} is {entry.status.value}: reverse it instead of deleting it.")

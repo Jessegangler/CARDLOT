@@ -52,9 +52,9 @@ from ..models import (
     utcnow,
 )
 from ..money import to_cents
+from ..permissions import Permission, require
 from . import ebay_account, ebay_payouts, restore_pending
 from .cards import SELLABLE_STATUSES
-from .ledger import require_writer
 from .still_live import HOW_WORDS
 
 logger = logging.getLogger(__name__)
@@ -70,8 +70,8 @@ TIME_TO_SHOW_IT = timedelta(minutes=30)
 PROBLEM_LENGTH = DoubleSale.cancel_problem.type.length
 HTTP_SERVER_ERROR = 500
 NOT_ALLOWED = (
-    "eBay hasn't allowed CARDLOT to cancel orders yet. Cancel this one on eBay's page. For next time, Jesse connects "
-    "eBay again."
+    "eBay hasn't allowed CARDLOT to cancel orders yet. Cancel this one on eBay's page. For next time, the approver "
+    "connects eBay again."
 )
 NO_ANSWER = "eBay didn't answer, so the order may or may not be cancelled. Look at it on eBay before you try again."
 _cancelling = threading.Lock()  # one cancel at a time, however many people press the button
@@ -291,7 +291,7 @@ def can_cancel(session: Session, ebay: EbayClient | None) -> bool:
 def cancel_on_ebay(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> None:
     """A person read what will happen and pressed yes: cancel the whole order on eBay, which refunds the buyer. Sent
     once and never retried. When it fails, the reason stays with the double sale for everyone to see."""
-    require_writer(user, "cancel eBay orders")
+    require(user, "cancel eBay orders", Permission.REFUND)
     row = _load(session, row_id)
     if row.cancelled_at is not None:
         return  # Done already, maybe from another device.
@@ -360,7 +360,7 @@ def _cancel_failed(session: Session, user: User, row: DoubleSale, why: str) -> N
 def say_cancelled(session: Session, ebay: EbayClient | None, user: User, row_id: int) -> None:
     """A person cancelled the order on eBay. When eBay can be asked, it has to agree; when it can't, the person's word
     counts and the next check looks again."""
-    require_writer(user, "settle double sales")
+    require(user, "settle double sales", Permission.REFUND)
     row = _load(session, row_id)
     if row.cancelled_at is not None:
         return  # Said already, maybe on another device.
@@ -378,7 +378,7 @@ def say_cancelled(session: Session, ebay: EbayClient | None, user: User, row_id:
 
 def say_refunded(session: Session, user: User, row_id: int) -> None:
     """A person saw the refund on eBay, for when CARDLOT can't ask eBay or eBay names no refund."""
-    require_writer(user, "settle double sales")
+    require(user, "settle double sales", Permission.REFUND)
     row = _load(session, row_id)
     if row.cancelled_at is None:
         raise BookkeepingError("Cancel the eBay order first.")
@@ -391,7 +391,7 @@ def say_refunded(session: Session, user: User, row_id: int) -> None:
 
 def keep_ebay_order(session: Session, user: User, row_id: int) -> None:
     """The card is still in our hands and the other sale is undone: the eBay order takes it after all."""
-    require_writer(user, "settle double sales")
+    require(user, "settle double sales", Permission.LIST_ON_EBAY)
     row = _load(session, row_id)
     if row.cancelled_at is not None:
         raise BookkeepingError("The eBay order is already cancelled, and that can't be taken back.")

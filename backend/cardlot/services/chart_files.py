@@ -3,7 +3,7 @@
 The CSV columns are Xero's own (*Code, *Name, *Type, *Tax Code, Description), so a chart exported from Xero
 imports here and an export from here imports into Xero. Import matches accounts by code (by name for bank accounts
 without a code), adds the new ones and updates the changed ones. It runs every row through the same checks as the
-Add account form, and either imports every row or none.
+Add account form, except that a tax rate keeps the name it has in the file, and either imports every row or none.
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ from sqlalchemy.orm import Session
 from ..errors import BookkeepingError
 from ..models import Account, User
 from ..money import fmt
+from ..permissions import Permission, require
 from .chart import TAX_EXEMPT
 from .chart_admin import AccountInput, account_label, create_account, ordered_accounts, update_account, ytd_by_account
-from .ledger import require_approver
 
 CODE, NAME, TYPE, TAX_CODE, DESCRIPTION = "*Code", "*Name", "*Type", "*Tax Code", "Description"
 IMPORT_COLUMNS = [CODE, NAME, TYPE, TAX_CODE, DESCRIPTION]
@@ -69,7 +69,7 @@ def import_template() -> str:
 
 def import_chart(session: Session, user: User, data: bytes, apply: bool) -> ImportResult:
     """Check the file and say what it would change; with ``apply``, make the changes when no row has a problem."""
-    require_approver(user, "import a chart of accounts")
+    require(user, "import a chart of accounts", Permission.SET_UP_BOOKS)
     result = ImportResult()
     rows = _read_rows(data)
     trial = session.begin_nested()
@@ -115,13 +115,14 @@ def _import_row(session: Session, user: User, row: dict[str, str], result: Impor
     )
     existing = _find_existing(session, data)
     if existing is None:
-        result.added.append(account_label(create_account(session, user, data)))
+        result.added.append(account_label(create_account(session, user, data, any_tax_rate=True)))
         return
     data = AccountInput(**{**data.__dict__, "bank_account_number": existing.bank_account_number})
     if _same(existing, data):
         result.unchanged += 1
         return
-    result.updated.append(account_label(update_account(session, user, existing.id, data)))
+    updated = update_account(session, user, existing.id, data, any_tax_rate=True)
+    result.updated.append(account_label(updated))
 
 
 def _find_existing(session: Session, data: AccountInput) -> Account | None:

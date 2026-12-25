@@ -6,11 +6,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import Row, Select, func, select
+from sqlalchemy.orm import Session
 
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, JournalEntry, JournalLine, SaleItem, SaleItemOutcome
+from ..models import Card, CardStatus, JournalEntry, JournalLine, Sale, SaleItem, SaleItemOutcome
 from . import pile_prices
 from .card_names import name_key, same_name
 from .completed_sales import net_cents, sheet_net_cents
@@ -48,17 +48,15 @@ class LotFigures:
 
 def lot_figures(session: Session) -> list[LotFigures]:
     """Every named lot, by name. One can have only low-value cards."""
-    items_by_card: dict[int, list[SaleItem]] = defaultdict(list)
-    gone = select(SaleItem).where(SaleItem.outcome.in_(GONE_OUTCOMES)).options(joinedload(SaleItem.sale))
-    for item in session.scalars(gone):
+    items_by_card: dict[int, list[Row]] = defaultdict(list)
+    for item in session.execute(_gone_items()):
         items_by_card[item.card_id].append(item)
     trades_by_card: dict[int, list[TradedOut]] = defaultdict(list)
     for out in traded_out(session):
         trades_by_card[out.card.id].append(out)
-    cards_by_lot: dict[str, list[Card]] = defaultdict(list)
-    for card in session.scalars(select(Card).where(Card.lot != "").order_by(Card.id)):
-        if not card.is_someone_elses:
-            cards_by_lot[card.lot].append(card)
+    cards_by_lot: dict[str, list[Row]] = defaultdict(list)
+    for card in session.execute(_cards_in_lots()):
+        cards_by_lot[card.lot].append(card)
     shares = lot_shares(session)
     grading = _grading_by_card(session)
     origins, months = came_from(session), pile_prices.sold_by_month(session)
@@ -77,6 +75,44 @@ def lot_figures(session: Session) -> list[LotFigures]:
         )
         for lot in sorted([*cards_by_lot, *only_shares], key=str.lower)
     ]
+
+
+def _gone_items() -> Select:
+    """Only the columns the figures need: loading whole records is slow with many sales (#480)."""
+    return (
+        select(
+            SaleItem.card_id,
+            SaleItem.outcome,
+            SaleItem.price_cents,
+            SaleItem.cost_cents,
+            SaleItem.refunded_cents,
+            SaleItem.net_after_fees_cents,
+            SaleItem.owner_cents,
+            Sale.sale_date,
+        )
+        .join(Sale)
+        .where(SaleItem.outcome.in_(GONE_OUTCOMES))
+    )
+
+
+def _cards_in_lots() -> Select:
+    return (
+        select(
+            Card.id,
+            Card.lot,
+            Card.status,
+            Card.cost_cents,
+            Card.purchase_fees_cents,
+            Card.group_count,
+            Card.purchase_date,
+            Card.listed_price_cents,
+            Card.sheet_sold_date,
+            Card.sheet_sold_price_cents,
+            Card.sheet_sold_net_cents,
+        )
+        .where(Card.lot != "", ~Card.is_someone_elses)
+        .order_by(Card.id)
+    )
 
 
 @dataclass(frozen=True)
@@ -111,8 +147,8 @@ def check_lot_date(session: Session, lot: str, purchase_date: date | None, card_
 
 def _figures(
     lot: str,
-    cards: list[Card],
-    items_by_card: dict[int, list[SaleItem]],
+    cards: list[Row],
+    items_by_card: dict[int, list[Row]],
     trades_by_card: dict[int, list[TradedOut]],
     grading: dict[int, int],
     share: LotShare | None,
@@ -121,7 +157,7 @@ def _figures(
 ) -> LotFigures:
     items = [item for card in cards for item in items_by_card.get(card.id, [])]
     trades = [out for card in cards for out in trades_by_card.get(card.id, [])]
-    with_sale = items_by_card.keys() | trades_by_card.keys()
+    with_sale = {card.id for card in cards if card.id in items_by_card or card.id in trades_by_card}
     sheet_sold = [card for card in cards if _sold_before_the_app(card)]
     in_stock = [card for card in cards if card.status in IN_STOCK_STATUSES]
     # A sold or lost card keeps its cost on the card, so count it once: from its sale or trade when it has one.
@@ -133,7 +169,7 @@ def _figures(
     graded = sum(grading.get(card.id, 0) for card in cards)
     counted = share.cards if share and low_value_cost else None
     worth = None if counted is None else pile_prices.worth_cents(months, counted)
-    receipts = [(item.sale.sale_date, net_cents(item)) for item in items]
+    receipts = [(item.sale_date, net_cents(item)) for item in items]
     receipts += [(out.trade_date, out.price_cents) for out in trades]
     receipts += [(card.sheet_sold_date, sheet_net_cents(card)) for card in sheet_sold]
     return LotFigures(
@@ -182,5 +218,5 @@ def _paid_back_on(receipts: list[tuple[date, int]], cost: int) -> date | None:
     return None
 
 
-def _sold_before_the_app(card: Card) -> bool:
+def _sold_before_the_app(card: Row) -> bool:
     return card.status == CardStatus.SOLD and card.sheet_sold_date is not None

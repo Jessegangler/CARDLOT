@@ -1,5 +1,4 @@
-"""DEVELOPMENT TOOLS (#258), removed before go-live (see README.md here): empty the inventory, so the sheet can be
-imported again.
+"""DEVELOPMENT TOOLS (#258): empty the inventory of the practice copy, so a sheet can be imported again.
 
 The books stay as they are. Cards sold in the app stay too, because their sales and payouts need them.
 """
@@ -13,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..models import Card, CardPhoto, JournalLine, User, WhatnotShow, WhatnotShowCard
+from ..permissions import Permission, require
 from ..services.cards import sold_in_app
-from ..services.ledger import require_approver
 
 
 @dataclass(frozen=True)
@@ -26,7 +25,7 @@ class ClearedInventory:
 def clear_inventory(session: Session, user: User) -> ClearedInventory:
     """Take every card out except those sold in the app. Journal lines keep their amounts and words, and only lose
     the link to the card. Photo files stay on disk, so a restored backup still has them."""
-    require_approver(user, "empty the inventory")
+    require(user, "empty the inventory", Permission.IMPORT_CARDS)
     gone = select(Card.id).where(Card.id.not_in(sold_in_app()))
     session.execute(update(JournalLine).where(JournalLine.card_id.in_(gone)).values(card_id=None))
     for table in (CardPhoto, WhatnotShowCard):

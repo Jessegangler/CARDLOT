@@ -25,10 +25,11 @@ function Boards({ viewer = "Jaren" }: { viewer?: string }) {
     </>
   );
 }
-const NO_GOALS: Goals = { sales: null, profit: null, cards: null };
+const NO_GOALS: Goals = { sales: null, profit: null, cards: null, days: null };
 /** Three finished shows: one in the books, one from long ago, and one that waits for the final OK. */
 const show = (id: number, name: string, date: string) => ({ type: "card_show", id, name, date, state: "done" });
 const answers = {
+  "/goals/history": [],
   "/goals": NO_GOALS,
   "/api/events": [
     show(7, "TEST Novi show", "2026-12-20"),
@@ -235,7 +236,7 @@ describe("sticky notes on Home", () => {
       <RecapShelf
         length="month"
         sales={[sale("2026-12-05", 2000)]}
-        goals={NO_GOALS}
+        past={[]}
         today="2027-01-01"
         startWith={periodOf("month", "2026-12-05")}
         viewer="Jaren"
@@ -291,7 +292,7 @@ describe("sticky notes on Home", () => {
   });
 
   it("keeps every card show's recap on the shelf", async () => {
-    const shelf = { length: "month" as const, startWith: null, sales: [], goals: NO_GOALS, today: "2027-01-01" };
+    const shelf = { length: "month" as const, startWith: null, sales: [], past: [], today: "2027-01-01" };
     render(<RecapShelf {...shelf} viewer="Jaren" />);
     expect(await screen.findByRole("button", { name: /TEST old show/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /TEST waiting show/ })).toBeNull();

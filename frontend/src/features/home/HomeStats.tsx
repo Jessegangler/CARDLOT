@@ -182,7 +182,9 @@ export function ListingsBox({ impressions, box, today }: ListingsBoxProps) {
       ) : (
         <p className="home-stat-note">{inventory.error || "Loading…"}</p>
       )}
-      <div className="lbl home-stat-sub">Impressions</div>
+      <div className="lbl home-stat-sub" hidden={!impressions}>
+        Impressions
+      </div>
       {impressions}
     </section>
   );

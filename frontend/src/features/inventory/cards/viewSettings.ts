@@ -13,6 +13,7 @@ const PATH = "/api/users/me/views/inventory";
 const SAVE_PAUSE_MS = 500;
 const DEFAULT_VIEW = "in_stock";
 const AMOUNTS = ["cost_min_cents", "cost_max_cents", "listed_price_min_cents", "listed_price_max_cents"] as const;
+const EXTRAS = ["extra_field", "extra_contains"] as const;
 const DAYS = ["purchased_from", "purchased_to", "listed_from", "listed_to"] as const;
 
 export interface ViewSettings {
@@ -45,6 +46,7 @@ function cleanFilters(saved: Saved): CardFilters {
   for (const { key } of FLAG_FILTERS) if (typeof saved[key] === "boolean") filters[key] = saved[key];
   for (const key of AMOUNTS) if (Number.isInteger(saved[key])) filters[key] = saved[key] as number;
   for (const key of DAYS) if (/^\d{4}-\d{2}-\d{2}$/.test(String(saved[key]))) filters[key] = saved[key] as string;
+  for (const key of EXTRAS) if (typeof saved[key] === "string") filters[key] = saved[key] || null;
   return filters;
 }
 

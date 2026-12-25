@@ -108,6 +108,15 @@ def test_one_click_updates_and_installs_only_what_changed(repos):
     assert not (pc / ".git" / STEP_FILE).exists()
 
 
+def test_on_a_server_any_change_to_the_screens_builds_them_again(repos):
+    github, pc = repos
+    commit(github, "frontend/src/TEST.tsx", "TEST a new screen\n", "TEST change a screen (#3)")
+    machine = PretendPc()
+    server = Updater(machine, repo=pc, source=str(github), frontend_needs="frontend/")
+    assert server.update(server.check(), report=lambda _: None).updated
+    assert machine.done == ["stop", "back up", "install frontend", "start"]
+
+
 def test_the_newest_version_needs_nothing(repos):
     github, pc = repos
     assert updater(pc, github, PretendPc()).check() is None
@@ -211,6 +220,30 @@ def test_after_the_pc_switched_off_halfway_the_next_start_goes_back(repos):
     assert Step.STARTING in outcome.message and git(pc, "rev-parse", "HEAD") == old
     assert f"restore {BACKUP.name}" in next_start.done and "start" not in next_start.done
     assert updater(pc, github, PretendPc()).finish_or_go_back(open_again=False) is None
+
+
+def test_going_back_that_was_cut_off_too_still_puts_back_what_was_installed(repos):
+    github, pc = repos
+    old = git(pc, "rev-parse", "HEAD")
+    commit(github, BACKEND_DEPENDENCIES, "TEST new dependencies\n", "TEST broken start")
+    switched_off = PretendPc(fail="answer")
+    installs = []
+
+    def install_backend():
+        installs.append("install")
+        if len(installs) == 2:  # the first is the new version's; the power goes during the old version's
+            raise KeyboardInterrupt
+
+    switched_off.install_backend = install_backend
+    steps = updater(pc, github, switched_off)
+    with pytest.raises(KeyboardInterrupt):
+        steps.update(steps.check(), report=lambda _: None)
+    assert git(pc, "rev-parse", "HEAD") == old  # the old code is back, with the new version's packages
+
+    next_start = PretendPc()
+    updater(pc, github, next_start).finish_or_go_back(open_again=False)
+
+    assert next_start.done == ["stop", "install backend", f"restore {BACKUP.name}"]
 
 
 def test_only_this_copys_two_cardlot_windows_are_closed():

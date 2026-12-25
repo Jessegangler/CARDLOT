@@ -17,8 +17,10 @@ from sqlalchemy import select
 from ..deps import CurrentUser, DbSession
 from ..ebay import EbayClient
 from ..errors import BookkeepingError, NotFound
-from ..models import Card, CardPhoto, PhotoSide, Role, User
+from ..models import Card, CardPhoto, PhotoSide, User
+from ..permissions import Permission, may, require
 from ..services import (
+    business,
     card_photos,
     double_sales,
     ebay_account,
@@ -30,9 +32,9 @@ from ..services import (
     price_check,
     sabo_watches,
     sat_too_long,
+    shipping,
     still_live,
 )
-from ..services.ledger import require_writer
 from .events import CardOut
 
 router = APIRouter(prefix="/api/sabo", tags=["sabo"])
@@ -94,7 +96,9 @@ class SignInIn(BaseModel):
     """``basic``: ask only for what listing needs, after eBay refused the full sign-in."""
 
     basic: bool = False
-    # Everything but cancelling orders, the newest permission.
+    # Everything but seeing claims for lost mail, the newest permission.
+    without_claims: bool = False
+    # Everything but that and cancelling orders.
     without_cancelling: bool = False
 
 
@@ -102,7 +106,7 @@ class SignInIn(BaseModel):
 def start_sign_in(request: Request, user: CurrentUser, body: SignInIn | None = None) -> SignInOut:
     """eBay's page to open. Jesse only. It asks for every permission at once, so Jesse signs in only once."""
     asked = body or SignInIn()
-    url = ebay_account.sign_in_url(_ebay(request), user, basic=asked.basic, without_cancelling=asked.without_cancelling)
+    url = ebay_account.sign_in_url(_ebay(request), user, **asked.model_dump())
     return SignInOut(url=url)
 
 
@@ -162,10 +166,10 @@ def check_prices(body: PriceCheckIn, request: Request, session: DbSession, _user
 @router.put("/cards/{card_id}/seen-sold")
 def save_seen_sold(card_id: int, body: SeenSoldIn, session: DbSession, user: CurrentUser) -> dict:
     """The sold price a person looked up on eBay. Check the card again to see the advice change."""
-    require_writer(user, "save sold prices")
+    require(user, "save sold prices", Permission.EDIT_CARDS)
     card = _card(session, card_id)
     card.seen_sold_price_cents = body.price_cents
-    card.seen_sold_on = date.today() if body.price_cents else None
+    card.seen_sold_on = business.today(session) if body.price_cents else None
     session.commit()
     return {"card_id": card.id, "price_cents": card.seen_sold_price_cents}
 
@@ -271,24 +275,25 @@ def set_season(body: SeasonIO, session: DbSession, user: CurrentUser) -> list[Se
 def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLongOut]:
     """Purchases with cards that have sat unsold too long (#264), one per purchase, each with its cards and a
     suggestion for each. Uses the days and the cheap line as set on Sabo's watches. Sabo only points them out."""
-    today = date.today()
+    today = business.today(session)
     days = sabo_watches.number_of(session, "sat_too_long")
     dollars = sabo_watches.number_of(session, "sat_too_long_cheap")
-    found = sat_too_long.sat_too_long(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    found = sat_too_long.with_their_cards(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    totals = sabo_watches.bought_together(session)
     return [
         SatTooLongOut(
             **vars(each),
-            words=sabo_watches.purchase_words(session, each),
-            rows=[SatCardOut(**vars(row)) for row in sat_too_long.card_rows(session, each.card_ids, today, days)],
+            words=sabo_watches.purchase_words(each, totals),
+            rows=[SatCardOut(**vars(row)) for row in rows],
         )
-        for each in found
+        for each, rows in found
     ]
 
 
 @router.get("/listed-prices")
 def listed_cards_to_look_at(session: DbSession, _user: CurrentUser) -> listed_prices.ListedPrices:
     """Listed cards that look priced too low or too high, and those with no sale of ours to compare with (#265)."""
-    return listed_prices.listed_prices(session, date.today())
+    return listed_prices.listed_prices(session, business.today(session))
 
 
 class StillLiveOut(BaseModel):
@@ -438,7 +443,7 @@ def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) ->
         else None,
         sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
         at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
-        if problem and problem.kind not in (ebay_health.LISTING, ebay_health.PAYOUTS)
+        if problem and problem.kind not in (ebay_health.LISTING, *ebay_health.LISTINGS_ARE_FINE)
         else [],
     )
 
@@ -513,7 +518,7 @@ class AutoEndIn(BaseModel):
 
 
 def _auto_end_out(setting: ebay_ending.AutoEndSetting, user: User) -> AutoEndOut:
-    return AutoEndOut(**vars(setting), can_change=user.role == Role.APPROVER)
+    return AutoEndOut(**vars(setting), can_change=may(user, Permission.BUSINESS))
 
 
 @router.get("/ebay-auto-end")
@@ -534,6 +539,51 @@ def tick_still_live(row_id: int, session: DbSession, user: CurrentUser) -> dict[
     still_live.mark_ended(session, user, row_id)
     session.commit()
     return {"ended": True}
+
+
+class ShippingCardOut(BaseModel):
+    serial: str  # empty for low-value cards sold by count
+    description: str
+
+
+class ShipmentOut(BaseModel):
+    """One sale, however many cards: ``kind`` ("sale" or "whatnot") and ``id`` name it when it's marked."""
+
+    kind: shipping.Kind
+    id: int
+    cards: list[ShippingCardOut]
+    channel: str
+    sold_date: date
+    days_waiting: int
+    note: str
+    shipped_at: datetime | None
+    shipped_by: str
+
+
+class ShippingOut(BaseModel):
+    since: date | None  # sales from before this day are left out
+    to_ship: list[ShipmentOut]
+    shipped: list[ShipmentOut]
+
+
+@router.get("/shipping")
+def list_shipping(session: DbSession, _user: CurrentUser) -> ShippingOut:
+    """Sold cards that still have to ship, oldest first, and what was marked shipped in the last week (#153)."""
+    return ShippingOut.model_validate(shipping.watch(session, business.today(session)), from_attributes=True)
+
+
+@router.post("/shipping/{kind}/{row_id}/shipped")
+def mark_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    shipping.mark_shipped(session, user, kind, row_id, business.today(session))
+    session.commit()
+    return {"shipped": True}
+
+
+@router.delete("/shipping/{kind}/{row_id}/shipped")
+def undo_shipped(kind: shipping.Kind, row_id: int, session: DbSession, user: CurrentUser) -> dict[str, bool]:
+    shipping.undo_shipped(session, user, kind, row_id, business.today(session))
+    session.commit()
+    return {"shipped": False}
 
 
 def _ebay(request: Request) -> EbayClient:
