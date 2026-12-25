@@ -141,7 +141,10 @@ export function HomeView({ v }: ViewProps) {
               gap: "12px",
             }}
           >
-            {greeting}
+            <div>
+              {greeting}
+              <ChangeHome home={v.homeSettings ?? null} changed={v.changeHomeSettings} />
+            </div>
             {dates}
           </div>
           <ShowsToWrapUp v={v} />
@@ -253,7 +256,6 @@ function Greeting({ v }: ViewProps) {
           ))}
         </div>
       ) : null}
-      <ChangeHome home={v.homeSettings ?? null} changed={v.changeHomeSettings} />
     </div>
   );
 }

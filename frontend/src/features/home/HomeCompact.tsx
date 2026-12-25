@@ -13,6 +13,7 @@ import { loadScoreboard } from "../operations/track/trackApi";
 import { dayLabel, todayLocal } from "../performance/dateRange";
 import { Problem } from "../performance/page";
 import type { RecapNotesState } from "../performance/recap/useRecapNotes";
+import { ChangeHome } from "./ChangeHome";
 import { ComingUp } from "./ComingUp";
 import "./home.css";
 import type { BoxId } from "./homeBoxes";
@@ -150,6 +151,8 @@ export function HomeCompact({ v, size, members, recaps, lost, shows, places, par
           </div>
         ))}
       </div>
+      {/* Down here: the first screen of a phone is for today's work. */}
+      <ChangeHome home={v.homeSettings ?? null} changed={v.changeHomeSettings} />
       {shows("pictures") ? <SideDecor side="left" /> : null}
     </main>
   );

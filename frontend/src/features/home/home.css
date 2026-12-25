@@ -2065,6 +2065,10 @@ button.note-card-open .note-card-words {
   margin-top: 6px;
   font-size: 12px;
 }
+.home-compact .home-change {
+  align-self: center;
+  min-height: 44px;
+}
 .home-change-window {
   max-width: 460px;
 }
