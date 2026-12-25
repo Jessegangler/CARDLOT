@@ -179,7 +179,8 @@ class SignInTry(Base):
 
 
 class AuditLog(Base):
-    """Append-only: rows are never updated or deleted (B0)."""
+    """Append-only: rows are never updated or deleted (B0). One exception: the name of a person who asked to be deleted
+    goes out of ``detail`` (services/person_data.py)."""
 
     __tablename__ = "audit_log"
 
@@ -680,6 +681,22 @@ class DoubleSale(Base):
     card: Mapped[Card] = relationship()
 
 
+class EbayGroupOrder(Base):
+    """Cards of a group that an eBay order bought, until the payout takes them out of it (services/ebay_group_orders.py,
+    #476). Nothing about the buyer is kept."""
+
+    __tablename__ = "ebay_group_orders"
+    __table_args__ = (UniqueConstraint("card_id", "ebay_order_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Goes with its card, so emptying the inventory for testing still works.
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    ebay_order_id: Mapped[str] = mapped_column(String(40), index=True)
+    count: Mapped[int] = mapped_column(Integer)
+
+    card: Mapped[Card] = relationship()
+
+
 class EbayHealth(Base):
     """Whether CARDLOT can still work with eBay (#231, step 5): what the last checks said. One row at most, and none
     before eBay is first connected. See services/ebay_health.py."""
@@ -1074,7 +1091,8 @@ class EntrySource(enum.StrEnum):
 
 
 class JournalEntry(Base):
-    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0)."""
+    """A balanced journal entry. Posted entries are never edited or deleted, only reversed (B0). Only the name
+    of a person who asked to be deleted goes out of its words (services/person_data.py)."""
 
     __tablename__ = "journal_entries"
 
@@ -1366,9 +1384,21 @@ class PayoutLine(Base):
     sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True, index=True)
     match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
     review_reason: Mapped[str] = mapped_column(String(255), default="")
+    # How many the buyer took, as the file says. None: it doesn't say, or the line came in before this was kept.
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     payout: Mapped[Payout] = relationship(back_populates="lines")
     card: Mapped[Card | None] = relationship()
+
+
+class PayoutLineItem(Base):
+    """A line that sold several cards (#476): each one after the first, which is on the line itself."""
+
+    __tablename__ = "payout_line_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payout_line_id: Mapped[int] = mapped_column(ForeignKey("payout_lines.id"), index=True)
+    sale_item_id: Mapped[int] = mapped_column(ForeignKey("sale_items.id"), index=True)
 
 
 class FeedLineStatus(enum.StrEnum):

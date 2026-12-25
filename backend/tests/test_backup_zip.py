@@ -174,6 +174,7 @@ WRITES_FILES = {
     "services/card_photos.py": "files_dir",
     "services/closed_ebay_accounts.py": "files_dir",
     "services/documents.py": "files_dir",
+    "services/person_data.py": "files_dir",
     "services/profile_pictures.py": "files_dir",
     "services/receipts.py": "files_dir",
     "services/uploads.py": "files_dir",

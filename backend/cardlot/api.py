@@ -80,6 +80,7 @@ from .routes import (
     payouts,
     performance,
     periods,
+    person_data,
     purchase_drafts,
     receipts,
     reports,
@@ -177,7 +178,8 @@ def create_app(
     ``key_dir`` is where CARDLOT keeps its own key for the saved sign-ins (not kept when it is None, as in tests)."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
-        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
+        choice_allowed = not (practice_copy or online)
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed)
     # A restore asked for on the screen is done now, before anything opens the database (#263).
     restore_pending.at_start(backup_plan)
 
@@ -295,6 +297,7 @@ def create_app(
     app.include_router(notifications.router)
     app.include_router(backups.router)
     app.include_router(download_everything.router)
+    app.include_router(person_data.router)
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)

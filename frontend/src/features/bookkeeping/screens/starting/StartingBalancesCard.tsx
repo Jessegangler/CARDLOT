@@ -173,7 +173,7 @@ function Started({ status, isApprover, onChanged }: Omit<ContentProps, "chart">)
       </p>
       <details>
         <summary>What you started with: {status.lines.length} accounts</summary>
-        <div className="startScroll">
+        <div className="startScroll wide-table">
           <table className="bkTable">
             <thead>
               <tr>

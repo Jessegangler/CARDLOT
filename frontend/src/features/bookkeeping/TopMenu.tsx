@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { SlidingRow } from "../../lib/SlidingRow";
 import { booksApi } from "./api";
 import {
   MENUS,
@@ -77,35 +78,44 @@ export function TopMenu({
   const organisationSections = [...ORGANISATION_MENU.map(toItems), [signOut]];
 
   return (
-    <div className="xMenus" ref={barRef}>
-      <Dropdown
-        label={organisation}
-        className="xOrg"
-        isOpen={openLabel === organisation}
-        onToggle={toggle(organisation)}
-        sections={organisationSections}
-      />
-      {MENUS.map((menu) => {
-        const className = menu === currentMenu || menu.label === openLabel ? "xMenu xMenuOn" : "xMenu";
-        const home = menu.home;
-        if (home) {
+    <div ref={barRef}>
+      {/* One line that slides on a phone; the dropdowns hang under the whole bar there (bookkeeping.css). */}
+      <SlidingRow className="xMenus" open={currentMenu?.label ?? ""}>
+        <Dropdown
+          label={organisation}
+          className="xOrg"
+          isOpen={openLabel === organisation}
+          onToggle={toggle(organisation)}
+          sections={organisationSections}
+        />
+        {MENUS.map((menu) => {
+          const className = menu === currentMenu || menu.label === openLabel ? "xMenu xMenuOn" : "xMenu";
+          const home = menu.home;
+          if (home) {
+            return (
+              <button
+                key={menu.label}
+                className={className}
+                aria-current={menu === currentMenu ? "page" : undefined}
+                onClick={() => go(home)}
+              >
+                {menu.label}
+              </button>
+            );
+          }
           return (
-            <button key={menu.label} className={className} onClick={() => go(home)}>
-              {menu.label}
-            </button>
+            <Dropdown
+              key={menu.label}
+              label={menu.label}
+              className={className}
+              isCurrent={menu === currentMenu}
+              isOpen={menu.label === openLabel}
+              onToggle={toggle(menu.label)}
+              sections={(menu.sections ?? []).map(toItems)}
+            />
           );
-        }
-        return (
-          <Dropdown
-            key={menu.label}
-            label={menu.label}
-            className={className}
-            isOpen={menu.label === openLabel}
-            onToggle={toggle(menu.label)}
-            sections={(menu.sections ?? []).map(toItems)}
-          />
-        );
-      })}
+        })}
+      </SlidingRow>
     </div>
   );
 }
@@ -113,19 +123,28 @@ export function TopMenu({
 function Dropdown({
   label,
   className,
+  isCurrent,
   isOpen,
   onToggle,
   sections,
 }: {
   label: string;
   className: string;
+  /** The open screen is under this menu. */
+  isCurrent?: boolean;
   isOpen: boolean;
   onToggle: () => void;
   sections: DropdownItem[][];
 }) {
   return (
     <div className="xMenuWrap">
-      <button className={className} aria-haspopup="menu" aria-expanded={isOpen} onClick={onToggle}>
+      <button
+        className={className}
+        aria-current={isCurrent ? "page" : undefined}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        onClick={onToggle}
+      >
         {label} <span className="xCaret">▾</span>
       </button>
       {isOpen ? (

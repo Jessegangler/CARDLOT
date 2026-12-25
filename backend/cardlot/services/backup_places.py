@@ -48,7 +48,7 @@ def choose(plan: BackupPlan, folder_text: str) -> Path:
     """Make CARDLOT-backups in the folder given, check a file can be written there, and save the choice. Returns the
     folder the copies go to. The caller copies the newest backup there straight away."""
     if not plan.choice_allowed:
-        raise BookkeepingError("The practice copy never copies its backups anywhere else.")
+        raise BookkeepingError("The second place for backups can't be picked in this CARDLOT.")
     text = folder_text.strip().strip('"')
     if not text:
         raise BookkeepingError("Pick a place, or type the folder.")
