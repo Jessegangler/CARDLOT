@@ -199,6 +199,8 @@ WORDINGS = {
     "business.choice": Wording(SYSTEM, "Changed the"),
     "user.create": Wording(SYSTEM, "Added the user"),
     "backups.second_folder": Wording(SYSTEM, "Changed where the second copy of the backups goes:"),
+    "everything.make": Wording(SYSTEM, "Asked for a file with everything to download"),
+    "everything.download": Wording(SYSTEM, "Downloaded everything:"),
     "mileage.leg_add": Wording("Mileage", "Logged a drive:"),
     "mileage.leg_delete": Wording("Mileage", "Deleted a drive:"),
     "sabo.not_now": Wording(SYSTEM, "Put off one of Sabo's suggestions:"),

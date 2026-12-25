@@ -194,6 +194,19 @@
   }
 }
 
+.set-everything {
+  justify-items: start;
+  margin-top: 18px;
+}
+.set-everything button + .set-about {
+  margin-top: 8px;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .set-everything button {
+    min-height: 44px;
+  }
+}
+
 /* Restore, apart from "Save a backup now" so nobody presses the wrong one (#263). */
 .set-restore {
   margin-top: 18px;

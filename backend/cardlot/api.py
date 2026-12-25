@@ -49,6 +49,7 @@ from .routes import (
     contacts,
     dashboard,
     documents,
+    download_everything,
     events,
     feeds,
     grading,
@@ -100,6 +101,7 @@ from .services import (
 from .services.backups import SQLITE_URL_PREFIX, BackupPlan
 from .services.card_names import use_one_spelling
 from .services.chart import fill_missing_tax_rates
+from .services.download_everything import DownloadMaker
 from .services.notifications import fill_missing_kinds
 from .services.outside_analytics import OutsideAnalytics
 from .services.updates import UpdateChecker
@@ -181,6 +183,10 @@ def create_app(
             ebay_health.keys_gone(session)
         use_one_spelling(session)  # cards saved before names ignored capitals
 
+    download_maker = None
+    if backups_dir is not None:
+        download_maker = DownloadMaker(session_factory, files_dir, backups_dir.parent / "downloads")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         stop = threading.Event()
@@ -199,6 +205,8 @@ def create_app(
         threading.Thread(target=keep_reminding, args=(session_factory, stop), daemon=True).start()
         if backup_plan is not None:
             threading.Thread(target=keep_backed_up, args=(backup_plan, session_factory, stop), daemon=True).start()
+        if download_maker is not None:
+            threading.Thread(target=download_maker.keep_tidy, args=(stop,), daemon=True).start()
         yield
         stop.set()
         ebay_health.look_now.set()  # wakes the eBay check, so it sees that it should stop
@@ -208,6 +216,7 @@ def create_app(
     app.state.files_dir = files_dir
     app.state.backups_dir = backups_dir
     app.state.backup_plan = backup_plan
+    app.state.download_maker = download_maker
     app.state.sign_in_required = sign_in_required
     app.state.practice_copy = practice_copy
     app.state.address = address
@@ -255,6 +264,7 @@ def create_app(
     app.include_router(reports.router)
     app.include_router(notifications.router)
     app.include_router(backups.router)
+    app.include_router(download_everything.router)
     app.include_router(history.router)
     app.include_router(inventory.router)
     app.include_router(import_previews.router)

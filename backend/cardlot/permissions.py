@@ -527,6 +527,9 @@ _ROUTES: dict[Permission, str] = {
         G /backups/restore
         P /backups/restore/cards/{row_id}/settle
         D /backups/restore/ebay-hold
+        G /download-everything
+        P /download-everything
+        G /download-everything/{name}
         G /beta-testing
         P /beta-testing/clear
         G /beta-testing/dummy-files/{name}/download
