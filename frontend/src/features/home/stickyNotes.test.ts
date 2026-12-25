@@ -70,6 +70,23 @@ describe("Sticky notes belong to one partner", () => {
     expect(logic.state.notes).toHaveLength(1);
   });
 
+  it("starts a note with the subject the board is filtered to, so it stays in sight when done", () => {
+    const noteSubjects = [
+      { id: 1, name: "TEST Shipping", archived: false },
+      { id: 2, name: "TEST Old", archived: true },
+    ];
+    logic.setState({ notes: [], noteSubjects, noteFilter: 1 });
+    clickBoard("Jaren");
+    logic.setState({ notes: [{ ...logic.state.notes[0], text: "TEST note" }] });
+    logic.finishNote(logic.state.notes[0].id);
+    expect(board("Jaren").notes).toMatchObject([{ subject: "TEST Shipping" }]);
+
+    // An archived one can't be put on a new note.
+    logic.setState({ notes: [], noteFilter: 2 });
+    clickBoard("Jaren");
+    expect(logic.state.notes[0].subjectId).toBeNull();
+  });
+
   it("makes a given note its new owner's alone", () => {
     drag("Jaren", "[data-board=Lucas]");
     expect(logic.state.notes).toMatchObject([{ board: "Lucas", to: "Lucas", from: "Jaren" }]);

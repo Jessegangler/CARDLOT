@@ -81,13 +81,16 @@ export const homeMethods = {
       return;
     }
     this.setNote(id, { text, editing: false, fresh: false });
-    if (saved(id)) changeNote(id, { text, subject_id: note.subjectId ?? null }).catch(failed(this, "The note was not saved."));
+    if (saved(id))
+      changeNote(id, { text, subject_id: note.subjectId ?? null }).catch(failed(this, "The note was not saved."));
     else this.keepNote(Object.assign({}, note, { text })).catch(failed(this, "The note was not saved."));
   },
 
   /** A new note on your own board, at this spot. It is for you until you say otherwise. */
   startNote(x, y) {
-    const me = this.state.me;
+    const { me, noteFilter, noteSubjects } = this.state;
+    // It takes the subject the boards are filtered to, or it would drop out of sight as soon as it is written.
+    const filtered = noteSubjects.find((each) => each.id === noteFilter && !each.archived);
     this.setState({
       notes: this.state.notes.concat([
         {
@@ -96,6 +99,7 @@ export const homeMethods = {
           to: me,
           from: me,
           text: "",
+          subjectId: filtered?.id ?? null,
           x,
           y,
           rot: Math.round(Math.random() * 6 - 3),
@@ -492,7 +496,10 @@ export const homeMethods = {
         };
       }),
       noteFilters: s.noteSubjects.length
-        ? [{ id: "all", name: "All" }, { id: "none", name: "No subject" }]
+        ? [
+            { id: "all", name: "All" },
+            { id: "none", name: "No subject" },
+          ]
             .concat(
               filterSubjects(
                 s.noteSubjects,
