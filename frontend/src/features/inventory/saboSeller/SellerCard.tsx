@@ -60,7 +60,7 @@ export function SellerCard({ card, check, status, choices, startPriceCents, rech
           <div className="saboSeller-prices">
             <Found label="Last sold on eBay" found={check.sold} />
             <Found label="Listed now, cheapest" found={check.listed} />
-            {check.sold || !can("edit_cards") ? null : <SeenSold card={card} check={check} onSaved={recheck} />}
+            {check.sold ? null : <SeenSold card={card} check={check} onSaved={recheck} />}
           </div>
           <p className="saboSeller-advice">{advice(check)}</p>
           {/* A new suggestion starts the price box over. */}
@@ -110,12 +110,18 @@ function SeenSold({ card, check, onSaved }: { card: CardRow; check: PriceCheck; 
           className="in"
           inputMode="decimal"
           placeholder="Sold for $"
+          disabled={!can("edit_cards")}
           aria-label={`Sold price of ${card.serial}`}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={(e) => (e.key === "Enter" ? save() : undefined)}
         />
-        <button className="btn2" disabled={busy || (typed.trim() !== "" && cents === null)} onClick={save}>
+        <button
+          className="btn2"
+          hidden={!can("edit_cards")}
+          disabled={busy || (typed.trim() !== "" && cents === null)}
+          onClick={save}
+        >
           Use
         </button>
       </span>
@@ -243,7 +249,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         {block ? <div className="saboSeller-block">{block}</div> : null}
       </div>
       <Problem text={error} />
-      {!canList ? null : byHand && preview.data ? (
+      {byHand && preview.data ? (
         <ListByHand
           cardId={card.id}
           serial={card.serial}
@@ -254,7 +260,7 @@ function ListingForm({ card, check, status, choices, startPriceCents, onPhotoAdd
         />
       ) : card.group_count === 1 ? (
         <button className="linkish" onClick={() => setByHand(true)}>
-          List it on eBay&apos;s own site instead
+          {canList ? "List it on eBay's own site instead" : "See the details to copy"}
         </button>
       ) : null}
     </div>

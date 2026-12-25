@@ -4,6 +4,13 @@
 [hidden] {
   display: none !important;
 }
+/* No box of its own, so what is in it keeps its place (lib/LookOnly.tsx). */
+.look-only {
+  display: contents;
+}
+.look-only button {
+  display: none;
+}
 body {
   margin: 0;
   background: #eef1f7;

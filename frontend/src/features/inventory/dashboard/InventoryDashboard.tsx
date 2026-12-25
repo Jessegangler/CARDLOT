@@ -28,8 +28,8 @@ export function InventoryDashboard({ v }: ViewProps) {
       >
         <h1 className="h2">Inventory dashboard</h1>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <button className="btn2" hidden={!can("sell")} onClick={v.openWhatnot}>
-            Build Whatnot show list
+          <button className="btn2" onClick={v.openWhatnot}>
+            {can("sell") ? "Build Whatnot show list" : "See the Whatnot show being planned"}
           </button>
         </div>
       </div>

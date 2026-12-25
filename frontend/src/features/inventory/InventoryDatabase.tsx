@@ -83,9 +83,15 @@ export function InventoryDatabase({ v }: ViewProps) {
           </div>
         </div>
         <div className="inv-tools">
-          <Tool icon="sell" needs="sell" onClick={v.openSale} hint="A DM sale, or one person outside a show">
-            Sell to a buyer{waiting ? ` · ${waiting} waiting for payment` : ""}
-          </Tool>
+          {can("sell") ? (
+            <Tool icon="sell" needs="sell" onClick={v.openSale} hint="A DM sale, or one person outside a show">
+              Sell to a buyer{waiting ? ` · ${waiting} waiting for payment` : ""}
+            </Tool>
+          ) : (
+            <Tool icon="sell" needs="see_cards" onClick={v.openSale} hint="Who still has to pay, and fees to come">
+              Unpaid sales{waiting ? ` · ${waiting} waiting for payment` : ""}
+            </Tool>
+          )}
           <Tool icon="trade" needs="buy" onClick={v.openTrade} hint="Our cards for theirs">
             Trade cards
           </Tool>

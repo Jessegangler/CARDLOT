@@ -257,7 +257,7 @@ export function MileageLog({ v }: ViewProps) {
 
   return (
     <div className="mileage">
-      {can("log_own") ? <ShowsWithoutDrive version={String(legs.length)} changed={driveChanged} /> : null}
+      <ShowsWithoutDrive version={String(legs.length)} changed={driveChanged} />
       <div className="mileage-totals">
         <div className="card mileage-total">
           <span className="lbl">Business miles, {year}</span>

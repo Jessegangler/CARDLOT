@@ -127,7 +127,7 @@ export function HomeView({ v }: ViewProps) {
             {dates}
           </div>
           <ShowsToWrapUp v={v} />
-          {can("log_own") ? <ShowsWithoutDrive /> : null}
+          {can("see_mileage") ? <ShowsWithoutDrive /> : null}
           {figures}
           {sabo}
           <Problem error={recaps.error} />

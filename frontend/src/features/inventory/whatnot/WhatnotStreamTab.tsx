@@ -83,8 +83,8 @@ export function WhatnotStreamTab({ v }: ViewProps) {
               ))}
             </select>
           ) : null}
-          <button className={show ? "btn2" : "btn"} hidden={!canSell} onClick={v.openWhatnot}>
-            Plan a show
+          <button className={show ? "btn2" : "btn"} onClick={v.openWhatnot}>
+            {canSell ? "Plan a show" : "See the show being planned"}
           </button>
         </div>
       </div>
@@ -152,7 +152,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
       ) : null}
       <div className="stream-stage">
         <div className="stream-main">
-          {!canSell ? null : current ? (
+          {current ? (
             <UpNow key={current.card.id} row={current} after={next[0] ?? null} busy={busy} mark={mark} />
           ) : (
             <section className="card stream-done">
@@ -184,7 +184,7 @@ function Stream({ show, change, v }: { show: StreamShow; change: Change } & View
           {finishing ? <Finish show={show} v={v} close={() => setFinishing(false)} /> : null}
         </div>
         <aside className="stream-side">
-          {canSell && (show.giveaway_cards || show.giveaways_given) ? (
+          {show.giveaway_cards || show.giveaways_given ? (
             <Giveaways show={show} busy={busy} count={(by) => send(() => countGiveaway(show.id, by))} />
           ) : null}
           <section className="card" aria-label="Coming up">
@@ -268,12 +268,12 @@ function UpNow({ row, after, busy, mark }: UpNowProps) {
         </div>
       ) : null}
       {after ? (
-        <label className="stream-pair">
+        <label className="stream-pair" hidden={!can("sell")}>
           <input type="checkbox" checked={pair} onChange={(e) => setPair(e.target.checked)} />
           <span>2-for-1 with the next card: {after.card.description}</span>
         </label>
       ) : null}
-      <div className="stream-buttons">
+      <div className="stream-buttons" hidden={!can("sell")}>
         <label className="stream-price">
           <span className="lbl">{pair && after ? "Price for both" : "Winning price"}</span>
           <input
@@ -310,7 +310,7 @@ function Giveaways({ show, busy, count }: { show: StreamShow; busy: boolean; cou
         <b>{Math.max(0, left)}</b>
         <span>{left < 0 ? `left, ${-left} over the plan of ${planned}` : `left of ${planned}`}</span>
       </div>
-      <div className="stream-under">
+      <div className="stream-under" hidden={!can("sell")}>
         <button className="btn" disabled={busy} onClick={() => count(1)}>
           🎁 Gave one away
         </button>

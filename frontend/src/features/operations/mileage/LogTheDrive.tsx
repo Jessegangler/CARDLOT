@@ -66,7 +66,6 @@ export function LogTheDrive({ show, changed }: LogTheDriveProps) {
   const { logged, noTrip, legs } = drives.data;
   const canLog = can("log_own");
   const asking = canLog && (open ?? !(logged.length || noTrip));
-  if (!canLog && !logged.length) return null;
   const saved = (stillOpen: boolean | null) => {
     drives.reload();
     setOpen(stillOpen);
@@ -82,7 +81,7 @@ export function LogTheDrive({ show, changed }: LogTheDriveProps) {
       <section className="card drive" aria-label="The drive">
         <div className="mileage-month-head">
           <span>There was no trip to log for {show.name}.</span>
-          <button className="btn2" disabled={busy} onClick={() => sayNoTrip(false)}>
+          <button className="btn2" hidden={!canLog} disabled={busy} onClick={() => sayNoTrip(false)}>
             Undo
           </button>
         </div>
@@ -97,7 +96,13 @@ export function LogTheDrive({ show, changed }: LogTheDriveProps) {
   return (
     <section className="card drive" aria-label="The drive">
       <div className="mileage-month-head">
-        <b>{logged.length ? "The drive is in the Mileage log" : `Log the drive to ${show.name}?`}</b>
+        <b>
+          {logged.length
+            ? "The drive is in the Mileage log"
+            : canLog
+              ? `Log the drive to ${show.name}?`
+              : `No drive is logged yet to ${show.name}.`}
+        </b>
         <div className="mileage-routes" hidden={!canLog}>
           {logged.length ? null : (
             <button className="btn2" disabled={busy} onClick={() => sayNoTrip(true)}>

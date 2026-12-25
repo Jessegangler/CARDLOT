@@ -66,7 +66,6 @@ export function RunningList({ v, show, update, hideCosts }: RunningListProps) {
           <div className="show-mode-what">
             <button
               className="events-line"
-              disabled={!can(row.kind === "sold" ? "sell" : "buy")}
               aria-label={`Change ${KIND_LABELS[row.kind]}: ${row.cards.join(", ")}`}
               onClick={() => setChanging(row)}
             >

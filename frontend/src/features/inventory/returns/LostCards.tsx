@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { PARTNERS } from "../../home/todosApi";
-import { todayLocal } from "../../performance/dateRange";
+import { dayLabel, todayLocal } from "../../performance/dateRange";
 import { cardLink, useCardSaved } from "../cards/cardLink";
 import { Field, FormCard } from "../lowValue/FormCard";
 import { claimDue, claimStatus } from "./lostCardLogic";
@@ -138,6 +138,12 @@ function LostCardRow({ card, onSaved, onClaimSaved }: LostCardRowProps) {
           {claimStatus(card, todayLocal())}
         </span>
       </div>
+      {due && !can("bulk_change") ? (
+        <div className="low-value-intro">
+          {card.shipped_on ? `Shipped ${dayLabel(card.shipped_on, true)}. ` : ""}
+          {card.owner || "Everyone"} files the claim.
+        </div>
+      ) : null}
       <div className="returns-buttons" hidden={!can("bulk_change")}>
         {card.came_back_on ? null : (
           <button className="btn2" disabled={busy} onClick={() => setAsking(true)}>

@@ -64,7 +64,7 @@ export function HomeCompact({ v, size, members, recaps, lost, parts }: HomeCompa
       <JumpTo places={[teamTitle, "Figures", "Calendar", ...(seesSales ? ["Sales"] : []), "News"]} />
       <div className="home-alerts">
         <ShowsToWrapUp v={v} />
-        {can("log_own") ? <ShowsWithoutDrive /> : null}
+        {can("see_mileage") ? <ShowsWithoutDrive /> : null}
         <Problem error={recaps.error} />
         {next ? (
           <div className="home-next">
