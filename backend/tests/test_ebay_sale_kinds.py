@@ -28,6 +28,7 @@ from cardlot.services import (
     ebay_payouts,
     low_value_cards,
     named_piles,
+    payout_fetch,
     problems,
     purchases,
     sale_changes,
@@ -508,3 +509,103 @@ def test_the_screens_pick_a_lot_and_a_pile_and_take_pile_cards_back(client):
     back = f"/api/bookkeeping/events/sale-pile-items/{sale['pile_items'][0]['id']}/returned"
     body = {"entry_date": "2026-12-20", "cards_back": 10, "post_now": True}
     assert client.post(back, json=body, headers=headers).json()["entry"]["status"] == "posted"
+
+
+# Auctions, accepted offers, several listings in one order, and the fees that come with them
+
+
+@pytest.mark.parametrize("asking_cents", [100, 12000], ids=["auction from $1.00", "offer below $120.00"])
+def test_the_price_really_paid_counts_and_not_the_one_on_the_listing(session, approver, ebay, asking_cents):
+    card = stock(session, approver, 2000)
+    card.listed_price_cents = asking_cents
+    check(session, ebay, order({"sku": card.serial, "quantity": 1, "lineItemCost": {"value": "71.00"}}))
+    row = sale_row(card.serial, item="71.00", shipping="4.00", fee="-10.00", net="65.00")
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(row))
+    assert booked(session, payout) == [
+        {"4000": -7100, "4110": -400, "6041": 1000, "JLJCARDLOT LLC": 6500},
+        {"5000": 2000, "1290": -2000},
+    ]
+    item = session.scalars(select(SaleItem)).one()
+    assert (item.price_cents, item.net_after_fees_cents - item.cost_cents) == (7100, 4500)
+
+
+def test_an_auction_nobody_paid_for_gives_the_card_back_when_it_is_cancelled(session, approver, ebay):
+    card = stock(session, approver, 2000)
+    won = {"sku": card.serial, "quantity": 1}
+    check(session, ebay, order(won))
+    with pytest.raises(BookkeepingError, match="waiting for payout"):
+        cards.card_leaving(session, [card], Channel.DIRECT)
+    check(session, ebay, order(won, cancelled=True))
+    check(session, ebay, order(won, cancelled=True))
+    assert (card.status, card.ebay_order_id, card.cost_cents) == (CardStatus.HOLD, "", 2000)
+    check(session, ebay, order(won, order_id="TEST-ORDER-2"))  # the next buyer
+    assert card.ebay_order_id == "TEST-ORDER-2"
+
+
+class OrderOfTwo(FakeEbay):
+    """One order abroad for two listings, $60.00 and $20.00, as eBay answers it. The label cost $8.00."""
+
+    def __init__(self, serials):
+        super().__init__()
+        self.serials = serials
+
+    def order(self, _token, _order_id):
+        lines = [
+            {
+                "lineItemId": serial,
+                "sku": serial,
+                "quantity": 1,
+                "lineItemCost": {"value": price},
+                "deliveryCost": {"shippingCost": {"value": "2.00"}},
+            }
+            for serial, price in zip(self.serials, ("60.00", "20.00"), strict=True)
+        ]
+        return {"orderId": ORDER_ID, "lineItems": lines}
+
+    def payout_transactions(self, _token, _payout_id):
+        fees = [
+            [("FINAL_VALUE_FEE", "8.00"), ("AD_FEE", "3.00"), ("INTERNATIONAL_FEE", "1.00")],
+            [("FINAL_VALUE_FEE", "3.00"), ("SUBTITLE_FEE", "1.00")],
+        ]
+        charged = [
+            {
+                "lineItemId": serial,
+                "marketplaceFees": [{"feeType": kind, "amount": {"value": value}} for kind, value in of_line],
+            }
+            for serial, of_line in zip(self.serials, fees, strict=True)
+        ]
+        shared = {"orderId": ORDER_ID, "transactionDate": "2026-12-10T17:00:00.000Z"}
+        return [
+            {
+                **shared,
+                "transactionType": "SALE",
+                "bookingEntry": "CREDIT",
+                "amount": {"value": "68.00"},
+                "orderLineItems": charged,
+            },
+            {**shared, "transactionType": "SHIPPING_LABEL", "bookingEntry": "DEBIT", "amount": {"value": "8.00"}},
+        ]
+
+
+def test_two_listings_in_one_order_share_the_label_and_every_fee_has_an_account(session, approver):
+    first, second = stock(session, approver, 1000), stock(session, approver, 500)
+    ebay = OrderOfTwo([first.serial, second.serial])
+    sent = {"payoutId": "TEST-PAYOUT-1", "payoutDate": "2026-12-15T17:00:00.000Z", "amount": {"value": "60.00"}}
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_fetch.as_file(ebay, "TEST", sent))
+    assert payout.status == PayoutStatus.POSTED
+    assert booked(session, payout) == [
+        {"4000": -8000, "4110": -400, "6041": 1600, "5300": 800, "JLJCARDLOT LLC": 6000},
+        {"5000": 1500, "1290": -1500},
+    ]
+    items = session.scalars(select(SaleItem).order_by(SaleItem.id)).all()
+    assert len({item.sale_id for item in items}) == 1
+    # $60 + $2 - $12 in fees - $6 of the label, and $20 + $2 - $4 - $2.
+    assert [item.net_after_fees_cents for item in items] == [4400, 1600]
+
+
+@pytest.mark.parametrize("what", ["Promoted Listings - General fee", "Insertion fee", "Reserve price fee"])
+def test_a_fee_on_a_line_of_its_own_is_a_fee_and_not_in_clearing(session, approver, what):
+    row = {"Type": "Other fee", "Net amount": "-2.50", "Description": what}
+    (payout,) = ebay_payouts.import_ebay_file(session, approver, payout_file(row))
+    assert payout.status == PayoutStatus.POSTED
+    assert booked(session, payout) == [{"6041": 250, "JLJCARDLOT LLC": -250}]
