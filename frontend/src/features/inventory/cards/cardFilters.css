@@ -232,9 +232,11 @@
     transition: none;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 619px), (pointer: coarse) {
   .inv-picker-button,
-  .inv-pop-list label {
+  .inv-pop-list label,
+  .card-filter-patch,
+  .card-filter-range .in {
     min-height: 44px;
   }
 }

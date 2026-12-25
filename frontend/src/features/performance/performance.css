@@ -784,11 +784,10 @@ div.perf-sale[data-open-card]:hover,
   .kept-open,
   .profit-result,
   .channel-part,
-  .perf-main button:is(:not([class]), .dimmed, .date-range-option) {
+  .perf-main button:is(:not([class]), .dimmed) {
     min-height: 44px;
   }
-  .perf-main th button,
-  .date-range button {
+  .perf-main th button {
     min-width: 44px;
   }
 }
