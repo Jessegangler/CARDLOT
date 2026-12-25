@@ -277,14 +277,15 @@ def cards_sat_too_long(session: DbSession, _user: CurrentUser) -> list[SatTooLon
     today = date.today()
     days = sabo_watches.number_of(session, "sat_too_long")
     dollars = sabo_watches.number_of(session, "sat_too_long_cheap")
-    found = sat_too_long.sat_too_long(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    found = sat_too_long.with_their_cards(session, today, no_season_days=days, cheap_cents=dollars * 100)
+    totals = sabo_watches.bought_together(session)
     return [
         SatTooLongOut(
             **vars(each),
-            words=sabo_watches.purchase_words(session, each),
-            rows=[SatCardOut(**vars(row)) for row in sat_too_long.card_rows(session, each.card_ids, today, days)],
+            words=sabo_watches.purchase_words(each, totals),
+            rows=[SatCardOut(**vars(row)) for row in rows],
         )
-        for each in found
+        for each, rows in found
     ]
 
 
@@ -441,7 +442,7 @@ def get_ebay_health(request: Request, session: DbSession, _user: CurrentUser) ->
         else None,
         sign_in_helps=problem is not None and problem.kind in ebay_health.NEEDS_JESSE,
         at_risk=[LiveCardOut(**vars(still_live.live_card(card))) for card in ebay_health.cards_at_risk(session)]
-        if problem and problem.kind not in (ebay_health.LISTING, ebay_health.PAYOUTS)
+        if problem and problem.kind not in (ebay_health.LISTING, *ebay_health.LISTINGS_ARE_FINE)
         else [],
     )
 

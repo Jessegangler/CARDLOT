@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..ebay import (
     BASIC_SIGN_IN_SCOPES,
+    SCOPE_IDENTITY,
     SIGN_IN_AGAIN,
     SIGN_IN_SCOPES,
     SIGN_IN_WITHOUT_CANCELLING,
@@ -102,12 +103,15 @@ def finish_sign_in(session: Session, ebay: EbayClient, user: User, address: str)
     # Without this check a stranger's link could connect CARDLOT to the stranger's eBay account.
     if not hmac.compare_digest(state.encode(), _state(ebay, user).encode()):
         raise BookkeepingError("That address is from another sign-in. Click Connect eBay and try again.")
-    encrypted = token_cipher.encrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, ebay.exchange_code(code))
+    refresh = ebay.exchange_code(code)
+    ebay_user_id = ebay.signed_in_user(ebay.seller_token(refresh, (SCOPE_IDENTITY,)))
+    encrypted = token_cipher.encrypt(TOKEN_KEY_PURPOSE, ebay.client_secret, refresh)
     connected = connection(session, ebay)
     if connected is None:
         connected = EbayConnection(environment=ebay.environment, refresh_token_encrypted=encrypted)
         session.add(connected)
     connected.refresh_token_encrypted, connected.connected_at = encrypted, utcnow()
+    connected.ebay_user_id = ebay_user_id
     session.flush()
     audit.log(session, user, "ebay.connect", "ebay", connected.id, ebay.environment)
     return connected

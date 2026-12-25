@@ -33,6 +33,7 @@ EBAY_LISTING_NOT_ENDED = "ebay_listing_not_ended"
 EBAY_SOLD = "ebay_sold"
 EBAY_SOLD_TWICE = "ebay_sold_twice"
 EBAY_PAYOUT = "ebay_payout"
+EBAY_ACCOUNT_CLOSED = "ebay_account_closed"
 # Each kind of news, with the words Settings › Notifications shows for it, in that order.
 KINDS = {
     BANK_LINES: "New bank transactions to match",
@@ -51,6 +52,7 @@ KINDS = {
     EBAY_SOLD: "A card sold on eBay",
     EBAY_SOLD_TWICE: "A card sold twice",
     EBAY_PAYOUT: "An eBay payout came in",
+    EBAY_ACCOUNT_CLOSED: "Your eBay account was closed",
     # Sabo's news (issue 202), one kind per job; services/sabo_watches.py sends them.
     "sabo_sales": "Sabo: sales",
     "sabo_acquisitions": "Sabo: acquisitions",
@@ -59,7 +61,7 @@ KINDS = {
 }
 # Warnings nobody may switch off: the books are at risk until someone acts.
 # A listing that didn't end is a card that can sell twice, and one that did has a buyer waiting for a refund.
-LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED, EBAY_SOLD_TWICE})
+LOCKED = frozenset({BANK_FEED_STOPPED, BACKUP_FAILED, EBAY_LISTING_NOT_ENDED, EBAY_SOLD_TWICE, EBAY_ACCOUNT_CLOSED})
 # Notices saved before kinds existed get theirs from the screen they open.
 KIND_BY_SCREEN = {"reconcile": BANK_LINES, "bank-accounts": BANK_FEED_STOPPED, "backups": BACKUP_FAILED}
 
@@ -193,6 +195,15 @@ def ebay_payout_refused(session: Session, problem: str) -> None:
     said = select(Notification.id).where(Notification.title == title, Notification.body == problem)
     if session.scalars(said).first() is None:
         session.add(Notification(title=title, body=problem, screen="payouts", kind=EBAY_PAYOUT))
+
+
+def ebay_account_closed(session: Session) -> None:
+    title = "Your eBay account was closed"
+    body = (
+        "eBay says the account CARDLOT was connected to is closed. CARDLOT deleted its sign-in and listing numbers, "
+        "and its Listed cards are on Hold again. Your books stay. Sell on eBay again? Connect another account."
+    )
+    session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_ACCOUNT_CLOSED))
 
 
 def latest(session: Session, user: User) -> list[tuple[Notification, bool]]:

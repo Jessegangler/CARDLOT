@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit
+from ..db import one_of
 from ..deps import CurrentUser, DbSession
 from ..errors import BookkeepingError, NotFound
 from ..imports.card_title import is_wrong_sport, teams_by_sport
@@ -153,7 +154,7 @@ def list_cards(
     matching = matching_cards(filters)
     if watch:
         meant = sabo_watches.card_ids(session, watch, date.today(), watch_bought, watch_lot)
-        matching = matching.where(Card.id.in_(meant))
+        matching = matching.where(one_of(Card.id, meant))
     response.headers[TOTAL_COUNT_HEADER] = str(session.scalar(select(func.count()).select_from(matching.subquery())))
     page = in_order(matching, sort, descending).limit(limit).offset(offset)
     return _with_shows(session, [CardOut.of(card) for card in session.scalars(page)])

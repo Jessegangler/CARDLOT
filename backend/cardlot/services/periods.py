@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .. import audit
 from ..errors import BookkeepingError
@@ -189,7 +189,9 @@ def sales_tax_quarter(session: Session, quarter: str) -> SalesTaxQuarter:
     off the quarter it was given in, like the tax given back with it, so a quarter that is over never changes."""
     first, last = _quarter_bounds(quarter)
     sales = session.scalars(
-        select(Sale).where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+        select(Sale)
+        .where(Sale.channel.in_(OWN_SALE_CHANNELS), Sale.sale_date.between(first, last))
+        .options(selectinload(Sale.items), selectinload(Sale.pile_items))
     ).all()
     michigan = out_of_state = shipping = 0
     for sale in sales:

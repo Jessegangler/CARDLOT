@@ -122,6 +122,7 @@ APPROVER_ONLY = """
     PUT /sabo/ebay/listing-settings
     PUT /sabo/ebay-auto-end
     POST /bookkeeping/xero-comparison
+    GET /connections/ebay-notices
     GET /roles
     POST /roles
     PUT /roles/{role_id}
@@ -132,6 +133,7 @@ APPROVER_ONLY = """
 # Not reading, and the accountant could do it too.
 FOR_ALL_THREE = """
     POST /auth/change-password
+    POST /auth/sign-out-others
     PUT /users/me/views/{view}
     PATCH /users/me
     PUT /users/me/picture
@@ -199,7 +201,7 @@ def test_every_route_lets_in_exactly_who_the_table_says(tmp_path, role):
         person = User(username="test-person", role=role)
         session.add(person)
         session.flush()
-        headers = {"Authorization": f"Bearer {_start_session(session, person)}"}
+        headers = {"Authorization": f"Bearer {_start_session(session, person, None)}"}
     client = TestClient(app, raise_server_exceptions=False)
 
     wrong = []

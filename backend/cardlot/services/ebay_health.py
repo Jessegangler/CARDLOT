@@ -37,8 +37,9 @@ from .notifications import EBAY_LISTING_NOT_ENDED
 
 WAIT_FOR_EBAY = timedelta(minutes=15)
 WAIT_FOR_PAYOUTS = timedelta(hours=3)  # they are asked for once an hour, so this is a few tries
+WAIT_FOR_NOTICES = timedelta(days=1)  # nothing is lost meanwhile: they wait at the receiver
 BY_FILE = "drop the payout file under Bookkeeping › Payouts (on eBay: Seller Hub › Payments › Reports)"
-SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS = (
+SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS, NOTICES = (
     "sign_in",
     "keys",
     "permission",
@@ -46,7 +47,9 @@ SIGN_IN, KEYS, PERMISSION, NO_ANSWER, REFUSED, LISTING, PAYOUTS = (
     "refused",
     "listing",
     "payouts",
+    "notices",
 )
+LISTINGS_ARE_FINE = (PAYOUTS, NOTICES)  # with these, no card can sell twice
 NEEDS_JESSE = (SIGN_IN, KEYS, PERMISSION)  # these never pass by themselves, so they count at once
 KEY_CODES = ("invalid_client", "unauthorized_client")
 KEYS_GONE = "KEYS_GONE"
@@ -124,6 +127,19 @@ def payouts_failed(session: Session, problem: Exception) -> None:
     row.payouts_reason = str(problem)[:REASON_LENGTH]
 
 
+def notices_came(session: Session) -> None:
+    """The account deletion notices were picked up, whether there was one or not (#462)."""
+    row = _the_row(session)
+    if row is not None:
+        row.notices_failing_since, row.notices_reason = None, ""
+
+
+def notices_failed(session: Session, problem: Exception) -> None:
+    row = _row(session)
+    row.notices_failing_since = row.notices_failing_since or utcnow()
+    row.notices_reason = str(problem)[:REASON_LENGTH]
+
+
 def payouts_last_came(session: Session) -> datetime | None:
     row = _the_row(session)
     return _aware(row.payouts_came_at) if row and row.payouts_came_at else None
@@ -176,7 +192,7 @@ def problem_now(session: Session, now: datetime | None = None) -> Problem | None
             )
     stuck = _stuck(session)
     if not stuck:
-        return _payouts_problem(session, row, now)
+        return _payouts_problem(session, row, now) or _notices_problem(session, row, now)
     since = min(_aware(each.end_failing_since or each.left_at) for each in stuck)
     title = (
         f"{stuck[0].card.serial} may still be for sale on eBay"
@@ -201,6 +217,19 @@ def _payouts_problem(session: Session, row: EbayHealth | None, now: datetime) ->
         return None
     body = f"{row.payouts_reason} CARDLOT keeps trying. Until then, {BY_FILE}."
     return Problem(PAYOUTS, since, f"eBay payouts aren't coming in since {_clock(session, since)}", body)
+
+
+def _notices_problem(session: Session, row: EbayHealth | None, now: datetime) -> Problem | None:
+    if row is None or row.notices_failing_since is None:
+        return None
+    since = _aware(row.notices_failing_since)
+    if now - since < WAIT_FOR_NOTICES:
+        return None
+    body = (
+        f"{row.notices_reason} CARDLOT keeps trying, and the notices wait. The approver needs to look at it: eBay "
+        "tells CARDLOT which accounts are closed, and can take CARDLOT's eBay keys away if it doesn't act on that."
+    )
+    return Problem(NOTICES, since, f"eBay's notices can't be picked up since {_clock(session, since)}", body)
 
 
 def _body(session: Session, row: EbayHealth) -> str:

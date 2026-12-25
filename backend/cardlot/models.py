@@ -10,7 +10,22 @@ from __future__ import annotations
 import enum
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    ColumnElement,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    select,
+)
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -78,6 +93,27 @@ class AuthToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # For "Where you're signed in" (#438). Empty for a session from before these were kept.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    browser: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class SignInTry(Base):
+    """One try at a password, right or wrong, kept for 30 days to slow down guessing (services/sign_in_tries.py). Never
+    the password. ``username`` is what was typed, so it may not be anyone's."""
+
+    __tablename__ = "sign_in_tries"
+    __table_args__ = (
+        Index("ix_sign_in_tries_username_at", "username", "at"),
+        Index("ix_sign_in_tries_address_at", "address", "at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    username: Mapped[str] = mapped_column(String(80))
+    address: Mapped[str] = mapped_column(String(64))
+    worked: Mapped[bool] = mapped_column(Boolean)
 
 
 class AuditLog(Base):
@@ -238,10 +274,17 @@ class Card(Base):
 
     consignment: Mapped[Consignment | None] = relationship()
 
-    @property
+    @hybrid_property
     def is_someone_elses(self) -> bool:
-        """We only sell it for its owner: it has no cost and stays out of every figure about our own cards."""
+        """We only sell it for its owner: it has no cost and stays out of every figure about our own cards. Also works
+        in a query, as ``Card.is_someone_elses``."""
         return self.consignment is not None and self.consignment.direction == ConsignmentDirection.IN
+
+    @is_someone_elses.inplace.expression
+    @classmethod
+    def _is_someone_elses_in_a_query(cls) -> ColumnElement[bool]:
+        taken_in = Consignment.direction == ConsignmentDirection.IN
+        return select(Consignment.id).where(Consignment.id == cls.consignment_id, taken_in).exists()
 
 
 class InventoryImport(Base):
@@ -361,6 +404,8 @@ class EbayConnection(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     environment: Mapped[str] = mapped_column(String(20))
     refresh_token_encrypted: Mapped[str] = mapped_column(Text)
+    # eBay's own id for the account, to know it when eBay says it was closed (#462). Empty on a sign-in from before.
+    ebay_user_id: Mapped[str] = mapped_column(String(80), default="", server_default="")
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     # eBay's ids for the seller's saved policies and the place cards ship from. Empty until chosen.
     payment_policy_id: Mapped[str] = mapped_column(String(40), default="")
@@ -581,6 +626,9 @@ class EbayHealth(Base):
     payouts_came_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     payouts_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     payouts_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    # Account deletion notices are picked up once an hour (#462).
+    notices_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notices_reason: Mapped[str] = mapped_column(String(255), default="", server_default="")
     # What the notice under the bell is about, so the same problem doesn't ring twice.
     said_kind: Mapped[str] = mapped_column(String(20), default="")
     said_row: Mapped[int] = mapped_column(Integer, default=0)
