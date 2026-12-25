@@ -4,6 +4,7 @@
 // Ticking cards (or the keys in bulkEditLogic.KEYS) selects them for BulkEditBar, which changes many at once (#147).
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Overlay } from "../../../lib/Overlay";
 import { SlidingRow } from "../../../lib/SlidingRow";
 import { can, canSellOnEbay } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
@@ -402,7 +403,7 @@ function LoadedCardTable({
         />
       ) : null}
       {leaving ? (
-        <div className="purchase-overlay">
+        <Overlay label="Lost, damaged or given away">
           <WriteOffCardsForm
             cards={leaving}
             canPost={canPost}
@@ -413,7 +414,7 @@ function LoadedCardTable({
               onImported(message);
             }}
           />
-        </div>
+        </Overlay>
       ) : null}
 
       <div className="card card-table" tabIndex={0} aria-label="Cards. Press ? for keys" onKeyDown={onKey}>

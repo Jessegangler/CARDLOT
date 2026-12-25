@@ -2,6 +2,7 @@
 // (backend/cardlot/development/routes.py).
 
 import { useState } from "react";
+import { Overlay } from "../../lib/Overlay";
 import { postJson } from "../../lib/apiClient";
 import { useEscapeToClose } from "../../lib/useEscape";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
@@ -39,8 +40,8 @@ function AreYouSure({ close, onCleared }: { close: () => void; onCleared: (messa
       onCleared(`Inventory emptied: ${cardsText(removed)} removed. Backup saved as ${done.backup}.`);
     }, close);
   return (
-    <div className="purchase-overlay">
-      <div className="card purchase-card clear-inventory-card" role="dialog" aria-label="Empty the inventory">
+    <Overlay label="Empty the inventory">
+      <div className="card purchase-card clear-inventory-card">
         <h2 className="h2">Are you sure?</h2>
         {contents.data ? (
           <>
@@ -71,6 +72,6 @@ function AreYouSure({ close, onCleared }: { close: () => void; onCleared: (messa
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

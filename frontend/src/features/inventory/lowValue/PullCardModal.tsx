@@ -3,6 +3,7 @@
 // sale is saved with it.
 
 import { useState } from "react";
+import { Overlay } from "../../../lib/Overlay";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction } from "../../bookkeeping/useLoad";
 import { todayLocal } from "../../performance/dateRange";
@@ -99,8 +100,8 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
     });
 
   return (
-    <div className="purchase-overlay">
-      <div className="card purchase-card" role="dialog" aria-label="Pull a card out">
+    <Overlay label="Pull a card out">
+      <div className="card purchase-card">
         <div className="purchase-head">
           <h2 className="h2">Pull a card out</h2>
           <button className="btn2" onClick={onClose} aria-label="Close">
@@ -193,6 +194,6 @@ export function PullCardModal({ pool, lots, startLot = "", canPost, onSaved, onC
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

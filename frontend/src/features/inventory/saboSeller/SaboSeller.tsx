@@ -3,6 +3,7 @@
 // RULE: Sabo recommends, a partner decides. Nothing goes on eBay without a click on that card.
 
 import { useCallback, useState } from "react";
+import { Overlay } from "../../../lib/Overlay";
 import { useEscape } from "../../../lib/useEscape";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import "../../sabo/sabo.css";
@@ -113,7 +114,7 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
         <div className="saboSeller-hello">
           <span className="sbAv sbAvL" />
           <div>
-            <h1 className="h2">Sabo&apos;s eBay seller assistant</h1>
+            <h2 className="h2">Sabo&apos;s eBay seller assistant</h2>
             <div>{greeting}</div>
           </div>
         </div>
@@ -199,10 +200,8 @@ export function SaboSeller({ onClose, only, useListedPrice = false }: SaboSeller
   );
   if (!onClose) return <section className="card saboSeller-page">{body}</section>;
   return (
-    <div className="purchase-overlay">
-      <div className="card purchase-card saboSeller" role="dialog" aria-label="Sabo's eBay seller assistant">
-        {body}
-      </div>
-    </div>
+    <Overlay label="Sabo's eBay seller assistant">
+      <div className="card purchase-card saboSeller">{body}</div>
+    </Overlay>
   );
 }
