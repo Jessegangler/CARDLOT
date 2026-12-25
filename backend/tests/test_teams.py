@@ -100,3 +100,27 @@ def test_a_new_sport_in_bulk_clears_only_teams_that_do_not_fit_when_asked_and_un
     assert teams() == [("Basketball", ""), ("Basketball", "TEST Owls"), ("Basketball", "")]
     assert client.post(f"{BULK}/undo", json={"items": done.json()["undo"]}, headers=headers).status_code == 200
     assert teams() == before
+
+
+@pytest.mark.parametrize(
+    ("others", "changes", "saved"),
+    [
+        ({"sport": "basketball"}, {"sport": "Basketball"}, ("basketball", "")),
+        ({"location": "Box 3"}, {"sport": "Basketball", "location": "box 3"}, ("Basketball", "Box 3")),
+    ],
+)
+def test_undo_brings_a_cleared_team_back_when_a_name_got_another_spelling(client, others, changes, saved):
+    headers = sign_in(client, "test-approver")
+    with session_scope(client.app.state.session_factory) as session:
+        for _ in range(3):
+            create_card(session, "TEST card", 100, details=others)
+        card_id = create_card(session, "TEST card", 100, details={"sport": "Baseball", "team": "Atlanta Braves"}).id
+    path = f"/api/inventory/cards/{card_id}"
+    before = client.get(path, headers=headers).json()
+    edit = {"card_ids": [card_id], "changes": changes, "clear": {card_id: {"team": "Atlanta Braves"}}}
+    done = client.patch(BULK, json=edit, headers=headers).json()
+    card = client.get(path, headers=headers).json()
+    assert (card["team"], card["sport"], card["location"]) == ("", *saved)
+    undone = client.post(f"{BULK}/undo", json={"items": done["undo"]}, headers=headers)
+    assert undone.status_code == 200, undone.text
+    assert client.get(path, headers=headers).json() == before
