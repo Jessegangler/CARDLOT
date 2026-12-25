@@ -26,7 +26,18 @@ from .. import audit
 from ..db import session_scope
 from ..ebay import SCOPE_ORDERS, EbayClient, EbayError
 from ..errors import BookkeepingError
-from ..models import Card, CardStatus, Channel, Sale, SaleItem, StillLiveOnEbay, User, WhatnotShowPlan, utcnow
+from ..models import (
+    Card,
+    CardStatus,
+    Channel,
+    PayoutLine,
+    Sale,
+    SaleItem,
+    StillLiveOnEbay,
+    User,
+    WhatnotShowPlan,
+    utcnow,
+)
 from ..permissions import Permission, require
 from . import (
     double_sales,
@@ -34,6 +45,7 @@ from . import (
     ebay_ending,
     ebay_group_orders,
     ebay_health,
+    ebay_matching,
     notifications,
     payout_fetch,
     sabo_watches,
@@ -89,7 +101,8 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
         for card in ebay_group_orders.cancelled(session, order_id):
             audit.log(session, None, "card.ebay_order_cancelled", "card", card.id, card.serial)
         return
-    for card, count in _cards_in(session, order).items():
+    cards = _cards_in(session, order)
+    for card, count in cards.items():
         if card.group_count > 1 or ebay_group_orders.is_known(session, card, order_id):
             _take_from_group(session, card, order_id, count, sold)
             continue
@@ -112,7 +125,8 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
             if not double_sales.already_booked(session, order_id) and not double_sales.confirm_typed(
                 session, card, order
             ):
-                double_sales.found(session, card, order, left)
+                row = double_sales.found(session, card, order, left)
+                row.other_cards = max(row.other_cards, len(cards) - 1)  # eBay counts a lot as one
                 twice.append(card.serial)
         elif card.status in SELLABLE_STATUSES:
             _lock(session, card, order_id)
@@ -121,13 +135,21 @@ def _take(session: Session, order: dict[str, Any], sold: list[str], twice: list[
 
 
 def _cards_in(session: Session, order: dict[str, Any]) -> dict[Card, int]:
-    """The cards CARDLOT knows in this order, and how many of each. One card can be on several lines."""
+    """The cards CARDLOT knows in this order, and how many of each. One card can be on several lines. A listing that
+    several cards share is asked about once."""
     counts: dict[Card, int] = {}
     for line in order.get("lineItems", []):
-        card = _card_of(session, line)
-        if card is not None:
+        match = _match(session, line)
+        for card in match.cards:
             counts[card] = counts.get(card, 0) + line.get("quantity", 1)
+        if match.maybe and not _in_a_payout(session, order["orderId"]):
+            notifications.sold_on_ebay_which(session, order["orderId"], [card.serial for card in match.maybe])
     return counts
+
+
+def _in_a_payout(session: Session, order_id: str) -> bool:
+    """Its payout came in already, and asks for any card it couldn't place."""
+    return session.scalars(select(PayoutLine.id).where(PayoutLine.order_number == order_id)).first() is not None
 
 
 def _take_from_group(session: Session, card: Card, order_id: str, count: int, sold: list[str]) -> None:
@@ -161,15 +183,8 @@ def _off_the_planned_show(session: Session, card_id: int) -> None:
             plan.cards, plan.version = kept, plan.version + 1
 
 
-def _card_of(session: Session, line: dict[str, Any]) -> Card | None:
-    """By Custom Label (the serial), then eBay's item number, as the payout import does."""
-    if line.get("sku"):
-        card = session.scalars(select(Card).where(Card.serial == line["sku"])).first()
-        if card is not None:
-            return card
-    if line.get("legacyItemId"):
-        return session.scalars(select(Card).where(Card.ebay_item_id == line["legacyItemId"])).first()
-    return None
+def _match(session: Session, line: dict[str, Any]) -> ebay_matching.Match:
+    return ebay_matching.find(session, line.get("sku") or "", line.get("legacyItemId") or "")
 
 
 # Without eBay connected, or for whoever sees eBay's email first (#231, step 5)
@@ -186,8 +201,7 @@ def sold_by_hand(session: Session, ebay: EbayClient | None, user: User, card: Ca
         raise BookkeepingError("Type the order number from eBay's email, such as 12-34567-89012.")
     if card.group_count > 1:
         raise BookkeepingError(
-            f"{card.serial} is a group of {card.group_count}. eBay sells one of them, and the payout takes it out: "
-            "nothing to do here."
+            f"{card.serial} is a group of {card.group_count}. The payout takes out what eBay sold: nothing to do here."
         )
     if card.ebay_order_id and card.status != CardStatus.SOLD:
         raise BookkeepingError(f"{card.serial} already waits for the payout of eBay order {card.ebay_order_id}.")
@@ -199,7 +213,8 @@ def sold_by_hand(session: Session, ebay: EbayClient | None, user: User, card: Ca
     if left is None and card.status not in SELLABLE_STATUSES:
         raise BookkeepingError(f"{card.serial} is already marked Sold.")
     order = double_sales.ask_ebay(session, ebay, order_id)
-    if order is not None and all(_card_of(session, line) is not card for line in order.get("lineItems", [])):
+    matches = [_match(session, line) for line in order.get("lineItems", [])] if order is not None else []
+    if order is not None and not any(card in (*match.cards, *match.maybe) for match in matches):
         raise BookkeepingError(f"eBay order {order_id} is for another card. Check the number.")
     if left is not None:
         double_sales.found(session, card, order or {"orderId": order_id}, left, user, by_hand=order is None)

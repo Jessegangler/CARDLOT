@@ -16,6 +16,7 @@ from ..permissions import Permission, may
 
 LATEST_SHOWN = 50
 LINES_LISTED = 5
+MOST_SERIALS = 10
 
 BANK_LINES = "bank_lines"
 BANK_FEED_STOPPED = "bank_feed_stopped"
@@ -181,6 +182,19 @@ def sold_on_ebay_too_many(session: Session, serial: str, sold: int, missing: int
     title = f"eBay sold {sold} of {serial}, but {sold - missing} {'is' if sold - missing == 1 else 'are'} left"
     body = "Count the cards. If they aren't there, cancel the order on eBay today, or send the buyer what you have."
     session.add(Notification(title=title, body=body, screen="sabo", kind=EBAY_SOLD_TWICE))
+
+
+def sold_on_ebay_which(session: Session, order_id: str, serials: list[str]) -> None:
+    """An order for a listing with several cards (#476), said once though the order is seen many times."""
+    title = f"eBay order {order_id}: which cards were sold?"
+    if session.scalars(select(Notification.id).where(Notification.title == title)).first() is not None:
+        return
+    more = " and more" if len(serials) > MOST_SERIALS else ""
+    body = (
+        f"CARDLOT can't tell which of {', '.join(serials[:MOST_SERIALS])}{more}. Put them aside, and pick them when "
+        "the payout comes. To lock one until then, open the card and type the order's number."
+    )
+    session.add(Notification(title=title, body=body, screen="payouts", kind=EBAY_SOLD))
 
 
 def ebay_payout_came_in(session: Session, payout_ref: str, net_cents: int, needs_a_look: bool) -> None:

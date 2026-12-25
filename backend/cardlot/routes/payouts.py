@@ -37,6 +37,7 @@ class PayoutLineOut(BaseModel):
     ebay_tax_cents: int
     card: CardOut | None
     cards_sold: int
+    serials: list[str]
     match_method: str | None
     net_after_fees_cents: int | None
     profit_cents: int | None
@@ -109,8 +110,16 @@ class BatchResultOut(BaseModel):
 APPROVALS = TypeAdapter(list[BatchApprovalIn])
 
 
-class MatchIn(BaseModel):
+class PickedCardIn(BaseModel):
     card_id: int
+    count: int = 1
+
+
+class MatchIn(BaseModel):
+    """One card, or for a lot ``cards``: every card it had."""
+
+    card_id: int | None = None
+    cards: list[PickedCardIn] = []
 
 
 class FetchedOut(BaseModel):
@@ -283,7 +292,12 @@ def line_suggestions(payout_id: int, line_id: int, session: DbSession, _user: Cu
 
 @router.post("/payouts/{payout_id}/lines/{line_id}/match")
 def match_line(payout_id: int, line_id: int, body: MatchIn, session: DbSession, user: CurrentUser) -> PayoutOut:
-    payout = ebay_payouts.match_line(session, user, _load(session, payout_id), line_id, body.card_id)
+    payout = _load(session, payout_id)
+    if body.card_id is not None:
+        ebay_payouts.match_line(session, user, payout, line_id, body.card_id)
+    else:
+        picked = [ebay_payouts.PickedCard(each.card_id, each.count) for each in body.cards]
+        ebay_payouts.match_line_to_cards(session, user, payout, line_id, picked)
     session.commit()
     return _detail(session, payout)
 
@@ -340,6 +354,7 @@ def _detail(session: DbSession, payout: Payout) -> PayoutOut:
                 ebay_tax_cents=line.ebay_tax_cents,
                 card=CardOut.of(line.card) if line.card else None,
                 cards_sold=len(items),
+                serials=list(dict.fromkeys(item.card.serial for item in items)),
                 match_method=line.match_method.value if line.match_method else None,
                 net_after_fees_cents=net_after_fees,
                 profit_cents=net_after_fees - sum(item.cost_cents for item in items)
