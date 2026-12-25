@@ -127,7 +127,7 @@ def _undo_sales(session: Session, entry: JournalEntry) -> None:
             consigned_sales.sale_undone(item)
             item.outcome, item.refunded_cents = SaleItemOutcome.CANCELLED, item.price_cents
         for item in sale.pile_items:  # the cards go back by themselves: their move goes with the entry
-            item.returned, item.refunded_cents = item.count, item.price_cents
+            item.returned, item.refunded_cents, item.owner_cents = item.count, item.price_cents, 0
         sale.shipping_refunded_cents = sale.shipping_cents
 
 

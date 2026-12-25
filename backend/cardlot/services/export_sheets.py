@@ -347,6 +347,7 @@ def sales(session: Session) -> list[Sheet]:
         Column("Price for all", lambda row: row.SalePileItem.price_cents, is_money=True),
         Column("Refunded", lambda row: row.SalePileItem.refunded_cents, is_money=True),
         Column("Cost", lambda row: row.SalePileItem.cost_cents, is_money=True),
+        Column("Of it for the cards' owner", lambda row: row.SalePileItem.owner_cents or None, is_money=True),
         Column("Cards returned", lambda row: row.SalePileItem.returned),
     ]
     whatnot_query = (

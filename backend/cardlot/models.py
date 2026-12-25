@@ -355,6 +355,8 @@ class Consignment(Base):
     cards: Mapped[list[ConsignmentCard]] = relationship(
         back_populates="consignment", order_by="ConsignmentCard.id", passive_deletes=True
     )
+    # Cards of the same owner kept by count (services/named_piles.py).
+    piles: Mapped[list[LowValuePile]] = relationship(back_populates="consignment", order_by="LowValuePile.id")
 
 
 class ConsignmentCard(Base):
@@ -874,6 +876,7 @@ class LowValueMoveKind(enum.StrEnum):
     RETURNED = "returned"  # back from a buyer
     LOST = "lost"  # lost, damaged or thrown away
     COUNTED = "counted"  # a recount that only changed the number, never the cost
+    WENT_BACK = "went back"  # to the owner of a pile that isn't ours
 
 
 class LowValuePile(Base):
@@ -886,6 +889,10 @@ class LowValuePile(Base):
     name: Mapped[str] = mapped_column(String(120))
     name_key: Mapped[str] = mapped_column(String(120), unique=True)  # the same for every spelling
     asking_price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)  # for one card
+    # Someone else's cards that we sell for a fee: the deal they came in with. They have no cost, and aren't our stock.
+    consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
+
+    consignment: Mapped[Consignment | None] = relationship(back_populates="piles")
 
 
 class LowValueMove(Base):
@@ -908,6 +915,8 @@ class LowValueMove(Base):
     lot: Mapped[str] = mapped_column(String(120), default="", server_default="")
     # None: the low-value cards without a pile name.
     pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
+    # Someone else's cards that we lost: what we owe their owner for them. The entry books it.
+    owed_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # The binder these cards became, or the card that was logged on its own.
     card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=True)
     show_id: Mapped[int | None] = mapped_column(ForeignKey("whatnot_shows.id", ondelete="SET NULL"), nullable=True)
@@ -1220,6 +1229,12 @@ class SalePileItem(Base):
     returned: Mapped[int] = mapped_column(Integer, default=0)  # how many are back in the pile
     # The pile with a name that they came from, and go back to.
     pile_id: Mapped[int | None] = mapped_column(ForeignKey("low_value_piles.id"), nullable=True)
+    # Someone else's cards, as on ``SaleItem``: the deal, the owner's part as agreed, and what of it we owe now.
+    consignment_id: Mapped[int | None] = mapped_column(ForeignKey("consignments.id"), nullable=True)
+    owner_share_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    owner_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+    consignment: Mapped[Consignment | None] = relationship()
 
 
 class PayoutStatus(enum.StrEnum):

@@ -87,5 +87,6 @@ def _take(session: Session, from_pile: Sequence[PileCards]) -> list[sales.SoldFr
         cost = left.cost_of(cards.count)
         piles[cards.pile_id] = low_value_cards.Pool(left.cards - cards.count, left.cost_cents - cost)
         name = cards.description.strip() or (pile.name if pile else low_value_cards.POOL_DESCRIPTION)
-        taken.append(sales.SoldFromPile(cards.count, name, cards.price_cents, cost))
+        deal = pile.consignment if pile else None
+        taken.append(sales.SoldFromPile(cards.count, name, cards.price_cents, cost, deal))
     return taken
