@@ -95,7 +95,8 @@ backend/                  Python 3.11+, FastAPI, SQLAlchemy 2 (SQLite by default
   cardlot/                config, money (integer cents), models (the tables), db, audit log
   tests/                  pytest, made-up data only
 receiver/                 always-online mailbox for eBay's account deletion notices (a Cloudflare Worker, #462)
-scripts/                  start, update and practice-copy scripts for Windows
+scripts/                  start, update and practice-copy scripts for Windows, and measure_speed.py: how fast each page's
+                          data loads with many made-up cards and sales
 docs/GO_LIVE.md           how the business uses CARDLOT: set-up, weekly and monthly work, backups
 docs/EBAY_CLOSED_ACCOUNTS.md  what CARDLOT deletes when someone closes their eBay account, and what stays
 docs/WORK_PLAN.md         the list of API endpoints, and how the engine was planned

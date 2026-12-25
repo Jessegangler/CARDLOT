@@ -591,7 +591,7 @@ class WhatnotShowCard(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     show_id: Mapped[int] = mapped_column(ForeignKey("whatnot_shows.id"))
-    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"), index=True)
     listed_cents: Mapped[int] = mapped_column(Integer)
     result: Mapped[ShowResult | None] = mapped_column(Enum(ShowResult), nullable=True)
     # This card's share of the winning price; a 2-for-1 is split by listed price on the screen.
@@ -605,7 +605,11 @@ class WhatnotShowCard(Base):
     mark_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     mark_bundle: Mapped[int | None] = mapped_column(Integer, nullable=True)
     marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Whatnot sales have no ``Sale`` row, so when a sold card went in the mail is kept here (services/shipping.py).
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shipped_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
+    shipped_by: Mapped[User | None] = relationship()
     show: Mapped[WhatnotShow] = relationship(back_populates="cards")
     card: Mapped[Card] = relationship()
 
@@ -772,7 +776,7 @@ class GradingCard(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     submission_id: Mapped[int] = mapped_column(ForeignKey("grading_submissions.id", ondelete="CASCADE"))
-    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"))
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
     # What the submission added to this card's cost; None when it isn't known.
     added_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     returned_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -909,7 +913,7 @@ class JournalEntry(Base):
     __tablename__ = "journal_entries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    entry_date: Mapped[date] = mapped_column(Date)
+    entry_date: Mapped[date] = mapped_column(Date, index=True)
     reference: Mapped[str] = mapped_column(String(160))
     source: Mapped[EntrySource] = mapped_column(Enum(EntrySource))
     channel: Mapped[Channel] = mapped_column(Enum(Channel), default=Channel.NONE)
@@ -970,12 +974,12 @@ class JournalLine(Base):
     __tablename__ = "journal_lines"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"), index=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
     debit_cents: Mapped[int] = mapped_column(Integer, default=0)
     credit_cents: Mapped[int] = mapped_column(Integer, default=0)
     description: Mapped[str] = mapped_column(String(255), default="")
-    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True)
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True, index=True)
     contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     # A grading fee added to its card's cost. Empty only on lines saved before this column, until ``init_db`` fills it.
     is_grading: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
@@ -1037,7 +1041,7 @@ class Sale(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     channel: Mapped[Channel] = mapped_column(Enum(Channel))
-    sale_date: Mapped[date] = mapped_column(Date)
+    sale_date: Mapped[date] = mapped_column(Date, index=True)
     order_number: Mapped[str] = mapped_column(String(60), default="")
     buyer_contact_id: Mapped[int | None] = mapped_column(ForeignKey("contacts.id"), nullable=True)
     buyer_state: Mapped[str] = mapped_column(String(2), default="")
@@ -1045,7 +1049,7 @@ class Sale(Base):
     shipping_cents: Mapped[int] = mapped_column(Integer, default=0)
     shipping_refunded_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     tax_cents: Mapped[int] = mapped_column(Integer, default=0)
-    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True)
+    entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), nullable=True, index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     # What PayPal or Venmo kept on a sale we took ourselves (#272, part 5). None: not entered yet, so its profit is
     # before fees. Booked once: with the sale, or later by ``sales.add_fee``.
@@ -1054,9 +1058,23 @@ class Sale(Base):
     fee_entry_id: Mapped[int | None] = mapped_column(
         ForeignKey("journal_entries.id", ondelete="SET NULL"), nullable=True
     )
+    # When someone clicked "Shipped" (services/shipping.py). Never touches the books.
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shipped_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
+    shipped_by: Mapped[User | None] = relationship()
     items: Mapped[list[SaleItem]] = relationship(back_populates="sale", order_by="SaleItem.id")
     pile_items: Mapped[list[SalePileItem]] = relationship(order_by="SalePileItem.id", cascade="all, delete-orphan")
+
+
+class ShippingWatchStart(Base):
+    """One row: the day this database got the shipping watch. Sales from before it have no shipped date and most went
+    out long ago, so the watch leaves them out."""
+
+    __tablename__ = "shipping_watch_start"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_on: Mapped[date] = mapped_column(Date)
 
 
 class SaleItemOutcome(enum.StrEnum):
@@ -1074,8 +1092,8 @@ class SaleItem(Base):
     __tablename__ = "sale_items"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"))
-    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"))
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"), index=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("cards.id"), index=True)
     price_cents: Mapped[int] = mapped_column(Integer)
     cost_cents: Mapped[int] = mapped_column(Integer)
     refunded_cents: Mapped[int] = mapped_column(Integer, default=0)
@@ -1153,7 +1171,7 @@ class PayoutLine(Base):
     __tablename__ = "payout_lines"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"))
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), index=True)
     row_number: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(String(20))
     raw_type: Mapped[str] = mapped_column(String(60), default="")
@@ -1170,8 +1188,8 @@ class PayoutLine(Base):
     charity_cents: Mapped[int] = mapped_column(Integer, default=0)
     ebay_tax_cents: Mapped[int] = mapped_column(Integer, default=0)
     net_cents: Mapped[int] = mapped_column(Integer)
-    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True)
-    sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True)
+    card_id: Mapped[int | None] = mapped_column(ForeignKey("cards.id"), nullable=True, index=True)
+    sale_item_id: Mapped[int | None] = mapped_column(ForeignKey("sale_items.id"), nullable=True, index=True)
     match_method: Mapped[MatchMethod | None] = mapped_column(Enum(MatchMethod), nullable=True)
     review_reason: Mapped[str] = mapped_column(String(255), default="")
 
@@ -1291,6 +1309,8 @@ class BusinessProfile(Base):
     serial_prefix: Mapped[str] = mapped_column(String(5), default="", server_default="")  # "" means CL
     logo_name: Mapped[str] = mapped_column(String(80), default="", server_default="")  # the file, or "" for none
     first_month: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # of the business year, 1 to 12
+    # Where the business is, as the post office's two letters; "" until picked. Sales tax does not read it yet (#431).
+    state: Mapped[str] = mapped_column(String(2), default="", server_default="")
     # The account the business banks in (accounts.id). 0: the one our own books have always used.
     bank_account_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
@@ -1321,8 +1341,8 @@ class FeedMatch(Base):
     __tablename__ = "feed_matches"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    feed_line_id: Mapped[int] = mapped_column(ForeignKey("feed_lines.id"))
-    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"))
+    feed_line_id: Mapped[int] = mapped_column(ForeignKey("feed_lines.id"), index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id"), index=True)
 
     feed_line: Mapped[FeedLine] = relationship(back_populates="matches")
 

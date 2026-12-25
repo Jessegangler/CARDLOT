@@ -45,6 +45,7 @@ from .ledger import require_writer
 from .lots import lot_figures
 from .price_check import check_prices
 from .receipts import count_by_entry
+from .shipping import count_waiting
 from .still_live import count_still_live
 
 HIDE_DAYS = 7
@@ -256,6 +257,10 @@ def _still_live_on_ebay(session: Session, _today: date, _number: int | None) -> 
     return count_still_live(session)
 
 
+def _still_to_ship(session: Session, today: date, days: int | None) -> int:
+    return count_waiting(session, today, days or 2)
+
+
 def _ebay_stopped(session: Session, _today: date, _number: int | None) -> int:
     """The cards that could sell twice while CARDLOT can't end eBay listings; 1 when none are listed."""
     problem = ebay_health.problem_now(session)
@@ -281,7 +286,7 @@ INVENTORY = {"screen": "inventory", "tab": "db"}
 WHATNOT = {"screen": "inventory", "tab": "whatnot"}
 AT_GRADER = {"screen": "inventory", "tab": "grading"}
 EBAY_STOPPED = "ebay_stopped"
-STILL_LIVE = {"screen": "sabo", "tab": "ops"}
+SABO_OPERATIONS = {"screen": "sabo", "tab": "ops"}
 SAT_TOO_LONG = {"screen": "sabo", "tab": "sell"}  # the list of the cards meant, on Sabo's Sell tab
 PRICES = {"screen": "sabo", "tab": "sell"}  # each with its price, what it's worth and where that comes from
 
@@ -532,8 +537,23 @@ WATCHES: list[Watch] = [
         "Cards that left us while still listed on eBay",
         lambda n, _: f"{_plural(n, 'card has', 'cards have')} left us but may still be on sale on eBay",
         _still_live_on_ebay,
-        STILL_LIVE,
+        SABO_OPERATIONS,
         "Cards sold, traded or taken off while Listed, until someone ticks that the eBay listing is ended",
+        bell=True,
+    ),
+    Watch(
+        "still_to_ship",
+        "operations",
+        "Sold cards that still have to ship",
+        lambda n, days: (
+            f"{_plural(n, 'sold card still has', 'sold cards still have')} to ship "
+            f"after {_plural(days or 2, 'day', 'days')} or more"
+        ),
+        _still_to_ship,
+        SABO_OPERATIONS,
+        "eBay, Whatnot and DM sales, until someone clicks Shipped",
+        number=2,
+        number_words="days",
         bell=True,
     ),
     Watch(
@@ -542,7 +562,7 @@ WATCHES: list[Watch] = [
         "Whether CARDLOT can still end eBay listings and see eBay's orders",
         lambda n, _: f"{_plural(n, 'card', 'cards')} could sell twice: CARDLOT can't end eBay listings",
         _ebay_stopped,
-        STILL_LIVE,
+        SABO_OPERATIONS,
         "What eBay answered at the last checks. It can't be switched off: a card could sell twice",
         bell=True,
         rings_itself=True,  # ebay_health.keep_notice, at once and not at the next hourly look

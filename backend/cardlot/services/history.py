@@ -19,6 +19,7 @@ from . import show_posting
 
 BOOKKEEPING, DOCUMENTS, INVENTORY, SYSTEM = "Bookkeeping", "Documents", "Inventory", "System"
 LISTINGS, PERFORMANCE, PURCHASES, SALES, TASKS = "Listings", "Performance", "Purchases", "Sales", "Tasks"
+SHIPPING = "Shipping"
 
 THE_APP = "CARDLOT"
 SYSTEM_USERNAME = "system"
@@ -158,6 +159,8 @@ WORDINGS = {
     "sale.waiting_change": Wording(SALES, "Changed a sale waiting for payment:"),
     "sale.waiting_cancel": Wording(SALES, "Cancelled the sale waiting for payment from"),
     "sale.waiting_paid": Wording(SALES, "Marked paid:"),
+    "sale.shipped": Wording(SHIPPING, "Marked as shipped:"),
+    "sale.not_shipped": Wording(SHIPPING, "Took back that it shipped:"),
     "whatnot.plan": Wording(SALES, "Started planning a Whatnot show:"),
     "whatnot.plan_drop": Wording(SALES, "Took away the Whatnot plan:"),
     "goal.set": Wording(PERFORMANCE, "Changed a goal:"),
