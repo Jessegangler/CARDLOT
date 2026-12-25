@@ -333,6 +333,9 @@ _ROUTES: dict[Permission, str] = {
     Permission.LIST_ON_EBAY: """
         P /sabo/listings
         P /sabo/cards/{card_id}/listed-by-hand
+        P /sabo/ebay/matches
+        P /sabo/ebay/matches/confirm
+        U /sabo/ebay/matches/skipped
         P /sabo/still-live/{row_id}/end
         P /sabo/double-sales/{row_id}/keep
         P /sabo/list-again/{row_id}

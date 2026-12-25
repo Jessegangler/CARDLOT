@@ -68,9 +68,10 @@ def is_ready(connected: EbayConnection | None) -> bool:
 # eBay sends the browser back with error=invalid_scope when CARDLOT's keys lack one of the permissions asked for.
 REFUSED_SCOPES = (
     "eBay refused the sign-in because CARDLOT's eBay keys don't have one of the extra permissions yet "
-    "(orders, payouts, messages, cancelling orders or claims for lost mail). Add them to the keys on "
-    "eBay's developer site, under Application Keys, and connect again. Or connect without the claims for "
-    "lost mail (#318): only those are left out. Or connect without cancelling orders: those are then "
+    "(orders, payouts, messages, cancelling orders, claims for lost mail or seeing your listings). Add them to the "
+    "keys on eBay's developer site, under Application Keys, and connect again. Or connect without the claims for "
+    "lost mail (#318): only those and matching the listings you already have (#474) are left "
+    "out. Or connect without cancelling orders: those are then "
     "cancelled on eBay's own page (#231). Or connect with listing only: listing works, and orders, "
     "payouts and messages stay by hand (see #227)."
 )
@@ -81,8 +82,8 @@ def sign_in_url(
 ) -> str:
     """Asks for every permission at once (SIGN_IN_SCOPES), so Jesse signs in only once. ``basic`` asks only for what
     listing needs, for when eBay refused the full sign-in because CARDLOT's keys lack one of the others.
-    ``without_claims`` leaves out only the permission to see claims for lost mail, and ``without_cancelling`` leaves
-    out that one and the permission to cancel orders."""
+    ``without_claims`` leaves out only the newest permissions, to see claims for lost mail and the seller's own
+    listings, and ``without_cancelling`` leaves out those and the permission to cancel orders."""
     require(user, "connect eBay", Permission.CONNECT)
     full = SIGN_IN_WITHOUT_CLAIMS if without_claims else SIGN_IN_SCOPES
     if without_cancelling:
