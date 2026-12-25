@@ -38,7 +38,7 @@ from ..models import (
 )
 from ..permissions import Permission, require
 from . import accounts as acct
-from . import business, low_value_cards, reports
+from . import business, ledger, low_value_cards, reports
 from .card_names import use_one_spelling
 from .cards import next_serial, sold_in_app
 
@@ -94,6 +94,11 @@ def import_xero_journals(
             "The chart of accounts is empty. Import your chart from Xero or use the recommended chart first "
             "(Accounting › Imports and exports), then import the Journal Report."
         )
+    if ledger.starting_entry(session) is not None:
+        raise ImportRefused(
+            "The books already have their starting balances, and the history would count that money twice. Undo the "
+            "starting balances first. Nothing was imported."
+        )
     journals = read_journal_report(rows, covering, "Nothing was imported.")
     dates = sorted(journal.journal_date for journal in journals if journal.journal_date)
     _refuse_already_imported(session, [journal.journal_id for journal in journals])
@@ -129,7 +134,7 @@ def import_xero_journals(
         added_accounts=added_accounts,
         first_date=dates[0] if dates else None,
         last_date=dates[-1] if dates else None,
-        inventory=_compare_inventory(session),
+        inventory=compare_inventory(session),
     )
 
 
@@ -264,10 +269,10 @@ def _sale_history(card: inventory_sheet.SheetCard) -> dict[str, object]:
 
 def _import_result(session: Session, cards: int, **filled_in: int) -> CardImportResult:
     unsold = low_value_cards.unsold_cost_cents(session)
-    return CardImportResult(cards=cards, unsold_cost_cents=unsold, books=_compare_inventory(session), **filled_in)
+    return CardImportResult(cards=cards, unsold_cost_cents=unsold, books=compare_inventory(session), **filled_in)
 
 
-def _compare_inventory(session: Session) -> InventoryComparison | None:
+def compare_inventory(session: Session) -> InventoryComparison | None:
     """The cards against 1290 in the books, or None until both are in: before that, a difference means nothing."""
     inventory_id = acct.find_account_id(session, acct.CARD_INVENTORY)
     has_cards = session.scalar(select(Card.id).limit(1)) is not None

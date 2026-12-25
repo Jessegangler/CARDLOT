@@ -27,6 +27,7 @@ interface PileRow {
   count: number;
   price_cents: number;
   description: string;
+  pile_id?: number | null;
 }
 
 /** The low-value cards in the sale, as the server takes them. */
@@ -37,6 +38,7 @@ function pileOf({ fromPile }: SaleInput): PileRow[] {
       count: parseCards(fromPile.count) ?? 0,
       price_cents: parseDollarsToCents(fromPile.price) ?? 0,
       description: fromPile.description.trim(),
+      pile_id: fromPile.pileId,
     },
   ];
 }

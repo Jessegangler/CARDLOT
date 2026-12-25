@@ -21,6 +21,35 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.low-value-piles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.low-value-pile {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: var(--card);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+}
+.low-value-pile span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.low-value-pile[aria-pressed="true"],
+.low-value-pile[aria-pressed="true"] span {
+  color: var(--selText);
+  background: var(--sel);
+}
 .low-value-draft {
   margin-left: 8px;
 }

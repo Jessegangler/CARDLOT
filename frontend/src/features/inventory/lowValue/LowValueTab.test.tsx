@@ -288,6 +288,32 @@ describe("low-value cards tab", () => {
     expect(screen.getByText("November 2026").closest("tr")).toHaveTextContent("50.0¢ each");
   });
 
+  it("takes cards out of the pile that is open, and never out of the one before it", async () => {
+    const box = { id: 7, name: "TEST dollar box", asking_price_cents: 100, cards: 50, cost_cents: 2000 };
+    const answers: Record<string, unknown> = {
+      "/api/inventory/low-value": { ...POOL, pile_id: null, piles: [box] },
+      "/api/inventory/low-value?pile_id=7": { ...POOL, ...box, pile_id: 7, piles: [box], moves: [] },
+      "/api/performance/lots": [LOT],
+    };
+    let arrive = () => {};
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path.endsWith("pile_id=7") && sent.length === 0) await new Promise<void>((done) => (arrive = done));
+      if (init.method !== "GET") sent.push({ path, method: init.method!, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(answers[path] ?? POOL.moves[0]));
+    });
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /TEST dollar box/ }));
+    expect(screen.queryByRole("button", { name: "Give some away" })).toBeNull(); // its cards aren't here yet
+    arrive();
+    fireEvent.click(await screen.findByRole("button", { name: "Give some away" }));
+    type(/Cards given away/, "51");
+    expect(screen.getByText("Only 50 are left.")).toBeInTheDocument();
+    type(/Cards given away/, "10");
+    expect(screen.getByText("Their cost: $4.00")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save the giveaway" }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ cards: 10, pile_id: 7 }));
+  });
+
   it("asks before it undoes a change", async () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Undo Added: TEST collection" }));
