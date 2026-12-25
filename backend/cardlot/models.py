@@ -99,6 +99,19 @@ class AuthToken(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     browser: Mapped[str | None] = mapped_column(String(80), nullable=True)
     address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # When they last typed their password again (deps.ASKS_PASSWORD_AGAIN). Empty: only when they signed in.
+    password_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KnownDevice(Base):
+    """A browser someone signed in from, so they hear of a new one. Only a hash of what its cookie holds is stored."""
+
+    __tablename__ = "known_devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class PasswordLink(Base):
