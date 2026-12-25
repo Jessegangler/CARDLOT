@@ -25,6 +25,11 @@ export interface Business {
   bank_choices?: { id: number; name: string }[];
   /** Why the bank account can't change any more; "" while it can. */
   bank_fixed_because?: string;
+  /** What the business is, and how it files its federal taxes: two answers (#429). "" until answered. */
+  legal_structure?: string;
+  tax_treatment?: string;
+  /** Why those can't change any more; "" while they can. "Not sure" can always get an answer. */
+  type_fixed_because?: string;
   /** Changes with every new logo; "" for none. */
   logo_name?: string;
   /** What the business doesn't use (#492). */
