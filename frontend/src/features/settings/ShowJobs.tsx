@@ -30,7 +30,7 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
     <form className="card set-card" onSubmit={save}>
       <b>Card show jobs (Sabo suggests these to-dos for every show)</b>
       {jobs.map((job, index) => (
-        <div key={job.id ?? `new ${index}`} style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+        <div key={job.id ?? `new ${index}`} className="set-row">
           <input
             aria-label={`Job ${index + 1}`}
             value={job.job}
@@ -38,7 +38,6 @@ export function ShowJobs({ isApprover, say }: { isApprover: boolean; say: (text:
             required
             disabled={!isApprover}
             onChange={(e) => change(index, { job: e.target.value })}
-            style={{ flex: "1 1 220px" }}
           />
           <select
             aria-label={`Who does job ${index + 1}`}
