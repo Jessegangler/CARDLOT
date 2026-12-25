@@ -2,7 +2,7 @@
 // BackupsTab). Every page saves to the server; what still needs a connection says so.
 
 import type { ViewProps } from "../../app/types";
-import { DevelopmentTab, DevelopmentTabButton } from "../development/DevelopmentTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
+import { BetaTestingTab, BetaTestingTabButton } from "../development/BetaTestingTab"; // DEVELOPMENT TOOLS: delete with the other marked lines
 import { SlidingRow } from "../../lib/SlidingRow";
 import { usePracticeCopy } from "../../lib/usePracticeCopy"; // DEVELOPMENT TOOLS
 import { AccountTab } from "./AccountTab";
@@ -25,17 +25,20 @@ export const SETTINGS_TABS = [
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 
 export function SettingsView({ v }: ViewProps) {
-  const tab = (v.settingsTab ?? "notifications") as SettingsTab;
   const say = v.saySettings as (text: string) => void;
   const isApprover = String(v.role ?? "") === "approver";
-  const development = usePracticeCopy() && isApprover; // DEVELOPMENT TOOLS: the approver, in the practice copy (#475)
+  const canBetaTest = usePracticeCopy() && isApprover; // DEVELOPMENT TOOLS: the approver, in the practice copy (#475)
+  const betaTesting = canBetaTest && v.settingsTab === "beta-testing"; // DEVELOPMENT TOOLS
+  // Any other address opens the first page, such as Beta testing's in the normal CARDLOT.
+  const isPage = betaTesting || SETTINGS_TABS.some(([key]) => key === v.settingsTab);
+  const tab = (isPage ? v.settingsTab : "notifications") as SettingsTab;
 
   return (
     <main className="page-main page-middle set-page">
       <div>
         <h1 className="h2">Settings</h1>
       </div>
-      <SlidingRow className="tab-row" role="tablist" open={v.settingsTab ?? "notifications"}>
+      <SlidingRow className="tab-row" role="tablist" open={tab}>
         {SETTINGS_TABS.map(([key, label]) => (
           <button
             key={key}
@@ -48,9 +51,7 @@ export function SettingsView({ v }: ViewProps) {
           </button>
         ))}
         {/* DEVELOPMENT TOOLS: this button and the page below go with features/development/ */}
-        {development ? (
-          <DevelopmentTabButton on={v.settingsTab === "development"} open={() => v.openSettings("development")} />
-        ) : null}
+        {canBetaTest ? <BetaTestingTabButton on={betaTesting} open={() => v.openSettings("beta-testing")} /> : null}
       </SlidingRow>
 
       {tab === "notifications" ? <NotificationsTab say={say} /> : null}
@@ -64,7 +65,7 @@ export function SettingsView({ v }: ViewProps) {
       {tab === "backups" ? <BackupsTab say={say} /> : null}
       {tab === "connections" ? <ConnectionsTab /> : null}
       {/* DEVELOPMENT TOOLS */}
-      {development && v.settingsTab === "development" ? <DevelopmentTab say={say} /> : null}
+      {betaTesting ? <BetaTestingTab v={v} /> : null}
     </main>
   );
 }

@@ -1,7 +1,8 @@
 # Beta testing: the tools of the practice copy (#258, #475)
 
-**Settings › Development › Test: empty inventory** is only in the practice copy, for the approver. The normal CARDLOT
-no longer has it. The server can also clear everything and hand out the dummy files; the page for that comes next.
+**Settings › Beta testing** is a page for testers: load a made-up business or your own spreadsheet through the normal
+import, clear the data, and load something else. It is only in the practice copy, for the approver. The normal CARDLOT
+has no such page, and "Test: empty inventory", which it used to have, is "Cards only" here.
 
 ## Why it can't touch the real books
 
@@ -37,8 +38,9 @@ one. A tester's own file is read by the import and is never saved in the repo.
    - `frontend/src/features/development/`
 2. Take out the lines marked `DEVELOPMENT TOOLS`. Search the code for those words; they are in:
    - `backend/cardlot/api.py`: the import and the `include_router` line.
-   - `frontend/src/features/settings/SettingsView.tsx`: the imports, the `development` line, the tab button and
+   - `frontend/src/features/settings/SettingsView.tsx`: the imports, `canBetaTest`, `betaTesting`, the tab button and
      the page.
+   - `frontend/src/app/pageAddress.ts`: "beta-testing".
 3. Take the three `/beta-testing` lines out of `backend/cardlot/permissions.py`. `tests/test_permissions.py` fails until
    you do.
 4. In `backend/pyproject.toml`, the `pythonpath = ["tests"]` line can stay. It only lets tests in subfolders import

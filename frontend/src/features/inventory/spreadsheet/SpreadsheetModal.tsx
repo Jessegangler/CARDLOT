@@ -1,7 +1,7 @@
 // Bring in a spreadsheet of cards (#433), whatever its columns are called: drop the file, check how it is read, save.
 // Nothing is saved before "Yep, that looks right". The file stays in memory, so every change reads it again.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ViewProps } from "../../../app/types";
 import { useEscapeToClose } from "../../../lib/useEscape";
 import { useAction } from "../../bookkeeping/useLoad";
@@ -20,11 +20,18 @@ interface Read {
   preview: Preview;
 }
 
-export function SpreadsheetModal({ v }: ViewProps) {
+interface SpreadsheetModalProps extends ViewProps {
+  /** A file that was picked already: the window starts by reading it. */
+  firstFile?: File;
+  /** "See your cards", where closing the window isn't enough to see them. */
+  onSeeCards?: () => void;
+}
+
+export function SpreadsheetModal({ v, firstFile, onSeeCards = v.closeSpreadsheet }: SpreadsheetModalProps) {
   const [read, setRead] = useState<Read | null>(null);
   const [saved, setSaved] = useState<SheetImport | null>(null);
   /** The choices being read now; the answer isn't here yet. */
-  const [asked, setAsked] = useState<Choices | null>(null);
+  const [asked, setAsked] = useState<Choices | null>(firstFile ? NO_CHOICES : null);
   const [readError, setReadError] = useState("");
   const latest = useRef(0);
   const saving = useAction();
@@ -34,11 +41,15 @@ export function SpreadsheetModal({ v }: ViewProps) {
   };
   useEscapeToClose(close);
 
-  const readFile = async (file: File, choices: Choices) => {
-    const request = ++latest.current;
+  const readFile = (file: File, choices: Choices) => {
     setAsked(choices);
     setReadError("");
     saving.clearError();
+    return showPreview(file, choices);
+  };
+
+  const showPreview = async (file: File, choices: Choices) => {
+    const request = ++latest.current;
     try {
       const preview = await readSpreadsheet(file, choices);
       if (request !== latest.current) return; // something else was chosen since
@@ -49,6 +60,10 @@ export function SpreadsheetModal({ v }: ViewProps) {
     }
     setAsked(null); // after an error, back to the choices that did work
   };
+
+  useEffect(() => {
+    if (firstFile) void showPreview(firstFile, NO_CHOICES);
+  }, [firstFile]);
 
   const startAgain = () => {
     latest.current += 1;
@@ -91,7 +106,7 @@ export function SpreadsheetModal({ v }: ViewProps) {
             problems={read?.preview.problems ?? []}
             onUndone={undone}
             onAnother={startAgain}
-            onSeeCards={v.closeSpreadsheet}
+            onSeeCards={onSeeCards}
           />
         ) : read ? (
           <CheckStep
