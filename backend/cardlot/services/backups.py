@@ -45,7 +45,8 @@ class BackupPlan:
     files_dir: Path | None
     backups_dir: Path
     second_dir: Path | None = None  # set with CARDLOT_BACKUP_DIR
-    # False for the practice copy, so practice books never land among the real backups (#256).
+    # False for the practice copy, so practice books never land among the real backups (#256), and online, where the
+    # server's folders aren't the customer's to pick from: one could be another business's (#443).
     choice_allowed: bool = True
 
     @property
