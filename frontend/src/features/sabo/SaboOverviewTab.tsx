@@ -37,7 +37,6 @@ export function SaboOverviewTab({ openTab, openBooks, goTo }: Props) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
         {uses("ebay") ? (
           <>
-            {" "}
             <Job
               name="Sales"
               who="Listing · eBay"
