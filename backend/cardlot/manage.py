@@ -120,7 +120,7 @@ def _backup_plan(settings: Settings) -> BackupPlan:
         settings.files_dir,
         settings.backups_dir,
         settings.second_backup_dir,
-        choice_allowed=not settings.practice_copy,  # the practice copy never uses the folder picked in Settings
+        choice_allowed=not (settings.practice_copy or settings.online),  # as in create_app
     )
 
 

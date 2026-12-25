@@ -170,7 +170,8 @@ def create_app(
     ``online`` is a CARDLOT on a server, where closing it means it is opened again at once (docs/ONLINE.md)."""
     backup_plan = None
     if backups_dir is not None and db_url.startswith(SQLITE_URL_PREFIX):
-        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed=not practice_copy)
+        choice_allowed = not (practice_copy or online)
+        backup_plan = BackupPlan(db_url, files_dir, backups_dir, second_backup_dir, choice_allowed)
     # A restore asked for on the screen is done now, before anything opens the database (#263).
     restore_pending.at_start(backup_plan)
 
