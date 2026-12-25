@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byChannel, byGroup, byPeriod, byPrice, compareAccounts } from "./breakdownLogic";
 import { buckets } from "./dateRange";
-import { goalHistory, goalsAt, progress, readTarget } from "./goalLogic";
+import { goalHistory, goalsAt, progress, readTarget, trackedGoals } from "./goalLogic";
 import {
   costOnTop,
   listingsCoverIt,
@@ -170,6 +170,22 @@ describe("goals", () => {
     ];
     const at = (day: string) => goalsAt(past, periodOf("month", day)).sales;
     expect([at("2026-10-05"), at("2026-11-05"), at("2026-12-05")]).toEqual([null, 100000, 150000]);
+  });
+
+  it("counts days to sell at or under the goal as a success, for a business that set one", () => {
+    const sold = [{ ...sale("2026-11-10", 7000), days_to_sell: 25 }];
+    const past = [{ metric: "days" as const, starts: "2026-11-01", target: 30 }];
+    expect(progress("days", 30, sold, "2026-11-30", "month")).toMatchObject({
+      percent: 100,
+      text: "On target so far.",
+    });
+    expect(progress("days", 20, sold, "2026-11-30", "month").text).toBe("5 d over the goal so far.");
+    // November is still running on the 20th, so it isn't judged yet; in December it is.
+    expect(goalHistory(sold, past, "2026-11-20", "month")[0].values.days.reached).toBeNull();
+    expect(goalHistory(sold, past, "2026-12-05", "month")[1].values.days.reached).toBe(true);
+    const none = goalsAt([], periodOf("month", "2026-12-05"));
+    expect(trackedGoals(none, []).map((goal) => goal.key)).toEqual(["sales", "profit", "cards"]);
+    expect(trackedGoals(none, past).map((goal) => goal.key)).toContain("days");
   });
 
   it("counts the whole quarter or year so far", () => {

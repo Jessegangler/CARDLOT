@@ -8,6 +8,7 @@
 import { loadGoals, loadGoalTargets, saveGoal, type GoalMetric, type Goals, type GoalTarget } from "./performanceApi";
 import type { PeriodLength } from "./purchases/purchasesLogic";
 
+// The goals a browser may still hold: days to sell came after they moved to the server.
 const METRICS: GoalMetric[] = ["sales", "profit", "cards"];
 const storageKey = (length: PeriodLength) => `cardlot.goals.${length}`;
 

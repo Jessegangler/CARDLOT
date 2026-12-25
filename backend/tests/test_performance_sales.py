@@ -217,10 +217,10 @@ def test_sheet_sales_can_be_given_their_channel(client):
 def test_goals_are_kept_changed_one_at_a_time_and_taken_away(client):
     headers = sign_in(client, "test-approver")
     url = "/api/performance/goals"
-    assert client.get(url, headers=headers).json() == {"sales": None, "profit": None, "cards": None}
-    client.put(url, json={"sales": 150000, "cards": 20}, headers=headers)
+    assert client.get(url, headers=headers).json() == {"sales": None, "profit": None, "cards": None, "days": None}
+    client.put(url, json={"sales": 150000, "cards": 20, "days": 30}, headers=headers)
     assert client.put(url, json={"cards": None}, headers=headers).status_code == 200
-    assert client.get(url, headers=headers).json() == {"sales": 150000, "profit": None, "cards": None}
+    assert client.get(url, headers=headers).json() == {"sales": 150000, "profit": None, "cards": None, "days": 30}
     assert client.put(url, json={"sales": 0}, headers=headers).status_code == 422
     accountant = sign_in(client, "test-accountant")
     assert client.put(url, json={"sales": 1}, headers=accountant).status_code == 403
@@ -236,6 +236,7 @@ def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthl
         "sales": 2000000,
         "profit": None,
         "cards": 400,
+        "days": None,
     }
     client.put(url, params={"period": "quarter"}, json={"profit": 90000}, headers=headers)
 
@@ -245,6 +246,7 @@ def test_quarterly_and_yearly_goals_are_kept_on_the_server_apart_from_the_monthl
         "sales": None,
         "profit": 90000,
         "cards": None,
+        "days": None,
     }
     assert client.get(url, headers=other_partner).json()["sales"] == 150000
 
