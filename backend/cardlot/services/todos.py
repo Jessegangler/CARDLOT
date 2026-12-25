@@ -49,15 +49,28 @@ def todos(session: Session) -> list[Todo]:
 
 
 def add_todo(
-    session: Session, user: User, owner: str, text: str, due: date | None, from_name: str = "", from_note: bool = False
+    session: Session,
+    user: User,
+    owner: str,
+    text: str,
+    due: date | None,
+    from_name: str = "",
+    from_note: bool = False,
+    made_for: str | None = None,
 ) -> Todo:
+    """``made_for`` names the suggestion it comes from. One already made from it is given back as it is (#517)."""
     require_writer(user, "add to-dos")
+    if made_for:
+        made = session.scalars(select(Todo).where(Todo.made_for == made_for, Todo.deleted_at.is_(None))).first()
+        if made is not None:
+            return made
     todo = Todo(
         owner=_name(owner, "whose to-do it is"),
         text=text.strip(),
         due=due,
         from_name=from_name.strip(),
         from_note=from_note,
+        made_for=made_for,
         created_by_id=user.id,
     )
     session.add(todo)

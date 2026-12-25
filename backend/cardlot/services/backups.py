@@ -169,7 +169,10 @@ def all_copies(folder: Path) -> list[Backup]:
 
 
 def newest_good(folder: Path) -> Backup | None:
-    return next(iter(good_backups(folder)), None)
+    """Never one dated ahead, made while the computer's clock was wrong: until that day came, no new backup would be
+    due and none would reach the second folder."""
+    now = datetime.now(UTC)
+    return next((backup for backup in good_backups(folder) if backup.made_at <= now), None)
 
 
 def backups_to_keep(newest_first: list[Backup]) -> set[Backup]:
