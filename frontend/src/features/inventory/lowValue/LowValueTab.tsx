@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { ViewProps } from "../../../app/types";
+import { can } from "../../../lib/whoIsIn";
 import { useAction, useLoad } from "../../bookkeeping/useLoad";
 import { loadLots, type Lot } from "../../performance/performanceApi";
 import { formatCents } from "../purchase/purchaseLogic";
@@ -29,7 +30,7 @@ export function LowValueTab({ v }: ViewProps) {
   const [naming, setNaming] = useState<"new" | "change" | null>(null);
   const piles = loaded.data?.piles ?? [];
   const pile = piles.find((each) => each.id === pileId) ?? null;
-  const loadedLots = useLoad(loadLots);
+  const loadedLots = useLoad(async () => (can("see_cost") ? loadLots() : []));
   const lots = loadedLots.data ?? [];
   const [form, setForm] = useState<OpenForm>(null);
   const [changing, setChanging] = useState<LowValueMove | null>(null);
@@ -69,7 +70,7 @@ export function LowValueTab({ v }: ViewProps) {
       {pile && pool ? (
         <div className="low-value-head">
           <h2 className="h2">{pile.name}</h2>
-          <button className="btn2" onClick={() => setNaming("change")}>
+          <button className="btn2" hidden={!can("buy")} onClick={() => setNaming("change")}>
             Change name or price
           </button>
         </div>
@@ -86,22 +87,47 @@ export function LowValueTab({ v }: ViewProps) {
           <SlowStock pool={pool} />
           {pool.moves.length === 0 && form === null ? <FirstSteps /> : null}
           <div className="low-value-buttons">
-            <button className="btn2" onClick={() => setForm("pull")} disabled={pool.cards === 0}>
+            <button
+              className="btn2"
+              hidden={!can("edit_cards")}
+              onClick={() => setForm("pull")}
+              disabled={pool.cards === 0}
+            >
               Pull a card out
             </button>
-            <button className="btn2" onClick={() => setForm("binder")} disabled={pool.cards === 0}>
+            <button
+              className="btn2"
+              hidden={!can("edit_cards")}
+              onClick={() => setForm("binder")}
+              disabled={pool.cards === 0}
+            >
               Make a binder to sell
             </button>
-            <button className="btn2" onClick={() => setForm("giveaway")} disabled={pool.cards === 0}>
+            <button
+              className="btn2"
+              hidden={!can("bulk_change")}
+              onClick={() => setForm("giveaway")}
+              disabled={pool.cards === 0}
+            >
               Give some away
             </button>
-            <button className="btn2" onClick={() => setForm("lost")} disabled={pool.cards === 0}>
+            <button
+              className="btn2"
+              hidden={!can("bulk_change")}
+              onClick={() => setForm("lost")}
+              disabled={pool.cards === 0}
+            >
               Lost or thrown away
             </button>
-            <button className="btn2" onClick={() => setForm("count")} disabled={pool.moves.length === 0}>
+            <button
+              className="btn2"
+              hidden={!can("bulk_change")}
+              onClick={() => setForm("count")}
+              disabled={pool.moves.length === 0}
+            >
               I counted the pile
             </button>
-            <button className={pool.cards === 0 ? "btn" : "btn2"} onClick={() => setForm("add")}>
+            <button className={pool.cards === 0 ? "btn" : "btn2"} hidden={!can("buy")} onClick={() => setForm("add")}>
               Add cards
             </button>
           </div>
@@ -109,7 +135,7 @@ export function LowValueTab({ v }: ViewProps) {
             <AddCardsForm
               pool={pool}
               lots={lots.map((lot) => lot.lot)}
-              canPost={v.role === "approver"}
+              canPost={v.canPost}
               onSaved={saved}
               onClose={() => setForm(null)}
             />
@@ -118,29 +144,18 @@ export function LowValueTab({ v }: ViewProps) {
             <BinderForm pool={pool} lots={lots} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
           {form === "pull" ? (
-            <PullCardModal
-              pool={pool}
-              lots={lots}
-              canPost={v.role === "approver"}
-              onSaved={saved}
-              onClose={() => setForm(null)}
-            />
+            <PullCardModal pool={pool} lots={lots} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
           {form === "count" ? (
-            <CountForm
-              pileId={pool.pile_id}
-              canPost={v.role === "approver"}
-              onSaved={saved}
-              onClose={() => setForm(null)}
-            />
+            <CountForm pileId={pool.pile_id} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
           {form === "lost" ? (
-            <LostForm pool={pool} canPost={v.role === "approver"} onSaved={saved} onClose={() => setForm(null)} />
+            <LostForm pool={pool} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
           {form === "lot" ? <LotCostForm lots={lots} onSaved={saved} onClose={() => setForm(null)} /> : null}
           {pile ? null : <LotShares pool={pool} lots={lots} onMark={() => setForm("lot")} />}
           {form === "giveaway" ? (
-            <GiveawayForm pool={pool} canPost={v.role === "approver"} onSaved={saved} onClose={() => setForm(null)} />
+            <GiveawayForm pool={pool} canPost={v.canPost} onSaved={saved} onClose={() => setForm(null)} />
           ) : null}
           <SoldPrices pool={pool} />
           {changing ? (
@@ -149,7 +164,7 @@ export function LowValueTab({ v }: ViewProps) {
               pool={pool}
               added={changing}
               lots={lots.map((lot) => lot.lot)}
-              canPost={v.role === "approver"}
+              canPost={v.canPost}
               onSaved={saved}
               onClose={() => setChanging(null)}
             />
@@ -208,7 +223,7 @@ function LotShares({ pool, lots, onMark }: { pool: LowValueCards; lots: Lot[]; o
     <section className="card">
       <div className="low-value-head">
         <div className="lbl">Which lots they came from</div>
-        <button className="btn2" onClick={onMark} disabled={lots.length === 0}>
+        <button className="btn2" hidden={!can("buy")} onClick={onMark} disabled={lots.length === 0}>
           Say what a lot cost
         </button>
       </div>
@@ -284,6 +299,7 @@ function History({ moves, onChange, onUndone }: HistoryProps) {
                     <>
                       {move.kind === "added" ? (
                         <button
+                          hidden={!can("buy")}
                           className="btn2"
                           aria-label={`Change ${describeMove(move)}`}
                           onClick={() => onChange(move)}
@@ -292,6 +308,7 @@ function History({ moves, onChange, onUndone }: HistoryProps) {
                         </button>
                       ) : null}{" "}
                       <button
+                        hidden={!can("bulk_change")}
                         className="btn2"
                         aria-label={`Undo ${describeMove(move)}`}
                         onClick={() => setAsking(move.id)}

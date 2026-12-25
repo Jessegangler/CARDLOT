@@ -44,7 +44,7 @@ beforeEach(async () => {
       return new Response(JSON.stringify(init?.body ? changed : page));
     }),
   );
-  render(<ConsignmentTab v={{ cardsAdded: 0, role: "approver", inventoryChanged }} />);
+  render(<ConsignmentTab v={{ cardsAdded: 0, role: "approver", canPost: true, inventoryChanged }} />);
   await screen.findByText("TEST Mike");
 });
 afterEach(() => {

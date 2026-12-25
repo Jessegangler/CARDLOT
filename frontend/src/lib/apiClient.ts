@@ -10,6 +10,14 @@
 
 const TOKEN_STORAGE_KEY = "cardlot_auth_token";
 const SERVER_RETRY_MS = 1000;
+const REFUSED = 403;
+
+let refused: (() => void) | null = null;
+
+/** Called whenever the server says someone may not do something: their role may have changed meanwhile (#437). */
+export function onRefused(call: (() => void) | null): void {
+  refused = call;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -72,6 +80,7 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   } catch {
     throw new ApiError("Could not reach the server. Check the connection and try again.", 0);
   }
+  if (response.status === REFUSED) refused?.();
   if (!response.ok) throw new ApiError(await errorMessage(response), response.status);
   return response;
 }

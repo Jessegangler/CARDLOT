@@ -4,6 +4,7 @@
 
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { can } from "../../lib/whoIsIn";
 import { useAction } from "../bookkeeping/useLoad";
 import { BreakdownTable } from "./BreakdownTable";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
@@ -142,6 +143,7 @@ function WhereSold({ sales, saved }: { sales: Sale[]; saved: () => void }) {
         </select>
         <button
           className="btn"
+          hidden={!can("bulk_change")}
           disabled={chosen.length === 0 || save.busy}
           onClick={() =>
             save.run(

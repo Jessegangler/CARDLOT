@@ -1,12 +1,49 @@
 /**
- * Whether the signed-in person may change things, for buttons deep inside a page that would only be refused. The server
- * checks every call itself; this only decides what to show. Set at sign-in (app/appLogic.js), before any page opens.
+ * What the signed-in person may do, so a button or page they may not use isn't shown (#437). The server asks again on
+ * every call; this only decides what to show. Set at sign-in (app/appLogic.js), before any page opens.
  */
 
-let readOnly = false;
+/** The permissions in backend/cardlot/permissions.py that a screen asks about. */
+export type Permission =
+  | "see_team"
+  | "team"
+  | "see_cards"
+  | "see_cost"
+  | "edit_cards"
+  | "sell"
+  | "refund"
+  | "list_on_ebay"
+  | "bulk_change"
+  | "import_cards"
+  | "buy"
+  | "goals"
+  | "see_books"
+  | "keep_books"
+  | "set_up_books"
+  | "post"
+  | "see_mileage"
+  | "log_own"
+  | "export"
+  | "tax_documents"
+  | "documents"
+  | "connect"
+  | "people"
+  | "business"
+  | "update"
+  | "account";
 
-export function setSignedInRole(role: string): void {
-  readOnly = role === "accountant";
+/** Null until the server has said. Everything shows then, and the server refuses what isn't allowed. */
+let allowed: ReadonlySet<string> | null = null;
+
+export function setPermissions(permissions: readonly string[] | undefined): void {
+  allowed = permissions ? new Set(permissions) : null;
 }
 
-export const canEdit = () => !readOnly;
+export const can = (permission: Permission): boolean => allowed === null || allowed.has(permission);
+
+/** Selling on eBay with Sabo's help. Sabo's price check still says what a card cost, so it takes that too (#582). */
+export const canSellOnEbay = (): boolean => can("list_on_ebay") && can("see_cost");
+
+/** Whether they may give a role with these permissions: never one that may do more than they may. */
+export const hasAll = (permissions: readonly string[]): boolean =>
+  allowed === null || permissions.every((each) => allowed!.has(each));

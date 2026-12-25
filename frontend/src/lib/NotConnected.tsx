@@ -4,6 +4,7 @@
 // - "build": nobody can connect it yet. Says so, and links the plan on GitHub.
 // Use it anywhere something isn't hooked up, so every such note looks the same. Never fill the gap with made-up data.
 
+import { mayFollow } from "./access";
 import { CONNECT, CONNECTIONS_TAB, type Connection } from "./connections";
 import { goTo } from "./goTo";
 import type { KeyboardEvent } from "react";
@@ -62,7 +63,7 @@ export function NotConnected(props: NotConnectedProps) {
   }
   return (
     <div className="not-connected" role="note">
-      <div {...clickable}>
+      <div {...(mayFollow(CONNECTIONS_TAB) ? clickable : {})}>
         <b>Not connected yet.</b> {props.what}
         {props.needs.map((need) => (
           <span key={need} className="not-connected-how">
@@ -70,7 +71,7 @@ export function NotConnected(props: NotConnectedProps) {
             <b>To connect it:</b> {CONNECT[need].how}.
           </span>
         ))}{" "}
-        <span className="not-connected-cta">Open Connections ›</span>
+        {mayFollow(CONNECTIONS_TAB) ? <span className="not-connected-cta">Open Connections ›</span> : null}
       </div>
     </div>
   );

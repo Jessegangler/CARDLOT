@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { useAction } from "../../bookkeeping/useLoad";
+import { can } from "../../../lib/whoIsIn";
 import { formatCents, parseDollarsToCents } from "../purchase/purchaseLogic";
 import { Field, FormCard } from "./FormCard";
 import { savePile, type NamedPile } from "./lowValueApi";
@@ -39,7 +40,7 @@ export function PilePicker({ piles, open, onOpen, onNew }: PilePickerProps) {
           </span>
         </button>
       ))}
-      <button className="btn2" onClick={onNew}>
+      <button className="btn2" hidden={!can("buy")} onClick={onNew}>
         + New pile with a name
       </button>
     </div>

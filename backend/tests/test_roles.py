@@ -139,6 +139,24 @@ def test_the_business_makes_its_own_role(client, approver, partner_id):
     assert {"role.save", "role.delete", "user.role"} <= actions
 
 
+def test_the_screens_hear_what_a_person_may_do_and_which_roles_can_be_given(client, approver, partner_id):
+    partner = sign_in(client, "test-partner")
+    before = client.get("/api/auth/me", headers=partner).json()
+    assert "keep_books" in before["permissions"] and "post" not in before["permissions"]
+    offered = client.get("/api/roles", headers=approver).json()["ready_made"]
+    assert [each["role"] for each in offered if each["available"]] == ["approver", "partner", "accountant"]
+
+    # The same session, without signing in again: the next click already counts the new role.
+    contact = {"name": "TEST Contact"}
+    assert client.post("/api/bookkeeping/contacts", json=contact, headers=partner).status_code == 201
+    assert give(client, approver, partner_id, role="accountant").status_code == 200
+    assert client.post("/api/bookkeeping/contacts", json=contact, headers=partner).status_code == 403
+    after = client.get("/api/auth/me", headers=partner).json()
+    assert after["role"] == "accountant" and "keep_books" not in after["permissions"]
+    everyone = client.get("/api/users", headers=approver).json()
+    assert all("permissions" not in person for person in everyone)
+
+
 def test_each_new_role_can_be_given_once_figures_are_left_out(client, approver, partner_id, figures_are_left_out):
     for role in ("manager", "seller", "lister", "helper"):
         assert client.patch(f"/api/users/{partner_id}", json={"role": role}, headers=approver).status_code == 200

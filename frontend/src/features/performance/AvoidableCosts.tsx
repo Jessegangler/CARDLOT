@@ -3,6 +3,7 @@
 // adds its lesson by itself (costLessons.ts).
 
 import { useState, type FormEvent } from "react";
+import { can } from "../../lib/whoIsIn";
 import { useAction, useLoad } from "../bookkeeping/useLoad";
 import { cardLink, useCardSaved } from "../inventory/cards/cardLink";
 import {
@@ -134,6 +135,7 @@ function Note({ note, changed }: { note: ExpenseNote; changed: () => void }) {
       {note.amount_cents === null ? null : <b>{money(note.amount_cents, true)}</b>}
       <button
         className="btn2"
+        hidden={!can("keep_books")}
         disabled={busy}
         aria-label={`Remove ${note.text}`}
         onClick={() => run(() => deleteNote(note.id), changed)}
@@ -172,7 +174,7 @@ function AddNote({ kind, label, example, aboutId, changed }: AddNoteProps) {
     );
   };
   return (
-    <form className="perf-add-note" onSubmit={save}>
+    <form className="perf-add-note" hidden={!can("keep_books")} onSubmit={save}>
       <input
         className="in"
         aria-label={label}

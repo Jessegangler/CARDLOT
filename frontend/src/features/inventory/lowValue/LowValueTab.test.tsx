@@ -125,7 +125,7 @@ describe("low-value cards tab", () => {
     vi.unstubAllGlobals();
   });
   const open = async (role = "approver") => {
-    render(<LowValueTab v={{ role, inventoryChanged }} />);
+    render(<LowValueTab v={{ role, canPost: role === "approver", inventoryChanged }} />);
     await screen.findByText("1,000");
   };
   const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -179,7 +179,7 @@ describe("low-value cards tab", () => {
         ? new Response("[]")
         : new Response(JSON.stringify({ ...POOL, cards: 0, cost_cents: 0, moves: [] })),
     );
-    render(<LowValueTab v={{ role: "approver", inventoryChanged }} />);
+    render(<LowValueTab v={{ role: "approver", canPost: true, inventoryChanged }} />);
     expect(await screen.findByText(/Nothing here yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add cards" }));
     expect(screen.queryByText(/Nothing here yet/)).toBeNull();
