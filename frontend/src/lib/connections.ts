@@ -17,19 +17,19 @@ export const CONNECT = {
     link: null,
   },
   youtube: {
-    how: "a YouTube API key goes on the PC that runs CARDLOT (docs/GO_LIVE.md, “Outside analytics”)",
+    how: "The approver connects it under Settings › Connections, one step at a time",
     link: null,
   },
 } satisfies Record<string, { how: string; link: AppLink | null }>;
 
 export type Connection = keyof typeof CONNECT;
 
-/** What each connection is for, for the Connections tab in Settings (#211). */
-export const CONNECTION_NAMES: Record<Connection, { name: string; what: string }> = {
-  bank: { name: "Bank feed", what: "Brings the bank's transactions in to reconcile." },
-  ebay: { name: "eBay", what: "Lists cards, and later ends listings and brings orders and payouts in." },
-  whatnot: { name: "Whatnot figures", what: "Viewers and impressions of our shows, on Home and Performance." },
-  youtube: { name: "YouTube figures", what: "Views and subscribers, on Home and Performance." },
+/** What each connection is for, on the Connections page. `to` goes after "connected to". */
+export const CONNECTION_NAMES: Record<Connection, { name: string; to: string; what: string }> = {
+  bank: { name: "Bank", to: "your bank", what: "Brings the bank's transactions in to reconcile. It can't move money." },
+  ebay: { name: "eBay", to: "eBay", what: "Lists the cards you approve, and brings orders and payouts in." },
+  whatnot: { name: "Whatnot", to: "Whatnot", what: "Viewers and impressions of your shows, on Home and Performance." },
+  youtube: { name: "YouTube", to: "YouTube", what: "Your channel's views and subscribers, on Home and Performance." },
 };
 
 /** Where a "Not connected yet" note goes when clicked: its row on the Connections tab. */
