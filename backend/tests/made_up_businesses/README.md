@@ -4,14 +4,14 @@ For issue #442: businesses that work differently from ours, so "it just works" c
 up**: businesses, people, buyers, sellers, account numbers, prices, fees and tax rates. Player and card names are only
 labels on made-up stock. The tax rates are settings typed in for the test, **not** any state's current law.
 
-| Folder                | State | Type, owners                        | Month    | Inventory file                                              | Statement                                     |
-| --------------------- | ----- | ----------------------------------- | -------- | ----------------------------------------------------------- | --------------------------------------------- |
-| `ohio_one_person`     | OH    | Sole proprietor                     | Nov 2026 | Messy Excel: all in one column, a lot price, typed total    | Personal credit card, signs reversed          |
-| `texas_couple`        | TX    | Couple 60/40                        | Nov 2026 | Box list with piles, price stickers, title and total rows   | Cash App export (plus a cash box)             |
-| `california_four`     | CA    | LLC 40/30/20/10, one joined June 15 | Jun 2026 | Excel, two tabs (on hand, sold) with their own card numbers | Credit union: withdrawals, deposits, balance  |
-| `oregon_shop`         | OR    | S corp, two owners, staff           | Nov 2026 | QuickBooks-style valuation report with subtotals            | Bank: debit and credit columns                |
-| `florida_consignment` | FL    | One-owner LLC, consignment          | Nov 2026 | Piles by quantity with a consignor column                   | One signed amount, losses in parentheses      |
-| `new_york_big`        | NY    | Partnership 55/45, year ends June   | Jun 2026 | 15,000 rows, baseball and Pokémon, day-first dates          | Money out and money in, day-first dates       |
+| Folder                | State | Type, owners                        | Month    | Inventory file                                              | Statement                                    |
+| --------------------- | ----- | ----------------------------------- | -------- | ----------------------------------------------------------- | -------------------------------------------- |
+| `ohio_one_person`     | OH    | Sole proprietor                     | Nov 2026 | Messy Excel: all in one column, a lot price, typed total    | Personal credit card, signs reversed         |
+| `texas_couple`        | TX    | Couple 60/40                        | Nov 2026 | Box list with piles, price stickers, title and total rows   | Cash App export (plus a cash box)            |
+| `california_four`     | CA    | LLC 40/30/20/10, one joined June 15 | Jun 2026 | Excel, two tabs (on hand, sold) with their own card numbers | Credit union: withdrawals, deposits, balance |
+| `oregon_shop`         | OR    | S corp, two owners, staff           | Nov 2026 | QuickBooks-style valuation report with subtotals            | Bank: debit and credit columns               |
+| `florida_consignment` | FL    | One-owner LLC, consignment          | Nov 2026 | Piles by quantity with a consignor column                   | One signed amount, losses in parentheses     |
+| `new_york_big`        | NY    | Partnership 55/45, year ends June   | Jun 2026 | 15,000 rows, baseball and Pokémon, day-first dates          | Money out and money in, day-first dates      |
 
 ## How to use the files
 
@@ -26,6 +26,27 @@ labels on made-up stock. The tax rates are settings typed in for the test, **not
   of CARDLOT, so it stays an independent check of the importer and the books.
 
 Don't tidy the inventory files or statements to suit a reader. Their mess is the point.
+
+## What works today
+
+**Bringing in the inventory file (#433): all six**, with the right cards, cost and cards already sold, without changing
+a column, and the undo leaves the database as it was. `test_six_sheets.py` checks this. The month, the books, tax and
+the owners' shares are not run through CARDLOT yet: that is the full check at the end of #442.
+
+**The mixed shop (`new_york_big`) is not fully covered.** A third of its cards are Pokémon, and a sports card that works
+says nothing about those:
+
+| Step for a Pokémon card                          | Today                                                            |
+| ------------------------------------------------ | ---------------------------------------------------------------- |
+| Bring in, count, cost, undo                      | Works                                                            |
+| Find by its game                                 | Works, by their own column "Game", kept as an extra field        |
+| List on eBay                                     | **Needs #436:** goes to the sports card category (known failure) |
+| A character and language, not a player and team  | **Needs #436**                                                   |
+| A sealed box or pack, and opening it             | **Needs #436**, and there is none in the file yet                |
+| Sell it, at a show or by hand, and book the sale | Not tried yet: part of the full check of #442                    |
+
+A known failure is an expected failure (`xfail`) in the test, so every run counts it. Once #436 works, that test fails
+until the mark is taken off.
 
 ## Rules used (assumptions where the issues leave it open)
 
