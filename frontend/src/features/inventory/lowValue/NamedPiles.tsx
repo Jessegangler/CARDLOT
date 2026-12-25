@@ -35,7 +35,8 @@ export function PilePicker({ piles, open, onOpen, onNew }: PilePickerProps) {
         >
           <b>{pile.name}</b>
           <span>
-            {pile.cards.toLocaleString("en-US")} cards, cost {formatCents(pile.cost_cents)}
+            {pile.cards.toLocaleString("en-US")} cards,{" "}
+            {pile.consignment ? `of ${pile.consignment.name}` : `cost ${formatCents(pile.cost_cents)}`}
             {pile.asking_price_cents === null ? "" : `, asking ${formatCents(pile.asking_price_cents)} each`}
           </span>
         </button>

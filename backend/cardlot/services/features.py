@@ -80,7 +80,8 @@ def _consignment(session: Session) -> list[str]:
 
 
 def _low_value(session: Session) -> list[str]:
-    return _counted(low_value_cards.all_piles(session).cards, "low-value card is left", "low-value cards are left")
+    left = sum(pile.cards for pile in low_value_cards.each_pile(session).values())  # someone else's too
+    return _counted(left, "low-value card is left", "low-value cards are left")
 
 
 def _mileage(_session: Session) -> list[str]:

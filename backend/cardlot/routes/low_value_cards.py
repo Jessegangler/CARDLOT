@@ -13,7 +13,7 @@ from ..deps import CurrentUser, DbSession
 from ..models import LowValueMove, LowValuePile
 from ..services import accounts as acct
 from ..services import lot_shares, low_value_cards, named_piles, pile_prices, sales
-from .events import NewCardIn, PaymentIn
+from .events import CardConsignmentOut, NewCardIn, PaymentIn
 
 router = APIRouter(prefix="/api/inventory/low-value", tags=["low-value cards"])
 
@@ -71,14 +71,19 @@ class PileOut(BaseModel):
     asking_price_cents: int | None
     cards: int
     cost_cents: int
-    # Whose cards they are. null: ours.
-    owner: str | None
+    # The deal of someone else's cards. null: they are ours.
+    consignment: CardConsignmentOut | None
 
     @classmethod
     def of(cls, session: Session, pile: LowValuePile) -> PileOut:
         left = low_value_cards.pool(session, pile_id=pile.id)
-        owner = pile.consignment.contact.name if pile.consignment else None
-        return cls(id=pile.id, name=pile.name, asking_price_cents=pile.asking_price_cents, owner=owner, **asdict(left))
+        return cls(
+            id=pile.id,
+            name=pile.name,
+            asking_price_cents=pile.asking_price_cents,
+            consignment=CardConsignmentOut.of(pile),
+            **asdict(left),
+        )
 
 
 class LowValueOut(BaseModel):

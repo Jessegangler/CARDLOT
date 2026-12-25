@@ -24,6 +24,8 @@ interface AddCardsFormProps {
   pool: LowValueCards;
   /** The cards to correct. Left out when they are new. */
   added?: LowValueMove;
+  /** Whose cards they are, which have no cost. "" is ours. */
+  owner?: string;
   /** Lots to suggest. */
   lots: string[];
   /** Only the approver's entries post at once. */
@@ -32,13 +34,13 @@ interface AddCardsFormProps {
   onClose: () => void;
 }
 
-export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: AddCardsFormProps) {
+export function AddCardsForm({ pool, added, owner = "", lots, canPost, onSaved, onClose }: AddCardsFormProps) {
   const [count, setCount] = useState(added ? added.cards.toLocaleString("en-US") : "");
-  const [cost, setCost] = useState(added ? amountText(added.cost_cents) : "");
+  const [cost, setCost] = useState(added ? amountText(added.cost_cents) : owner ? "0" : "");
   const [date, setDate] = useState(() => added?.move_date ?? todayLocal());
   const [note, setNote] = useState(added?.note ?? "");
   const [lot, setLot] = useState(added?.lot ?? "");
-  const [source, setSource] = useState<CostSource>(added ? AS_IT_WAS : "");
+  const [source, setSource] = useState<CostSource>(added ? AS_IT_WAS : owner ? IN_BOOKS : "");
   const [partner, setPartner] = useState<PartnerName>("jesse");
   const [choice, setChoice] = useState<PersonalPaymentChoice>(null);
   const { busy, error, run } = useAction();
@@ -46,7 +48,8 @@ export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: A
   const cards = parseCards(count);
   const costCents = cost.trim() === "" ? null : parseDollarsToCents(cost);
   const partnerPaid = source === "partner_personal";
-  const warning = source === IN_BOOKS && costCents !== null ? alreadyInBooksWarning(pool.books, costCents) : "";
+  const warning =
+    !owner && source === IN_BOOKS && costCents !== null ? alreadyInBooksWarning(pool.books, costCents) : "";
   const canSave =
     cards !== null && costCents !== null && date !== "" && source !== "" && (!partnerPaid || choice !== null);
 
@@ -69,7 +72,8 @@ export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: A
       if (added) await changeAdded(added.id, { ...request, keep_payment: source === AS_IT_WAS });
       else await addLowValueCards(request);
       const what = added ? "Changed to" : "Added";
-      onSaved(`${what} ${cards.toLocaleString("en-US")} low-value cards, ${formatCents(costCents)} in total.`);
+      const worth = owner ? ` of ${owner}` : `, ${formatCents(costCents)} in total`;
+      onSaved(`${what} ${cards.toLocaleString("en-US")} low-value cards${worth}.`);
     });
 
   return (
@@ -81,8 +85,10 @@ export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: A
     >
       <div className="purchase-grid">
         <Field label="How many cards *" value={count} onChange={setCount} placeholder="How many you counted" />
-        <Field label="Total cost of all of them *" value={cost} onChange={setCost} placeholder="$0.00" />
-        <Field label="Date bought *" type="date" value={date} onChange={setDate} />
+        {owner ? null : (
+          <Field label="Total cost of all of them *" value={cost} onChange={setCost} placeholder="$0.00" />
+        )}
+        <Field label={owner ? "Came in on *" : "Date bought *"} type="date" value={date} onChange={setDate} />
         {pool.pile_id ? null : (
           <Field
             label="Lot, if they are all from one"
@@ -93,7 +99,7 @@ export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: A
           />
         )}
         <Field label="Note" value={note} onChange={setNote} placeholder="Where they came from" />
-        <label>
+        <label hidden={Boolean(owner)}>
           <span className="lbl">Is that cost in the books already? *</span>
           <select className="in" value={source} onChange={(e) => setSource(e.target.value as CostSource)}>
             {added ? <option value={AS_IT_WAS}>Keep it as it was saved</option> : <option value="">Pick one</option>}
@@ -132,7 +138,7 @@ export function AddCardsForm({ pool, added, lots, canPost, onSaved, onClose }: A
           </>
         ) : null}
       </div>
-      <div className="low-value-intro">
+      <div className="low-value-intro" hidden={Boolean(owner)}>
         The books hold {formatCents(pool.books.inventory_account_cents)} in Card Inventory. The cards in the app cost{" "}
         {formatCents(pool.books.cards_cost_cents + pool.cost_cents)}.
       </div>

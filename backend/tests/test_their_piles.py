@@ -165,7 +165,7 @@ def test_their_cards_never_count_as_our_stock(session, approver, pile):
     assert stock_on(session, LATER).pile == low_value_cards.Pool(10, 100)
     open_in = {each.key: each.still_open for each in features.all_features(session)}
     assert open_in["consignment"] == ["200 cards are on consignment"]
-    assert open_in["low_value"] == ["10 low-value cards are left"]
+    assert open_in["low_value"] == ["210 low-value cards are left"]
     assert consignments.late(session, date(2027, 2, 2)) == 1
 
 
@@ -208,4 +208,4 @@ def test_the_pages_show_whose_pile_it_is_and_what_became_of_it(client):
     [deal] = client.get("/api/consignments", headers=headers).json()["consignments"]
     assert (deal["piles"][0]["left"], deal["piles"][0]["given_back"]) == (150, 50)
     [named] = client.get("/api/inventory/low-value", headers=headers).json()["piles"]
-    assert (named["owner"], named["cards"]) == ("TEST Owner", 150)
+    assert (named["consignment"]["name"], named["cards"]) == ("TEST Owner", 150)

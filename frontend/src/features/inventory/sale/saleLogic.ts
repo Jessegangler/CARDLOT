@@ -168,7 +168,8 @@ export interface SaleProfit {
   feeProblem: string;
 }
 
-/** Ours only: never on the invoice. `pileCostCents` is what the low-value cards in the sale cost us on average. */
+/** Ours only: never on the invoice. `pileCostCents` is what the low-value cards in the sale cost us on average, or what
+ * their owner gets when they are someone else's. */
 export function saleProfit(
   input: SaleInput,
   payment: SalePayment,
