@@ -39,7 +39,11 @@ export interface HomeTask {
   fromNote: boolean;
   due: string;
   isDone: boolean;
+  /** When it was crossed off. */
+  doneAt?: string;
   askDue?: boolean;
+  /** For one just made from a note: what it is called on the screen, also after it has its number. */
+  key?: string;
 }
 
 export interface HomeNote {
@@ -55,8 +59,15 @@ export interface HomeNote {
   subjectId?: number | null;
   /** The note this one replaces when it is given to someone else, so it may keep an archived subject. */
   handedFrom?: number;
+  /** Being written in, by who wrote it. */
   editing?: boolean;
+  /** Someone else's note, opened to read and use. */
+  open?: boolean;
   fresh?: boolean;
+  /** Being saved for the first time. */
+  saving?: boolean;
+  /** What was last sent to the server (contentOf in viewModel.js), while the note is written in. */
+  kept?: string;
 }
 
 export function taskOf(todo: ServerTodo): HomeTask {
@@ -68,6 +79,7 @@ export function taskOf(todo: ServerTodo): HomeTask {
     fromNote: todo.from_note,
     due: todo.due ?? "",
     isDone: todo.done_at !== null,
+    doneAt: todo.done_at ?? undefined,
   };
 }
 

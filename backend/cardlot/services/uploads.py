@@ -98,10 +98,13 @@ def import_upload(
     """Import one file. ``expected_kind`` is what the Imports and exports form said it is: another kind of file
     is refused before anything is read in. ``covering`` is the Journal Report's date range from the same form,
     and ``account_name`` the account a statement is for."""
-    if account_name and account_name not in STATEMENT_ACCOUNTS.values():
+    # The bank statement belongs to whichever account is picked in Settings.
+    bank = acct.business_bank_name(session)
+    accounts = {kind: bank if name == acct.BUSINESS_BANK else name for kind, name in STATEMENT_ACCOUNTS.items()}
+    if account_name and account_name not in accounts.values():
         raise ImportRefused(
             f"{file_name}: the app can't read {account_name} statements yet, only those of "
-            f"{', '.join(STATEMENT_ACCOUNTS.values())}. Nothing was imported."
+            f"{', '.join(accounts.values())}. Nothing was imported."
         )
     try:
         kind = detect_kind(data)
@@ -113,8 +116,8 @@ def import_upload(
             f"{file_name} is {KIND_NAMES[kind]}, not {KIND_NAMES.get(expected_kind, expected_kind)}. "
             "Nothing was imported."
         )
-    if account_name and STATEMENT_ACCOUNTS.get(kind) != account_name:
-        belongs = f"It belongs to {STATEMENT_ACCOUNTS[kind]}. " if kind in STATEMENT_ACCOUNTS else ""
+    if account_name and accounts.get(kind) != account_name:
+        belongs = f"It belongs to {accounts[kind]}. " if kind in accounts else ""
         raise ImportRefused(
             f"{file_name} is {KIND_NAMES[kind]}, not a statement of {account_name}. {belongs}Nothing was imported."
         )

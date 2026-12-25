@@ -361,7 +361,9 @@ def auto_reconcile_payouts(session: Session, user: User | None) -> int:
         if payout is None or payout.status != PayoutStatus.POSTED or payout.net_cents != line.amount_cents:
             continue
         entry = session.get(JournalEntry, payout.entry_id)
-        if entry is not None and entry.status == EntryStatus.POSTED:
+        # Only a line on an account the payout is booked to: not one on a bank the business has since left.
+        booked = entry is not None and line.account_id in {part.account_id for part in entry.lines}
+        if booked and entry.status == EntryStatus.POSTED:
             _reconcile(session, user, line, [entry])
             matched += 1
     return matched

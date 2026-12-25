@@ -146,10 +146,15 @@ export function keepEntries(kept: KeptEntries, onServer: string[] = []): KeepRes
     localStorage.setItem(storageKey(kept.showId), JSON.stringify(kept));
     onlyInMemory.delete(kept.showId);
   } catch {
-    // An earlier copy can still be there, so what hasn't changed since is safe.
-    const safe = new Set(entriesIn(storedEntries(kept.showId)).map((entry) => JSON.stringify(entry)));
+    // An earlier copy can still be there, so what hasn't changed since is safe. The server's copy of a half typed one is
+    // safe too, unless the device has an older one: after a reload that one would be saved over it.
+    const stored = entriesIn(storedEntries(kept.showId));
+    const same = new Set(stored.map((entry) => JSON.stringify(entry)));
+    const older = new Set(stored.map((entry) => entry.draft.id));
+    const isOnServer = ({ draft, isTyping }: (typeof stored)[number]) =>
+      isTyping && onServer.includes(draft.id) && !older.has(draft.id);
     const onlyHere = entriesIn(kept)
-      .filter((entry) => !safe.has(JSON.stringify(entry)) && !(entry.isTyping && onServer.includes(entry.draft.id)))
+      .filter((entry) => !same.has(JSON.stringify(entry)) && !isOnServer(entry))
       .map((entry) => entry.draft.id);
     onlyInMemory.set(kept.showId, { kept, onlyHere });
     result = { isKept: false, onlyHere };

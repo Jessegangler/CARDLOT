@@ -74,3 +74,24 @@ it("says which entries would be gone after a reload", () => {
   expect(keepEntries(now)).toEqual({ isKept: true, onlyHere: [] });
   expect(keptEntries(4)).toEqual(now);
 });
+
+it("doesn't count on the server's copy of a half typed entry while the device has an older one", () => {
+  const typed = (total: string) => {
+    const drafts = emptyDrafts();
+    return {
+      showId: 4,
+      drafts: { ...drafts, sale: { ...drafts.sale, id: "typed", total } },
+      waiting: [],
+      hideCosts: false,
+    };
+  };
+  keepEntries(typed("20"));
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  // A reload would open the 20 again, and save it over the server's 2055.
+  expect(keepEntries(typed("2055"), ["typed"]).onlyHere).toEqual(["typed"]);
+  expect(keepEntries(typed("20"), ["typed"]).onlyHere).toEqual([]);
+  full.mockRestore();
+  expect(keepEntries(typed("2055")).isKept).toBe(true);
+});
